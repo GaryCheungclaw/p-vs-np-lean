@@ -27,6 +27,21 @@ theorem ReachesLog_trans {a b c : Cfg LogQ Γ₅} (h1 : ReachesLog a b) (h2 : Re
 
 namespace LogProof
 
+
+/-! ## 字符互不相等（给 `simp` 用） -/
+
+@[simp] theorem cX_ne_c1 : cX ≠ c1 := by decide
+@[simp] theorem cX_ne_cH : cX ≠ cH := by decide
+@[simp] theorem c1_ne_cH : c1 ≠ cH := by decide
+@[simp] theorem cH_ne_c1 : cH ≠ c1 := by decide
+@[simp] theorem cH_ne_cX : cH ≠ cX := by decide
+@[simp] theorem c1_ne_blank : c1 ≠ 0 := by decide
+@[simp] theorem cH_ne_blank : cH ≠ 0 := by decide
+@[simp] theorem cX_ne_blank : cX ≠ 0 := by decide
+@[simp] theorem blank_ne_c1 : (0 : Γ₅) ≠ c1 := by decide
+@[simp] theorem blank_ne_cH : (0 : Γ₅) ≠ cH := by decide
+@[simp] theorem blank_ne_cX : (0 : Γ₅) ≠ cX := by decide
+
 /-- 扫描一个格子：按当前奇偶状态决定删或留。 -/
 def markNext (q : LogQ) (g : Γ₅) : LogQ × Γ₅ :=
   if q.val = 1 then (if g = c1 then (⟨2, by decide⟩, cX) else (q, g))
@@ -228,6 +243,91 @@ theorem sweepCell (K : List Γ₅) (Vr : List Γ₅) :
       hV' (hV b (by simp))
     have hcomp := ReachesLog_trans (reaches_single_log (by simpa using hstep)) hIH
     simpa [sweepFrom, List.reverse_cons, List.append_assoc] using hcomp
+
+
+/-! ## 扫前一步：从最右空白进入 -/
+
+/-- 从最右空白（状态 0）进入，扫完整块，停在 `#`。 -/
+theorem sweepAll (K : List Γ₅) (U : List Γ₅) (r : List Γ₅)
+    (hU : ∀ x ∈ U, x = c1 ∨ x = cX) (hne : U ≠ []) :
+    ReachesLog (Cfg.mk ⟨0, by decide⟩ (U ++ cH :: K.reverse) 0 r)
+      (Cfg.mk (sweepFrom ⟨1, by decide⟩ U).1 K.reverse cH
+        ((sweepFrom ⟨1, by decide⟩ U).2.reverse ++ 0 :: r)) := by
+  cases U with
+  | nil => exact absurd rfl hne
+  | cons a Vr =>
+    have hstep : logTM.step (Cfg.mk ⟨0, by decide⟩ ((a :: Vr) ++ cH :: K.reverse) 0 r)
+        = Cfg.mk ⟨1, by decide⟩ (Vr ++ cH :: K.reverse) a (0 :: r) := by
+      have h := LogStep.step0 (l := a :: (Vr ++ cH :: K.reverse)) (g := 0) (r := r)
+      simpa using h
+    have hrest := sweepCell K Vr ⟨1, by decide⟩ (Or.inl rfl) a (0 :: r)
+      (fun x hx => hU x (by simp [hx])) (hU a (by simp))
+    exact ReachesLog_trans (reaches_single_log hstep) hrest
+
+/-! ## 语法侧：计数与终态 -/
+
+/-- 全是死格时：扫完什么都不改，状态还是 1。 -/
+theorem sweepFrom_dead (U : List Γ₅) (hU : ∀ x ∈ U, x = cX) :
+    sweepFrom ⟨1, by decide⟩ U = (⟨1, by decide⟩, U) := by
+  induction U with
+  | nil => rfl
+  | cons g U' ih =>
+    have hg : g = cX := hU g (by simp)
+    subst hg
+    have hU' : ∀ x ∈ U', x = cX := fun x hx => hU x (by simp [hx])
+    have hs := ih hU'
+    simp [sweepFrom, markNext, ↓reduceIte]
+    exact ⟨by simpa using congrArg Prod.fst hs, by simpa using congrArg Prod.snd hs⟩
+
+/-- 状态落在 `{2,3}` 时，扫完仍落在 `{2,3}`。 -/
+theorem markNext_23 (q : LogQ) (hq : q.val = 2 ∨ q.val = 3) (g : Γ₅)
+    (hg : g = c1 ∨ g = cX) : (markNext q g).1.val = 2 ∨ (markNext q g).1.val = 3 := by
+  rcases hq with h | h
+  · have hq2 : q = ⟨2, by decide⟩ := Fin.ext h
+    subst hq2
+    rcases hg with rfl | rfl <;> simp [markNext]
+  · have hq3 : q = ⟨3, by decide⟩ := Fin.ext h
+    subst hq3
+    rcases hg with rfl | rfl <;> simp [markNext]
+
+theorem sweepFrom_live_state (U : List Γ₅) (hU : ∀ x ∈ U, x = c1 ∨ x = cX) :
+    ∀ (q : LogQ), (q.val = 2 ∨ q.val = 3) →
+      (sweepFrom q U).1.val = 2 ∨ (sweepFrom q U).1.val = 3 := by
+  induction U with
+  | nil => intro q hq; simpa [sweepFrom] using hq
+  | cons g U' ih =>
+    intro q hq
+    have hU' : ∀ x ∈ U', x = c1 ∨ x = cX := fun x hx => hU x (by simp [hx])
+    have hg : g = c1 ∨ g = cX := hU g (by simp)
+    have hnext := markNext_23 q hq g hg
+    simpa [sweepFrom] using ih hU' (markNext q g).1 hnext
+
+/-- 活格数 `k ↦ ⌊k/2⌋`（状态 1 与 2 互相归纳）。 -/
+theorem sweepFrom_count (U : List Γ₅) (hU : ∀ x ∈ U, x = c1 ∨ x = cX) :
+    (sweepFrom ⟨1, by decide⟩ U).2.count c1 = U.count c1 / 2 ∧
+    (sweepFrom ⟨2, by decide⟩ U).2.count c1 = (U.count c1 + 1) / 2 ∧
+    (sweepFrom ⟨3, by decide⟩ U).2.count c1 = U.count c1 / 2 := by
+  induction U with
+  | nil => simp [sweepFrom]
+  | cons g U' ih =>
+    have hU' : ∀ x ∈ U', x = c1 ∨ x = cX := fun x hx => hU x (by simp [hx])
+    obtain ⟨ih1, ih2, ih3⟩ := ih hU'
+    rcases hU g (by simp) with rfl | rfl
+    · refine ⟨?_, ?_, ?_⟩
+      · simp [sweepFrom, markNext, ↓reduceIte, List.count_cons]
+        exact ih2
+      · simp [sweepFrom, markNext, ↓reduceIte, List.count_cons]
+        have h3 : List.count c1 (sweepFrom (3 : LogQ) U').2 = List.count c1 U' / 2 := ih3
+        omega
+      · simp [sweepFrom, markNext, ↓reduceIte, List.count_cons]
+        exact ih2
+    · refine ⟨?_, ?_, ?_⟩
+      · simp [sweepFrom, markNext, ↓reduceIte, List.count_cons]
+        exact ih1
+      · simp [sweepFrom, markNext, ↓reduceIte, List.count_cons]
+        exact ih2
+      · simp [sweepFrom, markNext, ↓reduceIte, List.count_cons]
+        exact ih3
 
 end LogProof
 end PvsNP
