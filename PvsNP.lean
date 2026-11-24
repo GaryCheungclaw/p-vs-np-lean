@@ -45,3 +45,5 @@ import PvsNP.Collapse
 import PvsNP.NaturalProofs
 import PvsNP.SpaceQuery2
 import PvsNP.Interp
+import PvsNP.PowTM
+import PvsNP.PowCycle

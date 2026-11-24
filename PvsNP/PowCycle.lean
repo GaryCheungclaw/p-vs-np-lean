@@ -1,4 +1,5 @@
 import PvsNP.PowTM
+set_option linter.dupNamespace false
 
 /-!
 # 幂打印机（brick 3）：主定理
@@ -290,3 +291,292 @@ end PvsNP
 namespace PvsNP
 open Relation
 namespace PowProof
+
+/-- 复位区（按带子顺序）：`X^i ++ C^i ++ [空白]`。 -/
+def Mx (i : ℕ) : List Γ₅ := List.replicate i cX ++ List.replicate i cC ++ [(0 : Γ₅)]
+
+theorem Mx_eq (i : ℕ) : Mx i = (marks i).reverse ++ [(0 : Γ₅)] := by
+  simp [Mx, marks, List.reverse_append]
+
+theorem Mx_zero : Mx 0 = [(0 : Γ₅)] := rfl
+
+theorem Mx_succ (i : ℕ) :
+    Mx (i + 1) = cX :: (List.replicate i cX ++ List.replicate (i + 1) cC ++ [(0 : Γ₅)]) := by
+  unfold Mx
+  rw [List.replicate_succ (n := i) (a := cX)]
+  rfl
+
+/-- 同符号的 `cons` 与 `replicate` 可以换位（一律右侧化）。 -/
+theorem rep_cons_shift (m : ℕ) (a : Γ₅) (R : List Γ₅) :
+    a :: (List.replicate m a ++ R) = List.replicate m a ++ a :: R := by
+  induction m with
+  | zero => rfl
+  | succ m ih =>
+    simp only [List.replicate_succ, List.cons_append]
+    rw [ih]
+
+/-- 从一轮开头扫到最近的 `H`（此时块已空）。 -/
+theorem scanToH (zs : List Γ₅) :
+    (∀ y ∈ zs, y = cX ∨ y = cC) → ∀ (t : ℕ),
+      ReachesPow (Cfg.mk ⟨0, by decide⟩ (zs ++ List.replicate (t + 1) cH) 0 [])
+        (Cfg.mk ⟨1, by decide⟩ (List.replicate t cH) cH (zs.reverse ++ [(0 : Γ₅)])) := by
+  intro hM t
+  cases zs with
+  | nil =>
+    have hs : powTM.step (Cfg.mk ⟨0, by decide⟩ (List.replicate (t + 1) cH) 0 [])
+        = (match List.replicate (t + 1) cH with
+            | [] => Cfg.mk ⟨1, by decide⟩ [] 0 ((0 : Γ₅) :: [])
+            | b :: l' => Cfg.mk ⟨1, by decide⟩ l' b ((0 : Γ₅) :: [])) :=
+      PowStep.step0 _ 0 _
+    simpa [List.replicate_succ] using reaches_single hs
+  | cons y ys =>
+    have hy : y = cX ∨ y = cC := hM y (by simp)
+    have hys : ∀ z ∈ ys, z = cX ∨ z = cC := fun z hz => hM z (by simp [hz])
+    have hs1 : ReachesPow (Cfg.mk ⟨0, by decide⟩ ((y :: ys) ++ List.replicate (t + 1) cH) 0 [])
+        (Cfg.mk ⟨1, by decide⟩ (ys ++ List.replicate (t + 1) cH) y [(0 : Γ₅)]) := by
+      have hs : powTM.step (Cfg.mk ⟨0, by decide⟩ ((y :: ys) ++ List.replicate (t + 1) cH) 0 [])
+          = (match (y :: ys) ++ List.replicate (t + 1) cH with
+              | [] => Cfg.mk ⟨1, by decide⟩ [] 0 ((0 : Γ₅) :: [])
+              | b :: l' => Cfg.mk ⟨1, by decide⟩ l' b ((0 : Γ₅) :: [])) :=
+        PowStep.step0 _ 0 _
+      simpa using reaches_single hs
+    have hs2 := walkLeft1 ys hys cH (List.replicate t cH) [(0 : Γ₅)] y hy
+    exact ReachesPow_trans (by simpa [List.replicate_succ, List.append_assoc] using hs1)
+      (by simpa [List.reverse_cons, List.append_assoc] using hs2)
+
+/-- 标记串的每个元素都是标记。 -/
+theorem marks_clean (i : ℕ) : ∀ y ∈ marks i, y = cX ∨ y = cC := by
+  intro y hy
+  simp only [marks, List.mem_append] at hy
+  rcases hy with h | h
+  · exact Or.inr (List.eq_of_mem_replicate h)
+  · exact Or.inl (List.eq_of_mem_replicate h)
+
+/-- 扫描段：一轮开头 → 撞到 `H` 后跑到最右端（状态 3）。 -/
+theorem exitScan (t i : ℕ) : ReachesPow (Pcfg (t + 1) 0 i)
+    (Cfg.mk ⟨3, by decide⟩ (marks i ++ List.replicate (t + 1) cH) 0 []) := by
+  have h0 : ReachesPow (Pcfg (t + 1) 0 i)
+      (Cfg.mk ⟨1, by decide⟩ (List.replicate t cH) cH (Mx i)) := by
+    have hz : Pcfg (t + 1) 0 i
+        = Cfg.mk ⟨0, by decide⟩ (marks i ++ List.replicate (t + 1) cH) 0 [] := by
+      unfold Pcfg
+      simp
+    rw [hz]
+    have hsc := scanToH (marks i) (marks_clean i) t
+    rw [← Mx_eq i] at hsc
+    exact hsc
+  cases i with
+  | zero =>
+    refine ReachesPow_trans h0 ?_
+    have hs := reaches_single (PowStep.step1_H (List.replicate t cH) (Mx 0))
+    simpa [Mx_zero, List.replicate_succ, marks] using hs
+  | succ j =>
+    have h1 : ReachesPow (Cfg.mk ⟨1, by decide⟩ (List.replicate t cH) cH (Mx (j + 1)))
+        (Cfg.mk ⟨3, by decide⟩ (cH :: List.replicate t cH) cX
+          (List.replicate j cX ++ List.replicate (j + 1) cC ++ [(0 : Γ₅)])) := by
+      have hs := reaches_single (PowStep.step1_H (List.replicate t cH) (Mx (j + 1)))
+      simpa [Mx_succ] using hs
+    have h2 := walkRight3 (List.replicate j cX ++ List.replicate (j + 1) cC)
+      (fun x hx => by
+        simp only [List.mem_append] at hx
+        rcases hx with h | h
+        · rw [List.eq_of_mem_replicate h]; decide
+        · rw [List.eq_of_mem_replicate h]; decide)
+      (cH :: List.replicate t cH) cX (by decide)
+    refine ReachesPow_trans h0 (ReachesPow_trans h1 ?_)
+    have hconv : Cfg.mk (Q := PowQ) (Γ := Γ₅) ⟨3, by decide⟩
+          (marks (j + 1) ++ List.replicate (t + 1) cH) 0 []
+        = Cfg.mk (Q := PowQ) (Γ := Γ₅) ⟨3, by decide⟩
+          (List.replicate (j + 1) cC ++ List.replicate j cX ++ cX :: cH :: List.replicate t cH) 0 [] := by
+      simp only [marks, List.append_assoc, List.replicate_succ, List.cons_append, rep_cons_shift]
+    rw [hconv]
+    simpa [List.reverse_append, List.append_assoc, rep_cons_shift] using h2
+
+/-- 复位段：状态 3 在最右端 → 消费一个 `H`、回到一轮开头。 -/
+theorem exitReset (t i : ℕ) :
+    ReachesPow (Cfg.mk ⟨3, by decide⟩ (marks i ++ List.replicate (t + 1) cH) 0 [])
+      (Pcfg t (2 * i + 1) 0) := by
+  cases i with
+  | zero =>
+    have h1 : ReachesPow (Cfg.mk ⟨3, by decide⟩ (marks 0 ++ List.replicate (t + 1) cH) 0 [])
+        (Cfg.mk ⟨4, by decide⟩ (List.replicate t cH) cH [(0 : Γ₅)]) := by
+      have hs : powTM.step (Cfg.mk ⟨3, by decide⟩ (marks 0 ++ List.replicate (t + 1) cH) 0 [])
+          = (match marks 0 ++ List.replicate (t + 1) cH with
+              | [] => Cfg.mk ⟨4, by decide⟩ [] 0 ((0 : Γ₅) :: [])
+              | b :: l' => Cfg.mk ⟨4, by decide⟩ l' b ((0 : Γ₅) :: [])) :=
+        PowStep.step3_blank _ _
+      simpa [marks, List.replicate_succ] using reaches_single hs
+    have h2 : ReachesPow (Cfg.mk ⟨4, by decide⟩ (List.replicate t cH) cH [(0 : Γ₅)])
+        (Cfg.mk ⟨5, by decide⟩ (c1 :: List.replicate t cH) 0 []) := by
+      simpa using reaches_single (PowStep.step4_H (List.replicate t cH) [(0 : Γ₅)])
+    have h3 : ReachesPow (Cfg.mk ⟨5, by decide⟩ (c1 :: List.replicate t cH) 0 [])
+        (Pcfg t (2 * 0 + 1) 0) := by
+      have hs := reaches_single (PowStep.step5_blank (c1 :: List.replicate t cH) [])
+      simpa [Pcfg, marks, List.replicate_succ] using hs
+    exact ReachesPow_trans h1 (ReachesPow_trans h2 h3)
+  | succ j =>
+    have h1 : ReachesPow (Cfg.mk ⟨3, by decide⟩ (marks (j + 1) ++ List.replicate (t + 1) cH) 0 [])
+        (Cfg.mk ⟨4, by decide⟩
+          ((List.replicate j cC ++ List.replicate (j + 1) cX) ++ cH :: List.replicate t cH) cC [(0 : Γ₅)]) := by
+      have hs : powTM.step (Cfg.mk ⟨3, by decide⟩ (marks (j + 1) ++ List.replicate (t + 1) cH) 0 [])
+          = (match marks (j + 1) ++ List.replicate (t + 1) cH with
+              | [] => Cfg.mk ⟨4, by decide⟩ [] 0 ((0 : Γ₅) :: [])
+              | b :: l' => Cfg.mk ⟨4, by decide⟩ l' b ((0 : Γ₅) :: [])) :=
+        PowStep.step3_blank _ _
+      simpa [marks, List.replicate_succ, List.append_assoc] using reaches_single hs
+    have h2 : ReachesPow (Cfg.mk ⟨4, by decide⟩
+        ((List.replicate j cC ++ List.replicate (j + 1) cX) ++ cH :: List.replicate t cH) cC [(0 : Γ₅)])
+        (Cfg.mk ⟨4, by decide⟩ (List.replicate t cH) cH (List.replicate (2 * (j + 1)) c1 ++ [(0 : Γ₅)])) := by
+      have hs := resetSweep (List.replicate j cC ++ List.replicate (j + 1) cX)
+        (fun y hy => by
+          simp only [List.mem_append] at hy
+          rcases hy with h | h
+          · exact Or.inr (List.eq_of_mem_replicate h)
+          · exact Or.inl (List.eq_of_mem_replicate h))
+        (List.replicate t cH) [(0 : Γ₅)] cC (Or.inr rfl)
+      have hlen : (List.replicate j cC ++ List.replicate (j + 1) cX).length + 1 = 2 * (j + 1) := by
+        simp
+        omega
+      rw [hlen] at hs
+      exact hs
+    have h3 : ReachesPow (Cfg.mk ⟨4, by decide⟩ (List.replicate t cH) cH (List.replicate (2 * (j + 1)) c1 ++ [(0 : Γ₅)]))
+        (Cfg.mk ⟨5, by decide⟩ (c1 :: List.replicate t cH) c1 (List.replicate (2 * (j + 1) - 1) c1 ++ [(0 : Γ₅)])) := by
+      have hs := reaches_single (PowStep.step4_H (List.replicate t cH) (List.replicate (2 * (j + 1)) c1 ++ [(0 : Γ₅)]))
+      rw [show 2 * (j + 1) = (2 * (j + 1) - 1) + 1 from by omega, List.replicate_succ] at hs
+      exact hs
+    have h4 : ReachesPow (Cfg.mk ⟨5, by decide⟩ (c1 :: List.replicate t cH) c1 (List.replicate (2 * (j + 1) - 1) c1 ++ [(0 : Γ₅)]))
+        (Cfg.mk ⟨5, by decide⟩ (List.replicate (2 * (j + 1) - 1) c1 ++ c1 :: c1 :: List.replicate t cH) 0 []) := by
+      have hs := walkRight5 (List.replicate (2 * (j + 1) - 1) c1)
+        (fun x hx => by rw [List.eq_of_mem_replicate hx]; decide)
+        (c1 :: List.replicate t cH) c1 (by decide)
+      simpa [List.reverse_append, List.append_assoc, rep_cons_shift] using hs
+    have h5 : ReachesPow (Cfg.mk ⟨5, by decide⟩ (List.replicate (2 * (j + 1) - 1) c1 ++ c1 :: c1 :: List.replicate t cH) 0 [])
+        (Pcfg t (2 * (j + 1) + 1) 0) := by
+      have hs := reaches_single (PowStep.step5_blank
+        (List.replicate (2 * (j + 1) - 1) c1 ++ c1 :: c1 :: List.replicate t cH) [])
+      have hrep : Pcfg t (2 * (j + 1) + 1) 0
+          = Cfg.mk (Q := PowQ) (Γ := Γ₅) ⟨0, by decide⟩
+            (List.replicate (2 * (j + 1) - 1) c1 ++ c1 :: c1 :: List.replicate t cH) 0 [] := by
+        unfold Pcfg
+        simp only [marks, List.replicate_zero, List.nil_append]
+        rw [show 2 * (j + 1) + 1 = (2 * (j + 1) - 1) + 1 + 1 from by omega,
+          List.replicate_succ', List.replicate_succ']
+        simp [List.append_assoc, List.singleton_append]
+      rw [hrep]
+      simpa using hs
+    exact ReachesPow_trans h1 (ReachesPow_trans h2 (ReachesPow_trans h3 (ReachesPow_trans h4 h5)))
+
+/-- 一轮：`Pcfg (t+1) k 0 → Pcfg t (2k+1) 0`。 -/
+theorem exit (t i : ℕ) : ReachesPow (Pcfg (t + 1) 0 i) (Pcfg t (2 * i + 1) 0) :=
+  ReachesPow_trans (exitScan t i) (exitReset t i)
+
+/-- 一整轮：`Pcfg (t+1) k 0 → Pcfg t (2k+1) 0`（含计数器递减）。 -/
+theorem round (t k : ℕ) : ReachesPow (Pcfg (t + 1) k 0) (Pcfg t (2 * k + 1) 0) := by
+  have h1 : ReachesPow (Pcfg (t + 1) k 0) (Pcfg (t + 1) 0 k) := by
+    simpa using passIter (t + 1) k k (le_refl k)
+  exact ReachesPow_trans h1 (exit t k)
+
+/-- 跑满 `m` 轮后的块长：`2^m (b+1) - 1`。 -/
+def blk (m b : ℕ) : ℕ := 2 ^ m * (b + 1) - 1
+
+theorem blk_zero (b : ℕ) : blk 0 b = b := by
+  unfold blk
+  simp
+
+theorem blk_succ (m b : ℕ) : blk m (2 * b + 1) = blk (m + 1) b := by
+  unfold blk
+  have hp : 2 ^ m * ((2 * b + 1) + 1) = 2 ^ (m + 1) * (b + 1) := by
+    rw [Nat.pow_succ]
+    ring
+  rw [hp]
+
+/-- 跑满 `m` 轮：`Pcfg m b 0 → Pcfg 0 (blk m b) 0`。 -/
+theorem rounds (m b : ℕ) : ReachesPow (Pcfg m b 0) (Pcfg 0 (blk m b) 0) := by
+  induction m generalizing b with
+  | zero =>
+    rw [blk_zero]
+    exact ReflTransGen.refl
+  | succ m ih =>
+    have h1 : ReachesPow (Pcfg (m + 1) b 0) (Pcfg m (2 * b + 1) 0) := round m b
+    have h2 := ih (2 * b + 1)
+    rw [blk_succ] at h2
+    exact ReachesPow_trans h1 h2
+
+/-- 收尾：计数器空了以后把标记全部扫完就接受，带子计数 `2k`。 -/
+theorem finish (k : ℕ) : ∃ c, ReachesPow (Pcfg 0 k 0) c ∧
+    c.state = ⟨6, by decide⟩ ∧ uc (content c) = 2 * k := by
+  cases k with
+  | zero =>
+    have hP : Pcfg 0 0 0 = Cfg.mk (Q := PowQ) (Γ := Γ₅) ⟨0, by decide⟩ [] (0 : Γ₅) [] := by
+      simp [Pcfg, marks]
+    have hs : ReachesPow (Cfg.mk (Q := PowQ) (Γ := Γ₅) ⟨0, by decide⟩ [] (0 : Γ₅) [])
+        (Cfg.mk (Q := PowQ) (Γ := Γ₅) ⟨1, by decide⟩ [] (0 : Γ₅) [(0 : Γ₅)]) := by
+      simpa using reaches_single (PowStep.step0 [] (0 : Γ₅) [])
+    have hb : ReachesPow (Cfg.mk (Q := PowQ) (Γ := Γ₅) ⟨1, by decide⟩ [] (0 : Γ₅) [(0 : Γ₅)])
+        (Cfg.mk (Q := PowQ) (Γ := Γ₅) ⟨6, by decide⟩ [] (0 : Γ₅) [(0 : Γ₅)]) := by
+      simpa using reaches_single (PowStep.step1_blank [] [(0 : Γ₅)])
+    refine ⟨_, ReachesPow_trans (by rw [hP]; exact ReflTransGen.refl) (ReachesPow_trans hs hb), rfl, ?_⟩
+    simp [uc, content, c1, cX, cC, List.count_cons, List.count_nil]
+  | succ j =>
+    have h1 := passIter 0 (j + 1) (j + 1) (le_refl (j + 1))
+    simp only [Nat.sub_self] at h1
+    have hP : Pcfg 0 0 (j + 1) = Cfg.mk ⟨0, by decide⟩ (marks (j + 1)) 0 [] := by
+      unfold Pcfg
+      simp
+    rw [hP] at h1
+    have h2 : ReachesPow (Cfg.mk ⟨0, by decide⟩ (marks (j + 1)) 0 [])
+        (Cfg.mk ⟨1, by decide⟩ (List.replicate j cC ++ List.replicate (j + 1) cX) cC [(0 : Γ₅)]) := by
+      have hs : powTM.step (Cfg.mk ⟨0, by decide⟩ (marks (j + 1)) 0 [])
+          = (match marks (j + 1) with
+              | [] => Cfg.mk ⟨1, by decide⟩ [] 0 ((0 : Γ₅) :: [])
+              | b :: l' => Cfg.mk ⟨1, by decide⟩ l' b ((0 : Γ₅) :: [])) :=
+        PowStep.step0 _ 0 _
+      simpa [marks, List.replicate_succ, List.append_assoc] using reaches_single hs
+    have h3 : ReachesPow (Cfg.mk ⟨1, by decide⟩ (List.replicate j cC ++ List.replicate (j + 1) cX) cC [(0 : Γ₅)])
+        (Cfg.mk ⟨6, by decide⟩ [] 0
+          (List.replicate (j + 1) cX ++ List.replicate j cC ++ cC :: [(0 : Γ₅)])) := by
+      have hw := walkLeft1Blank (List.replicate j cC ++ List.replicate (j + 1) cX)
+        (fun y hy => by
+          simp only [List.mem_append] at hy
+          rcases hy with h | h
+          · exact Or.inr (List.eq_of_mem_replicate h)
+          · exact Or.inl (List.eq_of_mem_replicate h))
+        [(0 : Γ₅)] cC (Or.inr rfl)
+      refine ReachesPow_trans hw ?_
+      have hb := reaches_single (PowStep.step1_blank []
+        ((List.replicate j cC ++ List.replicate (j + 1) cX).reverse ++ cC :: [(0 : Γ₅)]))
+      simpa [List.reverse_append, List.append_assoc, rep_cons_shift] using hb
+    refine ⟨_, ReachesPow_trans h1 (ReachesPow_trans h2 h3), rfl, ?_⟩
+    simp [uc, content, List.count_append, List.count_replicate, List.count_nil, c1, cX, cC]
+    omega
+
+/-- 主定理：`Pcfg m b 0` 跑到接受，带子一元计数正好 `2 · blk m b`。 -/
+theorem powTM_budget (m b : ℕ) :
+    ∃ c, ReachesPow (Pcfg m b 0) c ∧ c.state = ⟨6, by decide⟩ ∧
+      uc (content c) = 2 * blk m b := by
+  obtain ⟨c, h1, h2, h3⟩ := finish (blk m b)
+  exact ⟨c, ReachesPow_trans (rounds m b) h1, h2, h3⟩
+
+/-- 推论：一元计数至少 `b · 2^m`（幂打印机的预算下界）。 -/
+theorem powTM_budget_ge (m b : ℕ) :
+    ∃ c, ReachesPow (Pcfg m b 0) c ∧ c.state = ⟨6, by decide⟩ ∧
+      b * 2 ^ m ≤ uc (content c) := by
+  obtain ⟨c, h1, h2, h3⟩ := powTM_budget m b
+  refine ⟨c, h1, h2, ?_⟩
+  rw [h3]
+  have hX : 0 < 2 ^ m := Nat.pow_pos (by decide : 0 < 2)
+  unfold blk
+  have h1 : b * 2 ^ m + 2 ≤ 2 * (2 ^ m * (b + 1)) := by nlinarith [hX]
+  omega
+
+end PowProof
+end PvsNP
+
+#print axioms PvsNP.PowProof.pass
+#print axioms PvsNP.PowProof.passIter
+#print axioms PvsNP.PowProof.exit
+#print axioms PvsNP.PowProof.round
+#print axioms PvsNP.PowProof.rounds
+#print axioms PvsNP.PowProof.finish
+#print axioms PvsNP.PowProof.powTM_budget
+#print axioms PvsNP.PowProof.powTM_budget_ge
