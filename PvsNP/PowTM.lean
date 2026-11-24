@@ -106,7 +106,7 @@ theorem step0 (l : List Γ₅) (g : Γ₅) (r : List Γ₅) :
         | [] => Cfg.mk ⟨1, by decide⟩ [] 0 (g :: r)
         | b :: l' => Cfg.mk ⟨1, by decide⟩ l' b (g :: r)) := by
   have hnh := halted_0 (l := l) (g := g) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, TM.move]
   cases l <;> rfl
 
@@ -115,7 +115,7 @@ theorem step1_one (l r : List Γ₅) :
     powTM.step (Cfg.mk ⟨1, by decide⟩ l c1 r) =
       Cfg.mk ⟨2, by decide⟩ (cX :: l) (r.headD 0) r.tail := by
   have hnh := halted_1 (l := l) (g := c1) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, TM.move]
   cases r <;> rfl
 
@@ -125,7 +125,7 @@ theorem step1_H (l r : List Γ₅) :
       Cfg.mk ⟨3, by decide⟩ (cH :: l) (r.headD 0) r.tail := by
   have hnh := halted_1 (l := l) (g := cH) (r := r)
   have hc1 : cH ≠ c1 := by decide
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, hc1, TM.move]
   cases r <;> rfl
 
@@ -136,7 +136,7 @@ theorem step1_blank (l r : List Γ₅) :
   have hnh := halted_1 (l := l) (g := 0) (r := r)
   have h01 : (0 : Γ₅) ≠ c1 := by decide
   have h0H : (0 : Γ₅) ≠ cH := by decide
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, h01, h0H, TM.move]
 
 /-- 状态 1、标记符号：左移。 -/
@@ -147,7 +147,7 @@ theorem step1_other {g : Γ₅} (hg1 : g ≠ c1) (hgH : g ≠ cH) (hg0 : g ≠ 0
         | [] => Cfg.mk ⟨1, by decide⟩ [] 0 (g :: r)
         | b :: l' => Cfg.mk ⟨1, by decide⟩ l' b (g :: r)) := by
   have hnh := halted_1 (l := l) (g := g) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, hg1, hgH, hg0, TM.move]
   cases l <;> rfl
 
@@ -156,7 +156,7 @@ theorem step2_blank (l r : List Γ₅) :
     powTM.step (Cfg.mk ⟨2, by decide⟩ l 0 r) =
       Cfg.mk ⟨0, by decide⟩ (cC :: l) (r.headD 0) r.tail := by
   have hnh := halted_2 (l := l) (g := 0) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, TM.move]
   cases r <;> rfl
 
@@ -165,7 +165,7 @@ theorem step2_right {g : Γ₅} (hg : g ≠ 0) (l r : List Γ₅) :
     powTM.step (Cfg.mk ⟨2, by decide⟩ l g r) =
       Cfg.mk ⟨2, by decide⟩ (g :: l) (r.headD 0) r.tail := by
   have hnh := halted_2 (l := l) (g := g) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, hg, TM.move]
   cases r <;> rfl
 
@@ -176,7 +176,7 @@ theorem step3_blank (l r : List Γ₅) :
         | [] => Cfg.mk ⟨4, by decide⟩ [] 0 (0 :: r)
         | b :: l' => Cfg.mk ⟨4, by decide⟩ l' b (0 :: r)) := by
   have hnh := halted_3 (l := l) (g := 0) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, TM.move]
   cases l <;> rfl
 
@@ -185,7 +185,7 @@ theorem step3_right {g : Γ₅} (hg : g ≠ 0) (l r : List Γ₅) :
     powTM.step (Cfg.mk ⟨3, by decide⟩ l g r) =
       Cfg.mk ⟨3, by decide⟩ (g :: l) (r.headD 0) r.tail := by
   have hnh := halted_3 (l := l) (g := g) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, hg, TM.move]
   cases r <;> rfl
 
@@ -196,7 +196,7 @@ theorem step4_X (l r : List Γ₅) :
         | [] => Cfg.mk ⟨4, by decide⟩ [] 0 (c1 :: r)
         | b :: l' => Cfg.mk ⟨4, by decide⟩ l' b (c1 :: r)) := by
   have hnh := halted_4 (l := l) (g := cX) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, TM.move]
   cases l <;> rfl
 
@@ -208,7 +208,7 @@ theorem step4_C (l r : List Γ₅) :
         | b :: l' => Cfg.mk ⟨4, by decide⟩ l' b (c1 :: r)) := by
   have hnh := halted_4 (l := l) (g := cC) (r := r)
   have hCX : cC ≠ cX := by decide
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, hCX, TM.move]
   cases l <;> rfl
 
@@ -219,7 +219,7 @@ theorem step4_H (l r : List Γ₅) :
   have hnh := halted_4 (l := l) (g := cH) (r := r)
   have hHX : cH ≠ cX := by decide
   have hHC : cH ≠ cC := by decide
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, hHX, hHC, TM.move]
   cases r <;> rfl
 
@@ -231,7 +231,7 @@ theorem step4_other {g : Γ₅} (hgX : g ≠ cX) (hgC : g ≠ cC) (hgH : g ≠ c
         | [] => Cfg.mk ⟨4, by decide⟩ [] 0 (g :: r)
         | b :: l' => Cfg.mk ⟨4, by decide⟩ l' b (g :: r)) := by
   have hnh := halted_4 (l := l) (g := g) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, hgX, hgC, hgH, TM.move]
   cases l <;> rfl
 
@@ -240,7 +240,7 @@ theorem step5_blank (l r : List Γ₅) :
     powTM.step (Cfg.mk ⟨5, by decide⟩ l 0 r) =
       Cfg.mk ⟨0, by decide⟩ l 0 r := by
   have hnh := halted_5 (l := l) (g := 0) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, TM.move]
 
 /-- 状态 5、非空白：右移。 -/
@@ -248,7 +248,7 @@ theorem step5_right {g : Γ₅} (hg : g ≠ 0) (l r : List Γ₅) :
     powTM.step (Cfg.mk ⟨5, by decide⟩ l g r) =
       Cfg.mk ⟨5, by decide⟩ (g :: l) (r.headD 0) r.tail := by
   have hnh := halted_5 (l := l) (g := g) (r := r)
-  rw [TM.step, if_neg hnh]
+  rw [TM.step, ite_eq_right hnh]
   simp [powTM, ↓reduceIte, hg, TM.move]
   cases r <;> rfl
 
