@@ -60,3 +60,4 @@ import PvsNP.PadQueryOTM
 import PvsNP.TableQuery2
 import PvsNP.BitsEmit
 import PvsNP.PrepTM
+import PvsNP.TagEmit
