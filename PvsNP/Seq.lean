@@ -247,12 +247,25 @@ theorem seq_run_accept_from (hbl : M.blank = N.blank) (c : Cfg Q₁ Γ) {t : ℕ
   rw [show t + 1 + s = (t + 1) + s by omega, TM.run_add, h1]
   exact seq_run_inr M N hbl _ _ _ s hN
 
-
-#print axioms PvsNP.TM.seq_run_accept_from
+/-- **拼起来（好用的版本）**：把「`M` 跑完落在哪儿」直接给成格局 `c'`。
+`seq_run_accept_from` 的副条件里写的是 `(M.run t c).left` 这种投影项，喂起来很别扭；
+这一版让调用方直接给 `c'` 和 `M.run t c = c'`。 -/
+theorem seq_run_accept_from' (hbl : M.blank = N.blank) (c c' : Cfg Q₁ Γ) {t : ℕ}
+    (hrun : M.run t c = c')
+    (hM : ∀ i < t, (M.run i c).state ≠ M.accept ∧ (M.run i c).state ≠ M.reject)
+    (hacc : c'.state = M.accept) (s : ℕ)
+    (hN : ∀ i < s,
+      (N.run i ⟨N.start, c'.left, c'.head, c'.right⟩).state ≠ N.accept
+      ∧ (N.run i ⟨N.start, c'.left, c'.head, c'.right⟩).state ≠ N.reject) :
+    (M.seq N).run (t + 1 + s) ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = ⟨Sum.inr (N.run s ⟨N.start, c'.left, c'.head, c'.right⟩).state,
+          (N.run s ⟨N.start, c'.left, c'.head, c'.right⟩).left,
+          (N.run s ⟨N.start, c'.left, c'.head, c'.right⟩).head,
+          (N.run s ⟨N.start, c'.left, c'.head, c'.right⟩).right⟩ := by
+  subst hrun
+  exact seq_run_accept_from M N hbl c hM hacc s hN
 
 end TM
-
-#print axioms PvsNP.TM.seq_run_accept_from
 
 end PvsNP
 
