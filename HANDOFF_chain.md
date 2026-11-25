@@ -85,3 +85,28 @@
 - `Sum.inr_ne_inr` 不存在；复合不等式用「`Sum.inr.inj` 剥两层 + `congrArg Fin.val` + `by simp`」。
 - 每加一段就 `rw [show 机器.start = ⟨0, by decide⟩ from rfl]`（`start` 是投影，语法和字面量不同）。
 - 收尾标准动作：`simp only [OSeq.embR]` 摊平，再 `exact congrArg (OSeq.embR ...) h`。
+
+## 2026-11-25 19:2x 状态（T1–T8）
+
+| 任务 | 状态 | 位置 |
+|---|---|---|
+| T1 表布局 + 读表层 | ✅ | `PvsNP/TapeTable.lean`（`0100131`），规范 `NOTES_T1_layout.md` |
+| T4 与 `stepData` 会合点 | ✅ 前置 | `PvsNP/StepSpec.lean`（`e0b673c`） |
+| T2 表编码 | ✅ | `/tmp/pvnp_A` → 已提交 `0d9fee9`（`ΓL`/`encU`/`decU`/`markL`/`decEnt`），待合并 |
+| T3 写格移头换态机 | 🔄 | 同一文件的 `T3` 段，A 在写 |
+| T5 计数器 | ✅ 一轮 + 迭代 | `PvsNP/CountFix.lean`、`PvsNP/CountRun.lean`（`55db7e8`、`b192090`） |
+| T6 复制机 | ✅ | `PvsNP/CodeCopyTM.lean`（命名空间 `PvsNP.Copy`，避免 `pad` 重名） |
+| T8 空间账 | ✅ | `PvsNP/SpaceAccount.lean` |
+
+### T5 的已知边界（写给 T7）
+
+- `incN k bs = some s` → `∃ K ≤ k*(2|bs|+6)`，跑 `K` 步从 `st1 bs` 到 `st1 s`（已证）。
+- **还没证**：「走满 `2^m` 轮一定溢出」的一般定理。它需要「位串 ↔ 自然数」桥
+  （`testBit` 那一套），目前只有 `m=2,3` 的 `decide` 验算。
+- 给 T7 的建议：不要等这条；T7 只要「能枚举、每轮有步数上界」就够，`2^m` 的总量
+  可以放在 T7 自己的「候选索引 ↔ 位串」编码里算。
+
+### 合并子代理文件时的坑
+
+- 命名空间撞车：`pad`/`dense` 这类常用名先 `grep` 一遍全仓库；撞了就整份包进子命名空间。
+- 子代理的克隆是 18:5x 的快照，**看不到之后主仓库新增的文件**，会重复造轮子（T6 就是这样）。
