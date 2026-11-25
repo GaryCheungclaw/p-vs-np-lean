@@ -396,7 +396,147 @@ theorem cr_restore : ∀ (kk i : ℕ) (L R : List ΓL), i ≤ kk + 1 →
       rw [show j + 1 = 1 + j by omega, TM.run_add, StepWrite.step_undo L y (List.replicate kk y ++ z :: R)]
       exact cr_restore kk j (o :: L) R hj
 
-end StepA
-end PvsNP
+/-! ### 3.1 一整轮（`j = 0` 与 `j > 0`） -/
 
-#print axioms PvsNP.StepA.cr_restore
+theorem cr_round_zero (pad k : ℕ) (L R : List ΓL) (hpad : 1 ≤ pad) (i : ℕ)
+    (hi : i ≤ 2 * pad + 7) :
+    (StepWrite.copyRun.run i (StepWrite.phaseA pad k 0 L R)).state ≠ (8 : Fin 10) ∧
+    (StepWrite.copyRun.run i (StepWrite.phaseA pad k 0 L R)).state ≠ (9 : Fin 10) := by
+  simp only [StepWrite.phaseA, List.replicate_zero, List.nil_append]
+  have r1 : StepWrite.copyRun.run (pad + 1)
+      ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩
+      = ⟨0, List.replicate pad w ++ x :: L, s, List.replicate (k + 1) o ++ z :: R⟩ :=
+    StepWrite.toSep pad L (List.replicate (k + 1) o ++ z :: R) x (by decide)
+  have b1 : ∀ i < pad + 1,
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (9 : Fin 10) :=
+    fun i hi => by
+      have h := cr_toSep pad i L (List.replicate (k + 1) o ++ z :: R) x (by decide) (by omega)
+      rw [h]
+      exact ⟨by decide, by decide⟩
+  have r2 : StepWrite.copyRun.run 1
+      ⟨0, List.replicate pad w ++ x :: L, s, List.replicate (k + 1) o ++ z :: R⟩
+      = ⟨1, s :: (List.replicate pad w ++ x :: L), o,
+          List.replicate k o ++ z :: R⟩ :=
+    StepWrite.step_enter (List.replicate pad w ++ x :: L) o (List.replicate k o ++ z :: R)
+  have b2 : ∀ i < 1,
+      (StepWrite.copyRun.run i
+        ⟨0, List.replicate pad w ++ x :: L, s, List.replicate (k + 1) o ++ z :: R⟩).state
+          ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i
+        ⟨0, List.replicate pad w ++ x :: L, s, List.replicate (k + 1) o ++ z :: R⟩).state
+          ≠ (9 : Fin 10) := by
+    intro i hi
+    have hi0 : i = 0 := by omega
+    subst hi0
+    refine ⟨?_, ?_⟩ <;> simp [TM.run]
+  have r3 : StepWrite.copyRun.run 1
+      ⟨1, s :: (List.replicate pad w ++ x :: L), o, List.replicate k o ++ z :: R⟩
+      = ⟨2, s :: (List.replicate pad w ++ x :: L), y, List.replicate k o ++ z :: R⟩ :=
+    StepWrite.step_consume (s :: (List.replicate pad w ++ x :: L)) (List.replicate k o ++ z :: R)
+  have b3 : ∀ i < 1,
+      (StepWrite.copyRun.run i
+        ⟨1, s :: (List.replicate pad w ++ x :: L), o, List.replicate k o ++ z :: R⟩).state
+          ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i
+        ⟨1, s :: (List.replicate pad w ++ x :: L), o, List.replicate k o ++ z :: R⟩).state
+          ≠ (9 : Fin 10) := by
+    intro i hi
+    have hi0 : i = 0 := by omega
+    subst hi0
+    refine ⟨?_, ?_⟩ <;> simp [TM.run]
+  have hidx : (s :: List.replicate pad w).length + 2 = pad + 3 := by simp
+  have r4 : StepWrite.copyRun.run (pad + 3)
+      ⟨2, s :: (List.replicate pad w ++ x :: L), y, List.replicate k o ++ z :: R⟩
+      = ⟨3, L, x, (s :: List.replicate pad w).reverse ++ y :: (List.replicate k o ++ z :: R)⟩ := by
+    rw [show pad + 3 = (s :: List.replicate pad w).length + 2 from by simp]
+    exact StepWrite.backToX (s :: List.replicate pad w) L y (List.replicate k o ++ z :: R)
+      (by intro c hc; simp only [List.mem_cons, List.mem_replicate] at hc
+          rcases hc with rfl | ⟨_, rfl⟩
+          · exact (by decide : s ≠ x)
+          · exact (by decide : w ≠ x))
+      (by decide)
+  have b4 : ∀ i < pad + 3,
+      (StepWrite.copyRun.run i
+        ⟨2, s :: (List.replicate pad w ++ x :: L), y, List.replicate k o ++ z :: R⟩).state
+          ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i
+        ⟨2, s :: (List.replicate pad w ++ x :: L), y, List.replicate k o ++ z :: R⟩).state
+          ≠ (9 : Fin 10) := by
+    intro i hi
+    have h := cr_backToX (s :: List.replicate pad w) L y (List.replicate k o ++ z :: R) i
+      (by intro c hc; simp only [List.mem_cons, List.mem_replicate] at hc
+          rcases hc with rfl | ⟨_, rfl⟩
+          · exact (by decide : s ≠ x)
+          · exact (by decide : w ≠ x))
+      (by decide) (by omega)
+    simpa using h
+  have b5 : ∀ i < 2,
+      (StepWrite.copyRun.run i ⟨3, L, x,
+        (s :: List.replicate pad w).reverse ++ y :: (List.replicate k o ++ z :: R)⟩).state
+          ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i ⟨3, L, x,
+        (s :: List.replicate pad w).reverse ++ y :: (List.replicate k o ++ z :: R)⟩).state
+          ≠ (9 : Fin 10) := by
+    have hw : List.replicate pad w = w :: List.replicate (pad - 1) w := by
+      cases pad with
+      | zero => omega
+      | succ n => simp [List.replicate_succ]
+    have hshape : (s :: List.replicate pad w).reverse ++ y :: (List.replicate k o ++ z :: R)
+        = w :: (List.replicate (pad - 1) w ++ s :: y :: (List.replicate k o ++ z :: R)) := by
+      have e1 : (s :: List.replicate pad w).reverse = List.replicate pad w ++ [s] := by simp
+      rw [e1, hw]
+      simp
+    intro i hi
+    rw [hshape]
+    exact cr_write L (List.replicate (pad - 1) w ++ s :: y :: (List.replicate k o ++ z :: R)) i (by omega)
+  have q12 : ∀ i < (pad + 1) + 1,
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (9 : Fin 10) :=
+    cr_safe_add (t1 := pad + 1) (t2 := 1) r1 b1 b2
+  have r12 : StepWrite.copyRun.run ((pad + 1) + 1)
+      ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩
+      = ⟨1, s :: (List.replicate pad w ++ x :: L), o, List.replicate k o ++ z :: R⟩ := by
+    rw [TM.run_add, r1, r2]
+  have q123 : ∀ i < ((pad + 1) + 1) + 1,
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (9 : Fin 10) :=
+    cr_safe_add (t1 := (pad + 1) + 1) (t2 := 1) r12 q12 b3
+  have r123 : StepWrite.copyRun.run (((pad + 1) + 1) + 1)
+      ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩
+      = ⟨2, s :: (List.replicate pad w ++ x :: L), y, List.replicate k o ++ z :: R⟩ := by
+    rw [TM.run_add, r12, r3]
+  have q1234 : ∀ i < (((pad + 1) + 1) + 1) + (pad + 3),
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (9 : Fin 10) :=
+    cr_safe_add (t1 := ((pad + 1) + 1) + 1) (t2 := pad + 3) r123 q123 b4
+  have r1234 : StepWrite.copyRun.run ((((pad + 1) + 1) + 1) + (pad + 3))
+      ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩
+      = ⟨3, L, x, (s :: List.replicate pad w).reverse ++ y :: (List.replicate k o ++ z :: R)⟩ := by
+    rw [TM.run_add, r123, r4]
+  have qall : ∀ i < ((((pad + 1) + 1) + 1) + (pad + 3)) + 2,
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i
+        ⟨0, L, x, List.replicate pad w ++ s :: (List.replicate (k + 1) o ++ z :: R)⟩).state
+          ≠ (9 : Fin 10) :=
+    cr_safe_add (t1 := (((pad + 1) + 1) + 1) + (pad + 3)) (t2 := 2) r1234 q1234 b5
+  exact qall i (by omega)
+
