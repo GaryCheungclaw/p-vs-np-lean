@@ -36,12 +36,6 @@ theorem s_not_mem_encCellsW (W : ℕ) :
       simp only [encCellsW, if_true, List.mem_append, not_or]
       exact ⟨s_not_mem_encHeadW W v, ih⟩
 
-/-- 反过来的写法：`encCellsW` 后面拼 `s` 才第一次出现 `s`。 -/
-theorem s_not_mem_encCellsW_append_cons (W : ℕ) (vs : List (ℕ × Bool)) (b : ΓL)
-    (L : List ΓL) (hb : b = s) : ∀ c ∈ encCellsW W vs, c ≠ s := by
-  intro c hc hcs
-  exact s_not_mem_encCellsW W vs (hcs ▸ hc)
-
 #print axioms PvsNP.StepBackLemmas.s_not_mem_encCellsW
 
 end StepBackLemmas
