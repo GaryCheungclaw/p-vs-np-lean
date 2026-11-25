@@ -128,7 +128,99 @@ theorem moveRight_run (npad u : ℕ) (L R : List ΓL) :
       mr_step_z]
     simp
 
+/-! ## 四、头往左挪一格 -/
+
+/-- 头往左挪一格。 -/
+def moveLeft : TM (Fin 4) ΓL where
+  start := 0
+  accept := 2
+  reject := 3
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if q = 0 then
+      (if g = x then (1, z, Dir.left) else (3, g, Dir.stay))
+    else if q = 1 then
+      (if g = w then (1, g, Dir.left)
+       else if g = o then (1, g, Dir.left)
+       else if g = z then (2, x, Dir.stay) else (3, g, Dir.stay))
+    else (q, g, Dir.stay)
+
+/-- 起点：把 `x` 改回 `z`，左移一格。 -/
+theorem ml_step0 (L : List ΓL) (g : ΓL) (R : List ΓL) :
+    moveLeft.run 1 ⟨0, g :: L, x, R⟩ = ⟨1, L, g, z :: R⟩ := by
+  simp [TM.run, TM.step, TM.halted, moveLeft, TM.move]
+
+/-- 跳过 `w`（脚下 `w`，左移一格）。 -/
+theorem ml_step_w (L : List ΓL) (g : ΓL) (R : List ΓL) :
+    moveLeft.run 1 ⟨1, g :: L, w, R⟩ = ⟨1, L, g, w :: R⟩ := by
+  simp [TM.run, TM.step, TM.halted, moveLeft, TM.move, show w ≠ z from by decide]
+
+/-- 跳过 `o`（脚下 `o`，左移一格）。 -/
+theorem ml_step_o (L : List ΓL) (g : ΓL) (R : List ΓL) :
+    moveLeft.run 1 ⟨1, g :: L, o, R⟩ = ⟨1, L, g, o :: R⟩ := by
+  simp [TM.run, TM.step, TM.halted, moveLeft, TM.move, show o ≠ w from by decide,
+    show o ≠ z from by decide]
+
+/-- 撞到终止符 `z`：改写成 `x` 并停下。 -/
+theorem ml_step_z (L : List ΓL) (R : List ΓL) :
+    moveLeft.run 1 ⟨1, L, z, R⟩ = ⟨2, L, x, R⟩ := by
+  simp [TM.run, TM.step, TM.halted, moveLeft, TM.move, show z ≠ w from by decide,
+    show z ≠ o from by decide]
+
+/-- 向左跳过一段（只含 `w` / `o`）：脚下 `g`，左边整段 `A`，`A` 左边是 `h`。 -/
+theorem ml_skip : ∀ (A : List ΓL) (post R : List ΓL) (g h : ΓL),
+    (g = w ∨ g = o) → (∀ c ∈ A, c = w ∨ c = o) →
+    moveLeft.run (A.length + 1) ⟨1, A ++ h :: post, g, R⟩
+      = ⟨1, post, h, A.reverse ++ g :: R⟩
+  | [], post, R, g, h, hg, _ => by
+    cases hg with
+    | inl hw => subst hw; exact ml_step_w post h R
+    | inr ho => subst ho; exact ml_step_o post h R
+  | c :: A, post, R, g, h, hg, hA => by
+    have hc : c = w ∨ c = o := hA c (by simp)
+    have hA' : ∀ d ∈ A, d = w ∨ d = o := fun d hd => hA d (by simp [hd])
+    have h1 : moveLeft.run 1 ⟨1, c :: (A ++ h :: post), g, R⟩
+        = ⟨1, A ++ h :: post, c, g :: R⟩ := by
+      cases hg with
+      | inl hw => subst hw; exact ml_step_w (A ++ h :: post) c R
+      | inr ho => subst ho; exact ml_step_o (A ++ h :: post) c R
+    have e : (c :: A).length + 1 = 1 + (A.length + 1) := by
+      simp [List.length_cons]; omega
+    rw [e, TM.run_add]
+    simp only [List.cons_append]
+    rw [h1, ml_skip A post (g :: R) c h hc hA']
+    simp [List.reverse_cons]
+
+/-- **往左挪一格**：头下面 `x` 左边是「本格一元段 `u+1` 个 `o`」+「上一格填充 `npad` 个 `w`」
++「上一格终止符 `z`」。跑 `u + npad + 3` 步后 `x` 落到上一格的终止符上。 -/
+theorem moveLeft_run (npad u : ℕ) (pre R : List ΓL) :
+    moveLeft.run (u + npad + 3)
+      ⟨0, List.replicate (u + 1) o ++ (List.replicate npad w ++ z :: pre), x, R⟩
+      = ⟨2, pre, x,
+          (List.replicate u o ++ List.replicate npad w).reverse ++ o :: z :: R⟩ := by
+  rw [List.replicate_succ]
+  simp only [List.cons_append]
+  have hmemA : ∀ c ∈ List.replicate u o ++ List.replicate npad w, c = w ∨ c = o := by
+    intro c hc
+    rcases List.mem_append.mp hc with h | h
+    · right; exact (List.mem_replicate.mp h).2
+    · left; exact (List.mem_replicate.mp h).2
+  have hshape : List.replicate u o ++ (List.replicate npad w ++ z :: pre)
+      = (List.replicate u o ++ List.replicate npad w) ++ z :: pre := by
+    rw [List.append_assoc]
+  rw [hshape]
+  rw [show u + npad + 3 = (1 + ((List.replicate u o ++ List.replicate npad w).length + 1)) + 1 by
+      simp [List.length_append, List.length_replicate]; omega,
+    TM.run_add,
+    TM.run_add (m := 1) (n := (List.replicate u o ++ List.replicate npad w).length + 1),
+    ml_step0 _ o R,
+    ml_skip (List.replicate u o ++ List.replicate npad w) pre (z :: R) o z (Or.inr rfl) hmemA,
+    ml_step_z]
+
+#print axioms PvsNP.StepMove.moveRight_run
+#print axioms PvsNP.StepMove.moveLeft_run
+
 end StepMove
 end PvsNP
 
-#print axioms PvsNP.StepMove.moveRight_run
