@@ -69,7 +69,23 @@ decCfgOf (run_step) (run stepTM t (initTape c)) = some (下一台配置的值表
 | 空间账 | `SpaceAccount.space_account_pspace` |
 | 搬字母表 | `Interp.mapTM` / `padTM` / `Retract` |
 
-## 🔴 设计建议（19:5x 想到的，能省掉一台「移位机」）
+## ✅ 已实现：定宽格子（19:5x）
+
+`CfgCodec` 里已经加好定宽版本，**直接用这个，不要用变长版**：
+
+| 东西 | 说明 |
+|---|---|
+| `encCellW W v` | `o^(v+1) z w^(W-(v+2))`，长度恒为 `W` |
+| `encHeadW W v` | 同上，收尾换成 `x` |
+| `encCellsW W vs` | 一串定宽格子 |
+| `encCfgW W q vs` | `<状态格> s <格子串>` |
+| `decCfgW W n l` | 读回来（燃料 = 格子数） |
+| `decCfgW_encCfgW` | **往返定理，已证**（前提：状态号与每个格子值 +2 ≤ W） |
+| `skipW` / `skipW_replicate` / `skipW_skipW` | 吃掉填充符号 `w` |
+
+于是「改写一格」= 原地写 `W` 个符号，**长度不变、不用移位机**。`W` 取机器符号数即可。
+
+## 下面这段是当时的设计推理，留着当背景
 
 `CfgCodec` 现在用的是**一元变长**格子（`o^(v+1) z`）。好处是和 T2 的 `encU` 一致、读着简单；
 坏处是**改一个格子的值会改变长度**，后面的内容全都要挪 —— 那就得再写一台「移位机」，
