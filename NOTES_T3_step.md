@@ -209,3 +209,22 @@ T2 的表段（一元变长）不用改：表是只读的，不会被改写。
 下次的解法（任选）：① 先 `have hmid := moveRight_run …`，再在 `hN` 里
 `rw [hmid]` 之后 `simp only []`/`dsimp only` 把投影归约掉；② 或者别用 `seq_run_accept_from`，
 直接用 `seq_run_inl_from` + `seq_step_accept` + `seq_run_inr` 手工 `calc`。
+
+## ✅ 串机已经跑通了一个真实例子（20:1x）
+
+`PvsNP/StepMoveTwice.lean`：`moveRight.seq moveRight` 把头连挪两格，零 sorry，
+axioms 只有 propext/Quot.sound。三个关键点（下次直接抄）：
+
+1. 用 `Seq.seq_run_accept_from'`（**终点格局直接给**，不用写 `(M.run t c).left` 那种投影项）。
+   `Seq.lean` 里现在有两个版本：`seq_run_accept_from`（投影式）和 `'`（给 `c'` + `M.run t c = c'`）。
+2. 副条件里的状态项要跟 `PhaseSafe` 的 `≠ 2 / ≠ 3` 对上；直接 `exact moveRight_run_state …` 即可
+   （`accept`/`reject` 是定义，展开后就是 2/3）。
+3. 最后一步 `rw` 之前必须 `dsimp only` 把 `{ … }.left` 这类投影归约掉，再
+   `rw [show (StepMove.moveRight).start = (0 : Fin 4) from rfl]` 把 `start` 也换成字面量，
+   否则 `moveRight_run` 的模式匹配不上。
+
+`PvsNP/StepBackLemmas.lean`：`s_not_mem_encCellW` / `s_not_mem_encHeadW` / `s_not_mem_encCellsW`
+（格子区里没有分隔符 `s`），这是「找完头再回锚点」那一步的前置条件。
+
+下一步：给 `backToSep` 补「中途不停机」不变式（状态一路是 0），然后把
+`phaseFindHead.seq backToSep` 串起来——那就是「找头 + 回锚点」一整段。
