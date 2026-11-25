@@ -17,7 +17,7 @@
 | 7 | 还源（表只读） | `StepWrite.restore_run` | `k + 2` | ✅ |
 | 8a | 表内导航（跳两段） | `SegNav.skip2_run` | `a + b + 4` | ✅ |
 | 8b | 比较两段一元 | `CmpUnary.cmpU_eq` / `cmpU_ne`（**已合并 `f95c90a`**，741 行，零 sorry，公理 propext/choice/Quot.sound） | `O((a+b)²)` | ✅ |
-| 8c | 五段表线性搜索 | 用 8b 逐项比 | 待定 | ⬜ |
+| 8c | 五段表线性搜索 | `Lookup5` / `GapFill` / `Branch` / `SkipK` / `Search5`（**已合并 `4d609f1`**） | 每回合 4 段接力；单机 `search5_run` 差前缀引理 + `TM.seq` | 🟡 90% |
 | 9 | 按 `dir` 移头标记 | `StepMove.moveRight` / `moveLeft` | `npad + u + 3` | ✅ |
 | 10 | 写新状态 | 同 5–7（`copyRun` 复用） | 同上 | ✅ |
 | 11 | 回锚点 | `StepBack.backToSep_run` + `BackSafe` | `|A|+3` | ✅ |
