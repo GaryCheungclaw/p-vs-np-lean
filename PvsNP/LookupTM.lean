@@ -33,7 +33,7 @@ namespace Lookup
 
 /-! ## 1. 字母表与一元段 -/
 
-abbrev ΓL := Fin 6
+abbrev ΓL := Fin 7
 
 def z : ΓL := 0
 def o : ΓL := 1
@@ -42,6 +42,8 @@ def x : ΓL := 3
 def w : ΓL := 4
 /-- 第二个标记（20:3x 加）：写格时源与目的各要一个指针。 -/
 def y : ΓL := 5
+/-- 第三个标记（21:1x 加）：比较两段一元时，两个游标要同时在带上。 -/
+def t : ΓL := 6
 
 /-- 一元段 `1^(n+1) 0`（本文件符号：`o^(n+1) z`）。 -/
 def encU (n : ℕ) : List ΓL := List.replicate (n + 1) o ++ [z]

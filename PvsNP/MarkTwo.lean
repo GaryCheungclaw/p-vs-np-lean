@@ -15,6 +15,16 @@ namespace MarkTwo
 
 open PvsNP Lookup Lookup.CfgCodec
 
+theorem t_ne_z : t ≠ z := by decide
+theorem t_ne_o : t ≠ o := by decide
+theorem t_ne_s : t ≠ s := by decide
+theorem t_ne_x : t ≠ x := by decide
+theorem t_ne_w : t ≠ w := by decide
+theorem t_ne_y : t ≠ y := by decide
+
+theorem not_mem_t_encU (n : ℕ) : t ∉ encU n := by
+  simp [encU, t_ne_o, t_ne_z]
+
 theorem y_ne_z : y ≠ z := by decide
 theorem y_ne_o : y ≠ o := by decide
 theorem y_ne_s : y ≠ s := by decide
