@@ -69,9 +69,66 @@ theorem entry_of_idx {k m q g : ℕ} (hq : q < k) (hg : g < m) :
     q * m + g < k * m :=
   CodeBits.idx_lt hq hg
 
+
+/-! ## 表段：从带上读回整张表 -/
+
+/-- 头部（A 段）12/12 段：`|S| |len z| z |k| |m| |d| start accept reject blank inpF inpT`。 -/
+def headPrefix (s : SpaceDecider) (z : List Bool) (S : ℕ) : List Bool :=
+  CodeBits.unary S ++ (CodeBits.unary z.length ++ z) ++ CodeBits.unary s.k
+    ++ CodeBits.unary s.m ++ CodeBits.unary s.d
+    ++ CodeBits.unary s.M.start.val ++ CodeBits.unary s.M.accept.val
+    ++ CodeBits.unary s.M.reject.val ++ CodeBits.unary s.M.blank.val
+    ++ CodeBits.unary (s.M.inp false).val ++ CodeBits.unary (s.M.inp true).val
+
+/-- **头部 + 表段**：`codeBits` 正好是 A 段接表段。 -/
+theorem codeBits_eq_headPrefix (s : SpaceDecider) (z : List Bool) (S : ℕ) :
+    codeBits s z S = headPrefix s z S ++ encNats (tableFlat s) := by
+  simp [codeBits, headPrefix, List.append_assoc]
+
+/-- 头部格数。 -/
+theorem headPrefix_length (s : SpaceDecider) (z : List Bool) (S : ℕ) :
+    (headPrefix s z S).length
+      = (S + 1) + (z.length + 1) + z.length
+        + (s.k + 1) + (s.m + 1) + (s.d + 1)
+        + (s.M.start.val + 1) + (s.M.accept.val + 1) + (s.M.reject.val + 1)
+        + (s.M.blank.val + 1) + ((s.M.inp false).val + 1) + ((s.M.inp true).val + 1) := by
+  simp [headPrefix, CodeBits.unary_length]
+  omega
+
+/-- 跳过整个 A 段。 -/
+def dropHead (s : SpaceDecider) (z : List Bool) (S : ℕ) (bits : List Bool) : List Bool :=
+  bits.drop (headPrefix s z S).length
+
+/-- **跳头**：`codeBits` 去掉 A 段正好是表段。 -/
+theorem dropHead_codeBits (s : SpaceDecider) (z : List Bool) (S : ℕ) :
+    dropHead s z S (codeBits s z S) = encNats (tableFlat s) := by
+  rw [dropHead, codeBits_eq_headPrefix, List.drop_left]
+
+/-- 读 `k·m` 项（每项三段一元），切成三元组。 -/
+def readTable (k m : ℕ) (bits : List Bool) : Option (List (ℕ × ℕ × ℕ)) :=
+  (parseNs (3 * (k * m)) bits).map (fun p => chunk3 p.1)
+
+/-- **读表往返（抽象版）**：段数对得上就读回原表，后面的东西原样留着。 -/
+theorem readTable_encNats (k m : ℕ) (l : List ℕ) (r : List Bool)
+    (hlen : l.length = 3 * (k * m)) :
+    readTable k m (encNats l ++ r) = some (chunk3 l) := by
+  unfold readTable
+  rw [show 3 * (k * m) = l.length from hlen.symm, parseNs_encNats]
+  rfl
+
+/-- **读表（`codeBits` 版，T2 的语义目标）**：跳过头、读 `3km` 段，读到的就是 `s` 的表。 -/
+theorem readTable_codeBits (s : SpaceDecider) (z : List Bool) (S : ℕ) :
+    readTable s.k s.m (dropHead s z S (codeBits s z S)) = some (tableList s) := by
+  rw [dropHead_codeBits]
+  have h := readTable_encNats s.k s.m (tableFlat s) [] (tableFlat_length s)
+  rw [chunk3_tableFlat] at h
+  simpa using h
+
 end Tape
 end PvsNP
 
 #print axioms PvsNP.Tape.readHeader_append
 #print axioms PvsNP.Tape.readHeader_codeBits
 #print axioms PvsNP.Tape.readEntry_table
+#print axioms PvsNP.Tape.dropHead_codeBits
+#print axioms PvsNP.Tape.readTable_codeBits
