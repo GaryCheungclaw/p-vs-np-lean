@@ -56,3 +56,4 @@ import PvsNP.SeqLift
 import PvsNP.LogShape
 import PvsNP.PadTM
 import PvsNP.EmitOTM
+import PvsNP.PadQueryOTM
