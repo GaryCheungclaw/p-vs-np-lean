@@ -1,4 +1,9 @@
-# T5 设计笔记：计数器（2026-11-25 20:1x）
+# T5 设计笔记：计数器（2026-11-25 19:0x 起草，20:0x 完工）
+
+> ✅ **本文件是历史记录。T5 现在全部证完了**，正式交付在
+> `PvsNP/CountFix.lean`（机器 + 一轮）、`CountRun.lean`（一轮 ≤ `2m+6`、k 轮 ≤ `k(2m+6)`）、
+> `CountBits.lean`（位串↔自然数、`2^m` 必溢出）、`CountAll.lean`（`count_at` / `count_all`）、
+> `CountCheck.lean`（`decide` 语义验算）。下面「还没证」那一节已经过期。
 
 ## 一、结论先说
 
