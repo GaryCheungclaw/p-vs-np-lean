@@ -27,7 +27,7 @@ m=2：00 → 01 → 10 → 11 → 溢出接受（4 次自增）✓
 
 1. `inc` / `inc_all_true`：LSB 在列表头的二进制加一（溢出给 `none`）。
 2. `countTM`：5 状态修正版计数机。
-3. `seek_one_left` / `seek_to_blank`：向左扫到边界（记录 `left` 是倒序这件事）。
+3. `seek_left_step` / `seek_to_blank` / `seek_home`：向左扫到边界（记录 `left` 是倒序这件事）。
 4. `seek_home`：扫到边界再右移一格，精确回到最低位。
 
 判据：零报错、无 sorryAx。

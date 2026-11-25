@@ -12,7 +12,7 @@ import PvsNP.Budget
 * `seq_run_inl`：`M` 还没停的时候，复合机器的带子与 `M` 自己跑的一模一样；
 * `seq_run_inr`：交接之后，复合机器按 `N` 的规则跑；
 * `seq_run_accept`：把两段拼起来（`M` 跑 `t` 步接受，`N` 再跑 `s` 步）；
-* `seq_space_eq`：**复合不额外花空间**。
+* `seq_space_run_inl` / `seq_space_run_inr`：**复合不额外花空间**。
 
 判据：`lake env lean PvsNP/Seq.lean` 零报错、无 sorryAx。
 -/

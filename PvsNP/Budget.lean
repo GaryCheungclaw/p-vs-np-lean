@@ -11,7 +11,7 @@ import PvsNP.Growth
    → `enum_counter_budget`
 2. **多了会不会变**：机器一旦在预算内停机，再给更多步数结果不变（否则没法把
    「我算到某一步就停了」升级成「`acceptsInSpace` 也这么判」）。
-   → `runInSpace_mono_time` / `acceptsInSpaceBound_mono_time`
+   → `acceptsInSpaceBound_mono_time`（时间加长结果不变；本条已证）
 
 判据：`lake env lean PvsNP/Budget.lean` 零报错、无 sorryAx。
 -/

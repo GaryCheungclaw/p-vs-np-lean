@@ -12,7 +12,7 @@ T3 交出来的物理机器应当满足一句话：**它在每个配置上的下
 * `stepData_halted`：已停机时，`stepData` 原地不动。
 * `step_eq_of_spec`：**会合点**。若一台机器每步都等于「用 `stepTriple d c` 搬头」，
   那它的 `step` 就等于 `stepData d`。
-* `run_eq_runData`：会合点升级成 n 步。
+* `run_eq_of_step_eq`：会合点升级成 n 步。
 
 判据：零报错、无 sorryAx。
 -/

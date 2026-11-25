@@ -14,7 +14,7 @@ codeBits s z S =
 ```
 
 交付：`tableList`（`List.ofFn` over `Fin (k*m)`，行主序）、`tableList_getElem`、
-`chunk3` 往返、`tableList_inj`、`codeBits` + **`codeBits_inj`**、`codeOracle` +
+`chunk3` 往返、`tableList_*`（按位置取项；**没有**做整表单射）、`codeBits` + **`codeBits_inj`**、`codeOracle` +
 `codeOracle_codeBits`。
 
 判据：零报错、无 sorryAx。
