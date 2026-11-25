@@ -278,5 +278,140 @@ theorem decEnt_entU (p : Ent) (r : List ΓL) : decEnt (entU p ++ r) = some p := 
     simp [List.append_assoc]]
   simp [decEnt, decU_encU]
 
+
+
+/-! ## 4. 查表机 -/
+
+/-- 状态集。`pos` 定位计数器、`goSep` 右行到条目首格、`sk3/sk2/sk1` 涂记三段、
+`back`/`home` 回程、`readGo` 越过全部标记、`found` 完成。 -/
+inductive LQ
+  | pos | goSep | sk3 | sk2 | sk1 | back | home | readGo | found | halt
+  deriving DecidableEq
+
+def lookupTM : TM LQ ΓL where
+  start := .pos
+  accept := .halt
+  reject := .halt
+  blank := z
+  inp := fun b => if b then o else z
+  δ := fun q g =>
+    match q with
+    | .pos => if g = o then (.goSep, x, .right) else (.readGo, g, .right)
+    | .goSep => if g = o then (.sk3, o, .stay) else (.goSep, g, .right)
+    | .sk3 => if g = o then (.sk3, x, .right) else if g = z then (.sk2, w, .right) else (.sk3, g, .right)
+    | .sk2 => if g = o then (.sk2, x, .right) else if g = z then (.sk1, w, .right) else (.sk2, g, .right)
+    | .sk1 => if g = o then (.sk1, x, .right) else if g = z then (.back, w, .right) else (.sk1, g, .right)
+    | .back => if g = s then (.home, s, .left) else (.back, g, .left)
+    | .home => if g = x then (.home, x, .left) else if g = s then (.home, s, .left)
+               else if g = o then (.pos, o, .stay) else (.readGo, g, .right)
+    | .readGo => if g = o then (.found, o, .stay) else (.readGo, g, .right)
+    | .found => (.found, g, .stay)
+    | .halt => (.halt, g, .stay)
+
+/-- 单步（非停机状态）。 -/
+theorem step_run (st : LQ) (hst : st ≠ .halt) (l : List ΓL) (a : ΓL) (r : List ΓL)
+    (q' : LQ) (a' : ΓL) (dd : Dir) (h : lookupTM.δ st a = (q', a', dd)) :
+    lookupTM.run 1 ⟨st, l, a, r⟩ = lookupTM.move q' l a' r dd := by
+  have hh : ¬ lookupTM.halted ⟨st, l, a, r⟩ := by
+    show ¬(st = LQ.halt ∨ st = LQ.halt)
+    simp [hst]
+  have hstep : lookupTM.step ⟨st, l, a, r⟩ = lookupTM.move q' l a' r dd := by
+    unfold TM.step
+    rw [if_neg hh, h]
+  rw [show lookupTM.run 1 ⟨st, l, a, r⟩ = lookupTM.step ⟨st, l, a, r⟩ from rfl, hstep]
+
+/-! ### 4.1 单步引理 -/
+
+theorem st_pos_o (L : List ΓL) (b : ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.pos, L, o, b :: R⟩ = ⟨.goSep, x :: L, b, R⟩ := by
+  rw [step_run .pos (by decide) L o (b :: R) .goSep x Dir.right (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_pos_ns (L : List ΓL) (a : ΓL) (b : ΓL) (R : List ΓL) (ha : a ≠ o) :
+    lookupTM.run 1 ⟨.pos, L, a, b :: R⟩ = ⟨.readGo, a :: L, b, R⟩ := by
+  rw [step_run .pos (by decide) L a (b :: R) .readGo a Dir.right (by simp [lookupTM, ha] <;> decide)]
+  simp [TM.move]
+
+theorem st_goSep_o (L : List ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.goSep, L, o, R⟩ = ⟨.sk3, L, o, R⟩ := by
+  rw [step_run .goSep (by decide) L o R .sk3 o Dir.stay (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_goSep_ns (L : List ΓL) (a : ΓL) (b : ΓL) (R : List ΓL) (ha : a ≠ o) :
+    lookupTM.run 1 ⟨.goSep, L, a, b :: R⟩ = ⟨.goSep, a :: L, b, R⟩ := by
+  rw [step_run .goSep (by decide) L a (b :: R) .goSep a Dir.right (by simp [lookupTM, ha] <;> decide)]
+  simp [TM.move]
+
+theorem st_sk3_o (L : List ΓL) (b : ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.sk3, L, o, b :: R⟩ = ⟨.sk3, x :: L, b, R⟩ := by
+  rw [step_run .sk3 (by decide) L o (b :: R) .sk3 x Dir.right (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_sk3_z (L : List ΓL) (b : ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.sk3, L, z, b :: R⟩ = ⟨.sk2, w :: L, b, R⟩ := by
+  rw [step_run .sk3 (by decide) L z (b :: R) .sk2 w Dir.right (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_sk2_o (L : List ΓL) (b : ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.sk2, L, o, b :: R⟩ = ⟨.sk2, x :: L, b, R⟩ := by
+  rw [step_run .sk2 (by decide) L o (b :: R) .sk2 x Dir.right (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_sk2_z (L : List ΓL) (b : ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.sk2, L, z, b :: R⟩ = ⟨.sk1, w :: L, b, R⟩ := by
+  rw [step_run .sk2 (by decide) L z (b :: R) .sk1 w Dir.right (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_sk1_o (L : List ΓL) (b : ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.sk1, L, o, b :: R⟩ = ⟨.sk1, x :: L, b, R⟩ := by
+  rw [step_run .sk1 (by decide) L o (b :: R) .sk1 x Dir.right (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_sk1_z (L : List ΓL) (b : ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.sk1, L, z, b :: R⟩ = ⟨.back, w :: L, b, R⟩ := by
+  rw [step_run .sk1 (by decide) L z (b :: R) .back w Dir.right (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_back_ns (c : ΓL) (L : List ΓL) (a : ΓL) (R : List ΓL) (ha : a ≠ s) :
+    lookupTM.run 1 ⟨.back, c :: L, a, R⟩ = ⟨.back, L, c, a :: R⟩ := by
+  rw [step_run .back (by decide) (c :: L) a R .back a Dir.left (by simp [lookupTM, ha] <;> decide)]
+  simp [TM.move]
+
+theorem st_back_s (c : ΓL) (L : List ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.back, c :: L, s, R⟩ = ⟨.home, L, c, s :: R⟩ := by
+  rw [step_run .back (by decide) (c :: L) s R .home s Dir.left (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_home_x (c : ΓL) (L : List ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.home, c :: L, x, R⟩ = ⟨.home, L, c, x :: R⟩ := by
+  rw [step_run .home (by decide) (c :: L) x R .home x Dir.left (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_home_s (c : ΓL) (L : List ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.home, c :: L, s, R⟩ = ⟨.home, L, c, s :: R⟩ := by
+  rw [step_run .home (by decide) (c :: L) s R .home s Dir.left (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_home_o (L : List ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.home, L, o, R⟩ = ⟨.pos, L, o, R⟩ := by
+  rw [step_run .home (by decide) L o R .pos o Dir.stay (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_home_z (L : List ΓL) (b : ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.home, L, z, b :: R⟩ = ⟨.readGo, z :: L, b, R⟩ := by
+  rw [step_run .home (by decide) L z (b :: R) .readGo z Dir.right (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_readGo_o (L : List ΓL) (R : List ΓL) :
+    lookupTM.run 1 ⟨.readGo, L, o, R⟩ = ⟨.found, L, o, R⟩ := by
+  rw [step_run .readGo (by decide) L o R .found o Dir.stay (by simp [lookupTM] <;> decide)]
+  simp [TM.move]
+
+theorem st_readGo_ns (L : List ΓL) (a : ΓL) (b : ΓL) (R : List ΓL) (ha : a ≠ o) :
+    lookupTM.run 1 ⟨.readGo, L, a, b :: R⟩ = ⟨.readGo, a :: L, b, R⟩ := by
+  rw [step_run .readGo (by decide) L a (b :: R) .readGo a Dir.right (by simp [lookupTM, ha] <;> decide)]
+  simp [TM.move]
+
+
 end Lookup
 end PvsNP
