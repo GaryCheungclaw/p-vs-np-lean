@@ -178,3 +178,24 @@ T3 已到位：阶段 0（`CfgCodec` 定宽编码）、1（`StepPhase.phaseFindH
    所以只要「往右走一步写一个 `o`」，一直到源的 `z` 为止。
 2. **查表微码（线性搜索版）**：别用 `lookupTM` 的下标路线（要一元乘法）。
 3. **`TM.seq` 串机**：每台机器同进同出锚点（见 `NOTES_T3_step.md` 的衔接一节）。
+
+## 2026-11-25 20:3x 更新：串机跑通了两个例子，写格已开工
+
+**已解决**（原先标为「T3 收口的真正卡点」的那条）：`Seq.lean` 里补了
+`TM.seq_run_inl_from` / `TM.seq_run_accept_from`（任意起始格局）/ `TM.seq_run_accept_from'`
+（终点格局直接给，**最好用这个**）。串机的三个手法写在 `NOTES_T3_step.md` 里
+（primed 引理 / `PhaseSafe` 的 `≠ 2 / ≠ 3` / 收尾前 `dsimp only` + `start = 0`）。
+实测两个例子：
+* `StepMoveTwice.moveRight_twice` —— 头连挪两格
+* `FindAndBack.findAndBack_run` —— `phaseFindHead.seq backToSep`（找头 + 回锚点）
+
+**字母表**：`ΓL` 从 `Fin 5` 扩到 `Fin 6`，新增 `y = 5`（写格要两个指针）。
+实测**零破坏**：扩完 3241 jobs 全绿，所有既有证明一行没改。`MarkTwo.lean` 里有
+`y` 与其它符号互异、且不出现在既有编码里的引理。
+
+**写格**：设计定稿在 `NOTES_T3_write.md`（`pushx` / `writeOne` / `restore` / `copyRun` 四台，
+状态表和目标定理都写了）。关键手法是「把 `x` 推到格子左端，再每写一个 `o` 把 `x` 右推一格」，
+这样填充 `w` 永远在 `x` 右边，符合 `encHeadW` 的规范形状。
+
+**还剩**：① `copyRun` 主循环（子代理在做）② 查表微码接驳（把匹配到的表项字段送到 `s` 右边）
+③ 把各阶段用 `seq` 串成整台 T3 机器 ④ 填 `Collapse.lean:109`。
