@@ -141,3 +141,24 @@
 `PvsNP/CountAll.lean` 新增（零 sorry）：`b2n_inj`、`b2n_true`、`inc_none_iff`、`count_at`、
 **`count_all`（`2^m` 轮 ≤ `2^m(2m+6)` 步走满全部候选并溢出接受）**。
 T7 的「枚举所有候选」这一层到此**不用再管了**，直接引用 `count_all` / `count_at`。
+
+## 2026-11-25 20:1x T3 阶段 3 完工 + 下一步确切清单
+
+新增 `PvsNP/StepMove.lean`（零 sorry，axioms 只有 propext + Quot.sound）：
+`moveRight` / `moveRight_run`（`npad+u+3` 步）/ `moveRight_cells` / `moveRight_encCellsW` /
+`moveRight_encCellsW'` / `moveLeft` / `moveLeft_run`。
+
+T3 已到位：阶段 0（`CfgCodec` 定宽编码）、1（`StepPhase.phaseFindHead_run_cfg`）、
+2（`StepPhase.readState_run_cfg`）、3（`StepMove` 双向）、查表（`LookupTM.lookup_scan`）。
+
+### 下一步（按顺序，都有明确接口）
+
+1. **`phaseLookup` 接驳**：把「状态号 + 头格值」从配置段递到表段，跑 T2 的 `lookupTM`
+   （用 `lookup_scan`），取回三元组；要定义「递送」这段微码，并证它的 run。
+2. **`phaseWrite`**：改头格的一元段 `o^(g+1)` → `o^(g'+1)`（先抹成 `z` 再写；因为定宽，
+   长度不变，不用挪动后面的格子）。
+3. **`TM.seq` 串机**：`Seq.seq_run_accept` 要求每阶段「中途不停」的 side condition。
+   已有 `RunSafe.TM.not_halted_run_le`（终点没停 ⇒ 前面没停），但够不着这里，因为
+   阶段终点**是**停机点。所以要么给每个阶段补「首次接受时刻」形式的状态不变式
+   （例如 `moveRight` 走 `i ≤ npad+u+2` 步时状态只可能是 0/1），要么改用别的串法。
+   **这是 T3 收口的真正卡点。**
