@@ -10,6 +10,10 @@
 | 3 搬头（右） | `StepMove.lean` | `moveRight_encCellsW` / `'` | `W-(v+2) + v' + 3` |
 | 3 搬头（左） | `StepMove.lean` | `moveLeft_run` | `v + npad + 3` |
 | 查表 | `LookupTM.lean` | `lookup_scan`（T2 子代理） | 线性 |
+| 3.5 不停机 | `PhaseSafe.lean` | `phaseFindHead_run_state{,_cfg}` / `readState_run_state{,_cfg}` / `moveRight_run_state` | — |
+| 4a 擦格 | `StepErase.lean` | `eraseCell_run` | `2v+5` |
+| 4b 回本格左端 | `StepCellStart.lean` | `backToCellStart_run` | `|A|+3` |
+| 4c 回格子区锚点 | `StepBack.lean` | `backToSep_run` | `|A|+3` |
 
 > 🔴 **20:1x 设计更正：不要算下标，改成线性搜索。**
 > 原计划是「把 `(q, g)` 编成下标 `i = 3(q*m + g)`，再用 `lookup_scan i` 直接跳到第 `i` 项」。
