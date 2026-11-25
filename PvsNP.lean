@@ -72,3 +72,4 @@ import PvsNP.Chain5
 import PvsNP.Chain6
 import PvsNP.Counted
 import PvsNP.TapeTable
+import PvsNP.StepSpec
