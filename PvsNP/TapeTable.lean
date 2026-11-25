@@ -124,6 +124,27 @@ theorem readTable_codeBits (s : SpaceDecider) (z : List Bool) (S : ℕ) :
   rw [chunk3_tableFlat] at h
   simpa using h
 
+
+/-! ## 机器尺寸：`k`、`m`、`d` -/
+
+/-- 读 `|k| 0 |m| 0 |d| 0` 三段。 -/
+def readMeta (bits : List Bool) : Option (ℕ × ℕ × ℕ) :=
+  (CodeBits.parseUnary bits).bind (fun a =>
+    (CodeBits.parseUnary a.2).bind (fun b =>
+      (CodeBits.parseUnary b.2).map (fun c => (a.1, b.1, c.1))))
+
+/-- **读尺寸往返**：前缀是这三段就读回 `(k, m, d)`。 -/
+theorem readMeta_append (k m d : ℕ) (r : List Bool) :
+    readMeta (CodeBits.unary k ++ (CodeBits.unary m ++ (CodeBits.unary d ++ r)))
+      = some (k, m, d) := by
+  unfold readMeta
+  rw [CodeBits.parseUnary_unary k (CodeBits.unary m ++ (CodeBits.unary d ++ r))]
+  simp only [Option.bind_some]
+  rw [CodeBits.parseUnary_unary m (CodeBits.unary d ++ r)]
+  simp only [Option.bind_some]
+  rw [CodeBits.parseUnary_unary d r]
+  rfl
+
 end Tape
 end PvsNP
 
