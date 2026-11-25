@@ -199,3 +199,22 @@ T3 已到位：阶段 0（`CfgCodec` 定宽编码）、1（`StepPhase.phaseFindH
 
 **还剩**：① `copyRun` 主循环（子代理在做）② 查表微码接驳（把匹配到的表项字段送到 `s` 右边）
 ③ 把各阶段用 `seq` 串成整台 T3 机器 ④ 填 `Collapse.lean:109`。
+
+## 2026-11-25 21:0x 更新：写格落地一半，查表的表格式已换掉
+
+**新文件**
+| 文件 | 内容 | 状态 |
+|---|---|---|
+| `StepWrite.lean` | `pushx_run`（标记推到格子左端）/ `writeOne_run`（写一个 `o` 并把标记右推一格）/ `restore_run`（`y` 复原成 `o`） | ✅ 已合并 |
+| `StepCopy.lean` | `round_zero` / `round_pos`（复制循环的单轮：去源消费一个 `o`、回格子写一个 `o`） | ✅ 已合并 |
+| `SplitTable.lean` | `Ent5 = q×g×q'×g'×dir` 五段一元的编码、`decEnt5_entU5`（往返）、`entU5_inj`、`entU5_length` | ✅ 已合并 |
+
+**为什么换表格式**：`Lookup.entU` 的第三段把 `(q', g', dir)` 打包成一个数，写格要的
+「`g'` 那段一元」拆不出来（拆包要一元除法）。所以另编一张五段表，`Lookup` 那套原样不动。
+
+**质量门**（新）：`bash tools/gate.sh` = 全量构建 + 公理审计（白名单 `propext`/`Quot.sound`/
+`Classical.choice`）+ 文档核对（`tools/check_docs.py`，扫文档点名的定理是否真存在）。
+当前：3244 jobs 绿 / 26 条审计定理干净 / 118 个文件无假声称 / 仍 4 条 sorryAx（两处真 sorry 的下游）。
+
+**接着做**：① 复制循环的迭代主定理（`k+1` 轮）② 五段表的线性检索微码
+③ 各阶段 `seq` 串成整台 T3 ④ 填 `Collapse.lean:109`。
