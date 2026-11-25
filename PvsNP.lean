@@ -97,3 +97,4 @@ import PvsNP.FindAndBack
 import PvsNP.MarkTwo
 import PvsNP.StepWrite
 import PvsNP.SplitTable
+import PvsNP.StepCopy
