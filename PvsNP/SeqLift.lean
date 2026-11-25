@@ -103,6 +103,60 @@ theorem seq_run_append_cfg (M : TM Q₁ Γ) (N : TM Q₂ Γ) (hbl : M.blank = N.
   rw [hbridge]
   exact seq_run_inr_cfg M N hbl _ n h2
 
+/-- 后段单步（无条件）：`N` 停不停机，复合机在 `inr` 半边都与 `N` 一致。 -/
+theorem seq_step_inr_free (M : TM Q₁ Γ) (N : TM Q₂ Γ) (hbl : M.blank = N.blank)
+    (q₂ : Q₂) (l : List Γ) (a : Γ) (r : List Γ) :
+    (M.seq N).step ⟨Sum.inr q₂, l, a, r⟩ =
+      ⟨Sum.inr (N.step ⟨q₂, l, a, r⟩).state, (N.step ⟨q₂, l, a, r⟩).left,
+        (N.step ⟨q₂, l, a, r⟩).head, (N.step ⟨q₂, l, a, r⟩).right⟩ := by
+  by_cases hacc : q₂ = N.accept
+  · subst hacc
+    have h1 : (M.seq N).halted ⟨Sum.inr N.accept, l, a, r⟩ := Or.inl rfl
+    have h2 : N.halted ⟨N.accept, l, a, r⟩ := Or.inl rfl
+    rw [TM.step, if_pos h1, TM.step, if_pos h2]
+  · by_cases hrej : q₂ = N.reject
+    · subst hrej
+      have h1 : (M.seq N).halted ⟨Sum.inr N.reject, l, a, r⟩ := Or.inr rfl
+      have h2 : N.halted ⟨N.reject, l, a, r⟩ := Or.inr rfl
+      rw [TM.step, if_pos h1, TM.step, if_pos h2]
+    · exact seq_step_inr M N hacc hrej hbl l a r
+
+/-- 后段整段搬运（无条件）。 -/
+theorem seq_run_inr_cfg_free (M : TM Q₁ Γ) (N : TM Q₂ Γ) (hbl : M.blank = N.blank)
+    (c : Cfg Q₂ Γ) (s : ℕ) :
+    (M.seq N).run s ⟨Sum.inr c.state, c.left, c.head, c.right⟩ =
+      ⟨Sum.inr (N.run s c).state, (N.run s c).left, (N.run s c).head, (N.run s c).right⟩ := by
+  induction s generalizing c with
+  | zero => rfl
+  | succ s ih =>
+    show (M.seq N).run s ((M.seq N).step ⟨Sum.inr c.state, c.left, c.head, c.right⟩) = _
+    rw [seq_step_inr_free M N hbl]
+    rw [ih (N.step c)]
+    rfl
+
+/-- **三段拼（后段无条件）**：`M` 跑到接受、交接 1 步，`N` 再跑 `n` 步。 -/
+theorem seq_run_append_cfg_free (M : TM Q₁ Γ) (N : TM Q₂ Γ) (hbl : M.blank = N.blank)
+    (c0 : Cfg Q₁ Γ) (k n : ℕ)
+    (h1 : ∀ j, j < k → ¬ M.halted (M.run j c0))
+    (hacc : (M.run k c0).state = M.accept) :
+    (M.seq N).run (k + 1 + n) ⟨Sum.inl c0.state, c0.left, c0.head, c0.right⟩ =
+      ⟨Sum.inr (N.run n ⟨N.start, (M.run k c0).left, (M.run k c0).head,
+          (M.run k c0).right⟩).state,
+        (N.run n ⟨N.start, (M.run k c0).left, (M.run k c0).head, (M.run k c0).right⟩).left,
+        (N.run n ⟨N.start, (M.run k c0).left, (M.run k c0).head, (M.run k c0).right⟩).head,
+        (N.run n ⟨N.start, (M.run k c0).left, (M.run k c0).head,
+          (M.run k c0).right⟩).right⟩ := by
+  have hpart := seq_run_inl_cfg M N c0 k h1
+  rw [show k + 1 + n = k + (1 + n) from by omega, TM.run_add, hpart]
+  rw [TM.run_add (m := 1) (n := n)]
+  rw [show (M.seq N).run 1
+      ⟨Sum.inl (M.run k c0).state, (M.run k c0).left, (M.run k c0).head, (M.run k c0).right⟩ =
+      (M.seq N).step
+      ⟨Sum.inl (M.run k c0).state, (M.run k c0).left, (M.run k c0).head, (M.run k c0).right⟩ from rfl]
+  rw [seq_step_bridge_cfg M N _ hacc]
+  exact seq_run_inr_cfg_free M N hbl
+    ⟨N.start, (M.run k c0).left, (M.run k c0).head, (M.run k c0).right⟩ n
+
 end TM
 
 end PvsNP
