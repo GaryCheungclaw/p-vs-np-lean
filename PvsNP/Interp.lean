@@ -40,7 +40,7 @@ import PvsNP.Counter
 ## §3 字母表/状态表的「搬运」（新）
 
 解释器要把 `incTM`（字母表 `Option Bool`）、`LenPrinter.lenPrinter`
-（`Γ₃`）、`DupTM`（`Γ₄`）拼进**同一台**大机器。没有搬运引理，这一步无法下笔。
+（`Γ₃`）、`dupTM`（`Γ₄`，定义在 `DupTM.lean`）拼进**同一台**大机器。没有搬运引理，这一步无法下笔。
 
 * `Retract`：有收缩的嵌入（`bwd ∘ fwd = id`）
 * `mapTM`：沿 `Retract` 搬机器；`mapTM_run` / `mapTM_runInSpace` /

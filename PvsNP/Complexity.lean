@@ -44,7 +44,7 @@ def NPViaVerifier : Set Language :=
   {L | ∃ V ∈ P, ∃ q : ℕ[X], ∀ x, x ∈ L ↔ ∃ y : List Bool, y.length ≤ q.eval x.length ∧ pair x y ∈ V}
 
 /-- The class **NP**, as `P ∪ NPViaVerifier` — matching the relativized `OracleNP = OracleP ∪ OracleNPSlice`.
-The empty-certificate embedding `P ⊆ NPViaVerifier` needs a pairing-decoder TM (`P_subset_NPViaVerifier`);
+The empty-certificate embedding `P ⊆ NPViaVerifier` needs a pairing-decoder TM （待建，`P_subset_NPViaVerifier` 尚未存在）;
 the union form makes `P ⊆ NP` immediate and definitionally parallel to `OracleP_subset_OracleNP`. -/
 def NP : Set Language := P ∪ NPViaVerifier
 

@@ -28,7 +28,7 @@ codeBits s z S =
 
 ## 本文件交付
 
-1. `unary` / `unary_inj`：一元段的自定界性与注入性
+1. `unary` / `unary_inj_cons`：一元段的自定界性与注入性
 2. `encNats`：`List ℕ → List Bool`（每项一段一元），注入
 3. 行主序索引算术：`idx_lt` / `idx_div` / `idx_mod`
 4. `codeBits` + **`codeBits_inj`**（整串注入）

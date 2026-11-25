@@ -5,7 +5,7 @@ import PvsNP.PhaseSafe
 /-!
 # T3 阶段 4c′：把「找头」和「回锚点」串成一整段
 
-`stepTM` 的每个阶段都要**同进同出同一个锚点**，才能用 `TM.seq` 串起来。这里把
+待建的总装机 `stepTM`（尚不存在）的每个阶段都要**同进同出同一个锚点**，才能用 `TM.seq` 串起来。这里把
 
 * 阶段 1 `StepPhase.phaseFindHead`（从配置段开头右扫到唯一的 `x`，停在头格上）
 * 阶段 4c `StepBack.backToSep`（往左走回分隔符 `s`，再右移一格站到格子区第一个符号上）
