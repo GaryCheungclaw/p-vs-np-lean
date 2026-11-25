@@ -212,6 +212,18 @@ theorem decCfgOf_encCfgOf {k m : ℕ} (c : Cfg (Fin k) (Fin m)) :
   simp only [decCfgOf, hdec, hfind, Option.map_some]
   simp [List.map_map, Function.comp_apply]
 
+
+/-- **头标唯一**：`mkCells` 出来的格子串里恰好一个 `true`。 -/
+theorem countHead_mkCells (L : List ℕ) (h : ℕ) (R : List ℕ) :
+    (mkCells L h R).countP (fun p => p.2) = 1 := by
+  have h0 : ∀ (M : List ℕ), (M.map (fun v => (v, false))).countP (fun p => p.2) = 0 := by
+    intro M
+    induction M with
+    | nil => simp
+    | cons a t ih => simp [ih]
+  simp [mkCells, List.countP_append, h0]
+
+#print axioms PvsNP.Lookup.CfgCodec.countHead_mkCells
 #print axioms PvsNP.Lookup.CfgCodec.decCellC_encCell
 #print axioms PvsNP.Lookup.CfgCodec.decCellsAux_encCells
 #print axioms PvsNP.Lookup.CfgCodec.decCfg_encCfg
