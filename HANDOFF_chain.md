@@ -162,3 +162,19 @@ T3 已到位：阶段 0（`CfgCodec` 定宽编码）、1（`StepPhase.phaseFindH
    阶段终点**是**停机点。所以要么给每个阶段补「首次接受时刻」形式的状态不变式
    （例如 `moveRight` 走 `i ≤ npad+u+2` 步时状态只可能是 0/1），要么改用别的串法。
    **这是 T3 收口的真正卡点。**
+
+## 2026-11-25 20:0x T3 阶段 3.5 / 4 第一块
+
+已交付（全零 sorry，全量 3236 jobs 绿）：
+* `PhaseSafe.lean`：`phaseFindHead_run_state{,_cfg}` / `readState_run_state{,_cfg}` /
+  `moveRight_run_state`（到接受态之前都不停机，`seq` 要的就是这个）
+* `StepErase.lean`：`eraseCell_run`（擦头格，`2v+5` 步）+ 两条 `decide` 验算
+* `StepCellStart.lean`：`backToCellStart_run`（擦完回本格左端，`|A|+3` 步）
+* `StepBack.lean`：`backToSep_run`（回格子区锚点，`|A|+3` 步）
+
+接下来按这个顺序：
+1. **写格（唯一真难点）**：双指针一元复制 —— 源在表项里、目的在头格，两边各一个 `x` 标记，
+   相向推进；状态表大概 8-10 个。注意 `eraseCell` 已经把目的格清成 `w`，
+   所以只要「往右走一步写一个 `o`」，一直到源的 `z` 为止。
+2. **查表微码（线性搜索版）**：别用 `lookupTM` 的下标路线（要一元乘法）。
+3. **`TM.seq` 串机**：每台机器同进同出锚点（见 `NOTES_T3_step.md` 的衔接一节）。
