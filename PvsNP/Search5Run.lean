@@ -2,7 +2,10 @@ import PvsNP.Search5
 import PvsNP.Seq
 
 /-!
-# T3 · 8c：单机总定理 `search5_run`（把一回合的接力串成一台 `TM.seq` 机）
+# T3 · 8c：单机总定理（把一回合的接力串成一台 `TM.seq` 机）
+
+> ⚠️ 本文件交的是 `search5_run_miss` 和 `search5_run_end` 两条（不等 / 表尾）；
+> **命中分支不在这一台机上**（`hit_clearGap_toGap_reject` 证明了它做不了），命中走 `Branch` + `Search5.hit_landing` 那一路。
 
 `Search5.lean` 交的是「按带子形状的四段接力」（`round_q_miss` 等），但缺一台**单机**：
 一回合里四台微码的状态空间不同（`Fin 4` / `Fin 3` / `ℕ` / `Fin 3`），`TM.run_add` 串不起来。
