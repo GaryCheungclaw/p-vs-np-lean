@@ -142,44 +142,80 @@ theorem decCfg_encCfg (q : ℕ) (vs : List (ℕ × Bool)) :
   simp [decCfg, encCfg, decState_encU, s, hcell]
 
 
-/-! ## 四、整台配置（`Cfg` 层）：编码 + 状态段/格子段的往返
-
-已经证好的两块：
-
-* `decCfg_encCfg`：`<状态段> s <格子串>` 读回来就是 `(状态号, 格子串)`；
-* `decCellsAux_encCells`：格子串读回来就是原来那串 `(值, 是否头)`。
-
-还差一块：按唯一的 `true` 把头标的位置拆成 `left / head / right`。定义写好了（`mkCells`），
-但「拆」那一侧的归纳证明卡在燃料（fuel）的加法结合律上，换 `findIdx? + take/drop` 的写法更省事，
-下一轮再做。**这一块不影响 T2/T5 已证的东西**，只影响「机器怎么在编码上找到读写头那格」。
--/
+/-! ## 四、拆出读写头那一格 -/
 
 /-- 普通格 / 头格串：`left` 按「紧贴头者在前」，头用 `true` 标出。 -/
 def mkCells (L : List ℕ) (h : ℕ) (R : List ℕ) : List (ℕ × Bool) :=
   L.map (fun v => (v, false)) ++ ((h, true) :: R.map (fun v => (v, false)))
+
+/-- 按头标拆成 `(左格, 头值, 右格)`；左格保持输入顺序（紧贴头的在前）。 -/
+def findHead : List (ℕ × Bool) → Option (List (ℕ × Bool) × ℕ × List (ℕ × Bool))
+  | [] => none
+  | (v, true) :: t => some ([], v, t)
+  | (v, false) :: t => (findHead t).map (fun p => ((v, false) :: p.1, p.2.1, p.2.2))
+
+/-- **拆头**：前缀全是普通格时，拆出来的就是原前缀。 -/
+theorem findHead_append : ∀ (A : List (ℕ × Bool)) (h : ℕ) (R : List (ℕ × Bool)),
+    (∀ p ∈ A, p.2 = false) → findHead (A ++ (h, true) :: R) = some (A, h, R)
+  | [], h, R, _ => by simp [findHead]
+  | p :: ps, h, R, hA => by
+    obtain ⟨v, b⟩ := p
+    have hb : b = false := hA (v, b) (by simp)
+    have hps : ∀ q ∈ ps, q.2 = false := fun q hq => hA q (by simp [hq])
+    subst hb
+    simp only [List.cons_append, findHead, findHead_append ps h R hps, Option.map_some]
+
+theorem findHead_mkCells (L : List ℕ) (h : ℕ) (R : List ℕ) :
+    findHead (mkCells L h R) = some (L.map (fun v => (v, false)), h,
+      R.map (fun v => (v, false))) := by
+  have hA : ∀ p ∈ L.map (fun v => (v, false)), p.2 = false := by
+    intro p hp
+    obtain ⟨w, _, rfl⟩ := List.mem_map.mp hp
+    rfl
+  simpa [mkCells] using findHead_append (L.map (fun v => (v, false))) h
+    (R.map (fun v => (v, false))) hA
+
+/-! ## 五、整台配置（`Cfg` 层） -/
 
 /-- 把配置写成带子：状态段 + 分隔符 + 格子串。 -/
 def encCfgOf {k m : ℕ} (c : Cfg (Fin k) (Fin m)) : List ΓL :=
   encCfg c.state.val
     (mkCells (c.left.map (fun g => g.val)) c.head.val (c.right.map (fun g => g.val)))
 
-theorem encCfgOf_step {k m : ℕ} (c : Cfg (Fin k) (Fin m)) :
-    decCfg (c.left.length + c.right.length + 1) (encCfgOf c)
-      = some (c.state.val,
-          mkCells (c.left.map (fun g => g.val)) c.head.val (c.right.map (fun g => g.val))) := by
+/-- 读整台配置：`(状态号, 左格, 头格, 右格)`。 -/
+def decCfgOf (n : ℕ) (l : List ΓL) : Option (ℕ × List ℕ × ℕ × List ℕ) :=
+  match decCfg n l with
+  | none => none
+  | some p =>
+    match findHead p.2 with
+    | none => none
+    | some q => some (p.1, q.1.map (fun p => p.1), q.2.1, q.2.2.map (fun p => p.1))
+
+/-- **整台配置往返**（值层面；`Fin` 的具体界限由调用方保证）。 -/
+theorem decCfgOf_encCfgOf {k m : ℕ} (c : Cfg (Fin k) (Fin m)) :
+    decCfgOf (c.left.length + c.right.length + 1) (encCfgOf c)
+      = some (c.state.val, c.left.map (fun g => g.val), c.head.val,
+          c.right.map (fun g => g.val)) := by
   have hlen : (mkCells (c.left.map (fun g => g.val)) c.head.val
       (c.right.map (fun g => g.val))).length = c.left.length + c.right.length + 1 := by
     simp [mkCells]
     omega
-  rw [encCfgOf, show c.left.length + c.right.length + 1
-      = (mkCells (c.left.map (fun g => g.val)) c.head.val
-          (c.right.map (fun g => g.val))).length from hlen.symm]
-  exact decCfg_encCfg _ _
+  have hdec : decCfg (c.left.length + c.right.length + 1) (encCfgOf c)
+      = some (c.state.val, mkCells (c.left.map (fun g => g.val)) c.head.val
+          (c.right.map (fun g => g.val))) := by
+    rw [encCfgOf, show c.left.length + c.right.length + 1
+        = (mkCells (c.left.map (fun g => g.val)) c.head.val
+            (c.right.map (fun g => g.val))).length from hlen.symm]
+    exact decCfg_encCfg _ _
+  have hfind := findHead_mkCells (c.left.map (fun g => g.val)) c.head.val
+    (c.right.map (fun g => g.val))
+  simp only [decCfgOf, hdec, hfind, Option.map_some]
+  simp [List.map_map, Function.comp_apply]
 
 #print axioms PvsNP.Lookup.CfgCodec.decCellC_encCell
 #print axioms PvsNP.Lookup.CfgCodec.decCellsAux_encCells
 #print axioms PvsNP.Lookup.CfgCodec.decCfg_encCfg
-#print axioms PvsNP.Lookup.CfgCodec.encCfgOf_step
+#print axioms PvsNP.Lookup.CfgCodec.decCfgOf_encCfgOf
 
 end CfgCodec
 end Lookup
