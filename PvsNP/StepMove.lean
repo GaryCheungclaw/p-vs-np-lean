@@ -242,6 +242,47 @@ theorem moveRight_cells (W v v' npad : ℕ) (P rest : List ΓL)
     simp [List.reverse_append, List.append_assoc]
   rw [hmain, hleft]
 
+
+/-- 格子串的可拆性：把某一段拆出来不影响前后。 -/
+theorem encCellsW_cons_append (W : ℕ) (A : List (ℕ × Bool)) (v : ℕ) (h : Bool)
+    (B : List (ℕ × Bool)) :
+    encCellsW W (A ++ (v, h) :: B)
+      = encCellsW W A ++ (if h then encHeadW W v else encCellW W v) ++ encCellsW W B := by
+  induction A with
+  | nil => simp [encCellsW]
+  | cons p A ih =>
+    obtain ⟨pv, ph⟩ := p
+    cases ph <;> simp [encCellsW, ih, List.append_assoc]
+
+/-- **搬一格的编码层结论（右）**：头在第 `j` 格（值 `v`），下一格值 `v'`。
+搬完之后头落到第 `j+1` 格，旧头格变回普通格。 -/
+theorem moveRight_encCellsW (W v v' : ℕ) (A B : List (ℕ × Bool))
+    (_hv : v + 2 ≤ W) (hv' : v' + 2 ≤ W) :
+    moveRight.run (W - (v + 2) + v' + 3)
+      ⟨0, (encCellsW W A ++ List.replicate (v + 1) o).reverse, x,
+        List.replicate (W - (v + 2)) w ++ List.replicate (v' + 1) o
+          ++ z :: (List.replicate (W - (v' + 2)) w ++ encCellsW W B)⟩
+      = ⟨2, ((encCellsW W A ++ List.replicate (v + 1) o)
+            ++ z :: List.replicate (W - (v + 2)) w ++ List.replicate (v' + 1) o).reverse, x,
+          List.replicate (W - (v' + 2)) w ++ encCellsW W B⟩ :=
+  moveRight_cells W v v' (W - (v + 2)) (encCellsW W A ++ List.replicate (v + 1) o)
+    (List.replicate (W - (v' + 2)) w ++ encCellsW W B) rfl
+
+/-- 编码层结论的整齐写法：搬完后头格前面的正序段就是「旧头格降为普通格 + 新头格的一元段」。 -/
+theorem moveRight_encCellsW' (W v v' : ℕ) (A B : List (ℕ × Bool))
+    (hv : v + 2 ≤ W) (hv' : v' + 2 ≤ W) :
+    moveRight.run (W - (v + 2) + v' + 3)
+      ⟨0, (encCellsW W A ++ List.replicate (v + 1) o).reverse, x,
+        List.replicate (W - (v + 2)) w ++ List.replicate (v' + 1) o
+          ++ z :: (List.replicate (W - (v' + 2)) w ++ encCellsW W B)⟩
+      = ⟨2, (encCellsW W A ++ encCellW W v ++ List.replicate (v' + 1) o).reverse, x,
+          List.replicate (W - (v' + 2)) w ++ encCellsW W B⟩ := by
+  rw [moveRight_encCellsW W v v' A B hv hv']
+  simp [encCellW, List.append_assoc]
+
+#print axioms PvsNP.StepMove.moveRight_encCellsW
+#print axioms PvsNP.StepMove.moveRight_encCellsW'
+
 #print axioms PvsNP.StepMove.moveRight_cells
 
 end StepMove
