@@ -28,8 +28,10 @@ bash tools/gate.sh --fast   # skip the build
 - `tools/check_docs.py` verifies that every backticked identifier in the module
   docs actually exists — it has caught stale claims six times today
 
-Status 2026-11-25 21:0x: **3245 jobs green · 23,297 lines · 119 files, docs clean · 2 real `sorry`s**
-(`Collapse.lean:109`, `Main.lean:12`) · 114 commits today.
+Status 2026-11-25 21:5x: **3247 jobs green · 24,339 lines · 120 files, docs clean · 2 real `sorry`s**
+(`Collapse.lean:109`, `Main.lean:12`) · 135 commits total.
+T3 step machine: phases 0-7 and 9-11 done; 8b `CmpUnary.cmpU` done (`cmpU_eq` / `cmpU_ne`, axioms propext/choice/Quot.sound);
+8c table lookup (gapped-table search) in progress; T7 loop and the final `stepTM` assembly pending.
 
 ## Layout
 | File | Contents |
