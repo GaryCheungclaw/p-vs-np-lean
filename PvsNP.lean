@@ -47,3 +47,5 @@ import PvsNP.SpaceQuery2
 import PvsNP.Interp
 import PvsNP.PowTM
 import PvsNP.PowCycle
+import PvsNP.LogTMd
+import PvsNP.LogCycled
