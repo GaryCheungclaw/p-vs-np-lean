@@ -15,7 +15,9 @@
 | 5 | 把标记推到格左端 | `StepWrite.pushx_run` | `4*(v+1) + 2` | ✅ |
 | 6 | 写新符号（搬运） | `StepCopy2.copyRun_run` | `(k+1)*(2*pad+8) + (pad+2k+8)` | ✅ |
 | 7 | 还源（表只读） | `StepWrite.restore_run` | `k + 2` | ✅ |
-| 8 | 查表：`(q,g) → (q',g',dir)` | 比较微码 + 五段表线性搜索 | 待定 | 🟡 在做 |
+| 8a | 表内导航（跳两段） | `SegNav.skip2_run` | `a + b + 4` | ✅ |
+| 8b | 比较两段一元 | `cmpU`（见 `NOTES_T3_cmp.md`） | `O((a+b)²)` | 🟡 在做 |
+| 8c | 五段表线性搜索 | 用 8b 逐项比 | 待定 | ⬜ |
 | 9 | 按 `dir` 移头标记 | `StepMove.moveRight` / `moveLeft` | `npad + u + 3` | ✅ |
 | 10 | 写新状态 | 同 5–7（`copyRun` 复用） | 同上 | ✅ |
 | 11 | 回锚点 | `StepBack.backToSep_run` + `BackSafe` | `|A|+3` | ✅ |
