@@ -62,3 +62,4 @@ import PvsNP.BitsEmit
 import PvsNP.PrepTM
 import PvsNP.TagEmit
 import PvsNP.OCat
+import PvsNP.Chain1
