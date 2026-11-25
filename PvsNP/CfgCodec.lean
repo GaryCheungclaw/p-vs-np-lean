@@ -388,6 +388,36 @@ theorem decCfgW_encCfgW (W q : ℕ) (vs : List (ℕ × Bool))
     simpa [skipW] using hcells
   rw [hc]
 
+/-- 定宽头格长度。 -/
+theorem encHeadW_length (W v : ℕ) (hv : v + 2 ≤ W) : (encHeadW W v).length = W := by
+  have h : W - (v + 2) + (v + 2) = W := Nat.sub_add_cancel hv
+  simp [encHeadW, List.length_append, List.length_replicate]
+  omega
+
+/-- 定宽格子串长度：每格恰好 `W`。 -/
+theorem encCellsW_length (W : ℕ) :
+    ∀ (vs : List (ℕ × Bool)), (∀ v ∈ vs, v.1 + 2 ≤ W) →
+      (encCellsW W vs).length = W * vs.length
+  | [], _ => by simp [encCellsW]
+  | (v, h) :: t, hW => by
+    have hv : v + 2 ≤ W := hW (v, h) (by simp)
+    have hWt : ∀ q ∈ t, q.1 + 2 ≤ W := fun q hq => hW q (by simp [hq])
+    have ih := encCellsW_length W t hWt
+    have hcell : (if h then encHeadW W v else encCellW W v).length = W := by
+      cases h with
+      | false => exact encCellW_length W v hv
+      | true => exact encHeadW_length W v hv
+    simp [encCellsW, hcell, ih, List.length_cons]
+    ring
+
+/-- 定宽整台配置的长度：状态格 `W` + 分隔符 1 + 格子串。 -/
+theorem encCfgW_length (W q : ℕ) (vs : List (ℕ × Bool))
+    (hq : q + 2 ≤ W) (hvs : ∀ v ∈ vs, v.1 + 2 ≤ W) :
+    (encCfgW W q vs).length = W + 1 + W * vs.length := by
+  simp [encCfgW, encCellW_length W q hq, encCellsW_length W vs hvs, List.length_cons]
+  ring
+
+#print axioms PvsNP.Lookup.CfgCodec.encCfgW_length
 #print axioms PvsNP.Lookup.CfgCodec.decCellsAuxW_encCellsW
 #print axioms PvsNP.Lookup.CfgCodec.decCellW_encCellW
 #print axioms PvsNP.Lookup.CfgCodec.countHead_mkCells
