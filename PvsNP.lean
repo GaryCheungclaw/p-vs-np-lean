@@ -52,3 +52,4 @@ import PvsNP.LogCycled
 
 import PvsNP.RenameCycle
 import PvsNP.ReachRun
+import PvsNP.SeqLift
