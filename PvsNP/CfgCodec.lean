@@ -417,6 +417,22 @@ theorem encCfgW_length (W q : ℕ) (vs : List (ℕ × Bool))
   simp [encCfgW, encCellW_length W q hq, encCellsW_length W vs hvs, List.length_cons]
   ring
 
+/-- 普通定宽格子里没有 `x`（`x` 只用来标头）。 -/
+theorem x_not_mem_encCellW (W v : ℕ) : x ∉ encCellW W v := by
+  simp [encCellW, o, z, w, x]
+
+/-- 全是普通格的格子串里没有 `x`。 -/
+theorem x_not_mem_encCellsW (W : ℕ) :
+    ∀ (vs : List (ℕ × Bool)), (∀ p ∈ vs, p.2 = false) → x ∉ encCellsW W vs
+  | [], _ => by simp [encCellsW]
+  | (v, h) :: t, hfalse => by
+    have hh : h = false := hfalse (v, h) (by simp)
+    have ht : ∀ p ∈ t, p.2 = false := fun p hp => hfalse p (by simp [hp])
+    subst hh
+    simp only [encCellsW, Bool.false_eq_true, if_false, List.mem_append, not_or]
+    exact ⟨x_not_mem_encCellW W v, x_not_mem_encCellsW W t ht⟩
+
+#print axioms PvsNP.Lookup.CfgCodec.x_not_mem_encCellsW
 #print axioms PvsNP.Lookup.CfgCodec.encCfgW_length
 #print axioms PvsNP.Lookup.CfgCodec.decCellsAuxW_encCellsW
 #print axioms PvsNP.Lookup.CfgCodec.decCellW_encCellW
