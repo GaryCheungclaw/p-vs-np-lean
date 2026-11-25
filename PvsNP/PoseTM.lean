@@ -10,7 +10,7 @@ import PvsNP.OCat
 | emit → bitsEmit | 读头在块右边那一格**空白**上 | 读头必须在**块内非空格**上 | `stepLOTM`：左移一格就交接 |
 | bitsEmit → prep | 同上（读头在块右空白） | 读头在块的**最左格**、左边空 | `rwToStartOTM`：回卷到块头，再右移一格停在块首 |
 | prep → pad | `1^n # _`（读头在 `#` 右边的空白） | 一模一样 | 直接接 |
-| pad → padQuery | 只有「一元计数 ≥ n^d」，落点没记 | 读头在块内非空格 | 还缺（要从 `PowCycle` 补落位引理） |
+| pad → padQuery | 已补（见 `PvsNP/Chain3.lean` 的 `pad_run_shape`：左空、读头空白、右边一整块非空白） | 读头在块内非空格 | `padQuery_run_blank`：从块左那格空白进去 |
 | padQuery → tagEmit | 块右空白 | 不动带子 | 直接接 |
 
 另有一个细节：`rwToStartOTM` 右移上块首时会把脚下那格空白推到**左表**，所以交给 `prep`
