@@ -110,3 +110,13 @@
 
 - 命名空间撞车：`pad`/`dense` 这类常用名先 `grep` 一遍全仓库；撞了就整份包进子命名空间。
 - 子代理的克隆是 18:5x 的快照，**看不到之后主仓库新增的文件**，会重复造轮子（T6 就是这样）。
+
+## 2026-11-25 19:4x 状态修正（重要）
+
+1. **T2 机器已合并**（`8b1e726`）：`lookupTM` 的 δ + 21 条单步引理；主定理 `lookup_scan` 未证完（22 个列表形状错误，另开子代理在修）。
+2. **T1 收尾**（`e1b6aea`、`d51f9ec`）：`headPrefix`、`codeBits_eq_headPrefix`、`dropHead`、`readTable`/`readTable_codeBits`、`readMeta`。
+3. **T5 完整**（`55db7e8`→`f587090`）：一轮 ≤2m+6 步、k 轮 ≤k(2m+6)、`incN_zero_overflow`（2^m 必溢出）、`run_enum`，外加 `CountCheck.lean` 的 `decide` 语义验算。
+4. **T3 前置补上**（`4e238bd`）：`PvsNP/CfgCodec.lean` 给出「配置在带上的编码」与往返定理。
+5. 🔴 **口径修正**：`StepSpec.lean` 的 `stepTriple`/`stepData_eq_move` 是**同类型层面**的会合点，不是解释器真正要的交换图。真正的目标是
+   `decode (run_encoded t (encode c)) = run_abstract t c`。详见 `NOTES_INTERP_CORRECTION.md`。
+6. 剩下的墙：① 单步机（在编码上跑：读状态段 → 查表 → 写格/挪头/写状态）② 循环装配 ③ 拆 head（`splitHead` 的归纳证明换 `findIdx`/`take`/`drop` 写法）。
