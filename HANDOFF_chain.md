@@ -14,12 +14,21 @@
 | `PvsNP/Chain3.lean` | pad 段**形状版** + padQuery 入口 | `PowProof.finish_shape`、`powTM_budget_shape`、`PadProof.pow_seg_shape`、`PadProof.pad_run_shape`、`PadQueryProof.ostep_zero_blank`、`padQuery_run_blank` |
 | `PvsNP/Chain4.lean` | 八段 | `chain_to_query`：缓冲 = `pre ++ 1^n 0 bits ++ 1^N 0`（N ≥ n^d） |
 | `PvsNP/Chain5.lean` | **总装** | `queryChainOTM d`、`satTagOTM d i`、`satTagOTM_run`、`satTagOTM_ask`、`satTagOTM_answer_yes` |
+| `PvsNP/Chain6.lean` | **当判定机用** | `start9_oinit`（原始输入对齐）、`OTM.orun_congr_of_good`（oracle 无关性）、`satTagOTM_ostep_ask`、**`satTagOTM_halts`**：从 `oinit x` 起步 K 步停机，接受 ⟺ `tableOracle2 (q2 x S i) = true` |
 
 `satTagOTM d i` = `emit ▸ stepL ▸ bitsEmit ▸ stepL ▸ rwToStart ▸ prep ▸ pad(d) ▸ padQuery ▸ tagEmit(i)`，
 起点 `start9 ys pre d i`（`ys` = 位块，`pre` = 缓冲前缀），终点 = **询问态**（`(satTagOTM d i).ask`），
 缓冲 = `pre ++ 1^{|ys|} 0 ++ bits(ys) ++ 1^N 0 ++ 1^i 0`，带子 = 「左空、读头空白、右边一整块非空白」。
 
-## 还没做的（A 路线剩下的两块）
+## 还缺的一步（接 `OracleP`）
+
+`satTagOTM_halts` 已经是语义版判定机（停机 + 接受 ⟺ oracle 答 true），但 **`K` 是存在量词**。
+`OracleP` 要的是 `ODecidesInTime M A L (fun n => p.eval n)` —— **显式多项式步数**。
+下一步就是把每块砖的步数显式化并求和（`emit` n+2、`bitsEmit` ~2n、`prep` ~2n、
+`pad` 用 `PowerBudget.lean` 的预算、`padQuery` 块长、`tagEmit` i+1），
+拿 `n^D` 型多项式当 `p`。另外 `x = []` 边界要单独处理。
+
+## 原计划里的两块（可延后）
 
 ### ① 长度良构（length-WF）比较机
 `HardSlice` 的 tag 路径要求查询串里的 `1^S` 那一段**正好是** `n^D + D + 1`

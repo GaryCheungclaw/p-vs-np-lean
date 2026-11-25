@@ -10,7 +10,9 @@ import PvsNP.PadQueryOTM
 本文件的机器干最后一段：**不动带子、不用读头**，按状态计数往缓冲里写 `i` 个 `true`，
 再补一个 `false`，然后进询问态。
 
-状态集 `Fin (i + 3)`：`0 … i-1` 逐格写 `true` 并前进一态，`i` 写 `false` 进 `i+1`（询问），`i+2` 是停机态。
+状态集 `Fin (i + 4)`：`0 … i-1` 逐格写 `true` 并前进一态，`i` 写 `false` 进 `i+1`（询问），
+`i+2` 是接受态、`i+3` 是拒绝态（**必须分开**：oracle 答 `false` 时机器要真拒绝，
+早先两者都是 `i+2` 会导致「答 false 也接受」）。
 
 模板照 `PvsNP/TagDecide.lean` 的 `tagWriting_orun`（同一套状态计数法），只是换到 `Γ₅`、
 去掉复制 x 的那段、并且带缓冲前缀 `pre`。
@@ -21,15 +23,15 @@ import PvsNP.PadQueryOTM
 namespace PvsNP
 
 /-- 一元编号发射机：写 `1^i ++ [false]` 后进询问态。 -/
-def tagEmitOTM (i : ℕ) : OTM (Fin (i + 3)) Γ₅ where
+def tagEmitOTM (i : ℕ) : OTM (Fin (i + 4)) Γ₅ where
   start := ⟨0, by omega⟩
   accept := ⟨i + 2, by omega⟩
-  reject := ⟨i + 2, by omega⟩
+  reject := ⟨i + 3, by omega⟩
   blank := 0
   inp := fun b => if b then c1 else cX
   ask := ⟨i + 1, by omega⟩
   yes := ⟨i + 2, by omega⟩
-  no := ⟨i + 2, by omega⟩
+  no := ⟨i + 3, by omega⟩
   wr := fun q g =>
     if q.val < i then some true
     else if q.val = i then some false
@@ -47,7 +49,7 @@ theorem replicate_concat_true (t : ℕ) :
   | zero => rfl
   | succ t ih => simp [List.replicate_succ, ih, Nat.succ_eq_add_one]
 
-theorem not_halted_of_val_lt {i : ℕ} {c : OCfg (Fin (i + 3)) Γ₅}
+theorem not_halted_of_val_lt {i : ℕ} {c : OCfg (Fin (i + 4)) Γ₅}
     (h : c.cfg.state.val < i + 2) :
     ¬ (tagEmitOTM i).toTM.halted c.cfg := by
   intro hh
@@ -58,7 +60,7 @@ theorem not_halted_of_val_lt {i : ℕ} {c : OCfg (Fin (i + 3)) Γ₅}
 
 /-- 计数段一步：写一个 `true`，状态加一。 -/
 theorem step_true (i t : ℕ) (ht : t < i) (A : List Bool → Bool) (pre : List Bool)
-    (c : OCfg (Fin (i + 3)) Γ₅) (hst : c.cfg.state.val = t)
+    (c : OCfg (Fin (i + 4)) Γ₅) (hst : c.cfg.state.val = t)
     (hbuf : c.buf = pre ++ List.replicate t true) :
     (tagEmitOTM i).ostep A c =
       ⟨⟨⟨t + 1, by omega⟩, c.cfg.left, c.cfg.head, c.cfg.right⟩,
@@ -83,7 +85,7 @@ theorem step_true (i t : ℕ) (ht : t < i) (A : List Bool → Bool) (pre : List 
 
 /-- 计数段：`t` 步之后缓冲是 `pre ++ 1^t`。 -/
 theorem run_true (i : ℕ) (A : List Bool → Bool) (pre : List Bool) (t : ℕ) (ht : t ≤ i)
-    (c : OCfg (Fin (i + 3)) Γ₅) (hst : c.cfg.state.val = 0) (hbuf : c.buf = pre) :
+    (c : OCfg (Fin (i + 4)) Γ₅) (hst : c.cfg.state.val = 0) (hbuf : c.buf = pre) :
     (tagEmitOTM i).orun A t c =
       ⟨⟨⟨t, by omega⟩, c.cfg.left, c.cfg.head, c.cfg.right⟩,
         pre ++ List.replicate t true⟩ := by
@@ -96,14 +98,14 @@ theorem run_true (i : ℕ) (A : List Bool → Bool) (pre : List Bool) (t : ℕ) 
       | mk st l g r => simp_all [OTM.orun]
   | succ t ih =>
     have hc := ih (by omega)
-    have hst' : (⟨t, by omega⟩ : Fin (i + 3)).val = t := rfl
+    have hst' : (⟨t, by omega⟩ : Fin (i + 4)).val = t := rfl
     refine (OTM.orun_add (tagEmitOTM i) A t 1 c).trans ?_
     rw [hc]
     exact step_true i t (by omega) A pre _ hst' rfl
 
 /-- 收尾一步（状态 `i`）：写 `false` 进询问态。 -/
 theorem step_false (i : ℕ) (A : List Bool → Bool) (pre : List Bool)
-    (c : OCfg (Fin (i + 3)) Γ₅) (hst : c.cfg.state.val = i)
+    (c : OCfg (Fin (i + 4)) Γ₅) (hst : c.cfg.state.val = i)
     (hbuf : c.buf = pre ++ List.replicate i true) :
     (tagEmitOTM i).ostep A c =
       ⟨⟨⟨i + 1, by omega⟩, c.cfg.left, c.cfg.head, c.cfg.right⟩,
@@ -137,7 +139,7 @@ theorem tagEmit_run (i : ℕ) (A : List Bool → Bool) (l : List Γ₅) (g : Γ�
   exact step_false i A pre _ rfl rfl
 
 /-- 询问态确实是 `ask`。 -/
-theorem tagEmit_ask_eq (i : ℕ) : (⟨i + 1, by omega⟩ : Fin (i + 3)) = (tagEmitOTM i).ask := rfl
+theorem tagEmit_ask_eq (i : ℕ) : (⟨i + 1, by omega⟩ : Fin (i + 4)) = (tagEmitOTM i).ask := rfl
 
 end TagEmitProof
 
