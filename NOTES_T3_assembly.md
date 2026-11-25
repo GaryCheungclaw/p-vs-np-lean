@@ -17,7 +17,7 @@
 | 7 | 还源（表只读） | `StepWrite.restore_run` | `k + 2` | ✅ |
 | 8a | 表内导航（跳两段） | `SegNav.skip2_run` | `a + b + 4` | ✅ |
 | 8b | 比较两段一元 | `CmpUnary.cmpU_eq` / `cmpU_ne`（**已合并 `f95c90a`**，741 行，零 sorry，公理 propext/choice/Quot.sound） | `O((a+b)²)` | ✅ |
-| 8c | 五段表线性搜索 | `Lookup5` / `GapFill` / `Branch` / `SkipK` / `Search5` + `RunSafe` + `Search5Run`（单机 `search5 k`）+ `RoundBranch`（`roundFull k = branch cmpU hitPath (search5 k)`） | 全部已合并 `4d609f1` / `1a1d3b8` / `5d750db`；**剩 `backToSeg` 适配器 + `cmpU` 前缀安全** | 🟡 95% |
+| 8c | 五段表线性搜索 | `Lookup5` / `GapFill` / `Branch` / `SkipK` / `Search5` + `RunSafe` + `Search5Run`（单机 `search5 k`）+ `RoundBranch` + `BackSeg`（拒绝落点往左适配）+ `CmpSafe`（`cmpU` 前缀安全 eq/lt/gt/ne）+ `RoundFinal`（`round_full_run_hit_nohM` 零假设、`roundMiss = backSeg ▸ search5 4`） | 全部已合并 `4d609f1` / `1a1d3b8` / `5d750db` / `acd1ae9`；剩 `b < a` 镜像适配 + 状态嵌入组合子（做整回合单机） | 🟢 98% |
 | 9 | 按 `dir` 移头标记 | `StepMove.moveRight` / `moveLeft` | `npad + u + 3` | ✅ |
 | 10 | 写新状态 | 同 5–7（`copyRun` 复用） | 同上 | ✅ |
 | 11 | 回锚点 | `StepBack.backToSep_run` + `BackSafe` | `|A|+3` | ✅ |
