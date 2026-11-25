@@ -131,5 +131,63 @@ theorem run_overflow (m : ℕ) :
     countTM.run (m + 1) (st1 (pack (List.replicate m true))) =
       ⟨4, List.replicate m (some false) ++ [none], none, []⟩ := step_overflow m
 
+
+
+theorem inc_length : ∀ (bs s : List Bool), inc bs = some s → s.length = bs.length
+  | [], s, h => by simp [inc] at h
+  | false :: r, s, h => by
+    simp only [inc, Option.some.injEq] at h
+    subst h; simp
+  | true :: r, s, h => by
+    cases h' : inc r with
+    | none => simp [inc, h'] at h
+    | some s0 =>
+      simp only [inc, h', Option.map_some, Option.some.injEq] at h
+      subst h
+      have := inc_length r s0 h'
+      simp [this]
+
+/-- `k` 次自增（`none` = 溢出）。 -/
+def incN : ℕ → List Bool → Option (List Bool)
+  | 0, bs => some bs
+  | k + 1, bs => (incN k bs).bind inc
+
+theorem incN_length : ∀ (k : ℕ) (bs s : List Bool), incN k bs = some s → s.length = bs.length
+  | 0, bs, s, h => by simp [incN] at h; subst h; rfl
+  | k + 1, bs, s, h => by
+    simp only [incN, Option.bind_eq_bind] at h
+    cases h' : incN k bs with
+    | none => simp [h'] at h
+    | some mid =>
+      simp only [h', Option.bind_some] at h
+      exact (inc_length mid s h).trans (incN_length k bs mid h')
+
+/-- **k 轮自增的代价上界**：每轮不超过 `2m+6`，一共不超过 `k(2m+6)` 步。 -/
+theorem run_incN (bs : List Bool) :
+    ∀ (k : ℕ) (s : List Bool), incN k bs = some s →
+      ∃ K, K ≤ k * (2 * bs.length + 6) ∧ countTM.run K (st1 (pack bs)) = st1 (pack s)
+  | 0, s, h => by
+    simp [incN] at h
+    subst h
+    exact ⟨0, by simp, rfl⟩
+  | k + 1, s, h => by
+    simp only [incN, Option.bind_eq_bind] at h
+    cases h' : incN k bs with
+    | none => simp [h'] at h
+    | some mid =>
+      simp only [h', Option.bind_some] at h
+      obtain ⟨K1, hK1, hrun⟩ := run_incN bs k mid h'
+      obtain ⟨K2, hK2, hrun2⟩ := run_inc mid s h
+      have hlen : mid.length = bs.length := incN_length k bs mid h'
+      refine ⟨K1 + K2, by rw [hlen] at hK2; nlinarith, ?_⟩
+      rw [TM.run_add, hrun, hrun2]
+
+/-- 验算：`m=2` 时走满 `2^2 = 4` 轮就溢出（`2^m` 的一般定理要靠「位串 ↔ 自然数」桥，留给 T7）。 -/
+example : incN 4 (List.replicate 2 false) = none := by decide
+/-- 验算：`m=3` 时走满 `8` 轮溢出。 -/
+example : incN 8 (List.replicate 3 false) = none := by decide
+/-- 验算：`m=3` 走 7 轮还没溢出（最后一个候选）。 -/
+example : incN 7 (List.replicate 3 false) = some [true, true, true] := by decide
+
 end Count
 end PvsNP
