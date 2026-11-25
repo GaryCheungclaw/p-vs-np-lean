@@ -140,5 +140,61 @@ theorem overflow_accept (L : List (Option Bool)) :
     countTM.run 2 ⟨1, L, some true, []⟩ = ⟨4, some false :: L, none, []⟩ := by
   simp [TM.run, TM.step, TM.halted, countTM, TM.move]
 
+
+
+/-- 计数器「在家」的标准形状：状态 1、左边一格空白、头在最低位、右边是更高位。 -/
+def st1 : List (Option Bool) → Cfg (Fin 5) (Option Bool)
+  | [] => ⟨1, [none], none, []⟩
+  | b :: rest => ⟨1, [none], b, rest⟩
+
+theorem carry_chain (L R : List (Option Bool)) :
+    ∀ j : ℕ,
+      countTM.run (j + 2) ⟨1, L, some true, List.replicate j (some true) ++ some false :: R⟩ =
+        ⟨3, List.replicate (j + 1) (some false) ++ L, some true, R⟩
+  | 0 => by simp [TM.run, TM.step, TM.halted, countTM, TM.move]
+  | j + 1 => by
+    have hstep : countTM.run 1 ⟨1, L, some true,
+        List.replicate (j + 1) (some true) ++ some false :: R⟩ =
+        ⟨1, some false :: L, some true, List.replicate j (some true) ++ some false :: R⟩ := by
+      rw [List.replicate_succ, List.cons_append]
+      simp [TM.run, TM.step, TM.halted, countTM, TM.move]
+    rw [show j + 1 + 2 = 1 + (j + 2) by omega, TM.run_add, hstep,
+      carry_chain (some false :: L) R j]
+    simp [List.replicate_succ, List.cons_append, PvsNP.replicate_append_cons]
+
+theorem home_left : ∀ (L : List (Option Bool)) (g : Option Bool) (R : List (Option Bool)),
+    (∀ x ∈ L, x ≠ none) → g ≠ none →
+    countTM.run (L.length + 2) ⟨0, L ++ [none], g, R⟩ = st1 (L.reverse ++ g :: R)
+  | [], g, R, _, hg => by
+    have : countTM.run 2 ⟨0, [none], g, R⟩ = ⟨1, [none], g, R⟩ := by
+      simp [TM.run, TM.step, TM.halted, countTM, TM.move, hg]
+    simpa [st1] using this
+  | c :: L, g, R, hL, hg => by
+    have hc : c ≠ none := hL c (by simp)
+    have hstep : countTM.run 1 ⟨0, (c :: L) ++ [none], g, R⟩ = ⟨0, L ++ [none], c, g :: R⟩ := by
+      simp [TM.run, TM.step, TM.halted, countTM, TM.move, hg]
+    rw [show (c :: L).length + 2 = 1 + (L.length + 2) by simp; omega, TM.run_add, hstep,
+      home_left L c (g :: R) (fun x hx => hL x (by simp [hx])) hc]
+    simp [st1, List.reverse_cons, List.append_assoc]
+
+theorem cycle_carry (j : ℕ) (R : List (Option Bool)) :
+    countTM.run (2 * j + 6) ⟨1, [none], some true,
+        List.replicate j (some true) ++ some false :: R⟩ =
+      st1 (List.replicate (j + 1) (some false) ++ some true :: R) := by
+  have h1 := carry_chain [none] R j
+  have h2 : countTM.run 1 (⟨3, List.replicate (j+1) (some false) ++ [none], some true, R⟩ :
+      Cfg (Fin 5) (Option Bool)) = ⟨0, List.replicate (j+1) (some false) ++ [none], some true, R⟩ := by
+    simp [TM.run, TM.step, TM.halted, countTM, TM.move]
+  have h3 := home_left (List.replicate (j+1) (some false)) (some true) R
+      (by intro x hx; obtain ⟨k, _, rfl⟩ := List.mem_replicate.mp hx; simp) (by simp)
+  simp only [List.length_replicate] at h3
+  rw [show 2 * j + 6 = (j + 2) + (1 + ((j+1) + 2)) by omega, TM.run_add, h1,
+    TM.run_add, h2, h3]
+  cases j with
+  | zero => simp [st1]
+  | succ k => simp [st1, List.reverse_replicate, List.replicate_succ, List.cons_append,
+      PvsNP.replicate_append_cons]
+
+
 end Count
 end PvsNP
