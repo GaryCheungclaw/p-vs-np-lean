@@ -198,7 +198,62 @@ theorem seq_space_run_inr (hbl : M.blank = N.blank) (l : List Γ) (a : Γ) (r : 
   rw [seq_run_inr M N hbl l a r s h]
   rfl
 
+/-! ## 任意起始格局的版本（T3 串机用）
+
+`seq_run_inl` / `seq_run_accept` 都是给「从输入串 `x` 起步」的机器写的。
+T3 的各阶段是**从任意带子格局起步**的，所以这里补两个同构的版本。 -/
+
+/-- **第一阶段（任意起始格局）**：`M` 还没停的那些步里，复合机器与 `M` 完全同步。 -/
+theorem seq_run_inl_from (c : Cfg Q₁ Γ) :
+    ∀ (t : ℕ),
+      (∀ i < t, (M.run i c).state ≠ M.accept ∧ (M.run i c).state ≠ M.reject) →
+      (M.seq N).run t ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+        = ⟨Sum.inl (M.run t c).state, (M.run t c).left, (M.run t c).head,
+            (M.run t c).right⟩
+  | 0, _ => rfl
+  | t + 1, h => by
+    have hprev : (M.seq N).run t ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+        = ⟨Sum.inl (M.run t c).state, (M.run t c).left, (M.run t c).head,
+            (M.run t c).right⟩ :=
+      seq_run_inl_from c t (fun i hi => h i (by omega))
+    have ht := h t (by omega)
+    rw [TM.run_succ (M := M.seq N) t, hprev,
+      seq_step_inl M N ht.1 ht.2]
+    rw [TM.run_succ M t]
+
+/-- **拼起来（任意起始格局）**：`M` 用 `t` 步接受，之后 `N` 用 `s` 步。
+前提是 `M` 在这 `t` 步里没停、`N` 在自己的 `s` 步里没停。 -/
+theorem seq_run_accept_from (hbl : M.blank = N.blank) (c : Cfg Q₁ Γ) {t : ℕ}
+    (hM : ∀ i < t, (M.run i c).state ≠ M.accept ∧ (M.run i c).state ≠ M.reject)
+    (hacc : (M.run t c).state = M.accept) (s : ℕ)
+    (hN : ∀ i < s,
+      (N.run i ⟨N.start, (M.run t c).left, (M.run t c).head, (M.run t c).right⟩).state
+        ≠ N.accept
+      ∧ (N.run i ⟨N.start, (M.run t c).left, (M.run t c).head, (M.run t c).right⟩).state
+        ≠ N.reject) :
+    (M.seq N).run (t + 1 + s) ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = ⟨Sum.inr (N.run s ⟨N.start, (M.run t c).left, (M.run t c).head,
+            (M.run t c).right⟩).state,
+          (N.run s ⟨N.start, (M.run t c).left, (M.run t c).head,
+            (M.run t c).right⟩).left,
+          (N.run s ⟨N.start, (M.run t c).left, (M.run t c).head,
+            (M.run t c).right⟩).head,
+          (N.run s ⟨N.start, (M.run t c).left, (M.run t c).head,
+            (M.run t c).right⟩).right⟩ := by
+  have h1 : (M.seq N).run (t + 1) ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = ⟨Sum.inr N.start, (M.run t c).left, (M.run t c).head, (M.run t c).right⟩ := by
+    rw [TM.run_succ (M := M.seq N) t, seq_run_inl_from M N c t hM, hacc]
+    rw [seq_step_accept]
+  rw [show t + 1 + s = (t + 1) + s by omega, TM.run_add, h1]
+  exact seq_run_inr M N hbl _ _ _ s hN
+
+
+#print axioms PvsNP.TM.seq_run_accept_from
+
 end TM
+
+#print axioms PvsNP.TM.seq_run_accept_from
+
 end PvsNP
 
 #print axioms PvsNP.TM.run_succ
