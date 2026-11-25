@@ -172,7 +172,7 @@ theorem reverse_tail_block {α : Type} (d : α) {ys : List α} (h : ys ≠ []) :
 /-- **第一条真拼接**：位块 `x`（读头在块头）→ 缓冲 = `1^{|x|} 0 <x 的位>`，状态 = 询问态。 -/
 theorem chain_emit_bits (ys : List Γ₅) (hne : ys ≠ []) (hnz : ∀ g ∈ ys, g ≠ 0)
     (pre : List Bool) :
-    ∃ K : ℕ,
+    ∃ K : ℕ, K ≤ 3 * ys.length + 8 ∧
       (((emitOTM.oseq stepLOTM).oseq bitsEmitOTM).orun (fun _ => false) K
           (OSeq.embL (Q₂ := Fin 6) (OSeq.embL (Q₂ := Fin 2)
             (⟨⟨⟨0, by decide⟩, [], ys.headD 0, ys.tail⟩, pre⟩ : OCfg (Fin 5) Γ₅))) =
@@ -245,8 +245,14 @@ theorem chain_emit_bits (ys : List Γ₅) (hne : ys ≠ []) (hnz : ∀ g ∈ ys,
     exact hnz g' (by simpa using hmem)
   have hblk : l'.reverse ++ [g'] = ys := by
     simpa [l', g'] using reverse_tail_block (0 : Γ₅) hne
+  have hl'len : l'.length + 1 = ys.length := by
+    have hlen := congrArg List.length hblk
+    simp at hlen
+    omega
+  have hblklen : (l'.reverse ++ [g']).length = ys.length := by
+    rw [hblk]
   refine ⟨((ys.length + 2) + 1 + 1) + 1 +
-    (((l'.length + 2) + 1) + ((l'.reverse ++ [g']).length + 1)), ?_⟩
+    (((l'.length + 2) + 1) + ((l'.reverse ++ [g']).length + 1)), by omega, ?_⟩
   rw [OSeqProof.run_oseq (M := emitOTM.oseq stepLOTM) (N := bitsEmitOTM) (hbl := rfl)
     (O := O) (c := (OSeq.embL (Q₂ := Fin 2) c0)) (t := (ys.length + 2) + 1 + 1) (hpre := hpre2) (hc := hc2)
     (j := ((l'.length + 2) + 1) + ((l'.reverse ++ [g']).length + 1))]

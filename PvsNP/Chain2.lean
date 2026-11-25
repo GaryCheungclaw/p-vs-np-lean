@@ -65,7 +65,7 @@ theorem chain_to_prep (ys : List Γ₅) (hne : ys ≠ []) (hnz : ∀ g ∈ ys, g
   have hblk : l'.reverse ++ [g'] = ys := by
     simpa [l', g'] using reverse_tail_block (0 : Γ₅) hne
   -- ===== 阶段 1：emit ▸ stepL ▸ bitsEmit 的终点 =====
-  obtain ⟨K1, hE1⟩ := chain_emit_bits ys hne hnz pre
+  obtain ⟨K1, -, hE1⟩ := chain_emit_bits ys hne hnz pre
   have hB1 : ((emitOTM.oseq stepLOTM).oseq bitsEmitOTM).orun O K1 E2 =
       OSeq.embR (Q₁ := Fin 5 ⊕ Fin 2) (Q₂ := Fin 6)
         (⟨⟨⟨3, by decide⟩, ys.reverse ++ [0], 0, []⟩, buf2⟩ : OCfg (Fin 6) Γ₅) := by
