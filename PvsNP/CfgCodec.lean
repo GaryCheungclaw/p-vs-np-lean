@@ -223,6 +223,53 @@ theorem countHead_mkCells (L : List ℕ) (h : ℕ) (R : List ℕ) :
     | cons a t ih => simp [ih]
   simp [mkCells, List.countP_append, h0]
 
+
+/-! ## 六、定宽格子（T3 用，避免「移位机」）
+
+变长格子改值会改变长度，后面全要挪（一步 `O(n²)`，循环 `2^m` 轮直接爆）。这里给**定宽**版本：
+
+```
+encCellW W v = o^(v+1) z w^(W - (v+2))      （总长恰好 W）
+```
+
+* 值靠数 `o` 的个数读回来（同一个 `decCellC`）；
+* 多出来的部分填 `w`（第 4 号符号 = 填充），解码后用 `skipW` 吃掉；
+* **改写一格 = 原地写 `W` 个符号，长度不变，永不挪动**。
+
+要求 `v + 2 ≤ W`（`W` 取机器符号数，调用方保证）。
+-/
+
+/-- 定宽格子。 -/
+def encCellW (W v : ℕ) : List ΓL :=
+  List.replicate (v + 1) o ++ (z :: List.replicate (W - (v + 2)) w)
+
+theorem encCellW_length (W v : ℕ) (hv : v + 2 ≤ W) : (encCellW W v).length = W := by
+  have h : W - (v + 2) + (v + 2) = W := Nat.sub_add_cancel hv
+  simp [encCellW, List.length_append, List.length_replicate]
+  omega
+
+theorem encCellW_eq (W v : ℕ) :
+    encCellW W v = encCell v ++ List.replicate (W - (v + 2)) w := by
+  simp [encCellW, encCell, encU, List.append_assoc]
+
+/-- 吃掉开头的填充符号 `w`。 -/
+def skipW : List ΓL → List ΓL
+  | [] => []
+  | c :: r => if c = w then skipW r else c :: r
+
+theorem skipW_replicate : ∀ (n : ℕ) (r : List ΓL), skipW (List.replicate n w ++ r) = skipW r
+  | 0, r => by simp [skipW]
+  | n + 1, r => by
+    rw [List.replicate_succ, List.cons_append]
+    simp [skipW, skipW_replicate n r]
+
+/-- **定宽格子读回来**：值对，填充以 `skipW` 的形式留在尾巴上。 -/
+theorem decCellW_encCellW (W v : ℕ) (hv : v + 2 ≤ W) (r : List ΓL) :
+    decCell (encCellW W v ++ r)
+      = some (v, false, List.replicate (W - (v + 2)) w ++ r) := by
+  rw [encCellW_eq, List.append_assoc, decCell_encCell]
+
+#print axioms PvsNP.Lookup.CfgCodec.decCellW_encCellW
 #print axioms PvsNP.Lookup.CfgCodec.countHead_mkCells
 #print axioms PvsNP.Lookup.CfgCodec.decCellC_encCell
 #print axioms PvsNP.Lookup.CfgCodec.decCellsAux_encCells
