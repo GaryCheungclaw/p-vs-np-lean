@@ -269,3 +269,15 @@ axioms 只有 propext/Quot.sound。三个关键点（下次直接抄）：
 
 于是 T3 的阶段模板完整了：**进入时头在锚点 → 干活 → 回锚点**，
 每段都有「走多少步 + 走到哪儿 + 中途不停机」三件套，可以直接用 `seq_run_accept_from'` 往下一段接。
+
+## 三个踩过的坑（20:2x 记录，写代码前先看）
+
+1. **`rw [show (2 : ℕ) = 1 + 1 from rfl]` 会编译失败**：配置里的 `0 : Fin 3` 字面量，其
+   实例证明项里含数字 `2`（`Fin.instOfNat` 的 `NeZero 3` 走 `Nat.instNeZeroSucc`），
+   把 `2` 抽象掉会破坏动机。绕法：`show` 直接把目标改写成 `run (1+1) …`，再 `rw [TM.run_add]`。
+   以后写「恰好 2 步」的收尾都会撞上。
+2. **`open PvsNP` 不够**：`o/z/x/w/s` 都在 `PvsNP.Lookup` 里，要
+   `open PvsNP Lookup Lookup.CfgCodec`；并在文件头加 `set_option autoImplicit false`
+   （不加的话漏写的符号会静默变成隐式变量，第一版因此出现 `sorryAx`）。
+3. **`backToSep` 的接受格局是「站在 `s` 右边一格」**（格子区第一个符号），**不是**配置段最左端
+   那个 `o`。下游若要「配置段最左端」当锚点，还得加一段「往左走到第一个非 `w`/`o` 的符号再右移一格」。
