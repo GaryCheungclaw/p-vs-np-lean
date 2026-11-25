@@ -269,6 +269,82 @@ theorem decCellW_encCellW (W v : ℕ) (hv : v + 2 ≤ W) (r : List ΓL) :
       = some (v, false, List.replicate (W - (v + 2)) w ++ r) := by
   rw [encCellW_eq, List.append_assoc, decCell_encCell]
 
+
+/-- 定宽头格：`o^(v+1) x w^(W-(v+2))`。 -/
+def encHeadW (W v : ℕ) : List ΓL :=
+  List.replicate (v + 1) o ++ (x :: List.replicate (W - (v + 2)) w)
+
+/-- 定宽格子串。 -/
+def encCellsW (W : ℕ) : List (ℕ × Bool) → List ΓL
+  | [] => []
+  | (v, h) :: t => (if h then encHeadW W v else encCellW W v) ++ encCellsW W t
+
+/-- 读 `n` 个定宽格子（每格读完用 `skipW` 吃掉填充）。 -/
+def decCellsAuxW : ℕ → List ΓL → Option (List (ℕ × Bool) × List ΓL)
+  | 0, l => some ([], l)
+  | n + 1, l =>
+    match decCell l with
+    | none => none
+    | some p =>
+      match decCellsAuxW n (skipW p.2.2) with
+      | none => none
+      | some q => some ((p.1, p.2.1) :: q.1, q.2)
+
+/-- `skipW` 不动没有前导 `w` 的串。 -/
+theorem skipW_eq_self : ∀ (r : List ΓL), (∀ c ∈ r.take 1, c ≠ w) → skipW r = r
+  | [], _ => by simp [skipW]
+  | c :: t, h => by
+    have hc : c ≠ w := h c (by simp)
+    simp [skipW, hc]
+
+theorem skipW_encCellsW_cons (W : ℕ) (p : ℕ × Bool) (t : List (ℕ × Bool)) (r : List ΓL) :
+    skipW (encCellsW W (p :: t) ++ r) = encCellsW W (p :: t) ++ r := by
+  obtain ⟨v, h⟩ := p
+  cases h with
+  | false =>
+    simp [encCellsW, encCellW, skipW, o, w, List.replicate_succ, List.cons_append]
+  | true =>
+    simp [encCellsW, encHeadW, skipW, o, w, List.replicate_succ, List.cons_append]
+
+theorem decCellsAuxW_encCellsW (W : ℕ) :
+    ∀ (vs : List (ℕ × Bool)) (r : List ΓL),
+      (∀ v ∈ vs, v.1 + 2 ≤ W) → (∀ c ∈ r.take 1, c ≠ w) →
+      decCellsAuxW vs.length (encCellsW W vs ++ r) = some (vs, r)
+  | [], r, _, hne => by
+    simp [encCellsW, decCellsAuxW, skipW_eq_self r hne]
+  | (v, h) :: t, r, hW, hne => by
+    have hv : v + 2 ≤ W := hW (v, h) (by simp)
+    have hWt : ∀ q ∈ t, q.1 + 2 ≤ W := fun q hq => hW q (by simp [hq])
+    have hsplit : encCellsW W ((v, h) :: t) ++ r
+        = (if h then encHeadW W v else encCellW W v) ++ (encCellsW W t ++ r) := by
+      simp [encCellsW, List.append_assoc]
+    rw [hsplit, List.length_cons]
+    cases h with
+    | false =>
+      simp only [Bool.false_eq_true, if_false, decCellsAuxW]
+      rw [decCellW_encCellW W v hv]
+      dsimp only
+      rw [skipW_replicate]
+      cases t with
+      | nil => simp [encCellsW, decCellsAuxW, skipW_eq_self r hne]
+      | cons p t' =>
+        rw [skipW_encCellsW_cons, decCellsAuxW_encCellsW W (p :: t') r hWt hne]
+    | true =>
+      simp only [if_true, decCellsAuxW]
+      have hx : decCell (encHeadW W v ++ (encCellsW W t ++ r))
+          = some (v, true, List.replicate (W - (v + 2)) w ++ (encCellsW W t ++ r)) := by
+        rw [show encHeadW W v = encHead v ++ List.replicate (W - (v + 2)) w from by
+          simp [encHeadW, encHead, List.append_assoc]]
+        rw [List.append_assoc, decCell_encHead]
+      rw [hx]
+      dsimp only
+      rw [skipW_replicate]
+      cases t with
+      | nil => simp [encCellsW, decCellsAuxW, skipW_eq_self r hne]
+      | cons p t' =>
+        rw [skipW_encCellsW_cons, decCellsAuxW_encCellsW W (p :: t') r hWt hne]
+
+#print axioms PvsNP.Lookup.CfgCodec.decCellsAuxW_encCellsW
 #print axioms PvsNP.Lookup.CfgCodec.decCellW_encCellW
 #print axioms PvsNP.Lookup.CfgCodec.countHead_mkCells
 #print axioms PvsNP.Lookup.CfgCodec.decCellC_encCell
