@@ -74,3 +74,5 @@ import PvsNP.Counted
 import PvsNP.TapeTable
 import PvsNP.StepSpec
 import PvsNP.CountFix
+import PvsNP.SpaceAccount
+import PvsNP.CodeCopyTM
