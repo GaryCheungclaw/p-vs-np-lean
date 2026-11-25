@@ -261,7 +261,7 @@ theorem scan1 (m : List ΓL) (L : List ΓL) (c : ΓL) (B : List ΓL)
   | cons b m ih =>
     have hb : b ≠ z := hm b (List.mem_cons_self ..)
     have hm' : ∀ g ∈ m, g ≠ z := fun g hg => hm g (List.mem_cons_of_mem b hg)
-    rw [show (b :: m).length + 1 = 1 + (m.length + 1) by simp [List.length_cons]; omega]
+    rw [show (b :: m).length + 1 = 1 + (m.length + 1) by simp [List.length_cons]; try omega]
     rw [List.cons_append, TM.run_add, run1_1 L c b (m ++ z :: B) hc,
       ih (c :: L) b hm' hb]
     simp [List.reverse_cons, List.append_assoc]
@@ -277,7 +277,7 @@ theorem scan3 (m : List ΓL) (rest : List ΓL) (c : ΓL) (D : List ΓL)
   | cons b m ih =>
     have hb : b ≠ y := hm b (List.mem_cons_self ..)
     have hm' : ∀ g ∈ m, g ≠ y := fun g hg => hm g (List.mem_cons_of_mem b hg)
-    rw [show (b :: m).length + 2 = 1 + (m.length + 2) by simp [List.length_cons]; omega]
+    rw [show (b :: m).length + 2 = 1 + (m.length + 2) by simp [List.length_cons]; try omega]
     rw [List.cons_append, TM.run_add, run1_3L (m ++ y :: rest) b c D hc,
       ih b (c :: D) hm' hb]
     simp [List.reverse_cons, List.append_assoc]
@@ -293,7 +293,7 @@ theorem scan7 (m : List ΓL) (rest : List ΓL) (c : ΓL) (D : List ΓL)
   | cons b m ih =>
     have hb : b ≠ y := hm b (List.mem_cons_self ..)
     have hm' : ∀ g ∈ m, g ≠ y := fun g hg => hm g (List.mem_cons_of_mem b hg)
-    rw [show (b :: m).length + 2 = 1 + (m.length + 2) by simp [List.length_cons]; omega]
+    rw [show (b :: m).length + 2 = 1 + (m.length + 2) by simp [List.length_cons]; try omega]
     rw [List.cons_append, TM.run_add, run1_7L (m ++ y :: rest) b c D hc,
       ih b (c :: D) hm' hb]
     simp [List.reverse_cons, List.append_assoc]
@@ -309,7 +309,7 @@ theorem scan5 (m : List ΓL) (L : List ΓL) (c : ΓL) (D : List ΓL)
   | cons b m ih =>
     have hb : b ≠ t := hm b (List.mem_cons_self ..)
     have hm' : ∀ g ∈ m, g ≠ t := fun g hg => hm g (List.mem_cons_of_mem b hg)
-    rw [show (b :: m).length + 2 = 1 + (m.length + 2) by simp [List.length_cons]; omega]
+    rw [show (b :: m).length + 2 = 1 + (m.length + 2) by simp [List.length_cons]; try omega]
     rw [List.cons_append, TM.run_add, run1_5 L c b (m ++ t :: D) hc,
       ih (c :: L) b hm' hb]
     simp [List.reverse_cons, List.append_assoc]
@@ -325,7 +325,7 @@ theorem scan8 (m : List ΓL) (L : List ΓL) (c : ΓL) (D : List ΓL)
   | cons b m ih =>
     have hb : b ≠ t := hm b (List.mem_cons_self ..)
     have hm' : ∀ g ∈ m, g ≠ t := fun g hg => hm g (List.mem_cons_of_mem b hg)
-    rw [show (b :: m).length + 2 = 1 + (m.length + 2) by simp [List.length_cons]; omega]
+    rw [show (b :: m).length + 2 = 1 + (m.length + 2) by simp [List.length_cons]; try omega]
     rw [List.cons_append, TM.run_add, run1_8 L c b (m ++ t :: D) hc,
       ih (c :: L) b hm' hb]
     simp [List.reverse_cons, List.append_assoc]
@@ -387,7 +387,7 @@ theorem round (k a b : ℕ) (L R : List ΓL) (ha : k < a) (hb : k < b) :
           (List.replicate (a - k) o ++ z :: List.replicate k o) ++ t ::
             (List.replicate (b - k) o ++ z :: R)⟩ := by
     rw [show a + 3 = (List.replicate k o ++ z :: List.replicate (a - k) o).length + 2 by
-      simp [List.length_append, List.length_replicate, List.length_cons]; omega]
+      simp [List.length_append, List.length_replicate, List.length_cons]; try omega]
     rw [scan3 _ _ t _ (mem_no yo yz k (a - k)) ty, rev_oz k (a - k)]
   have h2 : (cmpU).run 1
       ⟨4, List.replicate k o ++ L, y,
@@ -419,7 +419,7 @@ theorem round (k a b : ℕ) (L R : List ΓL) (ha : k < a) (hb : k < b) :
           List.replicate (b - k) o ++ z :: R⟩ := by
     rw [show a + 2 =
         (List.replicate (a - k - 1) o ++ z :: List.replicate k o).length + 2 by
-      simp [List.length_append, List.length_replicate, List.length_cons]; omega]
+      simp [List.length_append, List.length_replicate, List.length_cons]; try omega]
     rw [scan5 _ _ y _ (mem_no t_o tz (a - k - 1) k) yt, rev_oz (a - k - 1) k]
   have h5 : (cmpU).run 1
       ⟨6, (List.replicate k o ++ z :: List.replicate (a - k - 1) o) ++
@@ -445,6 +445,297 @@ theorem round (k a b : ℕ) (L R : List ΓL) (ha : k < a) (hb : k < b) :
     TM.run_add, h5, h6]
   simp only [List.replicate_succ, List.cons_append, List.append_assoc,
     show a - (k + 1) = a - k - 1 by omega, show b - (k + 1) = b - k - 1 by omega]
+
+/-! ## 起步：状态 0 → 轮次起点 `cfg3 0`（`a+4` 步） -/
+
+theorem run1_0 (L : List ΓL) (Bl : List ΓL) :
+    (cmpU).run 1 ⟨0, L, o, Bl⟩ = ⟨1, L, y, Bl⟩ := step0 L Bl
+
+theorem run1_2 (L : List ΓL) (Bl : List ΓL) :
+    (cmpU).run 1 ⟨2, L, o, Bl⟩ = ⟨3, L, t, Bl⟩ := step2 L Bl
+
+theorem prologue (a b : ℕ) (L R : List ΓL) :
+    (cmpU).run (a + 4)
+      ⟨0, L, o, List.replicate a o ++ z :: o :: (List.replicate b o ++ z :: R)⟩
+      = cfg3 0 a b L R := by
+  unfold cfg3
+  have hs : (cmpU).run (a + 1)
+      ⟨1, L, y, List.replicate a o ++ z :: o :: (List.replicate b o ++ z :: R)⟩
+      = ⟨1, List.replicate a o ++ y :: L, z,
+          o :: (List.replicate b o ++ z :: R)⟩ := by
+    rw [show a + 1 = (List.replicate a o).length + 1 by simp]
+    rw [scan1 _ L y _ (rep_ne zo a) (by decide : y ≠ z), List.reverse_replicate]
+  rw [show a + 4 = 1 + (a + 1 + (1 + 1)) by omega]
+  rw [TM.run_add, run1_0, TM.run_add, hs, TM.run_add, run1_1z, run1_2]
+  simp [List.nil_append]
+
+/-! ## 收尾 1：相等（`cfg3 a a a` → 接受，`2a+10` 步） -/
+
+theorem final_eq (a : ℕ) (L R : List ΓL) :
+    (cmpU).run (2 * a + 10) (cfg3 a a a L R)
+      = ⟨11, List.replicate (a + 1) o ++ z :: (List.replicate (a + 1) o ++ L), z, R⟩ := by
+  unfold cfg3
+  have h1 : (cmpU).run (a + 3)
+      ⟨3, (List.replicate a o ++ z :: List.replicate (a - a) o) ++ y :: (List.replicate a o ++ L),
+        t, List.replicate (a - a) o ++ z :: R⟩
+      = ⟨4, List.replicate a o ++ L, y,
+          (List.replicate (a - a) o ++ z :: List.replicate a o) ++ t ::
+            (List.replicate (a - a) o ++ z :: R)⟩ := by
+    rw [show a + 3 = (List.replicate a o ++ z :: List.replicate (a - a) o).length + 2 by
+      simp [List.length_append, List.length_replicate, List.length_cons]; try omega]
+    rw [scan3 _ _ t _ (mem_no yo yz a (a - a)) ty]
+    simp only [List.reverse_append, List.reverse_cons, List.reverse_replicate, List.nil_append,
+      List.append_assoc, List.singleton_append]
+  have h2 : (cmpU).run 1
+      ⟨4, List.replicate a o ++ L, y,
+        (List.replicate (a - a) o ++ z :: List.replicate a o) ++ t ::
+          (List.replicate (a - a) o ++ z :: R)⟩
+      = ⟨4, o :: (List.replicate a o ++ L), z,
+          List.replicate a o ++ t :: (List.replicate (a - a) o ++ z :: R)⟩ := by
+    simpa [Nat.sub_self, List.replicate_zero, List.nil_append, List.cons_append] using
+      run1_4y (List.replicate a o ++ L) z
+        (List.replicate a o ++ t :: (List.replicate (a - a) o ++ z :: R))
+  have h3 : (cmpU).run 1
+      ⟨4, o :: (List.replicate a o ++ L), z,
+        List.replicate a o ++ t :: (List.replicate (a - a) o ++ z :: R)⟩
+      = ⟨8, o :: (List.replicate a o ++ L), z,
+          List.replicate a o ++ t :: (List.replicate (a - a) o ++ z :: R)⟩ := run1_4z _ _
+  have h4 : (cmpU).run (a + 2)
+      ⟨8, o :: (List.replicate a o ++ L), z,
+        List.replicate a o ++ t :: (List.replicate (a - a) o ++ z :: R)⟩
+      = ⟨9, List.replicate a o ++ z :: (o :: (List.replicate a o ++ L)), t,
+          List.replicate (a - a) o ++ z :: R⟩ := by
+    rw [show a + 2 = (List.replicate a o).length + 2 by simp [List.length_replicate]]
+    rw [scan8 _ _ z _ (rep_ne t_o a) (by decide : z ≠ t), List.reverse_replicate]
+  have h5 : (cmpU).run 1
+      ⟨9, List.replicate a o ++ z :: (o :: (List.replicate a o ++ L)), t,
+        List.replicate (a - a) o ++ z :: R⟩
+      = ⟨9, o :: (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))), z, R⟩ := by
+    simpa [Nat.sub_self, List.replicate_zero, List.nil_append] using
+      run1_9t (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))) z R
+  have h6 : (cmpU).run 1
+      ⟨9, o :: (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))), z, R⟩
+      = ⟨10, o :: (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))), z, R⟩ :=
+    run1_9z _ _
+  have h7 : (cmpU).run 1
+      ⟨10, o :: (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))), z, R⟩
+      = ⟨11, o :: (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))), z, R⟩ :=
+    run1_10 _ _
+  rw [show 2 * a + 10 = (a + 3) + (1 + (1 + ((a + 2) + (1 + (1 + 1))))) by omega]
+  rw [TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4,
+    TM.run_add, h5, TM.run_add, h6, h7]
+  simp only [List.cons_append, List.replicate_succ, List.append_assoc]
+
+/-! ## 收尾 2：`a < b`（B 更长 → 拒绝，`2a+9` 步） -/
+
+theorem final_lt (a b : ℕ) (h : a < b) (L R : List ΓL) :
+    (cmpU).run (2 * a + 9) (cfg3 a a b L R)
+      = ⟨12, List.replicate (a + 1) o ++ z :: (List.replicate (a + 1) o ++ L), o,
+          List.replicate (b - a - 1) o ++ z :: R⟩ := by
+  unfold cfg3
+  have h1 : (cmpU).run (a + 3)
+      ⟨3, (List.replicate a o ++ z :: List.replicate (a - a) o) ++ y :: (List.replicate a o ++ L),
+        t, List.replicate (b - a) o ++ z :: R⟩
+      = ⟨4, List.replicate a o ++ L, y,
+          (List.replicate (a - a) o ++ z :: List.replicate a o) ++ t ::
+            (List.replicate (b - a) o ++ z :: R)⟩ := by
+    rw [show a + 3 = (List.replicate a o ++ z :: List.replicate (a - a) o).length + 2 by
+      simp [List.length_append, List.length_replicate, List.length_cons]; try omega]
+    rw [scan3 _ _ t _ (mem_no yo yz a (a - a)) ty]
+    simp only [List.reverse_append, List.reverse_cons, List.reverse_replicate, List.nil_append,
+      List.append_assoc, List.singleton_append]
+  have h2 : (cmpU).run 1
+      ⟨4, List.replicate a o ++ L, y,
+        (List.replicate (a - a) o ++ z :: List.replicate a o) ++ t ::
+          (List.replicate (b - a) o ++ z :: R)⟩
+      = ⟨4, o :: (List.replicate a o ++ L), z,
+          List.replicate a o ++ t :: (List.replicate (b - a) o ++ z :: R)⟩ := by
+    simpa [Nat.sub_self, List.replicate_zero, List.nil_append, List.cons_append] using
+      run1_4y (List.replicate a o ++ L) z
+        (List.replicate a o ++ t :: (List.replicate (b - a) o ++ z :: R))
+  have h3 : (cmpU).run 1
+      ⟨4, o :: (List.replicate a o ++ L), z,
+        List.replicate a o ++ t :: (List.replicate (b - a) o ++ z :: R)⟩
+      = ⟨8, o :: (List.replicate a o ++ L), z,
+          List.replicate a o ++ t :: (List.replicate (b - a) o ++ z :: R)⟩ := run1_4z _ _
+  have h4 : (cmpU).run (a + 2)
+      ⟨8, o :: (List.replicate a o ++ L), z,
+        List.replicate a o ++ t :: (List.replicate (b - a) o ++ z :: R)⟩
+      = ⟨9, List.replicate a o ++ z :: (o :: (List.replicate a o ++ L)), t,
+          List.replicate (b - a) o ++ z :: R⟩ := by
+    rw [show a + 2 = (List.replicate a o).length + 2 by simp [List.length_replicate]]
+    rw [scan8 _ _ z _ (rep_ne t_o a) (by decide : z ≠ t), List.reverse_replicate]
+  have h5 : (cmpU).run 1
+      ⟨9, List.replicate a o ++ z :: (o :: (List.replicate a o ++ L)), t,
+        List.replicate (b - a) o ++ z :: R⟩
+      = ⟨9, o :: (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))), o,
+          List.replicate (b - a - 1) o ++ z :: R⟩ := by
+    have hsp := rep_split (n := b - a) (by omega)
+    simpa [hsp, List.cons_append] using
+      run1_9t (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))) o
+        (List.replicate (b - a - 1) o ++ z :: R)
+  have h6 : (cmpU).run 1
+      ⟨9, o :: (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))), o,
+        List.replicate (b - a - 1) o ++ z :: R⟩
+      = ⟨12, o :: (List.replicate a o ++ z :: (o :: (List.replicate a o ++ L))), o,
+          List.replicate (b - a - 1) o ++ z :: R⟩ := run1_9o _ _
+  rw [show 2 * a + 9 = (a + 3) + (1 + (1 + ((a + 2) + (1 + 1)))) by omega]
+  rw [TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4,
+    TM.run_add, h5, h6]
+  simp only [List.cons_append, List.replicate_succ, List.append_assoc]
+
+/-! ## 收尾 3：`b < a`（B 先耗尽 → 拒绝，`3a+12` 步） -/
+
+theorem final_gt (a b : ℕ) (h : b < a) (L R : List ΓL) :
+    (cmpU).run (3 * a + 12) (cfg3 b a b L R)
+      = ⟨12, List.replicate (b + 1) o ++ L, o,
+          (List.replicate (a - b - 1) o ++ z :: List.replicate (b + 1) o) ++ z :: R⟩ := by
+  unfold cfg3
+  have h1 : (cmpU).run (a + 3)
+      ⟨3, (List.replicate b o ++ z :: List.replicate (a - b) o) ++ y :: (List.replicate b o ++ L),
+        t, List.replicate (b - b) o ++ z :: R⟩
+      = ⟨4, List.replicate b o ++ L, y,
+          (List.replicate (a - b) o ++ z :: List.replicate b o) ++ t ::
+            (List.replicate (b - b) o ++ z :: R)⟩ := by
+    rw [show a + 3 = (List.replicate b o ++ z :: List.replicate (a - b) o).length + 2 by
+      simp [List.length_append, List.length_replicate, List.length_cons]; try omega]
+    rw [scan3 _ _ t _ (mem_no yo yz b (a - b)) ty, rev_oz b (a - b)]
+  have h2 : (cmpU).run 1
+      ⟨4, List.replicate b o ++ L, y,
+        (List.replicate (a - b) o ++ z :: List.replicate b o) ++ t ::
+          (List.replicate (b - b) o ++ z :: R)⟩
+      = ⟨4, o :: (List.replicate b o ++ L), o,
+          (List.replicate (a - b - 1) o ++ z :: List.replicate b o) ++ t ::
+            (List.replicate (b - b) o ++ z :: R)⟩ := by
+    have hsp := rep_split (n := a - b) (by omega)
+    simpa [hsp, List.cons_append] using
+      run1_4y (List.replicate b o ++ L) o
+        ((List.replicate (a - b - 1) o ++ z :: List.replicate b o) ++ t ::
+          (List.replicate (b - b) o ++ z :: R))
+  have h3 : (cmpU).run 1
+      ⟨4, o :: (List.replicate b o ++ L), o,
+        (List.replicate (a - b - 1) o ++ z :: List.replicate b o) ++ t ::
+          (List.replicate (b - b) o ++ z :: R)⟩
+      = ⟨5, o :: (List.replicate b o ++ L), y,
+          (List.replicate (a - b - 1) o ++ z :: List.replicate b o) ++ t ::
+            (List.replicate (b - b) o ++ z :: R)⟩ := run1_4o _ _
+  have h4 : (cmpU).run (a + 2)
+      ⟨5, o :: (List.replicate b o ++ L), y,
+        (List.replicate (a - b - 1) o ++ z :: List.replicate b o) ++ t ::
+          (List.replicate (b - b) o ++ z :: R)⟩
+      = ⟨6, (List.replicate b o ++ z :: List.replicate (a - b - 1) o) ++
+            y :: (o :: (List.replicate b o ++ L)), t,
+          List.replicate (b - b) o ++ z :: R⟩ := by
+    rw [show a + 2 = (List.replicate (a - b - 1) o ++ z :: List.replicate b o).length + 2 by
+      simp [List.length_append, List.length_replicate, List.length_cons]; try omega]
+    rw [scan5 _ _ y _ (mem_no t_o tz (a - b - 1) b) yt, rev_oz (a - b - 1) b]
+  have h5 : (cmpU).run 1
+      ⟨6, (List.replicate b o ++ z :: List.replicate (a - b - 1) o) ++
+            y :: (o :: (List.replicate b o ++ L)), t,
+        List.replicate (b - b) o ++ z :: R⟩
+      = ⟨6, o :: ((List.replicate b o ++ z :: List.replicate (a - b - 1) o) ++
+            y :: (o :: (List.replicate b o ++ L))), z, R⟩ := by
+    simpa [Nat.sub_self, List.replicate_zero, List.nil_append] using
+      run1_6t ((List.replicate b o ++ z :: List.replicate (a - b - 1) o) ++
+        y :: (o :: (List.replicate b o ++ L))) z R
+  have h6 : (cmpU).run 1
+      ⟨6, o :: ((List.replicate b o ++ z :: List.replicate (a - b - 1) o) ++
+            y :: (o :: (List.replicate b o ++ L))), z, R⟩
+      = ⟨7, (List.replicate (b + 1) o ++ z :: List.replicate (a - b - 1) o) ++
+            y :: (o :: (List.replicate b o ++ L)), z, R⟩ := by
+    simpa [List.replicate_succ, List.cons_append] using
+      run1_6z (o :: ((List.replicate b o ++ z :: List.replicate (a - b - 1) o) ++
+        y :: (o :: (List.replicate b o ++ L)))) R
+  have h7 : (cmpU).run (a + 3)
+      ⟨7, (List.replicate (b + 1) o ++ z :: List.replicate (a - b - 1) o) ++
+            y :: (o :: (List.replicate b o ++ L)), z, R⟩
+      = ⟨12, o :: (List.replicate b o ++ L), o,
+          (List.replicate (a - b - 1) o ++ z :: List.replicate (b + 1) o) ++ z :: R⟩ := by
+    rw [show a + 3 = (List.replicate (b + 1) o ++ z :: List.replicate (a - b - 1) o).length + 2 by
+      simp [List.length_append, List.length_replicate, List.length_cons]; try omega]
+    rw [scan7 _ _ z _ (mem_no yo yz (b + 1) (a - b - 1)) (by decide : z ≠ y),
+      rev_oz (b + 1) (a - b - 1)]
+  rw [show 3 * a + 12 = (a + 3) + (1 + (1 + ((a + 2) + (1 + (1 + (a + 3)))))) by omega]
+  rw [TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4,
+    TM.run_add, h5, TM.run_add, h6, h7]
+  simp only [List.cons_append, List.replicate_succ, List.append_assoc]
+
+/-! ## 迭代：`k` 轮（`k * (2a+9)` 步） -/
+
+theorem rounds (k a b : ℕ) (L R : List ΓL) (ha : k ≤ a) (hb : k ≤ b) :
+    (cmpU).run (k * (2 * a + 9)) (cfg3 0 a b L R) = cfg3 k a b L R := by
+  induction k with
+  | zero =>
+    rw [Nat.zero_mul]
+    rfl
+  | succ k ih =>
+    rw [Nat.succ_mul, TM.run_add, ih (by omega) (by omega),
+      round k a b L R (by omega) (by omega)]
+
+/-! ## 主定理 -/
+
+/-- **相等就接受**：两段都是 `o^(a+1) z`，`cmpU` 在第
+`(a+4) + a*(2a+9) + (2a+10)` 步接受，并且 `y`、`t` 都写回 `o`（两段复原）。 -/
+theorem cmpU_eq (a : ℕ) (L R : List ΓL) :
+    ∃ N, N ≤ 12 * (a + 2) * (a + 2) + 20 ∧
+      (cmpU).run N
+        ⟨0, L, o, List.replicate a o ++ z :: o :: (List.replicate a o ++ z :: R)⟩
+        = ⟨11, List.replicate (a + 1) o ++ z :: (List.replicate (a + 1) o ++ L), z, R⟩ := by
+  refine ⟨(a + 4) + (a * (2 * a + 9) + (2 * a + 10)), ?_, ?_⟩
+  · nlinarith
+  · rw [TM.run_add, prologue a a L R, TM.run_add, rounds a a a L R le_rfl le_rfl,
+      final_eq a L R]
+
+/-- **A 短 B 长就拒绝**（`a < b`）。 -/
+theorem cmpU_ne_lt (a b : ℕ) (h : a < b) (L R : List ΓL) :
+    ∃ N, N ≤ 12 * (a + b + 2) * (a + b + 2) + 20 ∧
+      (cmpU).run N
+        ⟨0, L, o, List.replicate a o ++ z :: o :: (List.replicate b o ++ z :: R)⟩
+        = ⟨12, List.replicate (a + 1) o ++ z :: (List.replicate (a + 1) o ++ L), o,
+            List.replicate (b - a - 1) o ++ z :: R⟩ := by
+  refine ⟨(a + 4) + (a * (2 * a + 9) + (2 * a + 9)), ?_, ?_⟩
+  · nlinarith
+  · rw [TM.run_add, prologue a b L R, TM.run_add, rounds a a b L R (by omega) (by omega),
+      final_lt a b h L R]
+
+/-- **B 短 A 长就拒绝**（`b < a`）。 -/
+theorem cmpU_ne_gt (a b : ℕ) (h : b < a) (L R : List ΓL) :
+    ∃ N, N ≤ 12 * (a + b + 2) * (a + b + 2) + 20 ∧
+      (cmpU).run N
+        ⟨0, L, o, List.replicate a o ++ z :: o :: (List.replicate b o ++ z :: R)⟩
+        = ⟨12, List.replicate (b + 1) o ++ L, o,
+            (List.replicate (a - b - 1) o ++ z :: List.replicate (b + 1) o) ++ z :: R⟩ := by
+  refine ⟨(a + 4) + (b * (2 * a + 9) + (3 * a + 12)), ?_, ?_⟩
+  · nlinarith
+  · rw [TM.run_add, prologue a b L R, TM.run_add, rounds b a b L R (by omega) le_rfl,
+      final_gt a b h L R]
+
+/-- **不等就拒绝**：`a ≠ b` 时 `cmpU` 进拒绝态 `12`。 -/
+theorem cmpU_ne (a b : ℕ) (h : a ≠ b) (L R : List ΓL) :
+    ∃ N, N ≤ 12 * (a + b + 2) * (a + b + 2) + 20 ∧
+      ((cmpU).run N
+        ⟨0, L, o, List.replicate a o ++ z :: o :: (List.replicate b o ++ z :: R)⟩).state = 12 := by
+  rcases Nat.lt_or_gt_of_ne h with h' | h'
+  · obtain ⟨N, hN, hrun⟩ := cmpU_ne_lt a b h' L R
+    exact ⟨N, hN, by rw [hrun]⟩
+  · obtain ⟨N, hN, hrun⟩ := cmpU_ne_gt a b h' L R
+    exact ⟨N, hN, by rw [hrun]⟩
+
+/-! ## 具体验算 -/
+
+/-- `a = b = 1`：接受（28 步）。 -/
+example : (cmpU).run 28 ⟨0, [], o, [o, z, o, o, z]⟩
+    = ⟨11, [o, o, z, o, o], z, []⟩ := by decide
+
+/-- `a = 1, b = 2`：拒绝（27 步）。 -/
+example : (cmpU).run 27 ⟨0, [], o, [o, z, o, o, o, z]⟩
+    = ⟨12, [o, o, z, o, o], o, [z]⟩ := by decide
+
+#print axioms PvsNP.CmpUnary.round
+#print axioms PvsNP.CmpUnary.rounds
+#print axioms PvsNP.CmpUnary.cmpU_eq
+#print axioms PvsNP.CmpUnary.cmpU_ne
+
 
 end CmpUnary
 end PvsNP
