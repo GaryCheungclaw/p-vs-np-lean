@@ -21,6 +21,16 @@ import PvsNP.Counter
 * 两条空间引理：整个循环过程中格数不增
 
 判据：`lake env lean PvsNP/Enum.lean` 零报错、无 sorryAx。
+
+> 🔴 **2026-11-25 更正（重要）**：`enumTM` **枚举不了 `2^m` 个候选**。
+> 实测（`lake env lean` 直接跑，不是推理）：m=2 时 `enumTM.run 8 (init 2)` 已经是接受态，
+> 它只走过 `01 → 10` 两个值。原因是加一完成后**不回最低位**，最低位再也回不到 1，
+> 于是它会数 `1, 2, 4, 8, …`（每次只有一个 1）。
+> **要枚举请用 `PvsNP/CountFix.lean` 的 `countTM`**：
+> `CountRun.run_inc`（一轮 ≤ `2m+6` 步）、`CountBits.run_enum`（第 k 个候选 = k 的二进制）、
+> `CountBits.incN_zero_overflow`（走满 `2^m` 轮必溢出）。
+> 本文件里的 `enumTM_carry` / `enumTM_overflow` 只是**这台机器自己**的性质，仍然成立，
+> 但不要拿它当「枚举器正确性」用（目前除本文件外没有别的文件引用 `enumTM`）。
 -/
 
 namespace PvsNP
