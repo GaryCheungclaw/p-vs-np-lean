@@ -58,3 +58,4 @@ import PvsNP.PadTM
 import PvsNP.EmitOTM
 import PvsNP.PadQueryOTM
 import PvsNP.TableQuery2
+import PvsNP.BitsEmit
