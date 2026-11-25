@@ -1,0 +1,59 @@
+# HANDOFF：A 路线（pad-tag）拼接——进度与下一步
+
+> 最后更新：2026-11-25 12:3x。全仓 **3213 jobs 绿**，唯一 `sorry` 仍在
+> `PvsNP/Collapse.lean:109` 的 `exists_slice_space_decider`（= `NP^PSPACE ⊆ PSPACE`）。
+
+## 已经绿的东西（这条链本身）
+
+| 文件 | 内容 | 关键定理 |
+|---|---|---|
+| `PvsNP/RunSafe.lean` | 首次询问 / 首次接受：只要终点对，前缀自动干净 | `OTM.exists_first_ask`、`OTM.good_of_endpoint_ask`、`OTM.eq_of_first_ask_halt`、`TM.exists_run_first_accept`、`TM.toOTM_good`、`TM.not_halted_run_le` |
+| `PvsNP/PoseTail.lean` | 余量空白变体 | `rw_back_tail`、`rwToStart_run_tail`、`scan_run_tail`、`prep_run_one_blank_tail` |
+| `PvsNP/Chain1.lean`（旧） | `emit ▸ stepL ▸ bitsEmit` | `chain_emit_bits` |
+| `PvsNP/Chain2.lean` | 前五段 | `chain_to_prep`：位块 → 带子 `1^n #`、缓冲 `pre ++ 1^n 0 bits` |
+| `PvsNP/Chain3.lean` | pad 段**形状版** + padQuery 入口 | `PowProof.finish_shape`、`powTM_budget_shape`、`PadProof.pow_seg_shape`、`PadProof.pad_run_shape`、`PadQueryProof.ostep_zero_blank`、`padQuery_run_blank` |
+| `PvsNP/Chain4.lean` | 八段 | `chain_to_query`：缓冲 = `pre ++ 1^n 0 bits ++ 1^N 0`（N ≥ n^d） |
+| `PvsNP/Chain5.lean` | **总装** | `queryChainOTM d`、`satTagOTM d i`、`satTagOTM_run`、`satTagOTM_ask`、`satTagOTM_answer_yes` |
+
+`satTagOTM d i` = `emit ▸ stepL ▸ bitsEmit ▸ stepL ▸ rwToStart ▸ prep ▸ pad(d) ▸ padQuery ▸ tagEmit(i)`，
+起点 `start9 ys pre d i`（`ys` = 位块，`pre` = 缓冲前缀），终点 = **询问态**（`(satTagOTM d i).ask`），
+缓冲 = `pre ++ 1^{|ys|} 0 ++ bits(ys) ++ 1^N 0 ++ 1^i 0`，带子 = 「左空、读头空白、右边一整块非空白」。
+
+## 还没做的（A 路线剩下的两块）
+
+### ① 长度良构（length-WF）比较机
+`HardSlice` 的 tag 路径要求查询串里的 `1^S` 那一段**正好是** `n^D + D + 1`
+（不是「≥」），否则 oracle（`tagOracle`）拿到的 `n` 不对，tag 语义会错位。
+
+要做：一台机器，在 `padQuery` 发出的 `1^N 0` 段上**比较** N 与要求的 `n^D + D + 1`：
+- 已知 `N ≥ n^d ≥ 需要的值`（`pad_run_shape` 给的就是「≥」），
+- 所以只要「数一数 N 有没有超过」，超了就把多出来的 `true` 删掉/或直接判 reject。
+- 干净做法：把 pad 的指数 d 调成需要一个额外常数，然后用一台「截断机」把块截到精确长度
+  （截断机 = 右走 `k` 步、遇到非空就改空白，然后停机）——它需要「数到 k」的能力，
+  而 k 本身是 `n^D + D + 1`，可用 pad 的块长做参考（幂打印机输出就是 ≥ 它的计数）。
+- 或者在 `padQuery` 之前插一段：把块**截断到精确长度**再发。截断的参照物可以由
+  另一台 pad 提供（两个块并排，逐格对消）——这就是下一步的主要设计工作。
+
+### ② `tagEncode i x` 的发射
+`tagEmit i` 只写 `1^i 0`；`tagEncode` 还要把 `x` 逐位写进去（`level`、`1^{D+1}`、
+位对 `00/01/10/11` 的编码）。需要一台「按位编码机」：
+- 输入：带上 `x` 的位块 + 已发好的 `1^{|x|} 0` 段；
+- 输出：`tagEncode i x` 的位流（`encodeData`/`encVec` 在 `PvsNP/SpaceDataCodec.lean` 有现成定义与引理）；
+- 落位：读头逐位右走，按 `bitOf` 发对应位对，最后补 `level` 与分隔符。
+- 提示：`PvsNP/TagDecide.lean` 的 `tagWriting_orun` 是同一套「状态计数写缓冲」模板，直接改。
+
+## 另一条路（不需要 ①②，但活更大）
+
+`exists_slice_space_decider` 也可以用经典模拟证：枚举证书 + 模拟 `(enumDecider j).M` +
+对每个 tag 查询递归跑 `acceptsInSpace`。地基已经齐了：
+`SpaceSim`（`SpaceDecider` 结构 + 空间/序列压缩）、`SpaceQuery2`（查询解码与空间账）、
+`Interp`（三层地基：解码预算 + `configCount` 步够 + `Retract` 机器映射）、
+`SpaceBasics`（`acceptsInSpace` 的两支模板）。**缺的就是那台“解释器机器”本体**。
+
+## 约束（别踩）
+
+- `set_option synthInstance.maxSize 4096`（7 层 `Sum` 的类型类搜索会爆默认 128）。
+- 类型缩写必须文件级 `abbrev`（`set SQ : Type` 会挡 instance 合成）。
+- `Sum.inr_ne_inr` 不存在；复合不等式用「`Sum.inr.inj` 剥两层 + `congrArg Fin.val` + `by simp`」。
+- 每加一段就 `rw [show 机器.start = ⟨0, by decide⟩ from rfl]`（`start` 是投影，语法和字面量不同）。
+- 收尾标准动作：`simp only [OSeq.embR]` 摊平，再 `exact congrArg (OSeq.embR ...) h`。

@@ -77,6 +77,13 @@ length-WF pad-tag path:
 1. Enumerate `y ∈ {0,1}^{q(|x|)}` reusing space (SpaceDecider), **or**
 2. Write padded kind-tag `1^{n^D+D+1}0 ++ tagEncode i x` and ask once (`satTagOTM`).
 
+**A-route chain status (2026-11-25, axiom-clean, 3213 jobs green):** the nine-brick query
+machine is assembled — `satTagOTM d i` (`PvsNP/Chain5.lean`) runs
+`emit ▸ stepL ▸ bitsEmit ▸ stepL ▸ rwToStart ▸ prep ▸ pad ▸ padQuery ▸ tagEmit`
+and reaches its ask state with the full query v2 in the buffer
+(`satTagOTM_run`). Remaining for this route: the exact-length (length-WF) truncation and
+the `tagEncode i x` emitter — see `HANDOFF_chain.md`.
+
 **Partial progress (`PvsNP/HardSlice.lean`, axiom-clean):**
 - `hardSliceOracle` answers `tagEncode i x` by `QueryKind.eval upspaceOracle`.
 - `kindLang κ` / `upSliceLang j q` ∈ `OracleP hardSliceOracle` via `tagQueryOTM`.
