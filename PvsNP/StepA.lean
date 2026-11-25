@@ -198,8 +198,205 @@ theorem pushx_run_state (v pad : ℕ) (L R : List ΓL) (i : ℕ)
       pushx_finish1]
     refine ⟨?_, ?_⟩ <;> simp [TM.run]
 
+/-! ## 3. `copyRun` 的前缀安全（状态 `0/1/2/3/5/6/7`，不进 `8` 接受 / `9` 拒绝） -/
+
+/-- 两段的「不停机」接起来。 -/
+theorem cr_safe_add {c c1 : Cfg (Fin 10) ΓL} {t1 t2 : ℕ}
+    (hrun : StepWrite.copyRun.run t1 c = c1)
+    (h1 : ∀ i < t1, (StepWrite.copyRun.run i c).state ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i c).state ≠ (9 : Fin 10))
+    (h2 : ∀ i < t2, (StepWrite.copyRun.run i c1).state ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i c1).state ≠ (9 : Fin 10)) :
+    ∀ i < t1 + t2, (StepWrite.copyRun.run i c).state ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i c).state ≠ (9 : Fin 10) := by
+  intro i hi
+  rcases Nat.lt_or_ge i t1 with h | h
+  · exact h1 i h
+  · obtain ⟨i2, rfl⟩ : ∃ i2, i = t1 + i2 := ⟨i - t1, by omega⟩
+    rw [TM.run_add, hrun]
+    exact h2 i2 (by omega)
+
+/-- `toSep` 那段（状态恒 `0`）。 -/
+theorem cr_toSep : ∀ (n i : ℕ) (A S : List ΓL) (g : ΓL), g ≠ s → i ≤ n + 1 →
+    (StepWrite.copyRun.run i ⟨0, A, g, List.replicate n w ++ s :: S⟩).state = (0 : Fin 10)
+  | 0, i, A, S, g, hg, hi => by
+    have hi1 : i ≤ 1 := by simpa using hi
+    have h : i = 0 ∨ i = 1 := by omega
+    rcases h with rfl | rfl
+    · rfl
+    · rw [show List.replicate 0 w ++ s :: S = s :: S from by simp]
+      exact congrArg Cfg.state (StepWrite.toSep 0 A S g hg)
+  | n + 1, i, A, S, g, hg, hi => by
+    rcases i with _ | j
+    · rfl
+    · have hj : j ≤ n + 1 := by omega
+      rw [show List.replicate (n + 1) w ++ s :: S = w :: (List.replicate n w ++ s :: S) from by
+        simp [List.replicate_succ]]
+      rw [show j + 1 = 1 + j by omega, TM.run_add,
+        StepWrite.step_right A w (List.replicate n w ++ s :: S) g hg]
+      exact cr_toSep n j (g :: A) S w (by decide) hj
+
+/-- 一步跨进状态 `1`（在 `s` 上）。 -/
+theorem cr_atS (A S : List ΓL) (b : ΓL) :
+    (StepWrite.copyRun.run 1 ⟨0, A, s, b :: S⟩).state = (1 : Fin 10) := by
+  rw [StepWrite.step_enter A b S]
+
+/-- 一步跨进状态 `2`（在 `o` 上）。 -/
+theorem cr_atO (A S : List ΓL) :
+    (StepWrite.copyRun.run 1 ⟨1, A, o, S⟩).state = (2 : Fin 10) := by
+  rw [StepWrite.step_consume A S]
+
+/-- 跳过源段 `y`（状态 `1` 然后 `2`）。 -/
+theorem cr_skipY : ∀ (jj i : ℕ) (A S : List ΓL), i ≤ jj + 2 →
+    (StepWrite.copyRun.run i ⟨1, A, y, List.replicate jj y ++ o :: S⟩).state
+        ≠ (8 : Fin 10) ∧
+    (StepWrite.copyRun.run i ⟨1, A, y, List.replicate jj y ++ o :: S⟩).state
+        ≠ (9 : Fin 10)
+  | 0, i, A, S, hi => by
+    have h : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    rw [show List.replicate 0 y ++ o :: S = o :: S from by simp]
+    rcases h with rfl | rfl | rfl
+    · refine ⟨?_, ?_⟩ <;> simp [TM.run]
+    · rw [StepWrite.step_skipY A o S]; refine ⟨?_, ?_⟩ <;> simp [TM.run]
+    · rw [show 2 = 1 + 1 from rfl, TM.run_add, StepWrite.step_skipY A o S,
+        StepWrite.step_consume (y :: A) S]
+      refine ⟨?_, ?_⟩ <;> simp [TM.run]
+  | jj + 1, i, A, S, hi => by
+    rcases i with _ | j
+    · refine ⟨?_, ?_⟩ <;> simp [TM.run]
+    · have hj : j ≤ jj + 2 := by omega
+      rw [show List.replicate (jj + 1) y ++ o :: S = y :: (List.replicate jj y ++ o :: S) from by
+        simp [List.replicate_succ]]
+      rw [show j + 1 = 1 + j by omega, TM.run_add,
+        StepWrite.step_skipY A y (List.replicate jj y ++ o :: S)]
+      exact cr_skipY jj j (y :: A) S hj
+
+/-- 跳到源段终止符（状态 `1` 然后 `5`）。 -/
+theorem cr_skipZ : ∀ (jj i : ℕ) (A S : List ΓL), i ≤ jj + 2 →
+    (StepWrite.copyRun.run i ⟨1, A, y, List.replicate jj y ++ z :: S⟩).state
+        ≠ (8 : Fin 10) ∧
+    (StepWrite.copyRun.run i ⟨1, A, y, List.replicate jj y ++ z :: S⟩).state
+        ≠ (9 : Fin 10)
+  | 0, i, A, S, hi => by
+    have h : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    rw [show List.replicate 0 y ++ z :: S = z :: S from by simp]
+    rcases h with rfl | rfl | rfl
+    · refine ⟨?_, ?_⟩ <;> simp [TM.run]
+    · rw [StepWrite.step_skipY A z S]; refine ⟨?_, ?_⟩ <;> simp [TM.run]
+    · rw [show 2 = 1 + 1 from rfl, TM.run_add, StepWrite.step_skipY A z S,
+        StepWrite.step_z5 (y :: A) S]
+      refine ⟨?_, ?_⟩ <;> simp [TM.run]
+  | jj + 1, i, A, S, hi => by
+    rcases i with _ | j
+    · refine ⟨?_, ?_⟩ <;> simp [TM.run]
+    · have hj : j ≤ jj + 2 := by omega
+      rw [show List.replicate (jj + 1) y ++ z :: S = y :: (List.replicate jj y ++ z :: S) from by
+        simp [List.replicate_succ]]
+      rw [show j + 1 = 1 + j by omega, TM.run_add,
+        StepWrite.step_skipY A y (List.replicate jj y ++ z :: S)]
+      exact cr_skipZ jj j (y :: A) S hj
+
+/-- 往左回到 `x`（状态 `2` 然后 `3`）。 -/
+theorem cr_backToX : ∀ (A : List ΓL) (B : List ΓL) (g : ΓL) (S : List ΓL) (i : ℕ),
+    (∀ c ∈ A, c ≠ x) → g ≠ x → i ≤ A.length + 2 →
+    (StepWrite.copyRun.run i ⟨2, A ++ x :: B, g, S⟩).state ≠ (8 : Fin 10) ∧
+    (StepWrite.copyRun.run i ⟨2, A ++ x :: B, g, S⟩).state ≠ (9 : Fin 10)
+  | [], B, g, S, i, _, hg, hi => by
+    have hi2 : i ≤ 2 := by simpa using hi
+    rw [List.nil_append]
+    have h : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    rcases h with rfl | rfl | rfl
+    · refine ⟨?_, ?_⟩ <;> simp [TM.run]
+    · rw [StepWrite.step_leftNE x B g S hg]; refine ⟨?_, ?_⟩ <;> simp [TM.run]
+    · rw [show 2 = 1 + 1 from rfl, TM.run_add, StepWrite.step_leftNE x B g S hg,
+        StepWrite.step_atX B (g :: S)]
+      refine ⟨?_, ?_⟩ <;> simp [TM.run]
+  | c :: A, B, g, S, i, hA, hg, hi => by
+    have hc : c ≠ x := hA c (by simp)
+    have hA' : ∀ d ∈ A, d ≠ x := fun d hd => hA d (by simp [hd])
+    rcases i with _ | j
+    · refine ⟨?_, ?_⟩ <;> simp [TM.run]
+    · have hj : j ≤ A.length + 2 := by
+        simp only [List.length_cons] at hi; omega
+      rw [show c :: A ++ x :: B = c :: (A ++ x :: B) from by simp]
+      rw [show j + 1 = 1 + j by omega, TM.run_add,
+        StepWrite.step_leftNE c (A ++ x :: B) g S hg]
+      exact cr_backToX A B c (g :: S) j hA' hc hj
+
+/-- 写 `o` + 推 `x`（状态 `3` → `6` → `0`）。 -/
+theorem cr_write1 (A : List ΓL) (S : List ΓL) :
+    StepWrite.copyRun.run 1 ⟨3, A, x, w :: S⟩ = ⟨6, o :: A, w, S⟩ := by
+  simp [TM.run, TM.step, TM.halted, StepWrite.copyRun, TM.move,
+    show (3 : Fin 10) ≠ 8 from by decide, show (3 : Fin 10) ≠ 9 from by decide]
+
+theorem cr_write2 (A : List ΓL) (S : List ΓL) :
+    StepWrite.copyRun.run 1 ⟨6, o :: A, w, S⟩ = ⟨0, o :: A, x, S⟩ := by
+  simp [TM.run, TM.step, TM.halted, StepWrite.copyRun, TM.move,
+    show (6 : Fin 10) ≠ 8 from by decide, show (6 : Fin 10) ≠ 9 from by decide]
+
+theorem cr_write (A : List ΓL) (S : List ΓL) (i : ℕ) (hi : i ≤ 2) :
+    (StepWrite.copyRun.run i ⟨3, A, x, w :: S⟩).state ≠ (8 : Fin 10) ∧
+    (StepWrite.copyRun.run i ⟨3, A, x, w :: S⟩).state ≠ (9 : Fin 10) := by
+  have h : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+  rcases h with rfl | rfl | rfl
+  · refine ⟨?_, ?_⟩ <;> simp [TM.run]
+  · rw [cr_write1 A S]; refine ⟨?_, ?_⟩ <;> simp [TM.run]
+  · rw [show 2 = 1 + 1 from rfl, TM.run_add, cr_write1 A S, cr_write2 A S]
+    refine ⟨?_, ?_⟩ <;> simp [TM.run]
+
+/-- 左带子上跳过 `y`/`z`（状态恒 `5`）。 -/
+theorem cr_leftY : ∀ (jj i : ℕ) (A : List ΓL) (g : ΓL) (S : List ΓL),
+    (g = y ∨ g = z) → i ≤ jj + 1 →
+    (StepWrite.copyRun.run i ⟨5, List.replicate jj y ++ s :: A, g, S⟩).state = (5 : Fin 10)
+  | 0, i, A, g, S, hg, hi => by
+    have hi1 : i ≤ 1 := by simpa using hi
+    have h : i = 0 ∨ i = 1 := by omega
+    rcases h with rfl | rfl
+    · rfl
+    · rw [show List.replicate 0 y ++ s :: A = s :: A from by simp]
+      rcases hg with hg' | hg'
+      · subst hg'; exact congrArg Cfg.state (StepWrite.step_left5Y s A S)
+      · subst hg'; exact congrArg Cfg.state (StepWrite.step_left5Z s A S)
+  | jj + 1, i, A, g, S, hg, hi => by
+    rcases i with _ | j
+    · rfl
+    · have hj : j ≤ jj + 1 := by omega
+      rw [show List.replicate (jj + 1) y ++ s :: A = y :: (List.replicate jj y ++ s :: A) from by
+        simp [List.replicate_succ]]
+      have hstep : StepWrite.copyRun.run 1
+          ⟨5, y :: (List.replicate jj y ++ s :: A), g, S⟩
+          = ⟨5, List.replicate jj y ++ s :: A, y, g :: S⟩ := by
+        rcases hg with hg' | hg'
+        · subst hg'; exact StepWrite.step_left5Y y (List.replicate jj y ++ s :: A) S
+        · subst hg'; exact StepWrite.step_left5Z y (List.replicate jj y ++ s :: A) S
+      rw [show j + 1 = 1 + j by omega, TM.run_add, hstep]
+      exact cr_leftY jj j A y (g :: S) (Or.inl rfl) hj
+
+/-- 在 `s` 上一步跨进状态 `7`。 -/
+theorem cr_atS5 (A : List ΓL) (g : ΓL) (S : List ΓL) :
+    (StepWrite.copyRun.run 1 ⟨5, A, s, g :: S⟩).state = (7 : Fin 10) := by
+  rw [StepWrite.step_atS5 A g S]
+
+/-- 还源（状态恒 `7`，最后一步才进 `8`）。 -/
+theorem cr_restore : ∀ (kk i : ℕ) (L R : List ΓL), i ≤ kk + 1 →
+    (StepWrite.copyRun.run i ⟨7, L, y, List.replicate kk y ++ z :: R⟩).state = (7 : Fin 10)
+  | 0, i, L, R, hi => by
+    have hi1 : i ≤ 1 := by simpa using hi
+    have h : i = 0 ∨ i = 1 := by omega
+    rcases h with rfl | rfl
+    · rfl
+    · rw [show List.replicate 0 y ++ z :: R = z :: R from by simp]
+      exact congrArg Cfg.state (StepWrite.step_undo L z R)
+  | kk + 1, i, L, R, hi => by
+    rcases i with _ | j
+    · rfl
+    · have hj : j ≤ kk + 1 := by omega
+      rw [show List.replicate (kk + 1) y ++ z :: R = y :: (List.replicate kk y ++ z :: R) from by
+        simp [List.replicate_succ]]
+      rw [show j + 1 = 1 + j by omega, TM.run_add, StepWrite.step_undo L y (List.replicate kk y ++ z :: R)]
+      exact cr_restore kk j (o :: L) R hj
+
 end StepA
 end PvsNP
 
-#print axioms PvsNP.StepA.eraseCell_run_state
-#print axioms PvsNP.StepA.pushx_run_state
+#print axioms PvsNP.StepA.cr_restore
