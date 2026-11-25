@@ -86,3 +86,4 @@ import PvsNP.CountAll
 import PvsNP.StepPhase
 import PvsNP.StepMove
 import PvsNP.StepMoveCheck
+import PvsNP.StepErase
