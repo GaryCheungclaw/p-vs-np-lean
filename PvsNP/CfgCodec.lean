@@ -142,14 +142,44 @@ theorem decCfg_encCfg (q : ℕ) (vs : List (ℕ × Bool)) :
   simp [decCfg, encCfg, decState_encU, s, hcell]
 
 
-/-! ## 四、还没做的：拆成 left / head / right
+/-! ## 四、整台配置（`Cfg` 层）：编码 + 状态段/格子段的往返
 
-`splitHead : List (ℕ × Bool) → Option (List ℕ × ℕ × List ℕ)` 的定义写好了，
-但 `splitHead_mkCells` 的归纳证明卡在 `splitHead` 的模式匹配展开上
-（`(v,false) :: ps ++ …` 的优先级与 `simp only [splitHead]` 的展开条件对不上）。
-下一轮换写法：不要用「递归 + `p.1 ++ [v]`」，改用
-`vs.findIdx? (fun p => p.2)` 取头标位置再 `take` / `drop`，证明变成下标算术。
+已经证好的两块：
+
+* `decCfg_encCfg`：`<状态段> s <格子串>` 读回来就是 `(状态号, 格子串)`；
+* `decCellsAux_encCells`：格子串读回来就是原来那串 `(值, 是否头)`。
+
+还差一块：按唯一的 `true` 把头标的位置拆成 `left / head / right`。定义写好了（`mkCells`），
+但「拆」那一侧的归纳证明卡在燃料（fuel）的加法结合律上，换 `findIdx? + take/drop` 的写法更省事，
+下一轮再做。**这一块不影响 T2/T5 已证的东西**，只影响「机器怎么在编码上找到读写头那格」。
 -/
+
+/-- 普通格 / 头格串：`left` 按「紧贴头者在前」，头用 `true` 标出。 -/
+def mkCells (L : List ℕ) (h : ℕ) (R : List ℕ) : List (ℕ × Bool) :=
+  L.map (fun v => (v, false)) ++ ((h, true) :: R.map (fun v => (v, false)))
+
+/-- 把配置写成带子：状态段 + 分隔符 + 格子串。 -/
+def encCfgOf {k m : ℕ} (c : Cfg (Fin k) (Fin m)) : List ΓL :=
+  encCfg c.state.val
+    (mkCells (c.left.map (fun g => g.val)) c.head.val (c.right.map (fun g => g.val)))
+
+theorem encCfgOf_step {k m : ℕ} (c : Cfg (Fin k) (Fin m)) :
+    decCfg (c.left.length + c.right.length + 1) (encCfgOf c)
+      = some (c.state.val,
+          mkCells (c.left.map (fun g => g.val)) c.head.val (c.right.map (fun g => g.val))) := by
+  have hlen : (mkCells (c.left.map (fun g => g.val)) c.head.val
+      (c.right.map (fun g => g.val))).length = c.left.length + c.right.length + 1 := by
+    simp [mkCells]
+    omega
+  rw [encCfgOf, show c.left.length + c.right.length + 1
+      = (mkCells (c.left.map (fun g => g.val)) c.head.val
+          (c.right.map (fun g => g.val))).length from hlen.symm]
+  exact decCfg_encCfg _ _
+
+#print axioms PvsNP.Lookup.CfgCodec.decCellC_encCell
+#print axioms PvsNP.Lookup.CfgCodec.decCellsAux_encCells
+#print axioms PvsNP.Lookup.CfgCodec.decCfg_encCfg
+#print axioms PvsNP.Lookup.CfgCodec.encCfgOf_step
 
 end CfgCodec
 end Lookup
