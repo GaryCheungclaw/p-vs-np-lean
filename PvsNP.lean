@@ -49,3 +49,5 @@ import PvsNP.PowTM
 import PvsNP.PowCycle
 import PvsNP.LogTMd
 import PvsNP.LogCycled
+
+import PvsNP.RenameCycle
