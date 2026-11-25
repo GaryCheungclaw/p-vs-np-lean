@@ -14,6 +14,9 @@
 | 4a 擦格 | `StepErase.lean` | `eraseCell_run` | `2v+5` |
 | 4b 回本格左端 | `StepCellStart.lean` | `backToCellStart_run` | `|A|+3` |
 | 4c 回格子区锚点 | `StepBack.lean` | `backToSep_run` | `|A|+3` |
+| 4d 回锚点不停机 | `BackSafe.lean` | `backToSep_run_state` | — |
+| **串机示例 1** | `StepMoveTwice.lean` | `moveRight_twice`（头连挪两格） | `t+1+s` |
+| **串机示例 2** | `FindAndBack.lean` | `findAndBack_run`（找头 + 回锚点） | `(A*W+W+v+3) + 1 + (v+A*W+3)` |
 
 > 🔴 **20:1x 设计更正：不要算下标，改成线性搜索。**
 > 原计划是「把 `(q, g)` 编成下标 `i = 3(q*m + g)`，再用 `lookup_scan i` 直接跳到第 `i` 项」。
@@ -257,3 +260,12 @@ axioms 只有 propext/Quot.sound。三个关键点（下次直接抄）：
 **为什么先不动手**：这一步要动字母表（`Fin 5 → Fin 6`），会把 `CfgCodec` /
 `StepPhase` / `StepMove` / `StepErase` 里所有跟 `ΓL` 有关的引理都拉进来回归测试一遍。
 建议单独开一轮做，别和别的改动混在一起。
+
+## ✅ 串机第二个例子（20:2x，子代理交）
+
+`PvsNP/FindAndBack.lean`：`phaseFindHead.seq backToSep` —— 从配置段开头出发，找到头格，
+再往左走回 `s`。这条把「找 + 回」做成了一整段，正好是 T3 每个阶段的收尾动作。
+配套 `PvsNP/BackSafe.lean`：`backToSep_run_state`（走的过程中状态一路是 0，不停机）。
+
+于是 T3 的阶段模板完整了：**进入时头在锚点 → 干活 → 回锚点**，
+每段都有「走多少步 + 走到哪儿 + 中途不停机」三件套，可以直接用 `seq_run_accept_from'` 往下一段接。
