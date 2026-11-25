@@ -1,5 +1,12 @@
 # HANDOFF：A 路线（pad-tag）拼接——进度与下一步
 
+> 🔴 **2026-11-25 18:2x 状态校准（以此为准）**：本文件正文写于 12:3x，其后又有提交。
+> - `padChainTM` 的记步**已补完**（`85e79de` 12:29，显式 `padBudget`），「唯一的洞」这条失效。
+> - 全链记步 + 空输入守卫已收口：`satTagOTM_oracleP`（`2dfefab`）、`satTagGuard` → **`tagLangGuard d i ∈ OracleP tableOracle2`**（`eaa03d3` 13:08）。
+> - B 路线（自带代码）编码层已完：`CodeCodec` + `codeOracle_codeBits`（`ab756ed` 15:33）。
+> - **真实剩余**：① A 路线尾巴 = `tagEncode i x` 发射器 + 长度良构截断机 + tableOracle2/upspaceOracle 口径桥；
+>   ② B 路线主活 = T1-T5 表驱动单步模拟器（约 1000 行，两路共用）；③ 全项目最后 `exists_slice_space_decider`。
+
 > 最后更新：2026-11-25 12:3x。全仓 **3213 jobs 绿**，唯一 `sorry` 仍在
 > `PvsNP/Collapse.lean:109` 的 `exists_slice_space_decider`（= `NP^PSPACE ⊆ PSPACE`）。
 
@@ -19,6 +26,18 @@
 `satTagOTM d i` = `emit ▸ stepL ▸ bitsEmit ▸ stepL ▸ rwToStart ▸ prep ▸ pad(d) ▸ padQuery ▸ tagEmit(i)`，
 起点 `start9 ys pre d i`（`ys` = 位块，`pre` = 缓冲前缀），终点 = **询问态**（`(satTagOTM d i).ask`），
 缓冲 = `pre ++ 1^{|ys|} 0 ++ bits(ys) ++ 1^N 0 ++ 1^i 0`，带子 = 「左空、读头空白、右边一整块非空白」。
+
+## 记步现状（`PvsNP/Counted.lean`，2026-11-25 13:0x）
+
+`TM.RunWithin` / `OTM.OrunWithin`（`∃ k ≤ P, run k c = c'`）+ 单调 + 拼接 已绿。
+
+砖的步数：`emit = n+2`、`stepL = 1`、`bitsEmit = (n+2)+(1+(n+2))`、`rwToStart = (n+2)+1`、
+`prep = n+3`（本文件新证）、`padQuery = 1+(1+(块长+(1+1)))`、`tagEmit = i+1` —— 全显式。
+
+**唯一的洞 = `padChainTM d`**：`pad_run_shape` 只有 `∃ kp`。它内部是 `logTMd d ▸ renTM ▸ powTM`，
+三段的 `log_seg` / `ren_seg` / `pow_seg` 都建立在 `Reaches`（可达性）上，**不带步数**。
+→ 要拿多项式界，得把 `LogCycle` / `RenProof` / `DupCycle3` / `PowCycle` 的 `Reaches` 串
+改成「带计数的可达性」（每轮 `pass` 步数 ≤ C·(带长+1)，求和 ≈ C·2^m ≈ n^d）。
 
 ## 还缺的一步（接 `OracleP`）
 
