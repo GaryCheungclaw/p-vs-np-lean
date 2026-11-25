@@ -3,7 +3,7 @@ import PvsNP.CodeCodec
 /-!
 # T2 · 查表机（线性扫表，零算术）
 
-带子格式（`ΓL = Fin 5`）：`z = 0` 空白／段终止符、`o = 1` 一元记号、`s = 2` 区域分隔符、
+带子格式（`ΓL = Fin 6`）：`z = 0` 空白／段终止符、`o = 1` 一元记号、`s = 2` 区域分隔符、
 `x = 3`（`o` 的已处理记号）、`w = 4`（`z` 的已处理记号）。
 
 带子从左到右：
@@ -33,13 +33,15 @@ namespace Lookup
 
 /-! ## 1. 字母表与一元段 -/
 
-abbrev ΓL := Fin 5
+abbrev ΓL := Fin 6
 
 def z : ΓL := 0
 def o : ΓL := 1
 def s : ΓL := 2
 def x : ΓL := 3
 def w : ΓL := 4
+/-- 第二个标记（20:3x 加）：写格时源与目的各要一个指针。 -/
+def y : ΓL := 5
 
 /-- 一元段 `1^(n+1) 0`（本文件符号：`o^(n+1) z`）。 -/
 def encU (n : ℕ) : List ΓL := List.replicate (n + 1) o ++ [z]
