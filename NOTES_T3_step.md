@@ -1,4 +1,20 @@
-# T3 规格：在编码上跑一步（2026-11-25 19:5x）
+# T3 规格：在编码上跑一步（2026-11-25 19:5x 起草，20:0x 更新）
+
+## ✅ 现在有什么（2026-11-25 20:0x 实测）
+
+| 阶段 | 文件 | 定理 | 步数 |
+|---|---|---|---|
+| 0 配置编码 | `CfgCodec.lean` | `encCfgW` / `decCfgW` / `decCfgW_encCfgW` + 长度、无 `x` 引理 | — |
+| 1 找头格 | `StepPhase.lean` | `phaseFindHead_run_cfg` | `j*W + W + v + 3` |
+| 2 读状态 | `StepPhase.lean` | `readState_run_cfg` | `W + 1` |
+| 3 搬头（右） | `StepMove.lean` | `moveRight_encCellsW` / `'` | `W-(v+2) + v' + 3` |
+| 3 搬头（左） | `StepMove.lean` | `moveLeft_run` | `v + npad + 3` |
+| 查表 | `LookupTM.lean` | `lookup_scan`（T2 子代理） | 线性 |
+
+**还差**：`phaseLookup` 的接驳（把状态号+格值递到表段、取回三元组）、
+`phaseWrite`（改头格的一元段 = 抹 + 写）、以及把所有阶段用 `TM.seq` 串成一台机器
+（`Seq.seq_run_accept` 需要每个阶段「中途不停」的 side condition，得单独证）。
+
 
 ## 目标
 
