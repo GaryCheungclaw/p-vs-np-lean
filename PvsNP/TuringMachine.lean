@@ -44,6 +44,7 @@ structure Cfg (Q Γ : Type) where
   left : List Γ
   head : Γ
   right : List Γ
+  deriving DecidableEq
 
 namespace TM
 
