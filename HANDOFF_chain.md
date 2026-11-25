@@ -120,3 +120,18 @@
 5. 🔴 **口径修正**：`StepSpec.lean` 的 `stepTriple`/`stepData_eq_move` 是**同类型层面**的会合点，不是解释器真正要的交换图。真正的目标是
    `decode (run_encoded t (encode c)) = run_abstract t c`。详见 `NOTES_INTERP_CORRECTION.md`。
 6. 剩下的墙：① 单步机（在编码上跑：读状态段 → 查表 → 写格/挪头/写状态）② 循环装配 ③ 拆 head（`splitHead` 的归纳证明换 `findIdx`/`take`/`drop` 写法）。
+
+## 2026-11-25 19:5x 追加
+
+- `4e238bd`→`a4a7a7d` **`CfgCodec.lean` 完成**（零 sorry）：
+  - 变长：`encCell`/`encHead`/`encCells`/`encCfg` + `decCellC`/`decCellsAux`/`decCfg`，
+    往返 `decCfg_encCfg`、`decCellsAux_encCells`、`decCfgOf_encCfgOf`、`countHead_mkCells`
+  - **定宽（T3 用这个）**：`encCellW W v = o^(v+1) z w^(W-(v+2))`、`encHeadW`、`encCellsW`、`encCfgW`、
+    `decCellsAuxW`、`decCfgW`、`skipW`，往返 `decCfgW_encCfgW`、`decCellsAuxW_encCellsW`
+  - 定宽的意义：改一格 = 原地写 `W` 个符号，**不需要移位机**（否则一步 `O(n²)`）
+- `3f35da8` **`Scan.lean`**：`scanTM a` + `scanTM_run`（`|pre|+2` 步）
+- `NOTES_T3_step.md` 已更新：定宽版已实现，直接引用
+
+### 现在跑着的两个子代理
+1. `pvsnp-T2-scan`（`/tmp/pvnp_A`）：修 `lookup_scan` 的 22 个列表形状错误。
+2. `pvsnp-T3-phase12`（`/tmp/pvnp_C`）：写阶段 1 找头格、阶段 2 读状态段。
