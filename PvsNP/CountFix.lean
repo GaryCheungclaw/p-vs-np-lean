@@ -122,5 +122,23 @@ theorem seek_home : ∀ (L : List (Option Bool)) (g : Option Bool) (R : List (Op
 留待 T5 正式做，本文件先把机器和扫边界这两块交付。
 -/
 
+
+/-! ## 自增的两种确定情形（已证） -/
+
+/-- **最低位是 0**：写 1，回最低位，形状闭环（4 步）。 -/
+theorem cycle_zero (R : List (Option Bool)) :
+    countTM.run 4 ⟨1, [none], some false, R⟩ = ⟨1, [none], some true, R⟩ := by
+  simp [TM.run, TM.step, TM.halted, countTM, TM.move]
+
+/-- **进位一步**：头下是 1，写 0 右移。 -/
+theorem carry_one (L R : List (Option Bool)) (g : Option Bool) :
+    countTM.run 1 ⟨1, L, some true, g :: R⟩ = ⟨1, some false :: L, g, R⟩ := by
+  simp [TM.run, TM.step, TM.halted, countTM, TM.move]
+
+/-- **全 1 溢出**：右边空了还带着 1，写 0 出新空白后立刻接受（2 步）。 -/
+theorem overflow_accept (L : List (Option Bool)) :
+    countTM.run 2 ⟨1, L, some true, []⟩ = ⟨4, some false :: L, none, []⟩ := by
+  simp [TM.run, TM.step, TM.halted, countTM, TM.move]
+
 end Count
 end PvsNP
