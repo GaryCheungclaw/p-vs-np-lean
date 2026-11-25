@@ -194,3 +194,18 @@ T2 的表段（一元变长）不用改：表是只读的，不会被改写。
 * `PhaseSafe.lean`（子代理交）：`phaseFindHead_run_state{,_cfg}`、`readState_run_state{,_cfg}`、
   `moveRight_run_state`——每台在「到达接受态之前」都没停，正是 `Seq.seq_run_accept` 要的 side condition。
 * `StepErase.lean`：`eraseCell` + `eraseCell_run`（`2v+5` 步）+ 两条 `decide` 验算。
+
+## 串机的第一个具体例子（20:1x 卡住的地方，写清楚免得重踩）
+
+`PvsNP/Seq.lean` 新增了 `TM.seq_run_inl_from` / `TM.seq_run_accept_from`（**任意起始格局**的版本，
+已证，零 sorry）——这是串 T3 各阶段的钥匙（原来的 `seq_run_*` 只支持「从输入串起步」）。
+
+想把 `moveRight` 和它自己串起来（连挪两格）当第一次实测，卡在**纯形式问题**上：
+`seq_run_accept_from` 的副条件里，第二台机器的起始格局写的是
+`(M.run t c).left` / `.head` / `.right` 这些**投影项**，而 `PhaseSafe.moveRight_run_state`
+要的是展开后的具体列表；在 `hN` 里 `rw [moveRight_run]` 换不掉这些投影（rw 命中的是
+`{ structure := ... }` 里的子项，但投影还没归约）。草稿在 `/tmp/StepMoveTwice_wip.lean`。
+
+下次的解法（任选）：① 先 `have hmid := moveRight_run …`，再在 `hN` 里
+`rw [hmid]` 之后 `simp only []`/`dsimp only` 把投影归约掉；② 或者别用 `seq_run_accept_from`，
+直接用 `seq_run_inl_from` + `seq_step_accept` + `seq_run_inr` 手工 `calc`。
