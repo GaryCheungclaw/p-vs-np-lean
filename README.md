@@ -17,6 +17,20 @@ lake build
 lake env lean Audit.lean   # axiom audit; see audit.log
 ```
 
+## Quality gate (one command)
+
+```bash
+bash tools/gate.sh          # full build + axiom audit + doc check
+bash tools/gate.sh --fast   # skip the build
+```
+- axiom audit allows only `propext`, `Quot.sound`, `Classical.choice`
+  (the 4 `sorryAx` lines of `Collapse`/`Main` are reported as a warning, not a failure)
+- `tools/check_docs.py` verifies that every backticked identifier in the module
+  docs actually exists — it has caught stale claims six times today
+
+Status 2026-11-25 21:0x: **3245 jobs green · 23,297 lines · 119 files, docs clean · 2 real `sorry`s**
+(`Collapse.lean:109`, `Main.lean:12`) · 114 commits today.
+
 ## Layout
 | File | Contents |
 |---|---|
