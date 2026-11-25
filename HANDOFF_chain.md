@@ -135,3 +135,9 @@
 ### 现在跑着的两个子代理
 1. `pvsnp-T2-scan`（`/tmp/pvnp_A`）：修 `lookup_scan` 的 22 个列表形状错误。
 2. `pvsnp-T3-phase12`（`/tmp/pvnp_C`）：写阶段 1 找头格、阶段 2 读状态段。
+
+## 2026-11-25 20:0x T5 完工
+
+`PvsNP/CountAll.lean` 新增（零 sorry）：`b2n_inj`、`b2n_true`、`inc_none_iff`、`count_at`、
+**`count_all`（`2^m` 轮 ≤ `2^m(2m+6)` 步走满全部候选并溢出接受）**。
+T7 的「枚举所有候选」这一层到此**不用再管了**，直接引用 `count_all` / `count_at`。
