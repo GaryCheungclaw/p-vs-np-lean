@@ -221,6 +221,28 @@ theorem moveLeft_run (npad u : ℕ) (pre R : List ΓL) :
 #print axioms PvsNP.StepMove.moveRight_run
 #print axioms PvsNP.StepMove.moveLeft_run
 
+
+
+
+/-! ## 五、跟格子编码对接：搬一格 = 头格换人 -/
+
+/-- **右边挪一格，编码层面**：`P` 是 `x` 左边整段（**正序**），`S` 是右边整段。
+搬完之后左边的正序段变成 `P ++ z :: w^(W-(v+2)) ++ o^(v'+1)`（旧头格降为普通格 + 新头格的一元段），
+右边剩下 `w^(W-(v'+2)) ++ rest`。 -/
+theorem moveRight_cells (W v v' npad : ℕ) (P rest : List ΓL)
+    (hnpad : npad = W - (v + 2)) :
+    moveRight.run (npad + v' + 3)
+      ⟨0, P.reverse, x, List.replicate npad w ++ List.replicate (v' + 1) o ++ z :: rest⟩
+      = ⟨2, (P ++ z :: List.replicate npad w ++ List.replicate (v' + 1) o).reverse, x,
+          rest⟩ := by
+  subst hnpad
+  have hmain := moveRight_run (W - (v + 2)) v' P.reverse rest
+  have hleft : (List.replicate (W - (v + 2)) w ++ List.replicate (v' + 1) o).reverse ++ z :: P.reverse
+      = (P ++ z :: List.replicate (W - (v + 2)) w ++ List.replicate (v' + 1) o).reverse := by
+    simp [List.reverse_append, List.append_assoc]
+  rw [hmain, hleft]
+
+#print axioms PvsNP.StepMove.moveRight_cells
+
 end StepMove
 end PvsNP
-
