@@ -91,3 +91,4 @@ import PvsNP.PhaseSafe
 import PvsNP.StepBack
 import PvsNP.StepCellStart
 import PvsNP.StepMoveTwice
+import PvsNP.StepBackLemmas
