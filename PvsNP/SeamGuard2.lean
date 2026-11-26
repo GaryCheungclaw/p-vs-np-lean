@@ -290,7 +290,7 @@ theorem stepAOut_to_cmpU_reject (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6
 
 /-! ## 3. `T9Total`：把守卫重新绑到**当前**定义上（形状 + 否定，成对）
 
-### 3.1 病根（`NOTES_SEAM_GUARD` §5.1）
+### 3.1 病根（NOTES_SEAM_GUARD.md §5.1）
 
 `T9Total` 把轮机器重新参数化成 `(W q m k a v)`，并把 `roundIn` / `roundOut` 换成了
 新的形状。旧的否定定理（`T9Loop3` / `T9Loop4` 那批）**在语法上不再适用**，
@@ -504,8 +504,8 @@ end PvsNP
 
 * 「`y ∈ stepAOut.left → y ∈ L`」（反方向）**未证**。现在只证了
   「`NoY L → NoY left`」—— 对守卫够用（重定义里多塞一个 `y` 就会让这条编译不过），
-  但不是 `iff`。要补需把左文展成 11 段 `++` 链逐段 `List.mem_append` 剥。
-* 「接错了以后继续跑 N 步仍是垃圾」**未做**（要跑完整台机才能算，同 `NOTES_SEAM_GUARD` §7）。
+  但不是 `iff`。要补需把左文展成 11 段 `++` 链逐段 mem_append 剥。
+* 「接错了以后继续跑 N 步仍是垃圾」**未做**（要跑完整台机才能算，同 NOTES_SEAM_GUARD.md §7）。
 * 没有给 `StepAJoin.lean` 的 5 条 `example` 加「仅此一组」注释（要求不改既有定理；
   取代关系写在本节表格里）。
 -/

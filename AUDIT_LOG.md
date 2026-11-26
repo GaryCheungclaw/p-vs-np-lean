@@ -53,3 +53,18 @@ C 整表循环单机 `step1`；D 表区→格区导航（带 `q'/g'/dir`）。
 - `tools/gate.sh` 第三项只验标识符存在，**不验注释里的数字**，这是盲区。
 - 新规矩（已写进 `WORKFLOW.md`）：注释只写形状，数字一律指回定理名或直接抄定理陈述。Gary 明确不做人工核验。
 - 已修：`PvsNP/GapBridge.lean` 第 30 行注释改为 `w^(P-(k+1)-1)` + 「以 `ps_run` 为准」。
+
+## 2026-11-26 22:xx · SeamGuard2：三处「只盘点、没修」的隐患修掉（`guard2_261126`）
+
+新模块 `PvsNP/SeamGuard2.lean`（24 条定理，零 sorry / 零 admit，公理只用 `propext`/`Classical.choice`/`Quot.sound`）。
+
+| # | 隐患（NOTES_SEAM_GUARD） | 修法 | 证据 |
+|---|---|---|---|
+| 1 | `StepAJoin` 5 条单参数 `example` 冒充否证（§3.6/§5.4） | 全参数形状 + 全参数否定 + 「接上去会怎样」后果定理 | `stepAOut_head_eq_z` / `stepAOut_left_noY` / `stepAOut_left_length`（闭式）/ `stepAOut_ne_restore_entry` / `stepAOut_to_restore_noop` / `stepAOut_ne_cmpU_entry` / `stepAOut_to_cmpU_reject` |
+| 2 | 重定义不继承守卫：`T9Total` 参数化后守卫静默失效（§5.1） | 守卫绑到 `roundTM.run`（机器语义）而非 `roundOut`（声明），形状+否定成对 + 两条 `rfl` 定义锚 | `roundTM_run_shape` / `roundTM_run_ne_roundIn` / `roundTM_no_self_loop` / `roundTM_def_anchor` / `roundIn_def_anchor` |
+| 3 | `roundsSteps_closed` 像机器定理其实是纯算术（§5.2） | 搬进 `T9Total.Steps` + 证「线性性即全部内容」+ 同命名空间放机器读数否证 | `Steps.sum_arith_linear` / `Steps.roundsSteps_closed_arith_only` / `Steps.roundsSteps_closed` / `Steps.roundsSteps_no_machine_reading` |
+
+实测（`#eval`，先量再写）：两组参数下出口头恒 `z`、左文无 `y`、长度闭式对得上；
+接到 `restore` 一步进接受态且带子一字未改；接到 `cmpU` 一步进拒绝态（`12`）。
+
+门：`bash tools/gate.sh` 三项全过（3315 jobs / 299 定理公理干净 / 190 文件无假声称）。

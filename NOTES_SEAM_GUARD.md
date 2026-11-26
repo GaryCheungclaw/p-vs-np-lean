@@ -277,3 +277,53 @@ T9 这条线上，**同一课已经学过三遍**：
 * **没有**证明「`t=284` 那条带子不是任何轮出口」——它在机器层已被
   `twoRound_handoff_not_any_entry` 覆盖（交接点之后不在任何轮入口上），
   但「再跑 N 步的结果不是任何轮出口」需要跑完整台机才能算，本次没做。
+
+---
+
+## 8. 修复记录（2026-11-26 · 分支 `guard2_261126` · 新模块 `PvsNP/SeamGuard2.lean`）
+
+上一轮 §7 里写的「没做的事」，本轮修掉三条；**没有改动任何既有定理**。
+
+### 8.1 `StepAJoin` 的 5 条单参数 `example` → 全参数定理（§3.6 / §5.4）
+
+| 旧（`StepAJoin.lean` 行） | 新（`SeamGuard2`） | 类型 |
+|---|---|---|
+| 124 步数 = 86 | — | 纯数值 smoke test；全参数版本来就是 `stepAback_run` |
+| 127 `stepAback.run 86 = out` | — | 同上（`stepAback_run` 已全参数） |
+| 134 `∀ c ∈ left, c ≠ y` | `stepAOut_left_noY`（前提 `NoY L`）/ `stepAOut_left_no_y` | **全参数** |
+| 137 `head = z` | `stepAOut_head_eq_z` + `stepAOut_head_ne_y` / `stepAOut_head_ne_o` | **全参数** |
+| 141 `left.length = 20` | `stepAOut_left_length`（闭式）+ `..._test`（回落 20） | **全参数** |
+
+**新增真守卫**（旧文件没有的，「接上去会怎样」）：
+`stepAOut_ne_restore_entry`（不是 `restore` 任何入口型）、
+`stepAOut_to_restore_noop`（接上去 `restore` 一步接受、**一格未写** —— 静默空转）、
+`stepAOut_ne_cmpU_entry`、`stepAOut_to_cmpU_reject`（接上去 `cmpU` 一步拒绝）。
+全部 `∀` 参数，无 `decide` 全参数枚举。
+
+### 8.2 `T9Total` 守卫口径补齐（§5.1 那条最危险的）
+
+病根是「守卫绑在**声明**（`roundOut`）上，`roundTM` 一改就静默失效」。修法：把守卫绑到
+**机器语义**（`roundTM.run`）上，成对给：
+
+* `roundTM_run_shape`：`roundTM.run (roundSteps …) (roundIn …) = roundOut …`（形状）
+* `roundTM_run_ne_roundIn`：`roundTM.run … ≠ roundIn 任何参数`（否定，全参数）
+* `roundTM_no_self_loop`：连它自己的入口都不是
+* `roundTM_def_anchor` / `roundIn_def_anchor`：`rfl` 级定义锚
+
+改一次 `roundTM` ⇒ 这四条同时编译不过。这就是「重定义不继承守卫」在编译层被抓住。
+
+### 8.3 `roundsSteps_closed` 归位（§5.2）
+
+* 纯算术版搬进 `T9Total.Steps`：`sum_arith_linear` / `roundsSteps_closed_arith_only`
+  / `roundsSteps_closed`（与 `T9Total.roundsSteps_closed` 逐字等价，原定理不动）。
+* `roundsSteps_closed_arith_only` 是「归位」的证明：**任何** `f`，只要对轮号线性，
+  同一闭式就成立 —— 所以这条定理的内容**已被线性性用尽**，与机器无关。
+* 同命名空间放 `roundsSteps_no_machine_reading`：机器读数（K 轮串起来）已被否证，
+  所以这个闭式**不可能**升级成机器定理。
+
+### 8.4 仍然没做（诚实清单）
+
+* 「`y ∈ stepAOut.left → y ∈ L`」反方向未证（现有 `NoY L → NoY left` 对守卫够用）。
+* `SeqTM.lean` 的同名死 `TM.seq` 仍在（改名属改既有模块，不在本轮范围）。
+* 「接错后继续跑 N 步仍是垃圾」仍未做（同 §7 最后一条）。
+* ~30 处 S4 接缝仍未逐条留 `seam: S4` 注释。

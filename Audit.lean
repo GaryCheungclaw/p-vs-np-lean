@@ -20,6 +20,7 @@ import PvsNP.T9Loop4
 import PvsNP.T9Loop5
 import PvsNP.T9Total
 import PvsNP.SeamGuard
+import PvsNP.SeamGuard2
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
@@ -379,3 +380,20 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumChain.Bpar_rejectRound
 #print axioms PvsNP.EnumChain.Bpar_acceptRound
 #print axioms PvsNP.EnumChain.chainTM_space_le_accept_Bpar
+/-! 接缝守卫 2（SeamGuard2）：三处「只盘点、没修」的隐患修掉 ——
+    stepAOut 全参数形状/否证（含 restore 空转、cmpU 立即拒绝）、T9Total 守卫绑当前定义（形状+否定成对）、
+    roundsSteps_closed 归位到 T9Total.Steps（纯算术 + 机器读数否证） -/
+#print axioms PvsNP.SeamGuard2.stepAOut_left_no_y
+#print axioms PvsNP.SeamGuard2.stepAOut_left_length
+#print axioms PvsNP.SeamGuard2.stepAOut_head_ne_y
+#print axioms PvsNP.SeamGuard2.stepAOut_head_ne_o
+#print axioms PvsNP.SeamGuard2.stepAOut_ne_restore_entry
+#print axioms PvsNP.SeamGuard2.stepAOut_to_restore_noop
+#print axioms PvsNP.SeamGuard2.stepAOut_ne_cmpU_entry
+#print axioms PvsNP.SeamGuard2.stepAOut_to_cmpU_reject
+#print axioms PvsNP.SeamGuard2.roundTM_run_shape
+#print axioms PvsNP.SeamGuard2.roundTM_run_ne_roundIn
+#print axioms PvsNP.SeamGuard2.roundTM_no_self_loop
+#print axioms PvsNP.T9Total.Steps.roundsSteps_closed
+#print axioms PvsNP.T9Total.Steps.roundsSteps_closed_arith_only
+#print axioms PvsNP.T9Total.Steps.roundsSteps_no_machine_reading
