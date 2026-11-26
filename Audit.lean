@@ -360,10 +360,22 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SeamGuard.twoRound_run_first
 #print axioms PvsNP.SeamGuard.twoRound_run_handoff
 #print axioms PvsNP.SeamGuard.twoRound_handoff_not_any_entry
-
 -- T9 搬段缝判定（T9Loop6）：置换/空白 0 + 导航机 + 源段原地改
 #print axioms PvsNP.T9E.oneStepOut_seam_closed_iff
 #print axioms PvsNP.T9E.oneStepOut_seam_never
 #print axioms PvsNP.T9E.walkR_run
 #print axioms PvsNP.T9E.walkL_run
 #print axioms PvsNP.T9E.srcShrink_run_g
+-- 外层枚举整链 · 接受侧前提消解（EnumCandLen）：行长账 + 抵达前不停机 + 真机 Bpar
+#print axioms PvsNP.EnumChain.loop_accept_cand_len
+#print axioms PvsNP.EnumChain.loop_found_blanks_nonhalt
+#print axioms PvsNP.EnumChain.loop_accept_budget
+#print axioms PvsNP.EnumChain.chainTM_space_le_accept_found
+#print axioms PvsNP.EnumChain.homeBlanks_space_any
+#print axioms PvsNP.EnumChain.loop_walk_accepts
+#print axioms PvsNP.EnumChain.loop_found_blanks_rounds
+#print axioms PvsNP.EnumChain.loop_accept_space_of_rounds
+#print axioms PvsNP.EnumChain.chainTM_space_le_accept_rounds
+#print axioms PvsNP.EnumChain.Bpar_rejectRound
+#print axioms PvsNP.EnumChain.Bpar_acceptRound
+#print axioms PvsNP.EnumChain.chainTM_space_le_accept_Bpar
