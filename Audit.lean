@@ -16,6 +16,7 @@ import PvsNP
 import PvsNP.T9Loop
 import PvsNP.T9Loop2
 import PvsNP.T9Loop3
+import PvsNP.T9Loop4
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 open PvsNP PvsNP.Natural
@@ -35,6 +36,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9B2.outCells_ne_inCells
 #print axioms PvsNP.T9B2.hlink_cursor
 #print axioms PvsNP.T9B2.skOut_right_ne_entry_right
+
+-- T9 第四批（T9Loop4）：一轮 = mirrorWrite ▸ seekSlot 的复合机 + k 轮
+#print axioms PvsNP.T9C.roundInv
+#print axioms PvsNP.T9C.round_closed_iff
+#print axioms PvsNP.T9C.hlink_uninhabited
+#print axioms PvsNP.T9C.oneStepOut_ne_roundIn_right
+#print axioms PvsNP.T9C.mm_safe
+#print axioms PvsNP.T9C.sk_safe
+#print axioms PvsNP.T9C.round_run
+#print axioms PvsNP.T9C.round2_run
+#print axioms PvsNP.T9C.round3_run
+#print axioms PvsNP.T9C.round_steps_bound
 #print axioms exists_oracle_diag
 #print axioms OTM.unfold_eval
 #print axioms queryLang_mem_OracleP
