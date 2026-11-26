@@ -90,5 +90,165 @@ def mmStepsGen (W mir : ℕ) : ℕ := W + mir + 3
 #eval (let c := markMirror.run (mmStepsGen 3 1) (mmInGen 3 1 1 2 [] [])
   (c.left, c.head, c.right, repr c.state))
 
+/-! ## 3. `mmGen_run`：走完整条 `markMirror`
+
+拆成两段引理（每段都与具体参数无关）：
+
+* `mmGen_phaseA`：`0` 相数过状态格 `o^(q+1)`，头落到状态格的 `z`；
+* `mmGen_phaseB'`：从状态格的 `z` 出发，`1` 相走填充 + `s` + 镜像格 `o^(mir+1)`，
+  涂 `x`，同时给出「倒数第二步还在 `1` 相」（安全证明要用）。
+
+两段拼起来 `(q+1) + (W-(q+2)) + mir + 4 = W + mir + 3 = mmStepsGen W mir`。 -/
+
+/-- **`0` 相段**：状态格 `o^(q+1)` 数完，头落在状态格的 `z` 上（`q+1` 步）。 -/
+theorem mmGen_phaseA (q : ℕ) (L Y : List ΓL) :
+    markMirror.run (q + 1) ⟨(0 : Fin 4), s :: L, o, List.replicate q o ++ z :: Y⟩
+      = ⟨(0 : Fin 4), List.replicate (q + 1) o ++ s :: L, z, Y⟩ := by
+  have h := mm_walk0 (List.replicate q o) (fun c hc => eq_of_mem_replicate hc) (s :: L) o rfl
+    (z :: Y)
+  simp only [List.length_replicate, List.reverse_replicate, List.headD, List.tailD] at h
+  rw [h, PvsNP.T9B2.rep_cons_succ]
+
+/-- **`1` 相段（主体 + 倒数第二步）**：从状态格的 `z`（状态 `0`）出发，走填充「全 `w`」+
+`s` + 镜像格 `o^(mir+1)`，涂 `x`。
+
+* 跑 `f.length + mir + 3` 步：状态 `1`、头站在镜像格 `z` 上；
+* 跑 `f.length + mir + 4` 步：状态 `2`（accept）、头站在 `x` 上。 -/
+theorem mmGen_phaseB' : ∀ (f : List ΓL), (∀ c ∈ f, c = w) →
+    ∀ (mir : ℕ) (Z X : List ΓL),
+      markMirror.run (f.length + mir + 3)
+          ⟨(0 : Fin 4), Z, z, f ++ s :: (List.replicate (mir + 1) o ++ z :: X)⟩
+        = ⟨(1 : Fin 4), List.replicate (mir + 1) o ++ s :: (f.reverse ++ z :: Z), z, X⟩
+      ∧ markMirror.run (f.length + mir + 4)
+          ⟨(0 : Fin 4), Z, z, f ++ s :: (List.replicate (mir + 1) o ++ z :: X)⟩
+        = ⟨(2 : Fin 4), List.replicate (mir + 1) o ++ s :: (f.reverse ++ z :: Z), x, X⟩
+  | [], _, mir, Z, X => by
+    have hz : markMirror.run 1
+        ⟨(0 : Fin 4), Z, z, s :: (List.replicate (mir + 1) o ++ z :: X)⟩
+        = ⟨(1 : Fin 4), z :: Z, s, List.replicate (mir + 1) o ++ z :: X⟩ :=
+      mm_step_z0_g Z (s :: (List.replicate (mir + 1) o ++ z :: X))
+    have hw : markMirror.run ((List.replicate (mir + 1) o).length + 1)
+        ⟨(1 : Fin 4), z :: Z, s, List.replicate (mir + 1) o ++ (z :: X)⟩
+        = ⟨(1 : Fin 4), (List.replicate (mir + 1) o).reverse ++ s :: z :: Z, z, X⟩ := by
+      have h := mm_walk1 (List.replicate (mir + 1) o)
+        (fun c hc => Or.inl (eq_of_mem_replicate hc)) (z :: Z) s (Or.inr (Or.inr rfl)) (z :: X)
+      simpa only [List.headD, List.tailD] using h
+    have h1 : markMirror.run (mir + 3)
+        ⟨(0 : Fin 4), Z, z, s :: (List.replicate (mir + 1) o ++ z :: X)⟩
+        = ⟨(1 : Fin 4), List.replicate (mir + 1) o ++ s :: z :: Z, z, X⟩ := by
+      rw [show mir + 3 = 1 + ((List.replicate (mir + 1) o).length + 1) by
+        simp only [List.length_replicate]; omega, TM.run_add, hz, hw]
+      simp only [List.reverse_replicate]
+    have h2 : markMirror.run (mir + 4)
+        ⟨(0 : Fin 4), Z, z, s :: (List.replicate (mir + 1) o ++ z :: X)⟩
+        = ⟨(2 : Fin 4), List.replicate (mir + 1) o ++ s :: z :: Z, x, X⟩ := by
+      rw [show mir + 4 = (mir + 3) + 1 by omega, TM.run_add, h1]
+      exact PvsNP.T9B2.mm_step_fin _ _
+    refine ⟨?_, ?_⟩
+    · simpa only [List.nil_append, List.reverse_nil, List.length_nil, Nat.zero_add] using h1
+    · simpa only [List.nil_append, List.reverse_nil, List.length_nil, Nat.zero_add] using h2
+  | c :: t, hall, mir, Z, X => by
+    have hc : c = w := hall c (by simp)
+    subst hc
+    simp only [List.cons_append]
+    have hz : markMirror.run 1
+        ⟨(0 : Fin 4), Z, z, w :: (t ++ (s :: (List.replicate (mir + 1) o ++ z :: X)))⟩
+        = ⟨(1 : Fin 4), z :: Z, w,
+            t ++ (s :: (List.replicate (mir + 1) o ++ z :: X))⟩ :=
+      mm_step_z0_g Z (w :: (t ++ (s :: (List.replicate (mir + 1) o ++ z :: X))))
+    have hw : markMirror.run (t.length + 2 + mir + 1)
+        ⟨(1 : Fin 4), z :: Z, w, t ++ (s :: (List.replicate (mir + 1) o ++ z :: X))⟩
+        = ⟨(1 : Fin 4), (t ++ s :: List.replicate (mir + 1) o).reverse ++ w :: z :: Z, z, X⟩ := by
+      have ht : ∀ d ∈ t, d = w := fun d hd => hall d (by simp [hd])
+      have h := mm_walk1 (t ++ s :: List.replicate (mir + 1) o)
+        (by
+          intro d hd
+          simp only [List.mem_append, List.mem_cons] at hd
+          rcases hd with h | h | h
+          · exact Or.inr (Or.inl (ht d h))
+          · subst h; exact Or.inr (Or.inr rfl)
+          · exact Or.inl (eq_of_mem_replicate h))
+        (z :: Z) w (Or.inr (Or.inl rfl)) (z :: X)
+      have hlen : (t ++ s :: List.replicate (mir + 1) o).length + 1 = t.length + 2 + mir + 1 := by
+        simp only [List.length_append, List.length_cons, List.length_replicate]; omega
+      simpa only [List.headD, List.tailD, List.cons_append, List.append_assoc, hlen] using h
+    have h1 : markMirror.run ((w :: t).length + mir + 3)
+        ⟨(0 : Fin 4), Z, z, w :: (t ++ (s :: (List.replicate (mir + 1) o ++ z :: X)))⟩
+        = ⟨(1 : Fin 4), List.replicate (mir + 1) o ++ s :: ((w :: t).reverse ++ z :: Z),
+            z, X⟩ := by
+      rw [show (w :: t).length + mir + 3 = 1 + (t.length + 2 + mir + 1) by
+        simp only [List.length_cons]; omega, TM.run_add, hz, hw]
+      simp only [List.reverse_cons, List.reverse_append, List.reverse_replicate,
+        List.cons_append, List.append_assoc, List.nil_append]
+    have h2 : markMirror.run ((w :: t).length + mir + 4)
+        ⟨(0 : Fin 4), Z, z, w :: (t ++ (s :: (List.replicate (mir + 1) o ++ z :: X)))⟩
+        = ⟨(2 : Fin 4), List.replicate (mir + 1) o ++ s :: ((w :: t).reverse ++ z :: Z),
+            x, X⟩ := by
+      rw [show (w :: t).length + mir + 4 = ((w :: t).length + mir + 3) + 1 by omega,
+        TM.run_add, h1]
+      exact PvsNP.T9B2.mm_step_fin _ _
+    exact ⟨h1, h2⟩
+
+/-- 旧入口是解耦入口的特例（`q = mir = m`）——旧定理没删，只是被**取代**。 -/
+theorem mmInGen_self (W m m' : ℕ) (L R : List ΓL) :
+    mmInGen W m m m' L R = PvsNP.T9B2.mmIn W m m' L R := by
+  simp [mmInGen, PvsNP.T9B2.mmIn, Lookup.encU, List.append_assoc]
+
+/-- 解耦步数与旧步数在 `q = mir` 时一致。 -/
+theorem mmStepsGen_eq (W mir : ℕ) : mmStepsGen W mir = PvsNP.T9B2.mmSteps W mir := by
+  simp only [mmStepsGen, PvsNP.T9B2.mmSteps]
+
+/-- **倒数第二步还在 `1` 相**（安全证明要用）。 -/
+theorem mmGen_pred_state (W q mir src : ℕ) (hqW : q + 2 ≤ W) (L R : List ΓL) :
+    (markMirror.run (mmStepsGen W mir - 1) (mmInGen W q mir src L R)).state = (1 : Fin 4) := by
+  have hA : markMirror.run (q + 1) (mmInGen W q mir src L R)
+      = ⟨(0 : Fin 4), List.replicate (q + 1) o ++ s :: L, z,
+          List.replicate (W - (q + 2)) w ++ s :: (List.replicate (mir + 1) o ++ z ::
+            (List.replicate (W - (mir + 2)) w ++ s :: (Lookup.encU src ++ R)))⟩ := by
+    simpa only [mmInGen] using mmGen_phaseA q L (List.replicate (W - (q + 2)) w ++ s ::
+      (List.replicate (mir + 1) o ++ z :: (List.replicate (W - (mir + 2)) w ++
+        s :: (Lookup.encU src ++ R))))
+  have hB := (mmGen_phaseB' (List.replicate (W - (q + 2)) w)
+    (fun c hc => eq_of_mem_replicate hc) mir (List.replicate (q + 1) o ++ s :: L)
+    (List.replicate (W - (mir + 2)) w ++ s :: (Lookup.encU src ++ R))).1
+  simp only [List.length_replicate] at hB
+  rw [show mmStepsGen W mir - 1 = (q + 1) + ((W - (q + 2)) + mir + 3) by
+    simp only [mmStepsGen]; omega, TM.run_add, hA, hB]
+
+/-- **`markMirror` 全程不停机（解耦）**：`mmStepsGen` 步之内，除终点外都不进 accept/reject。 -/
+theorem mmGen_safe (W q mir src : ℕ) (hqW : q + 2 ≤ W) (L R : List ΓL) :
+    ∀ i < mmStepsGen W mir,
+      (markMirror.run i (mmInGen W q mir src L R)).state ≠ markMirror.accept
+        ∧ (markMirror.run i (mmInGen W q mir src L R)).state ≠ markMirror.reject := by
+  intro i hi
+  have hnh : ¬ markMirror.halted
+      (markMirror.run (mmStepsGen W mir - 1) (mmInGen W q mir src L R)) := by
+    have hst := mmGen_pred_state W q mir src hqW L R
+    simp only [TM.halted, hst, markMirror_accept, markMirror_reject]
+    rintro (h | h) <;> exact absurd h (by decide)
+  have h := TM.not_halted_run_le markMirror (i := i) (k := mmStepsGen W mir - 1) (by omega) hnh
+  simp only [TM.halted] at h
+  exact ⟨fun h1 => h (Or.inl h1), fun h1 => h (Or.inr h1)⟩
+
+/-- **`markMirror` 主定理（解耦）**：状态格 `q`、镜像格 `mir`、源段 `src` 三个独立参数，
+跑 `W + mir + 3` 步（**与 `q` 无关**）。 -/
+theorem mmGen_run (W q mir src : ℕ) (hqW : q + 2 ≤ W) (L R : List ΓL) :
+    markMirror.run (mmStepsGen W mir) (mmInGen W q mir src L R) = mmOutGen W q mir src L R := by
+  have hA : markMirror.run (q + 1) (mmInGen W q mir src L R)
+      = ⟨(0 : Fin 4), List.replicate (q + 1) o ++ s :: L, z,
+          List.replicate (W - (q + 2)) w ++ s :: (List.replicate (mir + 1) o ++ z ::
+            (List.replicate (W - (mir + 2)) w ++ s :: (Lookup.encU src ++ R)))⟩ := by
+    simpa only [mmInGen] using mmGen_phaseA q L (List.replicate (W - (q + 2)) w ++ s ::
+      (List.replicate (mir + 1) o ++ z :: (List.replicate (W - (mir + 2)) w ++
+        s :: (Lookup.encU src ++ R))))
+  have hB := (mmGen_phaseB' (List.replicate (W - (q + 2)) w)
+    (fun c hc => eq_of_mem_replicate hc) mir (List.replicate (q + 1) o ++ s :: L)
+    (List.replicate (W - (mir + 2)) w ++ s :: (Lookup.encU src ++ R))).2
+  simp only [List.length_replicate] at hB
+  have hsteps : mmStepsGen W mir = (q + 1) + ((W - (q + 2)) + mir + 4) := by
+    simp only [mmStepsGen]; omega
+  rw [hsteps, TM.run_add, hA, hB]
+  simp [mmOutGen, List.reverse_replicate]
+
 end T9D
 end PvsNP
