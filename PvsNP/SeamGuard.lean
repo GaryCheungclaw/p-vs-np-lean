@@ -85,5 +85,141 @@ theorem seq_handoff_not_entry {Q₁ Q₂ Γ : Type} [DecidableEq Q₁] [Decidabl
   intro hmem
   exact h _ hmem (tapeEq_refl _)
 
+/-! ## 1. T9 接缝：出口带子不是任何轮入口的带子
+
+`T9Total.roundOut_right_no_sep` 已证：轮入口右文里第一个 `s` 之前**正好一个** `z`，
+轮出口右文里第一个 `s` 之前**至少两个** `z`。下面把它抬成两条守卫：
+
+* `roundOut_right_ne_anyRoundIn_right`：右文层 —— 任意参数都不等；
+* `roundOut_tape_ne_roundIn`：整条带子 —— 不等。
+-/
+
+open PvsNP.T9Total (roundIn roundOut roundTM roundSteps round_run_state preS
+  roundOut_right_no_sep)
+
+/-- **守卫（右文）**：T9 一轮的出口右文 ≠ **任何**参数下的轮入口右文。 -/
+theorem roundOut_right_ne_anyRoundIn_right
+    (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (W' q' m' k' a' v' : ℕ) (A' : List (ℕ × Bool)) (L' R6' : List ΓL) :
+    (roundOut W q m k a v A L R6).right ≠ (roundIn W' q' m' k' a' v' A' L' R6').right := by
+  intro h
+  obtain ⟨h1, h2⟩ :=
+    roundOut_right_no_sep W q m k a v A L R6 W' q' m' k' a' v' A' L' R6'
+  have hc : (preS (roundOut W q m k a v A L R6).right).count (z : ΓL)
+      = (preS (roundIn W' q' m' k' a' v' A' L' R6').right).count (z : ΓL) := by rw [h]
+  have h2' : 2 ≤ (preS (roundIn W' q' m' k' a' v' A' L' R6').right).count (z : ΓL) :=
+    hc ▸ h2
+  omega
+
+/-- **守卫（带子层）**：T9 一轮的出口带子 ≠ **任何**参数下的轮入口带子。 -/
+theorem roundOut_tape_ne_roundIn
+    (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (W' q' m' k' a' v' : ℕ) (A' : List (ℕ × Bool)) (L' R6' : List ΓL) :
+    ¬ TapeEq (roundOut W q m k a v A L R6) (roundIn W' q' m' k' a' v' A' L' R6') :=
+  fun h => roundOut_right_ne_anyRoundIn_right W q m k a v A L R6 W' q' m' k' a' v' A' L' R6'
+    h.right_eq
+
+/-! ## 2. 接到真跑上：`joinTM ▸ joinTM` 的交接点不在任何「轮」上
+
+`twoRound = joinTM.seq joinTM` 是「把一轮的出口硬注入成下一轮入口」的机器版。
+它在第 `roundSteps + 1` 步完成交接：状态进 `roundTM.start`（**合法入口状态**），
+带子却是上一轮的出口带子（**不是**任何轮的入口带子）。所以从这一刻起，机器在跑一台
+不存在的轮 —— 而且到死都不会报错。
+-/
+
+/-- 两轮机在一般参数下的入口（`joinTM ▸ joinTM`）。 -/
+def twoRoundInG (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg (Qjoin ⊕ Qjoin) ΓL :=
+  ⟨Sum.inl (roundIn W q m k a v A L R6).state, (roundIn W q m k a v A L R6).left,
+    (roundIn W q m k a v A L R6).head, (roundIn W q m k a v A L R6).right⟩
+
+/-- `roundTM.accept` 逐字（`TM.seq` 判交接用）。 -/
+theorem roundTM_accept_eq : roundTM.accept = Sum.inr (Sum.inr (Sum.inr (1 : Fin 3))) := rfl
+
+/-- `roundTM.reject` 逐字。 -/
+theorem roundTM_reject_eq : roundTM.reject = Sum.inr (Sum.inr (Sum.inr (2 : Fin 3))) := rfl
+
+/-- **入口状态就是 `roundTM.start`**：轮入口唯一的「状态」合法，错的只有带子。 -/
+theorem roundIn_state_eq_start (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (roundIn W q m k a v A L R6).state = roundTM.start := rfl
+
+/-- 第一段（`roundSteps` 步）里，两轮机与 `roundTM` 完全同步。 -/
+theorem twoRound_run_first (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    T9Total.twoRound.run (roundSteps W q m k a v A) (twoRoundInG W q m k a v A L R6)
+      = ⟨Sum.inl (roundOut W q m k a v A L R6).state,
+          (roundOut W q m k a v A L R6).left, (roundOut W q m k a v A L R6).head,
+          (roundOut W q m k a v A L R6).right⟩ := by
+  have h := TM.seq_run_inl_from (M := roundTM) (N := roundTM)
+    (roundIn W q m k a v A L R6) (roundSteps W q m k a v A) ?_
+  · rw [show roundTM.seq roundTM = T9Total.twoRound from rfl] at h
+    simp only [twoRoundInG]
+    rw [h, T9Total.round_run W q m k a v A L R6 hq haW hv hk hm hA]
+  · intro i hi
+    have hs := round_run_state W q m k a v A L R6 hq haW hv hk hm hA i hi
+    exact ⟨fun he => hs.1 (he.trans roundTM_accept_eq),
+           fun he => hs.2 (he.trans roundTM_reject_eq)⟩
+
+/-- **交接点**：第 `roundSteps + 1` 步，状态换成 `roundTM.start`，带子 = 上一轮出口。 -/
+theorem twoRound_run_handoff (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    T9Total.twoRound.run (roundSteps W q m k a v A + 1) (twoRoundInG W q m k a v A L R6)
+      = ⟨(Sum.inr roundTM.start : Qjoin ⊕ Qjoin),
+          (roundOut W q m k a v A L R6).left, (roundOut W q m k a v A L R6).head,
+          (roundOut W q m k a v A L R6).right⟩ := by
+  rw [TM.run_succ (M := T9Total.twoRound) (roundSteps W q m k a v A),
+    twoRound_run_first W q m k a v A L R6 hq haW hv hk hm hA]
+  exact TM.seq_step_accept roundTM roundTM _ _ _
+
+/-- **守卫（T9 接缝 · 机器版）**：硬注入之后，两轮机**不站在任何「轮入口」上**。
+
+状态是合法的（`roundTM.start`），但带子不是任何参数下的轮入口带子，
+所以此后 `run` 的每一步都不属于任何轮 —— 静默算错，机器不报错。 -/
+theorem twoRound_handoff_not_any_entry (W q m k a v : ℕ) (A : List (ℕ × Bool))
+    (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W)
+    (W' q' m' k' a' v' : ℕ) (A' : List (ℕ × Bool)) (L' R6' : List ΓL) :
+    T9Total.twoRound.run (roundSteps W q m k a v A + 1) (twoRoundInG W q m k a v A L R6)
+      ≠ ⟨Sum.inr (roundIn W' q' m' k' a' v' A' L' R6').state,
+          (roundIn W' q' m' k' a' v' A' L' R6').left,
+          (roundIn W' q' m' k' a' v' A' L' R6').head,
+          (roundIn W' q' m' k' a' v' A' L' R6').right⟩ := by
+  rw [twoRound_run_handoff W q m k a v A L R6 hq haW hv hk hm hA]
+  intro h
+  exact roundOut_right_ne_anyRoundIn_right W q m k a v A L R6 W' q' m' k' a' v' A' L' R6'
+    (congrArg (fun c : Cfg (Qjoin ⊕ Qjoin) ΓL => c.right) h)
+
+/-! ## 3. 实测（先量形状，再写定理）
+
+`W=5,q=1,m=2,k=1,a=3,v=2,A=[]`（和 `T9Total` §4 同一组）：入口右文第一个 `s` 前 **1** 个 `z`，
+出口 **2** 个；交接点状态确实是 `roundTM.start`，带子却原样是出口带子。
+-/
+
+/-- 符号名（`z=0 o=1 s=2 x=3 w=4`）。 -/
+def sn (c : ΓL) : String :=
+  match c with
+  | 0 => "z" | 1 => "o" | 2 => "s" | 3 => "x" | 4 => "w" | 5 => "y" | _ => "t"
+
+def tp (l : List ΓL) : String := String.intercalate " " (l.map sn)
+
+#eval s!"入口 preS 的 z 个数 = {(preS (roundIn 5 1 2 1 3 2 [] [] []).right).count (z : ΓL)}"
+#eval s!"出口 preS 的 z 个数 = {(preS (roundOut 5 1 2 1 3 2 [] [] []).right).count (z : ΓL)}"
+#eval s!"交接点 (t=264) state = roundTM.start ? {(decide (((T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1) (twoRoundInG 5 1 2 1 3 2 [] [] [])).state == (Sum.inr roundTM.start : Qjoin ⊕ Qjoin))))}"
+#eval s!"交接点 (t=264) tape = {tp ((T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1) (twoRoundInG 5 1 2 1 3 2 [] [] [])).left.reverse)} <{tp [(T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1) (twoRoundInG 5 1 2 1 3 2 [] [] [])).head]}> {tp ((T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1) (twoRoundInG 5 1 2 1 3 2 [] [] [])).right)}"
+#eval s!"再跑 20 步（垃圾还会被继续写）= {tp ((T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1 + 20) (twoRoundInG 5 1 2 1 3 2 [] [] [])).left.reverse)} <{tp [(T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1 + 20) (twoRoundInG 5 1 2 1 3 2 [] [] [])).head]}> {tp ((T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1 + 20) (twoRoundInG 5 1 2 1 3 2 [] [] [])).right)}"
+#eval s!"出口带子里的 z 总数 = {((roundOut 5 1 2 1 3 2 [] [] []).right).count (z : ΓL)}"
+
 end SeamGuard
 end PvsNP
+
+#print axioms PvsNP.SeamGuard.seq_bridge_blind
+#print axioms PvsNP.SeamGuard.seq_bridge_tape
+#print axioms PvsNP.SeamGuard.seq_handoff_not_entry
+#print axioms PvsNP.SeamGuard.roundOut_right_ne_anyRoundIn_right
+#print axioms PvsNP.SeamGuard.roundOut_tape_ne_roundIn
+#print axioms PvsNP.SeamGuard.twoRound_run_first
+#print axioms PvsNP.SeamGuard.twoRound_run_handoff
+#print axioms PvsNP.SeamGuard.twoRound_handoff_not_any_entry
