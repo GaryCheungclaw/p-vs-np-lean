@@ -397,3 +397,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9Total.Steps.roundsSteps_closed
 #print axioms PvsNP.T9Total.Steps.roundsSteps_closed_arith_only
 #print axioms PvsNP.T9Total.Steps.roundsSteps_no_machine_reading
+#print axioms PvsNP.T5.b2n_testBit
+#print axioms PvsNP.T5.parFrom_cand
+#print axioms PvsNP.T5.parity_forces
+#print axioms PvsNP.T5.six_m_add_twelve_le_pow
+#print axioms PvsNP.T5.budget_le_configCount
+#print axioms PvsNP.T5.chainTM_space_le_accept_Bpar_auto
+#print axioms PvsNP.T5.chainTM_space_le_accept_Bpar_poly
+#print axioms PvsNP.T5.chainTM_space_le_accept_Bpar_configBudget

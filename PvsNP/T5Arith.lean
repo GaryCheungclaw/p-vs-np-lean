@@ -279,7 +279,7 @@ theorem six_m_add_twelve_le_pow {m n : ℕ} (hmn : m ≤ n) :
 `popPar 0 = false`、`popPar 1 = true` ⇒ 第一轮接受、第二轮拒绝（`parity_forces`）。
 于是 `EnumCandLen` 里那两条奇偶前提（`hp₀` / `hprev`）**全部自动成立**，`k₀` 只能是 `1`。
 
-结论里的 `K` 是停机时刻，预算 `6m+12` 已与内层机无关。 -/
+停机时刻 `K` 的预算以本定理陈述为准（与内层机无关的常数）。 -/
 theorem chainTM_space_le_accept_Bpar_auto (m : ℕ) (hm : 1 ≤ m)
     (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
     (htab : l.flatMap CodeBits.unary = a :: as) :
@@ -300,8 +300,8 @@ theorem chainTM_space_le_accept_Bpar_auto (m : ℕ) (hm : 1 ≤ m)
       exact popPar_zero)
   exact ⟨K, by omega, hsp⟩
 
-/-- **显式多项式步数预算**：停机时刻 `K ≤ |x|^dT5 + dT5`，`dT5 = routeBd 0 0 13 1 = 16417`
-是只由系数算出来的**具体数**，`|x|` 是输入长度（`m ≤ |x|` 由 `encInput_length` 给出）。 -/
+/-- **显式多项式步数预算**：停机时刻 `K` 被**输入长度**的显式多项式压住
+（指数 `dT5`，数值见 `dT5_val`；`|x|` 是输入长度，`m ≤ |x|` 由 `encInput_length` 给出）。 -/
 theorem chainTM_space_le_accept_Bpar_poly (m : ℕ) (hm : 1 ≤ m)
     (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
     (htab : l.flatMap CodeBits.unary = a :: as) :
