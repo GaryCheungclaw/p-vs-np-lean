@@ -916,7 +916,255 @@ theorem loopN_one (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL)
   rw [loopN_run 1 W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW,
     nA_succ, nB_succ, nA_zero, nB_zero, dropN_one]
 
+/-! ## 11. 真循环机：一轮之后 1 步状态复位
+
+一轮跑完状态是 `leftStep.accept`，而 `TM.halted` 会把停机态咬死 —— 所以 `leftStep` 自己
+转不起来。这里加**一步复位**（`leftStep.accept` 原地换回 `leftStep.start`，带子不动、
+`Dir.stay`），停机态改到 `Sum.inr 0/1`（永远到不了的地方）。这就是 `TM.seq` 交接步的
+特例（出口 = 入口），机器于是能一轮接一轮地真转。
+
+* `leftLoop` —— 机器本体
+* `leftLoop_round` —— 一轮 `+1` 步（复位），终点状态回到 `leftStep.start`
+* `leftLoop_nRounds` —— `n` 轮连转（步数 `nSteps`），结构约束 `n ≤ |A|` 照样在类型里
+-/
+
+/-- `leftStep` 的状态类型。 -/
+abbrev Qstep : Type := (QnavL ⊕ (Fin 5 ⊕ Fin 10)) ⊕ Qrest
+
+/-- **真循环机**：`leftStep` 跑完一轮即复位、继续下一轮。 -/
+def leftLoop : TM (Qstep ⊕ Fin 2) ΓL where
+  start := Sum.inl leftStep.start
+  accept := Sum.inr 0
+  reject := Sum.inr 1
+  blank := leftStep.blank
+  inp := leftStep.inp
+  δ := fun q g =>
+    match q with
+    | Sum.inl q1 =>
+      if q1 = leftStep.accept then (Sum.inl leftStep.start, g, Dir.stay)
+      else if q1 = leftStep.reject then (Sum.inr (1 : Fin 2), g, Dir.stay)
+      else
+        let t := leftStep.δ q1 g
+        (Sum.inl t.1, t.2.1, t.2.2)
+    | Sum.inr q2 =>
+      if q2 = (0 : Fin 2) then (Sum.inr 0, g, Dir.stay)
+      else (Sum.inr 1, g, Dir.stay)
+
+/-- 停机态都在 `Sum.inr` 那半边，`leftStep` 那半边永远不停。 -/
+theorem leftLoop_not_halted_inl (q : Qstep) (l : List ΓL) (a : ΓL) (r : List ΓL) :
+    ¬ leftLoop.halted ⟨Sum.inl q, l, a, r⟩ := by
+  rintro (h | h) <;> exact Sum.inl_ne_inr h
+
+/-- `leftLoop` 在 `leftStep` 半边（未到接受态）就是 `leftStep` 的 δ，状态包 `inl`。 -/
+theorem leftLoop_delta_inl {q : Qstep} (hacc : q ≠ leftStep.accept)
+    (hrej : q ≠ leftStep.reject) (a : ΓL) :
+    leftLoop.δ (Sum.inl q) a =
+      (Sum.inl (leftStep.δ q a).1, (leftStep.δ q a).2.1, (leftStep.δ q a).2.2) := by
+  rcases h : leftStep.δ q a with ⟨q', g', d'⟩
+  simp [leftLoop, hacc, hrej, h]
+
+/-- δ 在 `leftStep.accept`：**复位**（原地，`Dir.stay`）。 -/
+theorem leftLoop_delta_reset (a : ΓL) :
+    leftLoop.δ (Sum.inl leftStep.accept) a = (Sum.inl leftStep.start, a, Dir.stay) := by
+  simp [leftLoop]
+
+/-- `leftStep` 没停机时，`leftLoop` 的单步与 `leftStep` 逐格一致。 -/
+theorem leftLoop_step_inl {q : Qstep} (hacc : q ≠ leftStep.accept) (hrej : q ≠ leftStep.reject)
+    (l : List ΓL) (a : ΓL) (r : List ΓL) :
+    leftLoop.step ⟨Sum.inl q, l, a, r⟩ =
+      ⟨Sum.inl (leftStep.step ⟨q, l, a, r⟩).state, (leftStep.step ⟨q, l, a, r⟩).left,
+        (leftStep.step ⟨q, l, a, r⟩).head, (leftStep.step ⟨q, l, a, r⟩).right⟩ := by
+  have hnh : ¬ leftStep.halted ⟨q, l, a, r⟩ := by
+    rintro (h | h)
+    · exact hacc h
+    · exact hrej h
+  rw [TM.step, if_neg (leftLoop_not_halted_inl q l a r), TM.step, if_neg hnh]
+  rcases hδ : leftStep.δ q a with ⟨q', g', d'⟩
+  cases d' <;> cases l <;> cases r <;> simp [TM.move, leftLoop, hacc, hrej, hδ]
+
+/-- **复位那一步**：接受态原地回 `leftStep.start`，带子不动。 -/
+theorem leftLoop_step_reset (l : List ΓL) (a : ΓL) (r : List ΓL) :
+    leftLoop.step ⟨Sum.inl leftStep.accept, l, a, r⟩ = ⟨Sum.inl leftStep.start, l, a, r⟩ := by
+  rw [TM.step, if_neg (leftLoop_not_halted_inl _ l a r), leftLoop_delta_reset]
+  simp [TM.move]
+
+/-- 没碰停机态时，`leftLoop` 的 `run` 整段就是 `leftStep` 的 `run` 包一层 `inl`。 -/
+theorem leftLoop_run_inl (c : Cfg Qstep ΓL) : ∀ (t : ℕ),
+    (∀ i < t, (leftStep.run i c).state ≠ leftStep.accept
+      ∧ (leftStep.run i c).state ≠ leftStep.reject) →
+    leftLoop.run t ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = ⟨Sum.inl (leftStep.run t c).state, (leftStep.run t c).left,
+          (leftStep.run t c).head, (leftStep.run t c).right⟩
+  | 0, _ => rfl
+  | t + 1, h => by
+    have hprev := leftLoop_run_inl c t (fun i hi => h i (by omega))
+    have ht := h t (by omega)
+    rw [TM.run_succ (M := leftLoop) t, hprev, leftLoop_step_inl ht.1 ht.2]
+    simp only [TM.run_succ leftStep t]
+
+/-- **一轮 + 一步复位**：从 `c` 跑 `t` 步到接受态 `c'`，再 1 步复位。 -/
+theorem leftLoop_round (c : Cfg Qstep ΓL) (t : ℕ) (c' : Cfg Qstep ΓL)
+    (hrun : leftStep.run t c = c')
+    (hsafe : ∀ i < t, (leftStep.run i c).state ≠ leftStep.accept
+      ∧ (leftStep.run i c).state ≠ leftStep.reject)
+    (hacc : c'.state = leftStep.accept) :
+    leftLoop.run (t + 1) ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = ⟨Sum.inl leftStep.start, c'.left, c'.head, c'.right⟩ := by
+  rw [TM.run_add (m := t) (n := 1), leftLoop_run_inl c t hsafe, hrun, hacc]
+  show leftLoop.step ⟨Sum.inl leftStep.accept, c'.left, c'.head, c'.right⟩ = _
+  rw [leftLoop_step_reset]
+
+/-- 一轮（参数 `(A', a, z0, B)`）+ 复位：`loopIn → (状态复位到 start, loopOut 的带子)`。 -/
+theorem leftLoop_round_std (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : k + 3 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hz0 : z0 + 2 ≤ W)
+    (hA : ∀ p ∈ A, p.2 = false)
+    (hAW : ∀ p ∈ A ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hBf : ∀ p ∈ B, p.2 = false)
+    (hAW5 : ∀ p ∈ A ++ (k, true) :: (a, false) :: B, p.1 + 2 ≤ W) :
+    leftLoop.run (loopSteps W a z0 k A B + 1)
+        ⟨Sum.inl (loopIn W k a z0 A B L R6).state, (loopIn W k a z0 A B L R6).left,
+          (loopIn W k a z0 A B L R6).head, (loopIn W k a z0 A B L R6).right⟩
+      = ⟨Sum.inl leftStep.start, (loopOut W k a A B L R6).left,
+          (loopOut W k a A B L R6).head, (loopOut W k a A B L R6).right⟩ :=
+  leftLoop_round (loopIn W k a z0 A B L R6) (loopSteps W a z0 k A B) (loopOut W k a A B L R6)
+    (loopStep_run W k a z0 A B L R6 hq hk4 ha hz0 hA hAW hBf hAW5)
+    (loopStep_safe W k a z0 A B L R6 hq hk4 ha hz0 hA hAW hBf hAW5) rfl
+
+/-- 每轮 `loopSteps + 1` 步（多的那步是复位）。 -/
+def nSteps (W k a z0 : ℕ) (A B : List (ℕ × Bool)) : ℕ → ℕ
+  | 0 => 0
+  | m + 1 => nSteps W k a z0 A B m
+      + (loopSteps W (nA k a m) (nZ z0 A m) k (dropN A m) (nB k a B m) + 1)
+
+/-- 第 `m+1` 轮的入口（`nRun` 的参数族）。 -/
+def loopInN (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL) (m : ℕ) :
+    Cfg Qstep ΓL :=
+  loopIn W k (nA k a m) (nZ z0 A m) (dropN A m) (nB k a B m) L R6
+
+/-- 第 `m+1` 轮的出口。 -/
+def loopOutN (W k a : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL) (m : ℕ) :
+    Cfg Qstep ΓL :=
+  loopOut W k (nA k a m) (dropN A m) (nB k a B m) L R6
+
+/-- 出口 `loopOutN m` 的带子 = 下一轮入口 `loopInN (m+1)` 的带子（接缝 `loopNext`）。 -/
+theorem loopOutN_tape (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL) (m : ℕ)
+    (hne : dropN A m ≠ []) (hf : ∀ p ∈ dropN A m, p.2 = false) :
+    (loopOutN W k a A B L R6 m).left = (loopInN W k a z0 A B L R6 (m + 1)).left
+      ∧ (loopOutN W k a A B L R6 m).head = (loopInN W k a z0 A B L R6 (m + 1)).head
+      ∧ (loopOutN W k a A B L R6 m).right = (loopInN W k a z0 A B L R6 (m + 1)).right := by
+  have h := loopNext W k (nA k a m) (nZ z0 A m) (lastV (dropN A m))
+    (dropN A m) ((dropN A m).dropLast) (nB k a B m) L R6 (eq_dropLast_lastV _ hne hf)
+  refine ⟨?_, ?_, ?_⟩
+  · simpa only [loopOutN, loopInN, nA_succ, nZ_succ, dropN_succ, nB_succ] using h.1
+  · simpa only [loopOutN, loopInN, nA_succ, nZ_succ, dropN_succ, nB_succ] using h.2.1
+  · simpa only [loopOutN, loopInN, nA_succ, nZ_succ, dropN_succ, nB_succ] using h.2.2
+
+/-- `nRun m` 的带子就是第 `m+1` 轮入口 `loopInN m` 的带子（真循环机的「轮首」）。 -/
+theorem nRun_tape_eq (n : ℕ) : ∀ (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL),
+    k + 3 ≤ W → k + 4 ≤ W → a + 2 ≤ W → z0 + 2 ≤ W → n ≤ A.length →
+    (∀ p ∈ A, p.2 = false) → (∀ p ∈ B, p.2 = false) →
+    (∀ p ∈ A, p.1 + 2 ≤ W) → (∀ p ∈ B, p.1 + 2 ≤ W) →
+    (nRun W k n a z0 A B L R6).left = (loopInN W k a z0 A B L R6 n).left
+      ∧ (nRun W k n a z0 A B L R6).head = (loopInN W k a z0 A B L R6 n).head
+      ∧ (nRun W k n a z0 A B L R6).right = (loopInN W k a z0 A B L R6 n).right := by
+  induction n with
+  | zero =>
+    intro W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW
+    exact ⟨rfl, rfl, rfl⟩
+  | succ n ih =>
+    intro W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW
+    have hk2 : k + 2 ≤ W := by omega
+    have hne : dropN A n ≠ [] := by
+      have hl := length_dropN A n
+      intro h0
+      rw [h0] at hl
+      simp at hl
+      omega
+    have hloop := loopN_run n W k a z0 A B L R6 hq hk4 ha hz0 (by omega) hfA hfB hAW hBW
+    have htape := loopOutN_tape W k a z0 A B L R6 n hne (false_dropN hfA n)
+    rw [hloop]
+    exact htape
+
+/-- **`n` 轮真循环**：机器从轮首连转 `n` 轮（`nSteps` 步，每轮多一步复位），
+状态始终回到 `leftStep.start`，带子 = `nRun n`。结构约束 `n ≤ |A|` 在类型里。 -/
+theorem leftLoop_nRounds (n : ℕ) : ∀ (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL),
+    k + 3 ≤ W → k + 4 ≤ W → a + 2 ≤ W → z0 + 2 ≤ W → n ≤ A.length →
+    (∀ p ∈ A, p.2 = false) → (∀ p ∈ B, p.2 = false) →
+    (∀ p ∈ A, p.1 + 2 ≤ W) → (∀ p ∈ B, p.1 + 2 ≤ W) →
+    leftLoop.run (nSteps W k a z0 A B n)
+        ⟨Sum.inl (loopInN W k a z0 A B L R6 0).state, (loopInN W k a z0 A B L R6 0).left,
+          (loopInN W k a z0 A B L R6 0).head, (loopInN W k a z0 A B L R6 0).right⟩
+      = ⟨Sum.inl leftStep.start, (nRun W k n a z0 A B L R6).left,
+          (nRun W k n a z0 A B L R6).head, (nRun W k n a z0 A B L R6).right⟩ := by
+  induction n with
+  | zero =>
+    intro W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW
+    rfl
+  | succ n ih =>
+    intro W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW
+    have hk2 : k + 2 ≤ W := by omega
+    -- 当前轮（第 `n+1` 轮）参数的前提
+    have hne : dropN A n ≠ [] := by
+      have hl := length_dropN A n
+      intro h0
+      rw [h0] at hl
+      simp at hl
+      omega
+    have hA1f : ∀ p ∈ dropN A n, p.2 = false := false_dropN hfA n
+    have hA1W : ∀ p ∈ dropN A n, p.1 + 2 ≤ W := fun p hp => hAW p (mem_dropN hp)
+    have hB1f : ∀ p ∈ nB k a B n, p.2 = false := nB_false k a hfB n
+    have hB1W : ∀ p ∈ nB k a B n, p.1 + 2 ≤ W := nB_width k a hBW hk2 ha n
+    have hnaW : nA k a n + 2 ≤ W := nA_width k a hk2 ha n
+    have hzNW : nZ z0 A n + 2 ≤ W := by
+      cases n with
+      | zero => simpa [nZ] using hz0
+      | succ m =>
+        have hne' : dropN A m ≠ [] := by
+          intro h0
+          apply hne
+          rw [dropN_succ, h0]
+          rfl
+        obtain ⟨p, hpA, hpv⟩ := lastV_dropN_exists (A := A) (m := m) hne'
+        rw [nZ_succ, ← hpv]
+        exact hAW p hpA
+    -- 一轮 + 复位
+    have hr := leftLoop_round_std W k (nA k a n) (nZ z0 A n) (dropN A n) (nB k a B n) L R6
+      hq hk4 hnaW hzNW hA1f
+      (width_append2 hA1W hB1W hnaW) hB1f
+      (width_append3 hA1W hB1W hk2 hnaW)
+    -- 归纳假设 + 轮首对齐
+    have hIH := ih W k a z0 A B L R6 hq hk4 ha hz0 (by omega) hfA hfB hAW hBW
+    have htape := nRun_tape_eq n W k a z0 A B L R6 hq hk4 ha hz0 (by omega) hfA hfB hAW hBW
+    -- 拼步数
+    rw [nSteps, TM.run_add (m := nSteps W k a z0 A B n), hIH]
+    -- 轮首对齐：`⟨start, nRun n 的带子⟩ = ⟨loopIn 的状态, loopIn 的带子⟩`
+    rw [show (⟨Sum.inl leftStep.start, (nRun W k n a z0 A B L R6).left,
+        (nRun W k n a z0 A B L R6).head, (nRun W k n a z0 A B L R6).right⟩ :
+          Cfg (Qstep ⊕ Fin 2) ΓL)
+      = ⟨Sum.inl (loopIn W k (nA k a n) (nZ z0 A n) (dropN A n) (nB k a B n) L R6).state,
+          (loopIn W k (nA k a n) (nZ z0 A n) (dropN A n) (nB k a B n) L R6).left,
+          (loopIn W k (nA k a n) (nZ z0 A n) (dropN A n) (nB k a B n) L R6).head,
+          (loopIn W k (nA k a n) (nZ z0 A n) (dropN A n) (nB k a B n) L R6).right⟩ from by
+        rw [htape.1, htape.2.1, htape.2.2]
+        rfl]
+    rw [hr]
+    -- 收尾：`nRun (n+1) = loopOutN n`
+    rw [loopN_run n W k a z0 A B L R6 hq hk4 ha hz0 (by omega) hfA hfB hAW hBW]
+
 #print axioms PvsNP.StepLeftLoop.loop3_run
+
+
 
 end StepLeftLoop
 end PvsNP
+#print axioms PvsNP.StepLeftLoop.loopN_run
+#print axioms PvsNP.StepLeftLoop.loopN_run_closed
+#print axioms PvsNP.StepLeftLoop.loopN_one
+#print axioms PvsNP.StepLeftLoop.nA_width
+#print axioms PvsNP.StepLeftLoop.nB_width
+#print axioms PvsNP.StepLeftLoop.nB_closed
+#print axioms PvsNP.StepLeftLoop.leftLoop_round
+#print axioms PvsNP.StepLeftLoop.leftLoop_round_std
+#print axioms PvsNP.StepLeftLoop.loopOutN_tape
+#print axioms PvsNP.StepLeftLoop.nRun_tape_eq
+#print axioms PvsNP.StepLeftLoop.leftLoop_nRounds
