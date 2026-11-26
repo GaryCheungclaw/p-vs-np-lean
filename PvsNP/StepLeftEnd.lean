@@ -32,9 +32,11 @@ namespace StepLeftEnd
 
 open PvsNP Lookup Lookup.CfgCodec StepBFinal StepLeftWrite StepB
 open PvsNP.StepLeftSeam
+open PvsNP.Search5Run (seq_round)
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
+set_option synthInstance.maxSize 2000
 
 /-! ## 1. 单格反转：`encCellW` / `encHeadW` 倒过来写 -/
 
@@ -182,6 +184,11 @@ def midF_L (W m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) : Cfg (Fin 4
   ⟨(1 : Fin 4), s :: L, o, List.replicate m o ++ z :: ((List.replicate (W - (m + 2)) w
     ++ (s :: List.replicate (m + 1) o)) ++ z :: swTailL W m A'' R6)⟩
 
+/-- `midF_L` 的「下一趟入口」带子（`oneStepIn` / `navLIn` 的形状，尾部任意）。 -/
+def leftNextIn (W m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) : Cfg (Fin 4) ΓL :=
+  ⟨(1 : Fin 4), s :: L, o, List.replicate m o ++ z :: (List.replicate (W - (m + 2)) w
+    ++ (s :: (encCellsW W ((m, false) :: A'') ++ s :: (List.replicate m o ++ z :: R6))))⟩
+
 /-! ## 5. 五段各自的 `run` / 前缀安全 -/
 
 theorem seg_tm3L_steps (W q m : ℕ) (A'' : List (ℕ × Bool)) (hq : q + 2 ≤ W)
@@ -204,7 +211,7 @@ theorem seg_tm3L (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL)
     g_z_ne_s
   rw [seg_tm3L_steps W q m A'' hq hm hAW] at h
   refine h.trans ?_
-  simp only [midB_L, List.reverse_reverse, List.reverse_replicate, List.cons_append]
+  simp only [midB_L, List.reverse_reverse, List.reverse_replicate]
 
 theorem seg_tm3L_state (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL)
     (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (hAW : ∀ p ∈ A'', p.1 + 2 ≤ W) (i : ℕ)
@@ -220,6 +227,193 @@ theorem seg_tm3L_state (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL
     g_z_ne_s i
   rw [seg_tm3L_steps W q m A'' hq hm hAW] at h
   exact h hi
+
+
+theorem seg_rearmL (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) :
+    rearm.run (q + 3)
+      ⟨(0 : Fin 4), (midB_L W q m A'' L R6).left, (midB_L W q m A'' L R6).head,
+        (midB_L W q m A'' L R6).right⟩
+      = midC_L W q m A'' L R6 := by
+  have h := rearm_run q L (List.replicate (W - (q + 2)) w
+    ++ s :: (leftCells W m A'' ++ s :: (List.replicate m o ++ z :: R6)))
+  simpa only [midB_L, midC_L, swC0, List.append_assoc, List.cons_append] using h
+
+theorem seg_rearmL_state (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) (i : ℕ)
+    (hi : i < q + 3) :
+    (rearm.run i ⟨(0 : Fin 4), (midB_L W q m A'' L R6).left, (midB_L W q m A'' L R6).head,
+        (midB_L W q m A'' L R6).right⟩).state ≠ rearm.accept ∧
+    (rearm.run i ⟨(0 : Fin 4), (midB_L W q m A'' L R6).left, (midB_L W q m A'' L R6).head,
+        (midB_L W q m A'' L R6).right⟩).state ≠ rearm.reject := by
+  have h := rearm_run_state q L (List.replicate (W - (q + 2)) w
+    ++ s :: (leftCells W m A'' ++ s :: (List.replicate m o ++ z :: R6))) i hi
+  simpa only [midB_L, swC0, List.append_assoc, List.cons_append] using h
+
+theorem seg_swsL (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hqW : q + 2 ≤ W) (hm : m + 2 ≤ W - 1) :
+    slotWriteS.run (swsSteps q m W)
+      ⟨Sum.inl eraseSlot.start, (midC_L W q m A'' L R6).left,
+        (midC_L W q m A'' L R6).head, (midC_L W q m A'' L R6).right⟩
+      = midD_L W m A'' L R6 := by
+  have h := slotWriteS_run W q m L (swTailL W m A'' R6) hqW hm
+  simpa only [midC_L, midD_L, leftCells_split, swTailL, List.append_assoc,
+    List.cons_append] using h
+
+theorem seg_swsL_state (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hqW : q + 2 ≤ W) (hm : m + 2 ≤ W - 1) (i : ℕ) (hi : i < swsSteps q m W) :
+    (slotWriteS.run i ⟨Sum.inl eraseSlot.start, (midC_L W q m A'' L R6).left,
+        (midC_L W q m A'' L R6).head, (midC_L W q m A'' L R6).right⟩).state
+        ≠ slotWriteS.accept ∧
+    (slotWriteS.run i ⟨Sum.inl eraseSlot.start, (midC_L W q m A'' L R6).left,
+        (midC_L W q m A'' L R6).head, (midC_L W q m A'' L R6).right⟩).state
+        ≠ slotWriteS.reject := by
+  have h := slotWriteS_run_state W q m L (swTailL W m A'' R6) hqW hm i hi
+  simpa only [midC_L, leftCells_split, swTailL, List.append_assoc, List.cons_append] using h
+
+theorem seg_navL_entry (W m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (⟨(0 : Fin 3), (midD_L W m A'' L R6).left, (midD_L W m A'' L R6).head,
+        (midD_L W m A'' L R6).right⟩ : Cfg (Fin 3) ΓL)
+      = ⟨(0 : Fin 3), (List.replicate (m + 1) o ++ (s :: List.replicate (W - (m + 2)) w))
+          ++ x :: (List.replicate (m + 1) o ++ s :: L), z, swTailL W m A'' R6⟩ := by
+  simp only [midD_L, Carry.slotOut, show W - 1 - (m + 1) = W - (m + 2) by omega]
+  simp [List.append_assoc]
+
+theorem seg_navL (W m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) (hm : m + 2 ≤ W) :
+    slotNavX.run (W + 2)
+      ⟨(0 : Fin 3), (midD_L W m A'' L R6).left, (midD_L W m A'' L R6).head,
+        (midD_L W m A'' L R6).right⟩
+      = midE_L W m A'' L R6 := by
+  have h := slotNavX_run (List.replicate (m + 1) o ++ (s :: List.replicate (W - (m + 2)) w))
+    (seg_nav_Kmem W m) (List.replicate (m + 1) o ++ s :: L) (swTailL W m A'' R6) z g_z_ne_x
+  rw [seg_nav_Klen W m hm] at h
+  rw [seg_navL_entry]
+  rw [h, midE_L, seg_nav_K W m, es_rep_shift m o (s :: L)]
+
+theorem seg_navL_state (W m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hm : m + 2 ≤ W) (i : ℕ) (hi : i < W + 2) :
+    (slotNavX.run i ⟨(0 : Fin 3), (midD_L W m A'' L R6).left, (midD_L W m A'' L R6).head,
+        (midD_L W m A'' L R6).right⟩).state ≠ slotNavX.accept ∧
+    (slotNavX.run i ⟨(0 : Fin 3), (midD_L W m A'' L R6).left, (midD_L W m A'' L R6).head,
+        (midD_L W m A'' L R6).right⟩).state ≠ slotNavX.reject := by
+  have h := slotNavX_run_state (List.replicate (m + 1) o ++ (s :: List.replicate (W - (m + 2)) w))
+    (seg_nav_Kmem W m) (List.replicate (m + 1) o ++ s :: L) (swTailL W m A'' R6) z g_z_ne_x i
+    (by rw [seg_nav_Klen W m hm]; exact hi)
+  rw [seg_navL_entry]
+  exact h
+
+theorem seg_slot0L (W m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) :
+    toSlot0.run (m + 3)
+      ⟨(0 : Fin 4), (midE_L W m A'' L R6).left, (midE_L W m A'' L R6).head,
+        (midE_L W m A'' L R6).right⟩
+      = midF_L W m A'' L R6 := by
+  have hA : ∀ c ∈ List.replicate m o, slotAll c := by
+    intro c hc
+    exact Or.inl ((List.mem_replicate.mp hc).2)
+  have h := toSlot0_run (List.replicate m o) hA L
+    ((List.replicate (W - (m + 2)) w ++ (s :: List.replicate (m + 1) o))
+      ++ z :: swTailL W m A'' R6) x (Or.inr (Or.inr (Or.inr rfl)))
+  simpa only [midE_L, midF_L, slotId_o, slotId_x, List.map_replicate, List.reverse_replicate,
+    List.length_replicate, List.append_assoc] using h
+
+theorem seg_slot0L_state (W m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) (i : ℕ)
+    (hi : i < m + 3) :
+    (toSlot0.run i ⟨(0 : Fin 4), (midE_L W m A'' L R6).left, (midE_L W m A'' L R6).head,
+        (midE_L W m A'' L R6).right⟩).state ≠ toSlot0.accept ∧
+    (toSlot0.run i ⟨(0 : Fin 4), (midE_L W m A'' L R6).left, (midE_L W m A'' L R6).head,
+        (midE_L W m A'' L R6).right⟩).state ≠ toSlot0.reject := by
+  have hA : ∀ c ∈ List.replicate m o, slotAll c := by
+    intro c hc
+    exact Or.inl ((List.mem_replicate.mp hc).2)
+  have h := toSlot0_run_state (List.replicate m o) hA L
+    ((List.replicate (W - (m + 2)) w ++ (s :: List.replicate (m + 1) o))
+      ++ z :: swTailL W m A'' R6) x (Or.inr (Or.inr (Or.inr rfl))) i (by simpa using hi)
+  simpa only [midE_L] using h
+
+/-! ## 6. 五台机整趟（`leftEntry → midF_L`） -/
+
+/-- 五台机的入口配置（状态裹 `Sum.inl` 一层）。 -/
+def fiveIn {Q : Type} (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg (Fin 5 ⊕ Q) ΓL :=
+  ⟨Sum.inl (0 : Fin 5), (leftEntry W q m A'' L R6).left, z, R6⟩
+
+/-- 五台机的合成（与 `StepB.oneStep` 的尾巴同一台机器、同一套状态类型）。 -/
+def fiveL := toMark3.seq (rearm.seq (slotWriteS.seq (slotNavX.seq toSlot0)))
+
+def fiveSteps (W q m : ℕ) (A'' : List (ℕ × Bool)) : ℕ :=
+  (m + W * (A''.length + 1) + W + 4) + 1
+    + ((q + 3) + 1 + (swsSteps q m W + 1 + ((W + 2) + 1 + (m + 3))))
+
+/-- **五台机整趟**（`leftEntry → midF_L`）+ 全程不停机。 -/
+theorem fiveL_run_aux (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W - 1) (hAW : ∀ p ∈ A'', p.1 + 2 ≤ W) :
+    fiveL.run (fiveSteps W q m A'') (fiveIn W q m A'' L R6)
+        = liftR (liftR (liftR (liftR (midF_L W m A'' L R6))))
+      ∧ ∀ i < fiveSteps W q m A'',
+          (fiveL.run i (fiveIn W q m A'' L R6)).state ≠ fiveL.accept
+          ∧ (fiveL.run i (fiveIn W q m A'' L R6)).state ≠ fiveL.reject := by
+  have hm2 : m + 2 ≤ W := by omega
+  -- 第 5 段
+  have h45 := seq_round slotNavX toSlot0 rfl
+    (⟨(0 : Fin 3), (midD_L W m A'' L R6).left, (midD_L W m A'' L R6).head,
+      (midD_L W m A'' L R6).right⟩ : Cfg (Fin 3) ΓL)
+    (W + 2) (midE_L W m A'' L R6)
+    (seg_navL W m A'' L R6 hm2) (seg_navL_state W m A'' L R6 hm2) rfl
+    (m + 3) (midF_L W m A'' L R6) (seg_slot0L W m A'' L R6) (seg_slot0L_state W m A'' L R6)
+  -- 第 4 段
+  have h345 := seq_round slotWriteS (slotNavX.seq toSlot0) rfl
+    (⟨Sum.inl eraseSlot.start, (midC_L W q m A'' L R6).left, (midC_L W q m A'' L R6).head,
+      (midC_L W q m A'' L R6).right⟩ : Cfg (Fin 5 ⊕ (Fin 6 ⊕ Fin 10)) ΓL)
+    (swsSteps q m W)
+    (⟨Sum.inr (Sum.inr (8 : Fin 10)), Carry.slotOut m (W - 1) (s :: L), z,
+      swTailL W m A'' R6⟩ : Cfg (Fin 5 ⊕ (Fin 6 ⊕ Fin 10)) ΓL)
+    (seg_swsL W q m A'' L R6 hq hm) (seg_swsL_state W q m A'' L R6 hq hm)
+    rfl (W + 2 + 1 + (m + 3)) (liftR (midF_L W m A'' L R6)) h45.1 h45.2
+  -- 第 3 段
+  have h2345 := seq_round rearm (slotWriteS.seq (slotNavX.seq toSlot0)) rfl
+    (⟨(0 : Fin 4), (midB_L W q m A'' L R6).left, (midB_L W q m A'' L R6).head,
+      (midB_L W q m A'' L R6).right⟩ : Cfg (Fin 4) ΓL)
+    (q + 3) (midC_L W q m A'' L R6)
+    (seg_rearmL W q m A'' L R6) (seg_rearmL_state W q m A'' L R6) rfl
+    (swsSteps q m W + 1 + (W + 2 + 1 + (m + 3))) (liftR (liftR (midF_L W m A'' L R6)))
+    h345.1 h345.2
+  -- 第 2 段
+  have h12345 := seq_round toMark3
+    (rearm.seq (slotWriteS.seq (slotNavX.seq toSlot0))) rfl
+    (leftEntry W q m A'' L R6)
+    (m + W * (A''.length + 1) + W + 4) (midB_L W q m A'' L R6)
+    (seg_tm3L W q m A'' L R6 hq hm2 hAW) (seg_tm3L_state W q m A'' L R6 hq hm2 hAW) rfl
+    (q + 3 + 1 + (swsSteps q m W + 1 + (W + 2 + 1 + (m + 3))))
+    (liftR (liftR (liftR (midF_L W m A'' L R6)))) h2345.1 h2345.2
+  have hsteps : fiveSteps W q m A''
+      = (m + W * (A''.length + 1) + W + 4) + 1
+        + ((q + 3) + 1 + (swsSteps q m W + 1 + ((W + 2) + 1 + (m + 3)))) := rfl
+  constructor
+  · rw [hsteps]
+    exact h12345.1
+  · intro i hi
+    rw [hsteps] at hi
+    exact h12345.2 i hi
+
+/-- **五台机整趟**（run 等式）。 -/
+theorem fiveL_run (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W - 1) (hAW : ∀ p ∈ A'', p.1 + 2 ≤ W) :
+    fiveL.run (fiveSteps W q m A'') (fiveIn W q m A'' L R6)
+      = liftR (liftR (liftR (liftR (midF_L W m A'' L R6)))) :=
+  (fiveL_run_aux W q m A'' L R6 hq hm hAW).1
+
+/-- **五台机全程不停机**。 -/
+theorem fiveL_safe (W q m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W - 1) (hAW : ∀ p ∈ A'', p.1 + 2 ≤ W) :
+    ∀ i < fiveSteps W q m A'',
+      (fiveL.run i (fiveIn W q m A'' L R6)).state ≠ fiveL.accept
+      ∧ (fiveL.run i (fiveIn W q m A'' L R6)).state ≠ fiveL.reject :=
+  (fiveL_run_aux W q m A'' L R6 hq hm hAW).2
+
+/-! ## 7. `midF_L` 就是下一趟的入口（`oneStepIn` / `navLIn` 的带子形状） -/
+
+theorem midF_L_eq_nextIn (W m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL) :
+    midF_L W m A'' L R6 = leftNextIn W m A'' L R6 := by
+  simp only [midF_L, leftNextIn, swTailL, encCellsW, encCellW, Bool.false_eq_true,
+    ite_false, List.replicate_succ, List.cons_append, List.append_assoc]
 
 end StepLeftEnd
 end PvsNP
