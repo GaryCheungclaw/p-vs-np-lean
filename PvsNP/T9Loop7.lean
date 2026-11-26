@@ -37,6 +37,7 @@ open PvsNP.T9 (QSR srcShrink srcShrink_accept srcShrink_reject srcShrink_walk sr
   srcShrink_step_z srcShrink_step_mark srcShrink_step_fin srcShrink_mark srcShrink_run
   rep_w_cons rep_w_two rep_w_three)
 open PvsNP.T9E (walkR walkL walkR_run walkL_run srcShrink_run_g)
+open PvsNP.Search5Run (seq_round)
 open PvsNP.T9C (roundMid roundSuf roundTM roundSteps roundOut roundIn roundMid_eq encCellW_inj)
 open PvsNP.T9D (roundGenIn roundGenOut roundGenOutC roundGenSteps roundGenInv roundGen_run
   roundGenIn_right roundGenOut_right roundGen_feeds_next)
@@ -410,6 +411,131 @@ theorem srcShrink_adv_safe (W q src c : ℕ) (hck : c < src) (L : List ΓL) (b :
         ⟨Sum.inl (c + 1), s :: ((roundMid W q ++ encCellW W src).reverse ++ o :: s :: L), o,
           List.replicate src o ++ z :: b :: R1⟩).state ≠ (srcShrink c src).reject :=
   srcShrink_safe c src hck _ b R1
+
+/-! ## 6. 三段复合机（`walkR ▸ (srcShrink ▸ walkL)`） -/
+
+/-- 复合机 `walkR ▸ (srcShrink ▸ walkL)`。 -/
+def advTM2 (W src c : ℕ) : TM QAdv2 ΓL :=
+  (walkR (2 * W + 2)).seq ((srcShrink c src).seq (walkL (2 * W + src + 4)))
+
+/-- `shrink ▸ walkL` 那一半的入口（`srcShrink` 那一半边）。 -/
+def swIn (W q src c : ℕ) (L : List ΓL) (b : ΓL) (R1 : List ΓL) : Cfg QSR ΓL :=
+  ⟨Sum.inl (c + 1),
+    s :: ((roundMid W q ++ encCellW W src).reverse ++ o :: s :: L), o,
+    List.replicate src o ++ z :: b :: R1⟩
+
+/-- 复合机意义上的 `shrink ▸ walkL` 入口。 -/
+def swInC (W q src c : ℕ) (L : List ΓL) (b : ΓL) (R1 : List ΓL) :
+    Cfg (QSR ⊕ (ℕ ⊕ Fin 2)) ΓL :=
+  ⟨Sum.inl (swIn W q src c L b R1).state, (swIn W q src c L b R1).left,
+    (swIn W q src c L b R1).head, (swIn W q src c L b R1).right⟩
+
+/-- `shrink ▸ walkL` 那一半的出口（`walkL` 自己那一半边）。 -/
+def swOut (W q src c : ℕ) (L : List ΓL) (b : ΓL) (R1 : List ΓL) : Cfg (ℕ ⊕ Fin 2) ΓL :=
+  ⟨Sum.inr 1, s :: L, o,
+    roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU c
+      ++ (List.replicate (src - c) w ++ b :: R1))))⟩
+
+/-- 复合机意义上的 `shrink ▸ walkL` 出口。 -/
+def swOutC (W q src c : ℕ) (L : List ΓL) (b : ΓL) (R1 : List ΓL) :
+    Cfg (QSR ⊕ (ℕ ⊕ Fin 2)) ΓL :=
+  ⟨Sum.inr (swOut W q src c L b R1).state, (swOut W q src c L b R1).left,
+    (swOut W q src c L b R1).head, (swOut W q src c L b R1).right⟩
+
+/-- 步数：`srcShrink` + 交接 + `walkL`。 -/
+def swSteps (W src : ℕ) : ℕ := (src + 2) + 1 + (2 * W + src + 5)
+
+/-- **`srcShrink ▸ walkL`**：源段 `src → c`，头回游标（`swSteps` 步，全程不停机）。 -/
+theorem sw_run (W q src c : ℕ) (hqW : q + 2 ≤ W) (hsW : src + 2 ≤ W) (hck : c < src)
+    (L : List ΓL) (b : ΓL) (R1 : List ΓL) :
+    ((srcShrink c src).seq (walkL (2 * W + src + 4))).run (swSteps W src)
+        (swInC W q src c L b R1) = swOutC W q src c L b R1
+      ∧ ∀ i < swSteps W src,
+          (((srcShrink c src).seq (walkL (2 * W + src + 4))).run i
+              (swInC W q src c L b R1)).state ≠ Sum.inr (Sum.inr 1)
+            ∧ (((srcShrink c src).seq (walkL (2 * W + src + 4))).run i
+              (swInC W q src c L b R1)).state ≠ Sum.inr (Sum.inr 0) := by
+  have h1 := srcShrink_adv W q src c hck L b R1
+  have h2 := srcShrink_adv_safe W q src c hck L b R1
+  have h3 := walkL_adv W q src c hqW hsW hck L b R1
+  have h4 := walkL_safe (2 * W + src + 4) (2 * W + src + 4) (advU W q src c ++ o :: s :: L) b R1
+  have h4' : ∀ i < 2 * W + src + 5,
+      ((walkL (2 * W + src + 4)).run i
+        ⟨Sum.inl (2 * W + src + 4), advU W q src c ++ o :: s :: L, b, R1⟩).state
+          ≠ (walkL (2 * W + src + 4)).accept
+        ∧ ((walkL (2 * W + src + 4)).run i
+        ⟨Sum.inl (2 * W + src + 4), advU W q src c ++ o :: s :: L, b, R1⟩).state
+          ≠ (walkL (2 * W + src + 4)).reject := by
+    simpa [show 2 * W + src + 4 + 1 = 2 * W + src + 5 from by omega] using h4
+  exact seq_round (srcShrink c src) (walkL (2 * W + src + 4)) (by rfl)
+    (swIn W q src c L b R1) (src + 2)
+    ⟨Sum.inr (Sum.inr 0), advU W q src c ++ o :: s :: L, b, R1⟩
+    h1 h2
+    (by rfl)
+    (2 * W + src + 5) (swOut W q src c L b R1)
+    h3 h4'
+
+/-! ## 7. 加上走右机：`walkR ▸ (srcShrink ▸ walkL)` -/
+
+/-- 走右机那一半边的入口（一轮出口的带子 + `walkR.start`）。 -/
+def advIn2W (W q src : ℕ) (L : List ΓL) (b : ΓL) (R1 : List ΓL) : Cfg (ℕ ⊕ Fin 2) ΓL :=
+  ⟨Sum.inl (2 * W + 2), s :: L, o,
+    roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU src ++ b :: R1)))⟩
+
+/-- 复合机入口。 -/
+def advIn2 (W q src : ℕ) (L : List ΓL) (b : ΓL) (R1 : List ΓL) : Cfg QAdv2 ΓL :=
+  ⟨Sum.inl (advIn2W W q src L b R1).state, (advIn2W W q src L b R1).left,
+    (advIn2W W q src L b R1).head, (advIn2W W q src L b R1).right⟩
+
+/-- 走右机交接点（`shrink ▸ walkL` 的入口提进复合机）。 -/
+def advMid2 (W q src c : ℕ) (L : List ΓL) (b : ΓL) (R1 : List ΓL) : Cfg QAdv2 ΓL :=
+  ⟨Sum.inr (swInC W q src c L b R1).state, (swInC W q src c L b R1).left,
+    (swInC W q src c L b R1).head, (swInC W q src c L b R1).right⟩
+
+/-- 复合机出口（走完左走机、头回游标、源段已改成 `c`）。 -/
+def advOut2 (W q src c : ℕ) (L : List ΓL) (b : ΓL) (R1 : List ΓL) : Cfg QAdv2 ΓL :=
+  ⟨Sum.inr (swOutC W q src c L b R1).state, (swOutC W q src c L b R1).left,
+    (swOutC W q src c L b R1).head, (swOutC W q src c L b R1).right⟩
+
+/-- **走右机 + 改源段 + 走回游标**（总步数）。 -/
+def adv2Steps (W src : ℕ) : ℕ := (2 * W + 3) + 1 + swSteps W src
+
+/-- **`walkR ▸ (srcShrink ▸ walkL)`**：一轮出口 → 新轮入口（源值 `src ↦ c`）。 -/
+theorem adv2_run (W q src c : ℕ) (hqW : q + 2 ≤ W) (hsW : src + 2 ≤ W) (hck : c < src)
+    (L : List ΓL) (b : ΓL) (R1 : List ΓL) :
+    (advTM2 W src c).run (adv2Steps W src) (advIn2 W q src L b R1)
+        = advOut2 W q src c L b R1
+      ∧ ∀ i < adv2Steps W src,
+          ((advTM2 W src c).run i (advIn2 W q src L b R1)).state
+              ≠ Sum.inr (Sum.inr (Sum.inr 1))
+            ∧ ((advTM2 W src c).run i (advIn2 W q src L b R1)).state
+              ≠ Sum.inr (Sum.inr (Sum.inr 0)) := by
+  have h1 := walkR_adv W q src hqW hsW L (b :: R1)
+  have h2 := walkR_safe (2 * W + 2) (2 * W + 2) (s :: L) o
+    (roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU src ++ b :: R1))))
+  have h2' : ∀ i < 2 * W + 3,
+      ((walkR (2 * W + 2)).run i
+        ⟨Sum.inl (2 * W + 2), s :: L, o,
+          roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU src ++ b :: R1)))⟩).state
+          ≠ (walkR (2 * W + 2)).accept
+        ∧ ((walkR (2 * W + 2)).run i
+        ⟨Sum.inl (2 * W + 2), s :: L, o,
+          roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU src ++ b :: R1)))⟩).state
+          ≠ (walkR (2 * W + 2)).reject := by
+    have := h2
+    simpa [show 2 * W + 2 + 1 = 2 * W + 3 from by omega] using this
+  have h3 := (sw_run W q src c hqW hsW hck L b R1).1
+  have h4 := (sw_run W q src c hqW hsW hck L b R1).2
+  refine seq_round (walkR (2 * W + 2)) ((srcShrink c src).seq (walkL (2 * W + src + 4)))
+    (by rfl) (advIn2W W q src L b R1) (2 * W + 3)
+    ⟨Sum.inr 1, s :: ((roundMid W q ++ encCellW W src).reverse ++ o :: s :: L), o,
+      List.replicate src o ++ z :: b :: R1⟩
+    h1 h2' rfl (swSteps W src) (swOutC W q src c L b R1) ?_ ?_
+  · show ((srcShrink c src).seq (walkL (2 * W + src + 4))).run (swSteps W src)
+        (swInC W q src c L b R1) = swOutC W q src c L b R1
+    exact h3
+  · intro i hi
+    exact h4 i hi
 
 end T9F
 end PvsNP
