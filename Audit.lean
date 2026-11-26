@@ -457,3 +457,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.HaltBound.chainTM_space_le_accept_Bpar_configCount
 #print axioms PvsNP.HaltBound.chainTM_run_accept_Bpar_configCount
 #print axioms PvsNP.HaltBound.chainTM_space_le_accept_Bpar_configCount_S
+
+-- T3 左向端到端（StepLeftEnd）：五台机左向形状 + leftStep
+#print axioms PvsNP.StepLeftEnd.fiveL_run
+#print axioms PvsNP.StepLeftEnd.leftStep_run
+#print axioms PvsNP.StepLeftEnd.leftStep_safe
+#print axioms PvsNP.StepLeftEnd.navL_runB
