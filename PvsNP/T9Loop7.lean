@@ -812,5 +812,32 @@ def showTape {Q : Type} (name : String) (c : Cfg Q ΓL) : IO Unit :=
 #eval (decide (encCellW 8 5 ≠ encCellW 8 3), decide (encCellW 8 3 ≠ encCellW 8 1),
   decide (encCellW 8 5 ≠ encCellW 8 1))
 
+/-- **带长不变**（硬要求）：`advTM` 入口与出口带长逐字相等。 -/
+theorem adv_tape_len (W q mir src c : ℕ) (hqW : q + 2 ≤ W) (hmW : mir + 2 ≤ W)
+    (hsW : src + 2 ≤ W) (hck : c < src) (L R : List ΓL) :
+    PvsNP.T9.tapeLen (advOut W q src c L R) = PvsNP.T9.tapeLen (advIn W q mir src L R) := by
+  have hmid : (roundMid W q).length = W := roundMid_length W q hqW
+  have hc1 : (encCellW W mir).length = W := encCellW_length W mir hmW
+  have hc2 : (encCellW W src).length = W := encCellW_length W src hsW
+  have henc : (Lookup.encU src).length = src + 2 := by
+    simp [Lookup.encU, List.length_append, List.length_replicate]
+  have henc2 : (Lookup.encU c).length = c + 2 := by
+    simp [Lookup.encU, List.length_append, List.length_replicate]
+  have hsub : src - c + c = src := by omega
+  have hlen1 : (roundGenIn W q mir src L R).right.length = 2 * W + 3 + src + R.length := by
+    rw [roundGenIn_right]
+    simp only [List.length_append, roundSuf, List.length_cons, hmid, hc1, henc]
+    omega
+  have hlen2 : (advOut W q src c L R).right.length = 2 * W + 3 + src + R.length := by
+    simp only [advOut, List.length_append, List.length_cons, hmid, hc2, henc2,
+      List.length_replicate]
+    omega
+  simp only [advIn, PvsNP.T9.tapeLen]
+  rw [hlen2, hlen1]
+  rfl
+
+/-- **步数表（`W = 8`、源值 5 / 3 / 1）**：总 641 步。 -/
+theorem full3Steps_8_5_3_1 : full3Steps 8 0 5 3 1 = 641 := by decide
+
 end T9F
 end PvsNP

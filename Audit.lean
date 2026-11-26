@@ -418,3 +418,4 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9F.full3_run
 #print axioms PvsNP.T9F.states_531_distinct
 #print axioms PvsNP.T9F.three_round_mirrors
+#print axioms PvsNP.T9F.adv_tape_len
