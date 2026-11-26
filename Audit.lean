@@ -18,6 +18,7 @@ import PvsNP.T9Loop2
 import PvsNP.T9Loop3
 import PvsNP.T9Loop4
 import PvsNP.T9Loop5
+import PvsNP.T9Total
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
@@ -323,3 +324,23 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.CollapseFinal.sliceGap_of_simulation
 #print axioms PvsNP.TM.swapOut_run
 #print axioms PvsNP.TM.swapOut_accept_iff
+/-! T9 总装（T9Total）：一轮 run/步数/段序 + 接不上的两条符号级理由 + k 轮账 + 计数层 -/
+#print axioms PvsNP.T9Total.round_run
+#print axioms PvsNP.T9Total.round_run_state
+#print axioms PvsNP.T9Total.roundSteps_test
+#print axioms PvsNP.T9Total.roundOut_left
+#print axioms PvsNP.T9Total.roundOut_right
+#print axioms PvsNP.T9Total.roundIn_right
+#print axioms PvsNP.T9Total.preS_append_ns
+#print axioms PvsNP.T9Total.roundOutRight_preS
+#print axioms PvsNP.T9Total.roundInRight_preS
+#print axioms PvsNP.T9Total.roundOut_right_no_sep
+#print axioms PvsNP.T9Total.roundOut_ne_roundIn
+#print axioms PvsNP.T9Total.roundOut_cells_ne_inCells
+#print axioms PvsNP.T9Total.roundSteps_linear
+#print axioms PvsNP.T9Total.roundsSteps_eq_sum
+#print axioms PvsNP.T9Total.roundsSteps_closed
+#print axioms PvsNP.T9Total.count_m1_overflow
+#print axioms PvsNP.T9Total.count_m2_overflow
+#print axioms PvsNP.T9Total.roundsSteps_m1
+#print axioms PvsNP.T9Total.roundsSteps_m2

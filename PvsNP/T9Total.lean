@@ -7,25 +7,33 @@ import PvsNP.CountAll
 
 ## 本文件的实际结论（先看这个）
 
-**这趟复合接不成循环。** 实测（`#eval`，见 §4）与定理（§3）都指向同一条：
+**这趟复合接不成循环。** 实测（`#eval`，见 §4）与定理（§2）都指向同一条：
 
-| | 带子（左起，`|` 处是读头） | 
+| | 带子（左起，`<o>` 处是读头；`W=5,q=1,m=2,k=1,a=3,v=2,A=[]`） |
 |---|---|
-| 一趟入口 | `s │ o^^^^ …`：`s` **│** 状态格 `o^(q+1) z w^fill` **│** `s` **│** 镜像格 `o^(m+1) z w^fill` **│** `A` 的格 **│** `o^(a+1) x w^fill` **│** `o^(v+1) z w^fill` **│** `s` **│** 源槽 `o^(k+1) z` |
-| 一趟出口 | 左边多一格 `x` 版状态格：`… s x^(m+1) z w^fill s` **│** 状态格 `o^(m+1) z w^fill` **│** `A` 的格 **│** `o^(a+1) z w^fill` **│** `o^(k+1) x w^fill` **│** `s` **│** 源槽 `o^(k+1) z` |
+| 一趟入口（26 格） | `s <o> o z w w \| s \| o o o z w \| o o o o x \| o o o z w \| s \| o o z` |
+| 一趟出口（26 格） | `s x x x z w s \| <o> o o z w \| o o o o z \| o o x w w \| s \| o o z` |
+
+段序（`roundOut_left` / `roundOut_right` / `roundIn_right`）：
+
+* 入口 = `s` │ **状态格 `o^(q+1) z w^fill`（头压第一格）** │ `s` │ 镜像格 `o^(m+1) z w^fill` │
+  `A` 的格 │ 头格 `o^(a+1) x w^fill` │ 被写格 `o^(v+1) z w^fill` │ `s` │ 源槽 `o^(k+1) z`；
+* 出口 = `… s` │ **`x` 版状态格 `x^(m+1) z w^fill`（挪到头的**左**边）** │ `s` │
+  **状态格（`= m`，头压第一格）** │ `A` 的格 │ 旧格 `o^(a+1) z w^fill` │ 新格 `o^(k+1) x w^fill` │ `s` │ 源槽。
 
 两处硬缺口（都是**符号级**的，不是参数没调好）：
 
-1. **状态格后面那个 `s` 没了**（`roundOut_right_no_sep`）：出口的状态格一完就接格子串，
-   入口的状态格一完必须是 `s`。形式化：右文里「第一个 `s` 之前」的长度，
-   入口是 `W - 1`，出口是 `W - 1 + |A|·W + 2W`。`W ≥ 2` 时恒不相等。
+1. **状态格后面那个 `s` 不见了**（`roundOut_right_no_sep`）：出口的状态格一完就接格子串，
+   入口的状态格一完必须是 `s`。形式化：右文「第一个 `s` 之前」那一段里 `z` 的个数，
+   入口正好 1 个，出口 ≥ 2 个（状态格尾巴 + 至少一格），恒不相等。
 2. **`x` 标记差一格**（`roundOut_cells_ne_inCells`）：出口的格子串是
    `… ++ [(a,false),(k,true)]`（`x` 在**末格**），入口要的是 `… ++ [(a',true),(v',false)]`
    （`x` 在**倒数第二格**，末格是一格待写的新格）。末格的 Bool 位直接矛盾。
 
-所以 §1（一轮的 run / 步数 / 逐字段不变量）是真定理；§2 的「出口 = 下一轮入口」是
-**假命题**，§3 把它证死；§5 的 k 轮 + 计数层只能给「记账 + 计数层本身」的真结论
-（机器挂不上去，这里是空转，明确写出来，不假装）。
+所以 §1（一轮的 run / 步数 / 逐字段不变量）是真定理；结论「出口 = 下一轮入口」是
+**假命题**，§2 把它证死（`roundOut_ne_roundIn`：任何参数分配都不行）；§3 给 k 轮的
+步数账（真定理，斜率 `2W+11`）；§5 的计数层自己能跑（`#eval` 实测 m=1/2），但它要挂的
+那个「每轮 263 步、出口接回入口」的循环不存在，所以那一层是**空转**（明确写出来，不假装）。
 
 判据：零 sorry、零 admit、零新公理（只 `propext` / `Classical.choice` / `Quot.sound`）。
 -/
@@ -41,7 +49,7 @@ set_option autoImplicit false
 set_option maxHeartbeats 1600000
 set_option synthInstance.maxSize 2000
 
-/-! ## 1. 一轮：`roundStep = oneStep ▸ phase12`
+/-! ## 1. 一轮：`roundTM = oneStep ▸ phase12`
 
 复用 `ChainJoin` 的整趟：`joinTM = oneStep.seq phase12`，整趟 `226 + 1 + 36 = 263` 步。 -/
 
@@ -448,7 +456,86 @@ def twoRoundRun : Cfg (Qjoin ⊕ Qjoin) ΓL :=
   twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1 + roundSteps 5 1 2 1 3 2 []) twoRoundIn
 
 #eval s!"第二轮后 tape = {tp twoRoundRun.left.reverse} <{tp [twoRoundRun.head]}> {tp twoRoundRun.right}"
+/-- `k` 轮累计步数 = 各轮之和（「段步数之和 = 整趟」的循环版）。 -/
+theorem roundsSteps_eq_sum (W q m a v : ℕ) (A : List (ℕ × Bool)) (K : ℕ) :
+    roundsSteps W q m a v A K = ∑ i ∈ Finset.range K, roundSteps W q m i a v A := by
+  induction K with
+  | zero => simp [roundsSteps]
+  | succ K ih => rw [roundsSteps_succ, ih, Finset.sum_range_succ]
+
+/-- **`K` 轮总步数的闭式**：`K · 第 0 轮 + (2W+11) · Σ_{i<K} i`。 -/
+theorem roundsSteps_closed (W q m a v : ℕ) (A : List (ℕ × Bool)) (K : ℕ) (hW : 1 ≤ W) :
+    roundsSteps W q m a v A K
+      = K * roundSteps W q m 0 a v A + (2 * W + 11) * ∑ i ∈ Finset.range K, i := by
+  rw [roundsSteps_eq_sum]
+  rw [show (∑ i ∈ Finset.range K, roundSteps W q m i a v A)
+      = ∑ i ∈ Finset.range K, (roundSteps W q m 0 a v A + (2 * W + 11) * i) from by
+        apply Finset.sum_congr rfl
+        intro i _
+        exact roundSteps_linear W q m a v A i hW]
+  rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, Finset.mul_sum, smul_eq_mul]
+
+/-! ### 5.2 计数层（`CountBits` / `CountAll`）—— 它能跑，但**挂不上** §2 断掉的循环
+
+计数层自己的两半都是现成的定理：
+* `Count.incN_zero_overflow`：走满 `2^m` 轮**一定溢出** ⇒ 终止判据；
+* `CountAll.count_at`：每个 `k < 2^m` 都能在 `k(2m+6)` 步内走到（候选完整）。
+
+下面 `#eval` 真跑 `m = 1, 2` 两组。**注意**：这只是「计数层」自转 —— 它要挂的那台
+「每轮 263 步、出口接回入口」的循环在 §2 被证死，所以这里**没有**机器在跑轮；
+轮数这边的账只能到 `roundsSteps` 这一层（纯算术）。
+-/
+
+/-- `m = 1`：`incN 1 false → true`（第 1 个候选），`incN 2` 溢出 ⇒ `2^1` 走满。 -/
+theorem count_m1_incN : Count.incN 1 [false] = some [true] := by decide
+
+/-- `m = 1`：走满 `2` 轮溢出（终止判据）。 -/
+theorem count_m1_overflow : Count.incN 2 [false] = none := by decide
+
+/-- `m = 2`：走满 `4` 轮溢出。 -/
+theorem count_m2_overflow : Count.incN 4 [false, false] = none := by decide
+
+/-- `m = 2`：3 轮之后还没溢出（`incN 3` 是 `some`）。 -/
+theorem count_m2_not_overflow : (Count.incN 3 [false, false]).isSome = true := by decide
+
+/-- 2^m 轮的步数（`W = 5`）：`m = 1 → 2` 轮 `505` 步，`m = 2 → 4` 轮 `1094` 步。 -/
+theorem roundsSteps_m1 : roundsSteps 5 1 2 3 2 [] 2 = 505 := by decide
+theorem roundsSteps_m2 : roundsSteps 5 1 2 3 2 [] 4 = 1094 := by decide
+
+/-- 计数机真跑（`m = 1`：`st1 [some false]` 走 2 轮 = 溢出前的最后一格）。 -/
+def cnt_m1 : Cfg (Fin 5) (Option Bool) := Count.countTM.run 8 (Count.st1 [some false])
+
+/-- 计数机真跑（`m = 2`）。 -/
+def cnt_m2 : Cfg (Fin 5) (Option Bool) := Count.countTM.run 30 (Count.st1 [some false, some false])
+
 #eval s!"第二轮后 head = {tp [twoRoundRun.head]}   left 长 = {twoRoundRun.left.length}  right 长 = {twoRoundRun.right.length}"
+
+-- 计数层真跑：`m = 1`（2 轮）、`m = 2`（4 轮）
+#eval s!"m=1 incN 1/2 = {(Count.incN 1 [false], Count.incN 2 [false])}"
+#eval s!"m=2 incN 3/4 = {((Count.incN 3 [false,false]).isSome, Count.incN 4 [false,false])}"
+#eval s!"m=1 countTM 8 步后 state = {cnt_m1.state}  tape = {cnt_m1.left} ⟨{cnt_m1.head}⟩ {cnt_m1.right}"
+#eval s!"m=2 countTM 30 步后 state = {cnt_m2.state}  tape = {cnt_m2.left} ⟨{cnt_m2.head}⟩ {cnt_m2.right}"
+#eval s!"2^m 轮步数：m=1 → {roundsSteps 5 1 2 3 2 [] 2}   m=2 → {roundsSteps 5 1 2 3 2 [] 4}"
 
 end T9Total
 end PvsNP
+
+#print axioms PvsNP.T9Total.round_run
+#print axioms PvsNP.T9Total.round_run_state
+#print axioms PvsNP.T9Total.roundSteps_test
+#print axioms PvsNP.T9Total.roundOut_left
+#print axioms PvsNP.T9Total.roundOut_right
+#print axioms PvsNP.T9Total.roundIn_right
+#print axioms PvsNP.T9Total.preS_append_ns
+#print axioms PvsNP.T9Total.roundOutRight_preS
+#print axioms PvsNP.T9Total.roundInRight_preS
+#print axioms PvsNP.T9Total.roundOut_right_no_sep
+#print axioms PvsNP.T9Total.roundOut_ne_roundIn
+#print axioms PvsNP.T9Total.roundOut_cells_ne_inCells
+#print axioms PvsNP.T9Total.roundSteps_linear
+#print axioms PvsNP.T9Total.roundsSteps_eq_sum
+#print axioms PvsNP.T9Total.roundsSteps_closed
+#print axioms PvsNP.T9Total.count_m1_overflow
+#print axioms PvsNP.T9Total.count_m2_overflow
+#print axioms PvsNP.T9Total.roundsSteps_m1
+#print axioms PvsNP.T9Total.roundsSteps_m2
