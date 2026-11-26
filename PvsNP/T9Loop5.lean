@@ -51,6 +51,7 @@ set_option autoImplicit false
 set_option maxHeartbeats 2000000
 set_option synthInstance.maxSize 2000
 set_option maxRecDepth 100000
+set_option linter.unusedVariables false
 
 /-! ## 1. 解耦入口 / 出口 / 步数
 
@@ -377,7 +378,7 @@ theorem roundGenOut_right (W q mir src : ℕ) (L R : List ΓL) :
     (roundGenOut W q mir src L R).right
       = roundMid W q ++ (encCellW W src ++ roundSuf src R) := by
   simp [roundGenOut, skOut, PvsNP.T9C.roundMid_eq, encCellW, roundSuf, List.append_assoc,
-    List.cons_append, List.singleton_append]
+    List.cons_append]
 
 /-- **一轮真不变量（无条件）**：左文 / 头逐字不变（光标回起点），
 右文只有镜像格那一格 `mir ↦ src`——**没有任何 `m = m'` 前提**。 -/
