@@ -234,3 +234,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.two_pow_mul_le_configCount
 #print axioms PvsNP.spaceDecider_d_of_enumSteps
 #print axioms PvsNP.enumSteps_fit_of_le_routeBd
+
+-- T9 剥段机（EnumStrip）：带长单调 ⇒ 逐字接入口构造性不可能 + Padded 接缝
+#print axioms PvsNP.EnumLoop.run_tapeLen_le
+#print axioms PvsNP.EnumLoop.unreachable_loopEntry
+#print axioms PvsNP.EnumLoop.unreachable_padEntry

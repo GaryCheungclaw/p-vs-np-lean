@@ -2,7 +2,7 @@ import PvsNP.EnumClose
 import PvsNP.EnumTable
 
 /-!
-# T9 前置机 `stripTM`：把 `encInput m tab y` 剥成候选区
+# T9 前置机 剥段机：把 `encInput m tab y` 剥成候选区
 
 `EnumTable` 只做了**编码层**的字段分解（`encInput m tab y = 1^m ++ [false] ++ tab ++ y`），
 没有机器去把前面那两段吃掉。本文件补这台前置机，并且先把「能做什么 / 不能做什么」量出来。
@@ -15,10 +15,10 @@ import PvsNP.EnumTable
    这两个入口的带长都比 `|encInput m tab y|` 小（差的是 `m+1+|tab|`）。这不是「还没造出来」，
    是**构造性不可能**：TM 的带子只增不减，`left = []` 又要求头在最左端。
 3. **替代方案 = 空白不敏感接缝**（§2）：两格局若只差「远端空白」（`Padded`），
-   则状态演化、停机时刻、接受/拒绝**逐位相同**。所以 `stripTM` 的出口只要与理想入口
+   则状态演化、停机时刻、接受/拒绝**逐位相同**。所以 剥段机的出口只要与理想入口
    `Padded` 等价，整条链的**判定结论**就能一字不差地搬过去。
 
-## §3 的机器（`stripTM T`）
+## §3 的机器（剥段机）
 
 `T` = 表段的一元段个数（真表取 `3·(k·m)`，见 `EnumTable.tabBits_length`）。三段：
 
