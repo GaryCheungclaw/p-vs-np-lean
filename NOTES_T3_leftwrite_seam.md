@@ -10,12 +10,17 @@
 | `d42e244` | **`roundsL_safe`** / **`exitL_safe`** / **`writeL_run`** / **`writeL_safe`**（`copyRun` 整段不停机） |
 | `6aaa3db` | **`copyRunL = munchRun ▸ copyRun`**（`TM.seq`，整趟 run + 步数账 + 安全半句） |
 | `1cfa5f2` | **接缝判定**：`navLOut_left_mem_x` + **`navL_seam_hL`**（`hL` 拿不到）+ 左向整趟三组 `#eval` + 本单 |
+| `ec70444` | `rev_append_cons` / `cellW_rev_head` / **`ctxW_head`** / **`navLOut_split`**（拼 `navL` 的拆分件）+ 本单 |
+| `872b42e` | refactor：删掉那条拿不到的 `hL`（`roundL`/`roundsL`/`exitL`/`writeL_*`/`copyRunL_*`） |
+| `e6934a0` | **`leftRound_run_aux` / `leftRound_run` / `leftRound_safe`** —— 左向整趟（`navL ▸ munchRun ▸ copyRun`）的 run 等式 + 全程不停机 |
 
-`PvsNP/StepLeftSeam.lean` 现有定理（零 sorry、公理只 propext/Quot.sound）：
+`PvsNP/StepLeftSeam.lean` 现有定理（零 sorry、公理只 propext/Classical.choice/Quot.sound）：
 
-* `x_mem_rep_x_succ` · `navLOut_left_mem_x` · **`navL_seam_hL`** —— 第一道墙
+* `x_mem_rep_x_succ` · `navLOut_left_mem_x` · **`navL_seam_hL`** —— 第一道墙（已拆）
 * `rev_append_cons` · `cellW_rev_head` · **`ctxW_head`** · **`navLOut_split`** —— 拼 `navL` 的拆分件
-* `leftRound` / `leftRoundIn` / `leftSteps` / `leftRoundOut` —— 左向整趟的形状定义（没证 run，见三）
+* `leftRest_ne_s` / `leftRest_ne_x` —— 写段跨过段的 `s`/`x`-free
+* **`leftRound_run` / `leftRound_safe`** —— 左向整趟 run 等式 + 全程不停机（`leftRound_run_aux` 一起给）
+* `leftRound` / `leftRoundIn` / `leftMstep` / `leftWriteOut` / `leftRoundOut` —— 形状定义
 
 ## 二、左向整趟的形状账（`scratch/probe_seam.lean`，`#eval` 真跑，三组都落状态 `8`）
 
@@ -42,7 +47,7 @@ ss x x z w w | s | o o o z w | o o x w w | o o o o z | o o o z w | s | o o ⟨z�
 
 ## 三、接回主链：**不能逐字喂回 `oneStepIn`**，差三处
 
-1. **`hL` 拿不到（已证，全参数）**：`copyRunL_spec` 要 `hL : ∀ c ∈ g :: L1, c ≠ x`，
+1. **`hL` 拿不到（已证，全参数；已删）**：`copyRunL_spec` 要 `hL : ∀ c ∈ g :: L1, c ≠ x`，
    而 `navL` 出口左文里状态槽被 `readState` 涂成 `x^(q+1)`（`navLOut_left_mem_x`），
    任何 `o^(z0+1) ++ g :: L1` 的拆法都让 `hL` 失败（**`navL_seam_hL`**）。
    ⇒ **删 `hL`**：它只是个「顺路带上」的假设，证明里没用过
@@ -68,12 +73,10 @@ ss x x z w w | s | o o o z w | o o x w w | o o o o z | o o o z w | s | o o ⟨z�
 
 ## 四、建议的下一步（按性价比）
 
-1. 删 `hL`（10 分钟，纯机械）→ `navLOut_split` 直接接上 `copyRunL_spec`，写
-   `leftRound_run`（`navL ▸ copyRunL` 整趟）——`navL_run/navL_run_state` + `munch_run` +
-   `copyRunL_spec/copyRunL_safe` + `seq_round` 两层，估 60–90 行。
-2. 然后才是尾巴（b）：给 `toMark3/rearm/slotWriteS/slotNavX/toSlot0` 写左向形状引理
+0. ~~删 `hL` + 写 `leftRound_run`~~ —— **已完成**（`872b42e` / `e6934a0`）。
+1. 尾巴（b）：给 `toMark3/rearm/slotWriteS/slotNavX/toSlot0` 写左向形状引理
    （机器不动，估 200–300 行）。
-3. 最后 `navL` 尾部一般化（估 80–120 行，`navL_run_aux` 的 `hrest`/`Rsrc` 已经是大段拼接，
+2. 最后 `navL` 尾部一般化（估 80–120 行，`navL_run_aux` 的 `hrest`/`Rsrc` 已经是大段拼接，
    大概率只要把 `encCellsW W [(v,false)]` 换成 `encCellsW W ((v,false) :: tail)` 一类的重写）。
 
 ## 五、纪律/环境
