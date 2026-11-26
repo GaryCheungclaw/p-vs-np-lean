@@ -172,5 +172,348 @@ theorem munch_run_state (n : ℕ) (L R : List ΓL) (g : ΓL) (_hg : g ≠ o) :
       · show (2 : Fin 5) ≠ 4
         decide
 
+
+end StepLeftWrite
+end PvsNP
+
+namespace PvsNP
+namespace StepLeftWrite
+
+open PvsNP Lookup Lookup.CfgCodec
+
+/-- 从 `x` 一直右扫到 `s`（中间 `X` 任意，只要没有 `s`），`|X|+1` 步。 -/
+theorem toSepAny : ∀ (X : List ΓL) (A : List ΓL) (S : List ΓL) (g : ΓL),
+    (∀ c ∈ X, c ≠ s) → g ≠ s →
+    StepWrite.copyRun.run (X.length + 1) ⟨0, A, g, X ++ s :: S⟩
+      = ⟨0, X.reverse ++ g :: A, s, S⟩
+  | [], A, S, g, _, hg => by
+    show StepWrite.copyRun.run 1 ⟨0, A, g, s :: S⟩ = ⟨0, g :: A, s, S⟩
+    exact StepWrite.step_right A s S g hg
+  | c :: X, A, S, g, hX, hg => by
+    have hc : c ≠ s := hX c (List.mem_cons_self ..)
+    have hX' : ∀ d ∈ X, d ≠ s := fun d hd => hX d (List.mem_cons_of_mem _ hd)
+    rw [show (c :: X).length + 1 = 1 + (X.length + 1) by simp; omega, TM.run_add]
+    rw [show (c :: X) ++ s :: S = c :: (X ++ s :: S) from rfl]
+    rw [StepWrite.step_right A c (X ++ s :: S) g hg]
+    rw [toSepAny X (g :: A) S c hX' hc]
+    rw [List.reverse_cons, List.append_assoc]
+    rfl
+
+/-- `w^p ++ Rest = w :: (w^(p-1) ++ Rest)`（`p ≥ 1`）。 -/
+theorem cons_of_pad (p : ℕ) (Rest : List ΓL) (hp : 1 ≤ p) :
+    List.replicate p w ++ Rest = w :: (List.replicate (p - 1) w ++ Rest) := by
+  nth_rewrite 1 [show p = (p - 1) + 1 by omega]
+  rw [List.replicate_succ, List.cons_append]
+
+/-- `c^n = c :: c^(n-1)`（`n ≥ 1`）。 -/
+theorem rep_split_c (c : ΓL) (n : ℕ) (hn : 1 ≤ n) :
+    List.replicate n c = c :: List.replicate (n - 1) c := by
+  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
+  rw [Nat.add_sub_cancel, List.replicate_succ]
+
+/-- `o^n = o :: o^(n-1)`（`n ≥ 1`）。 -/
+theorem rep_split (n : ℕ) (hn : 1 ≤ n) :
+    List.replicate n o = o :: List.replicate (n - 1) o :=
+  rep_split_c o n hn
+
+/-- `A ++ h :: (B ++ C) = (A ++ h :: B) ++ C`。 -/
+theorem assoc_cons (A : List ΓL) (h : ΓL) (B C : List ΓL) :
+    A ++ h :: (B ++ C) = (A ++ h :: B) ++ C := by
+  rw [List.append_assoc, List.cons_append]
+
+/-- 回写那一步的右文整形：
+
+`(y^j ++ (s :: Z^R))^R ++ y :: (o^r ++ T) = w :: (Z' ++ s :: (y^(j+1) ++ (o^r ++ T)))`（`Z = w :: Z'`）。 -/
+theorem unwrapY (j r : ℕ) (Z Z' T : List ΓL) (hZ : Z = w :: Z') :
+    (List.replicate j y ++ (s :: Z.reverse)).reverse ++ y :: (List.replicate r o ++ T)
+      = w :: (Z' ++ s :: (List.replicate (j + 1) y ++ (List.replicate r o ++ T))) := by
+  rw [List.reverse_append, List.reverse_cons, List.reverse_reverse, List.reverse_replicate]
+  rw [List.append_assoc, StepErase.rep_shift j y (List.replicate r o ++ T)]
+  simp only [hZ, List.cons_append, List.append_assoc, List.nil_append]
+
+/-- `j = 0` 时的整形（`unwrapY` 的特例）。 -/
+theorem unwrapY0 (r : ℕ) (Z Z' T : List ΓL) (hZ : Z = w :: Z') :
+    (s :: Z.reverse).reverse ++ y :: (List.replicate r o ++ T)
+      = w :: (Z' ++ s :: (y :: (List.replicate r o ++ T))) := by
+  have h := unwrapY 0 r Z Z' T hZ
+  rw [List.replicate_one, List.cons_append] at h
+  simpa only [List.replicate_zero, List.nil_append, List.cons_append] using h
+
+/-- **left 写机的一轮**（已写 `j` 个、已消费 `j` 个源段 `o`，`m` = 源段总数）：
+
+```
+o^j ++ L | x | Z ++ s :: y^j ++ o^(m-j) ++ T
+  --(2|Z| + 2j + 8 步)-->
+o^(j+1) ++ L | x | Z' ++ s :: y^(j+1) ++ o^(m-j-1) ++ T      （Z = w :: Z'）
+```
+
+`Z` = 「`x` 到 `s` 之间那一段」（左向布局 = 目标格剩下的 pad + 旧头格 + 下一格），
+只要不含 `s` / `x`，头一格是 `w`（`x` 右推时落到 `w` 上）。 -/
+theorem roundL (m j : ℕ) (Z Z' L1 T : List ΓL) (hZ : Z = w :: Z') (hj : j < m)
+    (hZs : ∀ c ∈ Z, c ≠ s) (hZx : ∀ c ∈ Z, c ≠ x)
+    (_hL : ∀ c ∈ L1, c ≠ x) :
+    StepWrite.copyRun.run (2 * Z.length + 2 * j + 8)
+      ⟨0, List.replicate j o ++ L1, x,
+        Z ++ s :: (List.replicate j y ++ (List.replicate (m - j) o ++ T))⟩
+      = ⟨0, List.replicate (j + 1) o ++ L1, x,
+        Z' ++ s :: (List.replicate (j + 1) y ++ (List.replicate (m - j - 1) o ++ T))⟩ := by
+  have hZs' : ∀ c ∈ Z', c ≠ s := fun c hc =>
+    hZs c (by rw [hZ]; exact List.mem_cons_of_mem _ hc)
+  have hZx' : ∀ c ∈ Z', c ≠ x := fun c hc =>
+    hZx c (by rw [hZ]; exact List.mem_cons_of_mem _ hc)
+  have hxr : (s :: Z.reverse).reverse = Z ++ [s] := by
+    rw [List.reverse_cons, List.reverse_reverse]
+  -- ① 右扫到 `s`
+  have l1 := toSepAny Z (List.replicate j o ++ L1)
+    (List.replicate j y ++ (List.replicate (m - j) o ++ T)) x hZs
+    (by exact show x ≠ s from by decide)
+  -- ② 源段头一格 + 尾部（构造上 `j < m`，所以源段非空）
+  have hmsplit : List.replicate (m - j) o = o :: List.replicate (m - j - 1) o :=
+    rep_split (m - j) (by omega)
+  have hsrc : List.replicate j y ++ (List.replicate (m - j) o ++ T)
+      = List.replicate j y ++ (o :: (List.replicate (m - j - 1) o ++ T)) := by
+    rw [hmsplit, List.cons_append]
+  rw [hsrc] at l1 ⊢
+  -- ③ 进源段
+  rcases j with _ | j'
+  · -- 第 0 轮：直接消费第一个 `o`
+    rw [List.replicate_zero, List.nil_append] at l1 ⊢
+    have l2 := StepWrite.step_enter (Z.reverse ++ x :: L1) o (List.replicate (m - 0 - 1) o ++ T)
+    have l3 := StepWrite.step_consume (s :: (Z.reverse ++ x :: L1))
+      (List.replicate (m - 0 - 1) o ++ T)
+    have l4 := StepWrite.backToX (s :: Z.reverse) L1 y (List.replicate (m - 0 - 1) o ++ T)
+      (by
+        intro c hc
+        rcases List.mem_cons.mp hc with rfl | hc
+        · exact show s ≠ x from by decide
+        · exact hZx c (List.mem_reverse.mp hc))
+      (by decide)
+    have l4' : StepWrite.copyRun.run ((s :: Z.reverse).length + 2)
+        ⟨2, s :: (Z.reverse ++ x :: L1), y, List.replicate (m - 0 - 1) o ++ T⟩
+        = ⟨3, L1, x, (s :: Z.reverse).reverse ++ y :: (List.replicate (m - 0 - 1) o ++ T)⟩ := by
+      rw [show (⟨2, s :: (Z.reverse ++ x :: L1), y, List.replicate (m - 0 - 1) o ++ T⟩
+            : Cfg (Fin 10) ΓL)
+          = ⟨2, (s :: Z.reverse) ++ x :: L1, y, List.replicate (m - 0 - 1) o ++ T⟩ from by
+        rw [List.cons_append]]
+      exact l4
+    have h4 := StepWrite.glue (StepWrite.glue (StepWrite.glue l1 l2) l3) l4'
+    have h4' : StepWrite.copyRun.run ((Z.length + 1) + 1 + 1 + ((s :: Z.reverse).length + 2))
+        ⟨0, L1, x, Z ++ s :: (o :: (List.replicate (m - 0 - 1) o ++ T))⟩
+        = ⟨3, L1, x, w :: (Z' ++ s :: (y :: (List.replicate (m - 0 - 1) o ++ T)))⟩ := by
+      rw [show (⟨3, L1, x, w :: (Z' ++ s :: (y :: (List.replicate (m - 0 - 1) o ++ T)))⟩
+            : Cfg (Fin 10) ΓL)
+          = ⟨3, L1, x, (s :: Z.reverse).reverse ++ y :: (List.replicate (m - 0 - 1) o ++ T)⟩ from by
+        rw [unwrapY0 (m - 0 - 1) Z Z' T hZ]]
+      exact h4
+    have h5 := StepWrite.glue h4' (StepWrite.step_write L1
+      (Z' ++ s :: (y :: (List.replicate (m - 0 - 1) o ++ T))))
+    have hstep : 2 * Z.length + 2 * 0 + 8
+        = (Z.length + 1) + 1 + 1 + ((s :: Z.reverse).length + 2) + 2 := by
+      simp only [List.length_cons, List.length_reverse]; omega
+    rw [hstep]
+    exact h5
+  · -- 第 `j'+1` 轮：跳过 `j'` 个 `y`
+    rw [show List.replicate (j' + 1) y = y :: List.replicate j' y from rfl] at l1 ⊢
+    have l2 := StepWrite.step_enter (Z.reverse ++ x :: (List.replicate (j' + 1) o ++ L1)) y
+      (List.replicate j' y ++ (o :: (List.replicate (m - (j' + 1) - 1) o ++ T)))
+    have l3 := StepWrite.skipY j'
+      (s :: (Z.reverse ++ x :: (List.replicate (j' + 1) o ++ L1)))
+      (List.replicate (m - (j' + 1) - 1) o ++ T)
+    rw [show List.replicate j' y ++ y :: (s :: (Z.reverse ++ x
+          :: (List.replicate (j' + 1) o ++ L1))) = List.replicate (j' + 1) y
+        ++ (s :: (Z.reverse ++ x :: (List.replicate (j' + 1) o ++ L1))) from
+      StepErase.rep_shift j' y _] at l3
+    have l4 := StepWrite.backToX (List.replicate (j' + 1) y ++ (s :: Z.reverse))
+      (List.replicate (j' + 1) o ++ L1) y (List.replicate (m - (j' + 1) - 1) o ++ T)
+      (by
+        intro c hc
+        rcases List.mem_append.mp hc with hc | hc
+        · rw [(List.mem_replicate.mp hc).2]; exact show y ≠ x from by decide
+        · rcases List.mem_cons.mp hc with rfl | hc
+          · exact show s ≠ x from by decide
+          · exact hZx c (List.mem_reverse.mp hc))
+      (by decide)
+    have l4' : StepWrite.copyRun.run
+        ((List.replicate (j' + 1) y ++ (s :: Z.reverse)).length + 2)
+        ⟨2, List.replicate (j' + 1) y ++ s :: (Z.reverse ++ x :: (List.replicate (j' + 1) o
+            ++ L1)), y, List.replicate (m - (j' + 1) - 1) o ++ T⟩
+        = ⟨3, List.replicate (j' + 1) o ++ L1, x,
+            (List.replicate (j' + 1) y ++ (s :: Z.reverse)).reverse
+              ++ y :: (List.replicate (m - (j' + 1) - 1) o ++ T)⟩ := by
+      rw [show (⟨2, List.replicate (j' + 1) y ++ s :: (Z.reverse ++ x
+              :: (List.replicate (j' + 1) o ++ L1)), y,
+            List.replicate (m - (j' + 1) - 1) o ++ T⟩ : Cfg (Fin 10) ΓL)
+          = ⟨2, (List.replicate (j' + 1) y ++ (s :: Z.reverse)) ++ x
+              :: (List.replicate (j' + 1) o ++ L1), y,
+            List.replicate (m - (j' + 1) - 1) o ++ T⟩ from by
+        rw [assoc_cons]]
+      exact l4
+    have h4 := StepWrite.glue (StepWrite.glue (StepWrite.glue l1 l2) l3) l4'
+    have h4' : StepWrite.copyRun.run
+        ((Z.length + 1) + 1 + (j' + 2)
+          + ((List.replicate (j' + 1) y ++ (s :: Z.reverse)).length + 2))
+        ⟨0, List.replicate (j' + 1) o ++ L1, x,
+          Z ++ s :: (y :: (List.replicate j' y ++ (o
+            :: (List.replicate (m - (j' + 1) - 1) o ++ T))))⟩
+        = ⟨3, List.replicate (j' + 1) o ++ L1, x,
+            w :: (Z' ++ s :: (List.replicate (j' + 2) y
+              ++ (List.replicate (m - (j' + 1) - 1) o ++ T)))⟩ := by
+      rw [show (⟨3, List.replicate (j' + 1) o ++ L1, x,
+            w :: (Z' ++ s :: (List.replicate (j' + 2) y
+              ++ (List.replicate (m - (j' + 1) - 1) o ++ T)))⟩ : Cfg (Fin 10) ΓL)
+          = ⟨3, List.replicate (j' + 1) o ++ L1, x,
+            (List.replicate (j' + 1) y ++ (s :: Z.reverse)).reverse
+              ++ y :: (List.replicate (m - (j' + 1) - 1) o ++ T)⟩ from by
+        rw [unwrapY (j' + 1) (m - (j' + 1) - 1) Z Z' T hZ]]
+      exact h4
+    have h5 := StepWrite.glue h4' (StepWrite.step_write (List.replicate (j' + 1) o ++ L1)
+      (Z' ++ s :: (List.replicate (j' + 2) y
+        ++ (List.replicate (m - (j' + 1) - 1) o ++ T))))
+    have hstep : 2 * Z.length + 2 * (j' + 1) + 8
+        = (Z.length + 1) + 1 + (j' + 2)
+          + ((List.replicate (j' + 1) y ++ (s :: Z.reverse)).length + 2) + 2 := by
+      simp only [List.length_append, List.length_cons, List.length_reverse,
+        List.length_replicate]; omega
+    rw [hstep]
+    rw [show List.replicate (j' + 2) o = o :: List.replicate (j' + 1) o from rfl]
+    exact h5
+
+end StepLeftWrite
+end PvsNP
+/-! ## 3. 合体：把磨段与写段串起来（`copyRunL := munchRun ▸ copyRun`）
+
+磨段把目标格磨成 `x w^(W-1)`（`x` 在格子最左端），写段（原版 `copyRun`）从那里
+`m` 轮把源段 `m` 个 `o` 搬到 `x` 左边、`x` 右移 `m` 格，最后复原源段。 -/
+
+namespace PvsNP
+namespace StepLeftWrite
+
+open PvsNP Lookup Lookup.CfgCodec
+
+/-- **写段整趟**（`m` 轮：消费完源段的 `m` 个 `o`，目标格写进 `m` 个 `o`）。
+
+`Z_j = w^(W-1-j) ++ Rest`：每轮 `x` 右移一格，pad 段少一个 `w`；
+每轮价格恒为 `2*(W-1+|Rest|) + 8`（右扫变短、跳 `y` 变长，正好抵消）。 -/
+theorem roundsL (W m : ℕ) (Rest L1 T : List ΓL)
+    (hRs : ∀ c ∈ Rest, c ≠ s) (hRx : ∀ c ∈ Rest, c ≠ x)
+    (hL : ∀ c ∈ L1, c ≠ x) (hmW : m + 2 ≤ W) :
+    ∀ j ≤ m,
+      StepWrite.copyRun.run (j * (2 * (W - 1 + Rest.length) + 8))
+        ⟨0, L1, x, List.replicate (W - 1) w ++ Rest
+            ++ s :: (List.replicate m o ++ T)⟩
+      = ⟨0, List.replicate j o ++ L1, x, List.replicate (W - 1 - j) w ++ Rest
+            ++ s :: (List.replicate j y ++ (List.replicate (m - j) o ++ T))⟩ := by
+  intro j hj
+  induction j with
+  | zero =>
+    rw [Nat.zero_mul]
+    rfl
+  | succ j ih =>
+    have hj' : j ≤ m := by omega
+    have hstep : (j + 1) * (2 * (W - 1 + Rest.length) + 8)
+        = j * (2 * (W - 1 + Rest.length) + 8) + (2 * (W - 1 + Rest.length) + 8) := by
+      ring
+    rw [hstep, TM.run_add, ih hj']
+    have hp : 1 ≤ W - 1 - j := by omega
+    have hZeq : List.replicate (W - 1 - j) w ++ Rest
+        = w :: (List.replicate (W - 1 - j - 1) w ++ Rest) :=
+      cons_of_pad (W - 1 - j) Rest hp
+    have hZs : ∀ c ∈ List.replicate (W - 1 - j) w ++ Rest, c ≠ s := by
+      intro c hc
+      rcases List.mem_append.mp hc with hc | hc
+      · rw [(List.mem_replicate.mp hc).2]; exact show w ≠ s from by decide
+      · exact hRs c hc
+    have hZx : ∀ c ∈ List.replicate (W - 1 - j) w ++ Rest, c ≠ x := by
+      intro c hc
+      rcases List.mem_append.mp hc with hc | hc
+      · rw [(List.mem_replicate.mp hc).2]; exact show w ≠ x from by decide
+      · exact hRx c hc
+    have h := roundL m j (List.replicate (W - 1 - j) w ++ Rest)
+      (List.replicate (W - 1 - j - 1) w ++ Rest) L1 T hZeq (by omega) hZs hZx hL
+    have hcost : 2 * (W - 1 + Rest.length) + 8
+        = 2 * (List.replicate (W - 1 - j) w ++ Rest).length + 2 * j + 8 := by
+      rw [List.length_append, List.length_replicate]; omega
+    rw [hcost, h]
+    rw [show W - 1 - j - 1 = W - 1 - (j + 1) by omega]
+    rw [show m - j - 1 = m - (j + 1) by omega]
+
+/-- **写段出口**（源段空了：`m` 个 `y` + `z`）：走到接受态 `8`，头落在源段的 `z` 上，
+目标格已写满 `m` 个 `o`、`x` 就位，源段复原成 `o^m`。 -/
+theorem exitL (W m : ℕ) (Rest L1 R : List ΓL)
+    (hRs : ∀ c ∈ Rest, c ≠ s) (hRx : ∀ c ∈ Rest, c ≠ x)
+    (hL : ∀ c ∈ L1, c ≠ x) (hm : 1 ≤ m) (hmW : m + 2 ≤ W) :
+    StepWrite.copyRun.run ((W - 1 - m + Rest.length) + 3 * m + 6)
+      ⟨0, List.replicate m o ++ L1, x, List.replicate (W - 1 - m) w ++ Rest
+          ++ s :: (List.replicate m y ++ z :: R)⟩
+      = ⟨8, List.replicate m o ++ (s :: ((List.replicate (W - 1 - m) w ++ Rest).reverse
+            ++ (x :: (List.replicate m o ++ L1)))), z, R⟩ := by
+  set Z : List ΓL := List.replicate (W - 1 - m) w ++ Rest with hZdef
+  have hZs : ∀ c ∈ Z, c ≠ s := by
+    intro c hc
+    rw [hZdef] at hc
+    rcases List.mem_append.mp hc with hc | hc
+    · rw [(List.mem_replicate.mp hc).2]; exact show w ≠ s from by decide
+    · exact hRs c hc
+  have hZx : ∀ c ∈ Z, c ≠ x := by
+    intro c hc
+    rw [hZdef] at hc
+    rcases List.mem_append.mp hc with hc | hc
+    · rw [(List.mem_replicate.mp hc).2]; exact show w ≠ x from by decide
+    · exact hRx c hc
+  have hym : List.replicate m y = y :: List.replicate (m - 1) y := rep_split_c y m hm
+  rw [hym]
+  -- ① 右扫到 `s`
+  have l1 := toSepAny Z (List.replicate m o ++ L1)
+    (y :: (List.replicate (m - 1) y ++ z :: R)) x hZs (by exact show x ≠ s from by decide)
+  -- ② 进源段（站在第一个 `y` 上）
+  have l2 := StepWrite.step_enter (Z.reverse ++ x :: (List.replicate m o ++ L1)) y
+    (List.replicate (m - 1) y ++ z :: R)
+  -- ③ 跳过剩下 `m-1` 个 `y`，撞 `z` 进 `5`
+  have l3 := StepWrite.skipToZ (m - 1) (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))) R
+  have hshift : List.replicate (m - 1) y ++ y :: (s :: (Z.reverse ++ x
+        :: (List.replicate m o ++ L1))) = List.replicate m y
+      ++ (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))) := by
+    rw [StepErase.rep_shift (m - 1) y (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))),
+      show m - 1 + 1 = m by omega]
+  rw [hshift] at l3
+  -- ④ 左扫回 `s`
+  have l4 := StepWrite.leftOverY m (Z.reverse ++ x :: (List.replicate m o ++ L1)) z R
+    (Or.inr rfl)
+  have l4' : StepWrite.copyRun.run (m + 1)
+      ⟨5, List.replicate m y ++ (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))), z, R⟩
+      = ⟨5, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+          y :: (List.replicate (m - 1) y ++ z :: R)⟩ := by
+    rw [show (⟨5, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+          y :: (List.replicate (m - 1) y ++ z :: R)⟩ : Cfg (Fin 10) ΓL)
+        = ⟨5, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+          List.replicate m y ++ z :: R⟩ from by
+      rw [hym]
+      rfl]
+    exact l4
+  -- ⑤ 站到源段第一个 `y` 上
+  have l5 := StepWrite.step_atS5 (Z.reverse ++ x :: (List.replicate m o ++ L1)) y
+    (List.replicate (m - 1) y ++ z :: R)
+  -- ⑥ 复原源段的 `y` → `o`，接受
+  have l6 : StepWrite.copyRun.run (m + 1)
+      ⟨7, s :: (Z.reverse ++ x :: (List.replicate m o ++ L1)), y,
+        List.replicate (m - 1) y ++ z :: R⟩
+      = ⟨8, List.replicate m o ++ (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))),
+          z, R⟩ := by
+    have h := StepWrite.copy_restore (m - 1) (s :: (Z.reverse ++ x
+      :: (List.replicate m o ++ L1))) R
+    rw [show m - 1 + 2 = m + 1 by omega] at h
+    rw [h]
+    rw [StepErase.rep_shift (m - 1) o (s :: (Z.reverse ++ x
+      :: (List.replicate m o ++ L1))), show m - 1 + 1 = m by omega]
+  have h := StepWrite.glue (StepWrite.glue (StepWrite.glue (StepWrite.glue
+    (StepWrite.glue l1 l2) l3) l4') l5) l6
+  have hZlen : Z.length = (W - 1 - m) + Rest.length := by
+    rw [hZdef, List.length_append, List.length_replicate]
+  have hstep : (W - 1 - m + Rest.length) + 3 * m + 6
+      = (Z.length + 1) + 1 + (m - 1 + 2) + (m + 1) + 1 + (m + 1) := by
+    rw [hZlen]; omega
+  rw [hstep]
+  exact h
+
 end StepLeftWrite
 end PvsNP
