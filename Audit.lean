@@ -120,3 +120,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.BranchMirror.slotSep_on_dirStepL
 #print axioms PvsNP.BranchMirror.dirStepL_run_state
 #print axioms PvsNP.BranchMirror.tail3L_run
+
+-- T7 第三批 第 3 件（EnumInner）：真内层机 `Bpar` + 修正接口 + 反例定理
+#print axioms PvsNP.EnumLoop.Bpar_cleanHaltsPT
+#print axioms PvsNP.EnumLoop.Bpar_not_cleanHaltsB
+#print axioms PvsNP.EnumLoop.CleanHaltsPT_of_CleanHaltsB
+#print axioms PvsNP.EnumLoop.B1_cleanHaltsB

@@ -141,5 +141,5 @@ import PvsNP.StepOneStep
 import PvsNP.Link7
 
 import PvsNP.EnumLoop
-
 import PvsNP.ChainJoin
+import PvsNP.EnumInner

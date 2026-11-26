@@ -78,3 +78,73 @@ Tab. 事实上 tabBits s = Tape.dropHead s z S (codeBits s z S)   -- 就是 code
 | `encInput 2 tab [1,0]` 长度 | 35 = 2 + 1 + 30 + 2 |
 | 候选段（最后 2 位） | `"10"` |
 | `unary 1 ↦ ΓL` vs `encU 1` | `"oz"` vs `"ooz"`（不等）/ `unary 3 ↦ "oooz"` = `encU 2` |
+
+## 第 3 件：内层验证器 `Bpar` + 修正性发现（`PvsNP/EnumInner.lean`，~590 行）
+
+### §5 T3 那台接不上的账（为什么没搬 T3）
+
+T3 的链是**带标记的**：`LookupTM.pos`/`goSep` 扫表时把 `o` 涂成 `x`，`bridge3` 再涂 `w`；
+整条链没有「擦标记 → 把头送回第 0 格」的复位相位。而 `CleanHaltsB B m b` 要的是
+**逐字回原位**（终点格局 = 起点格局，连左文那格空白都要一样）。`Link7` 的出口还写着
+是 `bridge3` 出口、和 `stepB` 的入口形状对不上（见 `NOTES_T3_link_plan.md` §4/§6）。
+⇒ 硬把 T3 当 `B` 只能 `admit` 复位；违反零 sorry。所以换成真干活、真复位的 `Bpar`。
+
+### 修正性发现（这条比机器本身值钱）
+
+**字面 `CleanHaltsB` 对「读满 `m` 位」的验证器不可满足。** 理由是 `TM.move` 的语义：
+任何扫到候选**右端空白格**再回程的机器，那格 `none` 会永久留在 `right` 里 —— 终点必然
+是比 `homeAt q bs` **多一格尾随空白**的形状。所以接口得放宽成：
+
+```
+homeBlanks q bs k := ⟨q, (homeAt q bs).left, (homeAt q bs).head,
+                          (homeAt q bs).right ++ List.replicate k none⟩
+CleanHaltsPT B m := ∀ s, s.length = m → ∃ t k, (B.run t (homeAt B.start s) = homeBlanks B.accept s k
+                                              ∨ ... = homeBlanks B.reject s k) ∧ 安全半句
+```
+
+机器可验证的反例：`Bpar_not_cleanHaltsB (m) (hm : 1 ≤ m) : ¬ CleanHaltsB Bpar m (2*m+2)`
+（靠 `homeAt_ne_homeBlanks_one` + `TM.run_of_halted` + `t ≤ 2*m+2`）。
+
+**字面接口只容得下「只读有界前缀」的验证器**：`B1`（Fin 4，看第一格就停、全 `stay`）
+满足字面 `CleanHaltsB B1 m 1`，一步都不动头 —— 所以 `InnerOK` 不是空壳，
+只是容不下读满全串的机器。
+
+### 机器与定理
+
+`Bpar`（Fin 7）：`0/1` 右扫翻奇偶 → 撞右端空白转 `2/3` → 左扫（**从不写格子**，δ 写回恒为
+读到的 `g`）→ 撞左边空白右移一格 → `5` accept（偶）/ `6` reject（奇）。
+
+| 定理 | 内容 |
+|---|---|
+| `par_scan` | `run L (homeAt start bs) = ⟨sc p, pack bs.reverse ++ [none], none, []⟩` |
+| `par_rewind` / `par_prehalt` / `par_prehalt'` | 回程把 `pack W.reverse` 逐字拼回 `right` |
+| `par_halt_step` / `par_return` | 最后一步 = `homeBlanks (haltOf p) bs 1` |
+| `Bpar_safe` | 前 `2m+2` 步都不在 accept/reject（三段 + `not_halted_run_add` 拼） |
+| `Bpar_cleanHaltsPT (m)` | **修正接口的真实例**：`2m+2` 步，空候选 `k = 0`（严格回原位） |
+| `Bpar_not_cleanHaltsB` | **机器可验证反例**：字面接口不成立（m ≥ 1） |
+| `B1_cleanHaltsB (m)` | **字面接口的真实例**：一步、原地停 |
+| `InnerOKPT` / `InnerOK.toPT` | 放宽版接口束 + 「字面 ⇒ 放宽」桥 |
+| `B1_innerOK` / `Bpar_innerOKPT` | 两套接口束各自的实例（`InnerOK` 真的有实例，不是默认成立） |
+| `loop_decides_B1` | 把 `B1` 代进 `loop_decides`（库内验证器上的完整判定链） |
+
+### `#eval`（`scratch/probe_b3_inner.lean`）
+
+| 检查 | 实测 |
+|---|---|
+| `Bpar.run 8` on `[1,0,1]` | `"5 | _ ⟨101_⟩"`（偶数个 1 → accept）/ 4 个 1 的 `[1,0,0]` → reject |
+| `run 8 == homeAt accept [1,0,1]` | `false`（**这就是修正性事实**） |
+| `run 8 == homeBlanks accept [1,0,1] 1` | `true` |
+| `run 7` 是否已停机 | `false`（安全半句撑到 8） |
+| 空候选 `run 2 == homeAt accept []` | `true`（`k = 0`） |
+| 带子逐字 | `left = [none]`、`head :: right = 1 :: [0,1,none]`（一位没改） |
+| `loopTM B1` (m=3) 5 / 10 / 20 步 | `"R0 | ⟨_100⟩"` → `"R4 | _ ⟨100⟩"` → 不变 |
+| `run 20 == homeAt (inr 4) [1,0,0]` | `true`（候选 = `incN 1 000`） |
+| `k=0..7` 里被 `B1` 拒的 | `[1,3,5,7]`（首格为 1 者）——RHS 的存在性证据 |
+| `loopTM Bpar` m=3 跑 30 步 | `Sum.inr 4`（接得上，只是没走满回合） |
+
+### 留账
+
+`InnerOK` 里嵌的是字面 `CleanHaltsB`，所以 `Bpar` 只能进 `InnerOKPT`。若 T9 要用「读满
+全串」的验证器，得先把 `loop_decides` 一系（`cleanHalts`/`clean_reject_of_run_reject`/
+`loop_decides`）整体搬到 `CleanHaltsPT` 上 —— `CleanHaltsPT_of_CleanHaltsB` 只证了反方向，
+正方向（放宽 ⇒ 字面）**不成立**（`Bpar_not_cleanHaltsB` 就是反例）。这条是搬运工作量，不是漏洞。

@@ -27,6 +27,11 @@ def collect_names():
     return names
 
 
+def module_names():
+    """`PvsNP/*.lean` 的文件名主干：文档里点名「`LookupTM`」指的是模块，不是声明。"""
+    return {f.stem for f in (ROOT / "PvsNP").glob("*.lean")}
+
+
 # 明说「还没证 / 待证」的行不算假声称
 HONEST = ("还没证", "尚未证", "待证", "未证", "TODO", "要证", "需要", "计划", "下一步", "未做",
           "尚未存在", "尚不存在", "待建", "未建")
@@ -45,6 +50,7 @@ def backticks(text):
 def main():
     names = collect_names()
     short = {n.split(".")[-1] for n in names}
+    mods = module_names()
     mds = sorted(ROOT.glob("NOTES_*.md")) + sorted(ROOT.glob("HANDOFF_*.md"))
     targets = LEAN + (mds if "--md" in sys.argv else [])
     bad = []
@@ -62,6 +68,8 @@ def main():
                 continue
             if cand == f.stem + "TM" or cand == f.stem:
                 continue  # 模块名
+            if cand in mods:
+                continue  # 点名的其它模块（如 `LookupTM` = PvsNP/LookupTM.lean）
             if re.fullmatch(r"[a-z]_[a-z]+", cand):
                 continue  # 数学记法 d_i 之类
             bad.append((f.relative_to(ROOT), cand))
