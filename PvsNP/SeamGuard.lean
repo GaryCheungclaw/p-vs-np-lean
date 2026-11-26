@@ -1,4 +1,5 @@
 import PvsNP.T9Total
+import PvsNP.T9Loop5
 
 /-!
 # 接缝守卫（Seam Guard）
@@ -17,7 +18,9 @@ import PvsNP.T9Total
   以及「接错的接缝不会被拦下」；
 * §1 T9 具体：出口带子**不是任何**轮入口的带子（任意参数都不行），所以把出口硬注入成
   下一轮入口之后，机器虽然站在合法入口状态上，带子已经不是任何「轮」；
-* §2 把上面两条接到真跑上（`joinTM ▸ joinTM`，第 `roundSteps + 1` 步 = 交接点）。
+* §2 把上面两条接到真跑上（`joinTM ▸ joinTM`，第 `roundSteps + 1` 步 = 交接点）；
+* §3 实测（`#eval` 量形状）；
+* §4 对照 `T9Loop5` 的安全接缝（`t9loop5_seam_tape`）。
 
 判据：零 sorry、零 admit、零新公理（只 `propext` / `Classical.choice` / `Quot.sound`）。
 -/
@@ -53,6 +56,10 @@ theorem tapeEq_iff {Q Q' Γ : Type} (c : Cfg Q Γ) (d : Cfg Q' Γ) :
   ⟨fun h => ⟨h.left_eq, h.head_eq, h.right_eq⟩, fun h => ⟨h.1, h.2.1, h.2.2⟩⟩
 
 theorem tapeEq_refl {Q Γ : Type} (c : Cfg Q Γ) : TapeEq c c := ⟨rfl, rfl, rfl⟩
+
+theorem TapeEq.symm {Q Q' Γ : Type} {a : Cfg Q Γ} {b : Cfg Q' Γ}
+    (h : TapeEq a b) : TapeEq b a :=
+  ⟨h.left_eq.symm, h.head_eq.symm, h.right_eq.symm⟩
 
 theorem TapeEq.trans {Q Q' Q'' Γ : Type} {a : Cfg Q Γ} {b : Cfg Q' Γ} {c : Cfg Q'' Γ}
     (h1 : TapeEq a b) (h2 : TapeEq b c) : TapeEq a c :=
@@ -212,6 +219,29 @@ def tp (l : List ΓL) : String := String.intercalate " " (l.map sn)
 #eval s!"再跑 20 步（垃圾还会被继续写）= {tp ((T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1 + 20) (twoRoundInG 5 1 2 1 3 2 [] [] [])).left.reverse)} <{tp [(T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1 + 20) (twoRoundInG 5 1 2 1 3 2 [] [] [])).head]}> {tp ((T9Total.twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1 + 20) (twoRoundInG 5 1 2 1 3 2 [] [] [])).right)}"
 #eval s!"出口带子里的 z 总数 = {((roundOut 5 1 2 1 3 2 [] [] []).right).count (z : ΓL)}"
 
+/-- **接缝契约（正面）**：若出口带子逐字等于 `N` 的入口带子，则交接点**就是** `N` 的入口
+    （只差状态包装）。这是能往下接的形状 —— 与上面的 `seq_handoff_not_entry` 互为对照。 -/
+theorem seq_handoff_tape_eq_entry {Q₁ Q₂ Γ : Type} [DecidableEq Q₁] [DecidableEq Q₂]
+    (M : TM Q₁ Γ) (N : TM Q₂ Γ) (c : Cfg Q₁ Γ) (d : Cfg Q₂ Γ)
+    (hacc : c.state = M.accept) (h : TapeEq c d) :
+    ((M.seq N).step ⟨Sum.inl c.state, c.left, c.head, c.right⟩).left = d.left
+      ∧ ((M.seq N).step ⟨Sum.inl c.state, c.left, c.head, c.right⟩).head = d.head
+      ∧ ((M.seq N).step ⟨Sum.inl c.state, c.left, c.head, c.right⟩).right = d.right := by
+  rw [hacc, TM.seq_step_accept]
+  exact ⟨h.left_eq, h.head_eq, h.right_eq⟩
+
+/-! ## 4. 对照：安全的接缝长什么样（`T9Loop5` 的 `cg_seam`）
+
+审计说「`T9Loop5` 那条线是安全的」，这里把它变成本文件里可查的一条：`T9Loop5` 的
+轮出口带子（`dg1`）**逐字等于**下一轮入口带子（`cg1 W q src src`）。 -/
+
+/-- **安全对照**：`T9Loop5` 的出口带子 = 下一轮入口带子（引用 `T9D.cg_seam`）。 -/
+theorem t9loop5_seam_tape (W q mir src : ℕ) (L R : List ΓL) :
+    TapeEq (T9D.dg1 W q mir src L R) (T9D.cg1 W q src src L R) := by
+  have h := T9D.cg_seam W q mir src L R
+  exact ⟨congrArg (fun c => c.left) h, congrArg (fun c => c.head) h,
+    congrArg (fun c => c.right) h⟩
+
 end SeamGuard
 end PvsNP
 
@@ -223,3 +253,5 @@ end PvsNP
 #print axioms PvsNP.SeamGuard.twoRound_run_first
 #print axioms PvsNP.SeamGuard.twoRound_run_handoff
 #print axioms PvsNP.SeamGuard.twoRound_handoff_not_any_entry
+#print axioms PvsNP.SeamGuard.seq_handoff_tape_eq_entry
+#print axioms PvsNP.SeamGuard.t9loop5_seam_tape

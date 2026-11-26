@@ -160,16 +160,17 @@
 
 ---
 
-## 4. 本次新加的守卫（`PvsNP/SeamGuard.lean`，8 条定理）
+## 4. 本次新加的守卫（`PvsNP/SeamGuard.lean`，10 条定理）
 
 ### 4.1 通用（§0）
 
 | 定理 | 内容 |
 |---|---|
-| `TapeEq`（structure）+ `tapeEq_iff` / `tapeEq_refl` / `TapeEq.trans` | 接缝只谈带子：左文 + 头 + 右文逐字相等（状态不管） |
+| `TapeEq`（structure）+ `tapeEq_iff` / `tapeEq_refl` / `TapeEq.symm` / `TapeEq.trans` | 接缝只谈带子：左文 + 头 + 右文逐字相等（状态不管） |
 | `seq_bridge_blind` | `(M.seq N).δ (Sum.inl M.accept) a = (Sum.inr N.start, a, stay)` —— **交接转移与带子无关**，机器层面没有「形状不对就拒绝」的可能 |
 | `seq_bridge_tape` | 交接步只换状态，带子三样逐字不动 |
 | `seq_handoff_not_entry` | 若一条带子不属于任何合法入口（`E`），交接之后也不属于 —— **接错的接缝不会被拦下** |
+| `seq_handoff_tape_eq_entry` | **正面契约**：若出口带子逐字 = 入口带子，交接带子逐字 = `N` 的入口带子（与上一条互为反面） |
 
 ### 4.2 T9 接缝（§1–§2）
 
@@ -189,7 +190,15 @@
         ≠ ⟨Sum.inr (roundIn 参数').state, (roundIn 参数').left, head, right⟩
 ```
 
-### 4.3 实测（先量形状，再写定理）
+### 4.3 对照：安全的接缝长什么样
+
+| 定理 | 内容 |
+|---|---|
+| `t9loop5_seam_tape` | `T9Loop5` 的轮出口带子（`dg1`）**逐字等于**下一轮入口带子（`cg1 W q src src`）；引自 `T9D.cg_seam` |
+
+这样「`T9Loop5` 安全 / `T9Total` 不安全」就不是散文，而是同一文件里两条可查的定理。
+
+### 4.4 实测（先量形状，再写定理）
 
 ```
 入口 preS 的 z 个数 = 1
@@ -199,7 +208,7 @@
 再跑 20 步（垃圾还会被继续写）= s x x x z w s x x x z w <o> o o o z o o x w w s o o z
 ```
 
-公理：`seq_*` 三条只用 `propext / Quot.sound`；其余五条 `propext / Classical.choice / Quot.sound`。
+公理：全部在 `propext / Classical.choice / Quot.sound` 之内（`seq_*` 系不带 `Classical.choice`）。
 零 sorry、零 admit。
 
 ---
