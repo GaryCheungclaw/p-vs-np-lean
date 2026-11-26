@@ -167,5 +167,133 @@ theorem markGap_run (ν : ℕ) (hν : 1 ≤ ν) (L : List ΓL) (c : ΓL) (R : Li
     rw [← rep_w_succ k (s :: c :: R)]
     exact mg_stepX L (List.replicate (k + 1) w ++ s :: c :: R)
 
+
+/-! ## 2. `unmarkGap`：`x w^p s` → `w^(p+2)`（`markGap` 的逆） -/
+
+/-- 0：把 `x` 写成 `y` 右行；1：右行走 `w` 到 `s`；2：左行走 `w` 见 `y` 写回 `w` 接受。 -/
+def unmarkGap : TM (Fin 5) ΓL where
+  start := 0
+  accept := 3
+  reject := 4
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if q = 0 then
+      (if g = x then (1, y, Dir.right) else (4, g, Dir.stay))
+    else if q = 1 then
+      (if g = w then (1, w, Dir.right)
+       else if g = s then (2, w, Dir.left) else (4, g, Dir.stay))
+    else if q = 2 then
+      (if g = w then (2, w, Dir.left)
+       else if g = y then (3, w, Dir.stay) else (4, g, Dir.stay))
+    else (q, g, Dir.stay)
+
+theorem um_start : unmarkGap.start = (0 : Fin 5) := rfl
+theorem um_accept : unmarkGap.accept = (3 : Fin 5) := rfl
+theorem um_reject : unmarkGap.reject = (4 : Fin 5) := rfl
+
+theorem um_step0 (L : List ΓL) (b : ΓL) (Y : List ΓL) :
+    unmarkGap.run 1 ⟨0, L, x, b :: Y⟩ = ⟨1, y :: L, b, Y⟩ := by
+  show unmarkGap.step ⟨0, L, x, b :: Y⟩ = _
+  simp [TM.step, TM.halted, TM.move, unmarkGap, show (0 : Fin 5) ≠ 3 from by decide,
+    show (0 : Fin 5) ≠ 4 from by decide]
+
+theorem um_stepW (L : List ΓL) (b : ΓL) (Y : List ΓL) :
+    unmarkGap.run 1 ⟨1, L, w, b :: Y⟩ = ⟨1, w :: L, b, Y⟩ := by
+  show unmarkGap.step ⟨1, L, w, b :: Y⟩ = _
+  simp [TM.step, TM.halted, TM.move, unmarkGap, show (1 : Fin 5) ≠ 3 from by decide,
+    show (1 : Fin 5) ≠ 4 from by decide]
+
+theorem um_stepS (b : ΓL) (L : List ΓL) (Y : List ΓL) :
+    unmarkGap.run 1 ⟨1, b :: L, s, Y⟩ = ⟨2, L, b, w :: Y⟩ := by
+  show unmarkGap.step ⟨1, b :: L, s, Y⟩ = _
+  simp [TM.step, TM.halted, TM.move, unmarkGap, show (1 : Fin 5) ≠ 3 from by decide,
+    show (1 : Fin 5) ≠ 4 from by decide, show s ≠ w from by decide]
+
+theorem um_stepB (b : ΓL) (L : List ΓL) (Y : List ΓL) :
+    unmarkGap.run 1 ⟨2, b :: L, w, Y⟩ = ⟨2, L, b, w :: Y⟩ := by
+  show unmarkGap.step ⟨2, b :: L, w, Y⟩ = _
+  simp [TM.step, TM.halted, TM.move, unmarkGap, show (2 : Fin 5) ≠ 3 from by decide,
+    show (2 : Fin 5) ≠ 4 from by decide]
+
+theorem um_stepY (L : List ΓL) (Y : List ΓL) :
+    unmarkGap.run 1 ⟨2, L, y, Y⟩ = ⟨3, L, w, Y⟩ := by
+  show unmarkGap.step ⟨2, L, y, Y⟩ = _
+  simp [TM.step, TM.halted, TM.move, unmarkGap, show (2 : Fin 5) ≠ 3 from by decide,
+    show (2 : Fin 5) ≠ 4 from by decide, show y ≠ w from by decide]
+
+theorem um_go_aux (n j : ℕ) (hj : j ≤ n) (M : List ΓL) (T : List ΓL) :
+    unmarkGap.run j ⟨1, M, w, List.replicate n w ++ T⟩
+      = ⟨1, List.replicate j w ++ M, w, List.replicate (n - j) w ++ T⟩ := by
+  induction j generalizing n M with
+  | zero => rfl
+  | succ m ih =>
+    obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
+    rw [rep_w_succ, show m + 1 = 1 + m by omega, TM.run_add,
+      um_stepW M w (List.replicate n' w ++ T)]
+    rw [ih n' (by omega) (w :: M), show List.replicate m w ++ w :: M
+      = List.replicate (m + 1) w ++ M from rep_w_cons m M]
+    rw [show List.replicate (n' + 1 - (1 + m)) w = List.replicate (n' - m) w from by
+      congr 1; omega]
+    rw [show List.replicate (1 + m) w = List.replicate (m + 1) w from by congr 1; omega]
+
+theorem um_back_aux (m j : ℕ) (hj : j ≤ m) (L : List ΓL) (Z : List ΓL) :
+    unmarkGap.run j ⟨2, List.replicate m w ++ y :: L, w, Z⟩
+      = ⟨2, List.replicate (m - j) w ++ y :: L, w, List.replicate j w ++ Z⟩ := by
+  induction j generalizing m L Z with
+  | zero => rfl
+  | succ r ih =>
+    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+    rw [rep_w_succ, show r + 1 = 1 + r by omega, TM.run_add,
+      um_stepB w (List.replicate m' w ++ y :: L) Z]
+    rw [ih m' (by omega) L (w :: Z)]
+    rw [show List.replicate r w ++ w :: Z = List.replicate (r + 1) w ++ Z from rep_w_cons r Z]
+    rw [show List.replicate (m' + 1 - (1 + r)) w = List.replicate (m' - r) w from by
+      congr 1; omega]
+    rw [show List.replicate (1 + r) w = List.replicate (r + 1) w from by congr 1; omega]
+
+/-- **拆缝（主定理）**：`x w^(ν-1) s` 还原成 `w^(ν+1)`，读头回到缝第一格。步数 `2ν+1`。 -/
+theorem unmarkGap_run (ν : ℕ) (hν : 1 ≤ ν) (L : List ΓL) (c : ΓL) (R : List ΓL) :
+    unmarkGap.run (2 * ν + 1) ⟨0, L, x, List.replicate (ν - 1) w ++ s :: c :: R⟩
+      = ⟨3, L, w, List.replicate ν w ++ c :: R⟩ := by
+  obtain ⟨p, rfl⟩ : ∃ p, ν = p + 1 := ⟨ν - 1, by omega⟩
+  rcases p with _ | k
+  · -- 退化：缝只有 `x s` 两格
+    rw [show List.replicate (0 + 1 - 1) w ++ s :: c :: R = s :: c :: R from rfl]
+    rw [show 2 * (0 + 1) + 1 = 1 + (1 + 1) by omega]
+    rw [TM.run_add, um_step0 L s (c :: R)]
+    rw [TM.run_add, um_stepS y L (c :: R)]
+    exact um_stepY L (w :: c :: R)
+  · rw [show k + 1 + 1 - 1 = k + 1 by omega]
+    rw [show 2 * (k + 1 + 1) + 1 = 1 + (k + (1 + (1 + (k + (1 + 1))))) by omega]
+    rw [TM.run_add, rep_w_succ k (s :: c :: R),
+      um_step0 L w (List.replicate k w ++ s :: c :: R)]
+    rw [TM.run_add, um_go_aux k k (le_refl k) (y :: L) (s :: c :: R)]
+    rw [show k - k = 0 from by omega,
+      show List.replicate 0 w ++ s :: c :: R = s :: c :: R from rfl]
+    rw [TM.run_add, um_stepW (List.replicate k w ++ y :: L) s (c :: R)]
+    rw [TM.run_add, um_stepS w (List.replicate k w ++ y :: L) (c :: R)]
+    rw [TM.run_add, um_back_aux k k (le_refl k) L (w :: c :: R)]
+    rw [show k - k = 0 from by omega,
+      show List.replicate 0 w ++ y :: L = y :: L from rfl]
+    rw [TM.run_add, um_stepB y L (List.replicate k w ++ w :: c :: R)]
+    rw [um_stepY L (w :: (List.replicate k w ++ w :: c :: R))]
+    rw [← rep_w_succ k (w :: c :: R), rep_w_cons (k + 1) (c :: R)]
+
+/-- **往返（摆过去再摆回来）**：`markGap` 的出口带子（`L | x | w^(ν-1) s c…`）正是
+`unmarkGap` 的入口；把状态号换成 `unmarkGap.start` 再跑 `2ν+1` 步，带子逐字回到原样
+（读头也回到缝第一格），只是状态停在 `unmarkGap.accept`。 -/
+theorem mark_unmark (ν : ℕ) (hν : 1 ≤ ν) (L : List ΓL) (c : ΓL) (R : List ΓL) (hc : c ≠ w) :
+    ∃ cf : Cfg (Fin 6) ΓL,
+      markGap.run (2 * ν + 3) ⟨0, L, w, List.replicate ν w ++ c :: R⟩ = cf
+      ∧ unmarkGap.run (2 * ν + 1) ⟨0, cf.left, cf.head, cf.right⟩
+          = ⟨3, L, w, List.replicate ν w ++ c :: R⟩ := by
+  refine ⟨⟨4, L, x, List.replicate (ν - 1) w ++ s :: c :: R⟩, markGap_run ν hν L c R hc, ?_⟩
+  exact unmarkGap_run ν hν L c R
+
 end GapAdapt
 end PvsNP
+
+#print axioms PvsNP.GapAdapt.markGap_run
+#print axioms PvsNP.GapAdapt.unmarkGap_run
+#print axioms PvsNP.GapAdapt.mark_unmark
