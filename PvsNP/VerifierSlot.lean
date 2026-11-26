@@ -390,6 +390,107 @@ theorem budget_gen {m n b Kc k₀ k L : ℕ} (hm : 1 ≤ m) (hk : 1 ≤ k)
   rw [h4eq]
   omega
 
+/-! ## 7. 落地：`chainDeciderGen` 在 `|x|³+3` 空间内接受（`B` 任意） -/
+
+/-- **主定理（参数化）**：对**任意**内层机 `B`，只要它交出 `InnerSlot` + 逐轮数据
+（`AcceptRound` / `RejectRound`）+ 每轮步数 `b + 2m + 7 ≤ 2^|x|`，
+`chainDeciderGen B l.length` 就在 `|x|³+3` 空间内接受真输入 `encInput m tab 0^m`。
+
+**这里没有一条「真内层机存在」的假设**：`b`、`k₀`、`s₀` 都是数据；
+`k = l.length + 16 + card Qb`。 -/
+theorem chainDeciderGen_acceptsInSpace (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as)
+    (slot : InnerSlot B) {b k₀ : ℕ} {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    (hacc : ∀ (j : ℕ), j < k₀ → ∀ sj, incN j (List.replicate m false) = some sj →
+      AcceptRound B b 1 sj)
+    (hrej : RejectRound B b 1 s₀)
+    (hb : b + 2 * m + 7 ≤
+      2 ^ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length) :
+    acceptsInSpace (chainDeciderGen B l.length).M
+      (encInput m (l.flatMap CodeBits.unary) (List.replicate m false))
+      ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ 3 + 3) = true := by
+  set x := encInput m (l.flatMap CodeBits.unary) (List.replicate m false) with hx
+  obtain ⟨K, hK, hstate, hspace⟩ := chainGen_accept_and_space B m hm l hl a as htab slot hs₀ hacc hrej
+  -- ### 长度 + `k ≥ 1`
+  have hxl : x.length = ((m + 1) + (l.sum + l.length)) + m := by
+    rw [hx, encInput_length]
+    have htab' : (l.flatMap CodeBits.unary).length = l.sum + l.length := by
+      rw [← encNats_eq_flatMap]
+      exact encNats_length l
+    rw [htab']
+    simp only [List.length_replicate]
+  have hk : 1 ≤ l.length + 16 + Fintype.card Qb := by omega
+  -- ### `k₀ < 2^m`（从 `incN` 的数值账推）
+  have hlen : s₀.length = m := by
+    have := incN_length k₀ (List.replicate m false) s₀ hs₀
+    simpa using this
+  have hk₀ : k₀ < 2 ^ m := by
+    have h1 : b2n s₀ = b2n (List.replicate m false) + k₀ := b2n_incN k₀ _ _ hs₀
+    rw [b2n_replicate_false] at h1
+    have h2 : b2n s₀ < 2 ^ s₀.length := b2n_lt s₀
+    rw [hlen] at h2
+    omega
+  -- ### 步数预算
+  have hbudget : ((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1 + K) ≤
+      configCount (l.length + 16 + Fintype.card Qb) 3 (x.length ^ 3 + 3) :=
+    budget_gen (m := m) (n := x.length) (b := b) (Kc := K) (k₀ := k₀)
+      (k := l.length + 16 + Fintype.card Qb) (L := l.sum + l.length)
+      hm hk (by rw [hxl]) hk₀ (show b + 2 * m + 7 ≤ 2 ^ x.length from hb) hK
+  -- ### 空间：`2(|x|+1) ≤ |x|³+3`
+  have hsp2 : ∀ i ≤ ((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1 + K),
+      ((EnumChain.chainTM B l.length).run i
+        ((EnumChain.chainTM B l.length).init x)).space ≤ x.length ^ 3 + 3 := by
+    intro i hi
+    have h1 : ((EnumChain.chainTM B l.length).run i
+        ((EnumChain.chainTM B l.length).init x)).space ≤ 2 * (x.length + 1) := by
+      have h := hspace i hi
+      rw [pow_one] at h
+      exact h
+    have h2 : 2 * (x.length + 1) ≤ x.length ^ 3 + 3 := two_mul_add_le x.length
+    omega
+  -- ### 外推到 `configCount` 步
+  have hhalt : (EnumChain.chainTM B l.length).halted
+      ((EnumChain.chainTM B l.length).run
+        (((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1 + K))
+        ((EnumChain.chainTM B l.length).init x)) := Or.inl hstate
+  have hspT : ∀ i ≤ configCount (l.length + 16 + Fintype.card Qb) 3 (x.length ^ 3 + 3),
+      ((EnumChain.chainTM B l.length).run i ((EnumChain.chainTM B l.length).init x)).space
+        ≤ x.length ^ 3 + 3 :=
+    HaltBound.space_le_of_halted_run (EnumChain.chainTM B l.length) hhalt
+      (hsp2 _ le_rfl)
+  have hstT : ((EnumChain.chainTM B l.length).run
+      (configCount (l.length + 16 + Fintype.card Qb) 3 (x.length ^ 3 + 3))
+      ((EnumChain.chainTM B l.length).init x)).state = (EnumChain.chainTM B l.length).accept := by
+    rw [HaltBound.run_eq_of_halted_run (EnumChain.chainTM B l.length) hhalt hbudget]
+    exact hstate
+  -- ### 收口
+  rw [chainDeciderGen_acceptsInSpace_eq]
+  exact acceptsInSpaceBound_of_run (EnumChain.chainTM B l.length) x _ _ hspT hstT
+
+/-! ## 8. 自检：`B := Bpar` 时参数化版退化成 §9 那台玩具机 -/
+
+/-- **一致性自检**：`Bpar : TM (Fin 7) (Option Bool)`，所以
+`chainDeciderGen Bpar l.length` 的 `k = l.length + 16 + 7 = l.length + 23`，与
+`SDInst.chainDecider l` 的 `k` **逐字相同**。即：参数化版确实包含了原来那台写死的玩具机。 -/
+theorem chainDeciderGen_Bpar_k (l : List ℕ) :
+    (chainDeciderGen (Qb := Fin 7) Bpar l.length).k = (SDInst.chainDecider l).k := by
+  simp [chainDeciderGen, SDInst.chainDecider]
+
+/-! ## 9. 公理审计 -/
+
+#print axioms PvsNP.VerifierSlot.chainStateCardGen
+#print axioms PvsNP.VerifierSlot.chainFinTMGen_acceptsInSpaceBound
+#print axioms PvsNP.VerifierSlot.chainDeciderGen
+#print axioms PvsNP.VerifierSlot.chainTM_run_accept_of_rounds
+#print axioms PvsNP.VerifierSlot.chainGen_accept_and_space
+#print axioms PvsNP.VerifierSlot.four_mul_le_four_pow
+#print axioms PvsNP.VerifierSlot.n_add_two_le_two_pow
+#print axioms PvsNP.VerifierSlot.budget_gen
+#print axioms PvsNP.VerifierSlot.chainDeciderGen_acceptsInSpace
+#print axioms PvsNP.VerifierSlot.chainDeciderGen_Bpar_k
+
 end VerifierSlot
 end PvsNP
 

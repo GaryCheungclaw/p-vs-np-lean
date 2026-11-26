@@ -26,6 +26,7 @@ import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
 import PvsNP.OracleAsk
+import PvsNP.VerifierSlot
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -484,8 +485,14 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.negChain_decides
 #print axioms PvsNP.negChain_step_ok_other
 #print axioms PvsNP.outG_acc_or_rej
-
 -- T9 原地对调机（T9Loop8）：单次左旋 + i 次左旋
 #print axioms PvsNP.T9G.sr_rot
 #print axioms PvsNP.T9G.sr_loop_run
 #print axioms PvsNP.T9G.sr_loop_safe
+#print axioms PvsNP.VerifierSlot.chainStateCardGen
+#print axioms PvsNP.VerifierSlot.chainFinTMGen_acceptsInSpaceBound
+#print axioms PvsNP.VerifierSlot.chainDeciderGen
+#print axioms PvsNP.VerifierSlot.chainTM_run_accept_of_rounds
+#print axioms PvsNP.VerifierSlot.chainGen_accept_and_space
+#print axioms PvsNP.VerifierSlot.budget_gen
+#print axioms PvsNP.VerifierSlot.chainDeciderGen_acceptsInSpace
