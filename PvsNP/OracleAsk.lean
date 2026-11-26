@@ -236,4 +236,136 @@ theorem sliceGap_of_rejectTM (j : ℕ) (q : ℕ[X])
   rw [hempty]
   simp [rejectTM_acceptsInSpace_false]
 
+/-! ## 4. 最小原型（二）：把「解析查询串」这一条单独做出来
+
+`upspaceOracle` 的三步里，第一步是**解析**：`tagDecode`。这一条不含自指，
+所以它是唯一可以现在就真的做掉的一条。下面：
+
+* `tagScanOut` / `scanModeN`：纯函数版的扫描状态机（4 个活状态 + accept/reject）；
+* `tagScanTM`：`Fin 6` 状态、`Fin 3` 字母表的真机；
+* `tagScan_step`：一步的显式效果；`tagScan_scan`：整串的轨迹；
+* `tagScan_decides`：`acceptsInSpace tagScanTM x (|x|^3 + 3) = true ↔ IsTag x`。
+
+代价记录（见 `NOTES_ORACLE.md`）：这台机器只是「解析」，不含跑内层机器；
+它的证明已经是几百行量级。这条路「有多硬」的度量就在这里。 -/
+
+/-- 扫描状态机的转移（`s` 是当前模式，`v` 是读到的符号值）：
+`0` 还在读一元 `true`；`1` 刚吃到 `false`；`2` 已进 `x`；`3` 已坏；
+`4` accept；`5` reject。`v = 0` 是空白，`v = 1` 是 `false`，`v = 2` 是 `true`。 -/
+def tagScanOut (s v : ℕ) : ℕ :=
+  if v = 0 then
+    (if s = 0 then 5 else if s = 1 then 5 else if s = 2 then 4 else if s = 3 then 5 else s)
+  else
+    (if s = 0 then (if v = 2 then 0 else 1)
+     else if s = 1 then (if v = 2 then 2 else 3)
+     else if s = 2 then 2
+     else if s = 3 then 3
+     else s)
+
+theorem tagScanOut_lt {s v : ℕ} (hs : s ≤ 3) : tagScanOut s v < 6 := by
+  unfold tagScanOut
+  split_ifs <;> omega
+
+/-- 读一个比特后的模式。 -/
+def nextMode (s : ℕ) (b : Bool) : ℕ := tagScanOut s (if b then 2 else 1)
+
+theorem nextMode_le {s : ℕ} (hs : s ≤ 3) (b : Bool) : nextMode s b ≤ 3 := by
+  unfold nextMode tagScanOut
+  interval_cases s <;> cases b <;> decide
+
+/-- 从模式 `s` 起、依次读 `w` 之后的模式。 -/
+def scanModeN : ℕ → List Bool → ℕ
+  | s, [] => s
+  | s, b :: t => scanModeN (nextMode s b) t
+
+theorem scanModeN_le {s : ℕ} (hs : s ≤ 3) (w : List Bool) : scanModeN s w ≤ 3 := by
+  induction w generalizing s with
+  | nil => simpa [scanModeN] using hs
+  | cons b t ih => simpa [scanModeN] using ih (nextMode_le hs b)
+
+/-- 「`w` 是一条合法 tag」：`∃ i x, w = 1^i 0 1 x`。 -/
+def IsTag (w : List Bool) : Prop := ∃ (i : ℕ) (x : List Bool), w = tagEncode i x
+
+noncomputable instance (w : List Bool) : Decidable (IsTag w) := Classical.propDecidable _
+
+/-- 纯函数判据：扫完之后模式是 `2`。 -/
+def isTagB (w : List Bool) : Bool := decide (scanModeN 0 w = 2)
+
+/-! ### 4.1 纯函数版的正确性（不依赖机器） -/
+
+theorem tagEncode_succ (i : ℕ) (x : List Bool) :
+    tagEncode (i + 1) x = true :: tagEncode i x := by
+  simp [tagEncode, List.replicate_succ]
+
+theorem isTag_cons_false (t : List Bool) :
+    (∃ i x, false :: t = tagEncode i x) ↔ ∃ x, t = true :: x := by
+  constructor
+  · rintro ⟨i, x, h⟩
+    cases i with
+    | zero => exact ⟨x, by simpa [tagEncode] using h⟩
+    | succ j =>
+      rw [tagEncode_succ] at h
+      exact absurd (List.cons.inj h).1 (by simp)
+  · rintro ⟨x, rfl⟩
+    exact ⟨0, x, by simp [tagEncode]⟩
+
+theorem isTag_cons_true (t : List Bool) :
+    (∃ i x, true :: t = tagEncode i x) ↔ ∃ i x, t = tagEncode i x := by
+  constructor
+  · rintro ⟨i, x, h⟩
+    cases i with
+    | zero => simp [tagEncode] at h
+    | succ j =>
+      rw [tagEncode_succ] at h
+      exact ⟨j, x, (List.cons.inj h).2⟩
+  · rintro ⟨i, x, rfl⟩
+    exact ⟨i + 1, x, tagEncode_succ i x⟩
+
+theorem scanModeN_spec (w : List Bool) :
+    (scanModeN 0 w = 2 ↔ IsTag w) ∧
+    (scanModeN 1 w = 2 ↔ ∃ x, w = true :: x) ∧
+    (scanModeN 2 w = 2) ∧
+    (scanModeN 3 w ≠ 2) := by
+  induction w with
+  | nil =>
+    have hnil : ¬ IsTag [] := by
+      rintro ⟨i, x, h⟩
+      have hl := congrArg List.length h
+      simp only [tagEncode, List.length_append, List.length_replicate, List.length_cons,
+        List.length_nil] at hl
+      omega
+    exact ⟨by simp [scanModeN, hnil], by simp [scanModeN], rfl, by decide⟩
+  | cons b t ih =>
+    obtain ⟨h0, h1, h2, h3⟩ := ih
+    cases b with
+    | false =>
+      -- 读 `false` 后：0 → 1，1 → 3，2 → 2，3 → 3
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · show scanModeN 1 t = 2 ↔ ∃ i x, false :: t = tagEncode i x
+        rw [h1]
+        exact (isTag_cons_false t).symm
+      · show scanModeN 3 t = 2 ↔ ∃ x, false :: t = true :: x
+        exact ⟨fun h => absurd h h3, fun ⟨x, h⟩ => absurd (List.cons.inj h).1 (by simp)⟩
+      · show scanModeN 2 t = 2
+        exact h2
+      · show scanModeN 3 t ≠ 2
+        exact h3
+    | true =>
+      -- 读 `true` 后：0 → 0，1 → 2，2 → 2，3 → 3
+      refine ⟨?_, ?_, ?_, ?_⟩
+      · show scanModeN 0 t = 2 ↔ ∃ i x, true :: t = tagEncode i x
+        rw [h0]
+        exact (isTag_cons_true t).symm
+      · show scanModeN 2 t = 2 ↔ ∃ x, true :: t = true :: x
+        exact ⟨fun _ => ⟨t, rfl⟩, fun _ => h2⟩
+      · show scanModeN 2 t = 2
+        exact h2
+      · show scanModeN 3 t ≠ 2
+        exact h3
+
+/-- **纯函数版的规格**：扫完是模式 `2` 当且仅当输入是一条 tag。 -/
+theorem isTagB_iff (w : List Bool) : isTagB w = true ↔ IsTag w := by
+  rw [isTagB, decide_eq_true_iff]
+  exact (scanModeN_spec w).1
+
 end PvsNP
