@@ -288,5 +288,74 @@ theorem stepAOut_to_cmpU_reject (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6
   rw [stepAOut_head_eq_z]
   simp [TM.run, TM.step, TM.halted, TM.move, CmpUnary.cmpU]
 
+/-! ## 3. `T9Total`：把守卫重新绑到**当前**定义上（形状 + 否定，成对）
+
+### 3.1 病根（`NOTES_SEAM_GUARD` §5.1）
+
+`T9Total` 把轮机器重新参数化成 `(W q m k a v)`，并把 `roundIn` / `roundOut` 换成了
+新的形状。旧的否定定理（`T9Loop3` / `T9Loop4` 那批）**在语法上不再适用**，
+于是它重新裸奔，直到有人 `#eval` 出垃圾再补一遍。
+
+`TM.seq` 不会提醒你「你换了下游机器」，所以「重定义不继承守卫」只能在**编译层**抓。
+抓法：守卫的陈述里必须出现**被重定义的那个名字**。
+
+### 3.2 成对守卫
+
+| 定理 | 陈述里的名字 | 作用 |
+|---|---|---|
+| `roundTM_run_shape` | `roundTM.run` | 形状：声明口径 `roundOut` **等于**机器真跑的结果 |
+| `roundTM_run_ne_roundIn` | `roundTM.run` | 否定：机器真跑的结果**不是任何** `roundIn`（任何参数都不行） |
+
+关键是左端是 `roundTM.run …`（**机器语义**），不是 `roundOut …`（**声明**）。
+这两条一改 `roundTM`（重新参数化、换下游、改交接）就同时编译不过；
+而 `roundOut_ne_roundIn`（只提 `roundOut`）在那种情形下**会静默失效** ——
+它只证明「我们**声称**的出口接不上」，没证明「**机器真的**出口接不上」。
+
+另外两条「定义锚」把这件事钉死到定义本身上（`rfl` 级）：
+`roundTM_def_anchor` / `roundIn_def_anchor`。改定义 ⇒ 这两条直接爆。
+-/
+
+/-- **形状守卫**（绑 `roundTM.run`）：一轮真跑的结果 = 声明口径 `roundOut`。 -/
+theorem roundTM_run_shape (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    T9Total.roundTM.run (T9Total.roundSteps W q m k a v A)
+        (T9Total.roundIn W q m k a v A L R6)
+      = T9Total.roundOut W q m k a v A L R6 :=
+  T9Total.round_run W q m k a v A L R6 hq haW hv hk hm hA
+
+/-- **否定守卫**（绑 `roundTM.run`）：一轮**真跑**的结果不是任何一轮的入口 ——
+下游参数怎么选、怎么重新参数化都不行。
+
+跟 `T9Total.roundOut_ne_roundIn` 的区别就在左边：那条说「我们声明的出口 ≠ 入口」，
+这条说「**机器跑出来的**东西 ≠ 入口」。后者才经得住 `roundTM` 被重定义。 -/
+theorem roundTM_run_ne_roundIn (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W)
+    (W' q' m' k' a' v' : ℕ) (A' : List (ℕ × Bool)) (L' R6' : List ΓL) :
+    T9Total.roundTM.run (T9Total.roundSteps W q m k a v A)
+        (T9Total.roundIn W q m k a v A L R6)
+      ≠ T9Total.roundIn W' q' m' k' a' v' A' L' R6' := by
+  rw [T9Total.round_run W q m k a v A L R6 hq haW hv hk hm hA]
+  exact T9Total.roundOut_ne_roundIn W q m k a v A L R6 W' q' m' k' a' v' A' L' R6'
+
+/-- 特例：一轮真跑的结果不是**它自己**的入口（没有不动点、没有闭环）。 -/
+theorem roundTM_no_self_loop (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    T9Total.roundTM.run (T9Total.roundSteps W q m k a v A)
+        (T9Total.roundIn W q m k a v A L R6)
+      ≠ T9Total.roundIn W q m k a v A L R6 :=
+  roundTM_run_ne_roundIn W q m k a v A L R6 hq haW hv hk hm hA
+    W q m k a v A L R6
+
+/-- 定义锚：当前的轮机器就是 `ChainJoin.joinTM`（`oneStep ▸ phase12`）。 -/
+theorem roundTM_def_anchor : T9Total.roundTM = ChainJoin.joinTM := rfl
+
+/-- 定义锚：当前的轮入口就是 `oneStepIn` 抬一层。 -/
+theorem roundIn_def_anchor (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    T9Total.roundIn W q m k a v A L R6
+      = ChainJoin.inject (StepB.oneStepIn W q m k a v A L R6) := rfl
+
 end SeamGuard2
 end PvsNP
