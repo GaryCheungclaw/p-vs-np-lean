@@ -28,6 +28,7 @@ import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
 import PvsNP.T9Loop9
+import PvsNP.T9Loop10
 import PvsNP.OracleAsk
 import PvsNP.VerifierSlot
 open PvsNP PvsNP.Natural
@@ -560,6 +561,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9H.loop_exit_rewrite_len
 #print axioms PvsNP.T9H.loop_exit_len_forces_k
 #print axioms PvsNP.T9H.loop_exit_rewrite_shrink
+-- T9 第十批（T9Loop10）：搬段逆收口 + 搬完仍不是 oneStepIn（全参数全称否定）
+#print axioms PvsNP.T9I.back_run
+#print axioms PvsNP.T9I.backOut_right_form
+#print axioms PvsNP.T9I.encCellW_val_inj
+#print axioms PvsNP.T9I.block_tail_ne
+#print axioms PvsNP.T9I.noS_append_s_inj
+#print axioms PvsNP.T9I.encCellsW_inj
+#print axioms PvsNP.T9I.backOut_right_ne_oneStepIn
+#print axioms PvsNP.T9I.loopBack_run
 
 -- T7 铺带机：任意输入现算并铺 encInput
 #print axioms PvsNP.PadInput.padTM_pre

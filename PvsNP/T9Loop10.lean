@@ -32,11 +32,12 @@ namespace T9I
 open PvsNP Lookup Lookup.CfgCodec
 open PvsNP.T9G (QSW NoY segSwap segSwap_core segSwap_blank segSwap_accept segSwap_reject
   seamB seamN seamSteps seamB_length noY_append noY_encCellsW noY_srcSeg)
-open PvsNP.T9H (QSegC QLoop loopTM loopIn loopOut loopSteps loop_run
+open PvsNP.T9H (QSegC QLoop loopTM loopIn loopOut loopSteps loop_run loopTM_blank
   loopOut_right_form loopOut_srcSeg oneStepIn_right_form encU_len)
 open PvsNP.T9 (srcSeg srcSeg_length)
 open PvsNP.T9C (roundMid)
 open PvsNP.StepB (oneStepIn)
+open PvsNP.Search5Run (seq_round)
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -242,6 +243,16 @@ theorem encCellsW_inj (W : ℕ) (vs vs' : List (ℕ × Bool))
   rw [hlen, decCellsAuxW_encCellsW W vs' [] hvs'] at key
   simpa [skipW] using key
 
+/-- **镜像格的值可以读回来**：`encCellW W k = encCellW W m ⇒ k = m`（出口装的是源值 `k`，
+入口装的是状态 `m`，两者只有 `k = m` 时才一样）。 -/
+theorem encCellW_val_inj (W k m : ℕ) (hk : k + 2 ≤ W) (hm : m + 2 ≤ W)
+    (h : encCellW W k = encCellW W m) : k = m := by
+  have hh := congrArg (fun l => PvsNP.Lookup.CfgCodec.decCell (l ++ ([] : List ΓL))) h
+  rw [PvsNP.Lookup.CfgCodec.decCellW_encCellW W k hk,
+    PvsNP.Lookup.CfgCodec.decCellW_encCellW W m hm] at hh
+  simp only [Option.some.injEq, Prod.mk.injEq] at hh
+  exact hh.1
+
 /-- **格块末格永不相容**：出口格块收在「头格 `(k,true)`」，入口格块收在「普通格 `(v',false)`」。 -/
 theorem block_tail_ne (A A' : List (ℕ × Bool)) (a k a' v' : ℕ) :
     A ++ [(a, false), (k, true)] ≠ A' ++ [(a', true), (v', false)] := by
@@ -298,6 +309,58 @@ theorem backOut_right_ne_oneStepIn (W q m k a v : ℕ) (A : List (ℕ × Bool)) 
           exact hv'
   exact block_tail_ne A A' a k a' v' hcells
 
+/-! ## 4. 整轮 + 搬段逆：一条机器跑到「格块回位」的出口 -/
+
+/-- 整轮 `loopTM` ▸ 搬段逆 `backTM`。 -/
+def loopBackTM (W n m : ℕ) (A : List (ℕ × Bool)) (a k : ℕ) : TM (QLoop ⊕ QSegC) ΓL :=
+  (loopTM W n m).seq (backTM W A a k)
+
+/-- 步数：`loopSteps + 1 + backSteps`（一次 `seq` 交接）。 -/
+def loopBackSteps (W q m k a v : ℕ) (A : List (ℕ × Bool)) : ℕ :=
+  loopSteps W q m k a v A + 1 + backSteps W A a k
+
+def loopBackIn (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg (QLoop ⊕ QSegC) ΓL :=
+  ⟨Sum.inl (loopIn W q m k a v A L R6).state, (loopIn W q m k a v A L R6).left,
+    (loopIn W q m k a v A L R6).head, (loopIn W q m k a v A L R6).right⟩
+
+def loopBackOut (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg (QLoop ⊕ QSegC) ΓL :=
+  ⟨Sum.inr (backOut W q m k a v A L R6).state, (backOut W q m k a v A L R6).left,
+    (backOut W q m k a v A L R6).head, (backOut W q m k a v A L R6).right⟩
+
+/-- **整轮 + 搬段逆跑完**：从 `oneStepIn` 一路到「格块回到源段左边」，全程不停机。 -/
+theorem loopBack_run (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    (loopBackTM W (seamN W A a k) (seamB W A a k).length A a k).run
+        (loopBackSteps W q m k a v A) (loopBackIn W q m k a v A L R6)
+      = loopBackOut W q m k a v A L R6
+    ∧ ∀ i < loopBackSteps W q m k a v A,
+        ((loopBackTM W (seamN W A a k) (seamB W A a k).length A a k).run i
+          (loopBackIn W q m k a v A L R6)).state
+          ≠ (loopBackTM W (seamN W A a k) (seamB W A a k).length A a k).accept
+        ∧ ((loopBackTM W (seamN W A a k) (seamB W A a k).length A a k).run i
+          (loopBackIn W q m k a v A L R6)).state
+          ≠ (loopBackTM W (seamN W A a k) (seamB W A a k).length A a k).reject := by
+  obtain ⟨hL, hLs⟩ := loop_run W q m k a v A L R6 hq haW hv hk hm hA
+  obtain ⟨hB, hBs⟩ := back_run W q m k a v A L R6 hq haW hv hk hm hA
+  have hbl : (loopTM W (seamN W A a k) (seamB W A a k).length).blank
+      = (backTM W A a k).blank := by rw [loopTM_blank, backTM_blank]
+  have hbstart : (⟨(backTM W A a k).start, (loopOut W q m k a v A L R6).left,
+      (loopOut W q m k a v A L R6).head, (loopOut W q m k a v A L R6).right⟩
+        : Cfg QSegC ΓL) = backIn W q m k a v A L R6 := rfl
+  obtain ⟨hfin, hsaf⟩ := seq_round
+    (loopTM W (seamN W A a k) (seamB W A a k).length) (backTM W A a k) hbl
+    (loopIn W q m k a v A L R6) (loopSteps W q m k a v A)
+    (loopOut W q m k a v A L R6) hL hLs (by rfl)
+    (backSteps W A a k) (backOut W q m k a v A L R6)
+    (by rw [hbstart]; exact hB) (by rw [hbstart]; exact hBs)
+  refine ⟨?_, ?_⟩
+  · simpa [loopBackTM, loopBackIn, loopBackOut, loopBackSteps] using hfin
+  · intro i hi
+    exact hsaf i (by simpa [loopBackSteps] using hi)
+
 /-! ## 5. `#eval`：步数、格块解码、与 `oneStepIn` 逐字比对（先量再写定理） -/
 
 section Eval
@@ -321,9 +384,19 @@ section Eval
 -- 与 `oneStepIn`（自然参数 q'=2, m'=2, k'=1, a'=3, v'=2）逐字比
 #eval (((backTM 5 [] 3 1).run (backSteps 5 [] 3 1) (backIn 5 1 2 1 3 2 [] [] [])).right
   == (PvsNP.StepB.oneStepIn 5 2 2 1 3 2 [] [] []).right)
--- 第一个不同的位
+-- 第一个不同的位（在前 2W 里：镜像格 k vs 状态 m）
 #eval (((backTM 5 [] 3 1).run (backSteps 5 [] 3 1) (backIn 5 1 2 1 3 2 [] [] [])).right.zip
   (PvsNP.StepB.oneStepIn 5 2 2 1 3 2 [] [] []).right).findIdx? (fun p => p.1 != p.2)
+
+-- 整轮 + 搬段逆：总步数 = loopSteps + 1 + backSteps
+#eval (loopBackSteps 5 1 2 1 3 2 [], loopBackSteps 6 3 1 1 4 2 [(1, false)])
+#eval (((loopBackTM 5 (seamN 5 [] 3 1) (seamB 5 [] 3 1).length [] 3 1).run
+    (loopBackSteps 5 1 2 1 3 2 []) (loopBackIn 5 1 2 1 3 2 [] [] [])).right
+  == (backOut 5 1 2 1 3 2 [] [] []).right)
+-- 真跑完整条机器，出口仍不是 `oneStepIn`
+#eval (((loopBackTM 5 (seamN 5 [] 3 1) (seamB 5 [] 3 1).length [] 3 1).run
+    (loopBackSteps 5 1 2 1 3 2 []) (loopBackIn 5 1 2 1 3 2 [] [] [])).right
+  == (PvsNP.StepB.oneStepIn 5 2 2 1 3 2 [] [] []).right)
 
 end Eval
 
