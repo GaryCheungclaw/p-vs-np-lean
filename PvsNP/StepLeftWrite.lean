@@ -1,4 +1,5 @@
 import PvsNP.StepBFinal
+import PvsNP.Search5Run
 
 /-!
 # T3 收尾 · 左向写机 `copyRunL`（`dir = 0` 缺的那台）
@@ -1033,13 +1034,13 @@ theorem copyRunL_spec (W m z0 : ℕ) (Rest L1 R6 : List ΓL) (g : ΓL) (hg : g �
             ≠ Sum.inr (9 : Fin 10) := by
   have hmunch := munch_run z0 L1
     (List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)) g hg
-  have hpad : List.replicate (z0 + 1) w ++ List.replicate (W - (z0 + 2)) w
-      = List.replicate (W - 1) w := by
-    rw [rep_add_w, show z0 + 1 + (W - (z0 + 2)) = W - 1 by omega]
+  have hpad : List.replicate (z0 + 1) w ++ (List.replicate (W - (z0 + 2)) w ++ Rest)
+      = List.replicate (W - 1) w ++ Rest := by
+    rw [← List.append_assoc, rep_add_w, show z0 + 1 + (W - (z0 + 2)) = W - 1 by omega]
   rw [← List.append_assoc, hpad] at hmunch
   have hmsafe := munch_run_state z0 L1
     (List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)) g hg
-  exact seq_round munchRun StepWrite.copyRun rfl
+  exact Search5Run.seq_round munchRun StepWrite.copyRun rfl
     ⟨0, List.replicate (z0 + 1) o ++ g :: L1, x,
       List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩
     (3 * (z0 + 1) + 2)
