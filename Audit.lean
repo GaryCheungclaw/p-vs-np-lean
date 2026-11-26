@@ -10,6 +10,8 @@ import PvsNP.Pairing
 import PvsNP.OracleVerifiers
 import PvsNP.Verifier
 import PvsNP.SpaceSim
+import PvsNP.SpaceMono2
+import PvsNP.BudgetGap
 import PvsNP.TagDecide
 import PvsNP.Collapse
 import PvsNP.NaturalProofs
