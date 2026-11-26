@@ -919,5 +919,61 @@ def tIn2 : Cfg ((((ℕ ⊕ Fin 2) ⊕ QSW) ⊕ (ℕ ⊕ Fin 2))) ΓL :=
 
 end Eval
 
+/-! ## 15. 收尾两件：临时记号为零（出口无 `y`）+ **接上 `roundTM`**
+
+前十四节把「`oneStepOut` 出口 ➜ 带子逐字 = `roundIn` 入口」证完了。这里补最后两块：
+
+1. `seam_exit_noY`：出口带子上**一个 `y` 都没有**（机器只在状态里用 `y`，不涂格）。
+2. `oneStep_segSwap_roundTM`：`segSwap ▸ roundTM` 这台复合机**真跑**的定理 ——
+   入口 = `oneStepOut` 出口格局，出口 = 一轮跑完的出口格局（`roundOutC`）。
+   这就是「T9 循环接上 `oneStep`」的形式版本（不再是「带子看着一样」）。 -/
+
+open PvsNP.T9C (QMW roundTM roundSteps round_run roundInC roundOutC)
+
+/-- **出口右文没有 `y`**（`R6` 自己不带 `y` 时）：`pre │ srcSeg k │ B │ R6`。
+`y` 只是状态里的「尚未拾起」哨兵，区上一格都不写。 -/
+theorem seam_exit_noY (W m k a : ℕ) (A : List (ℕ × Bool)) (R6 : List ΓL) (hR6 : NoY R6) :
+    NoY ((roundMid W m ++ encCellW W m) ++ ((srcSeg k ++ seamB W A a k) ++ R6)) := by
+  have hmid : NoY (roundMid W m) := by
+    have h := noY_encCellW W m
+    intro c hc
+    rw [roundMid] at hc
+    rcases List.mem_append.mp hc with h1 | h1
+    · exact h c (List.mem_of_mem_tail h1)
+    · rw [List.mem_singleton] at h1
+      subst h1
+      exact (by decide : (s : ΓL) ≠ y)
+  exact noY_append (noY_append hmid (noY_encCellW W m))
+    (noY_append (noY_append (noY_srcSeg k) (noY_encCellsW W _)) hR6)
+/-- **接上 `roundTM`**：`segSwap ▸ roundTM` 从 `oneStepOut` 的出口格局（状态抬进复合机）
+跑 `seamSteps + 1 + roundSteps` 步，落到「一轮跑完」的出口格局 `roundOutC W m k L (B ++ R6)`。
+
+* 交接一步（`seq`）把带子原样交给 `roundTM.start`，而 `roundIn` 的状态**就是** `roundTM.start`
+  （`roundInC` 逐字定义），所以这里是真的拼上了，不是「差不多」。
+* 前提 `k + 2 ≤ W - 1` 是一轮自己读源段的真限制。 -/
+theorem oneStep_segSwap_roundTM (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hA : ∀ p ∈ A, p.1 + 2 ≤ W) (ha : a + 2 ≤ W) (hk : k + 2 ≤ W) (hmW : m + 2 ≤ W)
+    (hk1 : k + 2 ≤ W - 1) :
+    ((segSwap W (seamN W A a k) (seamB W A a k).length).seq roundTM).run
+        (seamSteps W A a k + 1 + roundSteps W m k)
+        ⟨(Sum.inl (Sum.inl (Sum.inl (Sum.inl (2 * W + 1)))) :
+            (((ℕ ⊕ Fin 2) ⊕ QSW) ⊕ (ℕ ⊕ Fin 2)) ⊕ (QMW ⊕ Fin 5)),
+          s :: L, o, (StepB.oneStepOut W q m k a v A L R6).right⟩
+      = ⟨Sum.inr (roundOutC W m k L (seamB W A a k ++ R6)).state,
+          (roundOutC W m k L (seamB W A a k ++ R6)).left,
+          (roundOutC W m k L (seamB W A a k ++ R6)).head,
+          (roundOutC W m k L (seamB W A a k ++ R6)).right⟩ := by
+  obtain ⟨hrunS, hsafeS⟩ := segSwap_from_oneStep W q m k a v A L R6 hA ha hk hmW
+  have hround := round_run W m k hmW hk1 L (seamB W A a k ++ R6)
+  have hentryN : (⟨roundTM.start, (roundIn W m k L (seamB W A a k ++ R6)).left,
+      (roundIn W m k L (seamB W A a k ++ R6)).head,
+      (roundIn W m k L (seamB W A a k ++ R6)).right⟩ : Cfg (QMW ⊕ Fin 5) ΓL)
+      = roundInC W m k L (seamB W A a k ++ R6) := rfl
+  obtain ⟨h1, -⟩ := seq_round (segSwap W (seamN W A a k) (seamB W A a k).length) roundTM
+    (by rfl) _ (seamSteps W A a k) _ hrunS hsafeS rfl (roundSteps W m k)
+    (roundOutC W m k L (seamB W A a k ++ R6)) (by rw [hentryN]; exact hround.1)
+    (by rw [hentryN]; exact hround.2)
+  simpa using h1
+
 end T9G
 end PvsNP

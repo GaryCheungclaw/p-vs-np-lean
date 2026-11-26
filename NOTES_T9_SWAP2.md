@@ -93,3 +93,21 @@ roundIn 入口    = pre │ s │ o^(k+1) z │ B │ R6         （左文 s :: 
 * 零 `sorry` / 零 `admit`；`#print axioms` 只 `propext` / `Classical.choice` / `Quot.sound`。
 * `bash tools/gate.sh` 全绿（406 条定理审计；4 条 `sorryAx` 是 Collapse/Main 老账，与本文无关）。
 * 只加新文件 `PvsNP/T9Loop8.lean`，另在 `PvsNP.lean` / `Audit.lean` 加登记。
+
+---
+
+## 收尾（本会话补的两块，接在 85774d7 起的四个提交之后）
+
+| 定理 | 内容 |
+|---|---|
+| `seam_exit_noY` | 出口右文 `pre │ srcSeg k │ B │ R6` **一个 `y` 都没有**（`R6` 自身无 `y` 时）。`y` 只作状态里的「未拾起」哨兵，不涂格 ⇒ 无需「收尾写回」。 |
+| `oneStep_segSwap_roundTM` | **接上 `roundTM`**：`segSwap ▸ roundTM` 从 `oneStepOut` 出口格局跑 `seamSteps + 1 + roundSteps` 步，落到 `roundOutC W m k L (B ++ R6)`。关键：`roundIn` 的状态**就是** `roundTM.start`（`roundInC` 逐字），所以 `seq` 交接是真拼接。 |
+
+## 步数账：实测 296 ≠ 设计账 347（W=5, |B|=10, k=1）
+
+* 实测（本会话独立跑）：`seamSteps 5 [] 3 1 = 4W + 6 + |B|·(2n-1) = 26 + 270 = 296`；
+  `M.run 295` 未接受、`M.run 296` 接受，出口三字段逐字 = `roundIn 5 2 1 [] (B++[])`。
+* 设计账 347 出自 `NOTES_T9_LOOP6` §4.1，是**带临时记号**的方案（区尾 `z` 涂 `y` 当地标、走回来再写回）：
+  `4W + 4|B| + 4k + 13 + |B|(2n-1) = 77 + 270`。差 **51 = 4|B| + 4k + 7** 正是那段记号往返。
+* 第八批的 `sr_rot` 改成**符号走状态**，记号一点不需要 ⇒ 外壳只剩 `4W + 6`（两次 `2W+2` 走位 + 两次 `seq` 交接）。
+  ⇒ 与设计账**对不上是对的**：机器比设计便宜 51 步。另：§4.1 里 `n = |B| + k + 2` 写错一格，`srcSeg k = s :: encU k` 含 `z`，应为 `n = |B| + k + 3`（它算例里的 14 是对的）。

@@ -416,6 +416,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9G.segSwap_seam_roundIn
 #print axioms PvsNP.T9G.oneStepOut_right_eq_seam_entry
 #print axioms PvsNP.T9G.segSwap_from_oneStep
+#print axioms PvsNP.T9G.seam_exit_noY
+#print axioms PvsNP.T9G.oneStep_segSwap_roundTM
 -- T9 第七批（T9Loop7）：srcShrink 不停机 + 真 k 轮状态推进（5→3→1）
 #print axioms PvsNP.T9F.srcShrink_safe
 #print axioms PvsNP.T9F.walkR_safe
