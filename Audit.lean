@@ -159,3 +159,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumLoop.Bpar_run_blanksOne_full
 #print axioms PvsNP.EnumLoop.Bpar_cleanHaltsPTB
 #print axioms PvsNP.EnumLoop.loop_accepts_of_Bpar_reject
+
+-- T9 时间界合成（PolyAssemble / PolySteps / PolyInterface，2026-11-26）
+#print axioms PvsNP.polyStep_iff_exists_poly
+#print axioms PvsNP.seq_run_polyStep
+#print axioms PvsNP.not_polyStep_enum_loop
+#print axioms PvsNP.oneStepSteps_polyStep
+#print axioms PvsNP.tail3Lsteps_polyStep
+#print axioms PvsNP.enumDeciderSteps_polyStep
+#print axioms PvsNP.spaceDecider_d_of_polyStep
+#print axioms PvsNP.routeA_unavailable_for_enum_loop

@@ -146,3 +146,6 @@ import PvsNP.ChainJoin
 import PvsNP.EnumInner
 import PvsNP.EnumQuot
 import PvsNP.EnumLoopBlanks
+import PvsNP.PolyAssemble
+import PvsNP.PolySteps
+import PvsNP.PolyInterface
