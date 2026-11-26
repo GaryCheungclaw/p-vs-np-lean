@@ -2,7 +2,7 @@ import PvsNP.Collapse
 import PvsNP.SpaceAccount
 import PvsNP.Budget
 import PvsNP.PolyRouteB
-import PvsNP.SymMap
+import PvsNP.Instantiate
 import PvsNP.Interp
 import PvsNP.Reindex
 import PvsNP.EnumLoop
@@ -162,29 +162,8 @@ theorem exists_d_of_poly_space_steps {k K : ℕ} (M : TM (Fin k) (Fin K))
 
 `SpaceDecider` 要求 `M : TM (Fin k) (Fin m)`；仓库里真机建在
 `TM (Qb ⊕ Fin 6) (Option Bool)` 上（`EnumLoop.loopTM`）。这里把那段搬运
-**做成一件事**：`k := |Qb| + 6`（`Fintype.card`）、`m := 3`（`Option Bool` 三个符号）。 -/
-
-/-- `Option Bool`（空白 + `0` + `1`）三个符号打进 `Fin 3`。 -/
-def optBoolToFin3 : Option Bool → Fin 3
-  | none => ⟨0, by omega⟩
-  | some false => ⟨1, by omega⟩
-  | some true => ⟨2, by omega⟩
-
-/-- 上面的逆（`Fin 3` → `Option Bool`）。 -/
-def fin3ToOptBool : Fin 3 → Option Bool
-  | ⟨0, _⟩ => none
-  | ⟨1, _⟩ => some false
-  | _ => some true
-
-theorem fin3ToOptBool_optBoolToFin3 : ∀ a : Option Bool, fin3ToOptBool (optBoolToFin3 a) = a
-  | none => rfl
-  | some false => rfl
-  | some true => rfl
-
-theorem optBoolToFin3_injective : Injective optBoolToFin3 := by
-  intro a b h
-  have := congrArg fin3ToOptBool h
-  rwa [fin3ToOptBool_optBoolToFin3, fin3ToOptBool_optBoolToFin3] at this
+**做成一件事**：`k := |Qb| + 6`（`Fintype.card`）、`m := 3`（`Option Bool` 三个符号）。
+字母表那一步**不再自己造**：直接用 `Instantiate.optBoolToFin` / `acceptsInSpaceBound_toFin`。 -/
 
 /-- **`k` / `m` 可填（`loopTM` 版）**：任何内层机 `B : TM Qb (Option Bool)` 的循环机，
 都有一份 `Fin k` / `Fin 3` 形态，判定结果**逐字相同**（步数取 `configCount k 3 S`）。
@@ -200,14 +179,13 @@ theorem exists_fin_form {Qb : Type} [Fintype Qb] [DecidableEq Qb]
   classical
   let e : (Qb ⊕ Fin 6) ≃ Fin (Fintype.card (Qb ⊕ Fin 6)) := Fintype.equivFin (Qb ⊕ Fin 6)
   refine ⟨Fintype.card (Qb ⊕ Fin 6),
-    ((EnumLoop.loopTM B).reindex e).mapSym optBoolToFin3, rfl, ?_⟩
+    ((EnumLoop.loopTM B).reindex e).mapSym (optBoolToFin (le_refl 3)), rfl, ?_⟩
   intro x S
-  show (((EnumLoop.loopTM B).reindex e).mapSym optBoolToFin3).acceptsInSpaceBound x S
-      (configCount (Fintype.card (Qb ⊕ Fin 6)) 3 S)
+  show (((EnumLoop.loopTM B).reindex e).mapSym (optBoolToFin (le_refl 3))).acceptsInSpaceBound
+      x S (configCount (Fintype.card (Qb ⊕ Fin 6)) 3 S)
     = (EnumLoop.loopTM B).acceptsInSpaceBound x S
       (configCount (Fintype.card (Qb ⊕ Fin 6)) 3 S)
-  rw [mapSym_acceptsInSpaceBound (M := (EnumLoop.loopTM B).reindex e)
-    optBoolToFin3 optBoolToFin3_injective x S]
+  rw [acceptsInSpaceBound_toFin (le_refl 3) ((EnumLoop.loopTM B).reindex e) x S]
   exact TM.acceptsInSpaceBound_reindex e (EnumLoop.loopTM B) x S _
 
 /-! ## 4. 语义束：把「M + 三条账 + 语义」写成一个显式 `Prop`
