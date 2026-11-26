@@ -239,3 +239,14 @@ A'.reverse = w^P ++ t :: encU γ ++ encU γ ++ encU q1
   ⑤ **⚠ 给第 7 步留的坑**：`slotWrite` 出口头在源段 `z` 上，不在新格 `x` 上 ⇒ 第 7 步要补一趟
   「游标挪到那个 `x`」，或把 `x→z` 并进 `toSlot0` 的左扫。下一步 = 第 5 步 `toSlot0` + 第 6 步 `dirStep`。
 
+- 15:0x（子代理 `pvnp-build5-6`，worktree `/tmp/pvnp_stepB_a`）缺件 D 装配**第 5、6 步落地**：
+  `PvsNP/StepNavDir.lean`（590 行）。第 5 步 `toSlot0_run` / `toSlot0_run_state`（左扫 `{o,w,z,x}`
+  停前地标 `s`，`x ↦ z` 并进扫描，`|A|+3` 步，落点 = 第 0 格第一个 `o`）；
+  第 6 步 `dirStepR_run`（= `moveRight` 正序写法）/ `eraseSlot_run`（无 `z` 擦格，边界 `s`）/
+  `pushSlot_run`（无 `z` 推光标，边界 `s`）/ `dirStepL_run`（`moveLeft ▸ eraseSlot ▸ pushSlot`）。
+  **§5 断言验不过**（`moveLeft` 出口右文以 `w` 打头，喂不进「无 `z`」扫）⇒ 两个扫改作用在左文、
+  边界取 `s`，`#eval` 逐字核过，**没**退回镜像 `copyRun`。零 sorry，八条定理公理全白名单。
+  `scratch/probe_step56.lean` 真跑形状记在 `NOTES_T3_gapD_design.md` §8（续）。
+  ⚠️ 留给第 7 步的坑：`stepA` 出口的 `cell 0` 被 `phase1` 涂成 `x^(q+1) z w^fill`，
+  而 `toSlot0` 会把扫过的 `x` 全改成 `z` ⇒ 第 7 步装配**不能**让 `toSlot0` 的左扫覆盖
+  `cell 0` 里那些标记（要么另加一台 `x → o`，要么让 `slotWrite` 在 cell 0 上重建）。

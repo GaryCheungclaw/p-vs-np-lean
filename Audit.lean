@@ -71,3 +71,16 @@ open PvsNP PvsNP.Natural
 #print axioms StepB.b3RightNoZ_ne_tail9
 #print axioms StepB.b3Right_ne_mrEntry
 #print axioms StepB.slotOut_rev
+#print axioms StepB.decCfgW₂_append
+#print axioms StepB.slotWrite_run
+#print axioms StepB.slotWrite_phys
+#print axioms StepB.zMark_run
+#print axioms StepB.zMark_tape
+#print axioms StepB.toSlot0_run
+#print axioms StepB.toSlot0_run_state
+#print axioms StepB.eraseSlot_run
+#print axioms StepB.eraseSlot_run_state
+#print axioms StepB.pushSlot_run
+#print axioms StepB.pushSlot_run_state
+#print axioms StepB.dirStepR_run
+#print axioms StepB.dirStepL_run

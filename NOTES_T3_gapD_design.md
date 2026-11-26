@@ -143,8 +143,8 @@ T9 总装不需要新编码；候选 3 省 300 行，但要重算每期的步数
 | 3 | `slotWrite` = `eraseCell ▸ pushx ▸ copyRun` 抽成独立组合引理：
 `encCellW W v` 原地 → `encHeadW W k`，宽度不变（`stepA` 内部已做过这三段，此处一般化掉 `a+2 = W` 限制） | 80–120 (+25 若 `pushx` 缺 safe) | ✅ `StepSlotWrite.lean` §1（128 行），commit `549ca46`。**`a + 2 = W` 一般化成功**：前提只剩 `v + 2 ≤ W`（旧值装得下）+ `k + 2 ≤ W - 1`（`copyRun` 的 `pad = W-1`），`stepA` 既有定理一条未动。出口物理序 `slotWrite_phys` = `L ++ z :: encHeadW W k ++ s :: encU k ++ R`（用第 1 步的 `slotOut_rev` 收口），宽度 `slotWrite_width`。`pushx` 的 safe 已有现成的（`StepA.pushx_run_state`），没多花 25 行 |
 | 4 | `zMark`（`x→z`，1 步）+ run/safe | 40 | ✅ `StepSlotWrite.lean` §2（44 行），commit `549ca46`。`zMark` / `zMark_run` / `zMark_safe` / `zMark_tape`（`encHeadW W k` 原地变 `encCellW W k`，宽度不变） |
-| 5 | `toSlot0`：左扫 `{o,w,z,x}` 停在前地标 `s`，右 1 步 = 第 0 格第一个 `o`（`backToSep_run` 的同构推广） | 90–120 | ⬜ |
-| 6 | `dirStep`：dir=1 用 `moveRight`；dir=0 用 `moveLeft` + 两个「无 `z`」扫（§5） | 100–140 | ⬜ |
+| 5 | `toSlot0`：左扫 `{o,w,z,x}` 停在前地标 `s`，右 1 步 = 第 0 格第一个 `o`（`backToSep_run` 的同构推广） | 90–120 | ✅ `StepNavDir.lean` §1（151 行）。`toSlot0_run` / `toSlot0_run_state`：`A` 只有 `{o,w,z,x}` 时 `run (|A|+3) ⟨0, A ++ o :: s :: L, g, R⟩ = ⟨1, s :: L, o, (A.map slotId).reverse ++ slotId g :: R⟩`，`slotId` 即 `x ↦ z`（**上一块的坑按设计要求并进左扫**，见 §8）。超估价 31–61 行 = `toSlot0_run_state`（`seq` 用的前缀安全） |
+| 6 | `dirStep`：dir=1 用 `moveRight`；dir=0 用 `moveLeft` + 两个「无 `z`」扫（§5） | 100–140 | ✅ `StepNavDir.lean` §2–§4（383 行）。`dirStepR_run`（= `moveRight_run` 正序写法）、`eraseSlot`（无 `z` 擦格，边界 `s`，`2v+5` 步）、`pushSlot`（无 `z` 推光标，边界 `s`，`4(v+1)+2` 步）、`dirStepL_run`（`moveLeft ▸ eraseSlot ▸ pushSlot`，`dirStepLsteps npad u v` 步）。**§5 断言验不过**（机器级理由见 §8）：两个扫必须作用在**左文**、边界是 `s` |
 | 7 | 整趟 `oneStep_run`：`stepA(1–6) ▸ slotWrite ▸ zMark ▸ toSlot0`，出口**逐字** = `phase12_run_cfg` 入口，步数显式 | 150–200 | ⬜ |
 | 8 | T9 总装（`stepTM` + T5 计数层） | 另计 | ⬜ |
 
@@ -193,3 +193,59 @@ T9 总装不需要新编码；候选 3 省 300 行，但要重算每期的步数
   两种都不削弱任何既有定理，但**第 7 步的 150–200 行估价要按「多一趟格内定向」理解**。
 * **口径**：`decCfgW₂` 丢弃镜像格（设计原话），镜像的值源语义由第 7 步装配负责摆对；本块不碰 `stepB`/`tail3`。
 
+
+---
+
+## 8（续）. 施工记录 · 第 5、6 步落地（2026-11-26 下午，子代理 `pvnp-build5-6`）
+
+文件：`PvsNP/StepNavDir.lean`（590 行，含注释与探针说明；探针 `scratch/probe_step56.lean` 90 行）。
+
+### 8.5 第 5 步 `toSlot0`（§1，151 行）
+
+* 机器 4 状态：`0` 左扫、`1` 接受、`2` 拒绝。`δ` 在 `0` 上分五支：`s` → 写 `s` + 右移 + 进接受；
+  `x` → **写 `z`** + 左移；`o`/`w`/`z` → 原样 + 左移；其余（只有 `y`）→ 拒绝。
+* 主定理 `toSlot0_run`：`A` 只含 `{o,w,z,x}`、`g` 同类 ⇒
+  `run (|A|+3) ⟨0, A ++ o :: s :: L, g, R⟩ = ⟨1, s :: L, o, (A.map slotId).reverse ++ slotId g :: R⟩`。
+  注意两处**逐字**细节：① 右文里的 `g` 也过一遍 `slotId`（机器离开脚下那格时会写回，`x` 就变 `z`）；
+  ② 落点是 `s` 右边那个 `o`，**不是** `A` 里的元素。
+* `toSlot0_run_state`：`|A|+3` 步之内状态恒 `0`（接 `TM.seq` / `branch` 必须的那半句）。
+* **上一块的坑怎么处理（按要求并进左扫，没另开「挪游标」机）**：`slotWrite` 出口游标停在源段
+  终止符 `z` 上，新格里的 `x` 在它左边；`toSlot0` 从那个 `z` 起往左扫，路过新格时把 `x` 写成 `z`，
+  于是「挪游标」和「`x → z`」和「回槽位」三件事一台机一次做完。**没有**削弱 `zMark`，
+  `zMark` 那台仍在（`dir = 1` 的收尾还能单用）。
+* `#eval` 实测（`scratch/probe_step56.lean` §1，真跑，不是推）：
+  * `A = []`：`w z s ⟨o⟩ o w s o z` → 3 步后 `w z s ⟨o⟩ o w s o z`（头就是那格第一个 `o`）；
+  * `A = [w,x]`：`w z s o x w ⟨o⟩ w s o z` → `w z s ⟨o⟩ **z w** o w s o z`（`x → z`，且落在 `o` 上）；
+  * `A = [z,o,w,x,o,x]`（两个 `x`）：→ `s ⟨o⟩ z o z w o z w o z`（右文 = `(A.map slotId).reverse ++ slotId g :: R` 逐字）；
+  * 走 `|A|+2` 步时仍停在 `⟨s⟩`（状态 0）⇒ 步数确实是 `|A|+3`。
+
+### 8.6 第 6 步：`dirStepR` / `dirStepL`（§2–§4，383 行）
+
+* `dirStepR_run`：`moveRight_run` 的**正序**写法（出口左文写成 `o^(u+1) w^npad z :: L`，与 `dirStepL` 出口同形），
+  `dirStepR_run_state` 直接引 `StepBSafety.moveLeft_run_state`/`PhaseSafe.moveRight_run_state`（原文已有）。
+* `eraseSlot`（`Fin 5`，`2v+5` 步）：`o^(v+1) s :: L` 且头在 `x` 上 → `w^(v+1) s :: L`，
+  头回 `x`，**右文一个符号不动**（比 `eraseCell` 少一个 `pad` 参数）。
+* `pushSlot`（`Fin 6`，`4(v+1)+2` 步）：`w^(v+1) s :: L` 且头在 `x` → `s :: L` 且头在 `x`，
+  右边积出 `w^(v+1)`（`copyRun` 要的「空格全在游标右边」）。
+* `dirStepL = moveLeft.seq (eraseSlot.seq pushSlot)`，`dirStepL_run` 用 `seq_round` 串三段，
+  步数 `dirStepLsteps npad u v`。出口形状（`#eval` 逐字核，npad=1,u=1,v=1，24 步）：
+  `o z s ⟨x⟩ w w w o o z o o z w s o`，状态 `inr (inr 1)`。
+* **§5 断言：验不过（机器级理由，别哄）**。§5 说 `moveLeft` 出口右文能当「无 `z`」扫的入口。
+  `#eval` 真跑（npad=1,u=1）：`moveLeft` 出口 = `s o o ⟨x⟩ w o o z o o z w`，右文第一段是
+  **本格填充 `w`**、再才是下一格的一元段 `o o z`，**不是** `o` 打头的一元段；`w` 打头的串喂不进
+  任何「删 `o`」扫（第一个符号就不对）。同时左文末尾 `o o s` 才是「`o`-run + `s` 边界」的形状。
+  ⇒ 两个扫只能作用在**左文**、边界取 `s`（`dir=0` 时游标正站在新头格的终止符位上，那个 `z`
+  已经被 `moveLeft` 吃成 `x`，剩下能当边界的只有前地标/分隔符 `s`）。本块就是这么写的，
+  `dirStepL_run` 已机器级验过，**不需要**退回镜像 `copyRun` 方案（也就没多那 +140 行）。
+* 代价（老实说）：设计估 100–140，实际 383。超的原因不是断言错，是三条：
+  ① 两台「无 `z`」扫各要一台机 + `run` + **前缀安全**（`seq_round` 必须），安全证明占一半；
+  ② `dirStepL` 是三段 `seq`，步数/交接要显式记账；
+  ③ `pushSlot` 的安全证明要按 `4j + r` 拆相位。若后面嫌重，可以只留 `_run` 不留 `_run_state`
+  （但那样第 7 步就没法用 `seq_round` 接）。
+* 口径未变：`stepA` 的 `v+2 ≤ W` 前提一条没动，`slotWrite` / `zMark` 一条没动。
+
+### 8.7 判据
+
+`#print axioms`：`toSlot0_run` / `toSlot0_run_state` / `eraseSlot_run` / `eraseSlot_run_state` /
+`pushSlot_run` / `pushSlot_run_state` / `dirStepR_run` / `dirStepL_run` 全部只
+`[propext, Classical.choice, Quot.sound]`（多数连 `Classical.choice` 都没有）。零 `sorry`。

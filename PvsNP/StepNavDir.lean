@@ -382,10 +382,209 @@ theorem eraseSlot_run_state (v : ℕ) (L R : List ΓL) (i : ℕ) (hi : i ≤ 2 *
       rw [TM.run_add, es_erase v L (x :: R), TM.run_add, es_step_s_rep v L (x :: R)]
       exact es_back_state v i3 (s :: L) R x (by decide) (by omega)
 
+
+/-! ## 3. `pushSlot`：把 `x` 推到格子左端（左边界是 `s`）
+
+`StepWrite.pushx` 的镜像（`z` 换成 `s`）：把 `x` 与左边的 `w` 逐个对换，撞到 `s` 收工。
+出口时所有空格都在游标右边 —— 正是 `Carry.copyRun` 的入口形状。 -/
+
+/-- 把 `x` 推到格子左端（左边那一串 `w` 全部对换到右边），撞到 `s` 收工。 -/
+def pushSlot : TM (Fin 6) ΓL where
+  start := 0
+  accept := 1
+  reject := 5
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if q = 0 then
+      (if g = x then (2, x, Dir.left) else (5, g, Dir.stay))
+    else if q = 2 then
+      (if g = w then (3, x, Dir.right)
+       else if g = s then (1, s, Dir.right) else (5, g, Dir.stay))
+    else if q = 3 then
+      (if g = x then (4, w, Dir.stay) else (5, g, Dir.stay))
+    else if q = 4 then
+      (if g = w then (0, w, Dir.left) else (5, g, Dir.stay))
+    else (q, g, Dir.stay)
+
+theorem pushSlot_accept : pushSlot.accept = (1 : Fin 6) := rfl
+theorem pushSlot_reject : pushSlot.reject = (5 : Fin 6) := rfl
+
+/-- 起点：`x` 写回、左移一格（进状态 `2`）。 -/
+theorem ps_step1 (a : ΓL) (L' R : List ΓL) :
+    pushSlot.run 1 ⟨0, a :: L', x, R⟩ = ⟨2, L', a, x :: R⟩ := by
+  simp [TM.run, TM.step, TM.halted, pushSlot, TM.move]
+
+/-- 一次对换（4 步）：`w^m ... x ...` → `w^(m-1) ... x ... w`（`m ≥ 1`）。 -/
+theorem ps_move (m : ℕ) (L R : List ΓL) (hm : 1 ≤ m) :
+    pushSlot.run 4 ⟨0, List.replicate m w ++ s :: L, x, R⟩
+      = ⟨0, List.replicate (m - 1) w ++ s :: L, x, w :: R⟩ := by
+  obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+  rw [show m' + 1 - 1 = m' from by omega, List.replicate_succ]
+  simp only [List.cons_append]
+  simp [TM.run, TM.step, TM.halted, pushSlot, TM.move, show (0 : Fin 6) ≠ 1 from by decide,
+    show (0 : Fin 6) ≠ 5 from by decide, show (2 : Fin 6) ≠ 1 from by decide,
+    show (2 : Fin 6) ≠ 5 from by decide, show (3 : Fin 6) ≠ 1 from by decide,
+    show (3 : Fin 6) ≠ 5 from by decide, show (4 : Fin 6) ≠ 1 from by decide,
+    show (4 : Fin 6) ≠ 5 from by decide]
+
+/-- 走 `j` 次对换。 -/
+theorem ps_iter (j m : ℕ) (L R : List ΓL) :
+    pushSlot.run (4 * j) ⟨0, List.replicate (j + m) w ++ s :: L, x, R⟩
+      = ⟨0, List.replicate m w ++ s :: L, x, List.replicate j w ++ R⟩ := by
+  induction j generalizing m R with
+  | zero => rw [Nat.mul_zero, Nat.zero_add]; rfl
+  | succ j ih =>
+    rw [show 4 * (j + 1) = 4 + 4 * j by omega, TM.run_add,
+      show j + 1 + m = (j + m) + 1 by omega,
+      ps_move (j + m + 1) L R (by omega),
+      show j + m + 1 - 1 = j + m from by omega,
+      ih m (w :: R), es_rep_shift j w R]
+
+/-- 收尾：`x` 已在最左端（左边是 `s`），两步进接受态。 -/
+theorem ps_finish (L R : List ΓL) :
+    pushSlot.run 2 ⟨0, s :: L, x, R⟩ = ⟨1, s :: L, x, R⟩ := by
+  show pushSlot.run 1 (pushSlot.run 1 ⟨0, s :: L, x, R⟩) = ⟨1, s :: L, x, R⟩
+  simp [TM.run, TM.step, TM.halted, pushSlot, TM.move, show (0 : Fin 6) ≠ 1 from by decide,
+    show (0 : Fin 6) ≠ 5 from by decide, show (2 : Fin 6) ≠ 1 from by decide,
+    show (2 : Fin 6) ≠ 5 from by decide, show s ≠ w from by decide]
+
+/-- **推 `x` 到格子左端**：`w^(v+1) s` → `s ... x w^(v+1)`，跑 `4*(v+1)+2` 步。 -/
+theorem pushSlot_run (v : ℕ) (L R : List ΓL) :
+    pushSlot.run (4 * (v + 1) + 2)
+      ⟨0, List.replicate (v + 1) w ++ s :: L, x, R⟩
+      = ⟨1, s :: L, x, List.replicate (v + 1) w ++ R⟩ := by
+  rw [TM.run_add, ps_iter (v + 1) 0 L R,
+    show v + 1 + 0 = v + 1 by omega, List.replicate_zero, List.nil_append,
+    ps_finish L (List.replicate (v + 1) w ++ R)]
+
+/-! ### `pushSlot` 前缀安全 -/
+
+/-- 对换循环里的状态都在 `{0,2,3,4}`：`i ≤ 4*(v+1)+1` 时不撞 `accept` / `reject`。 -/
+theorem pushSlot_run_state (v : ℕ) (L R : List ΓL) (i : ℕ) (hi : i ≤ 4 * (v + 1) + 1) :
+    (pushSlot.run i ⟨0, List.replicate (v + 1) w ++ s :: L, x, R⟩).state ≠ (1 : Fin 6) ∧
+    (pushSlot.run i ⟨0, List.replicate (v + 1) w ++ s :: L, x, R⟩).state ≠ (5 : Fin 6) := by
+  obtain ⟨j, r, hr, hji⟩ : ∃ j r, r < 4 ∧ i = 4 * j + r :=
+    ⟨i / 4, i % 4, Nat.mod_lt _ (by decide), by have := Nat.div_add_mod i 4; omega⟩
+  have hj : j ≤ v + 1 := by omega
+  rw [hji]
+  have hstep : pushSlot.run (4 * j) ⟨0, List.replicate (v + 1) w ++ s :: L, x, R⟩
+      = ⟨0, List.replicate ((v + 1) - j) w ++ s :: L, x, List.replicate j w ++ R⟩ := by
+    have h := ps_iter j ((v + 1) - j) L R
+    rwa [show j + ((v + 1) - j) = v + 1 by omega] at h
+  rw [TM.run_add, hstep]
+  rcases show r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 by omega with rfl | rfl | rfl | rfl
+  · exact ⟨by simp [TM.run], by simp [TM.run]⟩
+  · -- 一步进状态 2
+    rcases Nat.eq_zero_or_pos ((v + 1) - j) with h0 | h0
+    · rw [show (v + 1) - j = 0 from h0, List.replicate_zero, List.nil_append,
+        ps_step1 s L (List.replicate j w ++ R)]
+      exact ⟨by simp, by simp⟩
+    · obtain ⟨m', hm'⟩ : ∃ m', (v + 1) - j = m' + 1 := ⟨(v + 1) - j - 1, by omega⟩
+      rw [hm', List.replicate_succ, List.cons_append,
+        ps_step1 w (List.replicate m' w ++ s :: L) (List.replicate j w ++ R)]
+      exact ⟨by simp, by simp⟩
+  · -- 只有 `j < v+1` 才到得了这里：左边还有 `w`
+    have hj' : j < v + 1 := by omega
+    have hw : 1 ≤ (v + 1) - j := by omega
+    obtain ⟨m', hm'⟩ : ∃ m', (v + 1) - j = m' + 1 := ⟨(v + 1) - j - 1, by omega⟩
+    have h1 : pushSlot.run 1 ⟨0, List.replicate ((v + 1) - j) w ++ s :: L, x,
+        List.replicate j w ++ R⟩
+        = ⟨2, List.replicate m' w ++ s :: L, w, x :: List.replicate j w ++ R⟩ := by
+      rw [hm', List.replicate_succ, List.cons_append]
+      simp [TM.run, TM.step, TM.halted, pushSlot, TM.move,
+        show (0 : Fin 6) ≠ 1 from by decide, show (0 : Fin 6) ≠ 5 from by decide]
+    have h2 : pushSlot.run 2 ⟨0, List.replicate ((v + 1) - j) w ++ s :: L, x,
+        List.replicate j w ++ R⟩
+        = ⟨3, x :: (List.replicate m' w ++ s :: L), x, List.replicate j w ++ R⟩ := by
+      rw [show (2 : ℕ) = 1 + 1 by omega, TM.run_add, h1]
+      simp [TM.run, TM.step, TM.halted, pushSlot, TM.move,
+        show (2 : Fin 6) ≠ 1 from by decide, show (2 : Fin 6) ≠ 5 from by decide]
+    rw [h2]
+    exact ⟨by simp, by simp⟩
+  · have hj' : j < v + 1 := by omega
+    have hw : 1 ≤ (v + 1) - j := by omega
+    obtain ⟨m', hm'⟩ : ∃ m', (v + 1) - j = m' + 1 := ⟨(v + 1) - j - 1, by omega⟩
+    have h1 : pushSlot.run 1 ⟨0, List.replicate ((v + 1) - j) w ++ s :: L, x,
+        List.replicate j w ++ R⟩
+        = ⟨2, List.replicate m' w ++ s :: L, w, x :: List.replicate j w ++ R⟩ := by
+      rw [hm', List.replicate_succ, List.cons_append]
+      simp [TM.run, TM.step, TM.halted, pushSlot, TM.move,
+        show (0 : Fin 6) ≠ 1 from by decide, show (0 : Fin 6) ≠ 5 from by decide]
+    have h3 : pushSlot.run 3 ⟨0, List.replicate ((v + 1) - j) w ++ s :: L, x,
+        List.replicate j w ++ R⟩
+        = ⟨4, x :: (List.replicate m' w ++ s :: L), w, List.replicate j w ++ R⟩ := by
+      rw [show (3 : ℕ) = 1 + 1 + 1 by omega, TM.run_add, TM.run_add, h1]
+      simp [TM.run, TM.step, TM.halted, pushSlot, TM.move,
+        show (2 : Fin 6) ≠ 1 from by decide, show (2 : Fin 6) ≠ 5 from by decide,
+        show (3 : Fin 6) ≠ 1 from by decide, show (3 : Fin 6) ≠ 5 from by decide]
+    rw [h3]
+    exact ⟨by simp, by simp⟩
+
+/-! ## 4. `dirStep`：按方向移头标记（`dirStepR` / `dirStepL`） -/
+
+/-- **`dir = 1`（右）**：`StepMove.moveRight` 的形状（正序写法）。 -/
+theorem dirStepR_run (npad u : ℕ) (L R : List ΓL) :
+    StepMove.moveRight.run (npad + u + 3)
+      ⟨0, L, x, List.replicate npad w ++ List.replicate (u + 1) o ++ z :: R⟩
+      = ⟨2, List.replicate (u + 1) o ++ List.replicate npad w ++ z :: L, x, R⟩ := by
+  rw [StepMove.moveRight_run, List.reverse_append, List.reverse_replicate,
+    List.reverse_replicate, List.append_assoc]
+
+/-- `dirStepR` 的前缀安全（直接引 `PhaseSafe`）。 -/
+theorem dirStepR_run_state (npad u : ℕ) (L R : List ΓL) (i : ℕ) (hi : i ≤ npad + u + 2) :
+    (StepMove.moveRight.run i ⟨0, L, x, List.replicate npad w ++ List.replicate (u + 1) o
+        ++ z :: R⟩).state ≠ StepMove.moveRight.accept ∧
+    (StepMove.moveRight.run i ⟨0, L, x, List.replicate npad w ++ List.replicate (u + 1) o
+        ++ z :: R⟩).state ≠ StepMove.moveRight.reject :=
+  PhaseSafe.moveRight_run_state npad u L R i hi
+
+/-- **`dir = 0`（左）**：`moveLeft ▸ eraseSlot ▸ pushSlot`。 -/
+def dirStepL : TM (Fin 4 ⊕ (Fin 5 ⊕ Fin 6)) ΓL :=
+  StepMove.moveLeft.seq (eraseSlot.seq pushSlot)
+
+/-- `dirStepL` 的步数：三段之和 + 两次交接各 1 步。 -/
+def dirStepLsteps (npad u v : ℕ) : ℕ :=
+  (u + npad + 3) + 1 + (2 * v + 5 + 1 + (4 * (v + 1) + 2))
+
+/-- **第 6 步 · 左分支主定理**：往左挪一格，把新头格的 `o^(v+1)` 擦成 `w`，
+再把 `x` 推到格左端。入口 / 出口形状逐字见模块文档。 -/
+theorem dirStepL_run (npad u v : ℕ) (L0 R : List ΓL) :
+    dirStepL.run (dirStepLsteps npad u v)
+      ⟨Sum.inl (0 : Fin 4), List.replicate (u + 1) o ++ (List.replicate npad w ++ z ::
+          (List.replicate (v + 1) o ++ s :: L0)), x, R⟩
+      = ⟨Sum.inr (Sum.inr (1 : Fin 6)), s :: L0, x,
+          List.replicate (v + 1) w ++ (List.replicate npad w ++ List.replicate (u + 1) o
+            ++ z :: R)⟩ := by
+  have h1 : StepMove.moveLeft.run (u + npad + 3)
+      ⟨0, List.replicate (u + 1) o ++ (List.replicate npad w ++ z ::
+        (List.replicate (v + 1) o ++ s :: L0)), x, R⟩
+      = ⟨2, List.replicate (v + 1) o ++ s :: L0, x,
+          List.replicate npad w ++ List.replicate (u + 1) o ++ z :: R⟩ := by
+    rw [StepMove.moveLeft_run, List.reverse_append,
+      List.reverse_replicate, List.reverse_replicate]
+    simp only [List.append_assoc]
+    rw [StepErase.rep_shift u o (z :: R)]
+  have h2 := eraseSlot_run v L0 (List.replicate npad w ++ List.replicate (u + 1) o ++ z :: R)
+  have h3 := pushSlot_run v L0 (List.replicate npad w ++ List.replicate (u + 1) o ++ z :: R)
+  have h23 := (seq_round eraseSlot pushSlot rfl _ (2 * v + 5) _ h2
+    (fun i hi => eraseSlot_run_state v L0 _ i (by omega))
+    rfl (4 * (v + 1) + 2) _ h3
+    (fun i hi => pushSlot_run_state v L0 _ i (by omega))).1
+  have hAll := (seq_round StepMove.moveLeft (eraseSlot.seq pushSlot) rfl _ (u + npad + 3) _ h1
+    (fun i hi => StepBSafe.moveLeft_run_state npad u
+      (List.replicate (v + 1) o ++ s :: L0) R i (by omega))
+    rfl (2 * v + 5 + 1 + (4 * (v + 1) + 2)) _ h23
+    (fun i hi => (seq_round eraseSlot pushSlot rfl _ (2 * v + 5) _ h2
+      (fun i hi => eraseSlot_run_state v L0 _ i (by omega))
+      rfl (4 * (v + 1) + 2) _ h3
+      (fun i hi => pushSlot_run_state v L0 _ i (by omega))).2 i hi)).1
+  simpa [dirStepL, dirStepLsteps, List.append_assoc] using hAll
+
 end StepB
 end PvsNP
 
-#print axioms PvsNP.StepB.toSlot0_run
-#print axioms PvsNP.StepB.toSlot0_run_state
-#print axioms PvsNP.StepB.eraseSlot_run
-#print axioms PvsNP.StepB.eraseSlot_run_state
+#print axioms PvsNP.StepB.pushSlot_run
+#print axioms PvsNP.StepB.pushSlot_run_state
+#print axioms PvsNP.StepB.dirStepR_run
+#print axioms PvsNP.StepB.dirStepL_run

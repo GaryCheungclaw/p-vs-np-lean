@@ -135,4 +135,5 @@ import PvsNP.StepBGapF
 import PvsNP.StepBGapD
 import PvsNP.StepCfgW2
 import PvsNP.StepSlotWrite
+import PvsNP.StepNavDir
 import PvsNP.Link7
