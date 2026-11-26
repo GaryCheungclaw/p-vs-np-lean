@@ -484,3 +484,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.negChain_decides
 #print axioms PvsNP.negChain_step_ok_other
 #print axioms PvsNP.outG_acc_or_rej
+
+-- T9 原地对调机（T9Loop8）：单次左旋 + i 次左旋
+#print axioms PvsNP.T9G.sr_rot
+#print axioms PvsNP.T9G.sr_loop_run
+#print axioms PvsNP.T9G.sr_loop_safe
