@@ -368,4 +368,278 @@ theorem isTagB_iff (w : List Bool) : isTagB w = true ↔ IsTag w := by
   rw [isTagB, decide_eq_true_iff]
   exact (scanModeN_spec w).1
 
+/-! ### 4.2 真机：`Fin 6` 状态、`Fin 3` 字母表 -/
+
+/-- 扫描机。状态：`0` 读一元 `true`；`1` 刚见 `false`；`2` 在 `x` 里；`3` 已坏；
+`4` accept；`5` reject。字母表：`0` 空白、`1` `false`、`2` `true`（`encBit`）。 -/
+def tagScanTM : TM (Fin 6) (Fin 3) where
+  start := 0
+  accept := 4
+  reject := 5
+  blank := 0
+  inp := encBit
+  δ := fun q g =>
+    (⟨tagScanOut q.val g.val, by
+        have h6 : q.val < 6 := q.isLt
+        unfold tagScanOut
+        split_ifs <;> omega⟩, g, if g.val = 0 then Dir.stay else Dir.right)
+
+theorem encBit_val (b : Bool) : (encBit b).val = if b then 2 else 1 := by
+  cases b <;> rfl
+
+theorem encBit_val_ne_zero (b : Bool) : (encBit b).val ≠ 0 := by
+  rw [encBit_val]; cases b <;> decide
+
+/-- 配置相等的小工具：四个分量各证各自的值相等。 -/
+theorem cfg_eq {a a' : Fin 6} {l l' : List (Fin 3)} {h h' : Fin 3} {r r' : List (Fin 3)}
+    (ha : a.val = a'.val) (hl : l = l') (hh : h.val = h'.val) (hr : r = r') :
+    (⟨a, l, h, r⟩ : Cfg (Fin 6) (Fin 3)) = ⟨a', l', h', r'⟩ := by
+  obtain rfl : a = a' := Fin.ext ha
+  obtain rfl : h = h' := Fin.ext hh
+  rw [hl, hr]
+
+/-- 一步的显式效果：状态 `q`（活状态，`q.val ≤ 3`）读到 `encBit b`，写回、右移。 -/
+theorem tagScan_step (q : Fin 6) (hq : q.val ≤ 3) (sl : List (Fin 3)) (b : Bool)
+    (r : List (Fin 3)) :
+    tagScanTM.step ⟨q, sl, encBit b, r⟩
+      = ⟨⟨nextMode q.val b, by have := nextMode_le hq b; omega⟩,
+          encBit b :: sl, r.headD 0, r.tail⟩ := by
+  have h4 : q.val ≠ 4 := by omega
+  have h5 : q.val ≠ 5 := by omega
+  have hnh : ¬ tagScanTM.halted (⟨q, sl, encBit b, r⟩ : Cfg (Fin 6) (Fin 3)) := by
+    rintro (h | h)
+    · exact h4 (Fin.ext_iff.1 h)
+    · exact h5 (Fin.ext_iff.1 h)
+  rw [TM.step, if_neg hnh]
+  have h1 : ¬ ((1 : ℕ) = 0) := by decide
+  have h2 : ¬ ((2 : ℕ) = 0) := by decide
+  cases b with
+  | false =>
+    fin_cases q <;>
+      (first
+        | omega
+        | (cases r <;>
+            simp [tagScanTM, nextMode, encBit, tagScanOut, encBit_val, TM.move,
+              List.headD, List.tail, h1, if_true]))
+  | true =>
+    fin_cases q <;>
+      (first
+        | omega
+        | (cases r <;>
+            simp [tagScanTM, nextMode, encBit, tagScanOut, encBit_val, TM.move,
+              List.headD, List.tail, h2, if_true]))
+
+/-- 整串轨迹：从「状态 `q`、左边栈 `sl`、当前格 `encBit b`、右边 `bs`」出发，
+吃光 `b :: bs`，停在右空白上；状态就是 `scanModeN q.val (b :: bs)`。 -/
+theorem tagScan_scan (q : Fin 6) (hq : q.val ≤ 3) (sl : List (Fin 3)) (b : Bool)
+    (bs : List Bool) :
+    tagScanTM.run (bs.length + 1) ⟨q, sl, encBit b, bs.map encBit⟩
+      = ⟨⟨scanModeN q.val (b :: bs), by have := scanModeN_le hq (b :: bs); omega⟩,
+          (List.map encBit (b :: bs)).reverse ++ sl, 0, []⟩ := by
+  induction bs generalizing q sl b with
+  | nil =>
+    show tagScanTM.run 1 ⟨q, sl, encBit b, []⟩ = _
+    rw [show tagScanTM.run 1 ⟨q, sl, encBit b, []⟩
+        = tagScanTM.step ⟨q, sl, encBit b, []⟩ from rfl,
+      tagScan_step q hq sl b []]
+    simp [scanModeN, List.headD, List.tail]
+  | cons b' bs' ih =>
+    have hlen : (b' :: bs').length + 1 = (bs'.length + 1) + 1 := by simp
+    simp only [List.map_cons]
+    rw [hlen, show tagScanTM.run ((bs'.length + 1) + 1) ⟨q, sl, encBit b, encBit b' :: bs'.map encBit⟩
+        = tagScanTM.run (bs'.length + 1)
+            (tagScanTM.step ⟨q, sl, encBit b, encBit b' :: bs'.map encBit⟩) from rfl,
+      tagScan_step q hq sl b (encBit b' :: bs'.map encBit)]
+    simp only [List.headD_cons, List.tail_cons]
+    rw [ih ⟨nextMode q.val b, by have := nextMode_le hq b; omega⟩ (nextMode_le hq b)
+      (encBit b :: sl) b']
+    simp [scanModeN, List.reverse_cons, List.append_assoc]
+
+/-- 空白步：活状态读到空白，写回、不动。 -/
+theorem tagScan_step_blank (q : Fin 6) (hq : q.val ≤ 3) (sl : List (Fin 3)) :
+    tagScanTM.step ⟨q, sl, (0 : Fin 3), []⟩
+      = ⟨⟨tagScanOut q.val 0, tagScanOut_lt (by omega)⟩, sl, 0, []⟩ := by
+  have h4 : q.val ≠ 4 := by omega
+  have h5 : q.val ≠ 5 := by omega
+  have hnh : ¬ tagScanTM.halted (⟨q, sl, (0 : Fin 3), []⟩ : Cfg (Fin 6) (Fin 3)) := by
+    rintro (h | h)
+    · exact h4 (Fin.ext_iff.1 h)
+    · exact h5 (Fin.ext_iff.1 h)
+  rw [TM.step, if_neg hnh]
+  have h0 : ((0 : Fin 3)).val = 0 := rfl
+  fin_cases q <;>
+    (first
+      | omega
+      | (simp [tagScanTM, tagScanOut, TM.move, h0, if_true]))
+
+/-- 空白上的判定：活状态 ≤ 3 时，只有模式 `2` 会进 accept（`4`），其余进 reject（`5`）。 -/
+theorem tagScanOut_zero {s : ℕ} (hs : s ≤ 3) :
+    tagScanOut s 0 = if s = 2 then 4 else 5 := by
+  interval_cases s <;> rfl
+
+/-! ### 4.3 空间账（一般引理：右移一步至多长一格） -/
+
+theorem TM.space_move_le {Q Γ : Type} (M : TM Q Γ) (q : Q) (l : List Γ) (a : Γ)
+    (r : List Γ) (d : Dir) :
+    (M.move q l a r d).space ≤ l.length + 1 + r.length + 1 := by
+  cases d with
+  | stay => simp [TM.move, Cfg.space] <;> omega
+  | left =>
+    cases l with
+    | nil => simp [TM.move, Cfg.space] <;> omega
+    | cons b l' => simp [TM.move, Cfg.space] <;> omega
+  | right =>
+    cases r with
+    | nil => simp [TM.move, Cfg.space] <;> omega
+    | cons b r' => simp [TM.move, Cfg.space] <;> omega
+
+theorem TM.space_step_le {k m : ℕ} (M : TM (Fin k) (Fin m)) (c : Cfg (Fin k) (Fin m)) :
+    (M.step c).space ≤ c.space + 1 := by
+  unfold TM.step
+  by_cases h : M.halted c
+  · simp [h]
+  · rw [if_neg h]
+    generalize hδ : M.δ c.state c.head = δ0
+    obtain ⟨s, a, d⟩ := δ0
+    have hle := TM.space_move_le M s c.left a c.right d
+    simp [Cfg.space] at hle ⊢
+    omega
+
+theorem TM.space_run_le {k m : ℕ} (M : TM (Fin k) (Fin m)) (t : ℕ)
+    (c : Cfg (Fin k) (Fin m)) : (M.run t c).space ≤ c.space + t := by
+  induction t generalizing c with
+  | zero => simp [TM.run]
+  | succ t ih =>
+    have hs := TM.space_step_le M c
+    calc (M.run (t + 1) c).space = (M.run t (M.step c)).space := rfl
+      _ ≤ (M.step c).space + t := ih (M.step c)
+      _ ≤ c.space + 1 + t := by omega
+      _ = c.space + (t + 1) := by omega
+
+theorem TM.space_init_le {k m : ℕ} (M : TM (Fin k) (Fin m)) (x : List Bool) :
+    (M.init x).space ≤ x.length + 1 := by
+  cases x with
+  | nil => simp [TM.init, Cfg.space]
+  | cons b bs => simp [TM.init, Cfg.space]; omega
+
+theorem two_mul_add_le (n : ℕ) : 2 * n + 2 ≤ n ^ 3 + 3 := by
+  rcases Nat.lt_or_ge n 2 with h | h
+  · interval_cases n <;> decide
+  · have h2 : 2 ≤ n * n := by nlinarith
+    have h3 : n ^ 3 = n * (n * n) := by ring
+    nlinarith
+
+/-- **原型成立**：`tagScanTM` 在空间 `|x|^3 + 3` 内判定 `IsTag`。
+
+这是「解析」（`tagDecode`）这一条的完整交付：机器 + 轨迹 + 空间账 + 判定。
+它**不含**自指（不跑内层机器），但说明这条链上的「机器 ⇄ 规格」接口是通的。 -/
+theorem tagScan_decides (x : List Bool) :
+    acceptsInSpace tagScanTM x (x.length ^ 3 + 3) = true ↔ IsTag x := by
+  have hbS : 2 * x.length + 2 ≤ x.length ^ 3 + 3 := two_mul_add_le x.length
+  cases x with
+  | nil =>
+    have hrun : tagScanTM.run 1 (tagScanTM.init []) =
+        (⟨(⟨5, by decide⟩ : Fin 6), [], (0 : Fin 3), []⟩ : Cfg (Fin 6) (Fin 3)) := by
+      show tagScanTM.step (⟨(0 : Fin 6), [], (0 : Fin 3), []⟩ : Cfg (Fin 6) (Fin 3)) = _
+      rw [tagScan_step_blank (0 : Fin 6) (by decide) []]
+      rfl
+    have hhalt : tagScanTM.halted
+        (⟨(⟨5, by decide⟩ : Fin 6), [], (0 : Fin 3), []⟩ : Cfg (Fin 6) (Fin 3)) := Or.inr rfl
+    have hspace : ∀ i ≤ 1, (tagScanTM.run i (tagScanTM.init [])).space
+        ≤ 2 * ([] : List Bool).length + 2 := by
+      intro i hi
+      have h := TM.space_run_le tagScanTM i (tagScanTM.init [])
+      have h0 := TM.space_init_le tagScanTM ([] : List Bool)
+      simp only [List.length_nil] at h0 ⊢
+      omega
+    have ht : 1 ≤ configCount 6 3 (([] : List Bool).length ^ 3 + 3) := by
+      unfold configCount; omega
+    rw [TM.acceptsInSpace_of_run tagScanTM ([] : List Bool)
+      (b := 2 * ([] : List Bool).length + 2) (S := ([] : List Bool).length ^ 3 + 3) (t := 1)
+      (c := (⟨(⟨5, by decide⟩ : Fin 6), [], (0 : Fin 3), []⟩ : Cfg (Fin 6) (Fin 3)))
+      hbS hspace hrun hhalt ht]
+    simp [IsTag, tagEncode, tagScanTM]
+  | cons b bs =>
+    have hq : (0 : Fin 6).val ≤ 3 := by decide
+    have hm3 : scanModeN 0 (b :: bs) ≤ 3 := scanModeN_le (s := 0) (by decide) (b :: bs)
+    have hfin : scanModeN 0 (b :: bs) < 6 := by omega
+    have hscan := tagScan_scan (0 : Fin 6) hq [] b bs
+    have hstep := tagScan_step_blank (⟨scanModeN 0 (b :: bs), hfin⟩ : Fin 6) hm3
+      ((List.map encBit (b :: bs)).reverse ++ [])
+    -- 扫完（`bs.length + 1` 步）之后的配置
+    have h1 : tagScanTM.run (bs.length + 1) (tagScanTM.init (b :: bs)) =
+        (⟨⟨scanModeN 0 (b :: bs), hfin⟩, (List.map encBit (b :: bs)).reverse ++ [],
+          (0 : Fin 3), []⟩ : Cfg (Fin 6) (Fin 3)) := by
+      simpa [TM.init, tagScanTM, List.map_cons, List.reverse_cons, List.append_nil] using hscan
+    -- 再一步空白
+    have h2 : tagScanTM.step
+        (⟨⟨scanModeN 0 (b :: bs), hfin⟩, (List.map encBit (b :: bs)).reverse ++ [],
+          (0 : Fin 3), []⟩ : Cfg (Fin 6) (Fin 3)) =
+        (⟨⟨tagScanOut (scanModeN 0 (b :: bs)) 0, tagScanOut_lt hm3⟩,
+          (List.map encBit (b :: bs)).reverse ++ [], (0 : Fin 3), []⟩ :
+          Cfg (Fin 6) (Fin 3)) := by
+      simpa using hstep
+    have hrun : tagScanTM.run ((b :: bs).length + 1) (tagScanTM.init (b :: bs)) =
+        (⟨⟨tagScanOut (scanModeN 0 (b :: bs)) 0, tagScanOut_lt hm3⟩,
+          (List.map encBit (b :: bs)).reverse, (0 : Fin 3), []⟩ :
+          Cfg (Fin 6) (Fin 3)) := by
+      rw [show (b :: bs).length + 1 = (bs.length + 1) + 1 from by simp]
+      rw [TM.run_add (n := 1)]
+      rw [h1]
+      exact h2.trans (by simp only [List.append_nil])
+    have hhalt : tagScanTM.halted
+        (⟨⟨tagScanOut (scanModeN 0 (b :: bs)) 0, tagScanOut_lt hm3⟩,
+          (List.map encBit (b :: bs)).reverse, (0 : Fin 3), []⟩ :
+          Cfg (Fin 6) (Fin 3)) := by
+      have hz := tagScanOut_zero hm3
+      by_cases h2' : scanModeN 0 (b :: bs) = 2
+      · refine Or.inl (Fin.ext ?_)
+        show tagScanOut (scanModeN 0 (b :: bs)) 0 = (4 : Fin 6).val
+        rw [hz, if_pos h2']; rfl
+      · refine Or.inr (Fin.ext ?_)
+        show tagScanOut (scanModeN 0 (b :: bs)) 0 = (5 : Fin 6).val
+        rw [hz, if_neg h2']; rfl
+    have hspace : ∀ i ≤ (b :: bs).length + 1,
+        (tagScanTM.run i (tagScanTM.init (b :: bs))).space ≤ 2 * (b :: bs).length + 2 := by
+      intro i hi
+      have h := TM.space_run_le tagScanTM i (tagScanTM.init (b :: bs))
+      have h0 := TM.space_init_le tagScanTM (b :: bs)
+      omega
+    have ht : (b :: bs).length + 1 ≤ configCount 6 3 ((b :: bs).length ^ 3 + 3) := by
+      refine le_configCount_of_le_mul ?_
+      have h1 : 1 ≤ (b :: bs).length := by simp
+      nlinarith
+    rw [TM.acceptsInSpace_of_run tagScanTM (b :: bs)
+      (b := 2 * (b :: bs).length + 2) (S := (b :: bs).length ^ 3 + 3)
+      (t := (b :: bs).length + 1)
+      (c := (⟨⟨tagScanOut (scanModeN 0 (b :: bs)) 0, tagScanOut_lt hm3⟩,
+        (List.map encBit (b :: bs)).reverse, (0 : Fin 3), []⟩ : Cfg (Fin 6) (Fin 3)))
+      hbS hspace hrun hhalt ht]
+    rw [decide_eq_true_eq]
+    have hz := tagScanOut_zero hm3
+    have hspec := scanModeN_spec (b :: bs)
+    have hstate : ((⟨⟨tagScanOut (scanModeN 0 (b :: bs)) 0, tagScanOut_lt hm3⟩,
+        (List.map encBit (b :: bs)).reverse, (0 : Fin 3), []⟩ :
+          Cfg (Fin 6) (Fin 3)).state = tagScanTM.accept) ↔ scanModeN 0 (b :: bs) = 2 := by
+      constructor
+      · intro h
+        have hv : tagScanOut (scanModeN 0 (b :: bs)) 0 = (4 : Fin 6).val := Fin.ext_iff.1 h
+        have h4 : (4 : Fin 6).val = 4 := rfl
+        rw [h4] at hv
+        rw [hz] at hv
+        by_contra hne
+        rw [if_neg hne] at hv
+        omega
+      · intro h
+        refine Fin.ext ?_
+        show tagScanOut (scanModeN 0 (b :: bs)) 0 = (4 : Fin 6).val
+        rw [hz, if_pos h, show (4 : Fin 6).val = 4 from rfl]
+    exact hstate.trans hspec.1
+
+/-! ### 4.4 抽样（形状先量再写定理；`4` = accept，`5` = reject） -/
+#eval tagScanTM.run 3 ⟨(0 : Fin 6), [], encBit false, [encBit true].map id⟩ |>.state.val
+#eval (tagScanTM.run 5 (tagScanTM.init [false, true])).state.val
+#eval (tagScanTM.run 6 (tagScanTM.init [true, false, true])).state.val
+#eval (tagScanTM.run 4 (tagScanTM.init [false, false])).state.val
+
 end PvsNP
