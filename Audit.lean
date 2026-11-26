@@ -178,3 +178,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepBAssemble.stepB2_run
 #print axioms PvsNP.StepBAssemble.stepB2Out_tape_eq_stepBOut
 #print axioms PvsNP.StepBAssemble.stepTM_run
+
+-- T9 · G1 规模参数 ↔ 输入长度（PolyGaps，2026-11-26 晚）
+#print axioms PvsNP.G1.stepsOnInput_quad
+#print axioms PvsNP.G1.candLen_le_input
+#print axioms PvsNP.G1.tableRows_le_input
+#print axioms PvsNP.G1.stateSym_le_input
+#print axioms PvsNP.G1.cfgW_le_input
+#print axioms PvsNP.G1.qav_le_width
+#print axioms PvsNP.G1.stepAsteps_unbounded
+#print axioms PvsNP.G1.tail3steps_unbounded
+#print axioms PvsNP.G1.stepA_steps_le_of_len
+#print axioms PvsNP.G1.stepA_steps_le_input
+#print axioms PvsNP.G1.stepA_steps_le_input_cfgW
+#print axioms PvsNP.G1.perRound_stepsOnInput
+#print axioms PvsNP.G1.enumTotal_stepsOnInput
