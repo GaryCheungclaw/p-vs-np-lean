@@ -715,5 +715,312 @@ theorem loop_accepts_of_Bpar_reject (m : ℕ) (_hm : 1 ≤ m) {k₀ : ℕ} {s : 
   intro i hi
   exact Bpar_safe_blanksOne s hne i (by omega)
 
+/-! ## 8. 反向：本机接受 ⇒ 某轮内层机拒绝（`homeBlanks` 形） -/
+
+/-- 尾部接空白的打包单射：`pack t ++ none^k` 里前段全是 `some`，后段全是 `none`。 -/
+theorem pack_append_blanks_inj : ∀ (t t' : List Bool) (k k' : ℕ),
+    pack t ++ List.replicate k none = pack t' ++ List.replicate k' none → t = t'
+  | [], t', k, k', h => by
+    cases t' with
+    | nil => rfl
+    | cons c cs =>
+      cases k with
+      | zero => simp at h
+      | succ k => simp [List.replicate_succ] at h
+  | b :: t, t', k, k', h => by
+    cases t' with
+    | nil =>
+      cases k' with
+      | zero => simp at h
+      | succ k' => simp [List.replicate_succ] at h
+    | cons c cs =>
+      simp only [pack_cons, List.cons_append, List.cons.injEq, Option.some.injEq] at h
+      obtain ⟨hbc, hrest⟩ := h
+      subst hbc
+      rw [pack_append_blanks_inj t cs k k' hrest]
+
+/-- 「在家 + 空白」格局对位串单射（空白格数不参与结论）。 -/
+theorem homeBlanks_inj {Q : Type} {q q' : Q} {bs bs' : List Bool} {k k' : ℕ}
+    (h : homeBlanks q bs k = homeBlanks q' bs' k') : q = q' ∧ bs = bs' := by
+  have hq : q = q' := by
+    have := congrArg Cfg.state h
+    simpa [homeBlanks_state_self] using this
+  refine ⟨hq, ?_⟩
+  cases bs with
+  | nil =>
+    cases bs' with
+    | nil => rfl
+    | cons c cs =>
+      have hh := congrArg Cfg.head h
+      simp [homeBlanks] at hh
+  | cons b bs =>
+    cases bs' with
+    | nil =>
+      have hh := congrArg Cfg.head h
+      simp [homeBlanks] at hh
+    | cons c cs =>
+      have hb : b = c := by
+        have hh := congrArg Cfg.head h
+        simp only [homeBlanks_cons] at hh
+        simpa using hh
+      subst hb
+      have hr := congrArg Cfg.right h
+      simp only [homeBlanks_cons] at hr
+      rw [pack_append_blanks_inj bs cs k k' hr]
+
+/-- 「在家 + 空白」的一个单步：交接（接受 → 计数器）。 -/
+theorem loop_step_home_acceptPT (B : TM Qb (Option Bool)) (bs : List Bool) (tail : ℕ) :
+    (loopTM B).step (homeBlanks (Sum.inl B.accept) bs tail) = homeBlanks (Sum.inr 1) bs tail := by
+  cases bs <;> simp [homeBlanks, TM.step, TM.halted, loopTM, TM.move]
+
+/-- 「在家 + 空白」的一个单步：交接（拒绝 → 本机接受）。 -/
+theorem loop_step_home_rejectPT (B : TM Qb (Option Bool)) (hne : B.reject ≠ B.accept)
+    (bs : List Bool) (tail : ℕ) :
+    (loopTM B).step (homeBlanks (Sum.inl B.reject) bs tail) = homeBlanks (Sum.inr 4) bs tail := by
+  cases bs <;> simp [homeBlanks, TM.step, TM.halted, loopTM, TM.move, hne]
+
+/-- 「在家 + 空白」起点走一步 = 内层机走一步（包装形）。 -/
+theorem loop_step_home_startPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject) (bs : List Bool) (tail : ℕ) :
+    (loopTM B).step (homeBlanks (Sum.inl B.start) bs tail) =
+      wrapInl (B.run 1 (homeBlanks B.start bs tail)) := by
+  have hA : (homeBlanks B.start bs tail).state ≠ B.accept := by
+    rw [homeBlanks_state_self]; exact hsA
+  have hR : (homeBlanks B.start bs tail).state ≠ B.reject := by
+    rw [homeBlanks_state_self]; exact hsR
+  rw [← wrapInl_homeBlanks B.start bs tail, loop_step_wrap B hblank hA hR]
+  rfl
+
+/-- 反向不变量（四种形态，与 `revInv` 同构，全部长在 `homeBlanks` 形上）：
+
+1. 内层机那半边正在跑某个候选；
+2. 计数器那半边正在自增（终点或回起点、或已溢出）；
+3. 本机已接受（带着见证：内层机在那个候选上拒绝）；
+4. 本机已拒绝（溢出）。 -/
+def revInvPT (B : TM Qb (Option Bool)) (m tail : ℕ) (c : Cfg (Qb ⊕ Fin 6) (Option Bool)) : Prop :=
+  (∃ (bs : List Bool) (t i : ℕ), bs.length = m ∧
+      (B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail ∨
+       B.run t (homeBlanks B.start bs tail) = homeBlanks B.reject bs tail) ∧
+      (∀ j < t, (B.run j (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+                (B.run j (homeBlanks B.start bs tail)).state ≠ B.reject) ∧
+      i ≤ t ∧ c = wrapInl (B.run i (homeBlanks B.start bs tail)))
+  ∨ (∃ (bs : List Bool) (j k₁ : ℕ), bs.length = m ∧ j ≤ k₁ ∧
+      c = (loopTM B).run j (homeBlanks (Sum.inr 1) bs tail) ∧
+      ((∃ bs', bs'.length = m ∧
+          (loopTM B).run k₁ (homeBlanks (Sum.inr 1) bs tail)
+            = homeBlanks (Sum.inl B.start) bs' tail)
+       ∨ ((loopTM B).run k₁ (homeBlanks (Sum.inr 1) bs tail)).state = Sum.inr 2))
+  ∨ (∃ (bs : List Bool) (t : ℕ), bs.length = m ∧
+      c = homeBlanks (Sum.inr 4) bs tail ∧
+      B.run t (homeBlanks B.start bs tail) = homeBlanks B.reject bs tail)
+  ∨ c.state = (Sum.inr 2 : Qb ⊕ Fin 6)
+
+/-- 起点满足不变量。 -/
+theorem revInv_zeroPT (B : TM Qb (Option Bool)) {m b tail : ℕ}
+    (h : CleanHaltsPTB B m b tail) :
+    revInvPT B m tail (homeBlanks (Sum.inl B.start) (List.replicate m false) tail) := by
+  obtain ⟨t, _, hstop, hsafe⟩ := h (List.replicate m false) (by simp)
+  refine Or.inl ⟨List.replicate m false, t, 0, by simp, hstop, hsafe, Nat.zero_le t, ?_⟩
+  rw [show B.run 0 (homeBlanks B.start (List.replicate m false) tail)
+      = homeBlanks B.start (List.replicate m false) tail from rfl, wrapInl_homeBlanks]
+
+/-- **不变量一步保持（重述版）**。 -/
+theorem revInv_stepPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    {m b tail : ℕ} (hm : 1 ≤ m) (h : CleanHaltsPTB B m b tail)
+    {c : Cfg (Qb ⊕ Fin 6) (Option Bool)} (hinv : revInvPT B m tail c) :
+    revInvPT B m tail ((loopTM B).step c) := by
+  rcases hinv with ⟨bs, t, i, hlen, hstop, hsafe, hit, heq⟩
+    | ⟨bs, j, k₁, hlen, hjk, heq, hend⟩
+    | ⟨bs, t, hlen, heq, hbody⟩
+    | hstate
+  · by_cases hlt : i < t
+    · have hA := (hsafe i hlt).1
+      have hR := (hsafe i hlt).2
+      refine Or.inl ⟨bs, t, i + 1, hlen, hstop, hsafe, by omega, ?_⟩
+      rw [heq, TM.run_succ]
+      exact loop_step_wrap B hblank hA hR
+    · have hit' : i = t := by omega
+      subst hit'
+      rcases hstop with hacc | hrej
+      · have hstep : (loopTM B).step c = homeBlanks (Sum.inr 1) bs tail := by
+          rw [heq, hacc, wrapInl_homeBlanks]
+          exact loop_step_home_acceptPT B bs tail
+        rcases hinc : inc bs with _ | bs'
+        · have hrep : bs = List.replicate m true := inc_none_eq_replicate hlen hinc
+          subst hrep
+          refine Or.inr (Or.inl ⟨List.replicate m true, 0, m + 1, by simp, Nat.zero_le _,
+            ?_, Or.inr ?_⟩)
+          · rw [hstep]; rfl
+          · rw [loop_overflowPT B m hm tail]
+        · obtain ⟨k₁, -, hrun⟩ := loop_roundPT B bs bs' hinc tail
+          have hlen' : bs'.length = m := by
+            rw [← hlen]; exact inc_length bs bs' hinc
+          refine Or.inr (Or.inl ⟨bs, 0, k₁, hlen, Nat.zero_le _, ?_,
+            Or.inl ⟨bs', hlen', by simpa using hrun⟩⟩)
+          rw [hstep]; rfl
+      · refine Or.inr (Or.inr (Or.inl ⟨bs, i, hlen, ?_, hrej⟩))
+        rw [heq, hrej, wrapInl_homeBlanks]
+        exact loop_step_home_rejectPT B hne bs tail
+  · by_cases hlt : j < k₁
+    · refine Or.inr (Or.inl ⟨bs, j + 1, k₁, hlen, by omega, ?_, hend⟩)
+      rw [heq, TM.run_succ]
+    · have hjeq : j = k₁ := by omega
+      subst hjeq
+      rcases hend with ⟨bs', hlen', hk₁⟩ | hst2
+      · have hstep : (loopTM B).step c = wrapInl (B.run 1 (homeBlanks B.start bs' tail)) := by
+          rw [heq, hk₁]
+          exact loop_step_home_startPT B hblank hsA hsR bs' tail
+        obtain ⟨t, _, hstop, hsafe⟩ := h bs' hlen'
+        exact Or.inl ⟨bs', t, 1, hlen', hstop, hsafe, one_le_haltTime_b hsA hsR hstop, hstep⟩
+      · have hstate2 : c.state = (Sum.inr 2 : Qb ⊕ Fin 6) := by
+          rw [heq]; exact hst2
+        have hhalt : (loopTM B).halted c := Or.inr hstate2
+        refine Or.inr (Or.inr (Or.inr ?_))
+        rw [TM.step_of_halted (M := loopTM B) hhalt]
+        exact hstate2
+  · have hhalt : (loopTM B).halted c := by
+      rw [heq]
+      exact Or.inl (homeBlanks_state_self (Sum.inr 4) bs tail)
+    refine Or.inr (Or.inr (Or.inl ⟨bs, t, hlen, ?_, hbody⟩))
+    rw [TM.step_of_halted (M := loopTM B) hhalt]
+    exact heq
+  · have hhalt : (loopTM B).halted c := Or.inr hstate
+    refine Or.inr (Or.inr (Or.inr ?_))
+    rw [TM.step_of_halted (M := loopTM B) hhalt]
+    exact hstate
+
+/-- **不变量沿轨迹不变（重述版）**。 -/
+theorem revInv_allPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    {m b tail : ℕ} (hm : 1 ≤ m) (h : CleanHaltsPTB B m b tail) (K : ℕ) :
+    revInvPT B m tail
+      ((loopTM B).run K (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)) := by
+  induction K with
+  | zero => exact revInv_zeroPT B h
+  | succ K ih =>
+    rw [TM.run_succ]
+    exact revInv_stepPT B hblank hne hsA hsR hm h ih
+
+/-- **反向定理（重述版）：本机停在接受态 ⇒ 某个候选上内层机拒绝**。 -/
+theorem loop_accepts_onlyPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    {m b tail : ℕ} (hm : 1 ≤ m) (h : CleanHaltsPTB B m b tail) {K : ℕ} {s : List Bool}
+    (hK : (loopTM B).run K (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)
+      = homeBlanks (Sum.inr 4) s tail) :
+    ∃ (k t : ℕ) (s : List Bool), k < 2 ^ m ∧
+      incN k (List.replicate m false) = some s ∧
+        B.run t (homeBlanks B.start s tail) = homeBlanks B.reject s tail := by
+  have hinv := revInv_allPT B hblank hne hsA hsR hm h K
+  rw [hK] at hinv
+  rcases hinv with ⟨bs, t, i, hlen, hstop, hsafe, hit, heq⟩
+    | ⟨bs, j, k₁, hlen, hjk, heq, hend⟩
+    | ⟨bs, t, hlen, heq, hbody⟩
+    | hstate
+  · have hh := congrArg Cfg.state heq
+    simp [wrapInl, homeBlanks_state_self] at hh
+  · have hstate4 : ((loopTM B).run j (homeBlanks (Sum.inr 1) bs tail)).state = Sum.inr 4 := by
+      rw [← heq, homeBlanks_state_self]
+    have hfrozen : (loopTM B).run k₁ (homeBlanks (Sum.inr 1) bs tail)
+        = (loopTM B).run j (homeBlanks (Sum.inr 1) bs tail) := by
+      obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hjk
+      rw [hd, TM.run_add]
+      exact TM.run_of_halted (loopTM B) (Or.inl hstate4) d
+    rcases hend with ⟨bs', hlen', hk₁⟩ | hst2
+    · have hh : (loopTM B).run j (homeBlanks (Sum.inr 1) bs tail)
+          = homeBlanks (Sum.inl B.start) bs' tail := by
+        rw [← hfrozen]; exact hk₁
+      have := congrArg Cfg.state hh
+      rw [hstate4, homeBlanks_state_self] at this
+      simp at this
+    · rw [hfrozen, hstate4] at hst2
+      simp at hst2
+  · have hs : s = bs := (homeBlanks_inj heq).2
+    have hlt : b2n bs < 2 ^ m := by
+      have := b2n_lt bs
+      rwa [hlen] at this
+    obtain ⟨s', hinc', hval', hlen'⟩ := enum_candidates m (b2n bs) hlt
+    have hs' : s' = bs := b2n_inj s' bs (by rw [hlen', hlen]) hval'
+    rw [hs'] at hinc'
+    exact ⟨b2n bs, t, bs, hlt, hinc', hbody⟩
+  · simp [homeBlanks_state_self] at hstate
+
+/-- **判定定理（重述版，甲路线收口）**：在 `homeBlanks` 形接口下，
+本机接受 ⟺ 存在某个候选（`k < 2^m`）被内层机拒绝。入口与出口都是
+「在家 + `tail` 格尾随空白」，真验证器 `Bpar` 取 `tail = 1`。 -/
+theorem loop_decidesPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    {m b tail : ℕ} (hm : 1 ≤ m) (h : CleanHaltsPTB B m b tail) :
+    (∃ (K : ℕ) (s : List Bool), (loopTM B).run K
+        (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)
+          = homeBlanks (Sum.inr 4) s tail)
+    ↔ (∃ (k t : ℕ) (s : List Bool), k < 2 ^ m ∧
+        incN k (List.replicate m false) = some s ∧
+        B.run t (homeBlanks B.start s tail) = homeBlanks B.reject s tail) := by
+  constructor
+  · rintro ⟨K, s, hK⟩
+    exact loop_accepts_onlyPT B hblank hne hsA hsR hm h hK
+  · rintro ⟨k₀, t, s, hk₀, hinc, hbody⟩
+    have hlen : s.length = m := by
+      have := incN_length k₀ (List.replicate m false) s hinc
+      simpa using this
+    -- 停机时刻夹到 `b` 以内（接口的首次停机时刻就是它）
+    obtain ⟨t', ht', hdisj, hsafe⟩ := h s hlen
+    have ht'b : t' ≤ b := ht'
+    obtain ⟨K, s', -, hK⟩ := loop_some_reject_acceptsPT B hblank hne hsA hsR h hinc ht'b
+      (Or.elim hdisj (fun hacc => by
+        -- 接口给的首次停机若落在接受态，与「拒绝时刻」矛盾（首次停机唯一）
+        exfalso
+        have hst' : (B.run t' (homeBlanks B.start s tail)).state = B.accept := by
+          rw [hacc, homeBlanks_state_self]
+        have hst : (B.run t (homeBlanks B.start s tail)).state = B.reject := by
+          rw [hbody, homeBlanks_state_self]
+        rcases le_total t' t with hle | hle
+        · have hf : B.run t (homeBlanks B.start s tail)
+              = B.run t' (homeBlanks B.start s tail) := by
+            obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hle
+            rw [hd, TM.run_add]
+            exact TM.run_of_halted B (Or.inl hst') d
+          rw [hf, hst'] at hst
+          exact hne hst.symm
+        · have hf : B.run t' (homeBlanks B.start s tail)
+              = B.run t (homeBlanks B.start s tail) := by
+            obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hle
+            rw [hd, TM.run_add]
+            exact TM.run_of_halted B (Or.inr hst) d
+          rw [hf, hst] at hst'
+          exact hne hst') (fun hrej => hrej)) hsafe
+    exact ⟨K, s', hK⟩
+
+/-! ## 9. 公理审计 -/
+
+#print axioms loop_overflow_step_b
+#print axioms loop_overflowPT
+#print axioms loop_roundPT
+#print axioms loop_roundsPT
+#print axioms loop_walkPT
+#print axioms loop_some_reject_acceptsPT
+#print axioms loop_nonePT
+#print axioms loop_nonePT_zero
+#print axioms loop_accepts_onlyPT
+#print axioms loop_decidesPT
+#print axioms Bpar_cleanHaltsPTB
+#print axioms loop_accepts_of_Bpar_reject
+
+/-! ## 10. 实测（`scratch/probe_enumloop_blanks.lean` 的原样输出；内层机是真 `Bpar`，`tail = 1`）
+
+```
+run  4 ⟨C1⟩ [false]        → B0 | _ ⟨1⟩ _      -- loop_roundPT：候选 0 → 1，尾随空白仍在
+run  4 ⟨C1⟩ [false,false]  → B0 | _ ⟨1⟩ 0_     -- 同上：候选 00 → 10（最低位在左）
+run  9 ⟨B0⟩ [false]        → B0 | _ ⟨1⟩ _      -- 一轮跑完（扫描+交接+自增），回到内层机起点
+run 13 ⟨B0⟩ [false]        → B6 | _ ⟨1⟩ _      -- 内层机拒绝（Bpar 的 6 号态），本机还没交接
+run 14 ⟨B0⟩ [false]        → C4 | _ ⟨1⟩ _      -- 交接 → 本机接受态（inr 4）
+run 11 ⟨B0⟩ [false,false]  → B0 | _ ⟨1⟩ 0_     -- m=2：走到第 1 个候选起点
+run 17 ⟨B0⟩ [false,false]  → B6 | _ ⟨1⟩ 0_     -- 该候选上内层机拒绝
+run 18 ⟨B0⟩ [false,false]  → C4 | _ ⟨1⟩ 0_     -- 本机接受
+run  4 ⟨B0⟩ []             → C2 | _ ⟨_⟩ _      -- m=0：唯一候选被接受 → 溢出 → 拒绝
+```
+-/
+
 end EnumLoop
 end PvsNP

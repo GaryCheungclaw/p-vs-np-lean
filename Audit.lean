@@ -146,3 +146,16 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumQuot.stop_shape_iff
 #print axioms PvsNP.EnumQuot.loop_accepts_of_reject_padded
 #print axioms PvsNP.EnumQuot.seq_chain_run
+-- T7 甲路线（EnumLoopBlanks）：接口重述到 `homeBlanks · tail`，真 `Bpar` 取 `tail = 1`
+#print axioms PvsNP.EnumLoop.loop_overflow_step_b
+#print axioms PvsNP.EnumLoop.loop_roundPT
+#print axioms PvsNP.EnumLoop.loop_roundsPT
+#print axioms PvsNP.EnumLoop.loop_walkPT
+#print axioms PvsNP.EnumLoop.loop_some_reject_acceptsPT
+#print axioms PvsNP.EnumLoop.loop_nonePT
+#print axioms PvsNP.EnumLoop.loop_nonePT_zero
+#print axioms PvsNP.EnumLoop.loop_accepts_onlyPT
+#print axioms PvsNP.EnumLoop.loop_decidesPT
+#print axioms PvsNP.EnumLoop.Bpar_run_blanksOne_full
+#print axioms PvsNP.EnumLoop.Bpar_cleanHaltsPTB
+#print axioms PvsNP.EnumLoop.loop_accepts_of_Bpar_reject
