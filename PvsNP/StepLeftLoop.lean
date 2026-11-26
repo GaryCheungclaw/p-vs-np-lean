@@ -666,12 +666,11 @@ theorem eq_dropLast_lastV (A : List (ℕ × Bool)) (h : A ≠ [])
   rw [lastV_eq A h]
   rw [show A.dropLast ++ [((A.getLast h).1, false)] = A from by rw [hp]; exact hsplit]
 
-/-- `lastV (dropN A m)` 总在 `A` 里取到（`dropN A m` 非空时）。 -/
-theorem lastV_dropN_mem {A : List (ℕ × Bool)} {m : ℕ} (h : dropN A m ≠ []) :
-    (lastV (dropN A m)) ∈ (A.map Prod.fst) := by
-  have hmem := List.getLast_mem h
-  rw [lastV_eq _ h]
-  exact List.mem_map.mpr ⟨_, mem_dropN hmem, rfl⟩
+/-- `lastV (dropN A m)` 在 `A` 里取得到（`dropN A m` 非空时）。 -/
+theorem lastV_dropN_exists {A : List (ℕ × Bool)} {m : ℕ} (h : dropN A m ≠ []) :
+    ∃ p ∈ A, p.1 = lastV (dropN A m) := by
+  refine ⟨(dropN A m).getLast h, mem_dropN (List.getLast_mem h), ?_⟩
+  exact (lastV_eq _ h).symm
 
 /-- 第 `m+1` 轮的 `a`：首轮用 `a`，之后都是 `k`。 -/
 def nA (k a : ℕ) : ℕ → ℕ
@@ -749,6 +748,22 @@ theorem width_append2 {A B : List (ℕ × Bool)} {x : ℕ × Bool} {W : ℕ}
     · exact hx
     · exact hB p h
 
+/-- 格子宽度界：`A ++ x :: y :: z :: B` 全在界内。 -/
+theorem width_append4 {A B : List (ℕ × Bool)} {x y zz : ℕ × Bool} {W : ℕ}
+    (hA : ∀ p ∈ A, p.1 + 2 ≤ W) (hB : ∀ p ∈ B, p.1 + 2 ≤ W)
+    (hx : x.1 + 2 ≤ W) (hy : y.1 + 2 ≤ W) (hz : zz.1 + 2 ≤ W) :
+    ∀ p ∈ A ++ x :: y :: zz :: B, p.1 + 2 ≤ W := by
+  intro p hp
+  rcases List.mem_append.mp hp with h | h
+  · exact hA p h
+  · rcases List.mem_cons.mp h with rfl | h
+    · exact hx
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact hy
+      · rcases List.mem_cons.mp h with rfl | h
+        · exact hz
+        · exact hB p h
+
 /-- 全 `false`：`(k,f) :: (a,f) :: B` 还是全 `false`。 -/
 theorem false_cons2 (k a : ℕ) {B : List (ℕ × Bool)} (hB : ∀ p ∈ B, p.2 = false) :
     ∀ p ∈ (k, false) :: (a, false) :: B, p.2 = false := by
@@ -758,6 +773,111 @@ theorem false_cons2 (k a : ℕ) {B : List (ℕ × Bool)} (hB : ∀ p ∈ B, p.2 
   · rcases List.mem_cons.mp hp with rfl | hp
     · rfl
     · exact hB p hp
+
+/-- `nA k a m` 的宽度界。 -/
+theorem nA_width {W : ℕ} (k a : ℕ) (hk : k + 2 ≤ W) (ha : a + 2 ≤ W) (m : ℕ) :
+    nA k a m + 2 ≤ W := by
+  cases m with
+  | zero => simpa [nA] using ha
+  | succ m => simpa [nA] using hk
+
+/-- `nB` 段全 `false`。 -/
+theorem nB_false (k a : ℕ) {B : List (ℕ × Bool)} (hB : ∀ p ∈ B, p.2 = false) (m : ℕ) :
+    ∀ p ∈ nB k a B m, p.2 = false := by
+  induction m with
+  | zero => rw [nB_zero]; exact hB
+  | succ m ih =>
+    rw [nB_succ]
+    intro p hp
+    rcases List.mem_cons.mp hp with rfl | hp
+    · rfl
+    · exact ih p hp
+
+/-- `nB` 段的宽度界。 -/
+theorem nB_width {W : ℕ} (k a : ℕ) {B : List (ℕ × Bool)}
+    (hB : ∀ p ∈ B, p.1 + 2 ≤ W) (hk : k + 2 ≤ W) (ha : a + 2 ≤ W) (m : ℕ) :
+    ∀ p ∈ nB k a B m, p.1 + 2 ≤ W := by
+  induction m with
+  | zero => rw [nB_zero]; exact hB
+  | succ m ih =>
+    rw [nB_succ]
+    intro p hp
+    rcases List.mem_cons.mp hp with rfl | hp
+    · exact nA_width k a hk ha m
+    · exact ih p hp
+
+/-! ## 10. `n` 轮归纳定理 -/
+
+/-- **`n` 轮归纳**：从 `loopIn` 起连跑 `n+1` 轮（每轮之间 `reset` 一步），前提 **逐轮自推**。
+
+* 前提只要三组：`k` 的宽界、首轮的 `a`/`z0` 宽界、`A`/`B` 的宽界 + 全 `false`；
+  后续轮的 `a/m/z0/B` 宽界全由这三组推出来（见 `nA_width` / `nB_width`）。
+* **结构约束在类型里**：`n ≤ A.length`（`n+1` 轮要 `n` 个接缝，每个接缝要求当前 `A` 非空），
+  即 `|A'₀| ≥ 轮数 − 1`。
+* 结论：`loopOut` 的参数逐格左移 `n` 格、尾部收 `n` 格——`(A, k, lastV A, (a,f)::B)` 递推 `n` 次。 -/
+theorem loopN_run (n : ℕ) : ∀ (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL),
+    k + 3 ≤ W → k + 4 ≤ W → a + 2 ≤ W → z0 + 2 ≤ W → n ≤ A.length →
+    (∀ p ∈ A, p.2 = false) → (∀ p ∈ B, p.2 = false) →
+    (∀ p ∈ A, p.1 + 2 ≤ W) → (∀ p ∈ B, p.1 + 2 ≤ W) →
+    nRun W k (n + 1) a z0 A B L R6
+      = loopOut W k (nA k a n) (dropN A n) (nB k a B n) L R6 := by
+  induction n with
+  | zero =>
+    intro W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW
+    simpa [nRun, nA, nZ, nB, dropN, reset_loopIn] using
+      loopStep_run W k a z0 A B L R6 hq hk4 ha hz0 hfA
+        (width_append2 hAW hBW ha) hfB (width_append3 hAW hBW (by omega) ha)
+  | succ n ih =>
+    intro W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW
+    have hk2 : k + 2 ≤ W := by omega
+    -- 结构约束：当前 `A` 非空
+    have hAne : dropN A n ≠ [] := by
+      have hl := length_dropN A n
+      intro h0
+      rw [h0] at hl
+      simp at hl
+      omega
+    have hA1f : ∀ p ∈ dropN A n, p.2 = false := false_dropN hfA n
+    have hA1W : ∀ p ∈ dropN A n, p.1 + 2 ≤ W := fun p hp => hAW p (mem_dropN hp)
+    have hA1eq : dropN A n = (dropN A n).dropLast ++ [(lastV (dropN A n), false)] :=
+      eq_dropLast_lastV _ hAne hA1f
+    have hz1W : lastV (dropN A n) + 2 ≤ W := by
+      obtain ⟨p, hpA, hpv⟩ := lastV_dropN_exists (A := A) (m := n) hAne
+      rw [← hpv]
+      exact hAW p hpA
+    have hB1f : ∀ p ∈ nB k a B n, p.2 = false := nB_false k a hfB n
+    have hB1W : ∀ p ∈ nB k a B n, p.1 + 2 ≤ W := nB_width k a hBW hk2 ha n
+    have hnaW : nA k a n + 2 ≤ W := nA_width k a hk2 ha n
+    -- 归纳假设（`n` 轮）
+    have hIH := ih W k a z0 A B L R6 hq hk4 ha hz0 (by omega) hfA hfB hAW hBW
+    -- 接缝：`loopOut → 下一轮 loopIn`（左移一格，带子逐字相等）
+    have hseam := loopNext W k (nA k a n) (nZ z0 A n) (lastV (dropN A n))
+      (dropN A n) ((dropN A n).dropLast) (nB k a B n) L R6 hA1eq
+    -- 第 `n+2` 轮：入口 = 归一化参数（上面所有 `_succ` 等式都是 `rfl`）
+    have h3 := loopStep_run W k k (lastV (dropN A n)) ((dropN A n).dropLast)
+      ((nA k a n, false) :: nB k a B n) L R6 hq hk4 hk2 hz1W
+      (fun p hp => hA1f p (List.mem_of_mem_dropLast hp))
+      (width_append3
+        (A := (dropN A n).dropLast) (B := nB k a B n) (x := (k, true)) (y := (nA k a n, false))
+        (fun p hp => hA1W p (List.mem_of_mem_dropLast hp)) hB1W hk2 hnaW)
+      (fun p hp => by
+        rcases List.mem_cons.mp hp with rfl | hp
+        · rfl
+        · exact hB1f p hp)
+      (width_append4
+        (A := (dropN A n).dropLast) (B := nB k a B n) (x := (k, true)) (y := (k, false))
+        (zz := (nA k a n, false))
+        (fun p hp => hA1W p (List.mem_of_mem_dropLast hp)) hB1W hk2 hk2 hnaW)
+    -- 展开一轮，再把 IH / 接缝接上
+    rw [show nRun W k (n + 1 + 1) a z0 A B L R6
+        = leftStep.run (loopSteps W (nA k a (n + 1)) (nZ z0 A (n + 1)) k
+            (dropN A (n + 1)) (nB k a B (n + 1)))
+          (reset (nRun W k (n + 1) a z0 A B L R6)) from rfl]
+    simp only [nA_succ, nZ_succ, dropN_succ, nB_succ]
+    rw [hIH]
+    simp only [reset]
+    rw [hseam.1, hseam.2.1, hseam.2.2]
+    exact h3
 
 #print axioms PvsNP.StepLeftLoop.leftRestB_length
 #print axioms PvsNP.StepLeftLoop.rev_leftRestB
@@ -772,6 +892,30 @@ theorem false_cons2 (k a : ℕ) {B : List (ℕ × Bool)} (hB : ∀ p ∈ B, p.2 
 #print axioms PvsNP.StepLeftLoop.loopStep_safe
 #print axioms PvsNP.StepLeftLoop.loopNext
 #print axioms PvsNP.StepLeftLoop.loop2_run
+/-- **闭式**（`n ≥ 1`）：`n+1` 轮后尾部 = `(k,f)^(n−1) ++ (a,f) :: B`，`A` 剥 `n` 格。 -/
+theorem loopN_run_closed (n : ℕ) (hn : 1 ≤ n) :
+    ∀ (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL),
+    k + 3 ≤ W → k + 4 ≤ W → a + 2 ≤ W → z0 + 2 ≤ W → n ≤ A.length →
+    (∀ p ∈ A, p.2 = false) → (∀ p ∈ B, p.2 = false) →
+    (∀ p ∈ A, p.1 + 2 ≤ W) → (∀ p ∈ B, p.1 + 2 ≤ W) →
+    nRun W k (n + 1) a z0 A B L R6
+      = loopOut W k k (dropN A n)
+          (List.replicate (n - 1) (k, false) ++ (a, false) :: B) L R6 := by
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
+  intro W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW
+  rw [loopN_run (m + 1) W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW,
+    nA_succ, nB_closed, Nat.succ_sub_one]
+
+/-- 与手写的 `loop2_run` 一致（`n = 1`，两轮）。 -/
+theorem loopN_one (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : k + 3 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hz0 : z0 + 2 ≤ W)
+    (hLen : 1 ≤ A.length)
+    (hfA : ∀ p ∈ A, p.2 = false) (hfB : ∀ p ∈ B, p.2 = false)
+    (hAW : ∀ p ∈ A, p.1 + 2 ≤ W) (hBW : ∀ p ∈ B, p.1 + 2 ≤ W) :
+    nRun W k 2 a z0 A B L R6 = loopOut W k k A.dropLast ((a, false) :: B) L R6 := by
+  rw [loopN_run 1 W k a z0 A B L R6 hq hk4 ha hz0 hLen hfA hfB hAW hBW,
+    nA_succ, nB_succ, nA_zero, nB_zero, dropN_one]
+
 #print axioms PvsNP.StepLeftLoop.loop3_run
 
 end StepLeftLoop
