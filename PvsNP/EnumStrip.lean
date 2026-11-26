@@ -566,5 +566,39 @@ theorem strip_encInput_run (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [
   rw [hm1, Nat.add_comm (m + 1) (l.sum + l.length),
     List.replicate_add (l.sum + l.length) (m + 1), List.replicate_add l.sum l.length]
 
+/-- `TM.init` 落到剥段机入口（带子逐字对齐：`init` 的右文就是 `pack` 出来的格子）。 -/
+theorem strip_init_eq (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (a : Bool) (as : List Bool)
+    (c : Bool) (cs : List Bool) (htab : l.flatMap CodeBits.unary = a :: as) :
+    (stripTM l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)) =
+      (⟨fidx l.length 2, [], some true,
+        List.replicate (m - 1) (some true) ++ some false ::
+          some a :: (pack as ++ some c :: pack cs)⟩ : Cfg (Fin (l.length + 6)) (Option Bool)) := by
+  obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+  rw [encInput_segments, htab]
+  simp only [stripTM, TM.init, List.replicate_succ, List.cons_append, List.map_append,
+    List.map_cons, List.map_nil, List.map_replicate, List.nil_append, pack_append, pack_cons,
+    pack, Nat.add_sub_cancel, List.append_assoc, List.singleton_append]
+
+/-- **剥段机从 `TM.init (encInput …)` 真跑**（不是从「理想入口」假设的）。 -/
+theorem strip_init_run (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    (stripTM l.length).run ((m + 1) + (l.sum + l.length))
+      ((stripTM l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs))) =
+      ⟨fidx l.length 0, List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩ := by
+  rw [strip_init_eq m hm l a as c cs htab]
+  exact strip_encInput_run m hm l hl a as c cs htab
+
+/-- **接缝**：出口只是「左端多 `K` 格真空白」，与理想入口 `⟨accept, [], some c, pack cs⟩`
+`Padded` 等价 —— 判定结论可以整段搬过去（`padded_run_state` / `padded_halted_iff`）。 -/
+theorem strip_exit_padded (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    Padded (⟨fidx l.length 0, [], some c, pack cs⟩ : Cfg (Fin (l.length + 6)) (Option Bool))
+      ((stripTM l.length).run ((m + 1) + (l.sum + l.length))
+        ((stripTM l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)))) := by
+  rw [strip_init_run m hm l hl a as c cs htab]
+  refine ⟨rfl, rfl, (m + 1) + (l.sum + l.length), 0, by simp, by simp⟩
+
 end EnumLoop
 end PvsNP
