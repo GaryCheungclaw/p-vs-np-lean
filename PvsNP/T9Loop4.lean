@@ -1,6 +1,7 @@
 import PvsNP.T9Loop
 import PvsNP.T9Loop2
 import PvsNP.T9Loop3
+import PvsNP.Search5Run
 
 /-!
 # T9 · 总装第四批：把「一轮」重定义成真正的复合机 `roundTM`
@@ -42,12 +43,14 @@ namespace PvsNP
 namespace T9C
 
 open PvsNP Lookup Lookup.CfgCodec
-open PvsNP.StepB (Qone oneStep oneStepIn oneStepOut oneStepSteps)
+open PvsNP.StepB (Qone oneStep oneStepIn oneStepOut oneStepSteps slotWriteS swsSteps
+  slotWriteS_run_state)
 open PvsNP.T9B2 (seekSlot seekSlot_accept seekSlot_reject skSteps skIn skOut sk_run
   skIn_unfold sk_two01 sk_from_s12 skF_o skF_z skF_w scRest mCell mCell_len mCell_map
   markMirror markMirror_accept markMirror_reject mmSteps mm_run mmIn mmOut
   mm_walk0 mm_walk1 mm_step_z0_g eq_of_mem_replicate
   mirrorWrite mwSteps mirrorWrite_seam)
+open PvsNP.Search5Run (seq_round)
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -387,6 +390,74 @@ theorem sk_safe (W m m' : ℕ) (hmW : m + 2 ≤ W) (hm'W : m' + 2 ≤ W) (L R : 
   have h := TM.not_halted_run_le seekSlot (i := i) (k := skSteps W m' - 1) (by omega) hnh
   simp only [TM.halted] at h
   exact ⟨fun h1 => h (Or.inl h1), fun h1 => h (Or.inr h1)⟩
+
+
+/-! ## 6. `round_run`：run 定理 + 步数账 + 全程不停机 -/
+
+/-- `slotWriteS` 出口（复合机里的中间格局）。 -/
+def swOut (W m m' : ℕ) (L R : List ΓL) : Cfg (Fin 5 ⊕ (Fin 6 ⊕ Fin 10)) ΓL :=
+  ⟨Sum.inr (Sum.inr (8 : Fin 10)),
+    PvsNP.Carry.slotOut m' (W - 1)
+      (s :: (List.replicate (W - (m + 2)) w ++ z :: (List.replicate (m + 1) o ++ s :: L))),
+    z, R⟩
+
+/-- `mirrorWrite` 出口（状态提进 `QMW`）。 -/
+def mwOut (W m m' : ℕ) (L R : List ΓL) : Cfg QMW ΓL :=
+  ⟨Sum.inr (swOut W m m' L R).state, (swOut W m m' L R).left, (swOut W m m' L R).head,
+    (swOut W m m' L R).right⟩
+
+/-- `encU m' ++ R` 与 `o^(m'+1) z :: R` 是同一个串（纯簿记）。 -/
+theorem encU_cons (m' : ℕ) (R : List ΓL) :
+    Lookup.encU m' ++ R = List.replicate (m' + 1) o ++ z :: R := by
+  simp [Lookup.encU, List.singleton_append]
+
+/-- **刷新机跑完**：`mwSteps` 步、出口 `mwOut`、全程不停机。 -/
+theorem mw_run (W m m' : ℕ) (hmW : m + 2 ≤ W) (hm'W : m' + 2 ≤ W - 1) (L R : List ΓL) :
+    mirrorWrite.run (mwSteps W m m') (roundIn W m m' L R) = mwOut W m m' L R
+      ∧ ∀ i < mwSteps W m m',
+          (mirrorWrite.run i (roundIn W m m' L R)).state ≠ mirrorWrite.accept
+            ∧ (mirrorWrite.run i (roundIn W m m' L R)).state ≠ mirrorWrite.reject := by
+  obtain ⟨h1, h2⟩ := seq_round markMirror slotWriteS (by rfl) (mmIn W m m' L R) (mmSteps W m)
+    (mmOut W m L (Lookup.encU m' ++ R))
+    (by rw [encU_cons]; exact mm_run W m m' hmW L R) (mm_safe W m m' hmW L R) rfl
+    (swsSteps m m' W) (swOut W m m' L R) (mirrorWrite_seam W m m' hmW hm'W L R).2
+    (slotWriteS_run_state W m m' (List.replicate (W - (m + 2)) w ++ z ::
+      (List.replicate (m + 1) o ++ s :: L)) R (by omega) (by omega))
+  exact ⟨h1, h2⟩
+
+/-- 复合机入口（`roundIn` 提进 `mirrorWrite.seq seekSlot` 的状态类型）。 -/
+def roundInC (W m m' : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL :=
+  ⟨Sum.inl (roundIn W m m' L R).state, (roundIn W m m' L R).left, (roundIn W m m' L R).head,
+    (roundIn W m m' L R).right⟩
+
+/-- 复合机出口（`roundOut` 提进状态类型）。 -/
+def roundOutC (W m m' : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL :=
+  ⟨Sum.inr (roundOut W m m' L R).state, (roundOut W m m' L R).left, (roundOut W m m' L R).head,
+    (roundOut W m m' L R).right⟩
+
+/-- `mirrorWrite` 出口喂得进 `seekSlot`：带子逐字 = `skIn`。 -/
+theorem mwOut_seam (W m m' : ℕ) (hmW : m + 2 ≤ W) (hm'W : m' + 2 ≤ W - 1) (L R : List ΓL) :
+    (⟨seekSlot.start, (mwOut W m m' L R).left, (mwOut W m m' L R).head,
+        (mwOut W m m' L R).right⟩ : Cfg (Fin 5) ΓL) = skIn W m m' L R := by
+  have hk : W - 1 - (m' + 1) = W - (m' + 2) := by omega
+  simp [mwOut, swOut, skIn, mCell, scRest, PvsNP.Carry.slotOut, hk, List.append_assoc] <;> rfl
+
+/-- **`round_run`：一轮 `roundSteps` 步、run 定理 + 全程不停机。** -/
+theorem round_run (W m m' : ℕ) (hmW : m + 2 ≤ W) (hm'W : m' + 2 ≤ W - 1) (L R : List ΓL) :
+    roundTM.run (roundSteps W m m') (roundInC W m m' L R) = roundOutC W m m' L R
+      ∧ ∀ i < roundSteps W m m',
+          (roundTM.run i (roundInC W m m' L R)).state ≠ roundTM.accept
+            ∧ (roundTM.run i (roundInC W m m' L R)).state ≠ roundTM.reject := by
+  have hrunN : seekSlot.run (skSteps W m')
+      (⟨seekSlot.start, (mwOut W m m' L R).left, (mwOut W m m' L R).head,
+        (mwOut W m m' L R).right⟩ : Cfg (Fin 5) ΓL) = roundOut W m m' L R := by
+    rw [mwOut_seam W m m' hmW hm'W L R]
+    exact sk_run W m m' hmW (by omega) L R
+  obtain ⟨h1, h2⟩ := seq_round mirrorWrite seekSlot (by rfl) (roundIn W m m' L R)
+    (mwSteps W m m') (mwOut W m m' L R) (mw_run W m m' hmW hm'W L R).1
+    (mw_run W m m' hmW hm'W L R).2 rfl (skSteps W m') (roundOut W m m' L R) hrunN
+    (by rw [mwOut_seam W m m' hmW hm'W L R]; exact sk_safe W m m' hmW (by omega) L R)
+  exact ⟨h1, h2⟩
 
 end T9C
 end PvsNP
