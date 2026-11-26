@@ -21,9 +21,9 @@ tabBits s = CodeBits.encNats (tableFlat s)        -- 每项一段一元 1^n 0
 
 1. **`encInput` 的 `m` 是候选位数，不是表的 `s.m`**。表段自带定界（一元段 + `false`），
    解码不依赖 `s.k` / `s.m`（`decInput_candidate_len`）。
-2. **符号层有偏差**：`LookupTM` 的一元段是 `o^(n+1) z`，而 `CodeBits.unary n` 实际写的是
+2. **符号层有偏差**：LookupTM 模块的一元段是 `o^(n+1) z`，而 `CodeBits.unary n` 实际写的是
    `1^n 0`（搬到 `ΓL` 就是 `o^n z`）——差**一个 `o`**。`CodeBits.unary` 的文档注释写的是
-   `1^{n+1} 0`，与定义本身不符；`LookupTM` 头注释说「与 `CodeBits.unary` 同规约」在**字面**上
+   `1^{n+1} 0`，与定义本身不符；LookupTM 模块头注释说「与 `CodeBits.unary` 同规约」在**字面**上
    不成立。`toΓL_unary_ne_encU` 把这条钉死（对所有 `n` 都不等），`toΓL_unary_eq_encU_pred`
    给出实际的换算：`o^n z = encU (n-1)`（`n ≥ 1`）。搬运时要么补那一个 `o`，要么换解码器。
 
@@ -136,7 +136,7 @@ theorem toΓL_unary (n : ℕ) :
     (CodeBits.unary n).map toΓL = List.replicate n Lookup.o ++ [Lookup.z] := by
   simp [CodeBits.unary, toΓL, List.map_append]
 
-/-- **符号层偏差（硬事实，禁止默认相等）**：`LookupTM` 的一元段是 `o^(n+1) z`，
+/-- **符号层偏差（硬事实，禁止默认相等）**：LookupTM 模块的一元段是 `o^(n+1) z`，
 而 `CodeBits.unary n` 实际写的是 `1^n 0`（搬到 `ΓL` 就是 `o^n z`）—— 差**一个 `o`**。
 所以「bool 表段」与「`ΓL` 查表机读的表段」不是同一串，搬运时必须补那一个 `o`
 （或换解码器），**不许默认相等**。 -/
