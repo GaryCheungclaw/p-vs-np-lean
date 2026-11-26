@@ -142,3 +142,15 @@ A'.reverse = w^P ++ t :: encU γ ++ encU γ ++ encU q1
 ## 7. 进度（逐条追加）
 
 - 12:4x 三端 `#eval` 实测完成（`scratch/Link7_probe.lean`），比对表 + 判定见 §4；下一步：写 `walkX` 适配机。
+- 13:0x `PvsNP/Link7.lean` 落地并绿（commit `852eb80`，后并入全量构建）：`walkX`（左走计数 + 落点写 `x`）/
+  `walkX_step_left` / `walkX_step_write` / `walkX_step_state` / `walkX_state_iter` / `walkX_run` /
+  `walkX_safe`；块 `blk`（`blk_rev` / `blk_len`）；`b3_run`（`bridge3_run_safe` 代入）；主定理
+  `link_run_aux` / `link_run` / `link_run_safe` / `link_run_from_hit`。零 sorry，
+  `#print axioms link_run` = `[propext, Classical.choice, Quot.sound]`。
+- 13:0x `bash tools/gate.sh` 三项全过：**3278 jobs** / **49 条定理**公理全白名单 / 153 files 文档核对 OK。
+- 13:0x 实测（`scratch/Link7_probe.lean` + 临时探针）：`blk 0 0 9` 长 16；`b3steps 0 0 9 = 203`；
+  `linksteps 0 0 9 = 222`（`decide` 全程真跑核对通过，出口
+  `sososo ⟨x⟩ w3zozozozow`，状态 `inr(inr 8)` = `link.accept`）。`linksteps 1 2 12 = 405`。
+- 下一步（**没做，缺口**）：bridge3 出口 → stepB 入口/阶段 9 = 缺件 E（格区布局二 → 布局一）+ 缺件 F
+  （写状态的第二种 `copyRun`），见 §6；另：8c 出口态 → `link.start` 的「状态嵌入组合子」也是老账。
+
