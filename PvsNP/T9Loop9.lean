@@ -12,14 +12,14 @@ import PvsNP.T9Loop8
 
 * `loopTM = oneStep.seq (segSwap.seq roundTM)`，`loopSteps = oneStepSteps + 1 + (seamSteps + 1 + roundSteps)`；
   `loop_run`：入口 = `oneStepIn`，出口 = `roundOutC`，**全程不停机**。
-* 出口带子（逐字）= `roundGenIn W m k k L (B ++ R6)` 的带子（`loop_exit_roundGenIn`）——
+* 出口带子（逐字）= `roundGenIn W m k k L (B ++ R6)` 的带子（`loopOut_tape_eq_roundGenIn`）——
   即「状态槽 = 新状态 `m`、镜像格 = 源值 `k`、源槽 = `s :: encU k`、格块 `B` 落到 `R` 区」。
   这正是 `roundGen_feeds_next` 的接口形状：**round 这一层是真闭环**。
-* 但出口带子 **≠ 任何 `oneStepIn`**（`loop_exit_ne_oneStepIn`，全参数全称，机器检查）：
+* 但出口带子 **≠ 任何 `oneStepIn`**（`loopOut_right_ne_oneStepIn`，全参数全称，机器检查）：
   出口在「镜像格之后」紧跟 `s`，而 `oneStepIn` 那里必须是格块的第一格（以 `o` 打头）。
   差的就是「把格块搬回镜像格与源段之间」这一步 + 一个空格（新头格的备用格）。
 * 长度账（§4）：整轮**带长逐字不变**（`loop_tapeLen`）；旧源段在出口里**逐字原样**、长 `k+3`
-  （`loop_exit_srcSeg`）；把它改写成 `k'` 的等长条件是 `k' = k`（`srcSeg_len_iff`），
+  （`loopOut_srcSeg`）；把它改写成 `k'` 的等长条件是 `k' = k`（`srcSeg_len_iff`），
   否则要让后缀吸收差额，而吸收后的确切形状是 `s :: encU k' ++ w^(k-k')`——正好是
   `advTM`/`srcShrink` 的出口形状（`loop_exit_rewrite_shrink`）。出口后缀此刻是格块 `B`（没有 `w`），
   所以「`k' ≠ k` 且带长不变」在出口上**不可能**（`loop_exit_len_forces_k`）。
