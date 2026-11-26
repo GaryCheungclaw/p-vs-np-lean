@@ -137,5 +137,93 @@ theorem bridge3_g1 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
           (NoX_of_OZW (OZW_rep_o k₁)) (s :: (List.replicate (k₁ + 1) o ++ L)) o (by decide)
           (List.replicate k₂ o ++ z :: (List.replicate (k₃ + 1) o ++ z :: R)))
 
+
+/-- `z :: o^n` 也是格区材料（`OZW`）。 -/
+theorem OZW_z_rep_o (n : ℕ) : OZW (z :: List.replicate n o) := by
+  have h := OZW_append OZW_single_z (OZW_rep_o n)
+  simpa [List.singleton_append] using h
+
+
+/-- 形状重整：`seg` 连同它的左边界 `z` 并进材料（`A` → `A ++ z :: seg`）。 -/
+theorem reshape1 (W A : List ΓL) (zz : ΓL) (B T : List ΓL) :
+    W ++ A ++ zz :: (B ++ T) = W ++ (A ++ zz :: B) ++ T := by
+  rw [List.append_assoc, List.append_assoc, List.append_assoc]
+  rfl
+
+/-! ## 2. 第 2 段：`pullSeg`（抄 `seg₂`）——`seg₁` 连同它的左边界 `z₁` 都并进「材料」 -/
+
+/-- `bridge3` 的前三段：抄 `seg₁`、标 `z₂`、抄 `seg₂`，停在 `pullSeg` 的接受态（`8`）。 -/
+theorem bridge3_g2 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA : NoZ A)
+    (h1 : k₁ + 3 ≤ P) (h2 : k₂ + 3 ≤ P - (k₁ + 1) - 1) :
+    ((pullSeg.seq (markN 1)).seq pullSeg).run
+        (tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
+          tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o))
+        ⟨Sum.inl (Sum.inl 0), L, x,
+          List.replicate P w ++ A ++ t ::
+            (List.replicate (k₁ + 1) o ++ z ::
+              (List.replicate (k₂ + 1) o ++ z ::
+                (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+      = ⟨Sum.inr 8,
+          s :: (List.replicate (k₂ + 1) o ++
+            (s :: (List.replicate (k₁ + 1) o ++ L))), x,
+          List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++
+            (A ++ z :: List.replicate (k₁ + 1) o) ++ z ::
+            (List.replicate (k₂ + 1) o ++ z ::
+              (List.replicate (k₃ + 1) o ++ z :: R))⟩ ∧
+      ∀ i < tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
+          tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o),
+        (((pullSeg.seq (markN 1)).seq pullSeg).run i
+            ⟨Sum.inl (Sum.inl 0), L, x,
+              List.replicate P w ++ A ++ t ::
+                (List.replicate (k₁ + 1) o ++ z ::
+                  (List.replicate (k₂ + 1) o ++ z ::
+                    (List.replicate (k₃ + 1) o ++ z :: R)))⟩).state
+          ≠ Sum.inr pullSeg.accept ∧
+        (((pullSeg.seq (markN 1)).seq pullSeg).run i
+            ⟨Sum.inl (Sum.inl 0), L, x,
+              List.replicate P w ++ A ++ t ::
+                (List.replicate (k₁ + 1) o ++ z ::
+                  (List.replicate (k₂ + 1) o ++ z ::
+                    (List.replicate (k₃ + 1) o ++ z :: R)))⟩).state
+          ≠ Sum.inr pullSeg.reject := by
+  have hA2 : OZW (A ++ z :: List.replicate (k₁ + 1) o) :=
+    OZW_append hA (OZW_z_rep_o _)
+  exact Search5Run.seq_round (pullSeg.seq (markN 1)) pullSeg rfl
+    ⟨Sum.inl 0, L, x,
+      List.replicate P w ++ A ++ t ::
+        (List.replicate (k₁ + 1) o ++ z ::
+          (List.replicate (k₂ + 1) o ++ z ::
+            (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+    (tSeg P k₁ A + 1 + tMark1 P k₁ A)
+    ⟨Sum.inr 3,
+      s :: (List.replicate (k₁ + 1) o ++ L), x,
+      List.replicate (P - (k₁ + 1) - 1) w ++ A ++ z ::
+        (List.replicate (k₁ + 1) o ++ t ::
+          (List.replicate (k₂ + 1) o ++ z ::
+            (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+    (bridge3_g1 P k₁ k₂ k₃ A L R hA hzA h1).1
+    (bridge3_g1 P k₁ k₂ k₃ A L R hA hzA h1).2
+    rfl
+    (tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o))
+    ⟨8,
+      s :: (List.replicate (k₂ + 1) o ++
+        (s :: (List.replicate (k₁ + 1) o ++ L))), x,
+      List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++
+        (A ++ z :: List.replicate (k₁ + 1) o) ++ z ::
+        (List.replicate (k₂ + 1) o ++ z ::
+          (List.replicate (k₃ + 1) o ++ z :: R))⟩
+    (by
+      rw [tSeg, show pullSeg.start = (0 : Fin 10) from rfl, reshape1]
+      exact ps_run (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o)
+        (s :: (List.replicate (k₁ + 1) o ++ L))
+        (List.replicate (k₃ + 1) o ++ z :: R) hA2 h2)
+    (by
+      rw [tSeg, show pullSeg.start = (0 : Fin 10) from rfl,
+        show pullSeg.accept = (8 : Fin 10) from rfl, show pullSeg.reject = (9 : Fin 10) from rfl,
+        reshape1]
+      exact ps_safe (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o)
+        (s :: (List.replicate (k₁ + 1) o ++ L))
+        (List.replicate (k₃ + 1) o ++ z :: R) hA2 h2)
+
 end GapBridge3
 end PvsNP
