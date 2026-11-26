@@ -8,14 +8,14 @@ import PvsNP.StepOneStep
 1. **镜像格刷新机**（`markMirror` + `slotWriteS`）：`oneStep` 只把状态槽换成镜像格里的 `m`，
    镜像格自己**没被更新**（`T9Loop.oneStep_mirror_stable`）。这里造一台「走到镜像格、
    把它的 `z` 涂成 `x`、再用 `slotWriteS`（`eraseSlot ▸ pushSlot ▸ copyRun`，边界 `s`）
-   把新状态 `m'` 写进去」的机器：`mm_run`（`markMirror` 段）+ `mirrorWrite_run`（两段合起来）。
+   把新状态 `m'` 写进去」的机器：`mm_run`（`markMirror` 段）+ `mirrorWrite_seam`（两段合起来）。
 2. **轮间回游标**（`seekSlot`）：刷新完毕时头停在源段的 `z` 上（深在右边），下一趟要从
    状态格第一个 `o` 起步。`sk_run` 证出口**逐字**是「状态格第一个 `o` + 左文 `s :: L`」，
    并且顺手把新镜像格的 `x` 收成 `z`（于是那一格逐字变回 `encCellW W m'`）。
 3. **`hlink` 的精确缺口**：`oneStepOut` 的格子串末格是 `(k, true)`（头格画在**最后一格**），
    而 `oneStepIn` 要求格子串是 `(m',false) :: A' ++ (a',true) :: (v',false) :: []`
    （头格**后面**还要一格写目标）。这两件事在纯列表层面**不可能相等**：
-   `hlink_gap` 用 `decCellsAuxW` 的往返 + 末元比对把它证成一条否定定理。
+   缺口（见 §5） 用 `decCellsAuxW` 的往返 + 末元比对把它证成一条否定定理。
    于是 `hlink` 不是「再证一步就成」，而是**需要查表阶段补一格**——缺口写清楚。
 
 判据：零 sorry、零 `admit`、零新公理（只 `propext` / `Classical.choice` / `Quot.sound`）。

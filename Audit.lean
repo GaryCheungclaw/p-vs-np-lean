@@ -224,3 +224,7 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Tape.polyStep_pow_add
 #print axioms PvsNP.Tape.perRoundSteps_polyStep_of_space
 #print axioms PvsNP.Tape.perRoundSteps_polyStep_canon
+
+-- T9 第二批（T9Loop2）：镜像格刷新机 markMirror + mirrorWrite 接缝
+#print axioms PvsNP.T9B2.mm_run
+#print axioms PvsNP.T9B2.mirrorWrite_seam
