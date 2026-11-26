@@ -37,7 +37,25 @@ import PvsNP.EnumLoop
 * §4 **可用形状**：`run_space_le_of_final`（终点装得下 ⇒ 全程装得下）；
 * §5 停机：`haltsWithin_mono`、`halted_run_of_halted_le`、`seq` 段串接；
 * §6 真机实例：`EnumLoop.loopTM` 的停机步数 ≤ `2^m·(C·m^D)`、终点空间 ≤ `m + 2`；
-* §7 收口：`hspace` 由 §4 自动得出，喂进 `spaceDecider_d_of_enumSteps`。
+* §7 收口：`hspace` 由 §4 自动得出，喂进 `spaceDecider_d_of_enumSteps`
+  （`spaceDecider_d_of_finalSpace` / `spaceDecider_d_of_halt_le`）。
+
+## 2. 还差什么（别哄）
+
+`spaceDecider_d_of_halt_le` 的外部前提只剩三条，逐条写明：
+
+1. **`m n ≤ n`**（枚举趟数 `2^(m n)` 的指数 ≤ 输入长）。这条 G1 已证（`candLen_le_input`，
+   口径是 `encInput m tab y`），不是新假设。
+2. **`hfin`：跑完时带上占多少格 ≤ `space |x|` 的多项式**。这是**空间**陈述（`Cfg.space`
+   = 表段 + 计数器 + 工作区的编码长度）。仓库里对**逐段**有长度界（`tabBits ≤ |A|·W`、
+   计数器 `2m+6`、`oneStep` 的 `W` 行等），但**没有**把它们加成整链的一行 —— 这是 G5 剩下的活。
+3. **`hh`：在 `T x ≤ 2^(m x.length)·perRound` 步内停机**。对 `loopTM` 已在 §6 证掉；
+   整链还缺前段（剥段机 / 铺带机）的同样两条。
+
+而且还有个**结构性的**遗留（不在上面的前提里，而是「`M` 是不是真机器」这一层）：
+**从 `TM.init x` 到枚举机起点「在家」格局的铺带机仍然不存在**（`EnumStrip` 只把剥段机的
+出口���到 `Padded` 等价）。所以本文件的定理是**对任意 `M`** 的（前提如上三条），
+不是「已经有一台现成的整机」。把这三条对接上，就得到一条真正的 `SpaceDecider`。
 
 判据：零 sorry / 零 admit；公理只有 `propext` / `Classical.choice` / `Quot.sound`。
 -/

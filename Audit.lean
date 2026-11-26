@@ -15,6 +15,7 @@ import PvsNP.NaturalProofs
 import PvsNP
 import PvsNP.T9Loop
 import PvsNP.PolyLayout
+import PvsNP.SpaceBoundTM
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -239,3 +240,17 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumLoop.run_tapeLen_le
 #print axioms PvsNP.EnumLoop.unreachable_loopEntry
 #print axioms PvsNP.EnumLoop.unreachable_padEntry
+
+-- G2/G5 空间界与停机（SpaceBoundTM）：单步±1 / 单调 / 终点⇒全程 / loopTM 实例 / 收口
+#print axioms PvsNP.step_space_le_succ
+#print axioms PvsNP.space_le_step_space
+#print axioms PvsNP.run_space_le_add
+#print axioms PvsNP.run_space_le_run
+#print axioms PvsNP.run_space_le_of_final
+#print axioms PvsNP.halted_run_of_halted_le
+#print axioms PvsNP.seq_halt_from
+#print axioms PvsNP.homeAt_space_le
+#print axioms PvsNP.loopTM_none_halt_space
+#print axioms PvsNP.loopTM_found_halt_space
+#print axioms PvsNP.spaceDecider_d_of_finalSpace
+#print axioms PvsNP.spaceDecider_d_of_halt_le
