@@ -197,3 +197,67 @@
    的接口里没把「`K` 上**确实停机**」带出来（`TM.run_of_halted` 用得上，缺的是前提）。
 2. `configCount` 版的 `k` / `K`（状态数 / 字母表）还没接到整机实数（那是 T9 的 `Fin k / Fin 3`）。
 3. 铺带机（§5 第 3 条）不变。
+
+---
+
+# §8 §7.5 的 1、2 两条已消（2026-11-26 夜，分支 `halt_261126`，`PvsNP/HaltBound.lean`）
+
+新文件 `PvsNP/HaltBound.lean`（13 条定理，全登记进 `Audit.lean`、`PvsNP.lean` 加一行 import；
+**未改任何已有模块**）。`lake build` 3320 jobs、`bash tools/gate.sh` 三项全过
+（336 条定理 / 公理全在白名单 / 文档核对通过）、零 sorry / 零 admit。
+
+## 8.1 `TM.run_of_halted` 的入口（§7.5 第 1 条的**前置**）
+
+| 名字 | 内容 |
+|---|---|
+| `run_eq_of_halted_run` | `halted (run K c) → K ≤ N → run N c = run K c`（`run_add` + `run_of_halted`） |
+| `halted_run` | 停机是吸收态：`halted (run K c) → K ≤ N → halted (run N c)` |
+| `space_le_of_halted_run` | `halted (run K c)` + `space(run K c) ≤ B` ⇒ `∀ i ≤ N, space(run i c) ≤ B` |
+| `space_le_of_halted_run_of_final` | 终点 `T` 装得下 + `K ≤ T` 上真停着 ⇒ `∀ i ≤ T, ≤ B` |
+
+这四条是**纯机器层**的（与具体机器无关），而且**是承重的**：下面的 `K` 显式化靠它们吞掉 `K`。
+注意前提 `halted (run K c)` 是**参数**，不是自己假设自己的结论 —— 具体机器上那条前提由
+`loop_found_blanks_rounds` **证出来**（见 8.2）。
+
+## 8.2 `K` 显式化（§7.5 第 1 条）
+
+`closeTM_Bpar_run_accept`：`∃ K ≤ 8m+15`，`closeTM Bpar` 从全零候选跑到接受，且**停的那一刻**
+`halted`、`state = accept`、`space ≤ m+2`。停机是**证出来的**：第 `j<1` 轮（只有 `j=0`）是偶候
+→ `Bpar` 接受；第 `1` 个候选是奇候（`popPar 1 = true`）→ `Bpar` 拒绝 ⇒ `loop_found_blanks_rounds`
+给 `halted` 与「停前不停机」。**没有任何「假设停机」的前提。**
+
+`chainTM_space_le_accept_Bpar_of_N`：只要 `N ≥ 8m+15`，整链 `∀ i ≤ 常数 + N` 全程
+`space ≤ 2(|x|+1)`。**结论里没有 `K`。**
+
+`chainTM_space_le_accept_Bpar_poly_all`（§7.5 第 1 条的答复，逐字结论形状）：
+
+```
+∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2*m + 2) + 1 + (|x| ^ dT5 + dT5)),
+    space(chainTM Bpar l.length ∘ run i ∘ init …) ≤ 2*(|x|+1)^1
+```
+
+即 `∃ K ≤ n^d+d, ∀ i ≤ 常数 + K` **整体换成了** `∀ i ≤ 常数 + n^d + d`：`K` 这个存在量化
+消失了，`n^d+d` 直接出现在上界里。
+
+## 8.3 `configCount` 接到整机实数（§7.5 第 2 条）
+
+| 名字 | 内容 |
+|---|---|
+| `chainTM_state_card` | `Fintype.card (Fin (T+6) ⊕ (Fin 4 ⊕ (Fin 7 ⊕ Fin 6))) = T + 23` |
+| `option_bool_card` | `Fintype.card (Option Bool) = 3`（`none`/`some true`/`some false`） |
+| `le_configCount_self` | `k, m ≥ 1 ⇒ S ≤ configCount k m S` |
+| `chainTM_space_le_accept_Bpar_configCount` | 步数允许到 `configCount (l.length+23) 3 (n^dT5+dT5)`，空间 `≤ 2(|x|+1)` |
+| `chainTM_space_le_accept_Bpar_configCount_S` | 同上，空间界换成 **`n^dT5 + dT5`**（T9 的 `S`，可直接喂 `acceptsInSpace`） |
+| `chainTM_run_accept_Bpar_configCount` | **跑到 `configCount (l.length+23) 3 (n^dT5+dT5)` 步就是 `accept` 态** |
+
+`k = l.length + 23`、`m = 3` 是整机的真值（不是 `budget_le_configCount` 里那两个自由参数）。
+这条路线**不走** `T5.budget_le_configCount`，而是 `8m+15 ≤ n^d+d ≤ configCount`（`K` 已在 8.2
+里被钉成 `8m+15`），比 T5 那条 `k₀·(4m+9)+(2m+3)` 的口径更紧、也更贴整机。
+
+## 8.4 仍未做（明确留白）
+
+1. `chainTM_run_accept_Bpar_configCount` 只证了「`configCount` 步后是接受态」；接
+   `acceptsInSpace` 还差一步：把整链包成 `SpaceDecider` 的 `s.d`（`S = |x|^s.d + s.d`）那层
+   接口还没造，`s.M` 的字母表还得并成 `Fin 3`。
+2. `8m+15` 这个停机界没优化（沿 `2m+3+K` 的交接账来的）；不影响形状，只影响常数。
+3. 铺带机（§5 第 3 条）不变。
