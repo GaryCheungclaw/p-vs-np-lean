@@ -154,6 +154,7 @@ import PvsNP.PolyGaps
 import PvsNP.EnumClose
 import PvsNP.PolyLayout
 import PvsNP.T9Loop2
+import PvsNP.T9Loop3
 import PvsNP.PolyRouteB
 import PvsNP.EnumStrip
 import PvsNP.SpaceBoundTM

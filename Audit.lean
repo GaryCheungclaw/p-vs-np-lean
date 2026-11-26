@@ -14,6 +14,8 @@ import PvsNP.Collapse
 import PvsNP.NaturalProofs
 import PvsNP
 import PvsNP.T9Loop
+import PvsNP.T9Loop2
+import PvsNP.T9Loop3
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 open PvsNP PvsNP.Natural
@@ -28,6 +30,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.loopInv_step
 #print axioms PvsNP.T9.rounds_run
 #print axioms PvsNP.T9.oneStep_rounds
+#print axioms PvsNP.T9B2.sk_run
+#print axioms PvsNP.T9B2.hlink_false
+#print axioms PvsNP.T9B2.outCells_ne_inCells
+#print axioms PvsNP.T9B2.hlink_cursor
+#print axioms PvsNP.T9B2.skOut_right_ne_entry_right
 #print axioms exists_oracle_diag
 #print axioms OTM.unfold_eval
 #print axioms queryLang_mem_OracleP
