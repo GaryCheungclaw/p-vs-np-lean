@@ -28,6 +28,11 @@
 - `5`：左扫，`y`→`o`、`t`→`z` 还原，撞 `x` 转 `6`
 - `6`：`x`→`s` 右移；`7`：`w`→`x` 并接受——**收尾：写段终止符 `s`、把游标挪到下一个格**
 
+## 2.5 槽位读回（配套）
+
+`takeOnes : List ΓL → ℕ × List ΓL`（数开头连续 `o`）、`decSlotL : List ΓL → Option (ℕ × List ΓL)`；
+`decSlotL_slot` 给往返、`ps_run_readback` 把它接到 `ps_run` 的出口。
+
 ## 3. 主定理（逐字）
 
 ```lean
@@ -70,9 +75,10 @@ theorem ps_run (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 3 ≤ P) :
    - 前提：`A` 里没有 `z`（格区内容用 `o`/`s`，天然满足）；步数约 `2*(P + |A| + k)`
 2. **`bridge3`**：`markX` 有了以后，`pullSeg ▸ markX ▸ pullSeg ▸ markX ▸ pullSeg`，
    三次的格区预算要 `P ≥ (k1+1)+(k2+1)+(k3+1)+3`，组合用 `TM.seq` + `Search5Run.seq_round`（或 `.left/.head/.right` 投影交接）
-3. **与 `Carry` 读回的接口**：`Carry.decSlotC (o^n s :: X) = some (n, X)` 要的是 `o^n` 在前、`s` 在后的槽位；
-   而 `ps_run` 的出口左文是 `s :: o^(k+1) ++ L`（**`s` 在前**）。接 `Carry` 时要写一条镜像版的读回引理（`decSlotC` 的变体），
-   或者在 `bridge3` 的出口处加一趟「对换 `s` 与 `o^n`」的短机器。**这条是形状硬冲突，别硬套旧引理。**
+3. ~~与 `Carry` 读回的接口~~ **已解决**：`Carry.decSlotC (o^n s :: X)` 要 `o^n` 在前、`s` 在后，
+   而 `ps_run` 的出口左文是 `s :: o^(k+1) ++ L`（`s` 在前）。已补镜像版读回 `takeOnes` / `decSlotL`：
+   `decSlotL_slot`（`s :: o^n ++ X ↦ (n, X)`，前提 `X` 不以 `o` 开头）与配套的 `ps_run_readback`。
+   前提成立的理由：左文是一摞槽位，每摞最近的格子都是 `s`（或格区原样的 `w`）。
 4. **`ps_safe`（全程不停机）**：`ps_run` 只证了「跑完到接受」，没证「中途不进 9」。要组合进 `TM.seq` 需要它。
    窗口划分已定：状态 0 走 `ps_go`、1 走 `ps_skip`/`ps_skipToE`、2 走 `ps_back`、3/4 两步 `ps_write`、5/6/7 末段。约 40 行/窗口。
 5. **`prevGap`（三缝连锁回退，`a+m+4` 步）、`dir` 扩到三值（含「不动」）**：本次未动。

@@ -753,6 +753,58 @@ theorem ps_run (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 3 ≤ P) :
   rw [TM.run_add, ps_rounds P k A L R hA hP (k + 1) le_rfl]
   exact ps_fin P k A L R hA (by omega)
 
+/-! ## 4. 回读：从格区槽位读回段长
+
+`pullSeg` 的出口左文是 `s :: (o^n ++ L)`（**`s` 在前、`o^n` 在后**，与 `Carry.decSlotC` 的
+`o^n s :: X` 恰好镜像）。这里给出这套槽位的读回函数与往返引理
+（`L` 不以 `o` 开头是本套槽位的边界前提：左文通常是一摞槽位，每摞最左是 `s`）。 -/
+
+/-- 数开头连续 `o` 的个数，返回 `(个数, 剩余)`。 -/
+def takeOnes : List ΓL → ℕ × List ΓL
+  | [] => (0, [])
+  | c :: rest => if c = o then ((takeOnes rest).1 + 1, (takeOnes rest).2) else (0, c :: rest)
+
+/-- 镜像版槽位读回：`s :: o^n ++ X ↦ (n, X)`。 -/
+def decSlotL : List ΓL → Option (ℕ × List ΓL)
+  | s :: rest => some (takeOnes rest)
+  | _ => none
+
+theorem takeOnes_o (rest : List ΓL) :
+    takeOnes (o :: rest) = ((takeOnes rest).1 + 1, (takeOnes rest).2) := by
+  simp [takeOnes]
+
+theorem takeOnes_ne (c : ΓL) (rest : List ΓL) (hc : c ≠ o) :
+    takeOnes (c :: rest) = (0, c :: rest) := by
+  simp [takeOnes, hc]
+
+theorem takeOnes_rep (n : ℕ) (X : List ΓL) (hX : X.head? ≠ some o) :
+    takeOnes (List.replicate n o ++ X) = (n, X) := by
+  induction n with
+  | zero =>
+    cases X with
+    | nil => rfl
+    | cons c l =>
+      have hc : c ≠ o := by intro h; exact hX (by rw [h]; rfl)
+      show takeOnes (List.replicate 0 o ++ (c :: l)) = (0, c :: l)
+      rw [List.replicate_zero, List.nil_append, takeOnes_ne c l hc]
+  | succ m ih =>
+    rw [List.replicate_succ, List.cons_append, takeOnes_o]
+    show ((takeOnes (List.replicate m o ++ X)).1 + 1,
+        (takeOnes (List.replicate m o ++ X)).2) = (m + 1, X)
+    rw [ih]
+
+/-- **槽位往返**：`s :: o^n ++ X`（`X` 不以 `o` 开头）读回正好是 `(n, X)`。 -/
+theorem decSlotL_slot (n : ℕ) (X : List ΓL) (hX : X.head? ≠ some o) :
+    decSlotL (s :: (List.replicate n o ++ X)) = some (n, X) := by
+  show some (takeOnes (List.replicate n o ++ X)) = some (n, X)
+  rw [takeOnes_rep n X hX]
+
+/-- 与 `ps_run` 的出口配套：抄完 `k+1` 个单位后，槽位读回 `k+1`。 -/
+theorem ps_run_readback (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 3 ≤ P)
+    (hL : L.head? ≠ some o) :
+    decSlotL (s :: (List.replicate (k + 1) o ++ L)) = some (k + 1, L) :=
+  decSlotL_slot (k + 1) L hL
+
 end GapBridge
 
 end PvsNP
