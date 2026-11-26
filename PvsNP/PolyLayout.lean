@@ -356,7 +356,7 @@ theorem stepBsteps_le_of_legal (L : Layout) (h : Legal L) (n : ℕ)
     StepB.sB2steps StepB.sB1steps Carry.carry3steps
   nlinarith [c1, c2, c3, hc4, hsq, Nat.zero_le n]
 
-/-! ## 6'. `PolyStep` 层：`PvsNP.perRoundSteps_polyStep` 的前提也全部消掉
+/-! ## 8. `PolyStep` 层：`PvsNP.perRoundSteps_polyStep` 的前提也全部消掉
 
 上一节是「输入带 `x`」口径；`PolySteps` 是「长度 `n`」口径。两边同时收口，
 因为 `SpaceDecider.d` 那一侧（`PolyInterface.spaceDecider_d_of_polyStep`）吃的是 `PolyStep`。 -/
