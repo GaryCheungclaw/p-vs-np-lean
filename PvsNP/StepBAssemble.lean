@@ -481,6 +481,135 @@ example : (dirStep false).run 61 (dirStepInL 1 0 1 [z, o] []) = dirStepOutL 1 0 
   decide
 
 
+/-! ## 6. `stepB` 串机：`sB3 ▸ dirStep`（阶段 7 ▸ 8 ▸ 分叉的 9/10/11）
+
+**实测接缝**（本文件开头那个探针）：`StepB.sB3_run` 的出口配置
+
+```
+⟨Sum.inr 1, slotOut k₃ (slotOut k₂ (slotOut k₁ (L1 k L))), x, tail9 npad u pad2 kk R⟩
+```
+
+与 `dirStepInR` 的入口**逐字相同**（左文 = `slotOut` 三摞、头 `x`、右文 = `tail9`）。
+`#eval` 实测（`scratch/probe_assemble.lean`）两边都打印 `L=soooxwsooxwsooxwso <x> R=wooozwwwsoz`。
+所以 `stepB` 的真正装配是
+
+```
+stepB2 d := sB3 ▸ dirStep d      （= restore ▸ markX ▸ carry3 ▸ markX ▸ 分支尾机）
+```
+
+而 `StepB.stepB`（阶段 7→11 的老串机）恰好就是 `sB3 ▸ tail3` —— 即 `dirStep true` 那一支
+（`stepB2Out_tape_eq_stepBOut` 逐字段核对）。**`bridge3` 与 `restoreBack` 不在本链上**
+（实测：`bridge3` 出口头在 `x`、右文是表残余；`restoreBack` 入口头在 `y`、左文 `s :: L`——
+两者都与 `sB3` 的入口/出口不符；`bridge3` 是 `carry3` 的另一种做法，`restoreBack` 是
+`sB3` 的退化前缀，都是**内部**件，不是前驱）。 -/
+
+/-- `stepB` 的分支串机：`sB3 ▸ dirStep d`。 -/
+def stepB2 (d : Bool) : TM (StepB.QB3 ⊕ QD) ΓL := StepB.sB3.seq (dirStep d)
+
+/-- 步数：`sB3` 的 + 交接 1 步 + 尾机（含汇合）的。 -/
+def stepB2steps (k pad1 k1 k2 k3 npad u pad2 kk : ℕ) : ℕ :=
+  StepB.sB3steps k pad1 k1 k2 k3 + 1 + (StepB.tail3steps npad u pad2 kk + 1)
+
+/-- `sB3` 出口的左文（`slotOut` 三摞）。 -/
+def stepBLeft3 (k pad1 k1 k2 k3 : ℕ) (L : List ΓL) : List ΓL :=
+  Carry.slotOut k3 pad1 (Carry.slotOut k2 pad1 (Carry.slotOut k1 pad1 (StepB.L1 k L)))
+
+/-- `sB3` 的入口配置（内层，`seq_round` 的 `c`）。 -/
+def sB3Core (k pad1 k1 k2 k3 npad u pad2 kk : ℕ) (L R : List ΓL) :
+    Cfg StepB.QB3 ΓL :=
+  ⟨Sum.inl (Sum.inl (Sum.inl (0 : Fin 3))), s :: L, y,
+    List.replicate k y ++ z :: StepB.tail8 pad1 k1 k2 k3 (StepB.tail9 npad u pad2 kk R)⟩
+
+/-- `stepB2` 入口。 -/
+def stepB2In (k pad1 k1 k2 k3 npad u pad2 kk : ℕ) (L R : List ΓL) :
+    Cfg (StepB.QB3 ⊕ QD) ΓL :=
+  mq Sum.inl (sB3Core k pad1 k1 k2 k3 npad u pad2 kk L R)
+
+/-- `stepB2` 出口：状态 = 分支机的共用接受态，带子 = `sB3` 的 `slotOut` 三摞 + 新状态格。 -/
+def stepB2Out (k pad1 k1 k2 k3 npad u pad2 kk : ℕ) (L R : List ΓL) :
+    Cfg (StepB.QB3 ⊕ QD) ΓL :=
+  mq Sum.inr (dirStepOutR npad u pad2 kk (stepBLeft3 k pad1 k1 k2 k3 L) R)
+
+theorem sB3_blank_eq : StepB.sB3.blank = (dirStep true).blank := by
+  rw [dirStep_blank]; rfl
+
+/-- **`stepB2_run`**：`sB3 ▸ dirStep true` 整趟（阶段 7 ▸ 8 ▸ 7 的右支 9/10/11）+ 全程不停机。 -/
+theorem stepB2_run (k pad1 k1 k2 k3 npad u pad2 kk : ℕ) (L R : List ΓL)
+    (h1 : k1 + 2 ≤ pad1) (h2 : k2 + 2 ≤ pad1) (h3 : k3 + 2 ≤ pad1)
+    (h4 : kk + 2 ≤ pad2) :
+    (stepB2 true).run (stepB2steps k pad1 k1 k2 k3 npad u pad2 kk)
+        (stepB2In k pad1 k1 k2 k3 npad u pad2 kk L R)
+      = stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L R
+    ∧ ∀ i < stepB2steps k pad1 k1 k2 k3 npad u pad2 kk,
+        ((stepB2 true).run i
+            (stepB2In k pad1 k1 k2 k3 npad u pad2 kk L R)).state
+            ≠ (stepB2 true).accept
+        ∧ ((stepB2 true).run i
+            (stepB2In k pad1 k1 k2 k3 npad u pad2 kk L R)).state
+            ≠ (stepB2 true).reject := by
+  have h3r := StepB.sB3_run k pad1 k1 k2 k3 npad u pad2 kk L R h1 h2 h3
+  have hleft : stepBLeft3 k pad1 k1 k2 k3 L =
+      Carry.slotOut k3 pad1 (Carry.slotOut k2 pad1
+        (Carry.slotOut k1 pad1 (StepB.L1 k L))) := rfl
+  -- 尾机的入口 = `dirStepInR`（逐字）
+  have hN : (dirStep true).run (StepB.tail3steps npad u pad2 kk + 1)
+      ⟨(dirStep true).start, stepBLeft3 k pad1 k1 k2 k3 L, x,
+        StepB.tail9 npad u pad2 kk R⟩
+      = dirStepOutR npad u pad2 kk (stepBLeft3 k pad1 k1 k2 k3 L) R := by
+    rw [← dirStepInR_state npad u pad2 kk (stepBLeft3 k pad1 k1 k2 k3 L) R]
+    simpa [dirStepInR, mq, StepB.tail9] using
+      dirStep_run_right npad u pad2 kk (stepBLeft3 k pad1 k1 k2 k3 L) R h4
+  have hNs : ∀ i < StepB.tail3steps npad u pad2 kk + 1,
+      ((dirStep true).run i ⟨(dirStep true).start, stepBLeft3 k pad1 k1 k2 k3 L, x,
+          StepB.tail9 npad u pad2 kk R⟩).state ≠ (dirStep true).accept
+      ∧ ((dirStep true).run i ⟨(dirStep true).start, stepBLeft3 k pad1 k1 k2 k3 L, x,
+          StepB.tail9 npad u pad2 kk R⟩).state ≠ (dirStep true).reject := by
+    intro i hi
+    rw [← dirStepInR_state npad u pad2 kk (stepBLeft3 k pad1 k1 k2 k3 L) R]
+    simpa [dirStepInR, mq, StepB.tail9] using
+      dirStep_nohalt_right npad u pad2 kk (stepBLeft3 k pad1 k1 k2 k3 L) R h4 i hi
+  have hmain := Search5Run.seq_round StepB.sB3 (dirStep true) sB3_blank_eq
+    (sB3Core k pad1 k1 k2 k3 npad u pad2 kk L R)
+    (StepB.sB3steps k pad1 k1 k2 k3)
+    ⟨Sum.inr (1 : Fin 3), stepBLeft3 k pad1 k1 k2 k3 L, x,
+      StepB.tail9 npad u pad2 kk R⟩
+    h3r.1 h3r.2 rfl (StepB.tail3steps npad u pad2 kk + 1)
+    (dirStepOutR npad u pad2 kk (stepBLeft3 k pad1 k1 k2 k3 L) R) hN hNs
+  refine ⟨?_, ?_⟩
+  · simpa [stepB2, stepB2steps, stepB2In, stepB2Out, sB3Core, mq] using hmain.1
+  · intro i hi
+    exact hmain.2 i (by simpa [stepB2steps] using hi)
+
+/-- **核对**：`stepB2 true` 的出口带子逐字段 = 老串机 `StepB.stepB` 的出口 `stepBOut`
+（同一台机、同一个出口；只是状态层从 `Fin 3` 换成了分支机的共用接受态）。 -/
+theorem stepB2Out_tape_eq_stepBOut (k pad1 k1 k2 k3 npad u pad2 kk : ℕ) (L R : List ΓL) :
+    (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L R).left
+        = (StepB.stepBOut k pad1 k1 k2 k3 npad u pad2 kk L R).left
+      ∧ (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L R).head
+        = (StepB.stepBOut k pad1 k1 k2 k3 npad u pad2 kk L R).head
+      ∧ (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L R).right
+        = (StepB.stepBOut k pad1 k1 k2 k3 npad u pad2 kk L R).right := by
+  refine ⟨?_, ?_, ?_⟩ <;>
+    simp [stepB2Out, dirStepOutR, stepBLeft3, StepB.stepBOut, StepB.L1, mq]
+
+/-- 步数账（与老 `stepBsteps` 的差）：`stepB2steps - stepBsteps` 恰好等于
+「汇合 1 步 + 分支机骨架 0 步」——即本装配相对老串机**只多 1 步**。 -/
+theorem stepB2steps_eq (k pad1 k1 k2 k3 npad u pad2 kk : ℕ) :
+    stepB2steps k pad1 k1 k2 k3 npad u pad2 kk
+      = StepB.sB3steps k pad1 k1 k2 k3 + 2 + StepB.tail3steps npad u pad2 kk := by
+  simp only [stepB2steps]
+  omega
+
+-- 步数实例（`decide` 真算）：`sB3 79 + 交接 1 + 尾机 35 = 115`
+example : stepB2steps 0 2 0 0 0 1 0 3 0 = 115 := by decide
+example : StepB.sB3steps 0 2 0 0 0 = 79 := by decide
+example : StepB.tail3steps 1 0 3 0 + 1 = 35 := by decide
+
+set_option maxRecDepth 400000 in
+-- **整趟真跑**（`decide` 核内真算 115 步）：落点逐字 = `stepB2Out`
+example : (stepB2 true).run 115 (stepB2In 0 2 0 0 0 1 0 3 0 [] []) =
+    stepB2Out 0 2 0 0 0 1 0 3 0 [] [] := by decide
+
 end StepBAssemble
 end PvsNP
 
@@ -490,3 +619,5 @@ end PvsNP
 #print axioms PvsNP.StepBAssemble.dirStep_run_left
 #print axioms PvsNP.StepBAssemble.dirStep_nohalt_right
 #print axioms PvsNP.StepBAssemble.dirStep_nohalt_left
+#print axioms PvsNP.StepBAssemble.stepB2_run
+#print axioms PvsNP.StepBAssemble.stepB2Out_tape_eq_stepBOut
