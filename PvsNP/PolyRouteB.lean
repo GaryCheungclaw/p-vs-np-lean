@@ -226,4 +226,98 @@ theorem exists_d_enumSteps_fit {k K : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
   exact enumSteps_le_configCount_pow hk hK (hm n) (two_le_routeBd 0 0 C1 D1)
     (two_mul_le_routeBd_right 0 0 C1 D1) (two_pow_le_routeBd_right 0 0 C1 D1) (hC n)
 
+/-! ## 5. 收口：`d` 显式填进 `acceptsInSpace` -/
+
+/-- **`hfit` 义务的解法**：`PolyInterface.spaceDecider_d_of_configFit` 吃的那个假设是
+`∀ x, steps x.length ≤ configCount k K (x.length^d + d)`。下面这条说明：
+它是 `d ≥ routeBd Cs Ds C1 D1` 时的**无条件事实**（只要空间/每趟步数被那两个多项式压住）。 -/
+theorem enumSteps_fit_of_le_routeBd {k K Cs Ds C1 D1 : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (m : ℕ → ℕ) (hm : ∀ n, m n ≤ n) (perRound : ℕ → ℕ)
+    (hpr : ∀ n, perRound n ≤ C1 * (n + 1) ^ D1) {d : ℕ}
+    (hd : routeBd Cs Ds C1 D1 ≤ d) :
+    ∀ x : List Bool, 2 ^ (m x.length) * perRound x.length ≤ configCount k K (x.length ^ d + d) := by
+  intro x
+  have h2 : 2 ≤ d := le_trans (two_le_routeBd Cs Ds C1 D1) hd
+  have hD1 : 2 * (C1 + D1) ≤ d := le_trans (two_mul_le_routeBd_right Cs Ds C1 D1) hd
+  have hP1 : 2 ^ (C1 + D1) ≤ d := le_trans (two_pow_le_routeBd_right Cs Ds C1 D1) hd
+  exact enumSteps_le_configCount_pow hk hK (hm _) h2 hD1 hP1 (hpr _)
+
+/-- **主定理（参数化 `d` 版）**：内层机每步空间 `≤ Cs*(n+1)^Ds`、每趟步数
+`≤ C1*(n+1)^D1`、枚举 `2^m` 趟且 `m ≤ n`。则只要 `d` 满足 `routeBd` 的四条吸收条件，
+`acceptsInSpace M x (n^d + d)` 就等于真跑结果。
+
+这是路线 B 的全部内容：**时间不必是多项式**，只要塞进 `configCount`。 -/
+theorem spaceDecider_d_of_enumSteps_aux {k K : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (M : TM (Fin k) (Fin K)) (space perRound : ℕ → ℕ) (m : ℕ → ℕ)
+    {Cs Ds C1 D1 d : ℕ}
+    (hsp : ∀ n, space n ≤ Cs * (n + 1) ^ Ds)
+    (hpr : ∀ n, perRound n ≤ C1 * (n + 1) ^ D1)
+    (hm : ∀ n, m n ≤ n)
+    (hd : 2 ≤ d) (hD1 : 2 * (C1 + D1) ≤ d) (hP1 : 2 ^ (C1 + D1) ≤ d)
+    (hDs : 2 * (Cs + Ds) ≤ d) (hPs : 2 ^ (Cs + Ds) ≤ d) :
+    ∀ x : List Bool,
+      (∀ i ≤ 2 ^ (m x.length) * perRound x.length,
+        (M.run i (M.init x)).space ≤ space x.length) →
+      M.halted (M.run (2 ^ (m x.length) * perRound x.length) (M.init x)) →
+      acceptsInSpace M x (x.length ^ d + d)
+        = decide ((M.run (2 ^ (m x.length) * perRound x.length) (M.init x)).state
+            = M.accept) := by
+  intro x hspace hhalt
+  have hbS : space x.length ≤ x.length ^ d + d :=
+    le_trans (hsp x.length) (mul_pow_le_pow_add hDs hPs x.length)
+  have ht : 2 ^ (m x.length) * perRound x.length ≤ configCount k K (x.length ^ d + d) :=
+    enumSteps_le_configCount_pow hk hK (hm x.length) hd hD1 hP1 (hpr x.length)
+  exact TM.acceptsInSpace_of_run M x hbS hspace rfl hhalt ht
+
+/-- **主定理（`d` 显式 = `routeBd`）**：同上，但把 `d` 插上：
+`d = 2^(Cs+Ds) + 2*(Cs+Ds) + 2^(C1+D1) + 2*(C1+D1) + 4`。
+
+也就是说 `SpaceDecider.d` 这一格**可以填了**：只要内层机每步空间是多项式、
+每趟步数是多项式、枚举趟数是 `2^m` 且 `m ≤ n`（`m` 是候选个数，§G1 已证 `m ≤ |x|`）。 -/
+theorem spaceDecider_d_of_enumSteps {k K : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (M : TM (Fin k) (Fin K)) (space perRound : ℕ → ℕ) (m : ℕ → ℕ)
+    {Cs Ds C1 D1 : ℕ}
+    (hsp : ∀ n, space n ≤ Cs * (n + 1) ^ Ds)
+    (hpr : ∀ n, perRound n ≤ C1 * (n + 1) ^ D1)
+    (hm : ∀ n, m n ≤ n) :
+    ∀ x : List Bool,
+      (∀ i ≤ 2 ^ (m x.length) * perRound x.length,
+        (M.run i (M.init x)).space ≤ space x.length) →
+      M.halted (M.run (2 ^ (m x.length) * perRound x.length) (M.init x)) →
+      acceptsInSpace M x (x.length ^ routeBd Cs Ds C1 D1 + routeBd Cs Ds C1 D1)
+        = decide ((M.run (2 ^ (m x.length) * perRound x.length) (M.init x)).state
+            = M.accept) :=
+  spaceDecider_d_of_enumSteps_aux hk hK M space perRound m hsp hpr hm
+    (two_le_routeBd Cs Ds C1 D1)
+    (two_mul_le_routeBd_right Cs Ds C1 D1) (two_pow_le_routeBd_right Cs Ds C1 D1)
+    (two_mul_le_routeBd_left Cs Ds C1 D1) (two_pow_le_routeBd_left Cs Ds C1 D1)
+
+/-- **`PolyStep` 版收口**：把两个多项式界改成 `PolyStep`（`d` 由给出的 `(C, D)` 现算）。 -/
+theorem spaceDecider_d_of_enumSteps_polyStep {k K : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (M : TM (Fin k) (Fin K)) (space perRound : ℕ → ℕ) (m : ℕ → ℕ)
+    (hsp : PolyStep space) (hpr : PolyStep perRound) (hm : ∀ n, m n ≤ n) :
+    ∃ d, ∀ x : List Bool,
+      (∀ i ≤ 2 ^ (m x.length) * perRound x.length,
+        (M.run i (M.init x)).space ≤ space x.length) →
+      M.halted (M.run (2 ^ (m x.length) * perRound x.length) (M.init x)) →
+      acceptsInSpace M x (x.length ^ d + d)
+        = decide ((M.run (2 ^ (m x.length) * perRound x.length) (M.init x)).state
+            = M.accept) := by
+  obtain ⟨Cs, Ds, hCs⟩ := hsp
+  obtain ⟨C1, D1, hC1⟩ := hpr
+  exact ⟨routeBd Cs Ds C1 D1,
+    spaceDecider_d_of_enumSteps hk hK M space perRound m hCs hC1 hm⟩
+
 end PvsNP
+
+#print axioms PvsNP.two_pow_le_pow_of_two_mul_le
+#print axioms PvsNP.mul_pow_le_pow_add
+#print axioms PvsNP.two_mul_le_pow_add
+#print axioms PvsNP.two_pow_mul_le_configCount
+#print axioms PvsNP.enumSteps_le_configCount_pow
+#print axioms PvsNP.polyStep_pow_add
+#print axioms PvsNP.exists_d_enumSteps_fit
+#print axioms PvsNP.enumSteps_fit_of_le_routeBd
+#print axioms PvsNP.spaceDecider_d_of_enumSteps_aux
+#print axioms PvsNP.spaceDecider_d_of_enumSteps
+#print axioms PvsNP.spaceDecider_d_of_enumSteps_polyStep
