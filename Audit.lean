@@ -27,6 +27,7 @@ import PvsNP.SeamGuard2
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
+import PvsNP.T9Loop9
 import PvsNP.OracleAsk
 import PvsNP.VerifierSlot
 open PvsNP PvsNP.Natural
@@ -547,8 +548,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ceTM_acc_fortySix
 #print axioms PvsNP.acceptsInSpace_not_mono_space
 #print axioms PvsNP.naive_padLen_bridge_fails
-
 -- codeOracle 收尾：预算算术 + 空间单调反例（路线级否定）
 #print axioms PvsNP.pow_add_le_padLen_succ
 #print axioms PvsNP.acceptsInSpace_not_mono_space
 #print axioms PvsNP.naive_padLen_bridge_fails
+-- T9 第九批（T9Loop9）：整轮 oneStep ▸ segSwap ▸ roundTM 的闭环核账（G2）
+#print axioms PvsNP.T9H.loop_run
+#print axioms PvsNP.T9H.loopOut_tape_eq_roundGenIn
+#print axioms PvsNP.T9H.loopOut_right_ne_oneStepIn
+#print axioms PvsNP.T9H.loop_tapeLen
+#print axioms PvsNP.T9H.loop_exit_rewrite_len
+#print axioms PvsNP.T9H.loop_exit_len_forces_k
+#print axioms PvsNP.T9H.loop_exit_rewrite_shrink
