@@ -32,7 +32,7 @@ def destRight (l : List ΓL) (W m : ℕ) : List ΓL := ((l.takeWhile (· ≠ x))
 def destCell (l : List ΓL) (W m : ℕ) : List ΓL := destLeft l m ++ [x] ++ destRight l W m
 
 def entry (W m z0 : ℕ) (Rest L1 R6 : List ΓL) (g : ΓL) : Cfg (Sum (Fin 5) (Fin 10)) ΓL :=
-  ⟨Sum.inl 0, List.replicate (z0 + 1) o ++ g :: L1,
+  ⟨Sum.inl 0, List.replicate (z0 + 1) o ++ g :: L1, x,
     List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩
 
 def total (W m z0 : ℕ) (Rest : List ΓL) : ℕ :=
