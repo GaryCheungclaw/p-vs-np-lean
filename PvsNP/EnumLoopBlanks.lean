@@ -379,5 +379,150 @@ theorem loop_some_reject_acceptsPT (B : TM Qb (Option Bool)) (hblank : B.blank =
     exact loop_round_full_rejectPT B hblank hne s t tail hbody hsafe
   · exact ⟨K₁, s', by omega, hacc⟩
 
+/-! ## 6. `k` 轮全接受 + 溢出前后不停机 -/
+
+/-- **溢出前一刻（带尾随空白）**：从「全是 1 的最低位」出发，`j+1` 步后头读空白、状态仍是 1
+（下一步才拒绝），尾随空白剩 `k-1` 格。 -/
+theorem loop_overflow_prehalt_b (B : TM Qb (Option Bool)) (L : List (Option Bool)) :
+    ∀ (j k : ℕ),
+      (loopTM B).run (j + 1) ⟨Sum.inr 1, L, some true,
+          List.replicate j (some true) ++ List.replicate k none⟩ =
+        ⟨Sum.inr 1, List.replicate (j + 1) (some false) ++ L, none,
+          List.replicate (k - 1) none⟩
+  | 0, k => by
+    cases k with
+    | zero => simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+    | succ n =>
+      rw [List.replicate_succ]
+      simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+  | j + 1, k => by
+    have hstep : (loopTM B).run 1 ⟨Sum.inr 1, L, some true,
+        List.replicate (j + 1) (some true) ++ List.replicate k none⟩ =
+        ⟨Sum.inr 1, some false :: L, some true,
+          List.replicate j (some true) ++ List.replicate k none⟩ := by
+      rw [List.replicate_succ, List.cons_append]
+      simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+    rw [show j + 1 + 1 = 1 + (j + 1) by omega, TM.run_add, hstep,
+      loop_overflow_prehalt_b B (some false :: L) j k]
+    rw [show 1 + (j + 1) = (j + 1) + 1 by omega]
+    simp [List.replicate_succ, List.cons_append, PvsNP.replicate_append_cons]
+
+/-- **溢出段全程不停机（一般形状，带尾随空白）**。 -/
+theorem loop_overflow_nonhalt_gen_b (B : TM Qb (Option Bool)) (L : List (Option Bool))
+    (j k : ℕ) :
+    ∀ i < j + 2, ¬(loopTM B).halted ((loopTM B).run i ⟨Sum.inr 1, L, some true,
+      List.replicate j (some true) ++ List.replicate k none⟩) := by
+  have hpre := loop_overflow_prehalt_b B L j k
+  have hnh : ¬(loopTM B).halted ((loopTM B).run (j + 1) ⟨Sum.inr 1, L, some true,
+      List.replicate j (some true) ++ List.replicate k none⟩) := by
+    rw [hpre]
+    exact loop_nonhalt_inr B 1 (by decide) (by decide) _ _ _
+  intro i hi
+  exact TM.not_halted_run_le (loopTM B) (by omega) hnh
+
+/-- **溢出段全程不停机（「在家 + 空白」形状）**。 -/
+theorem loop_overflow_nonhaltPT (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m) (tail : ℕ) :
+    ∀ i < m + 1, ¬(loopTM B).halted
+      ((loopTM B).run i (homeBlanks (Sum.inr 1) (List.replicate m true) tail)) := by
+  obtain ⟨j, rfl⟩ : ∃ j, m = j + 1 := ⟨m - 1, by omega⟩
+  have hcfg : homeBlanks (Sum.inr 1) (List.replicate (j + 1) true) tail =
+      (⟨Sum.inr 1, [none], some true,
+        List.replicate j (some true) ++ List.replicate tail none⟩ :
+        Cfg (Qb ⊕ Fin 6) (Option Bool)) := by
+    rw [List.replicate_succ]
+    simp [homeBlanks, homeAt, homeT, pack, List.map]
+  intro i hi
+  rw [hcfg]
+  exact loop_overflow_nonhalt_gen_b B [none] j tail i (by omega)
+
+/-- **`k` 轮（重述版）**：`k` 个候选都试过、每轮内层机接受，则回到内层机起点，
+空白格数一格不少；终点之前不停机。 -/
+theorem loop_roundsPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (b m tail : ℕ)
+    (hacc : ∀ (bs : List Bool), bs.length = m →
+      ∃ t, t ≤ b ∧ B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail ∧
+        ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+          (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject) :
+    ∀ (k : ℕ) (s : List Bool), incN k (List.replicate m false) = some s →
+      ∃ K, K ≤ k * (b + 2 * m + 7) ∧
+        (loopTM B).run K (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)
+          = homeBlanks (Sum.inl B.start) s tail ∧
+        ∀ i < K, ¬(loopTM B).halted
+          ((loopTM B).run i (homeBlanks (Sum.inl B.start) (List.replicate m false) tail))
+  | 0, s, h => by
+    simp only [incN, Option.some.injEq] at h
+    subst h
+    exact ⟨0, by simp, rfl, by intro i hi; omega⟩
+  | k + 1, s, h => by
+    simp only [incN] at h
+    cases h' : incN k (List.replicate m false) with
+    | none => simp [h'] at h
+    | some mid =>
+      simp only [h', Option.bind_some] at h
+      obtain ⟨K1, hK1, hrun1, hsafe1⟩ := loop_roundsPT B hblank b m tail hacc k mid h'
+      have hlen : mid.length = m := by
+        have := incN_length k (List.replicate m false) mid h'
+        simpa using this
+      obtain ⟨t, ht, hbody, hsafe⟩ := hacc mid hlen
+      obtain ⟨k₁, hk₁, hround⟩ := loop_roundPT B mid s h tail
+      refine ⟨K1 + (t + 1 + k₁), ?_, ?_, ?_⟩
+      · rw [hlen] at hk₁
+        nlinarith
+      · rw [TM.run_add, hrun1]
+        exact loop_round_fullPT B hblank mid s t k₁ tail hbody hsafe hround
+      · refine not_halted_run_add (loopTM B) hsafe1 ?_
+        intro i hi
+        rw [hrun1]
+        exact loop_round_nonhaltPT B hblank mid s t k₁ tail hbody hsafe hround i hi
+
+/-- **全部试完 ⇒ 本机拒绝（重述版）**：`2^m` 个候选上内层机都接受，则计数器溢出、本机拒绝；
+溢出后尾随空白剩 `tail-1` 格。全程之前不停机。 -/
+theorem loop_nonePT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (b m tail : ℕ) (hm : 1 ≤ m)
+    (hacc : ∀ (bs : List Bool), bs.length = m →
+      ∃ t, t ≤ b ∧ B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail ∧
+        ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+          (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject) :
+    ∃ K, K ≤ (2 ^ m - 1) * (b + 2 * m + 7) + b + 1 + (m + 1) ∧
+      (loopTM B).run K (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)
+        = ⟨Sum.inr 2, List.replicate m (some false) ++ [none], none,
+            List.replicate (tail - 1) none⟩ ∧
+      ∀ i < K, ¬(loopTM B).halted
+        ((loopTM B).run i (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)) := by
+  have hlt : 2 ^ m - 1 < 2 ^ m := by
+    have : 0 < 2 ^ m := pow_pos (by decide) m
+    omega
+  obtain ⟨s, hinc, hval, hlen⟩ := enum_candidates m (2 ^ m - 1) hlt
+  have hs : s = List.replicate m true := by
+    apply b2n_inj s (List.replicate m true)
+    · rw [hlen]; simp
+    · rw [hval, b2n_true]
+  subst hs
+  obtain ⟨K1, hK1, hrun1, hsafe1⟩ := loop_roundsPT B hblank b m tail hacc (2 ^ m - 1)
+    (List.replicate m true) hinc
+  obtain ⟨t, _ht, hbody, hsafe⟩ := hacc (List.replicate m true) (by simp)
+  refine ⟨K1 + (t + 1 + (m + 1)), by nlinarith, ?_, ?_⟩
+  · rw [TM.run_add, hrun1]
+    exact loop_round_overflowPT B hblank m t hm tail hbody hsafe
+  · have hAB : ∀ i < K1 + (t + 1), ¬(loopTM B).halted
+        ((loopTM B).run i (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)) := by
+      refine not_halted_run_add (loopTM B) hsafe1 ?_
+      intro i hi
+      rw [hrun1]
+      exact loop_head_nonhaltPT B hblank (List.replicate m true) t tail hbody hsafe i hi
+    have hBC : ∀ i < m + 1, ¬(loopTM B).halted
+        ((loopTM B).run i ((loopTM B).run (K1 + (t + 1))
+          (homeBlanks (Sum.inl B.start) (List.replicate m false) tail))) := by
+      intro j hj
+      have heq : (loopTM B).run (K1 + (t + 1))
+          (homeBlanks (Sum.inl B.start) (List.replicate m false) tail) =
+          homeBlanks (Sum.inr 1) (List.replicate m true) tail := by
+        rw [TM.run_add, hrun1,
+          loop_head_runPT B hblank (List.replicate m true) t tail hbody hsafe]
+      rw [heq]
+      exact loop_overflow_nonhaltPT B m hm tail j hj
+    have := not_halted_run_add (loopTM B) hAB hBC
+    simpa only [show K1 + (t + 1) + (m + 1) = K1 + (t + 1 + (m + 1)) by omega] using this
+
 end EnumLoop
 end PvsNP
