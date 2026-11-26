@@ -49,6 +49,14 @@ def skSteps (W m' : ℕ) : ℕ := m' + 2 * W + 5
 #eval (let c := seekSlot.run (skSteps 6 3) (skIn 6 1 3 [] [])
   (c.left, c.head, c.right, repr c.state))
 #eval ("steps", skSteps 6 3)
+#eval (let c := seekSlot.run 18 (skIn 6 1 3 [] [])
+  (c.left, c.head, c.right, repr c.state))
+#eval (let c := seekSlot.run 19 (skIn 6 1 3 [] [])
+  (c.left, c.head, c.right, repr c.state))
 
 end T9B2
 end PvsNP
+#eval (repr (3 : Fin 5))
+#eval (repr (4 : Fin 5))
+#eval (let c := seekSlot.run 19 (skIn 6 1 3 [] []); (c.state.val, c.head == o, c.left))
+#eval (let c := seekSlot.run 20 (skIn 6 1 3 [] []); (c.state.val, c.head == o, c.left))
