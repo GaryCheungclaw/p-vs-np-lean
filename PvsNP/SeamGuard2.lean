@@ -359,3 +359,80 @@ theorem roundIn_def_anchor (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : 
 
 end SeamGuard2
 end PvsNP
+
+/-!
+## 4. `roundsSteps_closed` 归位：纯算术，与机器无关
+
+`T9Total` §5 里 `roundsSteps_closed`
+
+```
+roundsSteps W q m a v A K = K * roundSteps W q m 0 a v A + (2W+11) * Σ_{i<K} i
+```
+
+摆在一堆 `CountBits` / `CountAll` 旁边，很容易被读成「k 轮机器已挂上计数层」。
+它其实只说了一件事：**「每轮步数对轮号是线性的」⇒「K 轮总步数 = 那个闭式」**。
+这一步是**纯算术**，跟机器无关 —— 下面 `roundsSteps_closed_arith_only` 把这件事
+证死：换任何 `f`，只要 `f i = f 0 + (2W+11)*i`，同一个闭式就成立。
+
+归位方式（不改 `T9Total.lean`，它本来的定理原封不动）：
+
+1. 纯算术版搬进 `T9Total.Steps` 命名空间（`roundsSteps_closed` / `sum_arith_linear` /
+   `roundsSteps_closed_arith_only`）；
+2. 同一命名空间里放一条 `roundsSteps_no_machine_reading`：**机器读数**（K 轮串起来）
+   已被 §3 否证（`roundTM.run … ≠ roundIn …`），所以这个闭式**不可能**升级成机器定理。
+   这条让「它证了机器性质」这句话**可反驳**。
+-/
+
+namespace PvsNP
+namespace T9Total
+namespace Steps
+
+open PvsNP.Lookup (ΓL)
+
+set_option autoImplicit false
+set_option maxHeartbeats 800000
+
+/-- 「每轮步数对轮号线性」⇒「前 K 轮之和 = 闭式」。纯算术。 -/
+theorem sum_arith_linear (c d K : ℕ) :
+    (∑ i ∈ Finset.range K, (c + d * i)) = K * c + d * ∑ i ∈ Finset.range K, i := by
+  induction K with
+  | zero => simp
+  | succ K ih =>
+    rw [Finset.sum_range_succ, ih, Finset.sum_range_succ]
+    ring
+
+/-- **这条定理不需要任何机器**：只要 `f` 对轮号线性，闭式就成立。
+`f` 是步数函数、是骰子点数、是任何东西都行。 -/
+theorem roundsSteps_closed_arith_only (W : ℕ) (f : ℕ → ℕ)
+    (hf : ∀ i, f i = f 0 + (2 * W + 11) * i) (K : ℕ) :
+    (∑ i ∈ Finset.range K, f i) = K * f 0 + (2 * W + 11) * ∑ i ∈ Finset.range K, i := by
+  rw [show (∑ i ∈ Finset.range K, f i)
+      = ∑ i ∈ Finset.range K, (f 0 + (2 * W + 11) * i) from
+    Finset.sum_congr rfl (fun i _ => hf i)]
+  exact sum_arith_linear (f 0) (2 * W + 11) K
+
+/-- **归位后的 `roundsSteps_closed`**（纯算术，与机器无关）。
+与 `T9Total.roundsSteps_closed` 逐字等价，只是搬进了 `T9Total.Steps`。 -/
+theorem roundsSteps_closed (W q m a v : ℕ) (A : List (ℕ × Bool)) (K : ℕ) (hW : 1 ≤ W) :
+    roundsSteps W q m a v A K
+      = K * roundSteps W q m 0 a v A + (2 * W + 11) * ∑ i ∈ Finset.range K, i :=
+  T9Total.roundsSteps_closed W q m a v A K hW
+
+/-- **反面（本命名空间的护栏）**：把这个闭式读成「K 轮机器」是错的 ——
+每轮**真跑**的出口接不回任何一轮的入口，K 轮循环不存在。
+（搬自 `SeamGuard2.roundTM_run_ne_roundIn`；陈述里带 `roundTM.run`，
+谁重新定义轮机器，这条就编译不过。） -/
+theorem roundsSteps_no_machine_reading (W q m k a v : ℕ) (A : List (ℕ × Bool))
+    (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W)
+    (W' q' m' k' a' v' : ℕ) (A' : List (ℕ × Bool)) (L' R6' : List ΓL) :
+    roundTM.run (roundSteps W q m k a v A) (roundIn W q m k a v A L R6)
+      ≠ roundIn W' q' m' k' a' v' A' L' R6' :=
+  PvsNP.SeamGuard2.roundTM_run_ne_roundIn W q m k a v A L R6
+    hq haW hv hk hm hA W' q' m' k' a' v' A' L' R6'
+
+end Steps
+end T9Total
+end PvsNP
+
