@@ -175,6 +175,11 @@ theorem NoX_of_OZW {A : List ΓL} (h : OZW A) : NoX A := OZW_ne_x h
 theorem map_unmark_o_rep (n : ℕ) : (List.replicate n o).map unmark = List.replicate n o :=
   OZW_unmark (OZW_rep_o n)
 
+theorem map_unmark_y_rep (n : ℕ) : (List.replicate n y).map unmark = List.replicate n o := by
+  induction n with
+  | zero => rfl
+  | succ m ih => rw [List.replicate_succ, List.map_cons, unmark_y, ih, List.replicate_succ]
+
 /-! ## 1. 机器 `pullSeg`（远距离抄一段进格区） -/
 
 /-- 0：右扫找 `t`；1：源段（跳 `y`、吃一个 `o` 记 `y`、见 `z`/`t` 转 5）；
@@ -633,6 +638,86 @@ theorem ps_round_pos (P k j : ℕ) (A L R : List ΓL) (hA : OZW A) (hj : 1 ≤ j
   rw [TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, h3b, TM.run_add, h4, h4b, h5]
   rw [hS, hX2, pInv, List.replicate_succ]
   rfl
+
+/-- **收尾一趟**：源段只剩 `o^(k+1)`（全被吃成 `y`），收尾写 `s`、挪游标、接受。 -/
+theorem ps_fin (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 2 ≤ P) :
+    pullSeg.run (2 * P + 2 * A.length + 7) (pInv P k (k + 1) A L R)
+      = ⟨8, s :: (List.replicate (k + 1) o ++ L), x,
+          List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+            (List.replicate (k + 1) o ++ z :: R)⟩ := by
+  have hAe : OZW (List.replicate (P - (k + 1)) w ++ A) := OZW_append (OZW_rep_w _) hA
+  have hne : ∀ c ∈ List.replicate (P - (k + 1)) w ++ A, c ≠ t := OZW_ne_t hAe
+  set R1 : List ΓL := (List.replicate (P - (k + 1)) w ++ A).reverse with hR1
+  set L' : List ΓL := List.replicate (k + 1) o ++ L with hL'
+  have h1 : pullSeg.run ((List.replicate (P - (k + 1)) w ++ A).length + 1)
+        (pInv P k (k + 1) A L R)
+      = ⟨0, R1 ++ x :: L', t, List.replicate (k + 1) y ++ z :: R⟩ := by
+    rw [pInv, hL', show k + 1 - (k + 1) = 0 from by omega]
+    exact ps_go (List.replicate (P - (k + 1)) w ++ A) hne L' x (by decide) _
+  have h2 : pullSeg.run 1 ⟨0, R1 ++ x :: L', t, List.replicate (k + 1) y ++ z :: R⟩
+      = ⟨1, t :: (R1 ++ x :: L'), y, List.replicate k y ++ z :: R⟩ := by
+    rw [show List.replicate (k + 1) y = y :: List.replicate k y from List.replicate_succ]
+    exact ps0_t _ _ _
+  have h3 : pullSeg.run (k + 2) ⟨1, t :: (R1 ++ x :: L'), y, List.replicate k y ++ z :: R⟩
+      = ⟨5, List.replicate k y ++ (t :: (R1 ++ x :: L')), y, z :: R⟩ :=
+    ps_skipToE k _ z (Or.inl rfl) _
+  have h3b : (⟨5, List.replicate k y ++ (t :: (R1 ++ x :: L')), y, z :: R⟩ : Cfg (Fin 10) ΓL)
+      = ⟨5, (List.replicate k y ++ t :: R1) ++ x :: L', y, z :: R⟩ := by
+    rw [show List.replicate k y ++ (t :: (R1 ++ x :: L'))
+        = (List.replicate k y ++ t :: R1) ++ x :: L'
+        from (push_through (c := t) (X := List.replicate k y) (K1 := R1)
+          (M := x :: L')).symm]
+  have h4 : pullSeg.run ((List.replicate k y ++ t :: R1).length + 2)
+      ⟨5, (List.replicate k y ++ t :: R1) ++ x :: L', y, z :: R⟩
+      = ⟨6, L', x, ((y :: (List.replicate k y ++ t :: R1)).map unmark).reverse ++ (z :: R)⟩ :=
+    ps_sweep _ _ _ _ (by
+      intro c hc
+      rw [List.mem_cons, List.mem_append] at hc
+      rcases hc with rfl | hc | hc
+      · decide
+      · exact NoX_rep_y k c hc
+      · rw [List.mem_cons] at hc
+        rcases hc with rfl | hc
+        · decide
+        · exact NoX_reverse (OZW_ne_x hAe) c hc)
+  have hmap : (y :: (List.replicate k y ++ t :: R1)).map unmark
+      = List.replicate (k + 1) o ++ z :: R1 := by
+    have hunm : List.map unmark R1 = R1 := by
+      rw [hR1]
+      simp [List.map_reverse, OZW_unmark hA, unmark_w]
+    rw [List.map_cons, List.map_append, List.map_cons, unmark_y, unmark_t,
+      map_unmark_y_rep, hunm]
+    rw [show List.replicate (k + 1) o = o :: List.replicate k o from List.replicate_succ]
+    rfl
+  have hrev : (List.replicate (k + 1) o ++ z :: R1).reverse
+      = R1.reverse ++ z :: List.replicate (k + 1) o := by
+    rw [List.reverse_append, List.reverse_cons, rev_rep, List.append_assoc, List.singleton_append]
+  have hR1r : R1.reverse = List.replicate (P - (k + 1)) w ++ A := by
+    rw [hR1, List.reverse_reverse]
+  have h4b : (⟨6, L', x, ((y :: (List.replicate k y ++ t :: R1)).map unmark).reverse ++ (z :: R)⟩
+        : Cfg (Fin 10) ΓL)
+      = ⟨6, L', x, w :: (List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+          (List.replicate (k + 1) o ++ z :: R))⟩ := by
+    rw [hmap, hrev, assoc_sym, ← List.cons_append, hR1r]
+    conv_lhs => rw [rep_pos_cons w (P - (k + 1)) (by omega)]
+    rfl
+  have h5 : pullSeg.run 1 ⟨6, L', x, w :: (List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+        (List.replicate (k + 1) o ++ z :: R))⟩
+      = ⟨7, s :: L', w, List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+          (List.replicate (k + 1) o ++ z :: R)⟩ :=
+    ps6 _ _ _
+  have h6 : pullSeg.run 1 ⟨7, s :: L', w, List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+        (List.replicate (k + 1) o ++ z :: R)⟩
+      = ⟨8, s :: L', x, List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+          (List.replicate (k + 1) o ++ z :: R)⟩ :=
+    ps7 _ _
+  rw [show 2 * P + 2 * A.length + 7
+      = ((List.replicate (P - (k + 1)) w ++ A).length + 1) + (1 + ((k + 2) +
+          (((List.replicate k y ++ t :: R1).length + 2) + (1 + 1)))) from by
+    rw [hR1]
+    simp only [List.length_append, List.length_replicate, List.length_cons, List.length_reverse]
+    omega]
+  rw [TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, h3b, TM.run_add, h4, h4b, TM.run_add, h5, h6]
 
 end GapBridge
 end PvsNP
