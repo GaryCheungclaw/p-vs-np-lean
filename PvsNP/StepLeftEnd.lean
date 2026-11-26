@@ -415,5 +415,139 @@ theorem midF_L_eq_nextIn (W m : ℕ) (A'' : List (ℕ × Bool)) (L R6 : List ΓL
   simp only [midF_L, leftNextIn, swTailL, encCellsW, encCellW, Bool.false_eq_true,
     ite_false, List.replicate_succ, List.cons_append, List.append_assoc]
 
+
+/-! ## 8. 端到端：`leftRound ▸ 五台机`（左向整趟 + 回槽）
+
+出口带子 = `leftNextIn`（下一趟 `navL` 的入口形状，见 §7）。 -/
+
+/-- 左向一整个「步」：整趟（`navL ▸ munchRun ▸ copyRun`）▸ 五台机回槽。 -/
+def leftStep := leftRound.seq fiveL
+
+/-- `leftStep` 的总步数。 -/
+def leftStepSteps (W q k a v z0 : ℕ) (A' : List (ℕ × Bool))
+    (A'' : List (ℕ × Bool)) : ℕ :=
+  (navLsteps W a z0 A' + 1 + leftMstep W z0 (k + 1) (leftRest W a v).length)
+    + 1 + fiveSteps W q (k + 1) A''
+
+/-- `leftStep` 的入口（`leftRoundIn` 的状态裹一层 `Sum.inl`）。 -/
+def leftStepIn (W q k a v z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg ((QnavL ⊕ (Fin 5 ⊕ Fin 10)) ⊕ Qrest) ΓL :=
+  ⟨Sum.inl (leftRoundIn W q (k + 1) k a v z0 A' L R6).state,
+    (leftRoundIn W q (k + 1) k a v z0 A' L R6).left,
+    (leftRoundIn W q (k + 1) k a v z0 A' L R6).head,
+    (leftRoundIn W q (k + 1) k a v z0 A' L R6).right⟩
+
+/-- `leftStep` 的出口（状态裹 `Sum.inr`，其余是 `midF_L` 的带子 = 下一趟入口）。 -/
+def leftStepOut (W _q k a v _z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg ((QnavL ⊕ (Fin 5 ⊕ Fin 10)) ⊕ Qrest) ΓL :=
+  ⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (1 : Fin 4))))),
+    (leftNextIn W (k + 1) (A' ++ (k, true) :: (a, false) :: (v, false) :: []) L R6).left,
+    (leftNextIn W (k + 1) (A' ++ (k, true) :: (a, false) :: (v, false) :: []) L R6).head,
+    (leftNextIn W (k + 1) (A' ++ (k, true) :: (a, false) :: (v, false) :: []) L R6).right⟩
+
+theorem leftStep_run_aux (W q k a v z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hq : q + 2 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hv : v + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false) (hAW : ∀ p ∈ A', p.1 + 2 ≤ W)
+    (hsplit : (navLOut W q (k + 1) a v z0 k A' L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1)
+    (hg : g ≠ o) :
+    leftStep.run (leftStepSteps W q k a v z0 A'
+        (A' ++ (k, true) :: (a, false) :: (v, false) :: []))
+        (leftStepIn W q k a v z0 A' L R6) = leftStepOut W q k a v z0 A' L R6
+      ∧ ∀ i < leftStepSteps W q k a v z0 A'
+          (A' ++ (k, true) :: (a, false) :: (v, false) :: []),
+          (leftStep.run i (leftStepIn W q k a v z0 A' L R6)).state ≠ leftStep.accept
+          ∧ (leftStep.run i (leftStepIn W q k a v z0 A' L R6)).state ≠ leftStep.reject := by
+  have hk3 : k + 3 ≤ W := by omega
+  have hk : k + 2 ≤ W := by omega
+  have hm5 : k + 1 + 2 ≤ W - 1 := by omega
+  have hA'' : ∀ p ∈ A' ++ (k, true) :: (a, false) :: (v, false) :: [], p.1 + 2 ≤ W := by
+    intro p hp
+    rcases List.mem_append.mp hp with h | h
+    · exact hAW p h
+    · rcases List.mem_cons.mp h with h1 | h
+      · rw [h1]; exact hk
+      rcases List.mem_cons.mp h with h2 | h
+      · rw [h2]; exact ha
+      rcases List.mem_cons.mp h with h3 | h
+      · rw [h3]; exact hv
+      exact absurd h (by simp)
+  have hgl := navLOut_tail_form W q (k + 1) a v z0 k A' L R6 g L1 hsplit
+  have hleft := leftRoundOut_left_form W q (k + 1) k a v z0 A' L R6 g L1 rfl hgl
+  have hround := leftRound_run W q (k + 1) k a v z0 A' L R6 g L1 hq (by omega) ha hv hz0 hA hAW
+    hk3 hsplit hg
+  have hroundS := leftRound_safe W q (k + 1) k a v z0 A' L R6 g L1 hq (by omega) ha hv hz0 hA hAW
+    hk3 hsplit hg
+  have h5 := fiveL_run W q (k + 1) (A' ++ (k, true) :: (a, false) :: (v, false) :: []) L R6
+    hq hm5 hA''
+  have h5S := fiveL_safe W q (k + 1) (A' ++ (k, true) :: (a, false) :: (v, false) :: []) L R6
+    hq hm5 hA''
+  have hstep : (leftRoundOut W (k + 1) (leftRest W a v) L1 R6 g).state = leftRound.accept := rfl
+  have h5' : fiveL.run (fiveSteps W q (k + 1) (A' ++ (k, true) :: (a, false) :: (v, false) :: []))
+      ⟨fiveL.start,
+        (leftRoundOut W (k + 1) (leftRest W a v) L1 R6 g).left, z, R6⟩
+      = liftR (liftR (liftR (liftR (midF_L W (k + 1)
+          (A' ++ (k, true) :: (a, false) :: (v, false) :: []) L R6)))) := by
+    have hs : fiveL.start = Sum.inl (0 : Fin 5) := rfl
+    rw [hs, hleft]
+    exact h5
+  have h5S' : ∀ i < fiveSteps W q (k + 1) (A' ++ (k, true) :: (a, false) :: (v, false) :: []),
+      (fiveL.run i ⟨fiveL.start, (leftRoundOut W (k + 1) (leftRest W a v) L1 R6 g).left, z, R6⟩).state
+          ≠ fiveL.accept
+      ∧ (fiveL.run i ⟨fiveL.start, (leftRoundOut W (k + 1) (leftRest W a v) L1 R6 g).left, z, R6⟩).state
+          ≠ fiveL.reject := by
+    intro i hi
+    have hs : fiveL.start = Sum.inl (0 : Fin 5) := rfl
+    rw [hs, hleft]
+    exact h5S i hi
+  obtain ⟨hmain, hsafe⟩ := seq_round leftRound fiveL rfl
+    (leftRoundIn W q (k + 1) k a v z0 A' L R6)
+    (navLsteps W a z0 A' + 1 + leftMstep W z0 (k + 1) (leftRest W a v).length)
+    (leftRoundOut W (k + 1) (leftRest W a v) L1 R6 g)
+    hround hroundS hstep
+    (fiveSteps W q (k + 1) (A' ++ (k, true) :: (a, false) :: (v, false) :: []))
+    (liftR (liftR (liftR (liftR (midF_L W (k + 1)
+      (A' ++ (k, true) :: (a, false) :: (v, false) :: []) L R6)))))
+    h5' h5S'
+  refine ⟨?_, ?_⟩
+  · rw [leftStepSteps]
+    rw [midF_L_eq_nextIn] at hmain
+    exact hmain
+  · intro i hi
+    exact hsafe i hi
+
+/-- **端到端**：左向一整步（整趟 + 五台机回槽）。 -/
+theorem leftStep_run (W q k a v z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hq : q + 2 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hv : v + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false) (hAW : ∀ p ∈ A', p.1 + 2 ≤ W)
+    (hsplit : (navLOut W q (k + 1) a v z0 k A' L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1)
+    (hg : g ≠ o) :
+    leftStep.run (leftStepSteps W q k a v z0 A'
+        (A' ++ (k, true) :: (a, false) :: (v, false) :: []))
+        (leftStepIn W q k a v z0 A' L R6) = leftStepOut W q k a v z0 A' L R6 :=
+  (leftStep_run_aux W q k a v z0 A' L R6 g L1 hq hk4 ha hv hz0 hA hAW hsplit hg).1
+
+/-- **端到端全程不停机**。 -/
+theorem leftStep_safe (W q k a v z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hq : q + 2 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hv : v + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false) (hAW : ∀ p ∈ A', p.1 + 2 ≤ W)
+    (hsplit : (navLOut W q (k + 1) a v z0 k A' L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1)
+    (hg : g ≠ o) :
+    ∀ i < leftStepSteps W q k a v z0 A'
+        (A' ++ (k, true) :: (a, false) :: (v, false) :: []),
+        (leftStep.run i (leftStepIn W q k a v z0 A' L R6)).state ≠ leftStep.accept
+        ∧ (leftStep.run i (leftStepIn W q k a v z0 A' L R6)).state ≠ leftStep.reject :=
+  (leftStep_run_aux W q k a v z0 A' L R6 g L1 hq hk4 ha hv hz0 hA hAW hsplit hg).2
+
+#print axioms PvsNP.StepLeftEnd.seg_tm3L
+#print axioms PvsNP.StepLeftEnd.fiveL_run
+#print axioms PvsNP.StepLeftEnd.leftStep_run
+#print axioms PvsNP.StepLeftEnd.leftStep_safe
+
 end StepLeftEnd
 end PvsNP
