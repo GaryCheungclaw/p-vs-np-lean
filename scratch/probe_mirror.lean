@@ -64,4 +64,21 @@ def showCfg {Q : Type} [ToString Q] (c : Cfg Q ΓL) : String :=
   ((StepWrite.copyRun.run 40 ⟨(0 : Fin 10), c.left, c.head, c.right⟩).state,
    (StepWrite.copyRun.run 40 ⟨(0 : Fin 10), c.left, c.head, c.right⟩).right)
 
+/-! ## 5. 整条左链 `tail3L` 真跑（`npad=2, u=1, v=1`，`L0=[z,o]`）
+
+步数账：`dirStepL 25 + 1 + slotSep 11 + 1 + copyRun 41 + 1 + backToSep 4 = 84`。 -/
+
+#eval tail3Lsteps 2 1 1
+
+-- 真跑 84 步：应当落在 `tail3LOut`（头在 `o`、状态 `inr 1`）
+#eval showCfg (tail3L.run (tail3Lsteps 2 1 1) (tail3LIn 2 1 1 [z, o] []))
+
+-- 少跑一步：还在 `backToSep` 里（状态 `inr (inl 0)`），不是接受态
+#eval ((tail3L.run (tail3Lsteps 2 1 1 - 1) (tail3LIn 2 1 1 [z, o] [])).state,
+  (tail3L.run (tail3Lsteps 2 1 1) (tail3LIn 2 1 1 [z, o] [])).state)
+
+-- 小参数 `npad=1, u=0, v=1`（`hpad: 0+2 ≤ 1+1`）：`23 + 1 + 9 + 1 + 22 + 1 + 3 = 60`
+#eval tail3Lsteps 1 0 1
+#eval showCfg (tail3L.run (tail3Lsteps 1 0 1) (tail3LIn 1 0 1 [z, o] []))
+
 end PvsNP
