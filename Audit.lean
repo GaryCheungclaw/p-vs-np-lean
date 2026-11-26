@@ -43,4 +43,6 @@ open PvsNP PvsNP.Natural
 #print axioms GapBridge.ps_run
 #print axioms GapBridge.ps_rounds
 #print axioms GapBridge.ps_fin
+#print axioms GapBridge.ps_safe
+#print axioms GapBridge.ps_pre_accept
 #print axioms GapBridge.ps_sweep

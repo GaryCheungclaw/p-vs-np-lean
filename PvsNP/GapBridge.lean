@@ -1,6 +1,7 @@
 import PvsNP.Step1Dir
 import PvsNP.Carry
 import PvsNP.GapAdapt
+import PvsNP.RunSafe
 
 /-!
 # T3 · 布局桥：命中之后把三段抄进格区（`pullSeg` / `mark3` / `bridge3`）
@@ -27,13 +28,14 @@ import PvsNP.GapAdapt
 
 ```
 入口 ⟨0, L, x, w^P ++ A ++ t :: (o^(k+1) E :: Rest)⟩
-出口 ⟨8, s :: (o^(k+1) ++ L), x, w^(P-(k+1)-1) ++ A ++ z :: (o^(k+1) E :: Rest)⟩
+出口 ⟨8, s :: (o^(k+1) ++ L), x, w^(P-k-2) ++ A ++ z :: (o^(k+1) E :: Rest)⟩
 ```
 
 （出口剩余空格以定理 `ps_run` 为准：`List.replicate (P - (k + 1) - 1) w`。）
 
 （`A` = 格区与标记之间的材料，只要求 `OZW A`：全是 `o`/`z`/`w`。步数
-`(k+1)*(2P+2|A|+8) + (2P+2|A|+6)` = 每轮 `2P+2|A|+8`，收尾一趟 `2P+2|A|+6`。）
+`(k+1)*(2P+2|A|+8) + (2P+2|A|+7)` = 每轮 `2P+2|A|+8`，收尾一趟 `2P+2|A|+7`。
+出口剩余空格 `P-k-2`：每轮吃 1 个 `w`（`k+1` 轮），收尾 `6→7` 再吃 1 个。）
 
 三连 `bridge3 = mark3 ▸ pullSeg ▸ pullSeg ▸ pullSeg`：命中（`step1Lt_run_hit` 的出口）
 右边是 `o^k1 z o (o^k2 z) o (o^k3 z)`，`mark3` 把三个源段前的 `z` 改成 `t`，三趟
@@ -754,6 +756,122 @@ theorem ps_run (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 3 ≤ P) :
   rw [← pInv_zero_eq]
   rw [TM.run_add, ps_rounds P k A L R hA hP (k + 1) le_rfl]
   exact ps_fin P k A L R hA (by omega)
+
+/-! ## 3.5 `ps_pre_accept` / `ps_safe`：全程不停机（`TM.seq` 串接的硬前置）
+
+`TM.seq` 的搬运引理要「`M` 跑到接受之前每一步都没停机」。这里不必逐窗口拆（笔记里的 6 个窗口），
+因为有两件现成的工具：
+
+* `TM.not_halted_run_le`：**最后一步之前没停机 ⇒ 前面全都没停机**；
+* `ps_fin` 的分解：接受前那一步（`ps6` 之后、`ps7` 之前）的状态是 `7`，头在 `w` 上。
+
+所以只需要把「倒数第二格」算出来（就是 `ps_fin` 少走最后一步），一次到位。 -/
+
+/-- 收尾趟走到 `ps6` 之后、`ps7` 之前：状态 `7`、头在 `w` 上，步数比 `ps_fin` 少 1。 -/
+theorem ps_pre_accept (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 2 ≤ P) :
+    pullSeg.run (2 * P + 2 * A.length + 6) (pInv P k (k + 1) A L R)
+      = ⟨7, s :: (List.replicate (k + 1) o ++ L), w,
+          List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+            (List.replicate (k + 1) o ++ z :: R)⟩ := by
+  have hAe : OZW (List.replicate (P - (k + 1)) w ++ A) := OZW_append (OZW_rep_w _) hA
+  have hne : ∀ c ∈ List.replicate (P - (k + 1)) w ++ A, c ≠ t := OZW_ne_t hAe
+  set R1 : List ΓL := (List.replicate (P - (k + 1)) w ++ A).reverse with hR1
+  set L' : List ΓL := List.replicate (k + 1) o ++ L with hL'
+  have h1 : pullSeg.run ((List.replicate (P - (k + 1)) w ++ A).length + 1)
+        (pInv P k (k + 1) A L R)
+      = ⟨0, R1 ++ x :: L', t, List.replicate (k + 1) y ++ z :: R⟩ := by
+    rw [pInv, hL', show k + 1 - (k + 1) = 0 from by omega]
+    exact ps_go (List.replicate (P - (k + 1)) w ++ A) hne L' x (by decide) _
+  have h2 : pullSeg.run 1 ⟨0, R1 ++ x :: L', t, List.replicate (k + 1) y ++ z :: R⟩
+      = ⟨1, t :: (R1 ++ x :: L'), y, List.replicate k y ++ z :: R⟩ := by
+    rw [show List.replicate (k + 1) y = y :: List.replicate k y from List.replicate_succ]
+    exact ps0_t _ _ _
+  have h3 : pullSeg.run (k + 2) ⟨1, t :: (R1 ++ x :: L'), y, List.replicate k y ++ z :: R⟩
+      = ⟨5, List.replicate k y ++ (t :: (R1 ++ x :: L')), y, z :: R⟩ :=
+    ps_skipToE k _ z (Or.inl rfl) _
+  have h3b : (⟨5, List.replicate k y ++ (t :: (R1 ++ x :: L')), y, z :: R⟩ : Cfg (Fin 10) ΓL)
+      = ⟨5, (List.replicate k y ++ t :: R1) ++ x :: L', y, z :: R⟩ := by
+    rw [show List.replicate k y ++ (t :: (R1 ++ x :: L'))
+        = (List.replicate k y ++ t :: R1) ++ x :: L'
+        from (push_through (c := t) (X := List.replicate k y) (K1 := R1)
+          (M := x :: L')).symm]
+  have h4 : pullSeg.run ((List.replicate k y ++ t :: R1).length + 2)
+      ⟨5, (List.replicate k y ++ t :: R1) ++ x :: L', y, z :: R⟩
+      = ⟨6, L', x, ((y :: (List.replicate k y ++ t :: R1)).map unmark).reverse ++ (z :: R)⟩ :=
+    ps_sweep _ _ _ _ (by
+      intro c hc
+      rw [List.mem_cons, List.mem_append] at hc
+      rcases hc with rfl | hc | hc
+      · decide
+      · exact NoX_rep_y k c hc
+      · rw [List.mem_cons] at hc
+        rcases hc with rfl | hc
+        · decide
+        · exact NoX_reverse (OZW_ne_x hAe) c hc)
+  have hmap : (y :: (List.replicate k y ++ t :: R1)).map unmark
+      = List.replicate (k + 1) o ++ z :: R1 := by
+    have hunm : List.map unmark R1 = R1 := by
+      rw [hR1]
+      simp [List.map_reverse, OZW_unmark hA, unmark_w]
+    rw [List.map_cons, List.map_append, List.map_cons, unmark_y, unmark_t,
+      map_unmark_y_rep, hunm]
+    rw [show List.replicate (k + 1) o = o :: List.replicate k o from List.replicate_succ]
+    rfl
+  have hrev : (List.replicate (k + 1) o ++ z :: R1).reverse
+      = R1.reverse ++ z :: List.replicate (k + 1) o := by
+    rw [List.reverse_append, List.reverse_cons, rev_rep, List.append_assoc, List.singleton_append]
+  have hR1r : R1.reverse = List.replicate (P - (k + 1)) w ++ A := by
+    rw [hR1, List.reverse_reverse]
+  have h4b : (⟨6, L', x, ((y :: (List.replicate k y ++ t :: R1)).map unmark).reverse ++ (z :: R)⟩
+        : Cfg (Fin 10) ΓL)
+      = ⟨6, L', x, w :: (List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+          (List.replicate (k + 1) o ++ z :: R))⟩ := by
+    rw [hmap, hrev, assoc_sym, ← List.cons_append, hR1r]
+    conv_lhs => rw [rep_pos_cons w (P - (k + 1)) (by omega)]
+    rfl
+  have h5 : pullSeg.run 1 ⟨6, L', x, w :: (List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+        (List.replicate (k + 1) o ++ z :: R))⟩
+      = ⟨7, s :: L', w, List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+          (List.replicate (k + 1) o ++ z :: R)⟩ :=
+    ps6 _ _ _
+  rw [show 2 * P + 2 * A.length + 6
+      = ((List.replicate (P - (k + 1)) w ++ A).length + 1) + (1 + ((k + 2) +
+          (((List.replicate k y ++ t :: R1).length + 2) + 1))) from by
+    rw [hR1]
+    simp only [List.length_append, List.length_replicate, List.length_cons, List.length_reverse]
+    omega]
+  rw [TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, h3b, TM.run_add, h4, h4b, h5]
+
+/-- **`ps_safe`**：`pullSeg` 从入口跑到接受（`ps_run` 的显式步数）之前**每一步都不停机**。
+这是把它塞进 `TM.seq` 的硬前置（`hM : ∀ i < t, state ≠ accept ∧ state ≠ reject`）。 -/
+theorem ps_safe (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 3 ≤ P) :
+    ∀ j < (k + 1) * (2 * P + 2 * A.length + 8) + (2 * P + 2 * A.length + 7),
+      (pullSeg.run j ⟨0, L, x, List.replicate P w ++ A ++ t ::
+          (List.replicate (k + 1) o ++ z :: R)⟩).state ≠ (8 : Fin 10) ∧
+      (pullSeg.run j ⟨0, L, x, List.replicate P w ++ A ++ t ::
+          (List.replicate (k + 1) o ++ z :: R)⟩).state ≠ (9 : Fin 10) := by
+  set N1 : ℕ := (k + 1) * (2 * P + 2 * A.length + 8) with hN1
+  have hlast : pullSeg.run (N1 + (2 * P + 2 * A.length + 6))
+        ⟨0, L, x, List.replicate P w ++ A ++ t :: (List.replicate (k + 1) o ++ z :: R)⟩
+      = ⟨7, s :: (List.replicate (k + 1) o ++ L), w,
+          List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+            (List.replicate (k + 1) o ++ z :: R)⟩ := by
+    rw [← pInv_zero_eq, TM.run_add, ps_rounds P k A L R hA hP (k + 1) le_rfl]
+    exact ps_pre_accept P k A L R hA (by omega)
+  have hnh : ¬ pullSeg.halted (pullSeg.run (N1 + (2 * P + 2 * A.length + 6))
+      ⟨0, L, x, List.replicate P w ++ A ++ t :: (List.replicate (k + 1) o ++ z :: R)⟩) := by
+    rw [hlast]
+    show ¬ ((7 : Fin 10) = pullSeg.accept ∨ (7 : Fin 10) = pullSeg.reject)
+    exact not_or.mpr ⟨by decide, by decide⟩
+  intro j hj
+  have hk : ¬ pullSeg.halted (pullSeg.run (N1 + (2 * P + 2 * A.length + 7) - 1)
+      ⟨0, L, x, List.replicate P w ++ A ++ t :: (List.replicate (k + 1) o ++ z :: R)⟩) := by
+    rw [show N1 + (2 * P + 2 * A.length + 7) - 1 = N1 + (2 * P + 2 * A.length + 6) by omega]
+    exact hnh
+  have hres := TM.not_halted_run_le pullSeg
+    (c := ⟨0, L, x, List.replicate P w ++ A ++ t :: (List.replicate (k + 1) o ++ z :: R)⟩)
+    (k := N1 + (2 * P + 2 * A.length + 7) - 1) (i := j) (by omega) hk
+  exact ⟨fun hh => hres (Or.inl hh), fun hh => hres (Or.inr hh)⟩
 
 /-! ## 4. 回读：从格区槽位读回段长
 
