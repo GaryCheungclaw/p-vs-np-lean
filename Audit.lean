@@ -531,3 +531,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9G.seam_exit_noY
 #print axioms PvsNP.T9G.oneStep_segSwap_roundTM
 #print axioms PvsNP.T9G.segSwap_seam
+
+-- codeOracle 路线：打印机器
+#print axioms PvsNP.codePrinterInner_run
+#print axioms PvsNP.codeQuery_budget_lt_length
+#print axioms PvsNP.codeOracle_route_of_obligations
