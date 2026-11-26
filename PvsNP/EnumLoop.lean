@@ -1290,7 +1290,169 @@ theorem init_ne_home (B : TM Qb (Option Bool)) (x : List Bool) (bs : List Bool) 
   rw [init_left_nil, homeAt_left] at hl
   exact (by simp : ([] : List (Option Bool)) ≠ [none]) hl
 
-/-! ## 13. 公理审计 -/
+
+/-! ## 13. 前置机 `initWorkTM`：把 `TM.init` 的出口形状搬到「在家」形状
+
+`init_ne_home` 说 `TM.init x` 的左文恒为 `[]`、「在家」形状的左文恒为 `[none]`，两者永不相等。
+所以「输入落成在家形状」必须另做一台前置机。这里正面接：`TM.init` 出来的格局只差
+**两步头动**（先左挪一格造出那格空白，再右挪回来），两步之后**逐字**等于 `homeAt`。
+
+前置机的状态码（与 `loopTM` 共用同一个状态空间 `Qb ⊕ Fin 6`）：
+
+| 状态 | 含义 |
+|---|---|
+| `inr 5` | 起步：往左挪一格（造出 `[none]` 那格空白）|
+| `inr 1` | 往右挪回，并把控制交给 `Sum.inl B.start`（= `accept`）|
+
+`accept := Sum.inl B.start` 是**故意**的：`TM.seq` 一进 `M.accept` 就把带子交给 `N.start`，
+而 `loopTM B` 的 `start` 逐字就是 `Sum.inl B.start` —— 于是 `initWorkTM B ▸ loopTM B` 直接接得上。
+-/
+
+/-- 前置机：`TM.init` 形状 → 「在家」形状（两步）。 -/
+def initWorkTM (B : TM Qb (Option Bool)) : TM (Qb ⊕ Fin 6) (Option Bool) where
+  start := Sum.inr 5
+  accept := Sum.inl B.start
+  reject := Sum.inr 2
+  blank := none
+  inp := some
+  δ := fun q g =>
+    match q with
+    | Sum.inl _ => (q, g, Dir.stay)
+    | Sum.inr qc =>
+        if qc = 5 then (Sum.inr 1, g, Dir.left)
+        else if qc = 1 then (Sum.inl B.start, g, Dir.right)
+        else (Sum.inr qc, g, Dir.stay)
+
+theorem initWorkTM_blank (B : TM Qb (Option Bool)) : (initWorkTM B).blank = none := rfl
+
+theorem initWorkTM_accept (B : TM Qb (Option Bool)) :
+    (initWorkTM B).accept = (Sum.inl B.start : Qb ⊕ Fin 6) := rfl
+
+/-- 第一步（往左挪一格）。 -/
+theorem initWorkTM_step_L (B : TM Qb (Option Bool)) (l : List (Option Bool))
+    (a : Option Bool) (r : List (Option Bool)) :
+    (initWorkTM B).step ⟨Sum.inr 5, l, a, r⟩ =
+      (initWorkTM B).move (Sum.inr 1) l a r Dir.left := by
+  simp [TM.step, TM.halted, initWorkTM]
+
+/-- 第二步（往右挪回，交棒给 `Sum.inl B.start`）。 -/
+theorem initWorkTM_step_R (B : TM Qb (Option Bool)) (l : List (Option Bool))
+    (a : Option Bool) (r : List (Option Bool)) :
+    (initWorkTM B).step ⟨Sum.inr 1, l, a, r⟩ =
+      (initWorkTM B).move (Sum.inl B.start) l a r Dir.right := by
+  simp [TM.step, TM.halted, initWorkTM]
+
+/-- **前置机主定理（run 形状）**：从 `TM.init x` 出发两步，正好落在「在家」形状 ——
+头在最低位、左边一格空白、状态是内层机起点。正面接，不绕 `init_ne_home`。 -/
+theorem initWorkTM_run (B : TM Qb (Option Bool)) (x : List Bool) :
+    (initWorkTM B).run 2 ((initWorkTM B).init x) = homeAt (Sum.inl B.start) x := by
+  cases x with
+  | nil => simp [initWorkTM, TM.init, TM.run, TM.step, TM.halted, TM.move, homeAt, homeT]
+  | cons b bs =>
+    simp [initWorkTM, TM.init, TM.run, TM.step, TM.halted, TM.move, homeAt, homeT]
+    rfl
+
+/-- 第一步之后的形状（非空输入）：头落在那格新造出来的空白上，原输入整条在右边。 -/
+theorem initWorkTM_run_one_cons (B : TM Qb (Option Bool)) (b : Bool) (bs : List Bool) :
+    (initWorkTM B).run 1 ((initWorkTM B).init (b :: bs)) =
+      (⟨Sum.inr 1, [], none, some b :: pack bs⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool)) := by
+  simp [initWorkTM, TM.init, TM.run, TM.step, TM.halted, TM.move]
+  rfl
+
+/-- 第一步之后的形状（空输入）。 -/
+theorem initWorkTM_run_one_nil (B : TM Qb (Option Bool)) :
+    (initWorkTM B).run 1 ((initWorkTM B).init []) =
+      (⟨Sum.inr 1, [], none, [none]⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool)) := by
+  simp [initWorkTM, TM.init, TM.run, TM.step, TM.halted, TM.move]
+
+/-- **安全半句一**：两步之内（严格两步之前）都没进本机自己的接受/拒绝态。 -/
+theorem initWorkTM_nonhalt (B : TM Qb (Option Bool)) (x : List Bool) :
+    ∀ i < 2, ((initWorkTM B).run i ((initWorkTM B).init x)).state ≠ (initWorkTM B).accept ∧
+      ((initWorkTM B).run i ((initWorkTM B).init x)).state ≠ (initWorkTM B).reject := by
+  intro i hi
+  cases x with
+  | nil =>
+    interval_cases i <;>
+      simp [initWorkTM, TM.init, TM.run, TM.step, TM.halted, TM.move]
+  | cons b bs =>
+    interval_cases i <;>
+      simp [initWorkTM, TM.init, TM.run, TM.step, TM.halted, TM.move]
+
+/-- **安全半句二**：终点格局不是 `loopTM` 的两个停机态（所以 `loopTM` 接手后真会动起来）。 -/
+theorem initWorkTM_endpoint_ne_halt (B : TM Qb (Option Bool)) (x : List Bool) :
+    ((initWorkTM B).run 2 ((initWorkTM B).init x)).state ≠ (Sum.inr 4 : Qb ⊕ Fin 6) ∧
+      ((initWorkTM B).run 2 ((initWorkTM B).init x)).state ≠ (Sum.inr 2 : Qb ⊕ Fin 6) := by
+  rw [initWorkTM_run]
+  cases x <;> simp [homeAt, homeT]
+
+/-- `TM.init` 的状态就是起点（不必展开 `init` 的那个 `match`）。 -/
+theorem init_state {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (x : List Bool) :
+    (M.init x).state = M.start := by
+  cases x <;> rfl
+
+/-- 格局的「四元组还原」：`(left, head, right)` 拼回去就是原格局。 -/
+theorem homeAt_eta {Q : Type} (q : Q) (bs : List Bool) :
+    (⟨q, (homeAt q bs).left, (homeAt q bs).head, (homeAt q bs).right⟩ :
+      Cfg Q (Option Bool)) = homeAt q bs := by
+  cases bs <;> rfl
+
+/-- `loopTM` 起点 + 「在家」带子 = 「在家」格局（`start` 与 `Sum.inl B.start` 逐字同）。 -/
+theorem loop_home_eta (B : TM Qb (Option Bool)) (m : ℕ) :
+    (⟨(loopTM B).start,
+      (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).left,
+      (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).head,
+      (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).right⟩ :
+        Cfg (Qb ⊕ Fin 6) (Option Bool))
+      = homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false) :=
+  homeAt_eta _ _
+
+/-- 把 `N` 那半边的格局包进 `Q₁ ⊕ Q₂` 的右半边（`TM.seq` 的接棒形状）。 -/
+def seqWrap {Q₁ Q₂ Γ : Type} (c : Cfg Q₂ Γ) : Cfg (Q₁ ⊕ Q₂) Γ :=
+  ⟨Sum.inr c.state, c.left, c.head, c.right⟩
+
+/-- **接上 `loopTM`（整条链路的步数账）**：前置机 `2` 步接受 → `TM.seq` 交接 `1` 步 →
+`loopTM` 跑 `K` 步，总共 `2 + 1 + K` 步，落到 `loopTM` 的格局（用 `seqWrap` 抬高一层）。 -/
+theorem initWork_seq_loop (B : TM Qb (Option Bool)) (m K : ℕ) (s : List Bool)
+    (hK : (loopTM B).run K (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false))
+      = homeAt (Sum.inr 4 : Qb ⊕ Fin 6) s)
+    (hsafe : ∀ i < K, ¬(loopTM B).halted
+      ((loopTM B).run i (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)))) :
+    ((initWorkTM B).seq (loopTM B)).run (2 + 1 + K)
+        (((initWorkTM B).seq (loopTM B)).init (List.replicate m false)) =
+      seqWrap (homeAt (Sum.inr 4 : Qb ⊕ Fin 6) s) := by
+  have hbl : (initWorkTM B).blank = (loopTM B).blank := by
+    rw [initWorkTM_blank, loopTM_blank]
+  have hacc : (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).state
+      = (initWorkTM B).accept := by
+    rw [initWorkTM_accept]
+    exact homeAt_state_self _ _
+  have hN : ∀ i < K, ((loopTM B).run i ⟨(loopTM B).start,
+      (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).left,
+      (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).head,
+      (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).right⟩).state
+        ≠ (loopTM B).accept ∧
+      ((loopTM B).run i ⟨(loopTM B).start,
+      (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).left,
+      (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).head,
+      (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)).right⟩).state
+        ≠ (loopTM B).reject := by
+    intro i hi
+    rw [loop_home_eta]
+    have hh := hsafe i hi
+    exact ⟨fun h => hh (Or.inl h), fun h => hh (Or.inr h)⟩
+  have hmain := TM.seq_run_accept_from' (initWorkTM B) (loopTM B) hbl
+    ((initWorkTM B).init (List.replicate m false))
+    (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false))
+    (initWorkTM_run B _) (initWorkTM_nonhalt B _) hacc K hN
+  rw [TM.seq_init]
+  rw [show ((initWorkTM B).init (List.replicate m false)).state = (initWorkTM B).start from
+    init_state _ _] at hmain
+  rw [hmain]
+  rw [loop_home_eta]
+  rw [hK]
+  rfl
+
+/-! ## 14. 公理审计 -/
 
 #print axioms loopTM
 #print axioms enumLoopTM
@@ -1309,6 +1471,11 @@ theorem init_ne_home (B : TM Qb (Option Bool)) (x : List Bool) (bs : List Bool) 
 #print axioms loop_found_poly
 #print axioms decInput_encInput
 #print axioms encInput_inj
+#print axioms initWorkTM
+#print axioms initWorkTM_run
+#print axioms initWorkTM_nonhalt
+#print axioms initWorkTM_endpoint_ne_halt
+#print axioms initWork_seq_loop
 
 end EnumLoop
 end PvsNP
