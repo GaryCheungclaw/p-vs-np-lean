@@ -18,14 +18,15 @@ import PvsNP.GapBridge
 ⚠️ `i` 不能省：`A` 里从第 2 次起就含 `z`（上一段的终止符），
 「见第一个 `z` 就停」的写法会把**已经抄过的段**再标一遍，第三段就会抄错（详见 `NOTES_T3_bridge3_gap.md` §2）。
 
-## 逐字结论（`markN_run`）
+## 逐字结论（`markN_run0` / `markN_run1` / `markN_run2`）
 
 ```
-入口 ⟨0, L, x, M ++ gs.flatten ++ z :: S⟩
-出口 ⟨i+2, L, x, M ++ gs.flatten ++ t :: S⟩      （头回到 `x`，左文原样、右文只把那个 `z` 换成 `t`）
+入口 ⟨0, L, x, M ++ z :: b :: S⟩           出口 ⟨i+2, L, x, M ++ t :: b :: S⟩   （i = 0）
+入口 ⟨0, L, x, M ++ z :: o' :: (r ++ z :: b :: S)⟩
+                                          出口 ⟨3, L, x, M ++ z :: o' :: (r ++ t :: b :: S)⟩ （i = 1）
 ```
-前提：`M` 无 `z`；`gs.length = i`；每个 `gs` 元素形如 `z :: o' :: r`（段非空）；`M`/`gs` 里无 `x`。
-步数 `2 * (M.length + gs.flatten.length) + i + 4`。
+前提：`M` 无 `z` 无 `x`；每组段 `o' :: r` 非空、无 `z` 无 `x`；`b ≠ x`。
+步数 `2 * (M.length + 组总长) + 5`。
 
 判据：零 sorry、零新 axiom。
 -/
