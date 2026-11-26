@@ -341,7 +341,33 @@ theorem loop_accept_space_of_rounds (B : TM Qb (Option Bool)) (hblank : B.blank 
     rw [hrun, homeBlanks_space_any _ hsne, hlen]
   exact run_space_le_of_final (loopTM B) _ hfin
 
+/-- **整链接受侧（逐轮版，零 run 级前提）**：前 `k₀` 轮被内层机接受、第 `k₀` 轮被拒绝
+⇒ 整链跑到接受为止全程 `≤ 2·(|x|+1)^1` 格。前提全是**内层机自己**的逐轮数据，
+`hloop` / `hnoHalt` 已由 `loop_accept_space_of_rounds` 自动给出。 -/
+theorem chainTM_space_le_accept_rounds (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as)
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    {b : ℕ} {k₀ : ℕ} {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    (hacc : ∀ (j : ℕ), j < k₀ → ∀ sj, incN j (List.replicate m false) = some sj →
+      AcceptRound B b 1 sj)
+    (hrej : RejectRound B b 1 s₀) :
+    ∃ K, K ≤ k₀ * (b + 2 * m + 7) + b + 1 ∧
+      ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2 * m + 2) + 1 + K),
+        ((chainTM B l.length).run i ((chainTM B l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+          ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  obtain ⟨K, hK, hnh, hsp⟩ :=
+    loop_accept_space_of_rounds B hblank hne hsA hsR hm hs₀ hacc hrej
+  refine ⟨K, hK, ?_⟩
+  exact chainTM_space_le_accept B m hm l hl a as htab (K := K)
+    (fun i hi => by have := hsp i hi; omega) hnh
+
 /-! ## 6. 公理审计 -/
+
+#print axioms chainTM_space_le_accept_rounds
 
 #print axioms loop_accept_cand_len
 #print axioms loop_found_blanks_nonhalt

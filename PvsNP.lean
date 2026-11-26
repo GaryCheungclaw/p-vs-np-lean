@@ -152,6 +152,7 @@ import PvsNP.PolySteps
 import PvsNP.PolyInterface
 import PvsNP.PolyGaps
 import PvsNP.EnumChainTM
+import PvsNP.EnumCandLen
 import PvsNP.EnumClose
 import PvsNP.PolyLayout
 import PvsNP.T9Loop2
