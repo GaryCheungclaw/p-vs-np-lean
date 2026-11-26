@@ -297,5 +297,69 @@ theorem chainTM_space_le (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m) (l :
   -- ### 单调性（`SpaceBoundTM.run_space_le_of_final`）：终点装得下 ⇒ 全程装得下
   exact run_space_le_of_final (chainTM B l.length) ((chainTM B l.length).init _) hT i hi
 
+/-! ## 5. 落地：把 §4 的 `hspace` 填掉（真机 `Bacc` 的「试完 ⇒ 拒绝」侧）
+
+`closeTM Bacc` 的终点格局是 `EnumClose.closeTM_run_reject_Bacc` 给的**逐字**形状；
+它的格数是已知的（`SpaceBoundTM.loopRejectCfg_space`）。把这条终点账往 §4 一塞，
+就得到**没有任何空间假设**的整链空间界。 -/
+
+/-- `seqWrap` 不改格数（只把状态抬进右半边）。 -/
+theorem seqWrap_space {Q₁ Q₂ Γ : Type} (c : Cfg Q₂ Γ) :
+    (seqWrap (Q₁ := Q₁) c).space = c.space := rfl
+
+/-- **拒绝侧的终点账**：`closeTM Bacc` 从「`m` 位全零候选」跑到溢出，全程 ≤ `m + 2` 格。
+
+（终点是 `⟨inr 2, 1^m ++ [none], none, []⟩`，格数由 `loopRejectCfg_space` 钉死；
+之后冻结，所以预算时刻也吃得下。） -/
+theorem closeTM_reject_space_le (m : ℕ) (hm : 1 ≤ m) :
+    ∀ i ≤ (2 * m + 2) + 1 + ((2 ^ m - 1) * (1 + 2 * m + 7) + 1 + 1 + (m + 1)),
+      ((closeTM Bacc).run i ((closeTM Bacc).init (List.replicate m false))).space ≤ m + 2 := by
+  obtain ⟨K, hK, hrun, -⟩ := closeTM_run_reject_Bacc m hm
+  have hh : (closeTM Bacc).halted ((closeTM Bacc).run K ((closeTM Bacc).init
+      (List.replicate m false))) := by
+    rw [hrun]
+    exact Or.inr rfl
+  have hfin : ((closeTM Bacc).run ((2 * m + 2) + 1 +
+      ((2 ^ m - 1) * (1 + 2 * m + 7) + 1 + 1 + (m + 1)))
+        ((closeTM Bacc).init (List.replicate m false))).space ≤ m + 2 := by
+    obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hK
+    rw [hd, TM.run_add, TM.run_of_halted (closeTM Bacc) hh d, hrun, seqWrap_space]
+    exact le_of_eq (loopRejectCfg_space m)
+  exact run_space_le_of_final (closeTM Bacc) _ hfin
+
+/-- **整链空间界（试完 ⇒ 拒绝侧，零空间假设）**：输入
+`encInput m tab (replicate m false)`（真机 `Bacc` 的「全接受」编码），整条
+`剥段 ▸ 补空白 ▸ 枚举` 全程 `≤ 2·(|x|+1)^1` 格。 -/
+theorem chainTM_space_le_Bacc (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) (m : ℕ) (hm : 1 ≤ m) :
+    ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 +
+        ((2 * m + 2) + 1 + ((2 ^ m - 1) * (1 + 2 * m + 7) + 1 + 1 + (m + 1))),
+      ((chainTM Bacc l.length).run i ((chainTM Bacc l.length).init
+          (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+        ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  have hrc := replicate_false_cons hm
+  have hmain := chainTM_space_le (B := Bacc) m hm l hl a as false
+    (List.replicate (m - 1) false) htab (by simp; omega)
+    (N := (2 * m + 2) + 1 + ((2 ^ m - 1) * (1 + 2 * m + 7) + 1 + 1 + (m + 1)))
+    (hspace := fun i hi => by
+      have h := closeTM_reject_space_le m hm i hi
+      simpa [hrc] using h)
+  intro i hi
+  have h := hmain i hi
+  simpa [hrc] using h
+
+/-! ## 6. 公理审计 -/
+
+#print axioms PvsNP.EnumChain.move_space_le
+#print axioms PvsNP.EnumChain.padded_step_space
+#print axioms PvsNP.EnumChain.padded_space_run
+#print axioms PvsNP.EnumChain.chainTM
+#print axioms PvsNP.EnumChain.chainTM_init_eq
+#print axioms PvsNP.EnumChain.homeBlanks_space_cons
+#print axioms PvsNP.EnumChain.strip_exit_space
+#print axioms PvsNP.EnumChain.chainTM_space_le
+#print axioms PvsNP.EnumChain.closeTM_reject_space_le
+#print axioms PvsNP.EnumChain.chainTM_space_le_Bacc
+
 end EnumChain
 end PvsNP
