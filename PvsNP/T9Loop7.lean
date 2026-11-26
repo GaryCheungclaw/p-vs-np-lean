@@ -621,5 +621,196 @@ theorem adv_run (W q mir src c : ℕ) (hqW : q + 2 ≤ W) (hmW : mir + 2 ≤ W)
   · rw [hseam]; exact h2.1
   · rw [hseam]; exact h2.2
 
+/-! ## 9. `k = 3` 真状态推进：`adv(5→3) ▸ adv(3→1) ▸ 一轮`
+
+镜像格依次读到 **`s1 / s2 / s3`**（源值 `s1 → s2 → s3`），三值两两不同（下面
+`mirror_states_ne` 用 `encCellW_inj` 硬证，不是只算。）。 -/
+
+abbrev QChain2 : Type := QAdv ⊕ QAdv
+
+/-- 两台 `advTM` 串联。 -/
+def chain2TM (W s1 s2 s3 : ℕ) : TM QChain2 ΓL := (advTM W s1 s2).seq (advTM W s2 s3)
+
+def chain2Steps (W mir s1 s2 : ℕ) : ℕ := advSteps W mir s1 + 1 + advSteps W s1 s2
+
+def ch2In (W q mir s1 : ℕ) (L R : List ΓL) : Cfg QChain2 ΓL :=
+  ⟨Sum.inl (advIn W q mir s1 L R).state, (advIn W q mir s1 L R).left,
+    (advIn W q mir s1 L R).head, (advIn W q mir s1 L R).right⟩
+
+def ch2Out (W q s1 s2 s3 : ℕ) (L R : List ΓL) : Cfg QChain2 ΓL :=
+  ⟨Sum.inr (advOut W q s2 s3 L (List.replicate (s1 - s2) w ++ R)).state,
+    (advOut W q s2 s3 L (List.replicate (s1 - s2) w ++ R)).left,
+    (advOut W q s2 s3 L (List.replicate (s1 - s2) w ++ R)).head,
+    (advOut W q s2 s3 L (List.replicate (s1 - s2) w ++ R)).right⟩
+
+/-- **两台 `advTM` 串联**：源值 `s1 → s2 → s3`（两轮真换状态）。 -/
+theorem chain2_run (W q mir s1 s2 s3 : ℕ) (hqW : q + 2 ≤ W) (hmW : mir + 2 ≤ W)
+    (hs1W : s1 + 2 ≤ W - 1) (hs2W : s2 + 2 ≤ W - 1) (h21 : s2 < s1) (h32 : s3 < s2)
+    (L : List ΓL) (R : List ΓL) (hR : R ≠ []) :
+    (chain2TM W s1 s2 s3).run (chain2Steps W mir s1 s2) (ch2In W q mir s1 L R)
+        = ch2Out W q s1 s2 s3 L R
+      ∧ ∀ i < chain2Steps W mir s1 s2,
+          ((chain2TM W s1 s2 s3).run i (ch2In W q mir s1 L R)).state
+              ≠ (chain2TM W s1 s2 s3).accept
+            ∧ ((chain2TM W s1 s2 s3).run i (ch2In W q mir s1 L R)).state
+              ≠ (chain2TM W s1 s2 s3).reject := by
+  have hs1W' : s1 + 2 ≤ W := by omega
+  have hR1 : List.replicate (s1 - s2) w ++ R ≠ [] := by
+    intro h
+    have hlen := congrArg List.length h
+    simp only [List.length_append, List.length_replicate, List.length_nil] at hlen
+    omega
+  have h1 := adv_run W q mir s1 s2 hqW hmW hs1W h21 L R hR
+  have h2 := adv_run W q s1 s2 s3 hqW hs1W' hs2W h32 L (List.replicate (s1 - s2) w ++ R) hR1
+  have hseam : (⟨(advTM W s2 s3).start, (advOut W q s1 s2 L R).left,
+      (advOut W q s1 s2 L R).head, (advOut W q s1 s2 L R).right⟩ : Cfg QAdv ΓL)
+      = advIn W q s1 s2 L (List.replicate (s1 - s2) w ++ R) := by
+    have hs : (advTM W s2 s3).start
+        = (advIn W q s1 s2 L (List.replicate (s1 - s2) w ++ R)).state := rfl
+    have ht := advOut_tape W q s1 s2 L R
+    rw [hs, ht.1, ht.2.1, ht.2.2]
+    rfl
+  exact seq_round (advTM W s1 s2) (advTM W s2 s3) (by rfl) (advIn W q mir s1 L R)
+    (advSteps W mir s1) (advOut W q s1 s2 L R) h1.1 h1.2 rfl (advSteps W s1 s2)
+    (advOut W q s2 s3 L (List.replicate (s1 - s2) w ++ R)) (by rw [hseam]; exact h2.1)
+    (by rw [hseam]; exact h2.2)
+
+/-! ## 10. 第三轮（普通一轮）+ 三个状态互不相同 -/
+
+abbrev QFull3 : Type := QChain2 ⊕ (QMW ⊕ Fin 5)
+
+/-- 完整机器：`adv(s1→s2) ▸ adv(s2→s3) ▸ 一轮`（共三轮）。 -/
+def full3TM (W s1 s2 s3 : ℕ) : TM QFull3 ΓL := (chain2TM W s1 s2 s3).seq roundTM
+
+def full3Steps (W mir s1 s2 s3 : ℕ) : ℕ := chain2Steps W mir s1 s2 + 1 + roundGenSteps W s2 s3
+
+/-- 最后一轮的后缀：两个 `w` 缓冲都在最前。 -/
+def f3Suf (s1 s2 s3 : ℕ) (R : List ΓL) : List ΓL :=
+  List.replicate (s2 - s3) w ++ (List.replicate (s1 - s2) w ++ R)
+
+def f3In (W q mir s1 : ℕ) (L R : List ΓL) : Cfg QFull3 ΓL :=
+  ⟨Sum.inl (ch2In W q mir s1 L R).state, (ch2In W q mir s1 L R).left,
+    (ch2In W q mir s1 L R).head, (ch2In W q mir s1 L R).right⟩
+
+def f3Out (W q s1 s2 s3 : ℕ) (L R : List ΓL) : Cfg QFull3 ΓL :=
+  ⟨Sum.inr (roundGenOutC W q s2 s3 L (f3Suf s1 s2 s3 R)).state,
+    (roundGenOutC W q s2 s3 L (f3Suf s1 s2 s3 R)).left,
+    (roundGenOutC W q s2 s3 L (f3Suf s1 s2 s3 R)).head,
+    (roundGenOutC W q s2 s3 L (f3Suf s1 s2 s3 R)).right⟩
+
+/-- **`k = 3` 真状态推进（全链）**：`mir → s1 → s2 → s3`，三轮全部跑完，全程不停机。 -/
+theorem full3_run (W q mir s1 s2 s3 : ℕ) (hqW : q + 2 ≤ W) (hmW : mir + 2 ≤ W)
+    (hs1W : s1 + 2 ≤ W - 1) (hs2W : s2 + 2 ≤ W - 1) (hs3W : s3 + 2 ≤ W - 1)
+    (h21 : s2 < s1) (h32 : s3 < s2) (L : List ΓL) (R : List ΓL) (hR : R ≠ []) :
+    (full3TM W s1 s2 s3).run (full3Steps W mir s1 s2 s3) (f3In W q mir s1 L R)
+        = f3Out W q s1 s2 s3 L R
+      ∧ ∀ i < full3Steps W mir s1 s2 s3,
+          ((full3TM W s1 s2 s3).run i (f3In W q mir s1 L R)).state
+              ≠ (full3TM W s1 s2 s3).accept
+            ∧ ((full3TM W s1 s2 s3).run i (f3In W q mir s1 L R)).state
+              ≠ (full3TM W s1 s2 s3).reject := by
+  have hs2W' : s2 + 2 ≤ W := by omega
+  have hs3W' : s3 + 2 ≤ W := by omega
+  have hR1 : List.replicate (s1 - s2) w ++ R ≠ [] := by
+    intro h
+    have hlen := congrArg List.length h
+    simp only [List.length_append, List.length_replicate, List.length_nil] at hlen
+    omega
+  have h1 := chain2_run W q mir s1 s2 s3 hqW hmW hs1W hs2W h21 h32 L R hR
+  have h2 := roundGen_run W q s2 s3 hqW hs2W' hs3W L (f3Suf s1 s2 s3 R)
+  have hseam : (⟨roundTM.start, (ch2Out W q s1 s2 s3 L R).left,
+      (ch2Out W q s1 s2 s3 L R).head, (ch2Out W q s1 s2 s3 L R).right⟩
+        : Cfg (QMW ⊕ Fin 5) ΓL) = roundGenIn W q s2 s3 L (f3Suf s1 s2 s3 R) := by
+    have ht := advOut_tape W q s2 s3 L (List.replicate (s1 - s2) w ++ R)
+    show (⟨roundTM.start, (advOut W q s2 s3 L (List.replicate (s1 - s2) w ++ R)).left,
+        (advOut W q s2 s3 L (List.replicate (s1 - s2) w ++ R)).head,
+        (advOut W q s2 s3 L (List.replicate (s1 - s2) w ++ R)).right⟩
+          : Cfg (QMW ⊕ Fin 5) ΓL) = roundGenIn W q s2 s3 L (f3Suf s1 s2 s3 R)
+    rw [ht.1, ht.2.1, ht.2.2]
+    rfl
+  exact seq_round (chain2TM W s1 s2 s3) roundTM (by rfl) (ch2In W q mir s1 L R)
+    (chain2Steps W mir s1 s2) (ch2Out W q s1 s2 s3 L R) h1.1 h1.2 rfl
+    (roundGenSteps W s2 s3) (roundGenOutC W q s2 s3 L (f3Suf s1 s2 s3 R))
+    (by rw [hseam]; exact h2.1) (by rw [hseam]; exact h2.2)
+
+/-! ### 10.1 三个状态**两两不同**（不是只算，是证）
+
+镜像格里的值逐轮是 `mir → s1 → s2 → s3`。下面这条说：两个不同的值在镜像格里
+对应的带子（同一 `roundMid` 前缀、任意后缀）不可能相等。 -/
+
+/-- **镜像值不同 ⇒ 带子不同**：`encCellW` 在 `roundMid` 后面是单射。 -/
+theorem mirror_states_ne (W q : ℕ) {v v' : ℕ} (hne : v ≠ v') (Z Z' : List ΓL) :
+    roundMid W q ++ (encCellW W v ++ Z) ≠ roundMid W q ++ (encCellW W v' ++ Z') := by
+  intro h
+  have h1 : encCellW W v ++ Z = encCellW W v' ++ Z' := List.append_cancel_left h
+  exact hne (encCellW_inj h1)
+
+/-- **`5 / 3 / 1` 三个状态两两不同**（每条都以「镜像格 + 任意后缀」的形式说）。 -/
+theorem states_531_distinct (W q : ℕ) (Z1 Z2 Z3 : List ΓL) :
+    (roundMid W q ++ (encCellW W 5 ++ Z1) ≠ roundMid W q ++ (encCellW W 3 ++ Z2))
+      ∧ (roundMid W q ++ (encCellW W 3 ++ Z2) ≠ roundMid W q ++ (encCellW W 1 ++ Z3))
+      ∧ (roundMid W q ++ (encCellW W 5 ++ Z1) ≠ roundMid W q ++ (encCellW W 1 ++ Z3)) :=
+  ⟨mirror_states_ne W q (by decide) Z1 Z2, mirror_states_ne W q (by decide) Z2 Z3,
+    mirror_states_ne W q (by decide) Z1 Z3⟩
+
+/-- 一轮 / 两台 `adv` 之后，镜像格确实写成了旧源值（逐字）：
+`adv(5→3)` 出口镜像 = `5`，`adv(3→1)` 出口镜像 = `3`，最后一轮出口镜像 = `1`。 -/
+theorem advOut_mirror (W q src c : ℕ) (L R : List ΓL) :
+    (advOut W q src c L R).right
+      = roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU c
+          ++ (List.replicate (src - c) w ++ R)))) := rfl
+
+theorem roundOut_mirror (W q src : ℕ) (L R : List ΓL) :
+    (roundGenOut W q q src L R).right
+      = roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU src ++ R))) := by
+  rw [roundGenOut_right]
+  rfl
+
+/-- **三轮的镜像值就是 `5 / 3 / 1`**（第一轮 `mir ↦ 5`、第二轮 `5 ↦ 3`、第三轮 `3 ↦ 1`）。 -/
+theorem three_round_mirrors (W q mir : ℕ) (L R : List ΓL) :
+    (advOut W q 5 3 L R).right
+        = roundMid W q ++ (encCellW W 5 ++ (s :: (Lookup.encU 3
+            ++ (List.replicate (5 - 3) w ++ R))))
+      ∧ (advOut W q 3 1 L (List.replicate (5 - 3) w ++ R)).right
+        = roundMid W q ++ (encCellW W 3 ++ (s :: (Lookup.encU 1
+            ++ (List.replicate (3 - 1) w ++ (List.replicate (5 - 3) w ++ R)))))
+      ∧ (roundGenOut W q q 1 L (f3Suf 5 3 1 R)).right
+        = roundMid W q ++ (encCellW W 1 ++ (s :: (Lookup.encU 1 ++ f3Suf 5 3 1 R))) :=
+  ⟨advOut_mirror W q 5 3 L R, advOut_mirror W q 3 1 L _, roundOut_mirror W q 1 L _⟩
+
+/-! ## 11. 真跑（`#eval`） -/
+
+/-- 字母表里的符号名（`z=0 o=1 s=2 x=3 w=4 y=5 t=6`）。 -/
+def sym (g : ΓL) : String :=
+  if g = z then "z" else if g = o then "o" else if g = s then "s"
+  else if g = x then "x" else if g = w then "w" else if g = (5 : ΓL) then "y" else "t"
+
+def lst (l : List ΓL) : String := String.intercalate " " (l.map sym)
+
+def showTape {Q : Type} (name : String) (c : Cfg Q ΓL) : IO Unit :=
+  IO.println s!"{name} L=[{lst c.left.reverse}] <{sym c.head}> R=[{lst c.right}]"
+
+-- 步数表：总步数 / 两台 adv / 最后一轮
+#eval (full3Steps 8 0 5 3 1, advSteps 8 0 5, advSteps 8 5 3, roundGenSteps 8 3 1)
+-- 步数上界：每轮（含交接）不超过 `R + 1` ⇒ 不超过 `5 × (R+1)`
+#eval (5 * (roundGenSteps 8 0 5 + 1))
+
+-- 第 1 轮出口（镜像应当 = 5，源段还是 5）
+#eval showTape "round1 " (roundTM.run (roundGenSteps 8 0 5) (roundGenIn 8 1 0 5 [] [x]))
+-- adv(5→3) 出口 = 第 2 轮入口（镜像 = 5、源段已改成 3、缓冲 w w）
+#eval showTape "adv1   " ((advTM 8 5 3).run (advSteps 8 0 5) (advIn 8 1 0 5 [] [x]))
+-- 第 2 轮跑完（镜像变成 3）
+#eval showTape "round2 " (roundTM.run (roundGenSteps 8 5 3) (roundGenIn 8 1 5 3 [] [w, w, x]))
+-- adv(3→1) 出口 = 第 3 轮入口（镜像 = 3、源段 = 1、缓冲四个 w）
+#eval showTape "adv2   " ((chain2TM 8 5 3 1).run (chain2Steps 8 0 5 3) (ch2In 8 1 0 5 [] [x]))
+-- 第 3 轮出口（镜像 = 1）
+#eval showTape "round3 " ((full3TM 8 5 3 1).run (full3Steps 8 0 5 3 1) (f3In 8 1 0 5 [] [x]))
+-- 出口确实是全机的接受态
+#eval (decide (((full3TM 8 5 3 1).run (full3Steps 8 0 5 3 1) (f3In 8 1 0 5 [] [x])).state
+  = (full3TM 8 5 3 1).accept))
+-- 三个镜像格（`encCellW 8 v`）两两不同
+#eval (decide (encCellW 8 5 ≠ encCellW 8 3), decide (encCellW 8 3 ≠ encCellW 8 1),
+  decide (encCellW 8 5 ≠ encCellW 8 1))
+
 end T9F
 end PvsNP

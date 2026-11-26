@@ -405,3 +405,16 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T5.chainTM_space_le_accept_Bpar_auto
 #print axioms PvsNP.T5.chainTM_space_le_accept_Bpar_poly
 #print axioms PvsNP.T5.chainTM_space_le_accept_Bpar_configBudget
+-- T9 第七批（T9Loop7）：srcShrink 不停机 + 真 k 轮状态推进（5→3→1）
+#print axioms PvsNP.T9F.srcShrink_safe
+#print axioms PvsNP.T9F.walkR_safe
+#print axioms PvsNP.T9F.walkL_safe
+#print axioms PvsNP.T9F.walkR_adv
+#print axioms PvsNP.T9F.walkL_adv
+#print axioms PvsNP.T9F.sw_run
+#print axioms PvsNP.T9F.adv2_run
+#print axioms PvsNP.T9F.adv_run
+#print axioms PvsNP.T9F.chain2_run
+#print axioms PvsNP.T9F.full3_run
+#print axioms PvsNP.T9F.states_531_distinct
+#print axioms PvsNP.T9F.three_round_mirrors
