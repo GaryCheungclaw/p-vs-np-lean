@@ -825,6 +825,40 @@ theorem segSwap_seam_roundIn (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : Li
     roundIn_right_form]
   simp only [List.append_assoc]
 
+
+/-! ## 14. 与 `oneStepOut` 对账：入口就是它的出口 -/
+
+/-- **入口方向**：`oneStepOut` 的右文逐字 = 本机的入口左文（`pre │ B │ srcSeg k │ R6`）。 -/
+theorem oneStepOut_right_eq_seam_entry (W q m k a v : ℕ) (A : List (ℕ × Bool))
+    (L R6 : List ΓL) :
+    (StepB.oneStepOut W q m k a v A L R6).right
+      = (roundMid W m ++ encCellW W m) ++ (seamB W A a k ++ (srcSeg k ++ R6)) := by
+  rw [T9C.oneStepOut_right_shape, seamB, srcSeg]
+  simp only [List.append_assoc, List.cons_append]
+
+/-- **接缝两头对上了**：`oneStepOut` 的出口 ➜ 跑 `seamSteps` 步 ➜ `roundIn` 的入口。
+左文 / 头也逐字一致（`oneStepOut.left = s :: L`、`.head = o`、`roundIn_left/head`）。 -/
+theorem segSwap_from_oneStep (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hA : ∀ p ∈ A, p.1 + 2 ≤ W) (ha : a + 2 ≤ W) (hk : k + 2 ≤ W) (hmW : m + 2 ≤ W) :
+    (segSwap W (seamN W A a k) (seamB W A a k).length).run (seamSteps W A a k)
+        ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s :: L, o,
+          (StepB.oneStepOut W q m k a v A L R6).right⟩
+      = ⟨Sum.inr (Sum.inr (1 : Fin 2)), (roundIn W m k L (seamB W A a k ++ R6)).left,
+          (roundIn W m k L (seamB W A a k ++ R6)).head,
+          (roundIn W m k L (seamB W A a k ++ R6)).right⟩
+    ∧ ∀ j < seamSteps W A a k,
+        ((segSwap W (seamN W A a k) (seamB W A a k).length).run j
+          ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s :: L, o,
+            (StepB.oneStepOut W q m k a v A L R6).right⟩).state
+          ≠ (segSwap W (seamN W A a k) (seamB W A a k).length).accept
+        ∧ ((segSwap W (seamN W A a k) (seamB W A a k).length).run j
+          ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s :: L, o,
+            (StepB.oneStepOut W q m k a v A L R6).right⟩).state
+          ≠ (segSwap W (seamN W A a k) (seamB W A a k).length).reject := by
+  rw [oneStepOut_right_eq_seam_entry]
+  exact ⟨segSwap_seam_roundIn W m k a A L R6 hA ha hk hmW,
+    (segSwap_seam W m k a A L R6 hA ha hk hmW).2⟩
+
 /-! ## 12. `#eval`：两组真跑（逐字核） -/
 
 section Eval

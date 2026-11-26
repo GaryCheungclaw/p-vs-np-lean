@@ -408,6 +408,14 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T5.chainTM_space_le_accept_Bpar_auto
 #print axioms PvsNP.T5.chainTM_space_le_accept_Bpar_poly
 #print axioms PvsNP.T5.chainTM_space_le_accept_Bpar_configBudget
+-- T9 第八批（T9Loop8）：原地对调机 segSwap（区左旋 |B| 次）+ 接缝 = roundIn 入口
+#print axioms PvsNP.T9G.sr_loop_run
+#print axioms PvsNP.T9G.sr_loop_safe
+#print axioms PvsNP.T9G.segSwap_core
+#print axioms PvsNP.T9G.segSwap_seam
+#print axioms PvsNP.T9G.segSwap_seam_roundIn
+#print axioms PvsNP.T9G.oneStepOut_right_eq_seam_entry
+#print axioms PvsNP.T9G.segSwap_from_oneStep
 -- T9 第七批（T9Loop7）：srcShrink 不停机 + 真 k 轮状态推进（5→3→1）
 #print axioms PvsNP.T9F.srcShrink_safe
 #print axioms PvsNP.T9F.walkR_safe
