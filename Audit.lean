@@ -84,3 +84,7 @@ open PvsNP PvsNP.Natural
 #print axioms StepB.pushSlot_run_state
 #print axioms StepB.dirStepR_run
 #print axioms StepB.dirStepL_run
+
+#print axioms PvsNP.EnumLoop.loop_found
+#print axioms PvsNP.EnumLoop.loop_none
+#print axioms PvsNP.EnumLoop.loop_rounds
