@@ -1,0 +1,477 @@
+import PvsNP.StepLeftEnd
+import PvsNP.StepOneStep
+
+/-!
+# T3 左向 · 把一整趟套成循环（`leftStep` 接自己）
+
+`NOTES_T3_leftloop.md` 的 `#eval` 结论：`leftStep` 出口的**带子**与下一趟 `navL` 的入口带子
+**逐字相等**，但要按「左移一格」重新对齐参数：
+
+```
+(A', a, z0, B)  --一轮-->  (A'[:-1], k, A' 最后一个, (a,false) :: B)
+```
+
+（`B` = 头格右边、旧头之后的那些格子；`A'` 非空是关键前提。第一轮 `B = [(v,false)]`。）
+
+本文件把这件事做成定理：
+
+* `leftRestB` / `leftRestB_ne_s` / `leftRestB_ne_x` —— 写段跨的 `Rest` 尾部一般化
+* `rev_leftRestB` / `rev_leftCells_split` / `rev_leftCells_fourB` —— 反写形状
+* `navLOutB_split` —— `navL` 出口左文拆成 `o^(z0+1) ++ g :: L1`（`g ≠ o`）
+* `leftRoundB_run` / `leftRoundB_safe` —— 整趟（`navL ▸ munch ▸ copyRun`）在 `B` 尾部下照样跑
+* `leftRoundOut_left_formB` —— 整趟出口左文 = 五台机入口形状（`A' ++ [(k,t),(a,f)] ++ B` 版）
+* `loopIn` / `loopOut` / `loopStep_run` / `loopStep_safe` —— **一轮：`loopIn → loopOut`**，
+  `loopOut` 的带子就是下一轮 `loopIn` 的带子（`loopNext` 逐字给出对齐）
+
+判据：零 sorry / 零 admit；公理只 `propext` / `Classical.choice` / `Quot.sound`。
+-/
+
+namespace PvsNP
+namespace StepLeftLoop
+
+open PvsNP Lookup Lookup.CfgCodec StepBFinal StepLeftWrite StepB
+open PvsNP.StepLeftSeam StepLeftEnd
+open PvsNP.Search5Run (seq_round)
+
+set_option autoImplicit false
+set_option maxHeartbeats 2000000
+set_option synthInstance.maxSize 2000
+
+/-! ## 1. `Rest` 尾部一般化 -/
+
+/-- 写段要跨过的 `Rest`（尾部 `B` 任意）：旧头格 + 其后所有格。 -/
+def leftRestB (W a : ℕ) (B : List (ℕ × Bool)) : List ΓL :=
+  List.replicate (a + 1) o ++ z :: (List.replicate (W - (a + 2)) w ++ encCellsW W B)
+
+/-- `leftRestB` 长 `W * (1 + |B|)`。 -/
+theorem leftRestB_length (W a : ℕ) (B : List (ℕ × Bool)) (ha : a + 2 ≤ W)
+    (hBW : ∀ p ∈ B, p.1 + 2 ≤ W) :
+    (leftRestB W a B).length = W * (1 + B.length) := by
+  have hlen := StepPhase.encCellsW_length W B hBW
+  have h1 : W - (a + 2) + (a + 2) = W := Nat.sub_add_cancel ha
+  simp only [leftRestB, List.length_append, List.length_cons, List.length_replicate, hlen]
+  rw [Nat.mul_add, Nat.mul_one, Nat.mul_comm B.length W]
+  omega
+
+/-- `leftRestB` 里没有 `s`。 -/
+theorem leftRestB_ne_s (W a : ℕ) (B : List (ℕ × Bool)) :
+    ∀ c ∈ leftRestB W a B, c ≠ s := by
+  intro c hc
+  rcases List.mem_append.mp hc with h1 | h2
+  · rw [(List.mem_replicate.mp h1).2]; decide
+  · rcases List.mem_cons.mp h2 with rfl | h3
+    · decide
+    · rcases List.mem_append.mp h3 with h4 | h5
+      · rw [(List.mem_replicate.mp h4).2]; decide
+      · exact encCellsW_ne_s W B c h5
+
+/-- `B` 全 `false` ⇒ `encCellsW W B` 里没有 `x`。 -/
+theorem encCellsW_ne_x_false (W : ℕ) :
+    ∀ (vs : List (ℕ × Bool)), (∀ p ∈ vs, p.2 = false) → ∀ c ∈ encCellsW W vs, c ≠ x
+  | [], _, c, hc => by simp [encCellsW] at hc
+  | (v, b) :: vs, hv, c, hc => by
+    rw [encCellsW] at hc
+    rcases List.mem_append.mp hc with h | h
+    · have hb : b = false := hv (v, b) (by simp)
+      rw [hb] at h
+      exact StepLeftSeam.encCellW_ne_x W v c h
+    · exact encCellsW_ne_x_false W vs (fun p hp => hv p (List.mem_cons_of_mem _ hp)) c h
+
+/-- `leftRestB` 里没有 `x`（`B` 全 `false`）。 -/
+theorem leftRestB_ne_x (W a : ℕ) (B : List (ℕ × Bool)) (hf : ∀ p ∈ B, p.2 = false) :
+    ∀ c ∈ leftRestB W a B, c ≠ x := by
+  intro c hc
+  rcases List.mem_append.mp hc with h1 | h2
+  · rw [(List.mem_replicate.mp h1).2]; decide
+  · rcases List.mem_cons.mp h2 with rfl | h3
+    · decide
+    · rcases List.mem_append.mp h3 with h4 | h5
+      · rw [(List.mem_replicate.mp h4).2]; decide
+      · exact encCellsW_ne_x_false W B hf c h5
+
+/-- **`leftRestB` 倒过来**：`(encCellsW W B).rev ++ (encCellW W a).rev`。 -/
+theorem rev_leftRestB (W a : ℕ) (B : List (ℕ × Bool)) :
+    (leftRestB W a B).reverse = (encCellsW W B).reverse ++ (encCellW W a).reverse := by
+  simp only [leftRestB, List.reverse_append, List.reverse_cons, List.reverse_replicate,
+    rev_encCellW, List.append_assoc, List.singleton_append]
+
+/-! ## 2. 反向格子表：`(leftCells W m (A ++ B)).rev` -/
+
+/-- `leftCells` 拆尾：`(leftCells W m (A ++ B)).rev = (encCellsW W B).rev ++ (encCellsW W A).rev
+++ (encCellW W m).rev`。 -/
+theorem rev_leftCells_split (W m : ℕ) (A B : List (ℕ × Bool)) :
+    (leftCells W m (A ++ B)).reverse
+      = (encCellsW W B).reverse
+        ++ ((encCellsW W A).reverse ++ (encCellW W m).reverse) := by
+  rw [leftCells_eq, StepPhase.encCellsW_append, List.reverse_append, List.reverse_append]
+  simp only [List.append_assoc]
+
+/-- 四格串倒写（`B` 版）：`[(k,t),(a,f)] ++ B`。 -/
+theorem rev_leftCells_fourB (W m k a : ℕ) (A' B : List (ℕ × Bool)) :
+    (leftCells W m (A' ++ (k, true) :: (a, false) :: B)).reverse
+      = (encCellsW W B).reverse ++ ((encCellW W a).reverse
+        ++ ((encHeadW W k).reverse
+          ++ ((encCellsW W A').reverse ++ (encCellW W m).reverse))) := by
+  rw [rev_leftCells_split]
+  simp only [encCellsW, List.reverse_append, List.reverse_cons, List.reverse_nil,
+    List.nil_append, List.cons_append, ite_true, Bool.false_eq_true, ite_false,
+    List.append_assoc, List.singleton_append]
+
+/-! ## 3. `navL` 出口左文的拆分（`∃ g L1`） -/
+
+/-- 单个定宽格倒写后，第一个符号不是 `o`（是 `w` 或 `z`）。 -/
+theorem rev_cell_head (W v : ℕ) (T : List ΓL) :
+    ∃ g L1, (encCellW W v).reverse ++ T = g :: L1 ∧ g ≠ o := by
+  have h0 : (encCellW W v).reverse ++ T
+      = List.replicate (W - (v + 2)) w ++ (z :: (List.replicate (v + 1) o ++ T)) := by
+    rw [rev_encCellW, List.append_assoc, List.cons_append]
+  rw [h0]
+  cases h : W - (v + 2) with
+  | zero =>
+    exact ⟨z, List.replicate (v + 1) o ++ T,
+      by rw [List.replicate_zero, List.nil_append], by decide⟩
+  | succ n =>
+    exact ⟨w, List.replicate n w ++ (z :: (List.replicate (v + 1) o ++ T)),
+      by rw [List.replicate_succ]; rfl, by decide⟩
+
+/-- 格子串倒写后，第一个符号不是 `o`（`A'` 全 `false`）。 -/
+theorem rev_cells_head_aux (W : ℕ) :
+    ∀ (A' : List (ℕ × Bool)), (∀ p ∈ A', p.2 = false) →
+      ∀ (T : List ΓL) (g : ΓL) (L1 : List ΓL), T = g :: L1 → g ≠ o →
+        ∃ g' L1', (encCellsW W A').reverse ++ T = g' :: L1' ∧ g' ≠ o
+  | [], _, T, g, L1, hT, hg => ⟨g, L1, hT, hg⟩
+  | (v, b) :: cs, hA, T, g, L1, hT, hg => by
+    have hb : b = false := hA (v, b) (by simp)
+    obtain ⟨g₁, L1₁, h1, hg1⟩ := rev_cell_head W v T
+    obtain ⟨g₂, L1₂, h2, hg2⟩ :=
+      rev_cells_head_aux W cs (fun p hp => hA p (List.mem_cons_of_mem _ hp)) (g₁ :: L1₁) g₁ L1₁
+        rfl hg1
+    refine ⟨g₂, L1₂, ?_, hg2⟩
+    simp only [encCellsW, hb, Bool.false_eq_true, ite_false]
+    rw [List.reverse_append, List.append_assoc, h1, h2]
+
+/-- **`navL` 出口左文拆分**：`o^(z0+1) ++ g :: L1`，`g ≠ o`。 -/
+theorem navLOutB_split (W q m a z0 k : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hA : ∀ p ∈ A', p.2 = false) :
+    ∃ g L1, (navLOutB W q m a z0 k A' B L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1 ∧ g ≠ o := by
+  obtain ⟨g₀, L1₀, h0, hg₀⟩ := rev_cell_head W m
+    (s :: (List.replicate (W - (q + 2)) w ++ (z :: (List.replicate (q + 1) x ++ (s :: L)))))
+  obtain ⟨g, L1, h1, hg⟩ := rev_cells_head_aux W A' hA (g₀ :: L1₀) g₀ L1₀ rfl hg₀
+  exact ⟨g, L1, by rw [navLOutB, h0, h1], hg⟩
+
+/-! ## 4. 整趟（`navL ▸ munch ▸ copyRun`）在 `B` 尾部下 -/
+
+/-- 整趟的入口（带子 = `navLInB`，状态裹一层 `Sum.inl`）。 -/
+def leftRoundInB (W q m k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg (QnavL ⊕ (Fin 5 ⊕ Fin 10)) ΓL :=
+  ⟨Sum.inl (navLInB W q m k a z0 A' B L R6).state,
+    (navLInB W q m k a z0 A' B L R6).left,
+    (navLInB W q m k a z0 A' B L R6).head,
+    (navLInB W q m k a z0 A' B L R6).right⟩
+
+/-- `navLOutB` 出口左文的 `g :: L1` 展开。 -/
+theorem navLOutB_tail_form (W q m a z0 k : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hsplit : (navLOutB W q m a z0 k A' B L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1) :
+    g :: L1 = (encCellsW W A').reverse ++ ((encCellW W m).reverse
+      ++ (s :: (List.replicate (W - (q + 2)) w
+        ++ (z :: (List.replicate (q + 1) x ++ (s :: L)))))) := by
+  simp only [navLOutB] at hsplit
+  exact List.append_cancel_left hsplit.symm
+
+theorem leftRoundB_run_aux (W q m k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (ha : a + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false)
+    (hAW : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hBf : ∀ p ∈ B, p.2 = false)
+    (hk : k + 3 ≤ W)
+    (hsplit : (navLOutB W q m a z0 k A' B L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1)
+    (hg : g ≠ o) :
+    leftRound.run (navLsteps W a z0 A' + 1
+        + leftMstep W z0 (k + 1) (leftRestB W a B).length)
+        (leftRoundInB W q m k a z0 A' B L R6)
+        = leftRoundOut W (k + 1) (leftRestB W a B) L1 R6 g
+      ∧ ∀ i < navLsteps W a z0 A' + 1
+          + leftMstep W z0 (k + 1) (leftRestB W a B).length,
+          (leftRound.run i (leftRoundInB W q m k a z0 A' B L R6)).state ≠ leftRound.accept
+          ∧ (leftRound.run i (leftRoundInB W q m k a z0 A' B L R6)).state ≠ leftRound.reject := by
+  have hnav := navL_runB W q m k a z0 A' B L R6 hq hm hAW hz0 hA
+  have hnavS := navL_runB_state W q m k a z0 A' B L R6 hq hm hAW hz0 hA
+  have hout : navLOutB W q m a z0 k A' B L R6
+      = ⟨Sum.inr (Sum.inr (2 : Fin 4)), List.replicate (z0 + 1) o ++ g :: L1, x,
+          List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o
+            ++ z :: (List.replicate (W - (a + 2)) w ++ (encCellsW W B
+              ++ s :: (List.replicate (k + 1) o ++ z :: R6))))⟩ := by
+    have hl : (navLOutB W q m a z0 k A' B L R6).left
+        = List.replicate (z0 + 1) o ++ g :: L1 := hsplit
+    simp only [navLOutB] at hl ⊢
+    rw [hl]
+  have hmain := copyRunL_run W (k + 1) z0 (leftRestB W a B) L1 R6 g hg
+    (leftRestB_ne_s W a B) (leftRestB_ne_x W a B hBf) hz0 (by omega) (by omega)
+  have hmainS := copyRunL_run_state W (k + 1) z0 (leftRestB W a B) L1 R6 g hg
+    (leftRestB_ne_s W a B) (leftRestB_ne_x W a B hBf) hz0 (by omega) (by omega)
+  have hR : List.replicate (W - (z0 + 2)) w ++ leftRestB W a B
+        ++ s :: (List.replicate (k + 1) o ++ z :: R6)
+      = List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o
+          ++ z :: (List.replicate (W - (a + 2)) w ++ (encCellsW W B
+            ++ s :: (List.replicate (k + 1) o ++ z :: R6)))) := by
+    simp only [leftRestB, List.append_assoc, List.cons_append]
+  rw [hR] at hmain
+  have hmainL : copyRunL.run (leftMstep W z0 (k + 1) (leftRestB W a B).length)
+      ⟨Sum.inl (0 : Fin 5), List.replicate (z0 + 1) o ++ g :: L1, x,
+        List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o
+          ++ z :: (List.replicate (W - (a + 2)) w ++ (encCellsW W B
+            ++ s :: (List.replicate (k + 1) o ++ z :: R6))))⟩
+      = leftWriteOut W (k + 1) (leftRestB W a B) L1 R6 g := by
+    simpa only [leftWriteOut, leftMstep, List.append_assoc, List.cons_append] using hmain
+  rw [hR] at hmainS
+  have hseq := Search5Run.seq_round navL copyRunL rfl (navLInB W q m k a z0 A' B L R6)
+    (navLsteps W a z0 A')
+    ⟨Sum.inr (Sum.inr (2 : Fin 4)), List.replicate (z0 + 1) o ++ g :: L1, x,
+      List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o
+        ++ z :: (List.replicate (W - (a + 2)) w ++ (encCellsW W B
+          ++ s :: (List.replicate (k + 1) o ++ z :: R6))))⟩
+    (hnav.trans hout) hnavS (by rfl)
+    (leftMstep W z0 (k + 1) (leftRestB W a B).length)
+    (leftWriteOut W (k + 1) (leftRestB W a B) L1 R6 g)
+    hmainL hmainS
+  simp only [leftRound, leftRoundInB, leftWriteOut, leftRoundOut] at hseq ⊢
+  exact hseq
+
+/-- **整趟（`B` 版）**：run 等式。 -/
+theorem leftRoundB_run (W q m k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (ha : a + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false)
+    (hAW : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hBf : ∀ p ∈ B, p.2 = false)
+    (hk : k + 3 ≤ W)
+    (hsplit : (navLOutB W q m a z0 k A' B L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1)
+    (hg : g ≠ o) :
+    leftRound.run (navLsteps W a z0 A' + 1
+        + leftMstep W z0 (k + 1) (leftRestB W a B).length)
+        (leftRoundInB W q m k a z0 A' B L R6)
+      = leftRoundOut W (k + 1) (leftRestB W a B) L1 R6 g :=
+  (leftRoundB_run_aux W q m k a z0 A' B L R6 g L1 hq hm ha hz0 hA hAW hBf hk hsplit hg).1
+
+/-- **整趟（`B` 版）**：全程不停机。 -/
+theorem leftRoundB_safe (W q m k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (ha : a + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false)
+    (hAW : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hBf : ∀ p ∈ B, p.2 = false)
+    (hk : k + 3 ≤ W)
+    (hsplit : (navLOutB W q m a z0 k A' B L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1)
+    (hg : g ≠ o) :
+    ∀ i < navLsteps W a z0 A' + 1
+        + leftMstep W z0 (k + 1) (leftRestB W a B).length,
+        (leftRound.run i (leftRoundInB W q m k a z0 A' B L R6)).state ≠ leftRound.accept
+        ∧ (leftRound.run i (leftRoundInB W q m k a z0 A' B L R6)).state ≠ leftRound.reject :=
+  (leftRoundB_run_aux W q m k a z0 A' B L R6 g L1 hq hm ha hz0 hA hAW hBf hk hsplit hg).2
+
+/-! ## 5. 整趟出口左文 = 五台机入口形状（`B` 版） -/
+
+theorem leftRoundOut_left_formB (W q m k a z0 : ℕ) (A' B : List (ℕ × Bool))
+    (L R6 : List ΓL) (g : ΓL) (L1 : List ΓL)
+    (hk : k + 1 = m)
+    (hgl : g :: L1
+      = (encCellsW W A').reverse ++ ((encCellW W m).reverse
+          ++ (s :: (List.replicate (W - (q + 2)) w
+            ++ (z :: (List.replicate (q + 1) x ++ (s :: L))))))) :
+    (leftRoundOut W m (leftRestB W a B) L1 R6 g).left
+      = List.replicate m o ++ (s :: ((leftCells W m (A' ++ (k, true) :: (a, false) :: B)).reverse
+          ++ (s :: ((swC0 W q).reverse ++ (s :: L))))) := by
+  have hk1 : k + 2 = m + 1 := by omega
+  have hfill : W - (k + 2) = W - 1 - m := by rw [hk1, Nat.sub_sub, Nat.add_comm]
+  have hkrep : List.replicate (k + 1) o = List.replicate m o := by rw [hk]
+  have hZ : List.replicate (W - (q + 2)) w
+      ++ (z :: (List.replicate (q + 1) x ++ (s :: L))) = (swC0 W q).reverse ++ (s :: L) := by
+    simp [swC0]
+  rw [leftRoundOut]
+  rw [List.reverse_append, rev_leftRestB, hgl, hZ, rev_leftCells_fourB, rev_encCellW, rev_encHeadW,
+    hfill, hkrep]
+  simp only [List.reverse_replicate, List.cons_append, List.append_assoc]
+
+/-! ## 6. 一轮：`loopIn → loopOut`，`loopOut` 的带子 = 下一轮 `loopIn` 的带子 -/
+
+/-- 一轮的入口：带子是 `navLInB` 形状
+
+```
+o^(k+1) z w^(W-(k+3)) s | (k+1,f) | A' | (z0,f) | (a,t) | B | s o^(k+1) z R6
+```
+
+（`loopIn_tape` 给出它与 `leftNextIn` 的逐字关系）。 -/
+def loopIn (W k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg ((QnavL ⊕ (Fin 5 ⊕ Fin 10)) ⊕ Qrest) ΓL :=
+  let c := leftRoundInB W (k + 1) (k + 1) k a z0 A' B L R6
+  ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+
+/-- 一轮的出口：带子是**下一轮的入口形状**（`(k,t)` 顶上旧头位、旧头降级进尾部 `B`）。
+
+```
+o^(k+1) z w^(W-(k+3)) s | (k+1,f) | A' | (k,t) | (a,f) | B | s o^(k+1) z R6
+```
+ -/
+def loopOut (W k a : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg ((QnavL ⊕ (Fin 5 ⊕ Fin 10)) ⊕ Qrest) ΓL :=
+  let c := liftR (liftR (liftR (liftR
+    (midF_L W (k + 1) (A' ++ (k, true) :: (a, false) :: B) L R6))))
+  ⟨Sum.inr c.state, c.left, c.head, c.right⟩
+
+/-- `loopOut` 的带子 = `leftNextIn` 的带子。 -/
+theorem loopOut_tape (W k a : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (loopOut W k a A' B L R6).left
+        = (leftNextIn W (k + 1) (A' ++ (k, true) :: (a, false) :: B) L R6).left
+      ∧ (loopOut W k a A' B L R6).head
+        = (leftNextIn W (k + 1) (A' ++ (k, true) :: (a, false) :: B) L R6).head
+      ∧ (loopOut W k a A' B L R6).right
+        = (leftNextIn W (k + 1) (A' ++ (k, true) :: (a, false) :: B) L R6).right := by
+  simp [loopOut, midF_L_eq_nextIn, liftR]
+
+/-- `loopIn` 的带子 = `leftNextIn` 的带子（把格子表拆成 `A' ++ [(z0,f),(a,t)] ++ B`）。 -/
+theorem loopIn_tape (W k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (loopIn W k a z0 A' B L R6).left
+        = (leftNextIn W (k + 1) (A' ++ (z0, false) :: (a, true) :: B) L R6).left
+      ∧ (loopIn W k a z0 A' B L R6).head
+        = (leftNextIn W (k + 1) (A' ++ (z0, false) :: (a, true) :: B) L R6).head
+      ∧ (loopIn W k a z0 A' B L R6).right
+        = (leftNextIn W (k + 1) (A' ++ (z0, false) :: (a, true) :: B) L R6).right := by
+  refine ⟨rfl, rfl, ?_⟩
+  simp only [loopIn, leftRoundInB, navLInB, leftNextIn, encCfgW, encCellW, List.replicate_succ,
+    List.tail_cons, List.cons_append, List.append_assoc]
+
+/-- 一轮的步数。 -/
+def loopSteps (W a z0 k : ℕ) (A' B : List (ℕ × Bool)) : ℕ :=
+  navLsteps W a z0 A' + 1 + leftMstep W z0 (k + 1) (leftRestB W a B).length + 1
+    + fiveSteps W (k + 1) (k + 1) (A' ++ (k, true) :: (a, false) :: B)
+
+/-- **一轮跑完**：`loopIn → loopOut`（run 等式 + 全程不停机）。 -/
+theorem loopStep_run_aux (W k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : k + 1 + 2 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hz0 : z0 + 2 ≤ W)
+    (hA : ∀ p ∈ A', p.2 = false)
+    (hAW : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hBf : ∀ p ∈ B, p.2 = false)
+    (hAW5 : ∀ p ∈ A' ++ (k, true) :: (a, false) :: B, p.1 + 2 ≤ W) :
+    leftStep.run (loopSteps W a z0 k A' B) (loopIn W k a z0 A' B L R6)
+        = loopOut W k a A' B L R6
+      ∧ ∀ i < loopSteps W a z0 k A' B,
+          (leftStep.run i (loopIn W k a z0 A' B L R6)).state ≠ leftStep.accept
+          ∧ (leftStep.run i (loopIn W k a z0 A' B L R6)).state ≠ leftStep.reject := by
+  -- 尾巴
+  obtain ⟨g, L1, hsplit, hg⟩ := navLOutB_split W (k + 1) (k + 1) a z0 k A' B L R6 hA
+  have hround := leftRoundB_run W (k + 1) (k + 1) k a z0 A' B L R6 g L1
+    (by omega) (by omega) ha hz0 hA hAW hBf (by omega) hsplit hg
+  have hroundS := leftRoundB_safe W (k + 1) (k + 1) k a z0 A' B L R6 g L1
+    (by omega) (by omega) ha hz0 hA hAW hBf (by omega) hsplit hg
+  have hgl := navLOutB_tail_form W (k + 1) (k + 1) a z0 k A' B L R6 g L1 hsplit
+  · -- `leftRoundOut` 的左文 = 五台机入口
+    have hleft := leftRoundOut_left_formB W (k + 1) (k + 1) k a z0 A' B L R6 g L1 rfl hgl
+    have h5 := fiveL_run W (k + 1) (k + 1) (A' ++ (k, true) :: (a, false) :: B) L R6
+      (by omega) (by omega) hAW5
+    have h5S := fiveL_safe W (k + 1) (k + 1) (A' ++ (k, true) :: (a, false) :: B) L R6
+      (by omega) (by omega) hAW5
+    have hstep : (leftRoundOut W (k + 1) (leftRestB W a B) L1 R6 g).state
+        = leftRound.accept := rfl
+    have h5' : fiveL.run (fiveSteps W (k + 1) (k + 1) (A' ++ (k, true) :: (a, false) :: B))
+        ⟨fiveL.start, (leftRoundOut W (k + 1) (leftRestB W a B) L1 R6 g).left, z, R6⟩
+        = liftR (liftR (liftR (liftR (midF_L W (k + 1)
+            (A' ++ (k, true) :: (a, false) :: B) L R6)))) := by
+      have hs : fiveL.start = Sum.inl (0 : Fin 5) := rfl
+      rw [hs, hleft]
+      exact h5
+    have h5S' : ∀ i < fiveSteps W (k + 1) (k + 1) (A' ++ (k, true) :: (a, false) :: B),
+        (fiveL.run i ⟨fiveL.start,
+          (leftRoundOut W (k + 1) (leftRestB W a B) L1 R6 g).left, z, R6⟩).state
+            ≠ fiveL.accept
+        ∧ (fiveL.run i ⟨fiveL.start,
+          (leftRoundOut W (k + 1) (leftRestB W a B) L1 R6 g).left, z, R6⟩).state
+            ≠ fiveL.reject := by
+      intro i hi
+      have hs : fiveL.start = Sum.inl (0 : Fin 5) := rfl
+      rw [hs, hleft]
+      exact h5S i hi
+    obtain ⟨hmain, hsafe⟩ := seq_round leftRound fiveL rfl
+      (leftRoundInB W (k + 1) (k + 1) k a z0 A' B L R6)
+      (navLsteps W a z0 A' + 1 + leftMstep W z0 (k + 1) (leftRestB W a B).length)
+      (leftRoundOut W (k + 1) (leftRestB W a B) L1 R6 g)
+      hround hroundS hstep
+      (fiveSteps W (k + 1) (k + 1) (A' ++ (k, true) :: (a, false) :: B))
+      (liftR (liftR (liftR (liftR (midF_L W (k + 1)
+        (A' ++ (k, true) :: (a, false) :: B) L R6)))))
+      h5' h5S'
+    constructor
+    · rw [loopSteps]
+      exact hmain
+    · intro i hi
+      rw [loopSteps] at hi
+      exact hsafe i hi
+
+/-- **一轮跑完（run 等式）**：`loopIn → loopOut`。 -/
+theorem loopStep_run (W k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : k + 1 + 2 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hz0 : z0 + 2 ≤ W)
+    (hA : ∀ p ∈ A', p.2 = false)
+    (hAW : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hBf : ∀ p ∈ B, p.2 = false)
+    (hAW5 : ∀ p ∈ A' ++ (k, true) :: (a, false) :: B, p.1 + 2 ≤ W) :
+    leftStep.run (loopSteps W a z0 k A' B) (loopIn W k a z0 A' B L R6)
+      = loopOut W k a A' B L R6 :=
+  (loopStep_run_aux W k a z0 A' B L R6 hq hk4 ha hz0 hA hAW hBf hAW5).1
+
+/-- **一轮全程不停机**。 -/
+theorem loopStep_safe (W k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : k + 1 + 2 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hz0 : z0 + 2 ≤ W)
+    (hA : ∀ p ∈ A', p.2 = false)
+    (hAW : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hBf : ∀ p ∈ B, p.2 = false)
+    (hAW5 : ∀ p ∈ A' ++ (k, true) :: (a, false) :: B, p.1 + 2 ≤ W) :
+    ∀ i < loopSteps W a z0 k A' B,
+      (leftStep.run i (loopIn W k a z0 A' B L R6)).state ≠ leftStep.accept
+      ∧ (leftStep.run i (loopIn W k a z0 A' B L R6)).state ≠ leftStep.reject :=
+  (loopStep_run_aux W k a z0 A' B L R6 hq hk4 ha hz0 hA hAW hBf hAW5).2
+
+/-! ## 7. 接缝定理：出口带子 = 下一轮入口带子 -/
+
+/-- **`loopOut → 下一轮 loopIn`（逐字）**：`A' = A'₂ ++ [(z0₂,false)]` 时，
+
+```
+(A', a, z0, B)  --->  (A'₂, k, z0₂, (a,false) :: B)
+```
+
+带子三件（左/头/右）逐字相等。这是「套成循环」的接缝本体。 -/
+theorem loopNext (W k a z0 z02 : ℕ) (A' A2 B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hA' : A' = A2 ++ [(z02, false)]) :
+    (loopOut W k a A' B L R6).left = (loopIn W k k z02 A2 ((a, false) :: B) L R6).left
+      ∧ (loopOut W k a A' B L R6).head = (loopIn W k k z02 A2 ((a, false) :: B) L R6).head
+      ∧ (loopOut W k a A' B L R6).right = (loopIn W k k z02 A2 ((a, false) :: B) L R6).right := by
+  have h1 := loopOut_tape W k a A' B L R6
+  have h2 := loopIn_tape W k k z02 A2 ((a, false) :: B) L R6
+  refine ⟨?_, ?_, ?_⟩
+  · rw [h1.1, h2.1, hA']
+    rfl
+  · rw [h1.2.1, h2.2.1, hA']
+    rfl
+  · rw [h1.2.2, h2.2.2, hA']
+    simp only [List.append_assoc, List.singleton_append]
+
+#print axioms PvsNP.StepLeftLoop.leftRestB_length
+#print axioms PvsNP.StepLeftLoop.rev_leftRestB
+#print axioms PvsNP.StepLeftLoop.rev_leftCells_fourB
+#print axioms PvsNP.StepLeftLoop.navLOutB_split
+#print axioms PvsNP.StepLeftLoop.leftRoundB_run
+#print axioms PvsNP.StepLeftLoop.leftRoundB_safe
+#print axioms PvsNP.StepLeftLoop.leftRoundOut_left_formB
+#print axioms PvsNP.StepLeftLoop.loopOut_tape
+#print axioms PvsNP.StepLeftLoop.loopIn_tape
+#print axioms PvsNP.StepLeftLoop.loopStep_run
+#print axioms PvsNP.StepLeftLoop.loopStep_safe
+#print axioms PvsNP.StepLeftLoop.loopNext
+
+end StepLeftLoop
+end PvsNP

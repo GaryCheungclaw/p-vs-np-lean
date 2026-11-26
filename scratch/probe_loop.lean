@@ -99,3 +99,35 @@ def band (W q : ℕ) (r : List ΓL) : List String :=
 #eval band 6 2 (runStep (stepB 6 2 1 1 0 [] [(2, false), (3, false)]) e2in).right
 #eval "== 第 3 轮入口候选（A'=[], z0=1, a=1, B=[(2,f),(3,f)]）逐格 =="
 #eval band 6 2 e3in.right
+
+/-! ### k = 3：A'₀ = [(0,f),(1,f)] -/
+
+def B1 : List (ℕ × Bool) := [(0, false), (1, false)]
+
+def f1 : Cfg Sst ΓL :=
+  runStep (stepB 6 2 1 3 1 B1 [(2, false)]) (inTape 6 2 2 1 3 1 B1 [(2, false)] [s] [])
+
+#eval "== k=3 第 1 轮 步数 / 出口 =="
+#eval toString (stepB 6 2 1 3 1 B1 [(2, false)])
+#eval band 6 2 f1.right
+
+def g2in : Cfg QnavL ΓL := inTape 6 2 2 1 1 1 [(0, false)] [(3, false), (2, false)] [s] []
+#eval "第 2 轮入口 == 第 1 轮出口？"
+#eval decide (g2in.left = f1.left ∧ g2in.head = f1.head ∧ g2in.right = f1.right)
+
+def f2 : Cfg Sst ΓL := runStep (stepB 6 2 1 1 1 [(0, false)] [(3, false), (2, false)]) g2in
+#eval "== k=3 第 2 轮 步数 / 出口 =="
+#eval toString (stepB 6 2 1 1 1 [(0, false)] [(3, false), (2, false)])
+#eval band 6 2 f2.right
+
+def g3in : Cfg QnavL ΓL := inTape 6 2 2 1 1 0 [] [(1, false), (3, false), (2, false)] [s] []
+#eval "第 3 轮入口 == 第 2 轮出口？"
+#eval decide (g3in.left = f2.left ∧ g3in.head = f2.head ∧ g3in.right = f2.right)
+
+def f3 : Cfg Sst ΓL := runStep (stepB 6 2 1 1 0 [] [(1, false), (3, false), (2, false)]) g3in
+#eval "== k=3 第 3 轮 步数 / 出口 =="
+#eval toString (stepB 6 2 1 1 0 [] [(1, false), (3, false), (2, false)])
+#eval band 6 2 f3.right
+#eval "总步数 ="
+#eval toString (stepB 6 2 1 3 1 B1 [(2, false)] + stepB 6 2 1 1 1 [(0, false)] [(3, false), (2, false)]
+  + stepB 6 2 1 1 0 [] [(1, false), (3, false), (2, false)])

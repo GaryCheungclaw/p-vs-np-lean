@@ -74,3 +74,59 @@ ss ⟨o⟩ oozww s ooozww ozwwww ooxwww ooozww oooozw s ooz
 2. **写段跨的 `Rest` 长**：左向 `Rest = leftRest W a v` 长 `2W`（旧头格 + 下一格），右向写段的
    `Rest` 只跨旧头格 —— 写段步数 `r*(2*(W-1+|Rest|)+8) + ...` 随 `|Rest|` 线性涨。
 3. 其余四台机（`toMark3/rearm/slotWriteS/slotNavX/toSlot0`）两边**同一台机器、同一步数**。
+
+---
+
+## 五、本轮结果（`PvsNP/StepLeftLoop.lean`，零 sorry / 公理全白 / gate 全过）
+
+### 1. 接缝：**逐字对上了**（但要左移一格 + `B` 收两格）
+
+* 拆法 ② 做成定理 **`loopNext`**：
+  `A' = A'₂ ++ [(z0₂,false)]` 时
+  ```
+  (loopOut W k a A' B L R6).{left,head,right}
+    = (loopIn W k k z0₂ A'₂ ((a,false)::B) L R6).{left,head,right}
+  ```
+  即参数递推 `(A', a, z0, B) → (A'[:-1], k, A' 最后一个, (a,false)::B)`，**三件带子逐字相等**。
+* 带子形状两侧都归到 `leftNextIn`：
+  * `loopOut_tape`：`loopOut W k a A' B L R6` 的带子 = `leftNextIn W (k+1) (A' ++ (k,t)::(a,f)::B) L R6`
+  * `loopIn_tape`：`loopIn W k a z0 A' B L R6` 的带子 = `leftNextIn W (k+1) (A' ++ (z0,f)::(a,t)::B) L R6`
+
+### 2. 一轮自成一体（`loopStep_run` / `loopStep_safe`）
+
+```
+leftStep.run (loopSteps W a z0 k A' B) (loopIn W k a z0 A' B L R6) = loopOut W k a A' B L R6
+```
+外加全程不停机（`i < loopSteps` 时既不是 accept 也不是 reject）。支撑件：
+`leftRestB`(+`_length`/`_ne_s`/`_ne_x`)、`rev_leftRestB`、`rev_leftCells_fourB`、
+`navLOutB_split`（`∃ g L1, g ≠ o`，把 `leftStep_run` 原来当**假设**收的东西自己产出来）、
+`leftRoundB_run`/`leftRoundB_safe`、`leftRoundOut_left_formB`。
+
+### 3. k = 3 真跑（`scratch/probe_loop.lean`）
+
+参数：`W=6 q=2 k=1 a=3 z0=1 A'₀=[(0,f),(1,f)] B₁=[(2,f)] L=[s] R6=[]`
+
+| 轮 | 参数 | 步数 | 出口格子表 | 下一轮入口逐字对得上？ |
+|---|---|---|---|---|
+| 1 | `A'=[(0,f),(1,f)] a=3 z0=1 B=[(2,f)]` | **336** | `[(2,f),(0,f),(1,f),(1,t),(3,f),(2,f)]` | ✅ |
+| 2 | `A'=[(0,f)] a=1 z0=1 B=[(3,f),(2,f)]` | **356** | `[(2,f),(0,f),(1,t),(1,f),(3,f),(2,f)]` | ✅ |
+| 3 | `A'=[] a=1 z0=0 B=[(1,f),(3,f),(2,f)]` | **378** | `[(2,f),(1,t),(1,f),(1,f),(3,f),(2,f)]` | ❌（第 4 轮无 `z0` 可踩） |
+| 合计 | | **1070** | | |
+
+步数账：`k × 每轮上界 = 3 × 378 = 1134 ≥ 1070` ✅（每轮步数 = `navLsteps + 1 + leftMstep + 1 + fiveSteps`，
+`|A'|` 每轮 −1、`|B|` 每轮 +1，`|A'|+|B|` 守恒，所以每轮上界只跟 `|A'₀|`/`|B₀|` 有关）。
+
+## 六、左向能不能宣布完成
+
+**还差两件**（都不是数学缺口，是接口/工程量）：
+
+1. **k 轮的 n 轮定理**：`loopNext` + `loopStep_run` 已经给了「任意一轮自成一体、出口=下一轮入口」，
+   把 n 轮串起来只差**每轮前提的重复供给**（`hAW`/`hAW5` 这些格子宽度界：`|A'|` 只减不增、
+   `B` 只加 `(a,f)` 这类已在界内的格子，所以每条都能由第 1 轮的界推出）。
+   建议下一轮开工先写一个 `width_mono`（`X ⊆ 某张已在界内的表 ⇒ X 也在界内`），再按 `|A'|` 归纳。
+2. **一台真循环机**：一轮结束状态 = `leftStep.accept`（`Sum.inr^5 (1:Fin4)`），`TM.halted` 会咬住；
+   要真循环得加 1 步状态复位（项目既有约定：`TM.seq` 交接一步，见 `NOTES_T3_leftlook`/`StepOneStep` §5）。
+
+**另外一条硬约束**（算出来了，不是没做完）：**k 轮要求 `|A'₀| ≥ k-1`** —— 每轮头左移一格，
+左边第一格是镜像格 `(k+1,f)`，头踩不过它。所以「左向无限跑」这个想法不成立；左向是
+**吃格子表的一段（最多 `|A'₀|+1` 轮）**，这跟「左向 = 往左走若干格」的物理图像一致。

@@ -496,3 +496,16 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.VerifierSlot.chainGen_accept_and_space
 #print axioms PvsNP.VerifierSlot.budget_gen
 #print axioms PvsNP.VerifierSlot.chainDeciderGen_acceptsInSpace
+-- T3 左向循环接缝（StepLeftLoop）：B 尾部一般化 + 一轮自接 + 出口=下一轮入口
+#print axioms PvsNP.StepLeftLoop.leftRestB_length
+#print axioms PvsNP.StepLeftLoop.rev_leftRestB
+#print axioms PvsNP.StepLeftLoop.rev_leftCells_fourB
+#print axioms PvsNP.StepLeftLoop.navLOutB_split
+#print axioms PvsNP.StepLeftLoop.leftRoundB_run
+#print axioms PvsNP.StepLeftLoop.leftRoundB_safe
+#print axioms PvsNP.StepLeftLoop.leftRoundOut_left_formB
+#print axioms PvsNP.StepLeftLoop.loopOut_tape
+#print axioms PvsNP.StepLeftLoop.loopIn_tape
+#print axioms PvsNP.StepLeftLoop.loopStep_run
+#print axioms PvsNP.StepLeftLoop.loopStep_safe
+#print axioms PvsNP.StepLeftLoop.loopNext
