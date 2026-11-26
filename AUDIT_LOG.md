@@ -1,5 +1,16 @@
 # 质检记录（WORKFLOW.md 六项协议）
 
+## 2026-11-26 22:5x — `oracle_261126`（OracleAsk：缺口 #3 判定）
+
+| 项 | 结果 |
+|---|---|
+| 1 陈述对照 | ✅ `SliceSpec`/`sliceGap_iff_exists_sliceSpec` 逐字对上 `Collapse.lean:109`（`∃ s, ∀ x, acceptsInSpace … = true ↔ x ∈ sliceLang j q`），未弱化；`AnswersUpspace` 是点值等式 |
+| 2 假设审查 | ✅ 无空前提。`query_space_unbounded` 的前提只有 `D : ℕ`；`sliceGap_of_rejectTM` 的 `hj` 是「`enumDecider j` 就是那台一律拒绝的 OTM」的真约束 |
+| 3 反作弊 | ✅ 无 `axiom`/`admit`/`native_decide`/`unsafe`；`#print axioms` 24 条全在白名单 |
+| 4 数值核对 | ✅ `tagScan_decides`：`|x|^3+3` 盖住 `2|x|+2`（`two_mul_add_le`）；`#eval` 抽样 `[false,true]→4`、`[false,false]→5` 与定理一致 |
+| 5 真跑 | ✅ 全量 build 3319 jobs 绿；`tagScan_scan` 的轨迹是显式配置等式，不是「跑一下看看」 |
+| 6 文档 | ✅ `gate.sh` 三项全过；`NOTES_ORACLE.md` 的判定（这一格按现 oracle 不可填、建议改道）与代码一致 |
+
 ## 2026-11-25 23:3x — `92249c3`（BackSegGt / Embed / RoundOne）
 
 | 项 | 结果 |

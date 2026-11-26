@@ -28,7 +28,7 @@ import PvsNP.TagDecode
    * §3：`SliceGap` 的一个**真实实例** —— 内层机器是「一律拒绝」的那台，
      `sliceLang = ∅`，于是空语言判定机就是答案（诚实标注：这是退化情形，不含自指）；
    * §4：把「解析查询串」这一条单独做出来：`isTagB` 的纯函数规格（`isTagB_iff`）
-     与一台真正扫描的 `Fin 3` 机器 `tagScanTM`（`tagScan_run` 给出显式轨迹）。
+     与一台真正扫描的 `Fin 3` 机器 `tagScanTM`（`tagScan_scan` 给出显式轨迹）。
 
 诚实口径见 `NOTES_ORACLE.md`：§2 的两条说明**忠实设备在多项式空间里做不成**，
 而 §3/§4 说明「能做的部分」本身不硬，硬的是「跑内层机器」那一格。

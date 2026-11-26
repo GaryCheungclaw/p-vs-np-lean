@@ -24,6 +24,7 @@ import PvsNP.SeamGuard2
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
+import PvsNP.OracleAsk
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -419,3 +420,27 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9F.states_531_distinct
 #print axioms PvsNP.T9F.three_round_mirrors
 #print axioms PvsNP.T9F.adv_tape_len
+#print axioms PvsNP.sliceGap_iff_exists_sliceSpec
+#print axioms PvsNP.query_truth
+#print axioms PvsNP.enumSpaceDecider_d_unbounded
+#print axioms PvsNP.query_space_unbounded
+#print axioms PvsNP.upspaceOracleTrunc_ne
+#print axioms PvsNP.rejectTM_acceptsInSpace_false
+#print axioms PvsNP.relativeLang_reject_eq_empty
+#print axioms PvsNP.sliceGap_of_rejectTM
+#print axioms PvsNP.tagEncode_succ
+#print axioms PvsNP.isTag_cons_false
+#print axioms PvsNP.isTag_cons_true
+#print axioms PvsNP.scanModeN_spec
+#print axioms PvsNP.isTagB_iff
+#print axioms PvsNP.encBit_val
+#print axioms PvsNP.tagScan_step
+#print axioms PvsNP.tagScan_scan
+#print axioms PvsNP.tagScan_step_blank
+#print axioms PvsNP.tagScanOut_zero
+#print axioms PvsNP.TM.space_move_le
+#print axioms PvsNP.TM.space_step_le
+#print axioms PvsNP.TM.space_run_le
+#print axioms PvsNP.TM.space_init_le
+#print axioms PvsNP.two_mul_add_le
+#print axioms PvsNP.tagScan_decides
