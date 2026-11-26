@@ -261,3 +261,60 @@
    接口还没造，`s.M` 的字母表还得并成 `Fin 3`。
 2. `8m+15` 这个停机界没优化（沿 `2m+3+K` 的交接账来的）；不影响形状，只影响常数。
 3. 铺带机（§5 第 3 条）不变。
+
+---
+
+# §9 §8.4 第 1 条已消（2026-11-26 夜，分支 `sdinst_261126`，`PvsNP/SpaceDeciderInst.lean`）
+
+新文件 `PvsNP/SpaceDeciderInst.lean`（`namespace PvsNP.SDInst`，12 条定理 + 1 个 `SpaceDecider`
+实例）；只改了 `PvsNP.lean`（加一行 import）和 `Audit.lean`（加 `#print axioms`），**没动任何已有模块**。
+`lake build` 3323 jobs、`bash tools/gate.sh` 三项全过（383 条定理 / 公理全在白名单 / 文档核对通过），
+零 sorry / 零 admit。
+
+## 9.1 字母表并成 `Fin 3`（§8.4 第 1 条的前半）
+
+| 名字 | 内容 |
+|---|---|
+| `chainStateEquiv` | `(Fin (T+6) ⊕ (Fin 4 ⊕ (Fin 7 ⊕ Fin 6))) ≃ Fin (l.length+23)`：`Fintype.equivFinOfCardEq` + `HaltBound.chainTM_state_card`（**不是**自造编号） |
+| `chainFinTM` | 整链的 `TM (Fin (l.length+23)) (Fin 3)`：`reindex` 换状态标签 + `mapSym (optBoolToFin (le_refl 3))` 换符号 |
+| `chainFinTM_acceptsInSpaceBound` | 判定逐字不变：`acceptsInSpaceBound x S (configCount (l.length+23) 3 S)` 原样相等（`TM.acceptsInSpaceBound_reindex` + `acceptsInSpaceBound_toFin`，与 `CollapseFinal.exists_fin_form` 同一套零件） |
+
+## 9.2 `SpaceDecider` 实例（四个字段全是真值）
+
+`chainDecider l : SpaceDecider` = `{ k := l.length + 23, m := 3, M := chainFinTM l, d := T5.dT5 }`。
+`dT5 = 16417`（`T5.dT5_val`），`m = 3`（`Option Bool`），`k` 是链机真实状态数。**没有占位**。
+
+## 9.3 语义那一条
+
+| 名字 | 内容 |
+|---|---|
+| `chainDecider_acceptsInSpace_eq` | 对**任意** `x`、`S`：`acceptsInSpace (chainDecider l).M x S = (chainTM Bpar l.length).acceptsInSpaceBound x S (configCount (l.length+23) 3 S)` |
+| `chainTM_acceptsInSpaceBound_accept` | 真输入族 `encInput m tab 0^m`：`acceptsInSpaceBound … (|x|^dT5+dT5) (configCount …) = true` |
+| `chainDecider_acceptsInSpace` | 同上，包装机版本：`acceptsInSpace (chainDecider l).M x (|x|^dT5+dT5) = true` |
+| `Demo.demo_acceptsInSpace` | 具体实例：`m=2`、`l=[0]`、`x=[t,t,f,f,f,f]`（内核检查） |
+
+## 9.4 一个必须说清的口径（这轮踩到的真坑）
+
+`acceptsInSpace M x S` 的时间上限是 `configCount k m S`，而 §8.3 的
+`chainTM_run_accept_Bpar_configCount` 给的是「**第 `shift + configCount` 步**是接受态」
+（`shift = (m+1)+(l.sum+l.length)`，剥段 + 交接的段长）—— 两者**不是同一个时刻**，
+`configCount ≥ shift + Kc` 也不是白给的。补法：
+
+| 名字 | 内容 |
+|---|---|
+| `le_budget` | `n ≤ n^dT5 + dT5`（`n ≥ 1`） |
+| `two_mul_le_configCount` | `2S ≤ configCount k 3 S`（`k ≥ 1`；靠 `4^S ≥ 2^S > S`） |
+| `halt_within_configCount` | `shift + 1 + Kc ≤ configCount k 3 S`（`Kc ≤ 8m+15`、`S = n^dT5+dT5`） |
+| `chainTM_run_accept_at_halt` | 整链在**第 `shift+Kc` 步**就停在接受态（`closeTM_Bpar_run_accept` 的 `N := Kc` 版） |
+| `chainTM_run_state_configCount` | 靠停机吸收态（`HaltBound.run_eq_of_halted_run`）外推：**第 `configCount` 步**也是接受态 |
+
+## 9.5 仍未做（明确留白，别当成做完）
+
+1. **`sliceLang` 那一层的语义没做**：现在的语义是「包装机 = 整链」+「接受侧真输入族接受」。
+   要做到 `∀ x, acceptsInSpace s.M x (|x|^s.d+s.d) = true ↔ x ∈ sliceLang j q`，缺的是
+   `CollapseFinal.VerifierSimulation` 那束里的**内层机内容**（ask 用子 `SpaceDecider` 答、
+   候选枚举与 `enumDecider j` 对齐）——本轮的 `M` 内层是 `Bpar`（奇偶），不是 `j,q` 对应的验证器。
+   即：**109 行 `s.M` 那一格现在有一台真机器、四个字段都是真的，但那台机器还不是 `sliceLang` 的判定器。**
+2. 拒绝侧的语义定理没写（`Bpar` 在 `m ≥ 1` 时第 0 个候选必被接受，整链在该输入族上不会拒）。
+3. `8m+15` 这个停机界没优化（§8.4 第 2 条不变）。
+4. 铺带机（§5 第 3 条）不变。
