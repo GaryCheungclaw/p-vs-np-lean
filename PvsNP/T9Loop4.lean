@@ -2,6 +2,7 @@ import PvsNP.T9Loop
 import PvsNP.T9Loop2
 import PvsNP.T9Loop3
 import PvsNP.Search5Run
+import PvsNP.EnumInner
 
 /-!
 # T9 · 总装第四批：把「一轮」重定义成真正的复合机 `roundTM`
@@ -458,6 +459,126 @@ theorem round_run (W m m' : ℕ) (hmW : m + 2 ≤ W) (hm'W : m' + 2 ≤ W - 1) (
     (mw_run W m m' hmW hm'W L R).2 rfl (skSteps W m') (roundOut W m m' L R) hrunN
     (by rw [mwOut_seam W m m' hmW hm'W L R]; exact sk_safe W m m' hmW (by omega) L R)
   exact ⟨h1, h2⟩
+
+/-! ## 7. `k` 轮：定点闭环、总步数账、`#eval`
+
+定点（`m = m'`，即内层机状态不变）时一轮把带子原样还回来（`roundOut`/`roundIn` 逐字相同），
+所以 `seq` 串起来就是真闭环；`k` 轮总步数 = `k × roundSteps + (k-1)`（每轮外加 1 步交接）。 -/
+
+/-- 定点下的一轮把带子原样还回来（`m' = m`，只剩状态变了）。 -/
+theorem round_tape_idem (W m : ℕ) (L R : List ΓL) :
+    (roundOut W m m L R).left = (roundIn W m m L R).left
+      ∧ (roundOut W m m L R).head = (roundIn W m m L R).head
+      ∧ (roundOut W m m L R).right = (roundIn W m m L R).right :=
+  ⟨rfl, rfl, by rw [roundOut_right, roundIn_right]⟩
+
+abbrev Q2 : Type := (QMW ⊕ Fin 5) ⊕ (QMW ⊕ Fin 5)
+abbrev Q3 : Type := Q2 ⊕ (QMW ⊕ Fin 5)
+
+/-- 两轮复合机。 -/
+def round2TM : TM Q2 ΓL := roundTM.seq roundTM
+
+/-- 三轮复合机（`k = 3`）。 -/
+def round3TM : TM Q3 ΓL := round2TM.seq roundTM
+
+/-- 一轮 / 两轮 / 三轮的入口与出口格局（逐层把状态提进去）。 -/
+def c1 (W m : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL := roundInC W m m L R
+
+def d1 (W m : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL := roundOutC W m m L R
+
+def c2 (W m : ℕ) (L R : List ΓL) : Cfg Q2 ΓL :=
+  ⟨Sum.inl (c1 W m L R).state, (c1 W m L R).left, (c1 W m L R).head, (c1 W m L R).right⟩
+
+def d2 (W m : ℕ) (L R : List ΓL) : Cfg Q2 ΓL :=
+  ⟨Sum.inr (d1 W m L R).state, (d1 W m L R).left, (d1 W m L R).head, (d1 W m L R).right⟩
+
+def c3 (W m : ℕ) (L R : List ΓL) : Cfg Q3 ΓL :=
+  ⟨Sum.inl (c2 W m L R).state, (c2 W m L R).left, (c2 W m L R).head, (c2 W m L R).right⟩
+
+def d3 (W m : ℕ) (L R : List ΓL) : Cfg Q3 ΓL :=
+  ⟨Sum.inr (d1 W m L R).state, (d1 W m L R).left, (d1 W m L R).head, (d1 W m L R).right⟩
+
+theorem c2_fix (W m : ℕ) (L R : List ΓL) :
+    (⟨roundTM.start, (roundOutC W m m L R).left, (roundOutC W m m L R).head,
+        (roundOutC W m m L R).right⟩ : Cfg (QMW ⊕ Fin 5) ΓL) = roundInC W m m L R := by
+  obtain ⟨ha, hb, hc⟩ := round_tape_idem W m L R
+  simp only [roundOutC, roundInC, roundTM_start]
+  rw [ha, hb, hc]
+  simp [markMirror, roundIn, mmIn]
+
+theorem c3_fix (W m : ℕ) (L R : List ΓL) :
+    (⟨roundTM.start, (d2 W m L R).left, (d2 W m L R).head, (d2 W m L R).right⟩ :
+      Cfg (QMW ⊕ Fin 5) ΓL) = roundInC W m m L R := by
+  obtain ⟨ha, hb, hc⟩ := round_tape_idem W m L R
+  simp only [c1, c2, d1, d2, roundInC, roundOutC, roundTM_start]
+  rw [ha, hb, hc]
+  simp [markMirror, roundIn, mmIn]
+
+/-- **两轮**：`2 × roundSteps + 1` 步，出口 = 入口的带子（定点）。 -/
+theorem round2_run (W m : ℕ) (hmW : m + 2 ≤ W) (hm'W : m + 2 ≤ W - 1) (L R : List ΓL) :
+    round2TM.run (2 * roundSteps W m m + 1) (c2 W m L R) = d2 W m L R
+      ∧ ∀ i < 2 * roundSteps W m m + 1,
+          (round2TM.run i (c2 W m L R)).state ≠ round2TM.accept
+            ∧ (round2TM.run i (c2 W m L R)).state ≠ round2TM.reject := by
+  have h1 := round_run W m m hmW hm'W L R
+  obtain ⟨hr, hs⟩ := seq_round roundTM roundTM (by rfl) (roundInC W m m L R) (roundSteps W m m)
+    (roundOutC W m m L R) h1.left h1.right rfl (roundSteps W m m) (roundOutC W m m L R)
+    (by rw [c2_fix]; exact h1.left) (by rw [c2_fix]; exact h1.right)
+  refine ⟨?_, ?_⟩
+  · rw [show roundSteps W m m + 1 + roundSteps W m m = 2 * roundSteps W m m + 1 by omega] at hr
+    exact hr
+  · intro i hi
+    exact hs i (by omega)
+
+/-- **三轮（`k = 3`）**：`3 × roundSteps + 2` 步，出口 = 入口的带子（定点）。 -/
+theorem round3_run (W m : ℕ) (hmW : m + 2 ≤ W) (hm'W : m + 2 ≤ W - 1) (L R : List ΓL) :
+    round3TM.run (3 * roundSteps W m m + 2) (c3 W m L R) = d3 W m L R
+      ∧ ∀ i < 3 * roundSteps W m m + 2,
+          (round3TM.run i (c3 W m L R)).state ≠ round3TM.accept
+            ∧ (round3TM.run i (c3 W m L R)).state ≠ round3TM.reject := by
+  have h2 := round2_run W m hmW hm'W L R
+  have h1 := round_run W m m hmW hm'W L R
+  have hstep : 2 * roundSteps W m m + 1 + 1 + roundSteps W m m
+      = 3 * roundSteps W m m + 2 := by omega
+  obtain ⟨hr, hs⟩ := seq_round round2TM roundTM (by rfl) (c2 W m L R)
+    (2 * roundSteps W m m + 1) (d2 W m L R) h2.left h2.right rfl (roundSteps W m m)
+    (roundOutC W m m L R) (by rw [c3_fix]; exact h1.left) (by rw [c3_fix]; exact h1.right)
+  refine ⟨?_, ?_⟩
+  · rw [← hstep]
+    exact hr
+  · intro i hi
+    exact hs i (by omega)
+
+/-- **`k` 轮的步数账**：每轮（含交接）不超过一个上界 `rs + 1`，则 `k` 轮不超过 `k × (rs + 1)`。 -/
+theorem round_steps_bound (rs k : ℕ) : k * rs + (k - 1) ≤ k * (rs + 1) := by
+  cases k with
+  | zero => simp
+  | succ k' =>
+    have e1 : (k' + 1) * rs = k' * rs + rs := by ring
+    have e2 : (k' + 1) * (rs + 1) = k' * (rs + 1) + (rs + 1) := by ring
+    have e3 : k' * (rs + 1) = k' * rs + k' := by ring
+    have e0 : k' + 1 - 1 = k' := by omega
+    omega
+
+/-! ## 8. 实测（`#eval` 真跑） -/
+
+-- 定点参数：`W = 6`、`m = 1`，一轮 `roundSteps 6 1 1 = mwSteps + 1 + skSteps` 步
+#eval (roundSteps 6 1 1, mwSteps 6 1 1, skSteps 6 1)
+-- 一轮：出口左文 / 头 / 右文 + 状态（应当是 accept）
+#eval (let c := roundTM.run (roundSteps 6 1 1) (c1 6 1 [] [])
+  (c.left, c.head, c.right, repr c.state))
+-- 三轮（`k = 3`）：总步数 = 3 × roundSteps + 2
+#eval (3 * roundSteps 6 1 1 + 2)
+-- 三轮跑完的带子 == 入口的带子，且状态是 accept
+#eval (let c := round3TM.run (3 * roundSteps 6 1 1 + 2) (c3 6 1 [] [])
+  (decide (c.left = (c3 6 1 [] []).left), decide (c.head = (c3 6 1 [] []).head),
+    decide (c.right = (c3 6 1 [] []).right), repr c.state))
+
+-- 真内层机 `Bpar`（3 位奇偶校验）：`2*3+2 = 8` 步，状态应当是 accept
+#eval (let c := PvsNP.EnumLoop.Bpar.run 8 (PvsNP.EnumLoop.Bpar.init [true, false, true])
+  (repr c.state, c.head, c.right.length))
+#eval (let c := PvsNP.EnumLoop.Bpar.run 8 (PvsNP.EnumLoop.Bpar.init [true, true, true])
+  (repr c.state, c.head))
 
 end T9C
 end PvsNP
