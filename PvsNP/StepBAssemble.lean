@@ -1,5 +1,6 @@
 import PvsNP.StepBFree
 import PvsNP.BranchMirror
+import PvsNP.ChainJoin
 
 /-!
 # T3 · `dirStep`：按方向分叉的写状态机（`tail3` / `tail3L` 两支）
@@ -602,6 +603,8 @@ theorem stepB2steps_eq (k pad1 k1 k2 k3 npad u pad2 kk : ℕ) :
 
 -- 步数实例（`decide` 真算）：`sB3 79 + 交接 1 + 尾机 35 = 115`
 example : stepB2steps 0 2 0 0 0 1 0 3 0 = 115 := by decide
+-- 同参数下老串机 `StepB.stepBsteps` = 114 ⇒ 本装配相对老串机**只多 1 步**（汇合那一步）
+example : StepB.stepBsteps 0 2 0 0 0 1 0 3 0 = 114 := by decide
 example : StepB.sB3steps 0 2 0 0 0 = 79 := by decide
 example : StepB.tail3steps 1 0 3 0 + 1 = 35 := by decide
 
@@ -609,6 +612,200 @@ set_option maxRecDepth 400000 in
 -- **整趟真跑**（`decide` 核内真算 115 步）：落点逐字 = `stepB2Out`
 example : (stepB2 true).run 115 (stepB2In 0 2 0 0 0 1 0 3 0 [] []) =
     stepB2Out 0 2 0 0 0 1 0 3 0 [] [] := by decide
+
+/-! ## 7. `stepTM`：走一趟 = 一次查表模拟步
+
+`stepB2 true` 的出口**带子**就是 `StepChain12.phase12_run_cfg` 的入口：
+
+```
+stepB2 出口：⟨_, s :: (w^(pad2-kk-1) ++ (x :: …)), o, o^kk z :: R⟩
+phase12 入口：⟨_, L,                              o, (encCfgW W kk vs).tail ++ R₀⟩
+             (encCfgW W kk vs).tail = o^kk z :: w^(W-(kk+2)) ++ s :: encCellsW W vs
+```
+
+差别只在状态层（`Sum.inl 0` vs `Sum.inr …`），由 `TM.seq` 的交接处理。所以
+
+```
+stepTM := stepB2 true ▸ phase12
+```
+
+是「阶段 7 ▸ 8 ▸ 分支的 9/10/11 ▸ 查下一格」：**走一趟 = 把新状态写回配置、再起步查下一格**，
+即一次查表模拟步的形状。
+
+⚠️ **口径（别哄）**：`stepA ▸ stepB` **接不上**，实测：`StepA.stepAOut` 的头在 `z`、
+左文以 `o^(k+1)` 起；而 `stepB2In` 的头在 `y`、左文是 `s :: L`。两条设计平行：
+固定槽设计那边 `StepOneStep.oneStep`（= `stepA ▸ toMark3 ▸ rearm ▸ slotWriteS ▸ slotNavX ▸ toSlot0`）
+才是 `stepA ▸ 阶段7–11` 的那条真正的串机（`ChainJoin.oneStepThenPhase12` 已把它接到 `phase12`）。
+本文件这条是 `sB3`/`sB3Run` 那条设计（阶段 7 ▸ 8 的独立实现）的收口。 -/
+
+/-- `phase12` 的步数（`phase12_run_cfg` 那个显式式子）。 -/
+def phase12Cost (W v n : ℕ) : ℕ := (W + 1) + 1 + (n * W + v + 3) + 1 + (n * W + v + 3)
+
+/-- 整趟串机：`stepB2 true ▸ phase12`。 -/
+def stepTM : TM ((StepB.QB3 ⊕ QD) ⊕ ChainJoin.Q12) ΓL := (stepB2 true).seq StepChain12.phase12
+
+/-- 整趟步数。 -/
+def stepTMsteps (k pad1 k1 k2 k3 npad u pad2 kk W v : ℕ) (A : List (ℕ × Bool)) : ℕ :=
+  stepB2steps k pad1 k1 k2 k3 npad u pad2 kk + 1 + phase12Cost W v A.length
+
+/-- 整趟入口：`stepB2In` 的那条带子，右文的 `R` 取「下一格 + 格区尾部」
+（就是 `phase12` 入口要的 `(encCfgW W kk vs).tail` 之后的形态）。 -/
+def stepTMIn (k pad1 k1 k2 k3 npad u pad2 kk W v : ℕ) (A B : List (ℕ × Bool))
+    (L R0 : List ΓL) : Cfg ((StepB.QB3 ⊕ QD) ⊕ ChainJoin.Q12) ΓL :=
+  mq Sum.inl (stepB2In k pad1 k1 k2 k3 npad u pad2 kk L
+    (List.replicate (W - (kk + 2)) w ++ s ::
+      (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0)))
+
+/-- 整趟出口（逐字 = `phase12_run_cfg` 的出口，状态注入进外层）。 -/
+def stepTMOut (k pad1 k1 k2 k3 npad u pad2 kk W v : ℕ) (A B : List (ℕ × Bool))
+    (L R0 : List ΓL) : Cfg ((StepB.QB3 ⊕ QD) ⊕ ChainJoin.Q12) ΓL :=
+  ⟨Sum.inr (Sum.inr (Sum.inr (1 : Fin 3))),
+    s :: (List.replicate (W - (kk + 2)) w ++
+      (z :: (List.replicate (kk + 1) x ++
+        (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+          (List.replicate (W - (kk + 2)) w ++ s ::
+            (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left))),
+    o,
+    (Lookup.CfgCodec.encCellsW W A ++ List.replicate (v + 1) o).tail ++
+      x :: (List.replicate (W - (v + 2)) w ++ (Lookup.CfgCodec.encCellsW W B ++ R0))⟩
+
+set_option maxHeartbeats 3000000 in
+/-- **`stepTM_run`**：整趟 `7 ▸ 8 ▸ (9/10/11) ▸ 查下一格` + 全程不停机。
+
+`kk`（写进去的状态值）在下一步就是「头格子的值」⇒ `q := kk`；步数
+`stepB2steps + 1 + phase12Cost W v |A|`。 -/
+theorem stepTM_run (k pad1 k1 k2 k3 npad u pad2 kk W v : ℕ) (A B : List (ℕ × Bool))
+    (L R0 : List ΓL)
+    (h1 : k1 + 2 ≤ pad1) (h2 : k2 + 2 ≤ pad1) (h3 : k3 + 2 ≤ pad1)
+    (h4 : kk + 2 ≤ pad2) (hq : kk + 2 ≤ W) (hv : v + 2 ≤ W)
+    (hA : ∀ p ∈ A, p.2 = false) (hAW : ∀ p ∈ A, p.1 + 2 ≤ W)
+    (hBW : ∀ p ∈ B, p.1 + 2 ≤ W) :
+    (stepTM).run (stepTMsteps k pad1 k1 k2 k3 npad u pad2 kk W v A)
+        (stepTMIn k pad1 k1 k2 k3 npad u pad2 kk W v A B L R0)
+      = stepTMOut k pad1 k1 k2 k3 npad u pad2 kk W v A B L R0
+    ∧ ∀ i < stepTMsteps k pad1 k1 k2 k3 npad u pad2 kk W v A,
+        ((stepTM).run i
+            (stepTMIn k pad1 k1 k2 k3 npad u pad2 kk W v A B L R0)).state
+            ≠ (stepTM).accept
+        ∧ ((stepTM).run i
+            (stepTMIn k pad1 k1 k2 k3 npad u pad2 kk W v A B L R0)).state
+            ≠ (stepTM).reject := by
+  have hB2 := stepB2_run k pad1 k1 k2 k3 npad u pad2 kk L
+    (List.replicate (W - (kk + 2)) w ++ s ::
+      (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0)) h1 h2 h3 h4
+  -- `phase12` 的入口：把 `stepB2Out` 的右文重写成 `(encCfgW …).tail ++ R₀`
+  have hright : (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+        (List.replicate (W - (kk + 2)) w ++ s ::
+          (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).right
+      = (Lookup.CfgCodec.encCfgW W kk (A ++ (v, true) :: B)).tail ++ R0 := by
+    rw [StepChain12.encCfgW_tail_eq]
+    simp [stepB2Out, dirStepOutR, mq, List.append_assoc, List.cons_append]
+  have hleft : (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+        (List.replicate (W - (kk + 2)) w ++ s ::
+          (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left
+      = s :: (List.replicate (pad2 - (kk + 1)) w ++
+        (x :: (List.replicate (kk + 1) o ++
+          ((List.replicate npad w ++ List.replicate (u + 1) o).reverse ++ z ::
+            stepBLeft3 k pad1 k1 k2 k3 L)))) := rfl
+  have hstart : (StepChain12.phase12).start = (Sum.inl 0 : Fin 4 ⊕ (Fin 3 ⊕ Fin 3)) := rfl
+  have hN := ChainJoin.phase12_run_cfg_safe W kk v hq hv A B hA hAW hBW
+    (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+      (List.replicate (W - (kk + 2)) w ++ s ::
+        (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left R0
+  -- 把入口右文的两种写法对齐
+  have hNrun : (StepChain12.phase12).run (phase12Cost W v A.length)
+      ⟨(StepChain12.phase12).start,
+        (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+          (List.replicate (W - (kk + 2)) w ++ s ::
+            (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left, o,
+        (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+          (List.replicate (W - (kk + 2)) w ++ s ::
+            (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).right⟩
+      = ⟨Sum.inr (Sum.inr (1 : Fin 3)),
+          s :: (List.replicate (W - (kk + 2)) w ++
+            (z :: (List.replicate (kk + 1) x ++
+              (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+                (List.replicate (W - (kk + 2)) w ++ s ::
+                  (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left))),
+          o,
+          (Lookup.CfgCodec.encCellsW W A ++ List.replicate (v + 1) o).tail ++
+            x :: (List.replicate (W - (v + 2)) w ++
+              (Lookup.CfgCodec.encCellsW W B ++ R0))⟩ := by
+    simpa [phase12Cost, List.append_assoc, hright, hleft, hstart] using hN.1
+  have hNsafe : ∀ i < phase12Cost W v A.length,
+      ((StepChain12.phase12).run i
+        ⟨(StepChain12.phase12).start,
+          (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+            (List.replicate (W - (kk + 2)) w ++ s ::
+              (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left, o,
+          (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+            (List.replicate (W - (kk + 2)) w ++ s ::
+              (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).right⟩).state
+          ≠ (StepChain12.phase12).accept
+      ∧ ((StepChain12.phase12).run i
+        ⟨(StepChain12.phase12).start,
+          (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+            (List.replicate (W - (kk + 2)) w ++ s ::
+              (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left, o,
+          (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+            (List.replicate (W - (kk + 2)) w ++ s ::
+              (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).right⟩).state
+          ≠ (StepChain12.phase12).reject := by
+    intro i hi
+    have hentry :
+        (⟨(StepChain12.phase12).start,
+          (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+            (List.replicate (W - (kk + 2)) w ++ s ::
+              (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left, o,
+          (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+            (List.replicate (W - (kk + 2)) w ++ s ::
+              (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).right⟩ : Cfg ChainJoin.Q12 ΓL)
+        = ⟨(StepChain12.phase12).start,
+          (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+            (List.replicate (W - (kk + 2)) w ++ s ::
+              (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left, o,
+          (Lookup.CfgCodec.encCfgW W kk (A ++ (v, true) :: B)).tail ++ R0⟩ := by
+      rw [hright]
+    rw [hentry]
+    exact hN.2 i hi
+  have hbl : (stepB2 true).blank = StepChain12.phase12.blank := by decide
+  have hmain := Search5Run.seq_round (stepB2 true) StepChain12.phase12 hbl
+    (stepB2In k pad1 k1 k2 k3 npad u pad2 kk L
+      (List.replicate (W - (kk + 2)) w ++ s ::
+        (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0)))
+    (stepB2steps k pad1 k1 k2 k3 npad u pad2 kk)
+    (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+      (List.replicate (W - (kk + 2)) w ++ s ::
+        (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0)))
+    hB2.1 hB2.2 rfl
+    (phase12Cost W v A.length)
+    ⟨Sum.inr (Sum.inr (1 : Fin 3)),
+      s :: (List.replicate (W - (kk + 2)) w ++
+        (z :: (List.replicate (kk + 1) x ++
+          (stepB2Out k pad1 k1 k2 k3 npad u pad2 kk L
+            (List.replicate (W - (kk + 2)) w ++ s ::
+              (Lookup.CfgCodec.encCellsW W (A ++ (v, true) :: B) ++ R0))).left))),
+      o,
+      (Lookup.CfgCodec.encCellsW W A ++ List.replicate (v + 1) o).tail ++
+        x :: (List.replicate (W - (v + 2)) w ++ (Lookup.CfgCodec.encCellsW W B ++ R0))⟩
+    hNrun hNsafe
+  refine ⟨?_, ?_⟩
+  · simpa [stepTM, stepTMsteps, stepTMIn, stepTMOut, sB3Core, mq] using hmain.1
+  · intro i hi
+    exact hmain.2 i (by simpa [stepTMsteps] using hi)
+
+
+/-! ## 8. 真跑核对 -/
+
+-- 步数：`115 + 1 + 11 = 127`
+example : stepTMsteps 0 2 0 0 0 1 0 3 0 2 0 ([] : List (ℕ × Bool)) = 127 := by decide
+example : phase12Cost 2 0 0 = 11 := by decide
+
+set_option maxRecDepth 400000 in
+/-- **整趟真跑**（`decide` 核内真算 127 步）：`7 ▸ 8 ▸ 尾机 ▸ 查下一格` 的落点逐字 = `stepTMOut`。 -/
+example : (stepTM).run 127
+    (stepTMIn 0 2 0 0 0 1 0 3 0 2 0 [] [] [] []) =
+    stepTMOut 0 2 0 0 0 1 0 3 0 2 0 [] [] [] [] := by decide
 
 end StepBAssemble
 end PvsNP
@@ -621,3 +818,4 @@ end PvsNP
 #print axioms PvsNP.StepBAssemble.dirStep_nohalt_left
 #print axioms PvsNP.StepBAssemble.stepB2_run
 #print axioms PvsNP.StepBAssemble.stepB2Out_tape_eq_stepBOut
+#print axioms PvsNP.StepBAssemble.stepTM_run

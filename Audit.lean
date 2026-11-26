@@ -169,3 +169,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.enumDeciderSteps_polyStep
 #print axioms PvsNP.spaceDecider_d_of_polyStep
 #print axioms PvsNP.routeA_unavailable_for_enum_loop
+
+-- T3 stepB 装配（StepBAssemble）：dirStep 分支机 + stepB2 + stepTM
+#print axioms PvsNP.StepBAssemble.dirStep_run_right
+#print axioms PvsNP.StepBAssemble.dirStep_run_left
+#print axioms PvsNP.StepBAssemble.dirStep_nohalt_right
+#print axioms PvsNP.StepBAssemble.dirStep_nohalt_left
+#print axioms PvsNP.StepBAssemble.stepB2_run
+#print axioms PvsNP.StepBAssemble.stepB2Out_tape_eq_stepBOut
+#print axioms PvsNP.StepBAssemble.stepTM_run

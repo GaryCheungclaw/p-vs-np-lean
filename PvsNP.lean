@@ -143,6 +143,7 @@ import PvsNP.Link7
 
 import PvsNP.EnumLoop
 import PvsNP.ChainJoin
+import PvsNP.StepBAssemble
 import PvsNP.EnumInner
 import PvsNP.EnumQuot
 import PvsNP.EnumLoopBlanks
