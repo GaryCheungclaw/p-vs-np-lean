@@ -268,3 +268,10 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumLoop.strip_init_run
 #print axioms PvsNP.EnumLoop.strip_exit_padded
 #print axioms PvsNP.EnumLoop.strip_handoff_padded
+
+-- T9 剥段机收尾（EnumStrip §8）：strip_nonhalt + 复合机 stripTM ▸ closeTM
+#print axioms PvsNP.EnumLoop.strip_nonhalt
+#print axioms PvsNP.EnumLoop.stripClose_run
+#print axioms PvsNP.EnumLoop.stripClose_run_state
+#print axioms PvsNP.EnumLoop.stripClose_accepts
+#print axioms PvsNP.EnumLoop.stripClose_safe_le

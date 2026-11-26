@@ -646,7 +646,281 @@ theorem strip_exit_run_state {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Boo
       ((closeTM B).run N ((closeTM B).init (c :: cs))).state := by
   exact padded_run_state (closeTM B) hbl (strip_handoff_padded B m l c cs) N
 
-/-! ## 8. 自查（公理审计） -/
+/-! ## 8 中途不停机：剥段机在自己那 `K` 步里从不落 accept / reject
+
+`TM.seq` 的 `seq_run_inl` 要求前段在这 `K` 步里**中途不停机**。这里用一条最省事的论证：
+`stripTM` 每一步都「写空白 + 右移一格」，所以第 `i` 步时左文长度**最多** `i`；而一旦中途
+落进停机态，格局就冻住，于是第 `K` 步的左文长度也 ≤ `i < K` —— 但 §5 已算出第 `K` 步
+左文恰好 `K` 格空白。矛盾。
+
+（`left.length` 的上界不需要「不停机」前提：停机时一步也不走，`+0 ≤ +1`。这正是这条
+论证比「状态值恒 ≥ 2」的逐段归纳短的原因。） -/
+
+/-- 任意机器一步之后，左文长度最多 +1（右移 +1；左移/原地不会更长）。 -/
+theorem move_left_le {Q Γ : Type} (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ) (r : List Γ)
+    (d : Dir) : (M.move s l a r d).left.length ≤ l.length + 1 := by
+  cases d with
+  | stay => simp [TM.move]
+  | left => cases l <;> simp [TM.move] <;> omega
+  | right => cases r <;> simp [TM.move] <;> omega
+
+/-- 一步：左文长度最多 +1（停机时一步不走，更 ≤）。 -/
+theorem step_left_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    (M.step c).left.length ≤ c.left.length + 1 := by
+  obtain ⟨q, l, a, r⟩ := c
+  by_cases h : M.halted (⟨q, l, a, r⟩ : Cfg Q Γ)
+  · rw [TM.step_of_halted M h]; omega
+  · rw [TM.step, if_neg h]
+    obtain ⟨s, g, d, hδ⟩ : ∃ s g d, M.δ q a = (s, g, d) := ⟨_, _, _, rfl⟩
+    rw [hδ]
+    exact move_left_le M s l g r d
+
+/-- 跑 `i` 步：左文长度最多 +`i`。 -/
+theorem run_left_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (i : ℕ) (c : Cfg Q Γ) :
+    (M.run i c).left.length ≤ c.left.length + i := by
+  induction i generalizing c with
+  | zero => simp [TM.run]
+  | succ i ih =>
+    exact le_trans (ih (M.step c)) (by have := step_left_le M c; omega)
+
+/-- `TM.init` 的左文是空的。 -/
+theorem init_left_length {Q Γ : Type} (M : TM Q Γ) (x : List Bool) :
+    (M.init x).left.length = 0 := by
+  cases x <;> rfl
+
+/-- **剥段机的中途不停机（安全半句）**：`K = (m+1)+(Σ段+段数)` 步之前从不落 accept/reject。 -/
+theorem strip_nonhalt (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ∀ j < (m + 1) + (l.sum + l.length),
+      ((stripTM l.length).run j
+          ((stripTM l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)))).state
+        ≠ (stripTM l.length).accept ∧
+      ((stripTM l.length).run j
+          ((stripTM l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)))).state
+        ≠ (stripTM l.length).reject := by
+  intro j hj
+  set c₀ : Cfg (Fin (l.length + 6)) (Option Bool) :=
+    (stripTM l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)) with hc₀
+  have hK : (stripTM l.length).run ((m + 1) + (l.sum + l.length)) c₀
+      = ⟨fidx l.length 0, List.replicate ((m + 1) + (l.sum + l.length)) none, some c,
+          pack cs⟩ := by
+    rw [hc₀]; exact strip_init_run m hm l hl a as c cs htab
+  have hlenK : ((stripTM l.length).run ((m + 1) + (l.sum + l.length)) c₀).left.length
+      = (m + 1) + (l.sum + l.length) := by
+    rw [hK]; simp
+  have hlenj : ((stripTM l.length).run j c₀).left.length ≤ j := by
+    have h := run_left_le (stripTM l.length) j c₀
+    rw [hc₀, init_left_length] at h
+    simpa using h
+  suffices hmain : ∀ s, ((stripTM l.length).run j c₀).state = s →
+      s ≠ (stripTM l.length).accept ∧ s ≠ (stripTM l.length).reject by
+    exact ⟨fun h => (hmain _ h).1 rfl, fun h => (hmain _ h).2 rfl⟩
+  rintro s hs
+  constructor
+  · intro hacc
+    have hst : (stripTM l.length).run ((m + 1) + (l.sum + l.length)) c₀
+        = (stripTM l.length).run j c₀ := by
+      obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (le_of_lt hj)
+      rw [hk, TM.run_add]
+      exact TM.run_of_halted (stripTM l.length) (Or.inl (hs.trans hacc)) k
+    have h2 : (m + 1) + (l.sum + l.length)
+        = ((stripTM l.length).run j c₀).left.length := by
+      rw [← hlenK, hst]
+    omega
+  · intro hrej
+    have hst : (stripTM l.length).run ((m + 1) + (l.sum + l.length)) c₀
+        = (stripTM l.length).run j c₀ := by
+      obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (le_of_lt hj)
+      rw [hk, TM.run_add]
+      exact TM.run_of_halted (stripTM l.length) (Or.inr (hs.trans hrej)) k
+    have h2 : (m + 1) + (l.sum + l.length)
+        = ((stripTM l.length).run j c₀).left.length := by
+      rw [← hlenK, hst]
+    omega
+
+/-! ## 9 复合机 `stripTM ▸ closeTM B`
+
+`TM.seq` 只要求两段**同一个带字母表**（这里都是 `Option Bool`），状态空间各自独立，所以
+直接能拼：`stripCloseTM B T = (stripTM T).seq (closeTM B)`，状态类型
+`Fin (T+6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))`。剥段机接受后原地把带子交给 `closeTM B.start`；
+那条带子是「左侧多 `K` 格真实空白」的理想入口，所以后半段的判定结论由 §2 的
+`padded_run_state`（已证）原样搬过去 —— **不需要重做任何计算**。 -/
+
+/-- 复合机：剥段 ▸（补空白 ▸ 枚举）。 -/
+def stripCloseTM {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool)) (T : ℕ) :
+    TM (Fin (T + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool) :=
+  (stripTM T).seq (closeTM B)
+
+/-- 右半段推进（**不需要**「不停机」前提：后段自己停机后两边都冻住，同步性照旧）。 -/
+theorem seq_run_inr_any {Q₁ Q₂ Γ : Type} [DecidableEq Q₁] [DecidableEq Q₂]
+    (M : TM Q₁ Γ) (N : TM Q₂ Γ) (hbl : M.blank = N.blank) (c : Cfg Q₂ Γ) (s : ℕ) :
+    (M.seq N).run s ⟨Sum.inr c.state, c.left, c.head, c.right⟩ =
+      ⟨Sum.inr (N.run s c).state, (N.run s c).left, (N.run s c).head, (N.run s c).right⟩ := by
+  induction s generalizing c with
+  | zero => rfl
+  | succ s ih =>
+    rw [TM.run_succ (M := M.seq N) s, ih, TM.run_succ (M := N) s]
+    by_cases hacc : (N.run s c).state = N.accept
+    · have hC : (M.seq N).halted
+          ⟨Sum.inr (N.run s c).state, (N.run s c).left, (N.run s c).head, (N.run s c).right⟩ :=
+        Or.inl (by rw [hacc]; rfl)
+      rw [TM.step_of_halted (M.seq N) hC, TM.step_of_halted N (Or.inl hacc)]
+    · by_cases hrej : (N.run s c).state = N.reject
+      · have hC : (M.seq N).halted
+            ⟨Sum.inr (N.run s c).state, (N.run s c).left, (N.run s c).head, (N.run s c).right⟩ :=
+          Or.inr (by rw [hrej]; rfl)
+        rw [TM.step_of_halted (M.seq N) hC, TM.step_of_halted N (Or.inr hrej)]
+      · rw [TM.seq_step_inr M N hacc hrej hbl]
+
+/-- 剥段那 `K` 步之后的形状（交接前一刻）：还在左半边、状态是剥段机的接受态。 -/
+theorem stripClose_run_K {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ((stripTM l.length).seq (closeTM B)).run ((m + 1) + (l.sum + l.length))
+      (((stripTM l.length).seq (closeTM B)).init
+        (encInput m (l.flatMap CodeBits.unary) (c :: cs))) =
+      ⟨Sum.inl (fidx l.length 0),
+        List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩ := by
+  rw [TM.seq_run_inl (stripTM l.length) (closeTM B)
+    (encInput m (l.flatMap CodeBits.unary) (c :: cs))
+    ((m + 1) + (l.sum + l.length)) (strip_nonhalt m hm l hl a as c cs htab),
+    strip_init_run m hm l hl a as c cs htab]
+
+/-- **复合机步数账**：`K` 步剥段 + `1` 步交接 + `N` 步枚举 = `K+1+N`。
+终点是「`closeTM B` 从**理想入口**跑 `N` 步」的形状，只是包在 `Sum.inr` 里。 -/
+theorem stripClose_run {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) (N : ℕ) :
+    (stripCloseTM B l.length).run (((m + 1) + (l.sum + l.length)) + 1 + N)
+        ((stripCloseTM B l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs))) =
+      ⟨Sum.inr ((closeTM B).run N ⟨(closeTM B).start,
+            List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩).state,
+        ((closeTM B).run N ⟨(closeTM B).start,
+            List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩).left,
+        ((closeTM B).run N ⟨(closeTM B).start,
+            List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩).head,
+        ((closeTM B).run N ⟨(closeTM B).start,
+            List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩).right⟩ := by
+  simp only [stripCloseTM]
+  have hhandoff : ((stripTM l.length).seq (closeTM B)).run
+      (((m + 1) + (l.sum + l.length)) + 1)
+      (((stripTM l.length).seq (closeTM B)).init
+        (encInput m (l.flatMap CodeBits.unary) (c :: cs))) =
+      ⟨Sum.inr (closeTM B).start,
+        List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩ := by
+    rw [TM.run_succ (M := (stripTM l.length).seq (closeTM B)) ((m + 1) + (l.sum + l.length)),
+      stripClose_run_K B m hm l hl a as c cs htab, ← strip_accept,
+      TM.seq_step_accept (stripTM l.length) (closeTM B) _ _ _]
+  rw [show ((m + 1) + (l.sum + l.length)) + 1 + N
+      = (((m + 1) + (l.sum + l.length)) + 1) + N by omega, TM.run_add, hhandoff]
+  exact seq_run_inr_any (stripTM l.length) (closeTM B) rfl
+    ⟨(closeTM B).start, List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩ N
+
+/-- **判定搬运**：复合机 `K+1+N` 步后的状态 = 「`closeTM B` 从理想入口 `init (c :: cs)`
+跑 `N` 步」的状态（包一层 `Sum.inr`）。中间那段 `Padded` 空白由 §2 消掉。 -/
+theorem stripClose_run_state {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) (N : ℕ) :
+    ((stripCloseTM B l.length).run (((m + 1) + (l.sum + l.length)) + 1 + N)
+      ((stripCloseTM B l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)))).state
+      = Sum.inr ((closeTM B).run N ((closeTM B).init (c :: cs))).state := by
+  rw [stripClose_run B m hm l hl a as c cs htab N]
+  exact congrArg Sum.inr (strip_exit_run_state B rfl m l c cs N)
+
+/-- **整条链接受搬运**：`closeTM B` 从理想入口 `N` 步后接受 ⇒ 复合机从编码输入
+`K+1+N` 步后接受。（`stripTM` 的带子改造、`closeTM` 的全部计算都原样继承。） -/
+theorem stripClose_accepts {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) (N : ℕ)
+    (hacc : ((closeTM B).run N ((closeTM B).init (c :: cs))).state = (closeTM B).accept) :
+    ((stripCloseTM B l.length).run (((m + 1) + (l.sum + l.length)) + 1 + N)
+      ((stripCloseTM B l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)))).state
+      = (stripCloseTM B l.length).accept := by
+  rw [stripClose_run_state B m hm l hl a as c cs htab N, hacc]
+  rfl
+
+/-- **整条链拒绝搬运**（同一条，换个落点）。 -/
+theorem stripClose_rejects {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) (N : ℕ)
+    (hrej : ((closeTM B).run N ((closeTM B).init (c :: cs))).state = (closeTM B).reject) :
+    ((stripCloseTM B l.length).run (((m + 1) + (l.sum + l.length)) + 1 + N)
+      ((stripCloseTM B l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)))).state
+      = (stripCloseTM B l.length).reject := by
+  rw [stripClose_run_state B m hm l hl a as c cs htab N, hrej]
+  rfl
+
+/-- **复合机的安全半句**：剥段那段（`K` 步内）复合机绝不停机（状态一直在左半边）。 -/
+theorem stripClose_safe {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ∀ j < (m + 1) + (l.sum + l.length),
+      ¬(stripCloseTM B l.length).halted
+        ((stripCloseTM B l.length).run j
+          ((stripCloseTM B l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)))) := by
+  intro j hj
+  simp only [stripCloseTM]
+  rw [TM.seq_run_inl (stripTM l.length) (closeTM B)
+    (encInput m (l.flatMap CodeBits.unary) (c :: cs)) j
+    (fun i hi => strip_nonhalt m hm l hl a as c cs htab i (by omega))]
+  simp [TM.halted, TM.seq]
+
+/-- **复合机的安全半句（含第 `K` 步）**：剥段段连“交接触发那一步”在内都不停机
+（状态一直在左半边，而复合机的 accept/reject 都在右半边）。 -/
+theorem stripClose_safe_le {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ∀ j ≤ (m + 1) + (l.sum + l.length),
+      ¬(stripCloseTM B l.length).halted
+        ((stripCloseTM B l.length).run j
+          ((stripCloseTM B l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)))) := by
+  intro j hj
+  rcases lt_or_eq_of_le hj with hlt | heq
+  · exact stripClose_safe B m hm l hl a as c cs htab j hlt
+  · rw [heq]
+    simp only [stripCloseTM]
+    rw [stripClose_run_K B m hm l hl a as c cs htab]
+    simp [TM.halted, TM.seq]
+
+/-! ## 10 `#eval`：复合机真跑（`m = 1` / `m = 2`）
+
+剥段机本体在 §6 已经跑过；这里跑**复合机**（`stripTM ▸ closeTM demoB`），看交接那一刻的
+形状和步数。`demoB` 是最简内层机（原地不动、直接接受），只为让 `Qb` 落地。 -/
+
+/-- 演示用最简内层机：一步不走、直接接受。 -/
+def demoB : TM (Fin 3) (Option Bool) where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := none
+  inp := some
+  δ := fun q g => (q, g, Dir.stay)
+
+/- m = 1、表段 `[1]`、候选 `[true]`：走完 `K+1 = 5` 步应落在 `Sum.inr (Sum.inl 0)`
+   （= `closeTM` 的 `start`，即补空白机入口），左文 4 格真空白，头在 `some true`。 -/
+#eval (let l : List ℕ := [1]
+       let tab := l.flatMap CodeBits.unary
+       let M := stripCloseTM demoB l.length
+       let out := M.run ((1 + 1) + (l.sum + l.length) + 1) (M.init (encInput 1 tab [true]))
+       (repr out.state, out.left.length, out.head, out.right))
+
+/- m = 2、表段 `[1,0]`、候选 `[false,true]`：`K+1 = 8` 步后 `Sum.inr (Sum.inl 0)`，
+   左文 6 格空白，头在 `some false`，右文 `[some true]`。 -/
+#eval (let l : List ℕ := [1, 0]
+       let tab := l.flatMap CodeBits.unary
+       let M := stripCloseTM demoB l.length
+       let out := M.run ((2 + 1) + (l.sum + l.length) + 1) (M.init (encInput 2 tab [false, true]))
+       (repr out.state, out.left.length, out.head, out.right))
+
+/-! ## 11. 自查（公理审计） -/
 
 #print axioms run_tapeLen_le
 #print axioms strip_count_run
@@ -655,6 +929,13 @@ theorem strip_exit_run_state {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Boo
 #print axioms strip_exit_padded
 #print axioms strip_handoff_padded
 #print axioms strip_exit_run_state
+#print axioms strip_nonhalt
+#print axioms stripClose_run
+#print axioms stripClose_run_state
+#print axioms stripClose_accepts
+#print axioms stripClose_rejects
+#print axioms stripClose_safe
+#print axioms stripClose_safe_le
 
 end EnumLoop
 end PvsNP
