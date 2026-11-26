@@ -36,6 +36,10 @@ set_option linter.unusedVariables false
 open PvsNP.T9 (QSR srcShrink srcShrink_accept srcShrink_reject srcShrink_walk srcShrink_step_keep
   srcShrink_step_z srcShrink_step_mark srcShrink_step_fin srcShrink_mark srcShrink_run
   rep_w_cons rep_w_two rep_w_three)
+open PvsNP.T9E (walkR walkL walkR_run walkL_run srcShrink_run_g)
+open PvsNP.T9C (roundMid roundSuf roundTM roundSteps roundOut roundIn roundMid_eq encCellW_inj)
+open PvsNP.T9D (roundGenIn roundGenOut roundGenOutC roundGenSteps roundGenInv roundGen_run
+  roundGenIn_right roundGenOut_right roundGen_feeds_next)
 
 /-! ## 1. `srcShrink` 三个相位的**状态**（只看状态机，与带子无关）
 
@@ -173,6 +177,239 @@ theorem srcShrink_safe (c k : ℕ) (hck : c < k) (L0 : List ΓL) (a : ΓL) (R : 
     (i := i) (k := k + 1) (by omega) hnh
   simp only [TM.halted] at h
   exact ⟨fun h1 => h (Or.inl h1), fun h1 => h (Or.inr h1)⟩
+
+/-! ## 3. 两台导航机（`walkR` / `walkL`）的不停机
+
+第六批只证了 `walkR_run` / `walkL_run`（`run`）。`seq_round` 还要「全程不停机」，
+同样只靠状态轨迹（导航机的状态与带子无关）。 -/
+
+/-- `walkR` 保相一步的状态：`Sum.inl (m+1) → Sum.inl m`（带子任意）。 -/
+theorem walkR_step_state (n m : ℕ) (L : List ΓL) (g : ΓL) (R : List ΓL) :
+    ((walkR n).step ⟨Sum.inl (m + 1), L, g, R⟩).state = Sum.inl m := by
+  have hnh : ¬ (walkR n).halted ⟨Sum.inl (m + 1), L, g, R⟩ := by
+    simp only [TM.halted]
+    rintro (h | h) <;> (simp [walkR] at h)
+  have hδ : (walkR n).δ (Sum.inl (m + 1)) g = (Sum.inl m, g, Dir.right) := by
+    simp [walkR]
+  rw [TM.step, if_neg hnh, hδ]
+  cases R <;> rfl
+
+/-- `walkL` 保相一步的状态：`Sum.inl (m+1) → Sum.inl m`（带子任意）。 -/
+theorem walkL_step_state (n m : ℕ) (L : List ΓL) (g : ΓL) (R : List ΓL) :
+    ((walkL n).step ⟨Sum.inl (m + 1), L, g, R⟩).state = Sum.inl m := by
+  have hnh : ¬ (walkL n).halted ⟨Sum.inl (m + 1), L, g, R⟩ := by
+    simp only [TM.halted]
+    rintro (h | h) <;> (simp [walkL] at h)
+  have hδ : (walkL n).δ (Sum.inl (m + 1)) g = (Sum.inl m, g, Dir.left) := by
+    simp [walkL]
+  rw [TM.step, if_neg hnh, hδ]
+  cases L <;> rfl
+
+/-- **`walkR` 的状态轨迹**：`j ≤ m` 步后状态 `Sum.inl (m-j)`。 -/
+theorem walkR_state (n : ℕ) :
+    ∀ (j : ℕ) (cfg : Cfg (ℕ ⊕ Fin 2) ΓL) (m : ℕ), cfg.state = Sum.inl m → j ≤ m →
+      ((walkR n).run j cfg).state = Sum.inl (m - j) := by
+  intro j
+  induction j with
+  | zero => intro cfg m hh _; show cfg.state = Sum.inl (m - 0); rw [Nat.sub_zero]; exact hh
+  | succ j ih =>
+    intro cfg m hh hj
+    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+    obtain ⟨st, l, a, r⟩ := cfg
+    simp only at hh
+    have hstep : ((walkR n).step ⟨st, l, a, r⟩).state = Sum.inl m' := by
+      rw [show st = Sum.inl (m' + 1) from hh]
+      exact walkR_step_state n m' l a r
+    show ((walkR n).run j ((walkR n).step ⟨st, l, a, r⟩)).state = Sum.inl (m' + 1 - (j + 1))
+    rw [ih _ m' hstep (by omega)]
+    rw [show m' + 1 - (j + 1) = m' - j by omega]
+
+/-- **`walkL` 的状态轨迹**：`j ≤ m` 步后状态 `Sum.inl (m-j)`。 -/
+theorem walkL_state (n : ℕ) :
+    ∀ (j : ℕ) (cfg : Cfg (ℕ ⊕ Fin 2) ΓL) (m : ℕ), cfg.state = Sum.inl m → j ≤ m →
+      ((walkL n).run j cfg).state = Sum.inl (m - j) := by
+  intro j
+  induction j with
+  | zero => intro cfg m hh _; show cfg.state = Sum.inl (m - 0); rw [Nat.sub_zero]; exact hh
+  | succ j ih =>
+    intro cfg m hh hj
+    obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+    obtain ⟨st, l, a, r⟩ := cfg
+    simp only at hh
+    have hstep : ((walkL n).step ⟨st, l, a, r⟩).state = Sum.inl m' := by
+      rw [show st = Sum.inl (m' + 1) from hh]
+      exact walkL_step_state n m' l a r
+    show ((walkL n).run j ((walkL n).step ⟨st, l, a, r⟩)).state = Sum.inl (m' + 1 - (j + 1))
+    rw [ih _ m' hstep (by omega)]
+    rw [show m' + 1 - (j + 1) = m' - j by omega]
+
+/-- **`walkR` 全程不停机**：`m + 1` 步之内（走完 `m` 格、最后一步进接受）不进接受 / 拒绝态。 -/
+theorem walkR_safe (n m : ℕ) (L : List ΓL) (g : ΓL) (R : List ΓL) :
+    ∀ i < m + 1, ((walkR n).run i ⟨Sum.inl m, L, g, R⟩).state ≠ (walkR n).accept
+      ∧ ((walkR n).run i ⟨Sum.inl m, L, g, R⟩).state ≠ (walkR n).reject := by
+  intro i hi
+  have hst : ((walkR n).run m ⟨Sum.inl m, L, g, R⟩).state = Sum.inl 0 := by
+    have h := walkR_state n m ⟨Sum.inl m, L, g, R⟩ m rfl (le_refl m)
+    simpa [Nat.sub_self] using h
+  have hnh : ¬ (walkR n).halted ((walkR n).run m ⟨Sum.inl m, L, g, R⟩) := by
+    simp only [TM.halted, hst]
+    rintro (h | h) <;> exact absurd h.symm (by simp [walkR])
+  have h := TM.not_halted_run_le (walkR n) (c := ⟨Sum.inl m, L, g, R⟩)
+    (i := i) (k := m) (by omega) hnh
+  simp only [TM.halted] at h
+  exact ⟨fun h1 => h (Or.inl h1), fun h1 => h (Or.inr h1)⟩
+
+/-- **`walkL` 全程不停机**：`m + 1` 步之内（走完 `m` 格、最后一步进接受）不进接受 / 拒绝态。 -/
+theorem walkL_safe (n m : ℕ) (L : List ΓL) (g : ΓL) (R : List ΓL) :
+    ∀ i < m + 1, ((walkL n).run i ⟨Sum.inl m, L, g, R⟩).state ≠ (walkL n).accept
+      ∧ ((walkL n).run i ⟨Sum.inl m, L, g, R⟩).state ≠ (walkL n).reject := by
+  intro i hi
+  have hst : ((walkL n).run m ⟨Sum.inl m, L, g, R⟩).state = Sum.inl 0 := by
+    have h := walkL_state n m ⟨Sum.inl m, L, g, R⟩ m rfl (le_refl m)
+    simpa [Nat.sub_self] using h
+  have hnh : ¬ (walkL n).halted ((walkL n).run m ⟨Sum.inl m, L, g, R⟩) := by
+    simp only [TM.halted, hst]
+    rintro (h | h) <;> exact absurd h.symm (by simp [walkL])
+  have h := TM.not_halted_run_le (walkL n) (c := ⟨Sum.inl m, L, g, R⟩)
+    (i := i) (k := m) (by omega) hnh
+  simp only [TM.halted] at h
+  exact ⟨fun h1 => h (Or.inl h1), fun h1 => h (Or.inr h1)⟩
+
+/-! ## 4. 走右机在「一轮出口」带子上的作用
+
+一轮出口（`roundGenOut_right`，第六批量过）：
+
+```
+s │ L  <o>  roundMid W q │ encCellW W src │ s │ o^(src+1) z │ R
+```
+
+夹在游标与源段首之间的恰好 `|roundMid| + |encCellW| + 1 = 2W + 1` 个符号（`X`），
+所以 `walkR (2W+2)` 走 `2W+3` 步落在源段首 `o` 上，左文首符号恰好是源段前那个 `s`。 -/
+
+/-- `roundMid` 长度 = `W`（`q + 2 ≤ W`）。 -/
+theorem roundMid_length (W q : ℕ) (hqW : q + 2 ≤ W) : (roundMid W q).length = W := by
+  rw [roundMid, List.length_append, List.length_singleton, List.length_tail,
+    encCellW_length W q hqW]
+  omega
+
+/-- **走右机：游标 → 源段首**（在一轮出口带子上，`2W + 3` 步）。 -/
+theorem walkR_adv (W q src : ℕ) (hqW : q + 2 ≤ W) (hsW : src + 2 ≤ W) (L R : List ΓL) :
+    (walkR (2 * W + 2)).run (2 * W + 3)
+      ⟨Sum.inl (2 * W + 2), s :: L, o,
+        roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU src ++ R)))⟩
+      = ⟨Sum.inr 1,
+          s :: ((roundMid W q ++ encCellW W src).reverse ++ o :: s :: L), o,
+          List.replicate src o ++ z :: R⟩ := by
+  have hmid : (roundMid W q).length = W := roundMid_length W q hqW
+  have hcell : (encCellW W src).length = W := encCellW_length W src hsW
+  have hX : (roundMid W q ++ encCellW W src ++ [s]).length = 2 * W + 1 := by
+    simp only [List.length_append, List.length_singleton, hmid, hcell]; omega
+  have hright : roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU src ++ R)))
+      = (roundMid W q ++ encCellW W src ++ [s]) ++ o :: (List.replicate src o ++ z :: R) := by
+    simp [Lookup.encU, List.replicate_succ, List.append_assoc]
+  have hrun := walkR_run (2 * W + 2) (roundMid W q ++ encCellW W src ++ [s]) (s :: L) o o
+    (List.replicate src o ++ z :: R)
+  rw [hX] at hrun
+  have hrev : (roundMid W q ++ encCellW W src ++ [s]).reverse
+      = s :: (roundMid W q ++ encCellW W src).reverse := by
+    simp
+  rw [hrev] at hrun
+  rw [hright]
+  rw [show 2 * W + 3 = 2 * W + 1 + 2 from by omega,
+    show 2 * W + 2 = 2 * W + 1 + 1 from by omega]
+  exact hrun
+
+/-! ## 5. 拼起来：`一轮 ▸ walkR ▸ srcShrink ▸ walkL`（源值 `src ↦ c`，带长不变）
+
+全程的形状（逐字，均为 `#eval` 量过）：
+
+```
+入： s │ L  <o>  roundMid W q │ encCellW W src │ s │ o^(src+1) z │ b :: R1
+     └─ round ─┘（镜像格 ← src）
+出： s │ L  <o>  roundMid W q │ encCellW W src │ s │ o^(src+1) z │ b :: R1   （= `skOut` 形）
+     └─ walkR 2W+3 步 ┘（头到源段首 `o`，左文首 = 源段前那个 `s`）
+     └─ srcShrink src+2 步 ┘（`o^(src+1) z` → `o^(c+1) z w^(src-c)`）
+     └─ walkL 2W+src+5 步 ┘（头回游标，左文首 = 右侧那个 `s`）
+出： s │ L  <o>  roundMid W q │ encCellW W src │ s │ o^(c+1) z w^(src-c) │ b :: R1
+```
+
+最后一行恰好是 `roundGenIn W q src c L (w^(src-c) ++ b :: R1)` 的入口（镜像格 `src`、源段 `c`，
+后缀前插 `w^(src-c)` 缓冲，**带长逐字不变**）。 -/
+
+/-- 复合机状态类型：`walkR ▸ (srcShrink ▸ walkL)`。 -/
+abbrev QAdv2 : Type := (ℕ ⊕ Fin 2) ⊕ (QSR ⊕ (ℕ ⊕ Fin 2))
+
+/-- `srcShrink` 出口左文里「区」那一段（走左机的 `U`；头落在它右边的 `o` 上）。 -/
+def advU (W q src c : ℕ) : List ΓL :=
+  List.replicate (src - c) w ++ (z :: (List.replicate (c + 1) o
+    ++ ([s] ++ (roundMid W q ++ encCellW W src).reverse)))
+
+theorem advU_length (W q src c : ℕ) (hqW : q + 2 ≤ W) (hsW : src + 2 ≤ W)
+    (hck : c < src) : (advU W q src c).length = 2 * W + src + 3 := by
+  have hA : (roundMid W q ++ encCellW W src).reverse.length = 2 * W := by
+    rw [List.length_reverse, List.length_append, roundMid_length W q hqW,
+      encCellW_length W src hsW]
+    omega
+  have h : (advU W q src c).length = (src - c) + (1 + ((c + 1) + (1 + 2 * W))) := by
+    simp only [advU, List.length_append, List.length_replicate, List.length_cons,
+      List.length_nil, hA]
+    omega
+  rw [h]; omega
+
+/-- **走左机：源段后 → 游标**（`2W + src + 5` 步）。 -/
+theorem walkL_adv (W q src c : ℕ) (hqW : q + 2 ≤ W) (hsW : src + 2 ≤ W) (hck : c < src)
+    (L : List ΓL) (b : ΓL) (R1 : List ΓL) :
+    (walkL (2 * W + src + 4)).run (2 * W + src + 5)
+      ⟨Sum.inl (2 * W + src + 4), advU W q src c ++ o :: s :: L, b, R1⟩
+      = ⟨Sum.inr 1, s :: L, o,
+          roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU c
+            ++ (List.replicate (src - c) w ++ b :: R1))))⟩ := by
+  have hU : (advU W q src c).length = 2 * W + src + 3 := advU_length W q src c hqW hsW hck
+  have hrev : (advU W q src c).reverse
+      = roundMid W q ++ (encCellW W src ++ (s :: (List.replicate (c + 1) o
+          ++ (z :: List.replicate (src - c) w)))) := by
+    simp [advU, List.append_assoc]
+  have hrun := walkL_run (2 * W + src + 4) (advU W q src c) o s L b R1
+  rw [hU] at hrun
+  rw [hrev] at hrun
+  have hUrev : roundMid W q ++ (encCellW W src ++ (s :: (List.replicate (c + 1) o
+        ++ (z :: List.replicate (src - c) w)))) ++ b :: R1
+      = roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU c
+          ++ (List.replicate (src - c) w ++ b :: R1)))) := by
+    simp [Lookup.encU, List.append_assoc]
+  rw [hUrev] at hrun
+  rw [show 2 * W + src + 5 = 2 * W + src + 3 + 2 from by omega,
+    show 2 * W + src + 4 = 2 * W + src + 3 + 1 from by omega]
+  exact hrun
+
+/-- 缩短机在「走右机出口」上的作用（= `srcShrink_run_g` 的逐字实例）。 -/
+theorem srcShrink_adv (W q src c : ℕ) (hck : c < src) (L : List ΓL) (b : ΓL)
+    (R1 : List ΓL) :
+    (srcShrink c src).run (src + 2)
+      ⟨Sum.inl (c + 1), s :: ((roundMid W q ++ encCellW W src).reverse ++ o :: s :: L), o,
+        List.replicate src o ++ z :: b :: R1⟩
+      = ⟨Sum.inr (Sum.inr 0),
+          advU W q src c ++ o :: s :: L, b, R1⟩ := by
+  have h := srcShrink_run_g c src hck ((roundMid W q ++ encCellW W src).reverse ++ o :: s :: L)
+    b R1
+  have hleft : List.replicate (src - c) w ++ (z :: (List.replicate (c + 1) o
+      ++ s :: ((roundMid W q ++ encCellW W src).reverse ++ o :: s :: L)))
+      = advU W q src c ++ o :: s :: L := by
+    simp [advU, List.append_assoc]
+  rw [hleft] at h
+  exact h
+
+/-- 缩短机在「走右机出口」上的不停机（= `srcShrink_safe` 的逐字实例）。 -/
+theorem srcShrink_adv_safe (W q src c : ℕ) (hck : c < src) (L : List ΓL) (b : ΓL)
+    (R1 : List ΓL) :
+    ∀ i < src + 2,
+      ((srcShrink c src).run i
+        ⟨Sum.inl (c + 1), s :: ((roundMid W q ++ encCellW W src).reverse ++ o :: s :: L), o,
+          List.replicate src o ++ z :: b :: R1⟩).state ≠ (srcShrink c src).accept
+      ∧ ((srcShrink c src).run i
+        ⟨Sum.inl (c + 1), s :: ((roundMid W q ++ encCellW W src).reverse ++ o :: s :: L), o,
+          List.replicate src o ++ z :: b :: R1⟩).state ≠ (srcShrink c src).reject :=
+  srcShrink_safe c src hck _ b R1
 
 end T9F
 end PvsNP
