@@ -155,4 +155,75 @@ theorem enumSteps_le_configCount_pow {k K C1 D1 d n m P : ℕ}
     le_trans (Nat.mul_le_mul_left 2 hmn) (two_mul_le_pow_add hd)
   exact two_pow_mul_le_configCount hk hK h2m hPS
 
+/-! ## 4. 显式指数 `routeBd` 与 `S` 的多项式性 -/
+
+/-- **路线 B 的显式指数**：只由四个系数决定 ——
+空间多项式 `Cs * (n+1)^Ds`、每趟步数多项式 `C1 * (n+1)^D1`。
+
+数值：`2^(Cs+Ds) + 2*(Cs+Ds) + 2^(C1+D1) + 2*(C1+D1) + 4`。
+其中 `2^(…)` 那两项是为了让 `2^(C+D) ≤ d`（吸收系数），`2*(C+D)` 那两项是为了
+`2*(C+D) ≤ d`（吸收次数），最后的 `+4` 保证 `2 ≤ d`。 -/
+def routeBd (Cs Ds C1 D1 : ℕ) : ℕ :=
+  2 ^ (Cs + Ds) + 2 * (Cs + Ds) + (2 ^ (C1 + D1) + 2 * (C1 + D1) + 4)
+
+theorem two_le_routeBd (Cs Ds C1 D1 : ℕ) : 2 ≤ routeBd Cs Ds C1 D1 := by
+  unfold routeBd
+  calc (2 : ℕ) ≤ 4 := by norm_num
+    _ ≤ 2 ^ (C1 + D1) + 2 * (C1 + D1) + 4 := Nat.le_add_left 4 _
+    _ ≤ 2 ^ (Cs + Ds) + 2 * (Cs + Ds) + (2 ^ (C1 + D1) + 2 * (C1 + D1) + 4) :=
+        Nat.le_add_left _ _
+
+theorem two_mul_le_routeBd_left (Cs Ds C1 D1 : ℕ) :
+    2 * (Cs + Ds) ≤ routeBd Cs Ds C1 D1 := by
+  unfold routeBd
+  calc 2 * (Cs + Ds) ≤ 2 ^ (Cs + Ds) + 2 * (Cs + Ds) := Nat.le_add_left _ _
+    _ ≤ 2 ^ (Cs + Ds) + 2 * (Cs + Ds) + (2 ^ (C1 + D1) + 2 * (C1 + D1) + 4) :=
+        Nat.le_add_right _ _
+
+theorem two_mul_le_routeBd_right (Cs Ds C1 D1 : ℕ) :
+    2 * (C1 + D1) ≤ routeBd Cs Ds C1 D1 := by
+  unfold routeBd
+  calc 2 * (C1 + D1) ≤ 2 ^ (C1 + D1) + 2 * (C1 + D1) := Nat.le_add_left _ _
+    _ ≤ 2 ^ (C1 + D1) + 2 * (C1 + D1) + 4 := Nat.le_add_right _ _
+    _ ≤ 2 ^ (Cs + Ds) + 2 * (Cs + Ds) + (2 ^ (C1 + D1) + 2 * (C1 + D1) + 4) :=
+        Nat.le_add_left _ _
+
+theorem two_pow_le_routeBd_left (Cs Ds C1 D1 : ℕ) :
+    2 ^ (Cs + Ds) ≤ routeBd Cs Ds C1 D1 := by
+  unfold routeBd
+  calc 2 ^ (Cs + Ds) ≤ 2 ^ (Cs + Ds) + 2 * (Cs + Ds) := Nat.le_add_right _ _
+    _ ≤ 2 ^ (Cs + Ds) + 2 * (Cs + Ds) + (2 ^ (C1 + D1) + 2 * (C1 + D1) + 4) :=
+        Nat.le_add_right _ _
+
+theorem two_pow_le_routeBd_right (Cs Ds C1 D1 : ℕ) :
+    2 ^ (C1 + D1) ≤ routeBd Cs Ds C1 D1 := by
+  unfold routeBd
+  calc 2 ^ (C1 + D1) ≤ 2 ^ (C1 + D1) + 2 * (C1 + D1) := Nat.le_add_right _ _
+    _ ≤ 2 ^ (C1 + D1) + 2 * (C1 + D1) + 4 := Nat.le_add_right _ _
+    _ ≤ 2 ^ (Cs + Ds) + 2 * (Cs + Ds) + (2 ^ (C1 + D1) + 2 * (C1 + D1) + 4) :=
+        Nat.le_add_left _ _
+
+/-- `S := fun n => 2 * m n`（任务书点名的那个取法）是多项式：`m` 是多项式即可。 -/
+theorem polyStep_two_mul {m : ℕ → ℕ} (hm : PolyStep m) : PolyStep (fun n => 2 * m n) :=
+  PolyStep.mul (PolyStep.const 2) hm
+
+/-- `S := fun n => n^d + d`（路线 B 真正用的那个取法）是多项式，常数系数 `d+1`、次数 `d`。 -/
+theorem polyStep_pow_add (d : ℕ) : PolyStep (fun n => n ^ d + d) := by
+  refine ⟨d + 1, d, fun n => ?_⟩
+  have h1 : n ^ d ≤ (n + 1) ^ d := Nat.pow_le_pow_left (Nat.le_succ n) d
+  have h3 : d ≤ d * (n + 1) ^ d :=
+    Nat.le_mul_of_pos_right d (Nat.pow_pos (Nat.succ_pos n))
+  calc n ^ d + d ≤ (n + 1) ^ d + d * (n + 1) ^ d := Nat.add_le_add h1 h3
+    _ = (d + 1) * (n + 1) ^ d := by ring
+
+/-- **整趟塞进 `configCount`（`∃ d` 版）**：`m ≤ n`、每趟步数多项式 ⇒ 有一个显式 `d`
+使 `2^m · perRound` 不超 `configCount k K (n^d + d)`。这条就是「路线 B 的算术缺口已填」。 -/
+theorem exists_d_enumSteps_fit {k K : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (m perRound : ℕ → ℕ) (hm : ∀ n, m n ≤ n) (hpr : PolyStep perRound) :
+    ∃ d, ∀ n, 2 ^ (m n) * perRound n ≤ configCount k K (n ^ d + d) := by
+  obtain ⟨C1, D1, hC⟩ := hpr
+  refine ⟨routeBd 0 0 C1 D1, fun n => ?_⟩
+  exact enumSteps_le_configCount_pow hk hK (hm n) (two_le_routeBd 0 0 C1 D1)
+    (two_mul_le_routeBd_right 0 0 C1 D1) (two_pow_le_routeBd_right 0 0 C1 D1) (hC n)
+
 end PvsNP
