@@ -254,3 +254,4 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.loopTM_found_halt_space
 #print axioms PvsNP.spaceDecider_d_of_finalSpace
 #print axioms PvsNP.spaceDecider_d_of_halt_le
+#print axioms PvsNP.spaceDecider_d_of_workspace

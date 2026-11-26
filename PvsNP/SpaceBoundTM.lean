@@ -340,6 +340,37 @@ theorem spaceDecider_d_of_halt_le {k K : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
   rw [heq] at h
   exact h
 
+/-- **工作区口径（最好用的形）**：终点带上的东西 = 输入（`n+1` 格，单带 TM 永不擦）
+`+` 一个多项式工作区 `work n`。这时空间多项式的系数不用另造：
+`space n := n+1+work n ≤ (Cw+1)·(n+1)^(max Dw 1)`。 -/
+theorem spaceDecider_d_of_workspace {k K : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (M : TM (Fin k) (Fin K)) (work perRound : ℕ → ℕ) (m : ℕ → ℕ)
+    {Cw Dw C1 D1 : ℕ}
+    (hw : ∀ n, work n ≤ Cw * (n + 1) ^ Dw)
+    (hpr : ∀ n, perRound n ≤ C1 * (n + 1) ^ D1)
+    (hm : ∀ n, m n ≤ n) :
+    ∀ x : List Bool,
+      (M.run (2 ^ (m x.length) * perRound x.length) (M.init x)).space
+          ≤ x.length + 1 + work x.length →
+      M.halted (M.run (2 ^ (m x.length) * perRound x.length) (M.init x)) →
+      acceptsInSpace M x (x.length ^ routeBd (Cw + 1) (max Dw 1) C1 D1
+          + routeBd (Cw + 1) (max Dw 1) C1 D1)
+        = decide ((M.run (2 ^ (m x.length) * perRound x.length) (M.init x)).state
+            = M.accept) := by
+  intro x hfin hhalt
+  refine spaceDecider_d_of_finalSpace hk hK M (fun n => n + 1 + work n) perRound m ?_
+    hpr hm x hfin hhalt
+  intro n
+  have h1 : n + 1 ≤ (n + 1) ^ max Dw 1 := by
+    calc n + 1 = (n + 1) ^ 1 := (pow_one _).symm
+      _ ≤ (n + 1) ^ max Dw 1 := Nat.pow_le_pow_right (by omega) (le_max_right _ _)
+  have h2 : work n ≤ Cw * (n + 1) ^ max Dw 1 :=
+    le_trans (hw n)
+      (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (le_max_left _ _)))
+  calc n + 1 + work n ≤ (n + 1) ^ max Dw 1 + Cw * (n + 1) ^ max Dw 1 :=
+        Nat.add_le_add h1 h2
+    _ = (Cw + 1) * (n + 1) ^ max Dw 1 := by ring
+
 end PvsNP
 
 #print axioms PvsNP.step_space_le_succ
@@ -359,3 +390,4 @@ end PvsNP
 #print axioms PvsNP.loopTM_found_halt_space
 #print axioms PvsNP.spaceDecider_d_of_finalSpace
 #print axioms PvsNP.spaceDecider_d_of_halt_le
+#print axioms PvsNP.spaceDecider_d_of_workspace
