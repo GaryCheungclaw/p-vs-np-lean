@@ -225,5 +225,97 @@ theorem bridge3_g2 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
         (s :: (List.replicate (k₁ + 1) o ++ L))
         (List.replicate (k₃ + 1) o ++ z :: R) hA2 h2)
 
+/-! ## 3. 第 3 段：`markN 2`（标 `z₃`，要跳过 `z₁ ++ seg₁` 和 `z₂ ++ seg₂` 两组） -/
+
+/-- `bridge3` 的前五台：三段的第三个标记已补好，停在 `markN 2` 的接受态（`4`）。 -/
+theorem bridge3_g3 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA : NoZ A)
+    (h1 : k₁ + 3 ≤ P) (h2 : k₂ + 3 ≤ P - (k₁ + 1) - 1)
+    (h3 : k₃ + 3 ≤ P - (k₁ + 1) - 1 - (k₂ + 1) - 1) :
+    (((pullSeg.seq (markN 1)).seq pullSeg).seq (markN 2)).run
+        (tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
+          tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o) + 1 +
+          tMark2 P k₁ k₂ A)
+        ⟨Sum.inl (Sum.inl (Sum.inl 0)), L, x,
+          List.replicate P w ++ A ++ t ::
+            (List.replicate (k₁ + 1) o ++ z ::
+              (List.replicate (k₂ + 1) o ++ z ::
+                (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+      = ⟨Sum.inr 4,
+          s :: (List.replicate (k₂ + 1) o ++
+            (s :: (List.replicate (k₁ + 1) o ++ L))), x,
+          List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++ A ++ z ::
+            (List.replicate (k₁ + 1) o ++ z ::
+              (List.replicate (k₂ + 1) o ++ t ::
+                (List.replicate (k₃ + 1) o ++ z :: R)))⟩ ∧
+      ∀ i < tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
+          tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o) + 1 +
+          tMark2 P k₁ k₂ A,
+        ((((pullSeg.seq (markN 1)).seq pullSeg).seq (markN 2)).run i
+            ⟨Sum.inl (Sum.inl (Sum.inl 0)), L, x,
+              List.replicate P w ++ A ++ t ::
+                (List.replicate (k₁ + 1) o ++ z ::
+                  (List.replicate (k₂ + 1) o ++ z ::
+                    (List.replicate (k₃ + 1) o ++ z :: R)))⟩).state
+          ≠ Sum.inr (markN 2).accept ∧
+        ((((pullSeg.seq (markN 1)).seq pullSeg).seq (markN 2)).run i
+            ⟨Sum.inl (Sum.inl (Sum.inl 0)), L, x,
+              List.replicate P w ++ A ++ t ::
+                (List.replicate (k₁ + 1) o ++ z ::
+                  (List.replicate (k₂ + 1) o ++ z ::
+                    (List.replicate (k₃ + 1) o ++ z :: R)))⟩).state
+          ≠ Sum.inr (markN 2).reject := by
+  have hM2 : NoZ (List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++ A) :=
+    NoZ_append (NoZ_rep_w _) hzA
+  have hxM2 : NoX (List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++ A) :=
+    NoX_of_OZW (OZW_append (OZW_rep_w _) hA)
+  exact Search5Run.seq_round ((pullSeg.seq (markN 1)).seq pullSeg) (markN 2) rfl
+    ⟨Sum.inl (Sum.inl 0), L, x,
+      List.replicate P w ++ A ++ t ::
+        (List.replicate (k₁ + 1) o ++ z ::
+          (List.replicate (k₂ + 1) o ++ z ::
+            (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+    (tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
+      tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o))
+    ⟨Sum.inr 8,
+      s :: (List.replicate (k₂ + 1) o ++
+        (s :: (List.replicate (k₁ + 1) o ++ L))), x,
+      List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++
+        (A ++ z :: List.replicate (k₁ + 1) o) ++ z ::
+        (List.replicate (k₂ + 1) o ++ z ::
+          (List.replicate (k₃ + 1) o ++ z :: R))⟩
+    (bridge3_g2 P k₁ k₂ k₃ A L R hA hzA h1 h2).1
+    (bridge3_g2 P k₁ k₂ k₃ A L R hA hzA h1 h2).2
+    rfl
+    (tMark2 P k₁ k₂ A)
+    ⟨4,
+      s :: (List.replicate (k₂ + 1) o ++
+        (s :: (List.replicate (k₁ + 1) o ++ L))), x,
+      List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++ A ++ z ::
+        (List.replicate (k₁ + 1) o ++ z ::
+          (List.replicate (k₂ + 1) o ++ t ::
+            (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+    (by
+      rw [tMark2, show (markN 2).start = (0 : ℕ) from rfl, ← reshape1]
+      simpa [List.cons_append, List.append_assoc, List.replicate_succ, List.length_append,
+          List.length_replicate]
+        using markN_run2 (M := List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++ A)
+          hM2 hxM2 o (List.replicate k₁ o) (by decide) (NoZ_rep_o k₁) (by decide)
+          (NoX_of_OZW (OZW_rep_o k₁)) o (List.replicate k₂ o) (by decide) (NoZ_rep_o k₂)
+          (by decide) (NoX_of_OZW (OZW_rep_o k₂))
+          (s :: (List.replicate (k₂ + 1) o ++ (s :: (List.replicate (k₁ + 1) o ++ L)))) o
+          (by decide) (List.replicate k₃ o ++ z :: R))
+    (by
+      rw [tMark2, show (markN 2).start = (0 : ℕ) from rfl,
+        show (markN 2).accept = (4 : ℕ) from rfl, show (markN 2).reject = (5 : ℕ) from rfl,
+        ← reshape1]
+      simpa [List.cons_append, List.append_assoc, List.replicate_succ, List.length_append,
+          List.length_replicate]
+        using markN_safe2 (M := List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++ A)
+          hM2 hxM2 o (List.replicate k₁ o) (by decide) (NoZ_rep_o k₁) (by decide)
+          (NoX_of_OZW (OZW_rep_o k₁)) o (List.replicate k₂ o) (by decide) (NoZ_rep_o k₂)
+          (by decide) (NoX_of_OZW (OZW_rep_o k₂))
+          (s :: (List.replicate (k₂ + 1) o ++ (s :: (List.replicate (k₁ + 1) o ++ L)))) o
+          (by decide) (List.replicate k₃ o ++ z :: R))
+
 end GapBridge3
 end PvsNP
