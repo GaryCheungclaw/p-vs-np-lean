@@ -524,6 +524,45 @@ theorem loop_nonePT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
     have := not_halted_run_add (loopTM B) hAB hBC
     simpa only [show K1 + (t + 1) + (m + 1) = K1 + (t + 1 + (m + 1)) by omega] using this
 
+/-- **`m = 0` 的溢出（重述版）**：空候选已在计数器上（状态 1、头读空白），
+一步就落本机拒绝态，尾随空白一格不少（这一支与 `m ≥ 1` 的形状不同，单列）。 -/
+theorem loop_overflowPT_zero (B : TM Qb (Option Bool)) (tail : ℕ) :
+    (loopTM B).run 1 (homeBlanks (Sum.inr 1) ([] : List Bool) tail) =
+      ⟨Sum.inr 2, [none], none, List.replicate tail none⟩ := by
+  simp [homeBlanks, TM.run, TM.step, TM.halted, loopTM, TM.move]
+
+/-- **全部试完 ⇒ 本机拒绝（`m = 0` 那一支）**：唯一候选（空串）被接受后计数器溢出。 -/
+theorem loop_nonePT_zero (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (b tail : ℕ)
+    (hacc : ∀ (bs : List Bool), bs.length = 0 →
+      ∃ t, t ≤ b ∧ B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail ∧
+        ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+          (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject) :
+    ∃ K, K ≤ b + 1 + 1 ∧
+      (loopTM B).run K (homeBlanks (Sum.inl B.start) ([] : List Bool) tail) =
+        ⟨Sum.inr 2, [none], none, List.replicate tail none⟩ ∧
+      ∀ i < K, ¬(loopTM B).halted
+        ((loopTM B).run i (homeBlanks (Sum.inl B.start) ([] : List Bool) tail)) := by
+  obtain ⟨t, ht, hbody, hsafe⟩ := hacc [] rfl
+  refine ⟨t + 1 + 1, by omega, ?_, ?_⟩
+  · rw [TM.run_add, loop_head_runPT B hblank [] t tail hbody hsafe, loop_overflowPT_zero]
+  · have hAB : ∀ i < t + 1, ¬(loopTM B).halted
+        ((loopTM B).run i (homeBlanks (Sum.inl B.start) ([] : List Bool) tail)) :=
+      loop_head_nonhaltPT B hblank [] t tail hbody hsafe
+    have hBC : ∀ i < 1, ¬(loopTM B).halted
+        ((loopTM B).run i ((loopTM B).run (t + 1)
+          (homeBlanks (Sum.inl B.start) ([] : List Bool) tail))) := by
+      intro j hj
+      have heq : (loopTM B).run (t + 1) (homeBlanks (Sum.inl B.start) ([] : List Bool) tail) =
+          homeBlanks (Sum.inr 1) ([] : List Bool) tail :=
+        loop_head_runPT B hblank [] t tail hbody hsafe
+      rw [heq]
+      have hj0 : j = 0 := by omega
+      subst hj0
+      exact homeBlanks_nonhalt_inr1 B [] tail
+    have := not_halted_run_add (loopTM B) hAB hBC
+    simpa [Nat.add_assoc] using this
+
 /-! ## 7. 真验证器 `Bpar` 落在 `homeBlanks` 接口上（`tail = 1`） -/
 
 /-- `Bpar` 的起点就是扫描态 `sc false`（`Fin 7` 的 `0`）。 -/
