@@ -436,3 +436,102 @@ end Steps
 end T9Total
 end PvsNP
 
+/-!
+## 5. 实测（先量形状，再写定理）
+
+仓库规矩第 1 条：接缝先 `#eval` 量。下面每组参数都真跑一遍，**不只**旧 witness 那组：
+
+* 出口头恒在 `z`（与参数无关）；
+* 出口左文无 `y`（`L = []` 时）；
+* 长度闭式在几组参数上都对得上（不只在 `20` 那组）；
+* 真接到 `restore`：**1 步接受、带子一字未改**（零工作）；
+* 真接到 `cmpU`：**1 步进拒绝态**（`12`）。
+-/
+
+namespace PvsNP
+namespace SeamGuard2
+
+open PvsNP Lookup Lookup.CfgCodec
+open PvsNP.StepA (stepAOut)
+
+/-- 物理序打印（左文反转，读头在 `<…>` 里）。 -/
+def showTape (l : List ΓL) (h : ΓL) (r : List ΓL) : String :=
+  s!"{SeamGuard.tp l.reverse} <{SeamGuard.tp [h]}> {SeamGuard.tp r}"
+
+-- 旧 witness 那组：`W=4,q=1,k=1,a=2,v=1,A=[(1,false)]`
+#eval s!"[A] stepAOut(4,1,1,2,1) = {showTape (stepAOut 4 1 1 2 1 [(1, false)] [] []).left (stepAOut 4 1 1 2 1 [(1, false)] [] []).head (stepAOut 4 1 1 2 1 [(1, false)] [] []).right}"
+#eval s!"[A] left.length = {(stepAOut 4 1 1 2 1 [(1, false)] [] []).left.length}   （闭式 RHS = {(1 + 1) + 1 + (4 - 1 - (1 + 1)) + 1 + (1 + 1) + 1 + ((encCellsW 4 [(1, false)]).length + (2 + 1)) + 1 + (4 - (1 + 2)) + 1 + (1 + 1) + ([] : List ΓL).length}）"
+
+-- 换一组参数：`W=6,q=2,k=3,a=4,v=2,A=[(2,false),(0,false)]`
+#eval s!"[B] head = {(stepAOut 6 2 3 4 2 [(2, false), (0, false)] [] []).head}   （z = {z}）"
+#eval s!"[B] left.length = {(stepAOut 6 2 3 4 2 [(2, false), (0, false)] [] []).left.length}   （闭式 RHS = {(3 + 1) + 1 + (6 - 1 - (3 + 1)) + 1 + (3 + 1) + 1 + ((encCellsW 6 [(2, false), (0, false)]).length + (4 + 1)) + 1 + (6 - (2 + 2)) + 1 + (2 + 1) + ([] : List ΓL).length}）"
+#eval s!"[B] left 里有 y 吗 = {(stepAOut 6 2 3 4 2 [(2, false), (0, false)] [] []).left.contains y}"
+
+-- 族 1 后果：接到 `restore` 一步就接受，带子一字未改
+#eval s!"[restore] run 1 → state = {(PvsNP.StepWrite.restore.run 1 ⟨PvsNP.StepWrite.restore.start, (stepAOut 6 2 3 4 2 [] [] []).left, (stepAOut 6 2 3 4 2 [] [] []).head, (stepAOut 6 2 3 4 2 [] [] []).right⟩).state}   （accept = {PvsNP.StepWrite.restore.accept}）"
+#eval s!"[restore] 带子改了几个符号 = {(PvsNP.StepWrite.restore.run 1 ⟨PvsNP.StepWrite.restore.start, (stepAOut 6 2 3 4 2 [] [] []).left, (stepAOut 6 2 3 4 2 [] [] []).head, (stepAOut 6 2 3 4 2 [] [] []).right⟩).left == (stepAOut 6 2 3 4 2 [] [] []).left}"
+
+-- 族 2 后果：接到 `cmpU` 一步就拒绝
+#eval s!"[cmpU] run 1 → state = {(PvsNP.CmpUnary.cmpU.run 1 ⟨(0 : Fin 13), (stepAOut 6 2 3 4 2 [] [] []).left, (stepAOut 6 2 3 4 2 [] [] []).head, (stepAOut 6 2 3 4 2 [] [] []).right⟩).state}   （reject = {(12 : Fin 13)}）"
+
+end SeamGuard2
+end PvsNP
+
+/-! ## 6. 对照表：旧单参数 `example` → 新全参数定理 -/
+
+/-!
+`StepAJoin.lean` 末节 5 条 `example`（124–141 行）**原封不动**（作历史 witness），
+对应关系：
+
+| `StepAJoin` 行 | 旧 | 新（本文件） | 全参数？ |
+|---|---|---|---|
+| 124 | `stepAsteps 4 1 1 2 1 [(1,false)] + 1 + 4 = 86` | —（步数定义本身就是全参数，`StepAJoin.stepAback_run` 已是全参数定理） | 无需 |
+| 127 | `stepAback.run 86 in = out` | —（同一条已由 `StepAJoin.stepAback_run` 全参数覆盖） | 无需 |
+| 134 | `∀ c ∈ left, c ≠ y`（单参数） | `stepAOut_left_noY` / `stepAOut_left_no_y` | ✅ 全参数 |
+| 137 | `head = z`（单参数） | `stepAOut_head_eq_z`（+ `stepAOut_head_ne_y` / `stepAOut_head_ne_o`） | ✅ 全参数 |
+| 141 | `left.length = 20`（单参数） | `stepAOut_left_length`（闭式）+ `stepAOut_left_length_test`（回落 20） | ✅ 全参数 |
+
+**新增的真守卫（旧文件里没有的）**：
+
+| 定理 | 说什么 |
+|---|---|
+| `stepAOut_ne_restore_entry` | 出口不是 `restore` 的任何入口型（全参数，下游参数也全称） |
+| `stepAOut_to_restore_noop` | 真接上去：`restore` 一步接受、**一格未写**（静默空转） |
+| `stepAOut_ne_cmpU_entry` | 出口不是 `cmpU` 的任何入口型（全参数） |
+| `stepAOut_to_cmpU_reject` | 真接上去：`cmpU` 一步拒绝（零进展） |
+
+**没做到 / 诚实清单**：
+
+* 「`y ∈ stepAOut.left → y ∈ L`」（反方向）**未证**。现在只证了
+  「`NoY L → NoY left`」—— 对守卫够用（重定义里多塞一个 `y` 就会让这条编译不过），
+  但不是 `iff`。要补需把左文展成 11 段 `++` 链逐段 `List.mem_append` 剥。
+* 「接错了以后继续跑 N 步仍是垃圾」**未做**（要跑完整台机才能算，同 `NOTES_SEAM_GUARD` §7）。
+* 没有给 `StepAJoin.lean` 的 5 条 `example` 加「仅此一组」注释（要求不改既有定理；
+  取代关系写在本节表格里）。
+-/
+
+#print axioms PvsNP.SeamGuard2.stepAOut_left_shape
+#print axioms PvsNP.SeamGuard2.stepAOut_head_eq_z
+#print axioms PvsNP.SeamGuard2.stepAOut_state_eq
+#print axioms PvsNP.SeamGuard2.encCellsW_noY
+#print axioms PvsNP.SeamGuard2.stepAOut_left_noY
+#print axioms PvsNP.SeamGuard2.stepAOut_left_no_y
+#print axioms PvsNP.SeamGuard2.stepAOut_left_length
+#print axioms PvsNP.SeamGuard2.stepAOut_left_length_test
+#print axioms PvsNP.SeamGuard2.stepAOut_head_ne_y
+#print axioms PvsNP.SeamGuard2.stepAOut_head_ne_o
+#print axioms PvsNP.SeamGuard2.stepAOut_ne_restore_entry
+#print axioms PvsNP.SeamGuard2.stepAOut_to_restore_noop
+#print axioms PvsNP.SeamGuard2.stepAOut_ne_cmpU_entry
+#print axioms PvsNP.SeamGuard2.stepAOut_to_cmpU_reject
+#print axioms PvsNP.SeamGuard2.roundTM_run_shape
+#print axioms PvsNP.SeamGuard2.roundTM_run_ne_roundIn
+#print axioms PvsNP.SeamGuard2.roundTM_no_self_loop
+#print axioms PvsNP.SeamGuard2.roundTM_def_anchor
+#print axioms PvsNP.SeamGuard2.roundIn_def_anchor
+#print axioms PvsNP.T9Total.Steps.sum_arith_linear
+#print axioms PvsNP.T9Total.Steps.roundsSteps_closed_arith_only
+#print axioms PvsNP.T9Total.Steps.roundsSteps_closed
+#print axioms PvsNP.T9Total.Steps.roundsSteps_no_machine_reading
+
+
