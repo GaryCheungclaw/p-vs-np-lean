@@ -344,3 +344,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9Total.count_m2_overflow
 #print axioms PvsNP.T9Total.roundsSteps_m1
 #print axioms PvsNP.T9Total.roundsSteps_m2
+
+-- 外层枚举整链（EnumChainTM）：终点空间账显式 Cs=2 / Ds=1
+#print axioms PvsNP.EnumChain.chainTM_space_le
+#print axioms PvsNP.EnumChain.chainTM_space_le_Bacc
+#print axioms PvsNP.EnumChain.chainTM_space_le_accept
