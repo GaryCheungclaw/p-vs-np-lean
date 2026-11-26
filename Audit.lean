@@ -547,3 +547,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ceTM_acc_fortySix
 #print axioms PvsNP.acceptsInSpace_not_mono_space
 #print axioms PvsNP.naive_padLen_bridge_fails
+
+-- codeOracle 收尾：预算算术 + 空间单调反例（路线级否定）
+#print axioms PvsNP.pow_add_le_padLen_succ
+#print axioms PvsNP.acceptsInSpace_not_mono_space
+#print axioms PvsNP.naive_padLen_bridge_fails
