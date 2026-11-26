@@ -23,11 +23,12 @@ import PvsNP.T9Loop4
 | 刷新机整条链（`markMirror ▸ slotWriteS`，解耦） | `mwGen_run` |
 | 一轮的真不变量（**无** `m = m'` 前提） | `roundGenInv` / `roundGen_run` |
 | 下一轮接得上（**无条件**） | `roundGen_feeds_next` |
-| `k = 3` 真跑 + 步数账 | `round3Gen_run` / `roundGen_steps_bound` |
+| `k = 3` 真跑 + 步数账 | `roundGen3_run` / `roundGen3_steps_bound` |
 
 **旧定理一条不动**：`T9B2.mmIn` / `T9B2.mm_run` 仍在原处，但已被 `mmInGen` **取代**
 （`mmInGen_self` 说它是 `q = mir = m` 的特例）；`T9C.round_closed_iff` 仍在原处，
-但它描述的**边界已解除**（`round_closed_iff_dissolved`：解耦后那条充要条件不再是接得上的必要条件）。
+但它描述的**边界已解除**（`roundGen_feeds_next`：解耦后接得上不需要那条条件；
+`roundGen_needs_decoupling`：不改参数时带子确实变，所以解耦是必需的）。
 
 判据：零 sorry、零 `admit`、零新公理（只 `propext` / `Classical.choice` / `Quot.sound`）。
 -/

@@ -17,6 +17,7 @@ import PvsNP.T9Loop
 import PvsNP.T9Loop2
 import PvsNP.T9Loop3
 import PvsNP.T9Loop4
+import PvsNP.T9Loop5
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
@@ -49,6 +50,19 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9C.round2_run
 #print axioms PvsNP.T9C.round3_run
 #print axioms PvsNP.T9C.round_steps_bound
+
+-- T9 第五批（T9Loop5）：mmInGen 解耦（状态格 q / 镜像格 mir 两个独立参数）
+#print axioms PvsNP.T9D.mmGen_run
+#print axioms PvsNP.T9D.mmGen_safe
+#print axioms PvsNP.T9D.mmInGen_self
+#print axioms PvsNP.T9D.mwGen_run
+#print axioms PvsNP.T9D.roundGen_run
+#print axioms PvsNP.T9D.roundGenInv
+#print axioms PvsNP.T9D.roundGen_feeds_next
+#print axioms PvsNP.T9D.roundGen_needs_decoupling
+#print axioms PvsNP.T9D.roundGen2_run
+#print axioms PvsNP.T9D.roundGen3_run
+#print axioms PvsNP.T9D.roundGen3_steps_bound
 #print axioms exists_oracle_diag
 #print axioms OTM.unfold_eval
 #print axioms queryLang_mem_OracleP
