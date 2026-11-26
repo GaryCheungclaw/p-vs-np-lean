@@ -719,5 +719,40 @@ theorem ps_fin (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 2 ≤ P) :
     omega]
   rw [TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, h3b, TM.run_add, h4, h4b, TM.run_add, h5, h6]
 
+/-- 入口形状：`pInv` 在 `j = 0` 时就是「右边 `w^P ++ A ++ t` 接源段」。 -/
+theorem pInv_zero_eq (P k : ℕ) (A L R : List ΓL) :
+    pInv P k 0 A L R
+      = ⟨0, L, x, List.replicate P w ++ A ++ t :: (List.replicate (k + 1) o ++ z :: R)⟩ := rfl
+
+/-- **`j` 轮的复合**：从 `j = 0` 走到任意 `j ≤ k+1`。 -/
+theorem ps_rounds (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 3 ≤ P) :
+    ∀ j ≤ k + 1, pullSeg.run (j * (2 * P + 2 * A.length + 8)) (pInv P k 0 A L R)
+      = pInv P k j A L R := by
+  intro j
+  induction j with
+  | zero => intro _; rw [Nat.zero_mul]; rfl
+  | succ i ih =>
+    intro hle
+    have hi : i ≤ k + 1 := by omega
+    rw [Nat.succ_mul]
+    rw [TM.run_add, ih hi]
+    rcases Nat.eq_zero_or_pos i with h0 | hpos
+    · subst h0
+      exact ps_round_zero P k A L R hA (by omega)
+    · exact ps_round_pos P k i A L R hA hpos (by omega) (by omega)
+
+/-- **一段抄完**：从 `⟨0, L, x, w^P ++ A ++ t :: o^(k+1) ++ z :: R⟩` 出发，
+把源段的 `k+1` 个 `o` 全抄进格区，写 `s`、挪游标，接受。 -/
+theorem ps_run (P k : ℕ) (A L R : List ΓL) (hA : OZW A) (hP : k + 3 ≤ P) :
+    pullSeg.run ((k + 1) * (2 * P + 2 * A.length + 8) + (2 * P + 2 * A.length + 7))
+        ⟨0, L, x, List.replicate P w ++ A ++ t :: (List.replicate (k + 1) o ++ z :: R)⟩
+      = ⟨8, s :: (List.replicate (k + 1) o ++ L), x,
+          List.replicate (P - (k + 1) - 1) w ++ A ++ z ::
+            (List.replicate (k + 1) o ++ z :: R)⟩ := by
+  rw [← pInv_zero_eq]
+  rw [TM.run_add, ps_rounds P k A L R hA hP (k + 1) le_rfl]
+  exact ps_fin P k A L R hA (by omega)
+
 end GapBridge
+
 end PvsNP

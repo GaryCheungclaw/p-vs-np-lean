@@ -40,3 +40,7 @@ open PvsNP PvsNP.Natural
 #print axioms kindLang_mem_OracleP_hardSlice
 #print axioms upSliceLang_mem_OracleP_hardSlice
 #print axioms const_false_has_circuit
+#print axioms GapBridge.ps_run
+#print axioms GapBridge.ps_rounds
+#print axioms GapBridge.ps_fin
+#print axioms GapBridge.ps_sweep
