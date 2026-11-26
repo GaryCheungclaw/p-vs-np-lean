@@ -250,3 +250,11 @@ A'.reverse = w^P ++ t :: encU γ ++ encU γ ++ encU q1
   ⚠️ 留给第 7 步的坑：`stepA` 出口的 `cell 0` 被 `phase1` 涂成 `x^(q+1) z w^fill`，
   而 `toSlot0` 会把扫过的 `x` 全改成 `z` ⇒ 第 7 步装配**不能**让 `toSlot0` 的左扫覆盖
   `cell 0` 里那些标记（要么另加一台 `x → o`，要么让 `slotWrite` 在 cell 0 上重建）。
+- 18:0x–19:1x（子代理 `pvnp-build7`，worktree `/tmp/pvnp_stepB_a`）**第 7 步的两个阻塞判完 + 机器落地**：
+  `PvsNP/StepOneStep.lean`（§1 `toMark3` 数三个 `s` 停地标、§2 `rearm` 同宽反涂
+  `x^(q+1) z w^fill → o^(q+1) x w^fill`、§3 `slotWriteS` = `eraseSlot ▸ pushSlot ▸ copyRun`
+  取 `s` 边界、§4 `slotNavX` 左走到新格 `x`），每台带 `_run_state`，公理全白名单。
+  **A 判：`oneStep` 路径上不需要「表区→格区」导航机**（`stepA` 出口已在格区；`readDir` 不在这一趟里，
+  它属于分支阶段）；**B 判 (c)**：`rearm` + `s` 边界写槽，不动 `stepA`/`toSlot0`/`slotWrite` 的陈述。
+  端到端 `#eval` 通（`scratch/probe_e2e_step7.lean`）：出口逐字 = `cfgW₂In W q' k [(a,true)] P (s :: encU k)`。
+  余下：`oneStep_run` 细化本体（5 处 `seq_round` 交接）。详见 `NOTES_T3_gapD_design.md` §9。

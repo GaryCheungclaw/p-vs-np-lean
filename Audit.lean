@@ -97,3 +97,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumLoop.decInput_encInput
 #print axioms PvsNP.EnumLoop.encInput_inj
 #print axioms PvsNP.EnumLoop.init_ne_home
+#print axioms StepB.oneStep_run
+#print axioms StepB.oneStep_run_state
+#print axioms StepB.slotWriteS_run
+#print axioms StepB.slotWriteS_run_state
+#print axioms StepB.slotNavX_run
+#print axioms StepB.toSlot0_run
+#print axioms StepB.rearm_run
+#print axioms StepB.tm3_run

@@ -145,7 +145,7 @@ T9 总装不需要新编码；候选 3 省 300 行，但要重算每期的步数
 | 4 | `zMark`（`x→z`，1 步）+ run/safe | 40 | ✅ `StepSlotWrite.lean` §2（44 行），commit `549ca46`。`zMark` / `zMark_run` / `zMark_safe` / `zMark_tape`（`encHeadW W k` 原地变 `encCellW W k`，宽度不变） |
 | 5 | `toSlot0`：左扫 `{o,w,z,x}` 停在前地标 `s`，右 1 步 = 第 0 格第一个 `o`（`backToSep_run` 的同构推广） | 90–120 | ✅ `StepNavDir.lean` §1（151 行）。`toSlot0_run` / `toSlot0_run_state`：`A` 只有 `{o,w,z,x}` 时 `run (|A|+3) ⟨0, A ++ o :: s :: L, g, R⟩ = ⟨1, s :: L, o, (A.map slotId).reverse ++ slotId g :: R⟩`，`slotId` 即 `x ↦ z`（**上一块的坑按设计要求并进左扫**，见 §8）。超估价 31–61 行 = `toSlot0_run_state`（`seq` 用的前缀安全） |
 | 6 | `dirStep`：dir=1 用 `moveRight`；dir=0 用 `moveLeft` + 两个「无 `z`」扫（§5） | 100–140 | ✅ `StepNavDir.lean` §2–§4（383 行）。`dirStepR_run`（= `moveRight_run` 正序写法）、`eraseSlot`（无 `z` 擦格，边界 `s`，`2v+5` 步）、`pushSlot`（无 `z` 推光标，边界 `s`，`4(v+1)+2` 步）、`dirStepL_run`（`moveLeft ▸ eraseSlot ▸ pushSlot`，`dirStepLsteps npad u v` 步）。**§5 断言验不过**（机器级理由见 §8）：两个扫必须作用在**左文**、边界是 `s` |
-| 7 | 整趟 `oneStep_run`：`stepA(1–6) ▸ slotWrite ▸ zMark ▸ toSlot0`，出口**逐字** = `phase12_run_cfg` 入口，步数显式 | 150–200 | ⬜ |
+| 7 | 整趟 `oneStep_run`：`stepA(1–6) ▸ toMark3 ▸ rearm ▸ slotWriteS ▸ slotNavX ▸ toSlot0`（原计划的 `slotWrite ▸ zMark` 不成立：`stepA` 出口头压在**最右**的源段终止符上、且第 0 格已被涂成 `x^(q+1) z w^fill`，`eraseCell` 状态 1 只吃 `o` ⇒ 见 §9），出口**逐字** = `phase12_run_cfg` 入口，步数显式 | 150–200 | 🟡 机器 4 台全证完（§9.3，`StepOneStep.lean`）+ 端到端 `#eval` 通（§9.4）；**只剩细化 `oneStep_run` 本体**（§9.5，约 5 处 `seq_round` 交接） |
 | 8 | T9 总装（`stepTM` + T5 计数层） | 另计 | ⬜ |
 
 **2/3/4 实测总行数 361**（189 + 128 + 44，含注释与 `decide` 验算；不含探针 `scratch/probe_step234.lean` 71 行）。
@@ -256,3 +256,99 @@ commit：`e19f4ea`（§1 `toSlot0` + §2 `eraseSlot`）、`2ca342c`（§3 `pushS
 `#print axioms`：`toSlot0_run` / `toSlot0_run_state` / `eraseSlot_run` / `eraseSlot_run_state` /
 `pushSlot_run` / `pushSlot_run_state` / `dirStepR_run` / `dirStepL_run` 全部只
 `[propext, Classical.choice, Quot.sound]`（多数连 `Classical.choice` 都没有）。零 `sorry`。
+
+---
+
+## 9. 第 7 步（`oneStep_run`）施工记录：两个阻塞怎么解的（2026-11-26 18:0x–19:1x）
+
+### 9.1 阻塞 A：表区 → 格区的导航机（结论：**`oneStep` 路径上不需要**）
+
+`§8.6` 那条警告（`readDir` 出口头停在表区 `dir` 段的 `z` 上，接不上 `dirStep`）**成立**，
+但它属于**分支/索引阶段**（T9 的 `readDir ▸ dirStep`）。第 7 步的 `oneStep` 路径是
+
+```
+stepA(1–6) ▸ [导航] ▸ 写槽 ▸ 回槽
+```
+
+**里面没有 `readDir`** —— `stepA` 自己已经跑完了 `readState ▸ phaseFindHead ▸ moveRight ▸
+eraseCell ▸ pushx ▸ copyRun` 六段，出口整带留在**格区**（`stepAOut`），根本不去表区。
+`#eval` 实测（`scratch/probe_e2e_step7.lean`，`W=4,q=1,k=1,a=2,v=1,A=[(1,false)],L=[s]`）：
+
+```
+stepAIn 入口右带  = o z w s o o z w o o o x o o z w s o o z
+stepA 出口        = left "oosw xooz ooow z oos w z xx s"   head z   right ""   state=accept
+```
+
+即出口是 `... | x^(q+1) z w^fill | ...`（`x,x,s` 收尾 = `q+1` 个 `x` 再是 `L` 前的地标 `s`），
+头压在**源段终止符 `z`** 上、在整带**最右**；而写槽/回槽要的头在格区**最左**。
+⇒ 需要的不是「表区→格区」那一台，而是**格区内部的两次导航**：
+
+1. `toMark3`：左走数 **3 个 `s`**，停在第三个（= `L` 头的地标）上。格内编码一律不含 `s`，
+   所以「数三个」是**形状可判**的、与 `P`(=左文) 内容无关；第三个 `s` 用 `Dir.stay` 接受，
+   头正落在它上面（否则 `P=[]` 时继续左走会撞 blank 不终止）。
+2. `slotNavX`：写槽完毕头停在源段终止符 `z`，新格在左边，左走到那个 `x` 为止。
+
+**不引入 `y` 地标**：插 `y` 会把入口改成 `L' = y :: P`，`cfgW₂In` 的逐字形状（`L := s :: L'`）
+就对不上了；数 `s` 版本入口保持 `L' = P` 不变。
+
+### 9.2 阻塞 B：第 0 格被两方争用（选 **(c)**：同宽反涂 + `s` 边界写槽）
+
+**根因（代码坐实，不只是 `toSlot0` 的问题）**：`StepErase.eraseCell` 在状态 1 **只吃 `o`**
+（`o → w`）并要求撞 `z`；`stepA` 涂过的格是 `x^(q+1) z w^fill`，第一个符号是 `x`
+⇒ **进不去**，直接 `reject`。所以只改 `toSlot0` 的边界条件不够，方案 (a) 单独不成立。
+
+选 (c) = 两台小机器，工具链**只实例化既有定理**：
+
+* `rearm`（`Fin 4`，**约 40 行**）：在地标 `s` 上右移一格，把 `x^(q+1) z w^fill`
+  **就地、同宽**改写成 `o^(q+1) x w^fill`（`x → o` 一路右移，最后把那个 `z` 写成 `x`）。
+  这正好是 `eraseSlot` 的入口形状，宽度守恒（不搬符号 ⇒ 不用右移插入机）。
+* `slotWriteS` = `eraseSlot.seq (pushSlot.seq StepWrite.copyRun)`：三段**原样实例化**，
+  唯一区别是**边界取 `s`**（第 0 格左边的地标就是 `s`，格内不含 `s`），而 `Carry.copyRun_slot`
+  的 `L` 是全称量化的（不要求 `z :: L`）⇒ 不需要新机器、不需要改 `slotWrite`。
+
+**没削弱任何既有定理**：`stepA` / `toSlot0` / `slotWrite` / `zMark` / `eraseSlot` / `pushSlot`
+的陈述一条没动，全是实例化 + 组合。
+
+### 9.3 本块新增（`PvsNP/StepOneStep.lean`，零 `sorry`）
+
+| 机器 | 行数 | 出口 |
+|---|---|---|
+| `toMark3`（`Fin 5`） | ~120 | `run (|X1|+|X2'|+|X3'|+6) ⟨0, X1 ++ s :: (a2 :: X2' ++ s :: b2 :: X3' ++ s :: P), g, R⟩ = ⟨3, P, s, …⟩` |
+| `rearm`（`Fin 4`） | ~90 | `run (m+3) ⟨0, P, s, x^(m+1) z :: R⟩ = ⟨2, o^(m+1) ++ s :: P, x, R⟩` |
+| `slotWriteS`（`Fin 5 ⊕ (Fin 6 ⊕ Fin 10)`） | ~80 | `run (2v+5 + 1 + (4(v+1)+2 + 1 + csteps k (W-1))) ⟨inl 0, o^(v+1) ++ s :: L, x, w^(W-v-2) ++ s :: encU k ++ R⟩ = ⟨inr (inr 8), slotOut k (W-1) (s :: L), z, R⟩` |
+| `slotNavX`（`Fin 3`） | ~80 | `run (|K|+2) ⟨0, K ++ x :: A, g, R⟩ = ⟨1, A, x, K.reverse ++ g :: R⟩`（`K` 不含 `x`） |
+
+每台都带 `_run_state`（前缀不停机），`seq_round` 直接可用。`#print axioms` 全部
+`[propext, Quot.sound]`（`slotWriteS_run_aux` 另含 `Classical.choice`）。
+
+### 9.4 端到端 `#eval` 复核（`scratch/probe_e2e_step7.lean`）
+
+`oneStep = stepA.seq (toMark3.seq (rearm.seq (slotWriteS.seq (slotNavX.seq toSlot0))))`，
+基线实例真跑：
+
+```
+入口 (stepAIn)         右带 = o z w s o o z w o o o x o o z w s o o z
+stepA 出口             left=oosw xooz ooow z oos w z xx s        head z
+整趟 oneStep 出口      left="s"   head=o   right=ozw s oozw oooz ooxw s ooz   state=accept
+                       且 run 400 = run 401（已停）
+```
+
+出口右带逐字解码 = `encCellW 4 1 ++ s :: encCellW 4 1 ++ encCellW 4 2 ++ encHeadW 4 1
+++ s :: encU 1`，配 `left = s :: []`、`head = o`：
+
+```
+= cfgW₂In W q' k [(a,true)] P (s :: encU k)     （q'=1, k=1, a=2, P=[]）
+```
+
+即**逐字**等于 `phase12_run_cfg` 的入口（`cfgW₂In_readState` 是 `rfl`）。
+这与 `§2` 的编码口径、`§0` 的「状态槽钉第 0 格」结论一致。
+
+### 9.5 还差什么（下一步接手点）
+
+* `oneStep_run` 的**细化证明**（把 9.4 的 `#eval` 变成定理）：五处 `seq_round` 交接 +
+  三段区间拆分（`toMark3` 的 `X1/X2'/X3'` 实例化要 `W-k-2 ≥ 1`、`W-q-2 = 0` 与 `> 0` 两种情况）
+  + `slotWriteS` 的 `pad = W-1` 记账。步数写成
+  `stepAsteps W q k a v A + 1 + (toMark3steps + 1 + (m+3) + 1 + swsSteps v k W + 1 + (|K|+2) + 1 + (q'+3))`。
+* 结构性发现（T9 要记）：`stepA` **消耗** trailer 格（`A ++ (a,true)::(v,false)::[]`
+  → `A ++ (a,false)::(g',true)::[]`），下一轮 `stepA` 入口需要多一格 ⇒ 循环对 `phase12`
+  形状闭合、对 `stepA` 不闭合，T9 必须补 padding/备用（零）格。
