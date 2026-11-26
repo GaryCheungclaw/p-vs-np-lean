@@ -1,5 +1,15 @@
 # NOTES_T3_stepB2 — `dirStep` 分支机 + `stepB` 串机 + `stepTM` 收口
 
+> ## ⚠️ 口径（2026-11-26 20:4x 改，**本文件以下内容是备选线，不是主链**）
+>
+> **主链 = 固定槽那套**（`PvsNP/StepOneStep.lean` 的 `oneStep` + `ChainJoin` 接缝）。
+> 本文件收的 `stepB2` / `stepTM`（= `sB3 ▸ dirStep ▸ phase12`）**降级为备选**：代码保留（`StepBAssemble.lean`）、
+> 不删、不再投人力。理由：`sB3` 入口头在 `y`、左文从 `s` 起，接不上 `stepA` 出口（头 `z`、左文从 `o` 起），
+> 快一倍但为省 100 步要写一台转换机，不划算。**两条不混接。**
+>
+> 本文件里 §6 的「没做的」两条中，第 2 条（`stepA ▸ stepB` 未做）**已由架构决定关闭**：
+> 不做了，就用固定槽那条。第 1 条（左支入口）的现实口径见 `NOTES_T3_final.md`。
+
 日期：2026-11-26 晚 · 工作副本 `/tmp/pvnp_stepB_a`（分支 `stepb_261126`，起点 `527639b`）
 文件：`PvsNP/StepBAssemble.lean`（~820 行）· 探针 `scratch/probe_assemble.lean`（`#eval` 逐字打印）
 
