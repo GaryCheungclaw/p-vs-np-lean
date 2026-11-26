@@ -110,3 +110,5 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.BranchMirror.slotSep_run
 #print axioms PvsNP.BranchMirror.slotSep_run_state
 #print axioms PvsNP.BranchMirror.slotSep_on_dirStepL
+#print axioms PvsNP.BranchMirror.dirStepL_run_state
+#print axioms PvsNP.BranchMirror.tail3L_run
