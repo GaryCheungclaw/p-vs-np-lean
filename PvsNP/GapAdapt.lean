@@ -328,5 +328,23 @@ theorem carry3_from_marks (pad : ℕ) (k1 k2 k3 : ℕ) (L : List ΓL) (R : List 
 #print axioms PvsNP.GapAdapt.fillFromGap_run
 #print axioms PvsNP.GapAdapt.carry3_from_marks
 
+/-! ## 4. 具体验算（`decide` 真跑，不套定理） -/
+
+-- 缝 `w w w`（ν=2）：`7` 步 → `x w s`
+example : markGap.run 7 ⟨(0 : Fin 6), [], w, [w, w, o]⟩
+    = ⟨(4 : Fin 6), [], x, [w, s, o]⟩ := by decide
+
+-- 回头：`5` 步 → `w w w`
+example : unmarkGap.run 5 ⟨(0 : Fin 5), [], x, [w, s, o]⟩
+    = ⟨(3 : Fin 5), [], w, [w, w, o]⟩ := by decide
+
+-- 缝 `w w w w o`（ν=3）：`9` 步 → `x w w s o`
+example : markGap.run 9 ⟨(0 : Fin 6), [], w, [w, w, w, o]⟩
+    = ⟨(4 : Fin 6), [], x, [w, w, s, o]⟩ := by decide
+
+#print axioms PvsNP.GapAdapt.markGap_run
+#print axioms PvsNP.GapAdapt.unmarkGap_run
+#print axioms PvsNP.GapAdapt.mark_unmark
+
 end GapAdapt
 end PvsNP
