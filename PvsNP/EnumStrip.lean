@@ -646,5 +646,15 @@ theorem strip_exit_run_state {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Boo
       ((closeTM B).run N ((closeTM B).init (c :: cs))).state := by
   exact padded_run_state (closeTM B) hbl (strip_handoff_padded B m l c cs) N
 
+/-! ## 8. 自查（公理审计） -/
+
+#print axioms run_tapeLen_le
+#print axioms strip_count_run
+#print axioms strip_encInput_run
+#print axioms strip_init_run
+#print axioms strip_exit_padded
+#print axioms strip_handoff_padded
+#print axioms strip_exit_run_state
+
 end EnumLoop
 end PvsNP
