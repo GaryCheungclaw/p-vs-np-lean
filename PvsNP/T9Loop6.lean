@@ -243,5 +243,98 @@ theorem srcShrink_run_g (c k : ℕ) (hck : c < k) (L0 : List ΓL) (a : ΓL) (R :
     rw [show k - c = m + 2 by omega, hm', hz', show k - c - 1 = m + 1 by omega]
     rw [srcShrink_mark c k m (z :: (List.replicate (c + 1) o ++ (s :: L0))) a R]
 
+/-! ## 3. 那一缝的**精确**结论：缝 = 格块，一格都少不了
+
+先把 `oneStep` 出口 / `roundIn` 入口写成同一个「外壳」：
+
+```
+roundMid W m │ cell m │ 格块 B │ s │ src │ R6      ← oneStep 出口
+roundMid W m │ cell m │        s │ src │ R₂      ← roundIn 入口（R₂ 自由）
+```
+
+于是两条结论（全参数全称）：
+
+* `oneStepOut_seam_len`：把 `R₂` 取成 `B ++ R6`，两条带子**逐符号数一样长**——
+  所以搬段机是**置换**，不需要一个空白格（右边 `R6` 是任意内容，也当不了草稿纸）。
+* `oneStepOut_seam_closed_iff`：原样接上 ⟺ `B = []`；而 `B` 恒非空——
+  所以**搬段机不是可选项**，而且它要搬的恰好是格块本身。 -/
+
+open PvsNP.StepB (oneStepOut)
+open PvsNP.T9C (roundIn roundMid roundIn_right oneStepOut_right_shape roundOut roundOut_right
+  roundSuf)
+
+/-- **缝的长度账**：`R₂` 取成格块时，`oneStep` 出口与 `roundIn` 入口等长（置换）。 -/
+theorem oneStepOut_seam_len (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (oneStepOut W q m k a v A L R6).right.length
+      = (roundIn W m k L (encCellsW W (A ++ [(a, false), (k, true)]) ++ R6)).right.length := by
+  rw [oneStepOut_right_shape, roundIn_right]
+  simp only [roundSuf, List.length_append, List.length_cons]
+  omega
+
+/-- **缝什么时候能原样接上**：⟺ 格块为空。 -/
+theorem oneStepOut_seam_closed_iff (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    ((oneStepOut W q m k a v A L R6).right
+        = (roundIn W m k L (encCellsW W (A ++ [(a, false), (k, true)]) ++ R6)).right)
+      ↔ encCellsW W (A ++ [(a, false), (k, true)]) = [] := by
+  rw [oneStepOut_right_shape, roundIn_right]
+  simp only [roundSuf]
+  constructor
+  · intro h
+    have h2 : encCellW W m ++ (encCellsW W (A ++ [(a, false), (k, true)])
+        ++ (s :: (Lookup.encU k ++ R6)))
+        = encCellW W m ++ (s :: (Lookup.encU k
+            ++ (encCellsW W (A ++ [(a, false), (k, true)]) ++ R6))) :=
+      List.append_cancel_left h
+    have h3 : encCellsW W (A ++ [(a, false), (k, true)]) ++ (s :: (Lookup.encU k ++ R6))
+        = s :: (Lookup.encU k ++ (encCellsW W (A ++ [(a, false), (k, true)]) ++ R6)) :=
+      List.append_cancel_left h2
+    by_contra hne
+    exact PvsNP.T9B2.cons_s_ne_cells W (A ++ [(a, false), (k, true)])
+      (Lookup.encU k ++ (encCellsW W (A ++ [(a, false), (k, true)]) ++ R6))
+      (s :: (Lookup.encU k ++ R6)) (by simp) h3.symm
+  · intro h
+    rw [h]
+    simp
+
+/-- 单格编码非空。 -/
+theorem encCellW_ne_nil (W v : ℕ) : encCellW W v ≠ [] := by
+  intro h
+  have := congrArg List.length h
+  simp [encCellW, List.length_append, List.length_replicate] at this
+
+/-- 头格编码非空。 -/
+theorem encHeadW_ne_nil (W v : ℕ) : encHeadW W v ≠ [] := by
+  intro h
+  have := congrArg List.length h
+  simp [encHeadW, List.length_append, List.length_replicate] at this
+
+/-- **格块恒非空**。 -/
+theorem encCellsW_ne_nil (W : ℕ) : ∀ (vs : List (ℕ × Bool)), vs ≠ [] → encCellsW W vs ≠ [] := by
+  intro vs
+  cases vs with
+  | nil => intro h; exact absurd rfl h
+  | cons hd tl =>
+    intro _ h0
+    obtain ⟨v, b⟩ := hd
+    cases b with
+    | false =>
+      have hunf : encCellsW W ((v, false) :: tl) = encCellW W v ++ encCellsW W tl := by
+        simp [encCellsW]
+      rw [hunf] at h0
+      exact encCellW_ne_nil W v (List.append_eq_nil_iff.mp h0).1
+    | true =>
+      have hunf : encCellsW W ((v, true) :: tl) = encHeadW W v ++ encCellsW W tl := by
+        simp [encCellsW]
+      rw [hunf] at h0
+      exact encHeadW_ne_nil W v (List.append_eq_nil_iff.mp h0).1
+
+/-- **格块恒非空**：缝永远不可能「原样」接上（全参数全称）。 -/
+theorem oneStepOut_seam_never (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (oneStepOut W q m k a v A L R6).right
+      ≠ (roundIn W m k L (encCellsW W (A ++ [(a, false), (k, true)]) ++ R6)).right := by
+  intro h
+  have hiff := (oneStepOut_seam_closed_iff W q m k a v A L R6).1 h
+  exact encCellsW_ne_nil W (A ++ [(a, false), (k, true)]) (by simp) hiff
+
 end T9E
 end PvsNP
