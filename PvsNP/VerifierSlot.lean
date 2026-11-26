@@ -225,5 +225,171 @@ theorem chainTM_run_accept_of_rounds (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1
   rw [hclose, hcst]
   exact (chainTM_accept B l.length).symm
 
+/-! ## 5. 空间账 ⇒ 「接受 + 全程 `2(|x|+1)`」一束（`B` 任意） -/
+
+/-- **接受 + 全程空间一束**：整链跑到接受那个时刻，同时给出全程格数 `≤ 2·(|x|+1)`。
+前提全是内层机的逐轮数据（`AcceptRound` / `RejectRound`），`B` 任意。 -/
+theorem chainGen_accept_and_space (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as)
+    (slot : InnerSlot B) {b k₀ : ℕ} {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    (hacc : ∀ (j : ℕ), j < k₀ → ∀ sj, incN j (List.replicate m false) = some sj →
+      AcceptRound B b 1 sj)
+    (hrej : RejectRound B b 1 s₀) :
+    ∃ K, K ≤ k₀ * (b + 2 * m + 7) + b + 1 ∧
+      ((EnumChain.chainTM B l.length).run
+        (((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1 + K))
+        ((EnumChain.chainTM B l.length).init
+          (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).state
+      = (EnumChain.chainTM B l.length).accept ∧
+      ∀ i ≤ ((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1 + K),
+        ((EnumChain.chainTM B l.length).run i
+          ((EnumChain.chainTM B l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+        ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  obtain ⟨K, hK, -, hrun, hnh⟩ :=
+    loop_found_blanks_rounds B slot.hblank slot.hne slot.hsA slot.hsR hs₀ hacc hrej
+  refine ⟨K, hK, ?_⟩
+  have hbl : (closeTM B).blank = none := by simp [closeTM, TM.seq, padBlankTM]
+  have hrep : List.replicate m false = false :: List.replicate (m - 1) false :=
+    replicate_false_cons hm
+  -- ### 空间：枚举段终点 `≤ m+2`，再由 `closeTM_loop_phase_space_le` + §4 的 `chainTM_space_le`
+  have hlen : s₀.length = m := by
+    have := incN_length k₀ (List.replicate m false) s₀ hs₀
+    simpa using this
+  have hsne : s₀ ≠ [] := by
+    intro h0; rw [h0] at hlen; simp at hlen; omega
+  have hsp : ∀ i ≤ K, ((loopTM B).run i
+      (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)).space ≤ m + 2 := by
+    have hfin : ((loopTM B).run K
+        (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)).space ≤ m + 2 := by
+      rw [hrun, homeBlanks_space_any _ hsne, hlen]
+    exact run_space_le_of_final (loopTM B) _ hfin
+  have hstate : ((EnumChain.chainTM B l.length).run
+      (((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1 + K))
+      ((EnumChain.chainTM B l.length).init
+        (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).state
+      = (EnumChain.chainTM B l.length).accept := by
+    have hclose0 : (closeTM B).run ((2 * m + 2) + 1 + K)
+        ((closeTM B).init (List.replicate m false)) =
+          seqWrap (Q₁ := Fin 4) (homeBlanks (Sum.inr 4) s₀ 1) :=
+      closeTM_run_from_handoff B hm (homeBlanks (Sum.inr 4) s₀ 1) hrun
+        (fun i hi => by
+          have h := hnh i hi
+          intro hc
+          exact h (Or.inr hc))
+    have hclose : (closeTM B).run ((2 * m + 2) + 1 + K)
+        ((closeTM B).init (false :: List.replicate (m - 1) false)) =
+          seqWrap (Q₁ := Fin 4) (homeBlanks (Sum.inr 4) s₀ 1) := by
+      rw [← hrep]
+      exact hclose0
+    have hcst : (seqWrap (Q₁ := Fin 4) (homeBlanks (Sum.inr 4) s₀ 1) :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)).state =
+          (Sum.inr (Sum.inr (4 : Fin 6)) : Fin 4 ⊕ (Qb ⊕ Fin 6)) := by
+      rw [seqWrap_state]
+      rfl
+    have hstrip := stripClose_run B m hm l hl a as false (List.replicate (m - 1) false) htab
+      ((2 * m + 2) + 1 + K)
+    rw [hrep]
+    rw [show EnumChain.chainTM B l.length = stripCloseTM B l.length from rfl]
+    rw [hstrip]
+    rw [strip_exit_run_state B hbl m l false (List.replicate (m - 1) false)
+      ((2 * m + 2) + 1 + K)]
+    rw [hclose, hcst]
+    exact (chainTM_accept B l.length).symm
+  have hspace : ∀ i ≤ ((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1 + K),
+      ((EnumChain.chainTM B l.length).run i
+        ((EnumChain.chainTM B l.length).init
+          (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+        ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+    have hmain := chainTM_space_le_accept B m hm l hl a as htab (K := K)
+      (fun i hi => by have := hsp i hi; omega) hnh
+    intro i hi
+    exact hmain i hi
+  exact ⟨hstate, hspace⟩
+
+/-! ## 6. 步数预算：只经每轮步数 `b` 依赖内层机 -/
+
+/-- `4·n ≤ 4^n`（`n ≥ 1`）。 -/
+theorem four_mul_le_four_pow : ∀ n : ℕ, 1 ≤ n → 4 * n ≤ 4 ^ n
+  | 0, h => absurd h (by omega)
+  | 1, _ => by norm_num
+  | (k + 2), _ => by
+    have ih : 4 * (k + 1) ≤ 4 ^ (k + 1) := four_mul_le_four_pow (k + 1) (by omega)
+    have hstep : 4 ^ (k + 2) = 4 ^ (k + 1) * 4 := by ring
+    have h4 : 4 ≤ 4 ^ (k + 1) := by
+      calc 4 = 4 ^ 1 := rfl
+        _ ≤ 4 ^ (k + 1) := Nat.pow_le_pow_right (by norm_num) (by omega)
+    have hgoal : 4 * (k + 2) = 4 * (k + 1) + 4 := by ring
+    rw [hgoal, hstep]
+    nlinarith [ih, h4]
+
+/-- `n + 2 ≤ 2^n`（`n ≥ 2`）。 -/
+theorem n_add_two_le_two_pow : ∀ n : ℕ, 2 ≤ n → n + 2 ≤ 2 ^ n
+  | 0, h => absurd h (by omega)
+  | 1, h => absurd h (by omega)
+  | 2, _ => by norm_num
+  | (k + 3), _ => by
+    have ih : k + 2 + 2 ≤ 2 ^ (k + 2) := n_add_two_le_two_pow (k + 2) (by omega)
+    have hstep : 2 ^ (k + 3) = 2 ^ (k + 2) * 2 := by ring
+    rw [hstep]
+    nlinarith [ih]
+
+/-- **步数预算（与内层机无关的纯算术）**：若每轮步数 `b + 2m + 7 ≤ 2^n`，则整链跑到
+接受那个时刻 `≤ configCount k 3 (n³+3)`。这里 `k` 只需 `≥ 1`，`b` 是内层机的唯一入口。 -/
+theorem budget_gen {m n b Kc k₀ k L : ℕ} (hm : 1 ≤ m) (hk : 1 ≤ k)
+    (hL : (m + 1) + L + m = n) (hk₀ : k₀ < 2 ^ m)
+    (hb : b + 2 * m + 7 ≤ 2 ^ n)
+    (hK : Kc ≤ k₀ * (b + 2 * m + 7) + b + 1) :
+    ((m + 1) + L) + 1 + ((2 * m + 2) + 1 + Kc) ≤ configCount k 3 (n ^ 3 + 3) := by
+  have hn : 3 ≤ n := by
+    have h : n = m + 1 + L + m := hL.symm
+    omega
+  unfold configCount
+  have hmn : m ≤ n := by omega
+  -- 左边化成 n + m + 4 + Kc
+  have hleft : ((m + 1) + L) + 1 + ((2 * m + 2) + 1 + Kc) = n + m + 4 + Kc := by omega
+  rw [hleft]
+  -- `k₀·(b+2m+7) ≤ 2^m·2^n ≤ 4^n`，`b+1 ≤ 2^n`
+  have h4n : 2 ^ m * 2 ^ n ≤ 4 ^ n := by
+    calc 2 ^ m * 2 ^ n = 2 ^ (m + n) := (pow_add 2 m n).symm
+      _ ≤ 2 ^ (n + n) := Nat.pow_le_pow_right (by norm_num) (by omega)
+      _ = 4 ^ n := by
+          calc 2 ^ (n + n) = 2 ^ n * 2 ^ n := pow_add 2 n n
+            _ = (2 * 2) ^ n := (mul_pow 2 2 n).symm
+            _ = 4 ^ n := by norm_num
+  have hKe : k₀ * (b + 2 * m + 7) ≤ 4 ^ n :=
+    le_trans (Nat.mul_le_mul (by omega : k₀ ≤ 2 ^ m) hb) h4n
+  have hbe : b + 1 ≤ 2 ^ n := by omega
+  have hpow2 : 2 ^ n ≤ 4 ^ n := Nat.pow_le_pow_left (show (2:ℕ) ≤ 4 by norm_num) n
+  have hKc : Kc ≤ 2 * 4 ^ n := by omega
+  -- `n + m + 4 ≤ 2·4^n`
+  have hnm : n + m + 4 ≤ 2 * 4 ^ n := by
+    have h1 : n + 2 ≤ 2 ^ n := n_add_two_le_two_pow n (by omega)
+    nlinarith
+  -- 汇总
+  have hS : n ≤ n ^ 3 + 3 := by
+    have h : n ≤ n ^ 3 := by
+      have h2 := Nat.pow_le_pow_right (show 1 ≤ n by omega) (show 1 ≤ 3 by norm_num)
+      simpa using h2
+    exact Nat.le_trans h (Nat.le_add_right _ 3)
+  have h4S : 4 ^ n ≤ 4 ^ (n ^ 3 + 3) := Nat.pow_le_pow_right (by norm_num) hS
+  have hcoef : 4 ≤ k * (n ^ 3 + 3 + 1) := by
+    have h1 : 4 ≤ n ^ 3 + 3 + 1 := by
+      have := Nat.one_le_pow 3 n (by omega)
+      omega
+    nlinarith
+  have hstep1 : n + m + 4 + Kc ≤ 4 * 4 ^ n := by omega
+  have hstep2 : 4 * 4 ^ n ≤ 4 * 4 ^ (n ^ 3 + 3) := Nat.mul_le_mul_left 4 h4S
+  have hstep3 : 4 * 4 ^ (n ^ 3 + 3) ≤ k * (n ^ 3 + 3 + 1) * 4 ^ (n ^ 3 + 3) :=
+    Nat.mul_le_mul_right _ hcoef
+  have hcomb : n + m + 4 + Kc ≤ k * (n ^ 3 + 3 + 1) * 4 ^ (n ^ 3 + 3) :=
+    le_trans hstep1 (le_trans hstep2 hstep3)
+  have h4eq : (3 + 1 : ℕ) ^ (n ^ 3 + 3) = 4 ^ (n ^ 3 + 3) := by norm_num
+  rw [h4eq]
+  omega
+
 end VerifierSlot
 end PvsNP
+
