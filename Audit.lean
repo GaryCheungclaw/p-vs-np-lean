@@ -444,3 +444,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.TM.space_init_le
 #print axioms PvsNP.two_mul_add_le
 #print axioms PvsNP.tagScan_decides
+/-! T5' halt（HaltBound）：停机后冻结入口 + `K` 显式化（`∀ i ≤ 常数 + n^d`）+ `configCount` 接整机实数 -/
+#print axioms PvsNP.HaltBound.run_eq_of_halted_run
+#print axioms PvsNP.HaltBound.space_le_of_halted_run_of_final
+#print axioms PvsNP.HaltBound.closeTM_Bpar_run_accept
+#print axioms PvsNP.HaltBound.chainTM_space_le_accept_Bpar_of_N
+#print axioms PvsNP.HaltBound.eight_m_add_fifteen_le_pow
+#print axioms PvsNP.HaltBound.chainTM_space_le_accept_Bpar_poly_all
+#print axioms PvsNP.HaltBound.chainTM_state_card
+#print axioms PvsNP.HaltBound.option_bool_card
+#print axioms PvsNP.HaltBound.le_configCount_self
+#print axioms PvsNP.HaltBound.chainTM_space_le_accept_Bpar_configCount
+#print axioms PvsNP.HaltBound.chainTM_run_accept_Bpar_configCount

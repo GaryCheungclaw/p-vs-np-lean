@@ -80,6 +80,8 @@ theorem space_le_of_halted_run_of_final (M : TM Q Γ) {c : Cfg Q Γ} {K T B : �
 theorem closeTM_Bpar_run_accept (m : ℕ) (hm : 1 ≤ m) :
     ∃ K, K ≤ 8 * m + 15 ∧
       (closeTM Bpar).halted ((closeTM Bpar).run K ((closeTM Bpar).init (List.replicate m false))) ∧
+      ((closeTM Bpar).run K ((closeTM Bpar).init (List.replicate m false))).state
+        = (closeTM Bpar).accept ∧
       ((closeTM Bpar).run K ((closeTM Bpar).init (List.replicate m false))).space ≤ m + 2 := by
   have hlen0 : (List.replicate m false).length = m := by simp
   have hne0 : (List.replicate m false) ≠ [] := by
@@ -123,10 +125,12 @@ theorem closeTM_Bpar_run_accept (m : ℕ) (hm : 1 ≤ m) :
     fun i hi h => hKnh i hi (Or.inr h)
   have hclose := closeTM_run_from_handoff Bpar hm
     (homeBlanks (Sum.inr 4) (true :: List.replicate (m - 1) false) 1) hKrun hnr
-  refine ⟨(2 * m + 2) + 1 + K, by omega, ?_, ?_⟩
+  refine ⟨(2 * m + 2) + 1 + K, by omega, ?_, ?_, ?_⟩
   · rw [hclose, ← hKrun]
     exact (seq_halted_seqWrap padBlankTM (loopTM Bpar)
       ((loopTM Bpar).run K (homeBlanks (Sum.inl Bpar.start) (List.replicate m false) 1))).2 hKhalt
+  · rw [hclose]
+    rfl
   · rw [hclose, seqWrap_space, homeBlanks_space_any (Sum.inr 4) hne1 1, hlen1]
 
 /-- **显式时刻版**：只要允许的步数 `N ≥ 8m+15`（足够 `closeTM Bpar` 跑到接受），
@@ -138,7 +142,7 @@ theorem chainTM_space_le_accept_Bpar_of_N (m : ℕ) (hm : 1 ≤ m)
       ((chainTM Bpar l.length).run i ((chainTM Bpar l.length).init
           (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
         ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
-  obtain ⟨Kc, hKc, hhalt, hsp⟩ := closeTM_Bpar_run_accept m hm
+  obtain ⟨Kc, hKc, hhalt, -, hsp⟩ := closeTM_Bpar_run_accept m hm
   have hKcN : Kc ≤ N := le_trans hKc hN
   -- ### 机器层：`closeTM` 的空白是 `none`；剥段交出的带子 = 理想入口 + 远端空白
   have hbl : (closeTM Bpar).blank = none := by simp [closeTM, TM.seq, padBlankTM]
@@ -213,6 +217,150 @@ theorem chainTM_space_le_accept_Bpar_of_N (m : ℕ) (hm : 1 ≤ m)
   exact le_trans (run_space_le_run (chainTM Bpar l.length)
     ((chainTM Bpar l.length).init
       (encInput m (l.flatMap CodeBits.unary) (List.replicate m false))) hi) hfin
+
+/-! ## 3. 把 `N` 换成 `n^dT5 + dT5`：结论里只剩输入长度 -/
+
+/-- `8m+15 ≤ n^dT5 + dT5`（`m ≤ n`）：停机预算的尾部常数也进显式多项式。 -/
+theorem eight_m_add_fifteen_le_pow {m n : ℕ} (hm : 1 ≤ m) (hmn : m ≤ n) :
+    8 * m + 15 ≤ n ^ T5.dT5 + T5.dT5 := by
+  have h1 : 8 * m + 15 ≤ 13 * (n + 1) := by
+    have : 13 * (n + 1) = 13 * n + 13 := by ring
+    omega
+  calc 8 * m + 15 ≤ 13 * (n + 1) := h1
+    _ = 13 * (n + 1) ^ 1 := by ring
+    _ ≤ n ^ T5.dT5 + T5.dT5 := T5.thirteen_le_pow n
+
+/-- **`K` 显式化（最终形状）**：`Bpar` 整链接受侧，空间界对
+`∀ i ≤ 常数 + (|x|^dT5 + dT5)` 成立 —— 不但没有 `K`，连「允许多少步」也是输入长度的
+多项式。这是 `T5.chainTM_space_le_accept_Bpar_poly` 的 `∀` 版。 -/
+theorem chainTM_space_le_accept_Bpar_poly_all (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2 * m + 2) + 1 +
+        ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5
+          + T5.dT5)),
+      ((chainTM Bpar l.length).run i ((chainTM Bpar l.length).init
+          (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+        ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  have hmlen : m ≤ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length := by
+    rw [encInput_length]
+    omega
+  refine chainTM_space_le_accept_Bpar_of_N m hm l hl a as htab (N := (2 * m + 2) + 1 +
+    ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5
+      + T5.dT5)) ?_
+  have h1 := eight_m_add_fifteen_le_pow (m := m) hm hmlen
+  omega
+
+/-! ## 4. `configCount` 接到整机实数 -/
+
+/-- `chainTM Bpar T` 的状态数：`(T+6) + (4 + (7 + 6)) = T + 23`。 -/
+theorem chainTM_state_card (T : ℕ) :
+    Fintype.card (Fin (T + 6) ⊕ (Fin 4 ⊕ (Fin 7 ⊕ Fin 6))) = T + 23 := by
+  rw [Fintype.card_sum, Fintype.card_sum, Fintype.card_sum]
+  simp only [Fintype.card_fin]
+
+/-- 符号数：`Option Bool` 三个元素（`none` / `some true` / `some false`）。 -/
+theorem option_bool_card : Fintype.card (Option Bool) = 3 := by
+  rw [Fintype.card_option]
+  rfl
+
+/-- `S ≤ configCount k m S`（`k, m ≥ 1`）：构型数总是比步数本身大。 -/
+theorem le_configCount_self {k m S : ℕ} (hk : 1 ≤ k) (hm : 1 ≤ m) : S ≤ configCount k m S := by
+  unfold configCount
+  have h3 : 1 ≤ k * (m + 1) ^ S := by
+    have hp : 0 < (m + 1 : ℕ) ^ S := pow_pos (by omega) _
+    have : 0 < k * (m + 1) ^ S := Nat.mul_pos (by omega) hp
+    omega
+  calc S ≤ S + 1 := Nat.le_succ S
+    _ = 1 * (S + 1) := (Nat.one_mul _).symm
+    _ ≤ (k * (m + 1) ^ S) * (S + 1) := Nat.mul_le_mul_right _ h3
+    _ = k * (S + 1) * (m + 1) ^ S := by ring
+    _ ≤ k * (S + 1) * (m + 1) ^ S + 1 := Nat.le_add_right _ 1
+
+/-- **`configCount` 版接到整机实数**：`chainTM Bpar (l.length)` 的状态数 `l.length+23`、
+符号数 `3`，所以步数允许跑到 `configCount (l.length+23) 3 (|x|^dT5+dT5)`（T9 的口径），
+空间界仍然是 `2(|x|+1)`。 -/
+theorem chainTM_space_le_accept_Bpar_configCount (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 +
+        configCount (l.length + 23) 3
+          ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5 + T5.dT5),
+      ((chainTM Bpar l.length).run i ((chainTM Bpar l.length).init
+          (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+        ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  have hmlen : m ≤ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length := by
+    rw [encInput_length]
+    omega
+  refine chainTM_space_le_accept_Bpar_of_N m hm l hl a as htab
+    (N := configCount (l.length + 23) 3
+      ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5
+        + T5.dT5)) ?_
+  have h1 := eight_m_add_fifteen_le_pow (m := m) hm hmlen
+  have h2 := le_configCount_self (k := l.length + 23) (m := 3)
+    (S := (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5
+      + T5.dT5) (by omega) (by norm_num)
+  omega
+
+/-- **跑到 `configCount` 步就落在接受态**（T9 `acceptsInSpace` 要的形状）。
+`k = l.length + 23`、`m = 3` 都是整机真实值；停机是证出来的，靠 `Padded` 搬到真实入口带。 -/
+theorem chainTM_run_accept_Bpar_configCount (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ((chainTM Bpar l.length).run ((m + 1) + (l.sum + l.length) + 1 +
+        configCount (l.length + 23) 3
+          ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5 + T5.dT5))
+      ((chainTM Bpar l.length).init
+        (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).state
+      = (chainTM Bpar l.length).accept := by
+  obtain ⟨Kc, hKc, hhalt, hacc, -⟩ := closeTM_Bpar_run_accept m hm
+  have hmlen : m ≤ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length := by
+    rw [encInput_length]
+    omega
+  have hKcBig : Kc ≤ configCount (l.length + 23) 3
+      ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5 + T5.dT5) := by
+    have h1 := eight_m_add_fifteen_le_pow (m := m) hm hmlen
+    have h2 := le_configCount_self (k := l.length + 23) (m := 3)
+      (S := (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5
+        + T5.dT5) (by omega) (by norm_num)
+    omega
+  have hbl : (closeTM Bpar).blank = none := by simp [closeTM, TM.seq, padBlankTM]
+  have hrep : List.replicate m false = false :: List.replicate (m - 1) false :=
+    replicate_false_cons hm
+  have hpad : Padded ((closeTM Bpar).init (List.replicate m false))
+      (⟨(closeTM Bpar).start, List.replicate ((m + 1) + (l.sum + l.length)) none, some false,
+        pack (List.replicate (m - 1) false)⟩ :
+          Cfg (Fin 4 ⊕ (Fin 7 ⊕ Fin 6)) (Option Bool)) := by
+    rw [hrep]
+    exact strip_handoff_padded Bpar m l false (List.replicate (m - 1) false)
+  have hhaltP : (closeTM Bpar).halted ((closeTM Bpar).run Kc
+      (⟨(closeTM Bpar).start, List.replicate ((m + 1) + (l.sum + l.length)) none, some false,
+        pack (List.replicate (m - 1) false)⟩ :
+          Cfg (Fin 4 ⊕ (Fin 7 ⊕ Fin 6)) (Option Bool))) :=
+    (padded_halted_iff (closeTM Bpar) hbl hpad Kc).2 hhalt
+  have hxeq : encInput m (l.flatMap CodeBits.unary) (List.replicate m false)
+      = encInput m (l.flatMap CodeBits.unary) (false :: List.replicate (m - 1) false) := by
+    rw [hrep]
+  have hstate_eq : ((chainTM Bpar l.length).run ((m + 1) + (l.sum + l.length) + 1 +
+      configCount (l.length + 23) 3
+        ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5 + T5.dT5))
+      ((chainTM Bpar l.length).init
+        (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).state
+      = Sum.inr ((closeTM Bpar).run (configCount (l.length + 23) 3
+          ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5 + T5.dT5))
+        (⟨(closeTM Bpar).start, List.replicate ((m + 1) + (l.sum + l.length)) none, some false,
+          pack (List.replicate (m - 1) false)⟩ :
+            Cfg (Fin 4 ⊕ (Fin 7 ⊕ Fin 6)) (Option Bool))).state := by
+    rw [show (chainTM Bpar l.length).init
+        (encInput m (l.flatMap CodeBits.unary) (List.replicate m false))
+        = (chainTM Bpar l.length).init
+          (encInput m (l.flatMap CodeBits.unary) (false :: List.replicate (m - 1) false)) from by
+      rw [hxeq]]
+    rw [stripClose_run Bpar m hm l hl a as false (List.replicate (m - 1) false) htab
+      (configCount (l.length + 23) 3
+        ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5 + T5.dT5))]
+  rw [hstate_eq, run_eq_of_halted_run (closeTM Bpar) hhaltP hKcBig,
+    padded_run_state (closeTM Bpar) hbl hpad Kc, hacc, closeTM_accept_eq, chainTM_accept]
 
 end HaltBound
 end PvsNP
