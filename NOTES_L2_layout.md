@@ -98,6 +98,13 @@ theorem canon_A_length (s) (S) : (canon s S).A.length = S -- ✅（等式）
      实现方式是**直接调 `G1.perRound_stepsOnInput`**，把它的 11 条前提逐条消掉
      （10 条是 `stepsOnInput_const`，`|A|` 那条是 `stepsOnInput_pow_add`）。
 3. 附带 `stepBsteps_le_of_legal`：阶段 7▸11 整链 `≤ 420·(n+1)²`（含 4 个 `csteps`）。
+4. **`PolyStep` 层（长度口径，`SpaceDecider.d` 那一侧吃的正是这个）**：
+   * `polyStep_pow_add : PolyStep (n ↦ n^d + d)`；
+   * `perRoundSteps_polyStep_of_space`：前提只剩 `PolyStep S`；
+   * `perRoundSteps_polyStep_canon`：**完全无条件**。
+
+也就是两个口径（`List Bool → ℕ` 与 `ℕ → ℕ`）都收口了：
+`perRound_stepsOnInput_canon`（输入带）+ `perRoundSteps_polyStep_canon`（长度）。
 
 ---
 

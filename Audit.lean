@@ -221,3 +221,6 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Tape.perRound_stepsOnInput_of_space
 #print axioms PvsNP.Tape.perRound_stepsOnInput_canon
 #print axioms PvsNP.Tape.stepBsteps_le_of_legal
+#print axioms PvsNP.Tape.polyStep_pow_add
+#print axioms PvsNP.Tape.perRoundSteps_polyStep_of_space
+#print axioms PvsNP.Tape.perRoundSteps_polyStep_canon

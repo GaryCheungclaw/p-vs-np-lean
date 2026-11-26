@@ -356,9 +356,67 @@ theorem stepBsteps_le_of_legal (L : Layout) (h : Legal L) (n : ℕ)
     StepB.sB2steps StepB.sB1steps Carry.carry3steps
   nlinarith [c1, c2, c3, hc4, hsq, Nat.zero_le n]
 
+/-! ## 6'. `PolyStep` 层：`PvsNP.perRoundSteps_polyStep` 的前提也全部消掉
+
+上一节是「输入带 `x`」口径；`PolySteps` 是「长度 `n`」口径。两边同时收口，
+因为 `SpaceDecider.d` 那一侧（`PolyInterface.spaceDecider_d_of_polyStep`）吃的是 `PolyStep`。 -/
+
+/-- **纯算术（`PolyStep` 口径）**：`n ↦ n^d + d`。 -/
+theorem polyStep_pow_add (d : ℕ) : PolyStep (fun n => n ^ d + d) := by
+  refine ⟨2 * d + 2, d, fun n => ?_⟩
+  have h1 : n ^ d ≤ (n + 1) ^ d := Nat.pow_le_pow_left (by omega) d
+  have h2 : 1 ≤ (n + 1) ^ d := Nat.one_le_pow _ _ (by omega)
+  have h3 : d ≤ (d + 1) * (n + 1) ^ d := by
+    calc d ≤ d + 1 := by omega
+      _ = (d + 1) * 1 := by ring
+      _ ≤ (d + 1) * (n + 1) ^ d := Nat.mul_le_mul_left _ h2
+  have h4 : n ^ d ≤ (d + 1) * (n + 1) ^ d :=
+    le_trans h1 (by
+      calc (n + 1) ^ d = 1 * (n + 1) ^ d := by ring
+        _ ≤ (d + 1) * (n + 1) ^ d := Nat.mul_le_mul_right _ (by omega))
+  calc n ^ d + d ≤ (d + 1) * (n + 1) ^ d + (d + 1) * (n + 1) ^ d :=
+        Nat.add_le_add h4 h3
+    _ = (2 * d + 2) * (n + 1) ^ d := by ring
+
+/-- **收口（`PolyStep`，外部前提只剩空间界的多项式性）**。 -/
+theorem perRoundSteps_polyStep_of_space (s : SpaceDecider) (Sf : ℕ → ℕ)
+    (hS : PolyStep Sf) :
+    PolyStep (fun n =>
+      StepB.oneStepSteps (canon s (Sf n)).W (canon s (Sf n)).q (canon s (Sf n)).m
+        (canon s (Sf n)).k (canon s (Sf n)).a (canon s (Sf n)).v (canon s (Sf n)).A
+      + 1 + StepB.tail3steps (canon s (Sf n)).npad (canon s (Sf n)).u
+        (canon s (Sf n)).pad2 (canon s (Sf n)).kk) := by
+  have hL : PolyStep (fun n => (canon s (Sf n)).A.length) := by
+    have : (fun n => (canon s (Sf n)).A.length) = Sf := by
+      funext n; exact canon_A_length s (Sf n)
+    rw [this]; exact hS
+  exact PvsNP.perRoundSteps_polyStep
+    (fun _ => cfgW s) (fun _ => cfgW s - 2) (fun _ => cfgW s - 3) (fun _ => cfgW s - 3)
+    (fun _ => cfgW s - 2) (fun _ => cfgW s - 2)
+    (fun _ => cfgW s - 3) (fun _ => 0) (fun _ => cfgW s - 2) (fun _ => 0)
+    (fun n => (canon s (Sf n)).A)
+    (PolyStep.const _) (PolyStep.const _) (PolyStep.const _) (PolyStep.const _)
+    (PolyStep.const _) hL
+    (PolyStep.const _) (PolyStep.const _) (PolyStep.const _) (PolyStep.const _)
+    (fun n => (canon_legal s (Sf n)).qW) (fun n => (canon_legal s (Sf n)).aW)
+    (fun n => (canon_legal s (Sf n)).vW) (fun n => (canon_legal s (Sf n)).kW)
+
+/-- **收口（`PolyStep`，完全无条件）**：空间界取 `S n = n^d + d`。 -/
+theorem perRoundSteps_polyStep_canon (s : SpaceDecider) (d : ℕ) :
+    PolyStep (fun n =>
+      StepB.oneStepSteps (canon s (n ^ d + d)).W (canon s (n ^ d + d)).q
+        (canon s (n ^ d + d)).m (canon s (n ^ d + d)).k (canon s (n ^ d + d)).a
+        (canon s (n ^ d + d)).v (canon s (n ^ d + d)).A
+      + 1 + StepB.tail3steps (canon s (n ^ d + d)).npad (canon s (n ^ d + d)).u
+        (canon s (n ^ d + d)).pad2 (canon s (n ^ d + d)).kk) :=
+  perRoundSteps_polyStep_of_space s (fun n => n ^ d + d) (polyStep_pow_add d)
+
 end Tape
 end PvsNP
 
 #print axioms PvsNP.Tape.perRound_steps_le_of_legal
 #print axioms PvsNP.Tape.perRound_stepsOnInput_canon
 #print axioms PvsNP.Tape.stepBsteps_le_of_legal
+#print axioms PvsNP.Tape.polyStep_pow_add
+#print axioms PvsNP.Tape.perRoundSteps_polyStep_of_space
+#print axioms PvsNP.Tape.perRoundSteps_polyStep_canon
