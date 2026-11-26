@@ -602,6 +602,163 @@ theorem loop3_run (W k a z0 z02 z03 : ℕ) (A' A2 A3 B : List (ℕ × Bool)) (L 
   exact h3
 
 
+/-! ## 9. `n` 轮：参数族 + 归纳
+
+一轮的参数递推（§7 `loopNext`）：
+
+```
+(A', a, z0, B)  --一轮-->  (A'.dropLast, k, lastV A', (a,false) :: B)
+```
+
+把「参数族」写成递归定义（`dropN` 去尾 `n` 次、`nA`/`nZ`/`nB` 三件随轮数变），
+再对轮数归纳。**结构约束留在类型里**：`n+2` 轮需要 `n+1 ≤ A.length`
+（每轮吃掉 `A` 的一格，接缝 `loopNext` 要求当前 `A` 非空）。 -/
+
+/-- 表尾值（空表给 `0`；只在非空时用，见 `lastV_eq`）。 -/
+def lastV (A : List (ℕ × Bool)) : ℕ := (A.getLastD (0, false)).1
+
+/-- `dropN A n`：`A` 去尾 `n` 次（每轮吃掉一格）。 -/
+def dropN : List (ℕ × Bool) → ℕ → List (ℕ × Bool)
+  | A, 0 => A
+  | A, n + 1 => (dropN A n).dropLast
+
+theorem dropN_succ (A : List (ℕ × Bool)) (n : ℕ) :
+    dropN A (n + 1) = (dropN A n).dropLast := rfl
+
+theorem dropN_zero (A : List (ℕ × Bool)) : dropN A 0 = A := rfl
+
+theorem length_dropN (A : List (ℕ × Bool)) (n : ℕ) :
+    (dropN A n).length = A.length - n := by
+  induction n with
+  | zero => simp [dropN]
+  | succ n ih => rw [dropN_succ, List.length_dropLast, ih]; omega
+
+/-- `dropN` 的元素都还在原表里。 -/
+theorem mem_dropN {A : List (ℕ × Bool)} {p : ℕ × Bool} :
+    ∀ {n : ℕ}, p ∈ dropN A n → p ∈ A
+  | 0, h => h
+  | n + 1, h => by
+    rw [dropN_succ] at h
+    exact mem_dropN (List.mem_of_mem_dropLast h)
+
+/-- `dropN` 保留「全 `false`」。 -/
+theorem false_dropN {A : List (ℕ × Bool)} (hf : ∀ p ∈ A, p.2 = false) (n : ℕ) :
+    ∀ p ∈ dropN A n, p.2 = false :=
+  fun p hp => hf p (mem_dropN hp)
+
+theorem lastV_concat (A : List (ℕ × Bool)) (p : ℕ × Bool) : lastV (A ++ [p]) = p.1 := by
+  simp [lastV, List.getLastD_concat]
+
+theorem lastV_eq (A : List (ℕ × Bool)) (h : A ≠ []) : lastV A = (A.getLast h).1 := by
+  cases A with
+  | nil => exact absurd rfl h
+  | cons a as => rfl
+
+/-- 非空 + 全 `false` ⇒ `A = A.dropLast ++ [(lastV A, false)]`（喂 `loopNext` 的 `hA'`）。 -/
+theorem eq_dropLast_lastV (A : List (ℕ × Bool)) (h : A ≠ [])
+    (hf : ∀ p ∈ A, p.2 = false) :
+    A = A.dropLast ++ [(lastV A, false)] := by
+  have hsplit : A.dropLast ++ [A.getLast h] = A := List.dropLast_append_getLast h
+  have hflag : (A.getLast h).2 = false := hf _ (List.getLast_mem h)
+  have hp : ((A.getLast h).1, false) = A.getLast h := by
+    rw [Prod.ext_iff]
+    exact ⟨rfl, hflag.symm⟩
+  rw [lastV_eq A h]
+  rw [show A.dropLast ++ [((A.getLast h).1, false)] = A from by rw [hp]; exact hsplit]
+
+/-- `lastV (dropN A m)` 总在 `A` 里取到（`dropN A m` 非空时）。 -/
+theorem lastV_dropN_mem {A : List (ℕ × Bool)} {m : ℕ} (h : dropN A m ≠ []) :
+    (lastV (dropN A m)) ∈ (A.map Prod.fst) := by
+  have hmem := List.getLast_mem h
+  rw [lastV_eq _ h]
+  exact List.mem_map.mpr ⟨_, mem_dropN hmem, rfl⟩
+
+/-- 第 `m+1` 轮的 `a`：首轮用 `a`，之后都是 `k`。 -/
+def nA (k a : ℕ) : ℕ → ℕ
+  | 0 => a
+  | _ + 1 => k
+
+/-- 第 `m+1` 轮的 `z0`：首轮用 `z0`，之后是上一轮 `A` 的尾值。 -/
+def nZ (z0 : ℕ) (A : List (ℕ × Bool)) : ℕ → ℕ
+  | 0 => z0
+  | m + 1 => lastV (dropN A m)
+
+/-- 第 `m+1` 轮的 `B` 段：每轮把上一轮的头格 `(a,false)` 收进尾部。 -/
+def nB (k a : ℕ) : List (ℕ × Bool) → ℕ → List (ℕ × Bool)
+  | B, 0 => B
+  | B, m + 1 => (nA k a m, false) :: nB k a B m
+
+theorem nA_zero (k a : ℕ) : nA k a 0 = a := rfl
+theorem nA_succ (k a m : ℕ) : nA k a (m + 1) = k := rfl
+theorem nZ_zero (z0 : ℕ) (A : List (ℕ × Bool)) : nZ z0 A 0 = z0 := rfl
+theorem nZ_succ (z0 m : ℕ) (A : List (ℕ × Bool)) :
+    nZ z0 A (m + 1) = lastV (dropN A m) := rfl
+theorem nB_zero (k a : ℕ) (B : List (ℕ × Bool)) : nB k a B 0 = B := rfl
+theorem nB_succ (k a m : ℕ) (B : List (ℕ × Bool)) :
+    nB k a B (m + 1) = (nA k a m, false) :: nB k a B m := rfl
+
+/-- `nB` 的闭式：`m+1` 轮后尾部 = `(k,f)^m ++ (a,f) :: B`。 -/
+theorem nB_closed (k a : ℕ) (B : List (ℕ × Bool)) (m : ℕ) :
+    nB k a B (m + 1) = List.replicate m (k, false) ++ (a, false) :: B := by
+  induction m with
+  | zero => simp [nB, nA]
+  | succ m ih =>
+    rw [nB_succ, ih, nA_succ, List.replicate_succ, List.cons_append]
+
+/-- `dropN A m` 的闭式：`A.dropLast` 迭代 `m` 次。 -/
+theorem dropN_one (A : List (ℕ × Bool)) : dropN A 1 = A.dropLast := rfl
+
+/-- 从 `loopIn` 起连跑 `n` 轮；每轮之间一步状态复位（`reset`，项目里就是 `TM.seq` 的交接步）。
+
+第 `m+1` 轮用参数 `(A_m, nA k a m, nZ z0 A m, nB k a B m)`，`A_m = dropN A m` ——
+即「一轮吃一格、尾部收一格」。 -/
+def nRun (W k : ℕ) : ℕ → ℕ → ℕ → List (ℕ × Bool) → List (ℕ × Bool) → List ΓL → List ΓL →
+    Cfg ((QnavL ⊕ (Fin 5 ⊕ Fin 10)) ⊕ Qrest) ΓL
+  | 0, a, z0, A, B, L, R6 => loopIn W k a z0 A B L R6
+  | m + 1, a, z0, A, B, L, R6 =>
+      leftStep.run (loopSteps W (nA k a m) (nZ z0 A m) k (dropN A m) (nB k a B m))
+        (reset (nRun W k m a z0 A B L R6))
+
+/-- `reset` 作用在 `loopIn` 上不动（入口状态本来就是 `leftStep.start`）。 -/
+theorem reset_loopIn (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L R6 : List ΓL) :
+    reset (loopIn W k a z0 A B L R6) = loopIn W k a z0 A B L R6 := rfl
+
+/-- 格子宽度界：`A ++ x :: y :: B` 全在界内。 -/
+theorem width_append3 {A B : List (ℕ × Bool)} {x y : ℕ × Bool} {W : ℕ}
+    (hA : ∀ p ∈ A, p.1 + 2 ≤ W) (hB : ∀ p ∈ B, p.1 + 2 ≤ W)
+    (hx : x.1 + 2 ≤ W) (hy : y.1 + 2 ≤ W) :
+    ∀ p ∈ A ++ x :: y :: B, p.1 + 2 ≤ W := by
+  intro p hp
+  rcases List.mem_append.mp hp with h | h
+  · exact hA p h
+  · rcases List.mem_cons.mp h with rfl | h
+    · exact hx
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact hy
+      · exact hB p h
+
+/-- 格子宽度界：`A ++ x :: B` 全在界内。 -/
+theorem width_append2 {A B : List (ℕ × Bool)} {x : ℕ × Bool} {W : ℕ}
+    (hA : ∀ p ∈ A, p.1 + 2 ≤ W) (hB : ∀ p ∈ B, p.1 + 2 ≤ W)
+    (hx : x.1 + 2 ≤ W) :
+    ∀ p ∈ A ++ x :: B, p.1 + 2 ≤ W := by
+  intro p hp
+  rcases List.mem_append.mp hp with h | h
+  · exact hA p h
+  · rcases List.mem_cons.mp h with rfl | h
+    · exact hx
+    · exact hB p h
+
+/-- 全 `false`：`(k,f) :: (a,f) :: B` 还是全 `false`。 -/
+theorem false_cons2 (k a : ℕ) {B : List (ℕ × Bool)} (hB : ∀ p ∈ B, p.2 = false) :
+    ∀ p ∈ (k, false) :: (a, false) :: B, p.2 = false := by
+  intro p hp
+  rcases List.mem_cons.mp hp with rfl | hp
+  · rfl
+  · rcases List.mem_cons.mp hp with rfl | hp
+    · rfl
+    · exact hB p hp
+
 #print axioms PvsNP.StepLeftLoop.leftRestB_length
 #print axioms PvsNP.StepLeftLoop.rev_leftRestB
 #print axioms PvsNP.StepLeftLoop.rev_leftCells_fourB
