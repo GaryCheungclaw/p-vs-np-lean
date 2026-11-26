@@ -88,3 +88,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumLoop.loop_found
 #print axioms PvsNP.EnumLoop.loop_none
 #print axioms PvsNP.EnumLoop.loop_rounds
+
+-- 左分支镜像 `slotSep`（2026-11-26，子代理 pvnp-mirror-b1）
+#print axioms BranchMirror.slotSep_run
+#print axioms BranchMirror.slotSep_run_state
+#print axioms BranchMirror.slotSep_on_dirStepL
