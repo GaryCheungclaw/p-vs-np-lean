@@ -43,8 +43,11 @@ namespace T9C
 
 open PvsNP Lookup Lookup.CfgCodec
 open PvsNP.StepB (Qone oneStep oneStepIn oneStepOut oneStepSteps)
-open PvsNP.T9B2 (seekSlot skSteps skIn skOut sk_run markMirror mmSteps mm_run mmIn mmOut
-  mirrorWrite mwSteps mirrorWrite_seam seekSlot_accept)
+open PvsNP.T9B2 (seekSlot seekSlot_accept seekSlot_reject skSteps skIn skOut sk_run
+  skIn_unfold sk_two01 sk_from_s12 skF_o skF_z skF_w scRest mCell mCell_len mCell_map
+  markMirror markMirror_accept markMirror_reject mmSteps mm_run mmIn mmOut
+  mm_walk0 mm_walk1 mm_step_z0_g eq_of_mem_replicate
+  mirrorWrite mwSteps mirrorWrite_seam)
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -219,6 +222,171 @@ theorem oneStepOut_ne_roundIn_right (W q m k a v : ℕ) (A : List (ℕ × Bool))
     exact List.cons_ne_nil _ _ (List.append_eq_nil_iff.mp hc).2
   exact PvsNP.T9B2.cons_s_ne_cells W (A ++ (a, false) :: (k, true) :: [])
     (Lookup.encU m' ++ R₂) (s :: (Lookup.encU k ++ R6)) hne h3.symm
+
+
+/-! ## 5. run 定理 + 全程不停机
+
+不停机不逐格核对：用 `TM.not_halted_run_le`，**只要「`t-1` 步那一刻还没进 accept/reject」**。
+两段各补一条「倒数第二步的状态」（`markMirror` 是 `1`、`seekSlot` 是 `2`）。 -/
+
+/-- `mmIn` 右文里「镜像格及它右边」那一段：`o^(m+1) z │ 填充 │ s │ 源段 │ R`。 -/
+def mmMir (W m m' : ℕ) (L R : List ΓL) : List ΓL :=
+  List.replicate (m + 1) o ++ z :: (List.replicate (W - (m + 2)) w ++ s ::
+    (List.replicate (m' + 1) o ++ z :: R))
+
+theorem mmIn_right (W m m' : ℕ) (L R : List ΓL) :
+    (mmIn W m m' L R).right
+      = List.replicate m o ++ z :: (List.replicate (W - (m + 2)) w ++ s :: mmMir W m m' L R) := by
+  simp [mmIn, mmMir, List.append_assoc]
+
+/-- `markMirror` 走到 `mmSteps - 1` 步时还在走相（状态 `1`）。 -/
+theorem mm_pred_state (W m m' : ℕ) (hmW : m + 2 ≤ W) (L R : List ΓL) :
+    (markMirror.run (mmSteps W m - 1) (mmIn W m m' L R)).state = (1 : Fin 4) := by
+  have h1 : markMirror.run (m + 1) (mmIn W m m' L R)
+      = ⟨(0 : Fin 4), List.replicate (m + 1) o ++ s :: L, z,
+          List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m + 1) o ++ z ::
+            (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m' + 1) o ++ z :: R)))⟩ := by
+    rw [mmIn]
+    have h := mm_walk0 (List.replicate m o) (fun c hc => eq_of_mem_replicate hc) (s :: L) o rfl
+      (z :: (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m + 1) o ++ z ::
+        (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m' + 1) o ++ z :: R)))))
+    simp only [List.length_replicate, List.reverse_replicate, List.headD, List.tailD] at h
+    rw [h, PvsNP.T9B2.rep_cons_succ]
+  have h2 : markMirror.run (m + 1 + 1) (mmIn W m m' L R)
+      = ⟨(1 : Fin 4), z :: (List.replicate (m + 1) o ++ s :: L),
+          (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m + 1) o ++ z ::
+            (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m' + 1) o ++ z :: R)))).headD z,
+          (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m + 1) o ++ z ::
+            (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m' + 1) o ++ z :: R)))).tailD []⟩ := by
+    rw [show m + 1 + 1 = (m + 1) + 1 from rfl, TM.run_add, h1]
+    exact mm_step_z0_g _ _
+  have hstep : mmSteps W m - 1 = (m + 1 + 1) + W := by simp only [mmSteps]; omega
+  rw [hstep, TM.run_add, h2]
+  have hPf : (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m + 1) o ++ z ::
+        (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m' + 1) o ++ z :: R))))
+      = List.replicate (W - (m + 2)) w ++ s :: mmMir W m m' L R := by
+    simp [mmMir, List.append_assoc]
+  rw [hPf]
+  rcases Nat.eq_zero_or_pos (W - (m + 2)) with hf | hf
+  · -- 填充为 `0`：`z` 之后直接是镜像格的 `s`
+    have hF0 : List.replicate (W - (m + 2)) w = [] := by rw [hf, List.replicate_zero]
+    have hlen : (List.replicate (m + 1) o).length + 1 = W := by
+      simp only [List.length_replicate]; omega
+    nth_rw 1 [show W = (List.replicate (m + 1) o).length + 1 from hlen.symm]
+    rw [hF0, List.nil_append]
+    simp only [List.headD, List.tailD]
+    have h := mm_walk1 (List.replicate (m + 1) o) (fun c hc => Or.inl (eq_of_mem_replicate hc))
+      (z :: (List.replicate (m + 1) o ++ s :: L)) s (Or.inr (Or.inr rfl))
+      (z :: (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m' + 1) o ++ z :: R)))
+    simpa only [mmMir, List.cons_append, List.append_assoc] using congrArg Cfg.state h
+  · -- 填充 `> 0`：头上是 `w`
+    obtain ⟨f', hf'⟩ : ∃ f', W - (m + 2) = f' + 1 := ⟨W - (m + 2) - 1, by omega⟩
+    have hFc : List.replicate (W - (m + 2)) w = w :: List.replicate f' w := by
+      rw [hf', List.replicate_succ]
+    have hlen : (List.replicate f' w ++ s :: List.replicate (m + 1) o).length + 1 = W := by
+      simp only [List.length_append, List.length_cons, List.length_replicate]; omega
+    nth_rw 1 [show W = (List.replicate f' w ++ s :: List.replicate (m + 1) o).length + 1
+      from hlen.symm]
+    rw [hFc, List.cons_append]
+    simp only [List.headD, List.tailD]
+    have h := mm_walk1 (List.replicate f' w ++ s :: List.replicate (m + 1) o)
+      (by
+        intro c hc
+        simp only [List.mem_append, List.mem_cons] at hc
+        rcases hc with h | h | h
+        · exact Or.inr (Or.inl (eq_of_mem_replicate h))
+        · subst h; exact Or.inr (Or.inr rfl)
+        · exact Or.inl (eq_of_mem_replicate h))
+      (z :: (List.replicate (m + 1) o ++ s :: L)) w (Or.inr (Or.inl rfl))
+      (z :: (List.replicate (W - (m + 2)) w ++ s :: (List.replicate (m' + 1) o ++ z :: R)))
+    simpa only [mmMir, List.cons_append, List.append_assoc] using congrArg Cfg.state h
+
+/-- **`markMirror` 全程不停机**（`mmSteps` 步之内，终点那一步之外都不进 accept/reject）。 -/
+theorem mm_safe (W m m' : ℕ) (hmW : m + 2 ≤ W) (L R : List ΓL) :
+    ∀ i < mmSteps W m,
+      (markMirror.run i (mmIn W m m' L R)).state ≠ markMirror.accept
+        ∧ (markMirror.run i (mmIn W m m' L R)).state ≠ markMirror.reject := by
+  intro i hi
+  have hnh : ¬ markMirror.halted (markMirror.run (mmSteps W m - 1) (mmIn W m m' L R)) := by
+    have hst := mm_pred_state W m m' hmW L R
+    simp only [TM.halted, hst, markMirror_accept, markMirror_reject]
+    rintro (h | h) <;> exact absurd h (by decide)
+  have h := TM.not_halted_run_le markMirror (i := i) (k := mmSteps W m - 1) (by omega) hnh
+  simp only [TM.halted] at h
+  exact ⟨fun h1 => h (Or.inl h1), fun h1 => h (Or.inr h1)⟩
+
+/-! ### 5.1 `seekSlot` 的倒数第二步（沿用 `sk_run` 的前两段） -/
+
+/-- `seekSlot` 走到 `skSteps - 1` 步时还没进 accept（状态 `2`）。 -/
+theorem sk_pred_state (W m m' : ℕ) (hmW : m + 2 ≤ W) (hm'W : m' + 2 ≤ W) (L R : List ΓL) :
+    (seekSlot.run (skSteps W m' - 1) (skIn W m m' L R)).state = (2 : Fin 5) := by
+  have h1 : seekSlot.run (m' + W + 3) (skIn W m m' L R)
+      = ⟨(1 : Fin 5), scRest W m L, s, encCellW W m' ++ s :: (encU m' ++ R)⟩ := by
+    have hK1 : ∀ c ∈ List.replicate (m' + 1) o, c ≠ s := by
+      intro c hc
+      have hco : c = o := eq_of_mem_replicate hc
+      rw [hco]; decide
+    have hK2 : ∀ c ∈ mCell W m', c ≠ s := by
+      intro c hc
+      simp only [mCell, List.mem_append, List.mem_cons] at hc
+      rcases hc with h | h | h
+      · have hw' : c = w := eq_of_mem_replicate h
+        rw [hw']; decide
+      · rw [h]; decide
+      · have ho' : c = o := eq_of_mem_replicate h
+        rw [ho']; decide
+    have h := sk_two01 (List.replicate (m' + 1) o) (mCell W m') hK1 hK2 (scRest W m L) z
+      (by decide) R
+    have hidx : (List.replicate (m' + 1) o).length + (mCell W m').length + 2 = m' + W + 3 := by
+      rw [List.length_replicate, mCell_len W m' hm'W]
+      omega
+    rw [hidx] at h
+    rw [skIn_unfold, h, mCell_map]
+    congr 1
+    simp [encCellW, Lookup.encU, List.map_replicate, List.reverse_append, skF_o, skF_z,
+      List.append_assoc]
+  have h2 : seekSlot.run (W + 1)
+      ⟨(1 : Fin 5), scRest W m L, s, encCellW W m' ++ s :: (encU m' ++ R)⟩
+      = ⟨(2 : Fin 5), L, s,
+          encCellW W m ++ s :: (encCellW W m' ++ s :: (encU m' ++ R))⟩ := by
+    have hK : ∀ c ∈ List.replicate (W - (m + 2)) w ++ z :: List.replicate (m + 1) o, c ≠ s := by
+      intro c hc
+      simp only [List.mem_append, List.mem_cons] at hc
+      rcases hc with h | h | h
+      · have hw' : c = w := eq_of_mem_replicate h
+        rw [hw']; decide
+      · rw [h]; decide
+      · have ho' : c = o := eq_of_mem_replicate h
+        rw [ho']; decide
+    have h := sk_from_s12 (List.replicate (W - (m + 2)) w ++ z :: List.replicate (m + 1) o)
+      hK L (encCellW W m' ++ s :: (encU m' ++ R))
+    have hidx : (List.replicate (W - (m + 2)) w ++ z :: List.replicate (m + 1) o).length + 1
+        = W + 1 := by
+      simp only [List.length_append, List.length_replicate, List.length_cons]
+      omega
+    rw [hidx] at h
+    rw [show scRest W m L = (List.replicate (W - (m + 2)) w ++ z :: List.replicate (m + 1) o)
+        ++ s :: L from by simp [scRest, List.append_assoc]]
+    rw [h]
+    congr 1
+    simp [encCellW, List.map_append, List.map_cons, List.map_replicate, skF_w, skF_z, skF_o,
+      List.reverse_append, List.append_assoc]
+  rw [show skSteps W m' - 1 = (m' + W + 3) + (W + 1) by simp only [skSteps]; omega,
+    TM.run_add, h1, h2]
+
+/-- **`seekSlot` 全程不停机**（`skSteps` 步之内，终点之外都不进 accept/reject）。 -/
+theorem sk_safe (W m m' : ℕ) (hmW : m + 2 ≤ W) (hm'W : m' + 2 ≤ W) (L R : List ΓL) :
+    ∀ i < skSteps W m',
+      (seekSlot.run i (skIn W m m' L R)).state ≠ seekSlot.accept
+        ∧ (seekSlot.run i (skIn W m m' L R)).state ≠ seekSlot.reject := by
+  intro i hi
+  have hnh : ¬ seekSlot.halted (seekSlot.run (skSteps W m' - 1) (skIn W m m' L R)) := by
+    have hst := sk_pred_state W m m' hmW hm'W L R
+    simp only [TM.halted, hst, seekSlot_accept, PvsNP.T9B2.seekSlot_reject]
+    rintro (h | h) <;> exact absurd h (by decide)
+  have h := TM.not_halted_run_le seekSlot (i := i) (k := skSteps W m' - 1) (by omega) hnh
+  simp only [TM.halted] at h
+  exact ⟨fun h1 => h (Or.inl h1), fun h1 => h (Or.inr h1)⟩
 
 end T9C
 end PvsNP
