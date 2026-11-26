@@ -13,7 +13,19 @@ import PvsNP.TagDecide
 import PvsNP.Collapse
 import PvsNP.NaturalProofs
 import PvsNP
+import PvsNP.T9Loop
 open PvsNP PvsNP.Natural
+#print axioms PvsNP.T9.srcGrow_run
+#print axioms PvsNP.T9.srcGrow_tape_len
+#print axioms PvsNP.T9.srcShrink_run
+#print axioms PvsNP.T9.srcShrink_tape_len
+#print axioms PvsNP.T9.srcSeg_len_iff
+#print axioms PvsNP.T9.srcSeg_rewrite_len
+#print axioms PvsNP.T9.oneStep_mirror_stable
+#print axioms PvsNP.T9.oneStep_state_takes_mirror
+#print axioms PvsNP.T9.loopInv_step
+#print axioms PvsNP.T9.rounds_run
+#print axioms PvsNP.T9.oneStep_rounds
 #print axioms exists_oracle_diag
 #print axioms OTM.unfold_eval
 #print axioms queryLang_mem_OracleP
