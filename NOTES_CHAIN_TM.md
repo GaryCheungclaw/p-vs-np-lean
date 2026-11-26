@@ -86,3 +86,52 @@
    （把 `m = q.eval |x|` 算出来并铺 `1^m ++ 表 ++ 0^m`）。本文件的空间账对这个
    铺带机是**形状无关**的：只要铺带段自己的格数 ≤ `|x| + 多项式`，`padded`-松弛那套
    一字不改就能接上（`chainTM_space_le` 的 `hspace` 就是那个接口）。
+
+---
+
+# §6 补记（2026-11-26 晚，分支 `c3_261126`，`PvsNP/EnumCandLen.lean`）
+
+§3 那两条**假设已经消掉**：现在 `chainTM_space_le_accept` 的 `hloop` / `hnoHalt`
+都是**证出来的**，不是前提。新文件 `PvsNP/EnumCandLen.lean`（12 条定理，全登记进
+`Audit.lean`；`lake build` 3314 jobs、gate 288 条公理全白、零 sorry）。
+
+## 消法（三条，按依赖顺序）
+
+| 名字 | 内容 |
+|---|---|
+| `loop_accept_cand_len` | **行长账**：`loopTM B` 停在接受态 `Sum.inr 4` 留下 `s'` ⇒ `|s'| = m`。走 `revInv_allPT` 的第 3 分支（那里现成写着 `bs.length = m`），其余三分支用机器态排除，`homeBlanks_inj` 把 `s'` 与 `bs` 认成同一个串 |
+| `loop_found_blanks_nonhalt` | **抵达前不停机**：`EnumLoop.loop_found`（`homeAt` 入口）搬到 `homeBlanks … 1` 入口。靠 `homeAt_padded_homeBlanks_rep` + `padded_halted_iff`（远端多一格空白不改「何时停机」），停机时刻 `K` 逐位相同，无需重证循环 |
+| `loop_accept_budget` | 合成：`∃ K ≤ 2^m·(C·m^D)`，`K` 上停机、`K` **之前**不停机、且**全程**（含越过后冻结的那段，用 `TM.run_of_halted`）`≤ m + 3` |
+
+`chainTM_space_le_accept_found` = 拿 `loop_accept_budget` 直接喂老的
+`chainTM_space_le_accept`，前提里**不再有** `hloop` / `hnoHalt`（只剩内层机那侧的
+`hacc` + 见证）。
+
+## 关键发现：§3 的 `hacc` 对真验证器是假的
+
+老的接受侧接口要求「**每个**候选都被内层机接受」（`hacc`），但真验证器（`Bpar`：
+偶候接受、奇候拒绝）不满足它 —— 所以那条定理对真机是**空的**。
+
+真正需要的是**逐轮**口径：走过的第 `k < k₀` 轮接受、第 `k₀` 轮拒绝。新增：
+
+| 名字 | 内容 |
+|---|---|
+| `AcceptRound` / `RejectRound` | 单轮数据（`homeBlanks` 形、`tail` 格空白、干净停机 ≤ `b` 步） |
+| `loop_walk_accepts` | 走 `k` 轮全接受：`∃ K ≤ k(b+2m+7)`，终点 = 第 `k` 个候选起点，全程不停机（**逐轮**给数据即可） |
+| `loop_found_blanks_rounds` | 前 `k₀` 轮接受 + 第 `k₀` 轮拒绝 ⇒ `∃ K ≤ k₀(b+2m+7)+b+1`，`K` 上接受停下、之前不停机 |
+| `loop_accept_space_of_rounds` | 加空间账：`∀ i ≤ K`，`≤ m + tail + 1`（**用行长账**：终点 `space = \|s₀\| + tail + 1 = m+2`，再由 `run_space_le_of_final` 单调压回前面所有步） |
+| **`chainTM_space_le_accept_rounds`** | 整链接受侧，**零 run 级前提**（只剩逐轮数据） |
+| `Bpar_rejectRound` / `Bpar_acceptRound` | `Bpar` 的单轮数据（`Bpar_safe_blanksOne` 供 `hsafe`） |
+| **`chainTM_space_le_accept_Bpar`** | 整链接受侧，真机 `Bpar` 落地：剩的前提只有**奇偶账**（第 `j` 个候选是偶候 / 见证是奇候），与空间无关 |
+
+`homeBlanks_space_any`：`homeBlanks` 的格数 = `|候选| + k + 1`（**候选非空**；
+空串时头那格不是真位、要 `+2` —— 分情况在这里踩过一次）。
+
+## 还没做的（明确留白）
+
+1. 奇偶账本体：`incN j (0^m) = some sj → parFrom false sj = ?` 需要「索引 ↔ 位串」
+   桥（`b2n` / `testBit`），也就是 HANDOFF 里记的 T5 缺口；本文件只把它当**数据**前提。
+2. `chainTM_space_le_accept_*` 的结论是 `∃ K ≤ 预算, ∀ i ≤ …+K, …`；要换成**输入长度**
+   的多项式步数上限（`∀ i ≤ n^d + d`），还得再做一次「`2^m·C·m^D ≤ n^d`」的算术
+   （`m ≤ n = |x|` 已有，`enumSteps` 一族里有现成的形状）。
+3. 铺带机（§5 第 3 条）不变。
