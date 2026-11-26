@@ -98,5 +98,132 @@ def SliceInnerSpec (j : ℕ) (b : ℕ) : Prop :=
     B.blank = none ∧ B.reject ≠ B.accept ∧ B.start ≠ B.accept ∧ B.start ≠ B.reject ∧
     RoundDecides B {s | s ∈ relativeLang j} b
 
+/-! ## 2. 状态数只依赖内层机的**状态数** -/
+
+/-- **状态数公式**：`chainTM B T` 的状态集是 `Fin (T+6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))`，
+其基数 = `T + 16 + Fintype.card Qb`。只依赖内层机的状态数 `Fintype.card Qb`（外加外层
+段长 `T`）。 -/
+theorem chainStateCardGen (T : ℕ) :
+    Fintype.card (Fin (T + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) = T + 16 + Fintype.card Qb := by
+  rw [Fintype.card_sum, Fintype.card_sum, Fintype.card_sum]
+  simp only [Fintype.card_fin]
+  omega
+
+/-- 换标签：链机状态集 → `Fin (T + 16 + card Qb)`（`Fintype.equivFinOfCardEq`，不自造编号）。 -/
+noncomputable def chainStateEquivGen (T : ℕ) :
+    (Fin (T + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) ≃ Fin (T + 16 + Fintype.card Qb) :=
+  Fintype.equivFinOfCardEq (chainStateCardGen (Qb := Qb) T)
+
+/-- **参数化的 `Fin 3` 链机**：`reindex` 换状态标签 + `mapSym` 换符号。`B` 任意。 -/
+noncomputable def chainFinTMGen (B : TM Qb (Option Bool)) (T : ℕ) :
+    TM (Fin (T + 16 + Fintype.card Qb)) (Fin 3) :=
+  ((EnumChain.chainTM B T).reindex (chainStateEquivGen T)).mapSym (optBoolToFin (le_refl 3))
+
+/-- **换字母表不改判定**（同一个 `S`、同一个 `configCount (T+16+card Qb) 3 S`）。 -/
+theorem chainFinTMGen_acceptsInSpaceBound (B : TM Qb (Option Bool)) (T : ℕ)
+    (x : List Bool) (S : ℕ) :
+    (chainFinTMGen B T).acceptsInSpaceBound x S
+        (configCount (T + 16 + Fintype.card Qb) 3 S)
+      = (EnumChain.chainTM B T).acceptsInSpaceBound x S
+          (configCount (T + 16 + Fintype.card Qb) 3 S) := by
+  unfold chainFinTMGen
+  rw [acceptsInSpaceBound_toFin (le_refl 3)
+    ((EnumChain.chainTM B T).reindex (chainStateEquivGen T)) x S
+    (configCount (T + 16 + Fintype.card Qb) 3 S)]
+  exact TM.acceptsInSpaceBound_reindex (chainStateEquivGen T) (EnumChain.chainTM B T)
+    x S (configCount (T + 16 + Fintype.card Qb) 3 S)
+
+/-! ## 3. 内层槽位 + 参数化的 `SpaceDecider` -/
+
+/-- **内层槽位**：整链唯一要求内层机交出的**接口数据**（全是内层机自己的停机/地带约定，
+没有一条是「真机存在」的假设）。语义（`RoundDecides`）与步数（`b`）在用的地方单独传入。 -/
+structure InnerSlot (B : TM Qb (Option Bool)) where
+  hblank : B.blank = none
+  hne : B.reject ≠ B.accept
+  hsA : B.start ≠ B.accept
+  hsR : B.start ≠ B.reject
+
+/-- **参数化的 `SpaceDecider`**：`k = T+16+card Qb`、`m = 3`、`M = chainFinTMGen B T`、
+`d = 3`。四个字段里**只有 `k` 依赖内层机**（经 `Fintype.card Qb`），`d = 3` 是空间账
+`2(|x|+1) ≤ |x|³+3` 给的（`two_mul_add_le`），**与内层机无关**。 -/
+noncomputable def chainDeciderGen (B : TM Qb (Option Bool)) (T : ℕ) : SpaceDecider where
+  k := T + 16 + Fintype.card Qb
+  m := 3
+  M := chainFinTMGen B T
+  d := 3
+
+@[simp] theorem chainDeciderGen_k (B : TM Qb (Option Bool)) (T : ℕ) :
+    (chainDeciderGen B T).k = T + 16 + Fintype.card Qb := rfl
+@[simp] theorem chainDeciderGen_m (B : TM Qb (Option Bool)) (T : ℕ) :
+    (chainDeciderGen B T).m = 3 := rfl
+@[simp] theorem chainDeciderGen_d (B : TM Qb (Option Bool)) (T : ℕ) :
+    (chainDeciderGen B T).d = 3 := rfl
+@[simp] theorem chainDeciderGen_M (B : TM Qb (Option Bool)) (T : ℕ) :
+    (chainDeciderGen B T).M = chainFinTMGen B T := rfl
+
+/-- 语义（一般形式）：`chainDeciderGen B T` 的 `acceptsInSpace` = 整链在同一个 `S`、
+`configCount (T+16+card Qb) 3 S` 步上的判定。对**任意** `B`。 -/
+theorem chainDeciderGen_acceptsInSpace_eq (B : TM Qb (Option Bool)) (T : ℕ)
+    (x : List Bool) (S : ℕ) :
+    acceptsInSpace (chainDeciderGen B T).M x S
+      = (EnumChain.chainTM B T).acceptsInSpaceBound x S
+          (configCount (T + 16 + Fintype.card Qb) 3 S) :=
+  chainFinTMGen_acceptsInSpaceBound B T x S
+
+/-! ## 4. 走到接受态（`B` 任意，前提全是内层机的逐轮数据） -/
+
+/-- **整链在 `shift + 1 + (2m+2)+1+K` 步停在接受态**。与 `SDInst.chainTM_run_accept_at_halt`
+同构，但把 `Bpar` 的停机定理换成逐轮的 `AcceptRound` / `RejectRound` 数据。 -/
+theorem chainTM_run_accept_of_rounds (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as)
+    (slot : InnerSlot B) {b k₀ : ℕ} {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    (hacc : ∀ (j : ℕ), j < k₀ → ∀ sj, incN j (List.replicate m false) = some sj →
+      AcceptRound B b 1 sj)
+    (hrej : RejectRound B b 1 s₀) :
+    ∃ K, K ≤ k₀ * (b + 2 * m + 7) + b + 1 ∧
+      ((EnumChain.chainTM B l.length).run
+        (((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1 + K))
+        ((EnumChain.chainTM B l.length).init
+          (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).state
+      = (EnumChain.chainTM B l.length).accept := by
+  obtain ⟨K, hK, -, hrun, hnh⟩ :=
+    loop_found_blanks_rounds B slot.hblank slot.hne slot.hsA slot.hsR hs₀ hacc hrej
+  refine ⟨K, hK, ?_⟩
+  have hbl : (closeTM B).blank = none := by simp [closeTM, TM.seq, padBlankTM]
+  have hrep : List.replicate m false = false :: List.replicate (m - 1) false :=
+    replicate_false_cons hm
+  -- ① `closeTM` 从理想入口跑到 `seqWrap (homeBlanks (Sum.inr 4) s₀ 1)`
+  have hclose0 : (closeTM B).run ((2 * m + 2) + 1 + K)
+      ((closeTM B).init (List.replicate m false)) =
+        seqWrap (Q₁ := Fin 4) (homeBlanks (Sum.inr 4) s₀ 1) :=
+    closeTM_run_from_handoff B hm (homeBlanks (Sum.inr 4) s₀ 1) hrun
+      (fun i hi => by
+        have h := hnh i hi
+        intro hc
+        exact h (Or.inr hc))
+  have hclose : (closeTM B).run ((2 * m + 2) + 1 + K)
+      ((closeTM B).init (false :: List.replicate (m - 1) false)) =
+        seqWrap (Q₁ := Fin 4) (homeBlanks (Sum.inr 4) s₀ 1) := by
+    rw [← hrep]
+    exact hclose0
+  -- ② 那一步的状态就是 `(closeTM B).accept`
+  have hcst : (seqWrap (Q₁ := Fin 4) (homeBlanks (Sum.inr 4) s₀ 1) :
+      Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)).state =
+        (Sum.inr (Sum.inr (4 : Fin 6)) : Fin 4 ⊕ (Qb ⊕ Fin 6)) := by
+    rw [seqWrap_state]
+    rfl
+  -- ③ 剥段 ▸ 交接的逐字格局，再换成真入口，再接 `closeTM` 那段
+  have hstrip := stripClose_run B m hm l hl a as false (List.replicate (m - 1) false) htab
+    ((2 * m + 2) + 1 + K)
+  rw [hrep]
+  rw [show EnumChain.chainTM B l.length = stripCloseTM B l.length from rfl]
+  rw [hstrip]
+  rw [strip_exit_run_state B hbl m l false (List.replicate (m - 1) false)
+    ((2 * m + 2) + 1 + K)]
+  rw [hclose, hcst]
+  exact (chainTM_accept B l.length).symm
+
 end VerifierSlot
 end PvsNP
