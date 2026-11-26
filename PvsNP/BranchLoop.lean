@@ -8,12 +8,12 @@ import PvsNP.SkipFin
 （「不等 → 推进到下一项 → 回到项首」那一步）。`Branch.lean` 只给了 `branchLoop_step_loop`
 和 `branchLoop_run_no`；本文件补齐 `branch` 那套引理的循环版：
 
-* `branchLoop_step_inl` / `_accept` / `_reject` / `_inr_ok`（单步，与 `branch` 完全同）
-* `branchLoop_run_inl`（`M` 段同步）、`branchLoop_run_ok`（`Nok` 段）
-* `branchLoop_run_ok_from'`（命中：`M` 接受 → `Nok` 跑 `s` 步）
-* `branchLoop_run_no_from'`（不等：`M` 拒绝 → `Nno` 跑到**它自己的接受态**为止）
-* `branchLoop_close_miss`（不等 + 跳回：`M` 拒绝 → `Nno` 跑 `s` 步接受 → 1 步跳回 `loopTo`）
-* `branchLoop_safe_close_miss`（同上，但全程不停机 —— `advance_loop` 的副条件）
+* `bl_step_inl` / `bl_step_accept` / `bl_step_reject` / `bl_step_inr_ok`（单步，与 `branch` 完全同）
+* `bl_run_inl`（`M` 段同步）、`bl_run_ok`（`Nok` 段）
+* `bl_run_ok_from'`（命中：`M` 接受 → `Nok` 跑 `s` 步）
+* `bl_run_no_from'`（不等：`M` 拒绝 → `Nno` 跑到**它自己的接受态**为止）
+* `bl_run_miss`（不等 + 跳回：`M` 拒绝 → `Nno` 跑 `s` 步接受 → 1 步跳回 `loopTo`）
+* `bl_safe_miss`（同上，但全程不停机 —— `advance_loop` 的副条件）
 
 判据：零 sorry、零新 axiom。
 -/
