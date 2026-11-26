@@ -492,5 +492,79 @@ theorem strip_segs_run (T : ℕ) :
       simp only [List.replicate_add, Nat.add_comm (n + 1) ((n2 :: l2').sum + (n2 :: l2').length),
         List.append_assoc]
 
+/-! ## 4. 计数段：`1^m` 扫到终止符 -/
+
+/-- 计数段读 `true` 的一步（写空白、右移、状态不动）。 -/
+theorem strip_step_true (T : ℕ) (L : List (Option Bool)) (y : Option Bool)
+    (R : List (Option Bool)) :
+    (stripTM T).step (⟨fidx T 2, L, some true, y :: R⟩ : Cfg (Fin (T + 6)) (Option Bool)) =
+      ⟨fidx T 2, none :: L, y, R⟩ := by
+  rw [strip_scan_step T (fidx T 2) (fidx T 5) (fidx_two_ne_zero T) (fidx_two_ne_one T)
+    (strip_delta_count T) L (some true) y R]
+  simp
+
+/-- 计数段读终止符 `false` 的一步（进第一段）。 -/
+theorem strip_step_false (T : ℕ) (L : List (Option Bool)) (y : Option Bool)
+    (R : List (Option Bool)) :
+    (stripTM T).step (⟨fidx T 2, L, some false, y :: R⟩ : Cfg (Fin (T + 6)) (Option Bool)) =
+      ⟨fidx T 5, none :: L, y, R⟩ := by
+  rw [strip_scan_step T (fidx T 2) (fidx T 5) (fidx_two_ne_zero T) (fidx_two_ne_one T)
+    (strip_delta_count T) L (some false) y R]
+  simp
+
+/-- **计数段整段**：从左端第一格 `true` 起，扫掉 `m+1` 个 `true` 和那个 `false`（共 `m+2` 步），
+头落到下一段第一位；扫过的全写空白。 -/
+theorem strip_count_run (T : ℕ) (L : List (Option Bool)) (m : ℕ)
+    (x : Option Bool) (xs : List (Option Bool)) :
+    (stripTM T).run (m + 2)
+      (⟨fidx T 2, L, some true, List.replicate m (some true) ++ some false :: x :: xs⟩ :
+        Cfg (Fin (T + 6)) (Option Bool)) =
+      ⟨fidx T 5, List.replicate (m + 2) none ++ L, x, xs⟩ := by
+  induction m generalizing L with
+  | zero =>
+    show (stripTM T).step ((stripTM T).step
+      (⟨fidx T 2, L, some true, some false :: x :: xs⟩ : Cfg (Fin (T + 6)) (Option Bool))) =
+      (⟨fidx T 5, List.replicate 2 none ++ L, x, xs⟩ : Cfg (Fin (T + 6)) (Option Bool))
+    rw [strip_step_true T L (some false) (x :: xs)]
+    rw [strip_step_false T (none :: L) x xs]
+    simp
+  | succ m ih =>
+    show (stripTM T).run (m + 2)
+      ((stripTM T).step (⟨fidx T 2, L, some true,
+        some true :: (List.replicate m (some true) ++ some false :: x :: xs)⟩ :
+        Cfg (Fin (T + 6)) (Option Bool))) = _
+    rw [strip_step_true T L (some true) (List.replicate m (some true) ++ some false :: x :: xs)]
+    rw [ih (none :: L)]
+    rw [show (m + 1) + 2 = (m + 2) + 1 by omega]
+    rw [← replicate_succ_append (m + 2) none L]
+
+/-! ## 5. 剥段机本体：`encInput m tab y` → 候选区 -/
+
+/-- **剥段机主定理**：从「一元 `m` 段 + 终止符 + 表段（`l` 段的编码）+ 候选 `c :: cs`」
+的第一格出发，`(m+1) + (表长 + 段数)` 步后只剩候选区，头停在候选第一位，
+前面全部是真实空白（带子**没有**变短——是「内容抹掉 + 头定位」）。 -/
+theorem strip_encInput_run (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    (stripTM l.length).run ((m + 1) + (l.sum + l.length))
+      (⟨fidx l.length 2, [], some true,
+        List.replicate (m - 1) (some true) ++ some false :: some a :: (pack as ++ some c :: pack cs)⟩ :
+        Cfg (Fin (l.length + 6)) (Option Bool)) =
+      ⟨fidx l.length 0, List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩ := by
+  have hcnt := strip_count_run (l.length) [] (m - 1) (some a) (pack as ++ some c :: pack cs)
+  have hm1 : (m - 1) + 2 = m + 1 := by omega
+  rw [show (m + 1) + (l.sum + l.length) = ((m - 1) + 2) + (l.sum + l.length) by omega,
+    TM.run_add, hcnt, List.append_nil]
+  have hpk : pack as ++ some c :: pack cs = pack (as ++ c :: cs) := by
+    rw [pack_append, pack_cons]
+  rw [hpk]
+  have hsegs := strip_segs_run (l.length) l 0 hl (by simp : 0 + l.length = l.length)
+    (List.replicate ((m - 1) + 2) none) c cs a as htab
+  rw [hsegs]
+  refine congrArg (fun L' => (⟨fidx l.length 0, L', some c, pack cs⟩ :
+    Cfg (Fin (l.length + 6)) (Option Bool))) ?_
+  rw [hm1, Nat.add_comm (m + 1) (l.sum + l.length),
+    List.replicate_add (l.sum + l.length) (m + 1), List.replicate_add l.sum l.length]
+
 end EnumLoop
 end PvsNP
