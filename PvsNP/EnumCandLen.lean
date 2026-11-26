@@ -89,17 +89,120 @@ theorem loop_found_blanks_nonhalt (B : TM Qb (Option Bool)) (hblank : B.blank = 
     (hsafe : ∀ i < t, (B.run i (homeAt B.start s₀)).state ≠ B.accept ∧
       (B.run i (homeAt B.start s₀)).state ≠ B.reject) :
     ∃ K, K ≤ k₀ * (b + 2 * m + 7) + b + 1 ∧
+      (loopTM B).halted
+        ((loopTM B).run K (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)) ∧
       ∀ i < K, ¬(loopTM B).halted
         ((loopTM B).run i (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)) := by
-  obtain ⟨K, hK, -, hsafeH⟩ :=
+  obtain ⟨K, hK, hrun, hsafeH⟩ :=
     PvsNP.EnumLoop.loop_found B hblank hne b m hacc hs₀ ht hbody hsafe
-  refine ⟨K, hK, fun i hi => ?_⟩
   have hpad : Padded (homeAt (Sum.inl B.start) (List.replicate m false) :
       Cfg (Qb ⊕ Fin 6) (Option Bool))
       (homeBlanks (Sum.inl B.start) (List.replicate m false) 1) :=
     homeAt_padded_homeBlanks_rep (Sum.inl B.start) m
-  have hiff := padded_halted_iff (loopTM B) (loopTM_blank B) hpad i
-  exact fun hh => hsafeH i hi (hiff.1 hh)
+  have hhaltAt : (loopTM B).halted
+      ((loopTM B).run K (homeAt (Sum.inl B.start) (List.replicate m false))) := by
+    rw [hrun]
+    exact Or.inl (homeAt_state_self _ _)
+  refine ⟨K, hK, ?_, fun i hi => ?_⟩
+  · exact (padded_halted_iff (loopTM B) (loopTM_blank B) hpad K).2 hhaltAt
+  · have hiff := padded_halted_iff (loopTM B) (loopTM_blank B) hpad i
+    exact fun hh => hsafeH i hi (hiff.1 hh)
+
+/-! ## 3. 合成：一个 `K` 同时给「全程 `≤ m+3`」与「`K` 之前不停机」
+
+两条都从内层机的语义前提证出来：空间那条是 `loop_homeBlanks_found_space`（已有），
+不停机那条是上面的 `loop_found_blanks_nonhalt`。两个 `K` 不需要相等 —— 只是要证
+「不停机那个 `K` ≤ 空间账那个 `K`」，于是空间账被截到前者即可
+（`run_space_le_of_final` 让空间沿步数单调）。 -/
+
+/-- **接受侧预算（合成）**：内层机在第 `k₀` 个候选上拒绝 ⇒ 存在 `K`，
+枚举段从 `homeBlanks` 入口跑时**全程** `≤ m + 3` 格（直到并越过接受时刻 —— 停后冻结），
+且 `K` 之前不停机、`K` 上停机。 -/
+theorem loop_accept_budget (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (b m C D : ℕ)
+    (hb : b + 2 * m + 7 ≤ C * m ^ D)
+    (hacc : ∀ (bs : List Bool), bs.length = m →
+      ∃ t, t ≤ b ∧ B.run t (homeAt B.start bs) = homeAt B.accept bs ∧
+        ∀ i < t, (B.run i (homeAt B.start bs)).state ≠ B.accept ∧
+          (B.run i (homeAt B.start bs)).state ≠ B.reject)
+    {k₀ : ℕ} (hk₀ : k₀ < 2 ^ m) {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    {t : ℕ} (ht : t ≤ b) (hbody : B.run t (homeAt B.start s₀) = homeAt B.reject s₀)
+    (hsafe : ∀ i < t, (B.run i (homeAt B.start s₀)).state ≠ B.accept ∧
+      (B.run i (homeAt B.start s₀)).state ≠ B.reject) :
+    ∃ K, K ≤ 2 ^ m * (C * m ^ D) ∧
+      (loopTM B).halted
+        ((loopTM B).run K (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)) ∧
+      (∀ i ≤ 2 ^ m * (C * m ^ D),
+        ((loopTM B).run i
+          (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)).space ≤ m + 3) ∧
+      (∀ i < K, ¬(loopTM B).halted
+        ((loopTM B).run i (homeBlanks (Sum.inl B.start) (List.replicate m false) 1))) := by
+  obtain ⟨K₁, hK₁, hhalt₁, hnh⟩ :=
+    loop_found_blanks_nonhalt B hblank hne b m hacc hs₀ ht hbody hsafe
+  obtain ⟨K₂, -, hhalt₂, hsp₂⟩ :=
+    loop_homeBlanks_found_space B hblank hne b m C D hb hacc hk₀ hs₀ ht hbody hsafe
+  -- 不停机那个时刻不超过空间账那个时刻
+  have hK₁K₂ : K₁ ≤ K₂ :=
+    if h : K₁ ≤ K₂ then h else absurd hhalt₂ (hnh K₂ (Nat.lt_of_not_le h))
+  refine ⟨K₁, ?_, hhalt₁, ?_, hnh⟩
+  · -- `K₁ ≤ (k₀+1)·(b+2m+7) ≤ 2^m·(C·m^D)`
+    have h1 : K₁ ≤ k₀ * (b + 2 * m + 7) + (b + 2 * m + 7) := by omega
+    have hstep : k₀ * (b + 2 * m + 7) + (b + 2 * m + 7)
+        = (k₀ + 1) * (b + 2 * m + 7) := by ring
+    have h2 : k₀ + 1 ≤ 2 ^ m := by
+      have := Nat.one_le_two_pow (n := m)
+      omega
+    have h3 : (k₀ + 1) * (b + 2 * m + 7) ≤ 2 ^ m * (b + 2 * m + 7) :=
+      Nat.mul_le_mul_right _ h2
+    have h4 : 2 ^ m * (b + 2 * m + 7) ≤ 2 ^ m * (C * m ^ D) :=
+      Nat.mul_le_mul_left _ hb
+    omega
+  · intro i hi
+    by_cases hik : i ≤ K₁
+    · exact hsp₂ i (by omega)
+    · -- 停后冻结：`i > K₁` 时格局还是 `K₁` 那个
+      obtain ⟨d, hd⟩ : ∃ d, i = K₁ + d := ⟨i - K₁, by omega⟩
+      subst hd
+      rw [TM.run_add, TM.run_of_halted (loopTM B) hhalt₁ d]
+      exact hsp₂ K₁ (by omega)
+
+/-! ## 4. 整链接受侧：不再吃 `hloop` / `hnoHalt` -/
+
+/-- **整链空间界（接受侧，前提全在内层机那侧）**：`B` 干净停机、第 `k₀` 个候选被 `B` 拒绝
+⇒ 整条 `剥段 ▸ 补空白 ▸ 枚举` 从 `TM.init (encInput …)` 跑到接受为止，全程
+`≤ 2·(|x|+1)^1` 格。`hloop` / `hnoHalt` 由 `loop_accept_budget` 自动给出。 -/
+theorem chainTM_space_le_accept_found (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as)
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (b C D : ℕ) (hb : b + 2 * m + 7 ≤ C * m ^ D)
+    (hacc : ∀ (bs : List Bool), bs.length = m →
+      ∃ t, t ≤ b ∧ B.run t (homeAt B.start bs) = homeAt B.accept bs ∧
+        ∀ i < t, (B.run i (homeAt B.start bs)).state ≠ B.accept ∧
+          (B.run i (homeAt B.start bs)).state ≠ B.reject)
+    {k₀ : ℕ} (hk₀ : k₀ < 2 ^ m) {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    {t : ℕ} (ht : t ≤ b) (hbody : B.run t (homeAt B.start s₀) = homeAt B.reject s₀)
+    (hsafe : ∀ i < t, (B.run i (homeAt B.start s₀)).state ≠ B.accept ∧
+      (B.run i (homeAt B.start s₀)).state ≠ B.reject) :
+    ∃ K, K ≤ 2 ^ m * (C * m ^ D) ∧
+      ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2 * m + 2) + 1 + K),
+        ((chainTM B l.length).run i ((chainTM B l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+          ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  obtain ⟨K, hK, -, hsp, hnoHalt⟩ := loop_accept_budget B hblank hne b m C D hb hacc
+    hk₀ hs₀ ht hbody hsafe
+  refine ⟨K, hK, ?_⟩
+  exact chainTM_space_le_accept B m hm l hl a as htab
+    (K := K) (fun i hi => hsp i (le_trans hi hK)) hnoHalt
+
+/-! ## 5. 公理审计 -/
+
+#print axioms loop_accept_cand_len
+#print axioms loop_found_blanks_nonhalt
+#print axioms loop_accept_budget
+#print axioms chainTM_space_le_accept_found
 
 end EnumChain
 end PvsNP
