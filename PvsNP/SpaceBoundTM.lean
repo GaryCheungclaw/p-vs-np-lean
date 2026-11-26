@@ -188,6 +188,140 @@ theorem seq_halt_from {Q1 Q2 Γ : Type} [DecidableEq Q1] [DecidableEq Q2]
   rw [TM.seq_run_accept_from' M N hbl c c' hrun hM hacc s hN, TM.halted]
   exact Or.inl (by simp [TM.seq, hn])
 
+/-! ## 6. 真机实例：`EnumLoop.loopTM` 的终点空间与停机
+
+`loopTM` 是**真实存在**的那台枚举循环机（`EnumLoop.lean`）。它从「在家」格局
+`homeAt (Sum.inl B.start) (List.replicate m false)` 出发；把 §4 的终点账一接，就有它
+**全程**（不只终点）的空间界 `≤ m + 2`。这证明 §4 的形状对真机不是空的。 -/
+
+open EnumLoop
+
+/-- 「在家」格局的空间 ≤ `|候选| + 2`（左边一格空白 + 最低位那一格）。 -/
+theorem homeAt_space_le {Q : Type} (q : Q) (bs : List Bool) :
+    (homeAt q bs).space ≤ bs.length + 2 := by
+  cases bs with
+  | nil => simp [homeAt, homeT, Cfg.space]
+  | cons b rest =>
+    have hsp : (homeAt q (b :: rest)).space = 2 + (Count.pack rest).length := by
+      simp [homeAt, homeT, Cfg.space, Count.pack]
+    have hpl : (Count.pack rest).length = rest.length := by simp [Count.pack]
+    rw [hsp, hpl]
+    simp only [List.length_cons]
+    omega
+
+/-- 计数器溢出后（本机拒绝态）的格局：右文是 `m` 个 `1` 加一格空白。空间恰为 `m+2`。 -/
+theorem loopRejectCfg_space {Q : Type} (m : ℕ) :
+    (⟨(Sum.inr 2 : Q ⊕ Fin 6), List.replicate m (some false) ++ [none], none, []⟩ :
+      Cfg (Q ⊕ Fin 6) (Option Bool)).space = m + 2 := by
+  have h : (List.replicate m (some false) ++ [none] : List (Option Bool)).length = m + 1 := by
+    simp
+  simp only [Cfg.space, List.length_nil, h]
+
+/-- `loopTM` 走完全部 `2^m` 个候选（每个都接受）⇒ **停机**（拒绝）且终点空间 ≤ `m+2`。 -/
+theorem loopTM_none_halt_space {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (hblank : B.blank = none) (b m C D : ℕ) (hb : b + 2 * m + 7 ≤ C * m ^ D)
+    (hacc : ∀ (bs : List Bool), bs.length = m →
+      ∃ t, t ≤ b ∧ B.run t (homeAt B.start bs) = homeAt B.accept bs ∧
+        ∀ i < t, (B.run i (homeAt B.start bs)).state ≠ B.accept ∧
+          (B.run i (homeAt B.start bs)).state ≠ B.reject) :
+    ∃ K, K ≤ 2 ^ m * (C * m ^ D) ∧
+      (loopTM B).halted ((loopTM B).run K (homeAt (Sum.inl B.start) (List.replicate m false))) ∧
+      ∀ i ≤ K, ((loopTM B).run i
+        (homeAt (Sum.inl B.start) (List.replicate m false))).space ≤ m + 2 := by
+  obtain ⟨K, hK, hrun, -⟩ := loop_none_poly B hblank b m C D hb hacc
+  have hhalt : (loopTM B).halted ((loopTM B).run K
+      (homeAt (Sum.inl B.start) (List.replicate m false))) := by
+    rw [hrun]
+    exact Or.inr rfl
+  have hfin : ((loopTM B).run K (homeAt (Sum.inl B.start) (List.replicate m false))).space
+      ≤ m + 2 := by
+    rw [hrun]
+    exact le_of_eq (loopRejectCfg_space m)
+  exact ⟨K, hK, hhalt, run_space_le_of_final (loopTM B) _ hfin⟩
+
+/-- 找到被拒候选 ⇒ `loopTM` **停机**（接受）且终点空间 ≤ `m+2`。 -/
+theorem loopTM_found_halt_space {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept) (b m C D : ℕ)
+    (hb : b + 2 * m + 7 ≤ C * m ^ D)
+    (hacc : ∀ (bs : List Bool), bs.length = m →
+      ∃ t, t ≤ b ∧ B.run t (homeAt B.start bs) = homeAt B.accept bs ∧
+        ∀ i < t, (B.run i (homeAt B.start bs)).state ≠ B.accept ∧
+          (B.run i (homeAt B.start bs)).state ≠ B.reject)
+    {k₀ : ℕ} (hk₀ : k₀ < 2 ^ m) {s₀ : List Bool}
+    (hs₀ : Count.incN k₀ (List.replicate m false) = some s₀)
+    {t : ℕ} (ht : t ≤ b) (hbody : B.run t (homeAt B.start s₀) = homeAt B.reject s₀)
+    (hsafe : ∀ i < t, (B.run i (homeAt B.start s₀)).state ≠ B.accept ∧
+      (B.run i (homeAt B.start s₀)).state ≠ B.reject) :
+    ∃ K, K ≤ 2 ^ m * (C * m ^ D) ∧
+      (loopTM B).halted ((loopTM B).run K (homeAt (Sum.inl B.start) (List.replicate m false))) ∧
+      ∀ i ≤ K, ((loopTM B).run i
+        (homeAt (Sum.inl B.start) (List.replicate m false))).space ≤ m + 2 := by
+  obtain ⟨K, hK, hrun, -⟩ :=
+    loop_found_poly B hblank hne b m C D hb hacc hk₀ hs₀ ht hbody hsafe
+  have hlen : s₀.length = m := by
+    have h := Count.incN_length k₀ (List.replicate m false) s₀ hs₀
+    simpa using h
+  have hhalt : (loopTM B).halted ((loopTM B).run K
+      (homeAt (Sum.inl B.start) (List.replicate m false))) := by
+    rw [hrun]
+    exact Or.inl (homeAt_state_self _ _)
+  have hfin : ((loopTM B).run K (homeAt (Sum.inl B.start) (List.replicate m false))).space
+      ≤ m + 2 := by
+    rw [hrun]
+    have h2 := homeAt_space_le (Sum.inr 4 : Qb ⊕ Fin 6) s₀
+    omega
+  exact ⟨K, hK, hhalt, run_space_le_of_final (loopTM B) _ hfin⟩
+
+/-! ## 7. 收口：把 §4 的终点账直接喂进 `PolyRouteB`
+
+`PolyRouteB.spaceDecider_d_of_enumSteps` 要的 `hspace` 是「**每一步**都 ≤ `space n`」。
+下面这条把它换成「**最后一步** ≤ `space n`」：两个前提不再是同类假设，而是一个具体账
+（跑完时带上占了多少格）加一条停机。`d` 不变，仍是 `routeBd` 的显式值。 -/
+
+/-- **主定理（终点空间版）**：内层机每趟步数 `≤ C1(n+1)^D1`、枚举 `2^m` 趟（`m ≤ n`）、
+终点（即预算时刻）空间 `≤ Cs(n+1)^Ds` 且已停机 ⇒ `acceptsInSpace` 在预算
+`n^d + d`（`d = routeBd`）上给出真跑结果。
+
+**注意**：`hfin` 是**空间**陈述（终点带上多少格），不是步数；`hspace` 已被 §4 消掉。 -/
+theorem spaceDecider_d_of_finalSpace {k K : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (M : TM (Fin k) (Fin K)) (space perRound : ℕ → ℕ) (m : ℕ → ℕ)
+    {Cs Ds C1 D1 : ℕ}
+    (hsp : ∀ n, space n ≤ Cs * (n + 1) ^ Ds)
+    (hpr : ∀ n, perRound n ≤ C1 * (n + 1) ^ D1)
+    (hm : ∀ n, m n ≤ n) :
+    ∀ x : List Bool,
+      (M.run (2 ^ (m x.length) * perRound x.length) (M.init x)).space ≤ space x.length →
+      M.halted (M.run (2 ^ (m x.length) * perRound x.length) (M.init x)) →
+      acceptsInSpace M x (x.length ^ routeBd Cs Ds C1 D1 + routeBd Cs Ds C1 D1)
+        = decide ((M.run (2 ^ (m x.length) * perRound x.length) (M.init x)).state
+            = M.accept) := by
+  intro x hfin hhalt
+  exact spaceDecider_d_of_enumSteps hk hK M space perRound m hsp hpr hm x
+    (fun i hi => run_space_le_of_final M (M.init x) hfin i hi) hhalt
+
+/-- **主定理（更贴真机的形）**：把「预算时刻」换成「**某个** `T x ≤ 预算` 的时刻」——
+真机只保证「在 `T` 步内跑完」，不保证恰好走满 `2^m·perRound` 步。
+（§5 的 `run_stable` 把剩下的步数吸收掉。） -/
+theorem spaceDecider_d_of_halt_le {k K : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (M : TM (Fin k) (Fin K)) (space perRound : ℕ → ℕ) (m : ℕ → ℕ)
+    {Cs Ds C1 D1 : ℕ}
+    (hsp : ∀ n, space n ≤ Cs * (n + 1) ^ Ds)
+    (hpr : ∀ n, perRound n ≤ C1 * (n + 1) ^ D1)
+    (hm : ∀ n, m n ≤ n) (T : List Bool → ℕ)
+    (hT : ∀ x, T x ≤ 2 ^ (m x.length) * perRound x.length)
+    (hfin : ∀ x, (M.run (T x) (M.init x)).space ≤ space x.length)
+    (hh : ∀ x, M.halted (M.run (T x) (M.init x))) :
+    ∀ x : List Bool,
+      acceptsInSpace M x (x.length ^ routeBd Cs Ds C1 D1 + routeBd Cs Ds C1 D1)
+        = decide ((M.run (T x) (M.init x)).state = M.accept) := by
+  intro x
+  have heq : M.run (2 ^ (m x.length) * perRound x.length) (M.init x)
+      = M.run (T x) (M.init x) := TM.run_stable M (hh x) (hT x)
+  have h := spaceDecider_d_of_finalSpace hk hK M space perRound m hsp hpr hm x
+    (by rw [heq]; exact hfin x) (by rw [heq]; exact hh x)
+  rw [heq] at h
+  exact h
+
 end PvsNP
 
 #print axioms PvsNP.step_space_le_succ
@@ -201,3 +335,9 @@ end PvsNP
 #print axioms PvsNP.halted_run_of_halted_le
 #print axioms PvsNP.init_space_le_sb
 #print axioms PvsNP.seq_halt_from
+#print axioms PvsNP.homeAt_space_le
+#print axioms PvsNP.loopRejectCfg_space
+#print axioms PvsNP.loopTM_none_halt_space
+#print axioms PvsNP.loopTM_found_halt_space
+#print axioms PvsNP.spaceDecider_d_of_finalSpace
+#print axioms PvsNP.spaceDecider_d_of_halt_le
