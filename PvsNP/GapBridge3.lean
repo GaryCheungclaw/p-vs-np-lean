@@ -36,11 +36,21 @@ namespace GapBridge3
 
 open PvsNP Lookup GapBridge GapBridgeN
 
+set_option maxHeartbeats 8000000
 set_option autoImplicit false
 set_option linter.unusedVariables false
 
+/-- 前两台：`pullSeg ▸ markN 1`。 -/
+def m1 : TM (Fin 10 ⊕ ℕ) ΓL := pullSeg.seq (markN 1)
+
+/-- 前三台：`(pullSeg ▸ markN 1) ▸ pullSeg`。 -/
+def m2 : TM ((Fin 10 ⊕ ℕ) ⊕ Fin 10) ΓL := m1.seq pullSeg
+
+/-- 前五台：`((pullSeg ▸ markN 1) ▸ pullSeg) ▸ markN 2`。 -/
+def m3 : TM (((Fin 10 ⊕ ℕ) ⊕ Fin 10) ⊕ ℕ) ΓL := m2.seq (markN 2)
+
 /-- 三段连抄机：`pullSeg ▸ markN 1 ▸ pullSeg ▸ markN 2 ▸ pullSeg`（左结合）。 -/
-def bridge3 := (((pullSeg.seq (markN 1)).seq pullSeg).seq (markN 2)).seq pullSeg
+def bridge3 : TM ((((Fin 10 ⊕ ℕ) ⊕ Fin 10) ⊕ ℕ) ⊕ Fin 10) ΓL := m3.seq pullSeg
 
 /-- 抄一段的步数（`ps_run` 的显式步数）。 -/
 def tSeg (P k : ℕ) (A : List ΓL) : ℕ :=
@@ -60,7 +70,7 @@ def tMark2 (P k₁ k₂ : ℕ) (A : List ΓL) : ℕ :=
 /-- `bridge3` 的前两段：抄 `seg₁`、把 `z₂` 标成 `t`，停在 `markN 1` 的接受态（`3`）。 -/
 theorem bridge3_g1 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA : NoZ A)
     (h1 : k₁ + 3 ≤ P) :
-    (pullSeg.seq (markN 1)).run
+    m1.run
         (tSeg P k₁ A + 1 + tMark1 P k₁ A)
         ⟨Sum.inl 0, L, x,
           List.replicate P w ++ A ++ t ::
@@ -73,14 +83,14 @@ theorem bridge3_g1 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
               (List.replicate (k₂ + 1) o ++ z ::
                 (List.replicate (k₃ + 1) o ++ z :: R)))⟩ ∧
       ∀ i < tSeg P k₁ A + 1 + tMark1 P k₁ A,
-        ((pullSeg.seq (markN 1)).run i
+        (m1.run i
             ⟨Sum.inl 0, L, x,
               List.replicate P w ++ A ++ t ::
                 (List.replicate (k₁ + 1) o ++ z ::
                   (List.replicate (k₂ + 1) o ++ z ::
                     (List.replicate (k₃ + 1) o ++ z :: R)))⟩).state
           ≠ Sum.inr (markN 1).accept ∧
-        ((pullSeg.seq (markN 1)).run i
+        (m1.run i
             ⟨Sum.inl 0, L, x,
               List.replicate P w ++ A ++ t ::
                 (List.replicate (k₁ + 1) o ++ z ::
@@ -155,7 +165,7 @@ theorem reshape1 (W A : List ΓL) (zz : ΓL) (B T : List ΓL) :
 /-- `bridge3` 的前三段：抄 `seg₁`、标 `z₂`、抄 `seg₂`，停在 `pullSeg` 的接受态（`8`）。 -/
 theorem bridge3_g2 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA : NoZ A)
     (h1 : k₁ + 3 ≤ P) (h2 : k₂ + 3 ≤ P - (k₁ + 1) - 1) :
-    ((pullSeg.seq (markN 1)).seq pullSeg).run
+    m2.run
         (tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
           tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o))
         ⟨Sum.inl (Sum.inl 0), L, x,
@@ -172,14 +182,14 @@ theorem bridge3_g2 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
               (List.replicate (k₃ + 1) o ++ z :: R))⟩ ∧
       ∀ i < tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
           tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o),
-        (((pullSeg.seq (markN 1)).seq pullSeg).run i
+        (m2.run i
             ⟨Sum.inl (Sum.inl 0), L, x,
               List.replicate P w ++ A ++ t ::
                 (List.replicate (k₁ + 1) o ++ z ::
                   (List.replicate (k₂ + 1) o ++ z ::
                     (List.replicate (k₃ + 1) o ++ z :: R)))⟩).state
           ≠ Sum.inr pullSeg.accept ∧
-        (((pullSeg.seq (markN 1)).seq pullSeg).run i
+        (m2.run i
             ⟨Sum.inl (Sum.inl 0), L, x,
               List.replicate P w ++ A ++ t ::
                 (List.replicate (k₁ + 1) o ++ z ::
@@ -188,7 +198,8 @@ theorem bridge3_g2 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
           ≠ Sum.inr pullSeg.reject := by
   have hA2 : OZW (A ++ z :: List.replicate (k₁ + 1) o) :=
     OZW_append hA (OZW_z_rep_o _)
-  exact Search5Run.seq_round (pullSeg.seq (markN 1)) pullSeg rfl
+  have hg1 := bridge3_g1 P k₁ k₂ k₃ A L R hA hzA h1
+  exact Search5Run.seq_round m1 pullSeg rfl
     ⟨Sum.inl 0, L, x,
       List.replicate P w ++ A ++ t ::
         (List.replicate (k₁ + 1) o ++ z ::
@@ -201,8 +212,8 @@ theorem bridge3_g2 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
         (List.replicate (k₁ + 1) o ++ t ::
           (List.replicate (k₂ + 1) o ++ z ::
             (List.replicate (k₃ + 1) o ++ z :: R)))⟩
-    (bridge3_g1 P k₁ k₂ k₃ A L R hA hzA h1).1
-    (bridge3_g1 P k₁ k₂ k₃ A L R hA hzA h1).2
+    hg1.1
+    hg1.2
     rfl
     (tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o))
     ⟨8,
@@ -231,7 +242,7 @@ theorem bridge3_g2 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
 theorem bridge3_g3 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA : NoZ A)
     (h1 : k₁ + 3 ≤ P) (h2 : k₂ + 3 ≤ P - (k₁ + 1) - 1)
     (h3 : k₃ + 3 ≤ P - (k₁ + 1) - 1 - (k₂ + 1) - 1) :
-    (((pullSeg.seq (markN 1)).seq pullSeg).seq (markN 2)).run
+    m3.run
         (tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
           tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o) + 1 +
           tMark2 P k₁ k₂ A)
@@ -250,14 +261,14 @@ theorem bridge3_g3 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
       ∀ i < tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
           tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o) + 1 +
           tMark2 P k₁ k₂ A,
-        ((((pullSeg.seq (markN 1)).seq pullSeg).seq (markN 2)).run i
+        (m3.run i
             ⟨Sum.inl (Sum.inl (Sum.inl 0)), L, x,
               List.replicate P w ++ A ++ t ::
                 (List.replicate (k₁ + 1) o ++ z ::
                   (List.replicate (k₂ + 1) o ++ z ::
                     (List.replicate (k₃ + 1) o ++ z :: R)))⟩).state
           ≠ Sum.inr (markN 2).accept ∧
-        ((((pullSeg.seq (markN 1)).seq pullSeg).seq (markN 2)).run i
+        (m3.run i
             ⟨Sum.inl (Sum.inl (Sum.inl 0)), L, x,
               List.replicate P w ++ A ++ t ::
                 (List.replicate (k₁ + 1) o ++ z ::
@@ -268,7 +279,8 @@ theorem bridge3_g3 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
     NoZ_append (NoZ_rep_w _) hzA
   have hxM2 : NoX (List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++ A) :=
     NoX_of_OZW (OZW_append (OZW_rep_w _) hA)
-  exact Search5Run.seq_round ((pullSeg.seq (markN 1)).seq pullSeg) (markN 2) rfl
+  have hg2 := bridge3_g2 P k₁ k₂ k₃ A L R hA hzA h1 h2
+  exact Search5Run.seq_round m2 (markN 2) rfl
     ⟨Sum.inl (Sum.inl 0), L, x,
       List.replicate P w ++ A ++ t ::
         (List.replicate (k₁ + 1) o ++ z ::
@@ -283,8 +295,8 @@ theorem bridge3_g3 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
         (A ++ z :: List.replicate (k₁ + 1) o) ++ z ::
         (List.replicate (k₂ + 1) o ++ z ::
           (List.replicate (k₃ + 1) o ++ z :: R))⟩
-    (bridge3_g2 P k₁ k₂ k₃ A L R hA hzA h1 h2).1
-    (bridge3_g2 P k₁ k₂ k₃ A L R hA hzA h1 h2).2
+    hg2.1
+    hg2.2
     rfl
     (tMark2 P k₁ k₂ A)
     ⟨4,
@@ -316,6 +328,155 @@ theorem bridge3_g3 (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA
           (by decide) (NoX_of_OZW (OZW_rep_o k₂))
           (s :: (List.replicate (k₂ + 1) o ++ (s :: (List.replicate (k₁ + 1) o ++ L)))) o
           (by decide) (List.replicate k₃ o ++ z :: R))
+
+
+/-! ## 3.5 最后一段的入口变体（形状与 `markN_run2` 的出口逐字对齐，省掉大项上的结合律重写） -/
+
+/-- `z` 领头也还是格区材料。 -/
+theorem OZW_z_cons {B : List ΓL} (hB : OZW B) : OZW (z :: B) := by
+  have h := OZW_append OZW_single_z hB
+  simpa [List.singleton_append] using h
+
+/-- `pullSeg` 在「已经躺了两段（`z :: B`、`z :: C`）」的带上抄下一段。 -/
+theorem ps_run_after2 (P k : ℕ) (M B C Z : List ΓL) (L : List ΓL)
+    (hA : OZW (M ++ z :: (B ++ z :: C))) (hP : k + 3 ≤ P) :
+    pullSeg.run (tSeg P k (M ++ z :: (B ++ z :: C)))
+        ⟨0, L, x,
+          List.replicate P w ++ M ++ z ::
+            (B ++ z :: (C ++ t :: (List.replicate (k + 1) o ++ z :: Z)))⟩
+      = ⟨8, s :: (List.replicate (k + 1) o ++ L), x,
+          List.replicate (P - (k + 1) - 1) w ++ (M ++ z :: (B ++ z :: C)) ++ z ::
+            (List.replicate (k + 1) o ++ z :: Z)⟩ := by
+  have key := ps_run P k (M ++ z :: (B ++ z :: C)) L Z hA hP
+  simpa only [tSeg, List.append_assoc, List.cons_append, List.singleton_append] using key
+
+/-- `ps_safe` 的同款变体（入口形状同上）。 -/
+theorem ps_safe_after2 (P k : ℕ) (M B C Z : List ΓL) (L : List ΓL)
+    (hA : OZW (M ++ z :: (B ++ z :: C))) (hP : k + 3 ≤ P) :
+    ∀ i < tSeg P k (M ++ z :: (B ++ z :: C)),
+      (pullSeg.run i ⟨0, L, x,
+          List.replicate P w ++ M ++ z ::
+            (B ++ z :: (C ++ t :: (List.replicate (k + 1) o ++ z :: Z)))⟩).state
+        ≠ (8 : Fin 10) ∧
+      (pullSeg.run i ⟨0, L, x,
+          List.replicate P w ++ M ++ z ::
+            (B ++ z :: (C ++ t :: (List.replicate (k + 1) o ++ z :: Z)))⟩).state
+        ≠ (9 : Fin 10) := by
+  have key := ps_safe P k (M ++ z :: (B ++ z :: C)) L Z hA hP
+  simpa only [tSeg, List.append_assoc, List.cons_append, List.singleton_append] using key
+
+/-! ## 4. 总定理：三段齐进格区 -/
+
+
+/-- **`bridge3_run`**：命中之后（入口在游标 `x`、右边是 `w^P ++ A ++ t ++ seg₁ ++ z ++ seg₂ ++ z ++ seg₃ ++ z`），
+一条定理跑完「抄 `seg₁` → 标 `z₂` → 抄 `seg₂` → 标 `z₃` → 抄 `seg₃`」，
+出口格区自左向右是 `seg₃`、`seg₂`、`seg₁` 三摞槽位（每摞前面一个 `s`），头回到 `x`，状态 `8`（接受）。 -/
+theorem bridge3_run_safe (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA : NoZ A)
+    (h1 : k₁ + 3 ≤ P) (h2 : k₂ + 3 ≤ P - (k₁ + 1) - 1)
+    (h3 : k₃ + 3 ≤ P - (k₁ + 1) - 1 - (k₂ + 1) - 1) :
+    bridge3.run
+        (tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
+          tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o) + 1 +
+          tMark2 P k₁ k₂ A + 1 +
+          tSeg (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) k₃
+            (A ++ z :: (List.replicate (k₁ + 1) o ++ z :: List.replicate (k₂ + 1) o)))
+        ⟨Sum.inl (Sum.inl (Sum.inl (Sum.inl (0 : Fin 10)))), L, x,
+          List.replicate P w ++ A ++ t ::
+            (List.replicate (k₁ + 1) o ++ z ::
+              (List.replicate (k₂ + 1) o ++ z ::
+                (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+      = ⟨Sum.inr 8,
+          s :: (List.replicate (k₃ + 1) o ++
+            (s :: (List.replicate (k₂ + 1) o ++
+              (s :: (List.replicate (k₁ + 1) o ++ L))))), x,
+          List.replicate
+              (P - (k₁ + 1) - 1 - (k₂ + 1) - 1 - (k₃ + 1) - 1) w ++
+            (A ++ z :: (List.replicate (k₁ + 1) o ++ z :: List.replicate (k₂ + 1) o)) ++
+            z :: (List.replicate (k₃ + 1) o ++ z :: R)⟩ ∧
+      ∀ i < tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
+          tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o) + 1 +
+          tMark2 P k₁ k₂ A + 1 +
+          tSeg (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) k₃
+            (A ++ z :: (List.replicate (k₁ + 1) o ++ z :: List.replicate (k₂ + 1) o)),
+        (bridge3.run i
+            ⟨Sum.inl (Sum.inl (Sum.inl (Sum.inl (0 : Fin 10)))), L, x,
+              List.replicate P w ++ A ++ t ::
+                (List.replicate (k₁ + 1) o ++ z ::
+                  (List.replicate (k₂ + 1) o ++ z ::
+                    (List.replicate (k₃ + 1) o ++ z :: R)))⟩).state
+          ≠ Sum.inr pullSeg.accept ∧
+        (bridge3.run i
+            ⟨Sum.inl (Sum.inl (Sum.inl (Sum.inl (0 : Fin 10)))), L, x,
+              List.replicate P w ++ A ++ t ::
+                (List.replicate (k₁ + 1) o ++ z ::
+                  (List.replicate (k₂ + 1) o ++ z ::
+                    (List.replicate (k₃ + 1) o ++ z :: R)))⟩).state
+          ≠ Sum.inr pullSeg.reject := by
+  have hA3' : OZW (A ++ z :: (List.replicate (k₁ + 1) o ++ z :: List.replicate (k₂ + 1) o)) :=
+    OZW_append hA (OZW_z_cons (OZW_append (OZW_rep_o _) (OZW_z_cons (OZW_rep_o _))))
+  have hg3 := bridge3_g3 P k₁ k₂ k₃ A L R hA hzA h1 h2 h3
+  exact (Search5Run.seq_round
+    m3 pullSeg rfl
+    ⟨Sum.inl (Sum.inl (Sum.inl 0)), L, x,
+      List.replicate P w ++ A ++ t ::
+        (List.replicate (k₁ + 1) o ++ z ::
+          (List.replicate (k₂ + 1) o ++ z ::
+            (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+    (tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
+      tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o) + 1 +
+      tMark2 P k₁ k₂ A)
+    ⟨Sum.inr 4,
+      s :: (List.replicate (k₂ + 1) o ++
+        (s :: (List.replicate (k₁ + 1) o ++ L))), x,
+      List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) w ++ A ++ z ::
+        (List.replicate (k₁ + 1) o ++ z ::
+          (List.replicate (k₂ + 1) o ++ t ::
+            (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+    hg3.1
+    hg3.2
+    rfl
+    (tSeg (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) k₃
+      (A ++ z :: (List.replicate (k₁ + 1) o ++ z :: List.replicate (k₂ + 1) o)))
+    ⟨8,
+      s :: (List.replicate (k₃ + 1) o ++
+        (s :: (List.replicate (k₂ + 1) o ++
+          (s :: (List.replicate (k₁ + 1) o ++ L))))), x,
+      List.replicate (P - (k₁ + 1) - 1 - (k₂ + 1) - 1 - (k₃ + 1) - 1) w ++
+        (A ++ z :: (List.replicate (k₁ + 1) o ++ z :: List.replicate (k₂ + 1) o)) ++
+        z :: (List.replicate (k₃ + 1) o ++ z :: R)⟩
+    (ps_run_after2 (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) k₃ A
+      (List.replicate (k₁ + 1) o) (List.replicate (k₂ + 1) o) R
+      (s :: (List.replicate (k₂ + 1) o ++ (s :: (List.replicate (k₁ + 1) o ++ L))))
+      hA3' h3)
+    (ps_safe_after2 (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) k₃ A
+      (List.replicate (k₁ + 1) o) (List.replicate (k₂ + 1) o) R
+      (s :: (List.replicate (k₂ + 1) o ++ (s :: (List.replicate (k₁ + 1) o ++ L))))
+      hA3' h3))
+
+/-- **`bridge3_run`**：只要命中的那一步（`bridge3_run_safe` 的第一半）。 -/
+theorem bridge3_run (P k₁ k₂ k₃ : ℕ) (A L R : List ΓL) (hA : OZW A) (hzA : NoZ A)
+    (h1 : k₁ + 3 ≤ P) (h2 : k₂ + 3 ≤ P - (k₁ + 1) - 1)
+    (h3 : k₃ + 3 ≤ P - (k₁ + 1) - 1 - (k₂ + 1) - 1) :
+    bridge3.run
+        (tSeg P k₁ A + 1 + tMark1 P k₁ A + 1 +
+          tSeg (P - (k₁ + 1) - 1) k₂ (A ++ z :: List.replicate (k₁ + 1) o) + 1 +
+          tMark2 P k₁ k₂ A + 1 +
+          tSeg (P - (k₁ + 1) - 1 - (k₂ + 1) - 1) k₃
+            (A ++ z :: (List.replicate (k₁ + 1) o ++ z :: List.replicate (k₂ + 1) o)))
+        ⟨Sum.inl (Sum.inl (Sum.inl (Sum.inl (0 : Fin 10)))), L, x,
+          List.replicate P w ++ A ++ t ::
+            (List.replicate (k₁ + 1) o ++ z ::
+              (List.replicate (k₂ + 1) o ++ z ::
+                (List.replicate (k₃ + 1) o ++ z :: R)))⟩
+      = ⟨Sum.inr 8,
+          s :: (List.replicate (k₃ + 1) o ++
+            (s :: (List.replicate (k₂ + 1) o ++
+              (s :: (List.replicate (k₁ + 1) o ++ L))))), x,
+          List.replicate
+              (P - (k₁ + 1) - 1 - (k₂ + 1) - 1 - (k₃ + 1) - 1) w ++
+            (A ++ z :: (List.replicate (k₁ + 1) o ++ z :: List.replicate (k₂ + 1) o)) ++
+            z :: (List.replicate (k₃ + 1) o ++ z :: R)⟩ :=
+  (bridge3_run_safe P k₁ k₂ k₃ A L R hA hzA h1 h2 h3).1
 
 end GapBridge3
 end PvsNP
