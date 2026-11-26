@@ -152,3 +152,4 @@ import PvsNP.PolySteps
 import PvsNP.PolyInterface
 import PvsNP.PolyGaps
 import PvsNP.EnumClose
+import PvsNP.PolyLayout

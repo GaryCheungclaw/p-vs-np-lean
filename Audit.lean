@@ -14,6 +14,7 @@ import PvsNP.Collapse
 import PvsNP.NaturalProofs
 import PvsNP
 import PvsNP.T9Loop
+import PvsNP.PolyLayout
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -205,3 +206,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumLoop.closeTM_noReject
 #print axioms PvsNP.EnumLoop.closeTM_run_accept_Bpar
 #print axioms PvsNP.EnumLoop.closeTM_run_reject_Bacc
+
+-- T9 · 布局定义（PolyLayout，2026-11-26 深夜）：合法性 ⇒ 五条长度账 + 每趟步数
+#print axioms PvsNP.Tape.canon_legal
+#print axioms PvsNP.Tape.canon_A_length
+#print axioms PvsNP.Tape.Legal.npad_le
+#print axioms PvsNP.Tape.Legal.u_le
+#print axioms PvsNP.Tape.Legal.pad2_le
+#print axioms PvsNP.Tape.Legal.kk_le
+#print axioms PvsNP.Tape.Legal.m_le
+#print axioms PvsNP.Tape.Legal.k_le
+#print axioms PvsNP.Tape.perRound_steps_le_of_legal
+#print axioms PvsNP.Tape.stepsOnInput_pow_add
+#print axioms PvsNP.Tape.perRound_stepsOnInput_of_space
+#print axioms PvsNP.Tape.perRound_stepsOnInput_canon
+#print axioms PvsNP.Tape.stepBsteps_le_of_legal
