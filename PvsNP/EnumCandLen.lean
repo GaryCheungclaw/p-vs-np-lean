@@ -365,7 +365,64 @@ theorem chainTM_space_le_accept_rounds (B : TM Qb (Option Bool)) (m : ℕ) (hm :
   exact chainTM_space_le_accept B m hm l hl a as htab (K := K)
     (fun i hi => by have := hsp i hi; omega) hnh
 
+/-! ## 5b. 落地到真内层机 `Bpar`（奇偶校验机）：只差一条奇偶 premise -/
+
+/-- `Bpar` 在奇候（`parFrom = true`）上的**拒绝轮**数据（`b = 2m+2`，`tail = 1`）。 -/
+theorem Bpar_rejectRound {m : ℕ} {s : List Bool} (hlen : s.length = m) (hne : s ≠ [])
+    (hp : parFrom false s = true) : RejectRound Bpar (2 * m + 2) 1 s := by
+  refine ⟨2 * s.length + 2, by omega, Bpar_reject_of_parFrom s hne hp, fun i hi => ?_⟩
+  exact Bpar_safe_blanksOne s hne i hi
+
+/-- `Bpar` 在偶候（`parFrom = false`）上的**接受轮**数据。 -/
+theorem Bpar_acceptRound {m : ℕ} {s : List Bool} (hlen : s.length = m) (hne : s ≠ [])
+    (hp : parFrom false s = false) : AcceptRound Bpar (2 * m + 2) 1 s := by
+  refine ⟨2 * s.length + 2, by omega, Bpar_accept_of_parFrom s hne hp, fun i hi => ?_⟩
+  exact Bpar_safe_blanksOne s hne i hi
+
+/-- **整链接受侧，真机 `Bpar` 落地**：第 `k₀` 个候选是奇候（被 `Bpar` 拒绝）、它前面的
+候选都是偶候（被 `Bpar` 接受）⇒ 整链接受那趟全程 `≤ 2·(|x|+1)^1` 格。
+剩下的一条 premise 是**奇偶账**（第 `j` 个候选的奇偶性），与空间无关。 -/
+theorem chainTM_space_le_accept_Bpar (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as)
+    {k₀ : ℕ} {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    (hp₀ : parFrom false s₀ = true)
+    (hprev : ∀ (j : ℕ), j < k₀ → ∀ sj, incN j (List.replicate m false) = some sj →
+      parFrom false sj = false) :
+    ∃ K, K ≤ k₀ * ((2 * m + 2) + 2 * m + 7) + (2 * m + 2) + 1 ∧
+      ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2 * m + 2) + 1 + K),
+        ((chainTM Bpar l.length).run i ((chainTM Bpar l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+          ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  have hlen₀ : s₀.length = m := by
+    have := incN_length k₀ (List.replicate m false) s₀ hs₀
+    simpa using this
+  have hne₀ : s₀ ≠ [] := by
+    intro h0; rw [h0] at hlen₀; simp at hlen₀; omega
+  have hacc : ∀ (j : ℕ), j < k₀ → ∀ sj, incN j (List.replicate m false) = some sj →
+      AcceptRound Bpar (2 * m + 2) 1 sj := by
+    intro j _ sj hj
+    have hlenj : sj.length = m := by
+      have := incN_length j (List.replicate m false) sj hj
+      simpa using this
+    have hnej : sj ≠ [] := by
+      intro h0; rw [h0] at hlenj; simp at hlenj; omega
+    exact Bpar_acceptRound hlenj hnej (hprev j ‹_› sj hj)
+  have hne : Bpar.reject ≠ Bpar.accept := by
+    rw [Bpar_reject, Bpar_accept]; exact (by decide : (6 : Fin 7) ≠ 5)
+  have hsA : Bpar.start ≠ Bpar.accept := by
+    rw [Bpar_start, Bpar_accept]; exact (by decide : (0 : Fin 7) ≠ 5)
+  have hsR : Bpar.start ≠ Bpar.reject := by
+    rw [Bpar_start, Bpar_reject]; exact (by decide : (0 : Fin 7) ≠ 6)
+  exact chainTM_space_le_accept_rounds Bpar m hm l hl a as htab Bpar_blank hne
+    hsA hsR hs₀ hacc (Bpar_rejectRound hlen₀ hne₀ hp₀)
+
 /-! ## 6. 公理审计 -/
+
+#print axioms Bpar_rejectRound
+#print axioms Bpar_acceptRound
+#print axioms chainTM_space_le_accept_Bpar
 
 #print axioms chainTM_space_le_accept_rounds
 
