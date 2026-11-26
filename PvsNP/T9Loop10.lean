@@ -30,8 +30,8 @@ namespace PvsNP
 namespace T9I
 
 open PvsNP Lookup Lookup.CfgCodec
-open PvsNP.T9G (QSW segSwap segSwap_core segSwap_blank segSwap_accept segSwap_reject
-  seamB seamN seamSteps seamB_length noY_encCellsW noY_srcSeg)
+open PvsNP.T9G (QSW NoY segSwap segSwap_core segSwap_blank segSwap_accept segSwap_reject
+  seamB seamN seamSteps seamB_length noY_append noY_encCellsW noY_srcSeg)
 open PvsNP.T9H (QSegC QLoop loopTM loopIn loopOut loopSteps loop_run
   loopOut_right_form loopOut_srcSeg oneStepIn_right_form encU_len)
 open PvsNP.T9 (srcSeg srcSeg_length)
@@ -70,6 +70,73 @@ def backIn (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) : Cfg 
 def backOut (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) : Cfg QSegC ΓL :=
   ⟨Sum.inr (Sum.inr (1 : Fin 2)), (loopOut W q m k a v A L R6).left, o,
     (roundMid W m ++ encCellW W k) ++ ((seamB W A a k ++ srcSeg k) ++ R6)⟩
+
+/-! ## 2. 搬段逆真的跑得动（run + 全程不停机） -/
+
+theorem loopOut_left_oh (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (loopOut W q m k a v A L R6).left = s :: L
+      ∧ (loopOut W q m k a v A L R6).head = o := ⟨rfl, rfl⟩
+
+/-- **搬段逆跑完**：从整轮出口（`loopOut`）跑 `backSteps` 步，格块回到源段左边。 -/
+theorem back_run (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    (backTM W A a k).run (backSteps W A a k) (backIn W q m k a v A L R6)
+      = backOut W q m k a v A L R6
+    ∧ ∀ i < backSteps W A a k,
+        ((backTM W A a k).run i (backIn W q m k a v A L R6)).state
+          ≠ (backTM W A a k).accept
+        ∧ ((backTM W A a k).run i (backIn W q m k a v A L R6)).state
+          ≠ (backTM W A a k).reject := by
+  have hA' : ∀ p ∈ A, p.1 + 2 ≤ W := fun p hp => (hA p hp).2
+  have ha : a + 2 ≤ W := by omega
+  have hk2 : k + 2 ≤ W := by omega
+  have hmW : m + 2 ≤ W := by omega
+  have hW : 1 ≤ W := by omega
+  have hBl : (seamB W A a k).length = W * (A.length + 2) :=
+    seamB_length W A a k hA' ha hk2
+  have hnl : seamN W A a k = W * (A.length + 2) + k + 3 := by
+    rw [seamN, hBl]
+  have hge : 4 ≤ seamN W A a k := by
+    have h2 : 2 * W ≤ W * (A.length + 2) := by
+      calc 2 * W = W * 2 := Nat.mul_comm 2 W
+        _ ≤ W * (A.length + 2) := Nat.mul_le_mul_left W (by omega)
+    rw [hnl]; omega
+  have hpre : (roundMid W m ++ encCellW W k).length = 2 * W := by
+    rw [List.length_append, T9F.roundMid_length W m hmW, encCellW_length W k hk2]
+    omega
+  have hzl : (Lookup.encU k ++ seamB W A a k).length + 1 = seamN W A a k := by
+    rw [List.length_append, encU_len, hnl]; omega
+  have hzy : NoY (srcSeg k ++ seamB W A a k) :=
+    noY_append (noY_srcSeg k) (noY_encCellsW W _)
+  obtain ⟨hcore, hsafe⟩ := segSwap_core W (seamN W A a k) (k + 3) hge (by omega)
+    s L o (roundMid W m ++ encCellW W k) hpre
+    s (Lookup.encU k ++ seamB W A a k) hzl hzy R6
+  have hentry : backIn W q m k a v A L R6
+      = ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s :: L, o,
+          (roundMid W m ++ encCellW W k) ++ (s :: ((Lookup.encU k
+            ++ seamB W A a k) ++ R6))⟩ := by
+    rw [backIn, loopOut_srcSeg, T9.srcSeg]
+    simp only [List.append_assoc, List.cons_append]
+    rfl
+  have hrot : (s :: (Lookup.encU k ++ seamB W A a k)).rotate (k + 3)
+      = seamB W A a k ++ srcSeg k := by
+    have h1 : s :: (Lookup.encU k ++ seamB W A a k) = srcSeg k ++ seamB W A a k := rfl
+    rw [h1, ← srcSeg_length k]
+    exact List.rotate_append_length_eq _ _
+  constructor
+  · show (segSwap W (seamN W A a k) (k + 3)).run
+        (4 * W + 6 + (k + 3) * (2 * seamN W A a k - 1)) (backIn W q m k a v A L R6)
+      = (⟨Sum.inr (Sum.inr (1 : Fin 2)), (loopOut W q m k a v A L R6).left, o,
+          (roundMid W m ++ encCellW W k) ++ ((seamB W A a k ++ srcSeg k) ++ R6)⟩
+            : Cfg QSegC ΓL)
+    rw [hrot] at hcore
+    rw [← hentry] at hcore
+    exact hcore
+  · intro i hi
+    have h := hsafe i hi
+    rw [← hentry] at h
+    exact h
 
 /-! ## 5. `#eval`：步数、格块解码、与 `oneStepIn` 逐字比对（先量再写定理） -/
 
