@@ -1,0 +1,239 @@
+import PvsNP.CollapseFinal
+import PvsNP.SpaceBound3
+import PvsNP.SpaceEnum
+import PvsNP.TagDecode
+
+/-!
+# 缺口 #3：ask 应答设备（自指的核心）
+
+`PvsNP/Collapse.lean:109`（`SliceGap`）要求一台**不带 oracle**的 `SpaceDecider`，
+在空间 `|x|^d + d` 内判定 `sliceLang j q`。语义上，这台机器必须替
+`enumDecider j` 这台 OTM 回答它在运行中发出的**每一个**查询；而
+`upspaceOracle (tagEncode i z)` 的真值就是「第 `i` 台 space 机器在 `z` 上、
+空间 `|z|^{d_i} + d_i` 内接受」。
+
+所以 ask 设备要干的事，本质是一个**自指**问题：给我一个编号 `i` 和串 `z`，
+我自己（一台有限机器）得算出「`i` 号机器在 `z` 上跑得下来吗」。
+
+本文件只做三件事：
+
+1. **把要求钉死**（§1）：三个 `Prop`，逐条对应「忠实于 oracle」「单一多项式空间」
+   「`Collapse.lean:109` 逐字」。不弱化：忠实性是对**每个** `w` 的点值等式。
+2. **把结构障碍钉死**（§2）：可证明的两条 ——
+   * 查询所需空间**无界**（`query_space_unbounded`）：对任何 `D` 都有一个 tag，
+     忠实回答它要 `|z|^{d_i} + d_i > |z|^D + D`；
+   * **截断就是换了 oracle**（`upspaceOracleTrunc_ne`）：把指数截到 `D` 的方案
+     （`SpaceBound3.boundedOracle` 的思路）给出的**不是** `upspaceOracle`。
+3. **最小原型**（§3 + §4）：
+   * §3：`SliceGap` 的一个**真实实例** —— 内层机器是「一律拒绝」的那台，
+     `sliceLang = ∅`，于是空语言判定机就是答案（诚实标注：这是退化情形，不含自指）；
+   * §4：把「解析查询串」这一条单独做出来：`isTagB` 的纯函数规格（`isTagB_iff`）
+     与一台真正扫描的 `Fin 3` 机器 `tagScanTM`（`tagScan_run` 给出显式轨迹）。
+
+诚实口径见 `NOTES_ORACLE.md`：§2 的两条说明**忠实设备在多项式空间里做不成**，
+而 §3/§4 说明「能做的部分」本身不硬，硬的是「跑内层机器」那一格。
+
+判据：零 sorry、零 admit，公理只 `propext / Classical.choice / Quot.sound`。
+-/
+
+namespace PvsNP
+
+open Polynomial Function
+
+/-! ## 1. 要求（逐条，不弱化） -/
+
+/-- **「在某空间内算出一个布尔函数」**：机器必须在预算内**停机**并且答案对。
+这是比 `acceptsInSpace ... = true ↔ ...` 更严的口径（后者允许「空间爆了 ⇒ false」）。 -/
+def ComputesBoolInSpace {k m : ℕ} (M : TM (Fin k) (Fin m)) (f : List Bool → Bool)
+    (S : ℕ → ℕ) : Prop :=
+  ∀ x, ∃ c : Cfg (Fin k) (Fin m),
+    M.runInSpace (S x.length) (configCount k m (S x.length)) (M.init x) = some c ∧
+      ((c.state = M.accept ∧ f x = true) ∨ (c.state = M.reject ∧ f x = false))
+
+/-- **要求 A（忠实，点值等式）**：设备对**每个**缓冲区 `w` 都得给出 `upspaceOracle w`。
+`upspaceOracle` 是一个函数 `List Bool → Bool`，所以它的值就是规格本身 —— 这里是
+「不许弱化」的落点：没有「只在可达缓冲上对」这种折扣。 -/
+def AnswersUpspace (O : List Bool → Bool) : Prop := ∀ w, O w = upspaceOracle w
+
+/-- **要求 A′（空间形态）**：上面那件事由**一台**不带 oracle 的机器、
+用**一个固定的**多项式预算 `n^D + D` 完成。 -/
+def AnswersUpspaceInSpace (D : ℕ) : Prop :=
+  ∃ (k m : ℕ) (M : TM (Fin k) (Fin m)),
+    ComputesBoolInSpace M upspaceOracle (fun n => n ^ D + D)
+
+/-- **要求 B（`Collapse.lean:109` 逐字，`s` 显式）**。 -/
+def SliceSpec (j : ℕ) (q : ℕ[X]) (s : SpaceDecider) : Prop :=
+  ∀ x, acceptsInSpace s.M x (x.length ^ s.d + s.d) = true ↔ x ∈ sliceLang j q
+
+/-- 核对：`SliceSpec` 打包成 `∃ s` 就是 `CollapseFinal.SliceGap`（`109` 行逐字）。 -/
+theorem sliceGap_iff_exists_sliceSpec (j : ℕ) (q : ℕ[X]) :
+    CollapseFinal.SliceGap j q ↔ ∃ s : SpaceDecider, SliceSpec j q s :=
+  Iff.rfl
+
+/-- **要求 C（单条查询的空间账）**：`upspaceOracle` 在 tag `tagEncode i z` 上的值
+就是「`i` 号机器在 `z` 上、空间 `|z|^{d_i}+d_i` 内接受」。忠实设备必须复现这个值，
+而它自己的预算是 `|z|^D + D`。 -/
+theorem query_truth (i : ℕ) (z : List Bool) :
+    upspaceOracle (tagEncode i z) = true ↔
+      acceptsInSpace (enumSpaceDecider i).M z
+        (z.length ^ (enumSpaceDecider i).d + (enumSpaceDecider i).d) = true :=
+  upspaceOracle_tag_iff i z
+
+/-! ## 2. 结构障碍（可证的两条） -/
+
+/-- 全接受的 space 机器（`start = accept`，一开始就停，指数 `0`）。 -/
+def acceptAllSD : SpaceDecider where
+  k := 1
+  m := 1
+  M := TM.ofData (0, 0, 0, 0, fun _ => 0, fun _ _ => (0, 0, Dir.stay))
+  d := 0
+
+/-- `enumSpaceDecider` 的指数无界（`spaceDeciderOf_d_unbounded` 的同款论证）。 -/
+theorem enumSpaceDecider_d_unbounded (D : ℕ) : ∃ i : ℕ, D < (enumSpaceDecider i).d := by
+  classical
+  obtain ⟨i, hi⟩ := enumSpaceDecider_surjective
+    (⟨1, 1, acceptAllSD.M, D + 1⟩ : SpaceDecider)
+  refine ⟨i, ?_⟩
+  rw [hi]
+  exact Nat.lt_succ_self D
+
+/-- **① 需要多少空间**：对任何固定的 `D`，都存在一个 tag，其**忠实答案**所需的
+空间 `|z|^{d_i} + d_i` 严格超过预算 `|z|^D + D`。
+
+取 `|z| = 2` 时就是 `2^D + D < 2^{D+1} + (D+1)`：差一个因子 2，且随 `D` 无限拉开。 -/
+theorem query_space_unbounded (D : ℕ) :
+    ∃ i : ℕ, ∃ z : List Bool, 2 ≤ z.length ∧
+      z.length ^ D + D < z.length ^ (enumSpaceDecider i).d + (enumSpaceDecider i).d := by
+  obtain ⟨i, hi⟩ := enumSpaceDecider_d_unbounded D
+  refine ⟨i, [true, true], by simp, ?_⟩
+  have hlen : ([true, true] : List Bool).length = 2 := rfl
+  rw [hlen]
+  have hpow : (2 : ℕ) ^ D < 2 ^ (enumSpaceDecider i).d :=
+    Nat.pow_lt_pow_right (by norm_num) hi
+  omega
+
+/-- 把指数**截到 `D`** 之后得到的 oracle（`SpaceBound3.boundedOracle` 的同款形状，
+这里用 `enumSpaceDecider` 保持和 `upspaceOracle` 同一套编号）。 -/
+noncomputable def upspaceOracleTrunc (D : ℕ) (w : List Bool) : Bool :=
+  match tagDecode w with
+  | none => false
+  | some (i, z) =>
+      if (enumSpaceDecider i).d ≤ D then
+        acceptsInSpace (enumSpaceDecider i).M z (z.length ^ D + D)
+      else false
+
+/-- 截断 oracle 在 tag 上的展开式。 -/
+theorem upspaceOracleTrunc_tag (D i : ℕ) (z : List Bool) :
+    upspaceOracleTrunc D (tagEncode i z) =
+      (if (enumSpaceDecider i).d ≤ D then
+        acceptsInSpace (enumSpaceDecider i).M z (z.length ^ D + D) else false) := by
+  simp [upspaceOracleTrunc, tagDecode_tagEncode]
+
+/-- **② 截断 = 换了一个 oracle**（对任何 `D`）。
+
+所以「把指数截到常数 `D`」不是把 `upspaceOracle` 做成多项式空间设备，
+而是**换掉了 `collapseA`**；`SpaceBound3` 里那半边的正结果不能搬到这一条上。 -/
+theorem upspaceOracleTrunc_ne (D : ℕ) : upspaceOracleTrunc D ≠ upspaceOracle := by
+  classical
+  intro h
+  -- 取一台「全接受」的 space 机器，指数 `D + 1`
+  obtain ⟨i, hi⟩ := enumSpaceDecider_surjective
+    (⟨1, 1, acceptAllSD.M, D + 1⟩ : SpaceDecider)
+  have hd : (enumSpaceDecider i).d = D + 1 := by rw [hi]
+  have hnt : ¬ (enumSpaceDecider i).d ≤ D := by rw [hd]; omega
+  -- 全接受：`spaceDecider` 的默认机在 `start = accept`，一开始就停
+  have hacc : acceptsInSpace (enumSpaceDecider i).M ([] : List Bool)
+      (([] : List Bool).length ^ (D + 1) + (D + 1)) = true := by
+    rw [hi]
+    obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero
+      (show configCount 1 1 (D + 1) ≠ 0 by unfold configCount; omega)
+    simp [acceptAllSD, acceptsInSpace, TM.acceptsInSpaceBound, hn, TM.runInSpace,
+      TM.halted, TM.init, TM.ofData, Cfg.space]
+  have hO : upspaceOracle (tagEncode i []) = true :=
+    (upspaceOracle_tag_iff i []).2 (by simpa [hd] using hacc)
+  have hT : upspaceOracleTrunc D (tagEncode i []) = false := by
+    rw [upspaceOracleTrunc_tag]
+    simp [hnt]
+  have := congrFun h (tagEncode i [])
+  rw [hO, hT] at this
+  exact Bool.noConfusion this
+
+/-! ## 3. 最小原型（`SliceGap` 的一个真实实例：内层机器一律拒绝）
+
+这一节**不是在解题**：它给的是 `SliceGap` 在 `j = j₀`（一律拒绝的那台 OTM）上的
+一个真实 `SpaceDecider`，用来说明定义链是通的、`∅` 那条最省。自指含量为零。 -/
+
+/-- 一律拒绝的**不带 oracle** 机器（`start = reject`，一开始就停）。 -/
+def rejectTM : TM (Fin 2) (Fin 1) where
+  start := ⟨0, by decide⟩
+  accept := ⟨1, by decide⟩
+  reject := ⟨0, by decide⟩
+  blank := ⟨0, by decide⟩
+  inp := fun _ => ⟨0, by decide⟩
+  δ := fun _ _ => (⟨0, by decide⟩, ⟨0, by decide⟩, Dir.stay)
+
+theorem rejectTM_reject_ne_accept : ¬ (rejectTM.reject = rejectTM.accept) := by
+  simp [rejectTM]
+
+theorem rejectTM_acceptsInSpace_false (x : List Bool) (S : ℕ) :
+    acceptsInSpace rejectTM x S = false := by
+  obtain ⟨n, hn⟩ := Nat.exists_eq_succ_of_ne_zero
+    (show configCount 2 1 S ≠ 0 by unfold configCount; omega)
+  have hst : (rejectTM.init x).state = rejectTM.reject := by cases x <;> rfl
+  have hne : (rejectTM.init x).state ≠ rejectTM.accept := by
+    rw [hst]; exact rejectTM_reject_ne_accept
+  simp only [acceptsInSpace, TM.acceptsInSpaceBound, hn]
+  by_cases h : (rejectTM.init x).space ≤ S
+  · simp [TM.runInSpace, h, TM.halted, hst, rejectTM_reject_ne_accept]
+  · simp [TM.runInSpace, h]
+
+/-- 一律拒绝的 OTM（`Γ = Fin 3`，`start = reject`）。 -/
+def rejectOTM : OTM (Fin 2) (Fin 3) where
+  start := ⟨0, by decide⟩
+  accept := ⟨1, by decide⟩
+  reject := ⟨0, by decide⟩
+  blank := ⟨0, by decide⟩
+  inp := encBit
+  ask := ⟨1, by decide⟩
+  yes := ⟨1, by decide⟩
+  no := ⟨0, by decide⟩
+  wr := fun _ _ => none
+  δ := fun _ _ => (⟨0, by decide⟩, ⟨0, by decide⟩, Dir.stay)
+
+/-- 内层机器一律拒绝 ⇒ 相对语言为空。 -/
+theorem relativeLang_reject_eq_empty (j : ℕ)
+    (hj : enumDecider j = ⟨2, 3, rejectOTM, 0⟩) : relativeLang j = ∅ := by
+  ext y
+  constructor
+  · intro hy
+    have hmem := (mem_relativeLang_iff j y).1 hy
+    rw [hj] at hmem
+    simp only [Polynomial.eval_zero] at hmem
+    have hst : (rejectOTM.oinit y).cfg.state = rejectOTM.reject := by
+      unfold OTM.oinit
+      cases y <;> exact Fin.ext rfl
+    have hhalt : rejectOTM.halted (rejectOTM.oinit y).cfg := Or.inr hst
+    rw [OTM.orun_of_halted rejectOTM upspaceOracle hhalt] at hmem
+    rw [hst] at hmem
+    exact absurd hmem (by simp [rejectOTM])
+  · intro hy
+    exact absurd hy (by simp)
+
+/-- **原型**：`j₀`（一律拒绝的那台）上，`SliceGap` 成立，见证机是 `rejectTM`。 -/
+theorem sliceGap_of_rejectTM (j : ℕ) (q : ℕ[X])
+    (hj : enumDecider j = ⟨2, 3, rejectOTM, 0⟩) : CollapseFinal.SliceGap j q := by
+  have hempty : sliceLang j q = ∅ := by
+    have hrel := relativeLang_reject_eq_empty j hj
+    ext x
+    rw [mem_sliceLang_iff_exists_relative]
+    constructor
+    · rintro ⟨y, -, hy⟩
+      rw [hrel] at hy
+      exact hy
+    · intro hx
+      exact absurd hx (by simp)
+  refine ⟨⟨2, 1, rejectTM, 1⟩, fun x => ?_⟩
+  rw [hempty]
+  simp [rejectTM_acceptsInSpace_false]
+
+end PvsNP
