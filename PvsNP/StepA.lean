@@ -977,12 +977,17 @@ def stepAsteps (W q k a v : ℕ) (A : List (ℕ × Bool)) : ℕ :=
   + 1 + (4 * (v + 1) + 2)
   + 1 + ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8))
 
-/-- **主定理**：`stepA` 从阶段 1 的入口走六段之和步，落在阶段 6 的出口。 -/
-theorem stepA_run (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+/-- **主定理（含中途不停机）**：`stepA` 从阶段 1 的入口走六段之和步，落在阶段 6 的出口，
+并且在这 `stepAsteps` 步之内（`i < stepAsteps`）状态既不是接受也不是拒绝 ——
+后半句是把它接进 `TM.seq` / `branch` 所必需的（`seq_round` 的 `hM`）。 -/
+theorem stepA_run_aux (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
     (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
     (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
     stepA.run (stepAsteps W q k a v A) (stepAIn W q k a v A L R6)
-      = stepAOut W q k a v A L R6 := by
+        = stepAOut W q k a v A L R6
+      ∧ ∀ i < stepAsteps W q k a v A,
+          (stepA.run i (stepAIn W q k a v A L R6)).state ≠ stepA.accept
+          ∧ (stepA.run i (stepAIn W q k a v A L R6)).state ≠ stepA.reject := by
   -- 记号
   set vs : List (ℕ × Bool) := A ++ (a, true) :: (v, false) :: [] with hvs
   set Rbig : List ΓL := s :: (List.replicate (k + 1) o ++ z :: R6) with hRbig
@@ -1187,7 +1192,7 @@ theorem stepA_run (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
         ++ (s :: (List.replicate (W - 1 - (k + 1)) w
           ++ (x :: (List.replicate (k + 1) o ++ z :: (pre.reverse ++ s :: L'))))),
       z, R6⟩ r345 s345
-  obtain ⟨rAll, _⟩ := seq_round StepPhase.readState
+  obtain ⟨rAll, sAll⟩ := seq_round StepPhase.readState
     (StepPhase.phaseFindHead.seq (StepMove.moveRight.seq
       (StepErase.eraseCell.seq (StepWrite.pushx.seq StepWrite.copyRun)))) rfl
     ⟨(0 : Fin 4), L, o, (Lookup.CfgCodec.encCfgW W q vs).tail ++ Rbig⟩
@@ -1209,10 +1214,33 @@ theorem stepA_run (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
             + (4 * (v + 1) + 2 + 1 + ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8)))))) := by
     rw [stepAsteps, hlen]
     omega
-  rw [hsteps]
-  simpa [stepA, stepAIn, stepAOut, hpre, hL', hRbig, hvs, List.append_assoc] using rAll
+  constructor
+  · rw [hsteps]
+    simpa [stepA, stepAIn, stepAOut, hpre, hL', hRbig, hvs, List.append_assoc] using rAll
+  · intro i hi
+    rw [hsteps] at hi
+    obtain ⟨h1, h2⟩ := sAll i hi
+    exact ⟨h1, h2⟩
+
+/-- **主定理**：`stepA` 从阶段 1 的入口走六段之和步，落在阶段 6 的出口。 -/
+theorem stepA_run (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    stepA.run (stepAsteps W q k a v A) (stepAIn W q k a v A L R6)
+      = stepAOut W q k a v A L R6 :=
+  (stepA_run_aux W q k a v A L R6 hq haW hv hk hA).1
+
+/-- **`stepA` 的全程不停机不变式**：`stepAsteps` 步之内状态既不是接受也不是拒绝。 -/
+theorem stepA_run_state (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    ∀ i < stepAsteps W q k a v A,
+      (stepA.run i (stepAIn W q k a v A L R6)).state ≠ stepA.accept
+      ∧ (stepA.run i (stepAIn W q k a v A L R6)).state ≠ stepA.reject :=
+  (stepA_run_aux W q k a v A L R6 hq haW hv hk hA).2
 
 end StepA
 end PvsNP
 
 #print axioms PvsNP.StepA.stepA_run
+#print axioms PvsNP.StepA.stepA_run_state
