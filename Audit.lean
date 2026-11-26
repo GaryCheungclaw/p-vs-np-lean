@@ -228,3 +228,9 @@ open PvsNP PvsNP.Natural
 -- T9 第二批（T9Loop2）：镜像格刷新机 markMirror + mirrorWrite 接缝
 #print axioms PvsNP.T9B2.mm_run
 #print axioms PvsNP.T9B2.mirrorWrite_seam
+
+-- T9 · G4 路线 B 算术（PolyRouteB）：2^m ≤ (M+1)^S 与显式 d
+#print axioms PvsNP.two_pow_le_pow_of_two_mul_le
+#print axioms PvsNP.two_pow_mul_le_configCount
+#print axioms PvsNP.spaceDecider_d_of_enumSteps
+#print axioms PvsNP.enumSteps_fit_of_le_routeBd
