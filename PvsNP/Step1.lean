@@ -78,7 +78,7 @@ def entP (G γ : ℕ) : List (ℕ × List ℕ) → List ΓL → List ΓL
   | [], R => R
   | (b, t) :: rest, R =>
       List.replicate γ o ++ z :: (o :: (List.replicate b o ++ z ::
-        (groups t ++ (w :: (List.replicate G w ++ entP G γ rest R)))))
+        (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R)))))
 
 /-- 表尾那一项（后面直接是哨兵 `s`，没有分隔缝）。 -/
 def entE (γ : ℕ) (b : ℕ) (t : List ℕ) (R : List ΓL) : List ΓL :=
@@ -87,7 +87,7 @@ def entE (γ : ℕ) (b : ℕ) (t : List ℕ) (R : List ΓL) : List ΓL :=
 theorem entP_cons (G γ b : ℕ) (t : List ℕ) (rest : List (ℕ × List ℕ)) (R : List ΓL) :
     entP G γ ((b, t) :: rest) R
       = List.replicate γ o ++ z :: (o :: (List.replicate b o ++ z ::
-          (groups t ++ (w :: (List.replicate G w ++ entP G γ rest R))))) := rfl
+          (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))) := rfl
 
 theorem entP_nil (G γ : ℕ) (R : List ΓL) : entP G γ [] R = R := rfl
 
