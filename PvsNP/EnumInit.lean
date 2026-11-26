@@ -340,6 +340,41 @@ theorem stripClose_decides (B : TM Qb (Option Bool)) (hblank : B.blank = none)
   · rintro ⟨t₀, s, hlen, hbody⟩
     exact stripClose_accepts_of_reject B hblank hne hsA hsR hm h l hl a as htab hlen hbody
 
+/-! ## 8. 接口对齐：逐轮数据（T3 交得出来的东西）⇒ `CleanHaltsPTB`
+
+`EnumCandLen` 把「内层机对某个候选的行为」写成 `AcceptRound` / `RejectRound`（逐轮数据，
+T3 那侧交得出来的形状）。这里证：这组**逐轮数据**与 `stripClose_decides` 吃的接口束
+`CleanHaltsPTB` 是同一个东西 —— 两者只差一次打包，没有信息损失。 -/
+
+/-- **逐轮数据 ⇒ 接口束**：每个长度 `m` 的候选要么被干净接受、要么被干净拒绝（`≤ b` 步）
+⇒ `CleanHaltsPTB B m b tail`。 -/
+theorem cleanHaltsPTB_of_rounds (B : TM Qb (Option Bool)) {m b tail : ℕ}
+    (h : ∀ (bs : List Bool), bs.length = m →
+      EnumChain.AcceptRound B b tail bs ∨ EnumChain.RejectRound B b tail bs) :
+    CleanHaltsPTB B m b tail := by
+  intro bs hlen
+  rcases h bs hlen with ⟨t, htb, hacc, hsafe⟩ | ⟨t, htb, hrej, hsafe⟩
+  · exact ⟨t, htb, Or.inl hacc, hsafe⟩
+  · exact ⟨t, htb, Or.inr hrej, hsafe⟩
+
+/-- **端到端判定（逐轮数据版）**：把 `stripClose_decides` 的接口束换成 `EnumCandLen` 的
+逐轮数据 —— 这就是 T3 验证器那侧真要交的东西（不需要逐字回原位那条假接口）。 -/
+theorem stripClose_decides_rounds (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    {m b : ℕ} (hm : 1 ≤ m)
+    (hr : ∀ (bs : List Bool), bs.length = m →
+      EnumChain.AcceptRound B b 1 bs ∨ EnumChain.RejectRound B b 1 bs)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    (∃ T : ℕ,
+        ((stripCloseTM B l.length).run T
+          ((stripCloseTM B l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).state
+          = (stripCloseTM B l.length).accept)
+      ↔ (∃ (t : ℕ) (s : List Bool), s.length = m ∧
+            B.run t (homeBlanks B.start s 1) = homeBlanks B.reject s 1) :=
+  stripClose_decides B hblank hne hsA hsR hm (cleanHaltsPTB_of_rounds B hr) l hl a as htab
+
 /-! ## 7. `#eval` 实测（真机真跑）
 
 用真验证器 `Bpar`（偶候接受 / 奇候拒绝）、`m = 2`、表 `l = [1]`（`T = 1` 段一元），

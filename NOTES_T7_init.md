@@ -37,6 +37,8 @@
 | 4 | `stripClose_accept_witness` | **整链接受（任意候选段）⇒ ∃ 长度 `m` 的被拒候选** |
 | 5 | `stripClose_accepts_of_reject` | 被拒候选 ⇒ 整链接受（**候选段必须是第 0 个**，见下）|
 | 6 | `stripClose_decides` | 端到端判定（双向，规范输入），前提只有 `CleanHaltsPTB B m b 1` |
+| 8 | `cleanHaltsPTB_of_rounds` | **接口对齐**：逐轮数据（`EnumChain.AcceptRound` / `EnumChain.RejectRound`，T3 那侧真交得出来的形状）⇒ `CleanHaltsPTB` |
+| 8 | `stripClose_decides_rounds` | 同上判定的逐轮数据版（不吃「逐字回原位」那条假接口）|
 
 ## 三、一条**新发现的口径**（必须记住，别再说错）
 

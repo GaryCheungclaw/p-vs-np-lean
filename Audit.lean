@@ -591,3 +591,5 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumInit.stripClose_accept_witness
 #print axioms PvsNP.EnumInit.stripClose_accepts_of_reject
 #print axioms PvsNP.EnumInit.stripClose_decides
+#print axioms PvsNP.EnumInit.cleanHaltsPTB_of_rounds
+#print axioms PvsNP.EnumInit.stripClose_decides_rounds
