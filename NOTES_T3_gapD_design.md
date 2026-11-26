@@ -199,6 +199,8 @@ T9 总装不需要新编码；候选 3 省 300 行，但要重算每期的步数
 ## 8（续）. 施工记录 · 第 5、6 步落地（2026-11-26 下午，子代理 `pvnp-build5-6`）
 
 文件：`PvsNP/StepNavDir.lean`（590 行，含注释与探针说明；探针 `scratch/probe_step56.lean` 90 行）。
+commit：`e19f4ea`（§1 `toSlot0` + §2 `eraseSlot`）、`2ca342c`（§3 `pushSlot` + §4 `dirStepR/L` + 探针 + 本记录）。
+`PvsNP.lean` / `Audit.lean` 已挂；`bash tools/gate.sh` 三项全过（构建 3284 jobs、70 条定理公理全白、文档核对过）。
 
 ### 8.5 第 5 步 `toSlot0`（§1，151 行）
 
@@ -243,6 +245,11 @@ T9 总装不需要新编码；候选 3 省 300 行，但要重算每期的步数
   ③ `pushSlot` 的安全证明要按 `4j + r` 拆相位。若后面嫌重，可以只留 `_run` 不留 `_run_state`
   （但那样第 7 步就没法用 `seq_round` 接）。
 * 口径未变：`stepA` 的 `v+2 ≤ W` 前提一条没动，`slotWrite` / `zMark` 一条没动。
+* **`readDir.branch dirStepR dirStepL` 接不上（机器级理由，第 7 步别踩）**：`ReadDir.readDir_run_right/_left`
+  的出口头停在**表区 `dir` 段的终止符 `z`** 上，而 `moveRight` / `dirStepL` 的入口要求头压格区的 `x`。
+  所以「读 `dir` → 按方向走」之间**还需要一台表区→格区的导航机**（缺件 D 的另一半，本块没造）。
+  `ReadDir.readDir_branch_accept` / `_reject` 那两条只能说明「分支状态怎么换」，换不了带子形状；
+  硬写 `dirStep = readDir.branch …` 会得到一条**证不出来**的 `_run`，本块没有伪造它。
 
 ### 8.7 判据
 
