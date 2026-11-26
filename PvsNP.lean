@@ -133,4 +133,6 @@ import PvsNP.StepB
 import PvsNP.StepBFree
 import PvsNP.StepBGapF
 import PvsNP.StepBGapD
+import PvsNP.StepCfgW2
+import PvsNP.StepSlotWrite
 import PvsNP.Link7
