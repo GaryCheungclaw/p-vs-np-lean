@@ -70,6 +70,11 @@ theorem NoZ_rep_w (n : ℕ) : NoZ (List.replicate n w) := by
   simp only [List.mem_replicate] at hc
   rw [hc.2]; decide
 
+theorem NoZ_rep_o (n : ℕ) : NoZ (List.replicate n o) := by
+  intro c hc
+  simp only [List.mem_replicate] at hc
+  rw [hc.2]; decide
+
 /-! ## 1. 机器 -/
 
 /-- `0..i`：计数相（数到 `i` 个 `z` 之后，下一个 `z` 就是目标）；`i+1`：左扫回 `x`；`i+2`：接受。 -/
