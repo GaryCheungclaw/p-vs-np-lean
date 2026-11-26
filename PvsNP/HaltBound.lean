@@ -362,5 +362,26 @@ theorem chainTM_run_accept_Bpar_configCount (m : ℕ) (hm : 1 ≤ m)
   rw [hstate_eq, run_eq_of_halted_run (closeTM Bpar) hhaltP hKcBig,
     padded_run_state (closeTM Bpar) hbl hpad Kc, hacc, closeTM_accept_eq, chainTM_accept]
 
+/-- 同一条界，但把右端换成 T9 的 `S = n^dT5 + dT5`（`2(n+1) ≤ 13(n+1) ≤ n^d+d`）：
+可直接喂给 `acceptsInSpace`（它要求“每一步 ≤ S”）。 -/
+theorem chainTM_space_le_accept_Bpar_configCount_S (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 +
+        configCount (l.length + 23) 3
+          ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5 + T5.dT5),
+      ((chainTM Bpar l.length).run i ((chainTM Bpar l.length).init
+          (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+        ≤ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5 + T5.dT5 := by
+  intro i hi
+  have h := chainTM_space_le_accept_Bpar_configCount m hm l hl a as htab i hi
+  have h2 : 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1
+      ≤ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ T5.dT5 + T5.dT5 := by
+    rw [pow_one]
+    have h13 := T5.thirteen_le_pow (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length
+    rw [pow_one] at h13
+    omega
+  exact le_trans h h2
+
 end HaltBound
 end PvsNP

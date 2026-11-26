@@ -456,3 +456,4 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.HaltBound.le_configCount_self
 #print axioms PvsNP.HaltBound.chainTM_space_le_accept_Bpar_configCount
 #print axioms PvsNP.HaltBound.chainTM_run_accept_Bpar_configCount
+#print axioms PvsNP.HaltBound.chainTM_space_le_accept_Bpar_configCount_S
