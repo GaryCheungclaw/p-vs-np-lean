@@ -26,6 +26,7 @@ namespace PvsNP
 namespace StepA
 
 open PvsNP Lookup Lookup.CfgCodec
+open PvsNP.Search5Run (seq_round)
 
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
@@ -934,5 +935,284 @@ theorem copyRun_run_state (k pad : ℕ) (L R : List ΓL) (hpad : k + 2 ≤ pad) 
     rw [TM.run_add, StepWrite.fold pad k L R hpad (k + 1) 0 (by omega)]
     simpa using cr_finish_safe pad k L R hpad i2 hi2b
 
+
+/-! ## 4. 六段串成一台 `stepA` -/
+
+/-- 状态空间：`readState ⊕ (findHead ⊕ (moveRight ⊕ (eraseCell ⊕ (pushx ⊕ copyRun))))`。 -/
+def stepA : TM (Fin 4 ⊕ (Fin 3 ⊕ (Fin 4 ⊕ (Fin 5 ⊕ (Fin 6 ⊕ Fin 10))))) ΓL :=
+  StepPhase.readState.seq (StepPhase.phaseFindHead.seq (StepMove.moveRight.seq
+    (StepErase.eraseCell.seq (StepWrite.pushx.seq StepWrite.copyRun))))
+
+/-- 阶段 1 的入口格局（`L` 是锚点左边的全部内容，`R6` 是抄写段右边）。 -/
+def stepAIn (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg (Fin 4 ⊕ (Fin 3 ⊕ (Fin 4 ⊕ (Fin 5 ⊕ (Fin 6 ⊕ Fin 10))))) ΓL :=
+  ⟨Sum.inl 0, L, o,
+    (Lookup.CfgCodec.encCfgW W q (A ++ (a, true) :: (v, false) :: [])).tail
+      ++ (s :: List.replicate (k + 1) o ++ z :: R6)⟩
+
+/-- 阶段 6 的出口格局。 -/
+def stepAOut (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg (Fin 4 ⊕ (Fin 3 ⊕ (Fin 4 ⊕ (Fin 5 ⊕ (Fin 6 ⊕ Fin 10))))) ΓL :=
+  ⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (8 : Fin 10))))),
+    List.replicate (k + 1) o ++
+      (s :: (List.replicate (W - 1 - (k + 1)) w ++
+        (x :: (List.replicate (k + 1) o ++
+          (z :: ((Lookup.CfgCodec.encCellsW W A ++ List.replicate (a + 1) o).reverse ++
+            s :: (List.replicate (W - (q + 2)) w ++ z ::
+              (List.replicate (q + 1) x ++ L)))))))),
+    z, R6⟩
+
+/-- **`stepA` 的步数**：六段的步数 + 五个交接步（`TM.seq` 每次交接原地换状态一步）。
+
+与早先草稿相比有两处修正，都是为了让陈述与 `stepA` 的真实行为**逐字一致**：
+
+* 第 2 段只有 `phaseFindHead`（右扫到 `x`），**不含** `backToSep`：`stepA` 的下一段
+  `moveRight` 直接从 `x` 上右挪，所以走 `|A|·W + a + 3` 步；
+* 每两段交接 `seq` 要花 1 步（原地换状态），六段共 5 步。 -/
+def stepAsteps (W q k a v : ℕ) (A : List (ℕ × Bool)) : ℕ :=
+  (W + 1)
+  + 1 + (A.length * W + a + 3)
+  + 1 + ((W - (a + 2)) + v + 3)
+  + 1 + (2 * v + 5)
+  + 1 + (4 * (v + 1) + 2)
+  + 1 + ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8))
+
+/-- **主定理**：`stepA` 从阶段 1 的入口走六段之和步，落在阶段 6 的出口。 -/
+theorem stepA_run (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    stepA.run (stepAsteps W q k a v A) (stepAIn W q k a v A L R6)
+      = stepAOut W q k a v A L R6 := by
+  -- 记号
+  set vs : List (ℕ × Bool) := A ++ (a, true) :: (v, false) :: [] with hvs
+  set Rbig : List ΓL := s :: (List.replicate (k + 1) o ++ z :: R6) with hRbig
+  set L' : List ΓL := List.replicate (W - (q + 2)) w
+    ++ z :: (List.replicate (q + 1) x ++ L) with hL'
+  set pre : List ΓL := Lookup.CfgCodec.encCellsW W A ++ List.replicate (a + 1) o with hpre
+  set rest : List ΓL := List.replicate (W - (a + 2)) w ++ List.replicate (v + 1) o
+    ++ z :: (List.replicate (W - (v + 2)) w ++ Rbig) with hrest
+  have hnpad : W - (a + 2) = 0 := by omega
+  have hA' : ∀ p ∈ A, p.2 = false := fun p hp => (hA p hp).1
+  have hAW : ∀ p ∈ A, p.1 + 2 ≤ W := fun p hp => (hA p hp).2
+
+  -- 格子区的拆法：`A` 的格子 ++ 头格（`o^(a+1) x w^(W-(a+2))`）++ 下一格
+  have hcells : Lookup.CfgCodec.encCellsW W vs
+      = Lookup.CfgCodec.encCellsW W A
+        ++ (List.replicate (a + 1) o ++ x :: List.replicate (W - (a + 2)) w)
+        ++ Lookup.CfgCodec.encCellW W v := by
+    rw [hvs, StepPhase.encCellsW_append]
+    simp [Lookup.CfgCodec.encCellsW, Lookup.CfgCodec.encHeadW, Lookup.CfgCodec.encCellW,
+      List.append_assoc]
+  have hsplit : Lookup.CfgCodec.encCellsW W vs ++ Rbig = pre ++ x :: rest := by
+    rw [hcells, hpre, hrest]
+    simp [Lookup.CfgCodec.encCellW, List.append_assoc]
+  have hlen : pre.length = A.length * W + (a + 1) := by
+    rw [hpre]
+    simp [StepPhase.encCellsW_length W A hAW, List.length_append]
+  have hx : x ∉ pre := by
+    rw [hpre]
+    exact StepPhase.not_mem_x_append (StepPhase.not_mem_x_encCellsW W A hA')
+      (StepPhase.not_mem_x_replicate (n := a + 1) (c := o) (by decide))
+
+  -- 1) 读状态：`W+1` 步，停在 `s` 上
+  have r1 : StepPhase.readState.run (W + 1)
+      ⟨(0 : Fin 4), L, o, (Lookup.CfgCodec.encCfgW W q vs).tail ++ Rbig⟩
+      = ⟨(2 : Fin 4), L', s, Lookup.CfgCodec.encCellsW W vs ++ Rbig⟩ := by
+    rw [hL']
+    exact StepPhase.readState_run_cfg W q hq vs L Rbig
+  have s1 : ∀ i < W + 1,
+      (StepPhase.readState.run i ⟨(0 : Fin 4), L, o,
+        (Lookup.CfgCodec.encCfgW W q vs).tail ++ Rbig⟩).state ≠ (2 : Fin 4) ∧
+      (StepPhase.readState.run i ⟨(0 : Fin 4), L, o,
+        (Lookup.CfgCodec.encCfgW W q vs).tail ++ Rbig⟩).state ≠ (3 : Fin 4) := by
+    intro i hi
+    have h := PhaseSafe.readState_run_state W q hq L
+      (Lookup.CfgCodec.encCellsW W vs ++ Rbig) i (by omega)
+    simpa [StepChain12.encCfgW_tail_eq, List.append_assoc] using h
+
+  -- 2) 找头格：`pre.length + 2` 步，停在 `x` 上
+  have r2 : StepPhase.phaseFindHead.run (pre.length + 2)
+      ⟨(0 : Fin 3), L', s, Lookup.CfgCodec.encCellsW W vs ++ Rbig⟩
+      = ⟨(1 : Fin 3), pre.reverse ++ s :: L', x, rest⟩ := by
+    rw [hsplit]
+    simpa [hrest, Lookup.CfgCodec.encCellW, List.append_assoc] using
+      StepPhase.phaseFindHead_run_generic pre
+        (List.replicate (W - (a + 2)) w ++ Lookup.CfgCodec.encCellW W v ++ Rbig) L' s
+        (by decide) hx
+  have s2 : ∀ i < pre.length + 2,
+      (StepPhase.phaseFindHead.run i ⟨(0 : Fin 3), L', s,
+        Lookup.CfgCodec.encCellsW W vs ++ Rbig⟩).state ≠ (1 : Fin 3) ∧
+      (StepPhase.phaseFindHead.run i ⟨(0 : Fin 3), L', s,
+        Lookup.CfgCodec.encCellsW W vs ++ Rbig⟩).state ≠ (2 : Fin 3) := by
+    intro i hi
+    rw [hsplit]
+    simpa [hrest, Lookup.CfgCodec.encCellW, List.append_assoc] using
+      PhaseSafe.phaseFindHead_run_state pre
+        (List.replicate (W - (a + 2)) w ++ Lookup.CfgCodec.encCellW W v ++ Rbig) L' s i
+        (by decide) hx (by omega)
+
+  -- 3) 挪头格：`(W-(a+2)) + v + 3` 步，`x` 落到下一格的终止符上
+  have r3 : StepMove.moveRight.run ((W - (a + 2)) + v + 3)
+      ⟨(0 : Fin 4), pre.reverse ++ s :: L', x, rest⟩
+      = ⟨(2 : Fin 4), List.replicate (v + 1) o ++ z :: (pre.reverse ++ s :: L'),
+          x, List.replicate (W - (v + 2)) w ++ Rbig⟩ := by
+    have h := StepMove.moveRight_run (W - (a + 2)) v (pre.reverse ++ s :: L')
+      (List.replicate (W - (v + 2)) w ++ Rbig)
+    rw [show (List.replicate (W - (a + 2)) w ++ List.replicate (v + 1) o).reverse
+        = List.replicate (v + 1) o ++ List.replicate (W - (a + 2)) w from by
+      rw [List.reverse_append, List.reverse_replicate, List.reverse_replicate],
+      hnpad, List.replicate_zero, List.append_nil] at h
+    simpa [hrest, hnpad] using h
+  have s3 : ∀ i < (W - (a + 2)) + v + 3,
+      (StepMove.moveRight.run i ⟨(0 : Fin 4), pre.reverse ++ s :: L', x, rest⟩).state
+        ≠ (2 : Fin 4) ∧
+      (StepMove.moveRight.run i ⟨(0 : Fin 4), pre.reverse ++ s :: L', x, rest⟩).state
+        ≠ (3 : Fin 4) := by
+    intro i hi
+    simpa [hrest] using
+      PhaseSafe.moveRight_run_state (W - (a + 2)) v (pre.reverse ++ s :: L')
+        (List.replicate (W - (v + 2)) w ++ Rbig) i (by omega)
+
+  -- 4) 擦新头格：`2v+5` 步
+  have r4 : StepErase.eraseCell.run (2 * v + 5)
+      ⟨(0 : Fin 5), List.replicate (v + 1) o ++ z :: (pre.reverse ++ s :: L'), x,
+        List.replicate (W - (v + 2)) w ++ Rbig⟩
+      = ⟨(3 : Fin 5), List.replicate (v + 1) w ++ z :: (pre.reverse ++ s :: L'), x,
+          List.replicate (W - (v + 2)) w ++ Rbig⟩ :=
+    StepErase.eraseCell_run v (W - (v + 2)) (pre.reverse ++ s :: L') Rbig
+  have s4 : ∀ i < 2 * v + 5,
+      (StepErase.eraseCell.run i
+        ⟨(0 : Fin 5), List.replicate (v + 1) o ++ z :: (pre.reverse ++ s :: L'), x,
+          List.replicate (W - (v + 2)) w ++ Rbig⟩).state ≠ (3 : Fin 5) ∧
+      (StepErase.eraseCell.run i
+        ⟨(0 : Fin 5), List.replicate (v + 1) o ++ z :: (pre.reverse ++ s :: L'), x,
+          List.replicate (W - (v + 2)) w ++ Rbig⟩).state ≠ (4 : Fin 5) := by
+    intro i hi
+    exact eraseCell_run_state v (W - (v + 2)) (pre.reverse ++ s :: L') Rbig i (by omega)
+
+  -- 5) 把 `x` 推到格左端：`4*(v+1)+2` 步
+  have r5 : StepWrite.pushx.run (4 * (v + 1) + 2)
+      ⟨(0 : Fin 6), List.replicate (v + 1) w ++ z :: (pre.reverse ++ s :: L'), x,
+        List.replicate (W - (v + 2)) w ++ Rbig⟩
+      = ⟨(1 : Fin 6), z :: (pre.reverse ++ s :: L'), x,
+          List.replicate (v + 1) w ++ List.replicate (W - (v + 2)) w ++ Rbig⟩ :=
+    StepWrite.pushx_run v (W - (v + 2)) (pre.reverse ++ s :: L') Rbig
+  have s5 : ∀ i < 4 * (v + 1) + 2,
+      (StepWrite.pushx.run i
+        ⟨(0 : Fin 6), List.replicate (v + 1) w ++ z :: (pre.reverse ++ s :: L'), x,
+          List.replicate (W - (v + 2)) w ++ Rbig⟩).state ≠ (1 : Fin 6) ∧
+      (StepWrite.pushx.run i
+        ⟨(0 : Fin 6), List.replicate (v + 1) w ++ z :: (pre.reverse ++ s :: L'), x,
+          List.replicate (W - (v + 2)) w ++ Rbig⟩).state ≠ (5 : Fin 6) := by
+    intro i hi
+    exact pushx_run_state v (W - (v + 2)) (pre.reverse ++ s :: L') Rbig i (by omega)
+
+  -- 6) 抄 `k+1` 个 `o` 进新格：`(k+1)*(2*(W-1)+8) + ((W-1)+2k+8)` 步
+  have hrepR : ∀ X : List ΓL,
+      (List.replicate (v + 1) w ++ List.replicate (W - (v + 2)) w) ++ X
+        = List.replicate (W - 1) w ++ X := by
+    intro X
+    rw [show List.replicate (v + 1) w ++ List.replicate (W - (v + 2)) w
+        = List.replicate (W - 1) w from by
+      rw [← List.replicate_add, show (v + 1) + (W - (v + 2)) = W - 1 by omega]]
+  have r6 : StepWrite.copyRun.run ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8))
+      ⟨(0 : Fin 10), z :: (pre.reverse ++ s :: L'), x,
+        List.replicate (v + 1) w ++ List.replicate (W - (v + 2)) w ++ Rbig⟩
+      = ⟨(8 : Fin 10), List.replicate (k + 1) o
+          ++ (s :: (List.replicate (W - 1 - (k + 1)) w
+            ++ (x :: (List.replicate (k + 1) o ++ z :: (pre.reverse ++ s :: L'))))),
+          z, R6⟩ := by
+    rw [hrepR Rbig, hRbig]
+    exact StepWrite.copyRun_run k (W - 1) (z :: (pre.reverse ++ s :: L')) R6 hk
+  have s6 : ∀ i < (k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8),
+      (StepWrite.copyRun.run i
+        ⟨(0 : Fin 10), z :: (pre.reverse ++ s :: L'), x,
+          List.replicate (v + 1) w ++ List.replicate (W - (v + 2)) w ++ Rbig⟩).state
+        ≠ (8 : Fin 10) ∧
+      (StepWrite.copyRun.run i
+        ⟨(0 : Fin 10), z :: (pre.reverse ++ s :: L'), x,
+          List.replicate (v + 1) w ++ List.replicate (W - (v + 2)) w ++ Rbig⟩).state
+        ≠ (9 : Fin 10) := by
+    intro i hi
+    rw [hrepR Rbig, hRbig]
+    exact copyRun_run_state k (W - 1) (z :: (pre.reverse ++ s :: L')) R6 hk i (by omega)
+
+  -- 串起来：5 次交接，每次多 1 步（原地换状态）
+  obtain ⟨r65, s65⟩ := seq_round StepWrite.pushx StepWrite.copyRun rfl
+    ⟨(0 : Fin 6), List.replicate (v + 1) w ++ z :: (pre.reverse ++ s :: L'), x,
+      List.replicate (W - (v + 2)) w ++ Rbig⟩
+    (4 * (v + 1) + 2)
+    ⟨(1 : Fin 6), z :: (pre.reverse ++ s :: L'), x,
+      List.replicate (v + 1) w ++ List.replicate (W - (v + 2)) w ++ Rbig⟩
+    r5 s5 rfl
+    ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8))
+    ⟨(8 : Fin 10), List.replicate (k + 1) o
+        ++ (s :: (List.replicate (W - 1 - (k + 1)) w
+          ++ (x :: (List.replicate (k + 1) o ++ z :: (pre.reverse ++ s :: L'))))),
+      z, R6⟩ r6 s6
+  obtain ⟨r54, s54⟩ := seq_round StepErase.eraseCell
+    (StepWrite.pushx.seq StepWrite.copyRun) rfl
+    ⟨(0 : Fin 5), List.replicate (v + 1) o ++ z :: (pre.reverse ++ s :: L'), x,
+      List.replicate (W - (v + 2)) w ++ Rbig⟩
+    (2 * v + 5)
+    ⟨(3 : Fin 5), List.replicate (v + 1) w ++ z :: (pre.reverse ++ s :: L'), x,
+      List.replicate (W - (v + 2)) w ++ Rbig⟩ r4 s4 rfl
+    (4 * (v + 1) + 2 + 1 + ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8)))
+    ⟨Sum.inr (8 : Fin 10), List.replicate (k + 1) o
+        ++ (s :: (List.replicate (W - 1 - (k + 1)) w
+          ++ (x :: (List.replicate (k + 1) o ++ z :: (pre.reverse ++ s :: L'))))),
+      z, R6⟩ r65 s65
+  obtain ⟨r345, s345⟩ := seq_round StepMove.moveRight
+    (StepErase.eraseCell.seq (StepWrite.pushx.seq StepWrite.copyRun)) rfl
+    ⟨(0 : Fin 4), pre.reverse ++ s :: L', x, rest⟩
+    ((W - (a + 2)) + v + 3)
+    ⟨(2 : Fin 4), List.replicate (v + 1) o ++ z :: (pre.reverse ++ s :: L'), x,
+      List.replicate (W - (v + 2)) w ++ Rbig⟩ r3 s3 rfl
+    (2 * v + 5 + 1
+      + (4 * (v + 1) + 2 + 1 + ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8))))
+    ⟨Sum.inr (Sum.inr (8 : Fin 10)), List.replicate (k + 1) o
+        ++ (s :: (List.replicate (W - 1 - (k + 1)) w
+          ++ (x :: (List.replicate (k + 1) o ++ z :: (pre.reverse ++ s :: L'))))),
+      z, R6⟩ r54 s54
+  obtain ⟨r2345, s2345⟩ := seq_round StepPhase.phaseFindHead
+    (StepMove.moveRight.seq
+      (StepErase.eraseCell.seq (StepWrite.pushx.seq StepWrite.copyRun))) rfl
+    ⟨(0 : Fin 3), L', s, Lookup.CfgCodec.encCellsW W vs ++ Rbig⟩
+    (pre.length + 2)
+    ⟨(1 : Fin 3), pre.reverse ++ s :: L', x, rest⟩ r2 s2 rfl
+    ((W - (a + 2)) + v + 3 + 1
+      + (2 * v + 5 + 1
+        + (4 * (v + 1) + 2 + 1 + ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8)))))
+    ⟨Sum.inr (Sum.inr (Sum.inr (8 : Fin 10))), List.replicate (k + 1) o
+        ++ (s :: (List.replicate (W - 1 - (k + 1)) w
+          ++ (x :: (List.replicate (k + 1) o ++ z :: (pre.reverse ++ s :: L'))))),
+      z, R6⟩ r345 s345
+  obtain ⟨rAll, _⟩ := seq_round StepPhase.readState
+    (StepPhase.phaseFindHead.seq (StepMove.moveRight.seq
+      (StepErase.eraseCell.seq (StepWrite.pushx.seq StepWrite.copyRun)))) rfl
+    ⟨(0 : Fin 4), L, o, (Lookup.CfgCodec.encCfgW W q vs).tail ++ Rbig⟩
+    (W + 1)
+    ⟨(2 : Fin 4), L', s, Lookup.CfgCodec.encCellsW W vs ++ Rbig⟩ r1 s1 rfl
+    (pre.length + 2 + 1
+      + ((W - (a + 2)) + v + 3 + 1
+        + (2 * v + 5 + 1
+          + (4 * (v + 1) + 2 + 1 + ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8))))))
+    ⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr (8 : Fin 10)))), List.replicate (k + 1) o
+        ++ (s :: (List.replicate (W - 1 - (k + 1)) w
+          ++ (x :: (List.replicate (k + 1) o ++ z :: (pre.reverse ++ s :: L'))))),
+      z, R6⟩ r2345 s2345
+  -- 步数与入口/出口形状对齐
+  have hsteps : stepAsteps W q k a v A = W + 1 + 1
+      + (pre.length + 2 + 1
+        + ((W - (a + 2)) + v + 3 + 1
+          + (2 * v + 5 + 1
+            + (4 * (v + 1) + 2 + 1 + ((k + 1) * (2 * (W - 1) + 8) + ((W - 1) + 2 * k + 8)))))) := by
+    rw [stepAsteps, hlen]
+    omega
+  rw [hsteps]
+  simpa [stepA, stepAIn, stepAOut, hpre, hL', hRbig, hvs, List.append_assoc] using rAll
+
 end StepA
 end PvsNP
+
+#print axioms PvsNP.StepA.stepA_run
