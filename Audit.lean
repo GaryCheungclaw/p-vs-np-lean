@@ -1,6 +1,7 @@
 import PvsNP.TuringMachine
 import PvsNP.Complexity
 import PvsNP.Main
+import PvsNP.TqbfRoute
 import PvsNP.QueryDiag
 import PvsNP.PolyBound
 import PvsNP.Relativization
@@ -457,7 +458,6 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.HaltBound.chainTM_space_le_accept_Bpar_configCount
 #print axioms PvsNP.HaltBound.chainTM_run_accept_Bpar_configCount
 #print axioms PvsNP.HaltBound.chainTM_space_le_accept_Bpar_configCount_S
-
 -- T3 左向端到端（StepLeftEnd）：五台机左向形状 + leftStep
 #print axioms PvsNP.StepLeftEnd.fiveL_run
 #print axioms PvsNP.StepLeftEnd.leftStep_run
@@ -475,3 +475,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SDInst.chainTM_acceptsInSpaceBound_accept
 #print axioms PvsNP.SDInst.chainDecider_acceptsInSpace
 #print axioms PvsNP.SDInst.Demo.demo_acceptsInSpace
+#print axioms PvsNP.tqbfOracle_encode
+#print axioms PvsNP.sliceGapFor_upspace_iff
+#print axioms PvsNP.bgs_collapse_of_pspace_and_slice
+#print axioms PvsNP.tqbf_route_of_obligations
+#print axioms PvsNP.codeBits_budget_lt_length
+#print axioms PvsNP.negChain_run_stateG
+#print axioms PvsNP.negChain_decides
+#print axioms PvsNP.negChain_step_ok_other
+#print axioms PvsNP.outG_acc_or_rej

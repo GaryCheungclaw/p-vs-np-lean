@@ -1,5 +1,6 @@
 import PvsNP.Collapse
 import PvsNP.CodeCodec
+import PvsNP.OracleAsk
 
 /-!
 # 改道评估：`collapseA` 换成 TQBF 版
@@ -215,5 +216,248 @@ theorem codeBits_budget_lt_length (s : SpaceDecider) (z : List Bool) (S : ℕ) :
 没有这个问题」写成一句可复用的形状。 -/
 theorem codeOracle_budget_bounded_by_query (s : SpaceDecider) (z : List Bool) (S : ℕ) :
     S ≤ (codeBits s z S).length := le_of_lt (codeBits_budget_lt_length s z S)
+
+abbrev Q6 := Fin 6
+abbrev G6 := Fin 6
+
+def qStart : Q6 := ⟨0, by decide⟩
+def qOdd : Q6 := ⟨1, by decide⟩
+def qAcc : Q6 := ⟨2, by decide⟩
+def qRej : Q6 := ⟨3, by decide⟩
+def qOk : Q6 := ⟨4, by decide⟩
+
+def gBlank : G6 := ⟨0, by decide⟩
+def gNeg : G6 := ⟨1, by decide⟩
+def gOne : G6 := ⟨2, by decide⟩
+
+abbrev vp (p : Bool) : Q6 := if p then qOdd else qStart
+abbrev gInp (b : Bool) : G6 := if b then gNeg else gOne
+
+def negChainTM : TM Q6 G6 where
+  start := qStart
+  accept := qAcc
+  reject := qRej
+  blank := gBlank
+  inp := gInp
+  δ := fun q g =>
+    match q.val, g.val with
+    | 0, 1 => (qOdd, gNeg, Dir.right)
+    | 0, 2 => (qOk, gOne, Dir.right)
+    | 1, 1 => (qStart, gNeg, Dir.right)
+    | 1, 2 => (qRej, gOne, Dir.right)
+    | 4, 0 => (qAcc, gBlank, Dir.stay)
+    | _, _ => (qRej, g, Dir.stay)
+
+theorem negChain_step_neg_even (L : List G6) (r : List G6) :
+    negChainTM.step ⟨qStart, L, gNeg, r⟩ = ⟨qOdd, gNeg :: L, r.headD gBlank, r.tail⟩ := by
+  cases r with
+  | nil => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+  | cons b r' => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+
+theorem negChain_step_neg_odd (L : List G6) (r : List G6) :
+    negChainTM.step ⟨qOdd, L, gNeg, r⟩ = ⟨qStart, gNeg :: L, r.headD gBlank, r.tail⟩ := by
+  cases r with
+  | nil => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+  | cons b r' => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+
+theorem negChain_step_one_even (L : List G6) (r : List G6) :
+    negChainTM.step ⟨qStart, L, gOne, r⟩ = ⟨qOk, gOne :: L, r.headD gBlank, r.tail⟩ := by
+  cases r with
+  | nil => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qOk, qAcc, qRej, TM.move, List.headD, List.tail]
+  | cons b r' => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qOk, qAcc, qRej, TM.move, List.headD, List.tail]
+
+theorem negChain_step_one_odd (L : List G6) (r : List G6) :
+    negChainTM.step ⟨qOdd, L, gOne, r⟩ = ⟨qRej, gOne :: L, r.headD gBlank, r.tail⟩ := by
+  cases r with
+  | nil => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+  | cons b r' => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+
+theorem negChain_step_ok_blank (L : List G6) (r : List G6) :
+    negChainTM.step ⟨qOk, L, gBlank, r⟩ = ⟨qAcc, L, gBlank, r⟩ := by
+  cases r with
+  | nil => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qOk, qAcc, qRej, TM.move, List.headD, List.tail]
+  | cons b r' => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qOk, qAcc, qRej, TM.move, List.headD, List.tail]
+
+theorem negChain_step_ok_other (L : List G6) (r : List G6) (g : G6) (hg : g.val ≠ 0) :
+    negChainTM.step ⟨qOk, L, g, r⟩ = ⟨qRej, L, g, r⟩ := by
+  obtain ⟨v, hv⟩ := g
+  have h0 : v ≠ 0 := hg
+  have hv' : v = 1 ∨ v = 2 ∨ v = 3 ∨ v = 4 ∨ v = 5 := by omega
+  rcases hv' with rfl | rfl | rfl | rfl | rfl <;>
+    simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qOk, qAcc, qRej, TM.move]
+
+theorem negChain_step_blank_even (L : List G6) (r : List G6) :
+    negChainTM.step ⟨qStart, L, gBlank, r⟩ = ⟨qRej, L, gBlank, r⟩ := by
+  cases r with
+  | nil => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+  | cons b r' => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+
+theorem negChain_step_blank_odd (L : List G6) (r : List G6) :
+    negChainTM.step ⟨qOdd, L, gBlank, r⟩ = ⟨qRej, L, gBlank, r⟩ := by
+  cases r with
+  | nil => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+  | cons b r' => simp [negChainTM, TM.step, TM.halted, gNeg, gOne, gBlank, qStart, qOdd, qAcc, qRej, TM.move, List.headD, List.tail]
+
+theorem negChain_run_rej (t : ℕ) (c : Cfg Q6 G6) (h : c.state = qRej) :
+    (negChainTM.run t c).state = qRej := by
+  have h' := TM.run_of_halted negChainTM (Or.inr h) t
+  rw [h', h]
+
+theorem negChain_run_acc (t : ℕ) (c : Cfg Q6 G6) (h : c.state = qAcc) :
+    (negChainTM.run t c).state = qAcc := by
+  have h' := TM.run_of_halted negChainTM (Or.inl h) t
+  rw [h', h]
+
+/-- 目标语义（在字母表 `G6` 上递归，避开 `List.map` 摩擦）。 -/
+def outG (p : Bool) : List G6 → Q6
+  | [] => qRej
+  | [g] => if g = gOne then (if p then qRej else qAcc) else qRej
+  | g :: h :: hs => if g = gNeg then outG (!p) (h :: hs) else qRej
+
+theorem TM.run_one {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    M.run 1 c = M.step c := rfl
+
+theorem negChain_run_stateG (l : List G6) (hl : ∀ g ∈ l, g = gNeg ∨ g = gOne) (p : Bool)
+    (L : List G6) :
+    (negChainTM.run (l.length + 1)
+      (⟨vp p, L, l.headD gBlank, l.tail⟩ : Cfg Q6 G6)).state = outG p l := by
+  induction l generalizing p L with
+  | nil =>
+    have h : (negChainTM.run 1 (⟨vp p, L, gBlank, []⟩ : Cfg Q6 G6)).state = qRej := by
+      rw [TM.run_one]
+      cases p
+      · rw [show vp false = qStart from rfl]
+        exact congrArg Cfg.state (negChain_step_blank_even L [])
+      · rw [show vp true = qOdd from rfl]
+        exact congrArg Cfg.state (negChain_step_blank_odd L [])
+    simpa [outG] using h
+  | cons g gs ih =>
+    have hg : g = gNeg ∨ g = gOne := hl g (by simp)
+    rw [show (g :: gs).headD gBlank = g from rfl, show (g :: gs).tail = gs from rfl]
+    cases gs with
+    | nil =>
+      rw [show ([g] : List G6).length + 1 = 1 + 1 from rfl, TM.run_add, TM.run_one, TM.run_one]
+      rcases hg with rfl | rfl
+      · cases p
+        · rw [show vp false = qStart from rfl, negChain_step_neg_even]
+          rw [show ([] : List G6).headD gBlank = gBlank from rfl,
+              show ([] : List G6).tail = [] from rfl, negChain_step_blank_odd]
+          rfl
+        · rw [show vp true = qOdd from rfl, negChain_step_neg_odd]
+          rw [show ([] : List G6).headD gBlank = gBlank from rfl,
+              show ([] : List G6).tail = [] from rfl, negChain_step_blank_even]
+          rfl
+      · cases p
+        · rw [show vp false = qStart from rfl, negChain_step_one_even]
+          rw [show ([] : List G6).headD gBlank = gBlank from rfl,
+              show ([] : List G6).tail = [] from rfl, negChain_step_ok_blank]
+          rfl
+        · rw [show vp true = qOdd from rfl, negChain_step_one_odd]
+          rfl
+    | cons h hs =>
+      have hgs : ∀ x ∈ (h :: hs), x = gNeg ∨ x = gOne := fun x hx => hl x (by simp [hx])
+      rw [show ((g :: h :: hs) : List G6).length + 1 = ((h :: hs).length + 1) + 1 from by simp]
+      rcases hg with rfl | rfl
+      · rw [show negChainTM.run (((h :: hs).length + 1) + 1)
+            (⟨vp p, L, gNeg, (h :: hs)⟩ : Cfg Q6 G6)
+            = negChainTM.run ((h :: hs).length + 1)
+                (negChainTM.step (⟨vp p, L, gNeg, (h :: hs)⟩ : Cfg Q6 G6)) from rfl]
+        cases p
+        · rw [show vp false = qStart from rfl, negChain_step_neg_even]
+          rw [show outG false (gNeg :: h :: hs) = outG true (h :: hs) from rfl]
+          have hh := ih hgs true (gNeg :: L)
+          rw [show vp true = qOdd from rfl, show (h :: hs).headD gBlank = h from rfl,
+              show (h :: hs).tail = hs from rfl] at hh
+          exact hh
+        · rw [show vp true = qOdd from rfl, negChain_step_neg_odd]
+          rw [show outG true (gNeg :: h :: hs) = outG false (h :: hs) from rfl]
+          have hh := ih hgs false (gNeg :: L)
+          rw [show vp false = qStart from rfl, show (h :: hs).headD gBlank = h from rfl,
+              show (h :: hs).tail = hs from rfl] at hh
+          exact hh
+      · rw [show negChainTM.run (((h :: hs).length + 1) + 1)
+            (⟨vp p, L, gOne, (h :: hs)⟩ : Cfg Q6 G6)
+            = negChainTM.run ((h :: hs).length + 1)
+                (negChainTM.step (⟨vp p, L, gOne, (h :: hs)⟩ : Cfg Q6 G6)) from rfl]
+        cases p
+        · rw [show vp false = qStart from rfl, negChain_step_one_even]
+          rw [show (h :: hs).headD gBlank = h from rfl, show (h :: hs).tail = hs from rfl]
+          have hhnonblank : (h : G6).val ≠ 0 := by
+            rcases hgs h (by simp) with e | e <;> rw [e] <;> decide
+          rw [show (h :: hs).length + 1 = 1 + (h :: hs).length from by omega, TM.run_add,
+            TM.run_one, negChain_step_ok_other _ _ _ hhnonblank]
+          rw [show outG false (gOne :: h :: hs) = qRej from rfl]
+          exact negChain_run_rej _ _ rfl
+        · rw [show vp true = qOdd from rfl, negChain_step_one_odd]
+          rw [show outG true (gOne :: h :: hs) = qRej from rfl]
+          exact negChain_run_rej _ _ rfl
+
+theorem outG_acc_or_rej : ∀ (l : List G6) (p : Bool), outG p l = qAcc ∨ outG p l = qRej := by
+  intro l
+  induction l using List.rec with
+  | nil => intro p; exact Or.inr rfl
+  | cons g gs ih =>
+    intro p
+    cases gs with
+    | nil =>
+      by_cases hg : g = gOne
+      · rw [show outG p [g] = (if p then qRej else qAcc) from by simp [outG, hg]]
+        cases p <;> simp [qAcc, qRej]
+      · rw [show outG p [g] = qRej from by simp [outG, hg]]
+        exact Or.inr rfl
+    | cons h hs =>
+      by_cases hg : g = gNeg
+      · rw [show outG p (g :: h :: hs) = outG (!p) (h :: hs) from by simp [outG, hg]]
+        exact ih (!p)
+      · rw [show outG p (g :: h :: hs) = qRej from by simp [outG, hg]]
+        exact Or.inr rfl
+
+/-- `init` 在映射后的字母表上的形状。 -/
+theorem negChain_init_eq (w : List Bool) :
+    negChainTM.init w =
+      (⟨qStart, [], (w.map gInp).headD gBlank, (w.map gInp).tail⟩ : Cfg Q6 G6) := by
+  cases w <;> simp [TM.init, negChainTM, qStart, gInp, List.map_cons]
+
+theorem map_gInp_mem (w : List Bool) : ∀ g ∈ w.map gInp, g = gNeg ∨ g = gOne := by
+  intro g hg
+  obtain ⟨b, -, rfl⟩ := List.mem_map.1 hg
+  cases b <;> simp [gInp]
+
+/-- **主定理**：这台机器在线性空间 `2n + 2` 内判定该语言（特征函数 = `outG false ∘ map gInp`）。 -/
+theorem negChain_decides (w : List Bool) :
+    acceptsInSpace negChainTM w (2 * w.length + 2) = true ↔ outG false (w.map gInp) = qAcc := by
+  have hstate : (negChainTM.run (w.length + 1) (negChainTM.init w)).state
+      = outG false (w.map gInp) := by
+    rw [negChain_init_eq]
+    have h := negChain_run_stateG (w.map gInp) (map_gInp_mem w) false ([] : List G6)
+    rw [show (w.map gInp).length = w.length from List.length_map gInp,
+        show vp false = qStart from rfl] at h
+    exact h
+  have hhalt : negChainTM.halted (negChainTM.run (w.length + 1) (negChainTM.init w)) := by
+    rcases outG_acc_or_rej (w.map gInp) false with h | h
+    · left; rw [hstate, h]; rfl
+    · right; rw [hstate, h]; rfl
+  have hspace : ∀ i ≤ w.length + 1,
+      (negChainTM.run i (negChainTM.init w)).space ≤ 2 * w.length + 2 := by
+    intro i hi
+    have h1 := TM.space_run_le negChainTM i (negChainTM.init w)
+    have h0 := TM.space_init_le negChainTM w
+    omega
+  have ht : w.length + 1 ≤ configCount 6 6 (2 * w.length + 2) := by
+    refine le_configCount_of_le_mul ?_
+    nlinarith
+  rw [TM.acceptsInSpace_of_run negChainTM w (b := 2 * w.length + 2) (S := 2 * w.length + 2)
+    (t := w.length + 1) (c := negChainTM.run (w.length + 1) (negChainTM.init w))
+    le_rfl hspace rfl hhalt ht, hstate, decide_eq_true_eq]
+  exact ⟨fun h => h, fun h => h⟩
+
+
+/-! ### 5.5 抽样（内核 `decide`，与轨迹定理一致） -/
+
+example : outG false [gNeg, gOne] = qRej := by decide
+example : outG false [gNeg, gNeg, gOne] = qAcc := by decide
+example : outG false [gNeg, gNeg, gNeg, gOne] = qRej := by decide
+example : outG false [] = qRej := by decide
+example : outG false [gOne] = qAcc := by decide
 
 end PvsNP
