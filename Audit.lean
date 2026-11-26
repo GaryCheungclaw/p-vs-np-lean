@@ -275,3 +275,10 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumLoop.stripClose_run_state
 #print axioms PvsNP.EnumLoop.stripClose_accepts
 #print axioms PvsNP.EnumLoop.stripClose_safe_le
+
+-- T9 铺带机（LayoutTape）：writeTM + layoutTM + Padded 落点
+#print axioms PvsNP.LayoutTape.padded_run
+#print axioms PvsNP.LayoutTape.padded_run_state
+#print axioms PvsNP.LayoutTape.writeTM_run
+#print axioms PvsNP.LayoutTape.layoutTM_padded
+#print axioms PvsNP.LayoutTape.layoutTM_chain_state

@@ -4,7 +4,7 @@ import PvsNP.StepOneStep
 /-!
 # 铺带机 `layoutTM`：把布局真的写到带子上（`LayoutTape.lean`）
 
-三条线（`NOTES_L2_layout`、`NOTES_G2G5`、`NOTES_T9_gaps`）都指到同一台缺失的机器：
+三条线（NOTES_L2_layout、NOTES_G2G5、NOTES_T9_gaps）都指到同一台缺失的机器：
 `Layout` 只是一条**结构体**，`canon` 不是 `TM`。本文件把它变成机器。
 
 ## 交付
