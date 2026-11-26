@@ -593,3 +593,7 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumInit.stripClose_decides
 #print axioms PvsNP.EnumInit.cleanHaltsPTB_of_rounds
 #print axioms PvsNP.EnumInit.stripClose_decides_rounds
+
+-- T9 收口机（T9Loop11）：差异表 + 八段总装 + 接缝逐字等于 oneStepIn
+#print axioms PvsNP.T9J.closeFix_run
+#print axioms PvsNP.T9J.loopBack_closeFix_run
