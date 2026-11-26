@@ -511,3 +511,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepLeftLoop.loopNext
 #print axioms PvsNP.StepLeftLoop.loop2_run
 #print axioms PvsNP.StepLeftLoop.loop3_run
+
+-- T3 左向收尾（StepLeftLoop §9/§10）：n 轮归纳 + 真循环机
+#print axioms PvsNP.StepLeftLoop.loopN_run
+#print axioms PvsNP.StepLeftLoop.loopN_run_closed
+#print axioms PvsNP.StepLeftLoop.leftLoop_nRounds
