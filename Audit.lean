@@ -51,3 +51,10 @@ open PvsNP PvsNP.Natural
 #print axioms GapBridge3.bridge3_run_safe
 #print axioms GapBridge.ps_pre_accept
 #print axioms GapBridge.ps_sweep
+#print axioms StepB.sB1_run
+#print axioms StepB.sB2_run
+#print axioms StepB.sB3_run
+#print axioms StepB.sB4_run
+#print axioms StepB.sB5_run
+#print axioms StepB.stepB_run
+#print axioms StepB.stepB_run_safe

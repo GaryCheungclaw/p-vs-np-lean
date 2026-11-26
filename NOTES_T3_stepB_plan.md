@@ -106,3 +106,5 @@ stepB := restore ▸ markX ▸ carry3 ▸ markX ▸ moveRight ▸ copyRun ▸ ba
 - 12:4x `bash tools/gate.sh` 三项全过：3277 jobs / 37 条公理审计干净（4 条 sorryAx 是 Collapse·Main 那两处真 sorry 的下游）/ 152 files 文档核对 OK。
 - 下一步（若要继续）：① 左分支（`dir = 0`）的写状态需要 `copyRun` 的镜像机（缺 X，没做）；
   ② 缺件 D 的导航机（表区 → 格区）没做，`carry3` 的三段仍要求调用方摆在格区右边。
+- 12:5x `Audit.lean` 收录 `stepB_run` / `stepB_run_safe` / `sB1_run`…`sB5_run` 共 7 条，
+  `gate.sh` 三项全过：**44 条定理、公理全白名单**、152 files 文档核对 OK、3277 jobs。
