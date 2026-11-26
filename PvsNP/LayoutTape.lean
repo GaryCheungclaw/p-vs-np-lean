@@ -20,10 +20,10 @@ import PvsNP.StepOneStep
    所以这里重做一份（证明结构逐行相同，只把 `none` 换成 `z`）。
 
 3. **布局词 `layoutWord L`**：`s :: encCfgW L.W L.q vs ++ (s :: o^(k+1) ++ z :: R6)`，
-   其中 `vs = ((L.m,false) :: L.A) ++ (L.a,true) :: (L.v,false) :: []` 正是 `oneStepIn` 要的格区。
+   其中 `vs = ((L.m,false) :: L.A) ++ (L.a,true) :: (L.v,false) :: []` 正是 `StepB.oneStepIn` 要的格区。
    于是 `layoutTM L = writeTM (layoutWord L)` 就是**铺带机本体**。
 
-4. **落点定理**：`layoutTM` 的出口与 `oneStepIn … [] R6` **`Padded` 等价**
+4. **落点定理**：`layoutTM` 的出口与 `StepB.oneStepIn … [] R6` **`Padded` 等价**
    （`p = 0`、`q = 1`），并且接进主链后**状态逐位相同**（`padded_run_state`）。
 
 5. **步数账**：`2|w| + 1`，接 `TM.seq` 交接 `+1`；`|layoutWord L| = W·(|A|+4) + k + 5`，
@@ -48,6 +48,7 @@ open PvsNP.Lookup
 open PvsNP.Tape (Layout Legal)
 
 set_option autoImplicit false
+set_option synthInstance.maxSize 8192
 
 /-! ## 0. `Padded`：只在远端多几格空白（`ΓL` 版，空白 = `z`） -/
 
@@ -434,8 +435,198 @@ theorem writeTM_run (w : List ΓL) (L : List ΓL) (a : ΓL) (R : List ΓL)
   rw [hstep, hhead, htail]
   rfl
 
+
+/-- 写词机单步之后的**状态**（只关心状态号）：`i → i+1`。 -/
+theorem writeTM_step_state (w : List ΓL) {i : ℕ} (hi : i < 2 * w.length + 1)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ((writeTM w).step ⟨(⟨i, by omega⟩ : Fin (2 * w.length + 3)), L, a, R⟩).state
+      = (⟨i + 1, by omega⟩ : Fin (2 * w.length + 3)) := by
+  have hnh := writeTM_not_halted w hi L a R
+  rw [TM.step, if_neg hnh]
+  by_cases h1 : i < w.length
+  · rw [delta_write w h1]
+    dsimp only
+    cases R <;> rfl
+  · by_cases h2 : i < 2 * w.length
+    · rw [delta_left w (by omega) h2]
+      dsimp only
+      cases L <;> rfl
+    · rw [delta_turn w (by omega) (by omega)]
+      dsimp only
+      cases R <;> rfl
+
+/-- 写词机跑到第 `i` 步时，状态号就是 `i`（`i ≤ 2n+1`）。 -/
+theorem writeTM_state (w : List ΓL) (i : ℕ) (hi : i ≤ 2 * w.length + 1)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ((writeTM w).run i ⟨(⟨0, by omega⟩ : Fin (2 * w.length + 3)), L, a, R⟩).state
+      = (⟨i, by omega⟩ : Fin (2 * w.length + 3)) := by
+  induction i with
+  | zero => rfl
+  | succ i ih =>
+    have hi' : i ≤ 2 * w.length + 1 := by omega
+    have h1 : ((writeTM w).run i ⟨(⟨0, by omega⟩ : Fin (2 * w.length + 3)), L, a, R⟩).state
+        = (⟨i, by omega⟩ : Fin (2 * w.length + 3)) := ih hi'
+    obtain ⟨q, l, aa, r, hq⟩ : ∃ (q : Fin (2 * w.length + 3)) (l : List ΓL) (aa : ΓL)
+        (r : List ΓL),
+        (writeTM w).run i ⟨(⟨0, by omega⟩ : Fin (2 * w.length + 3)), L, a, R⟩ = ⟨q, l, aa, r⟩ :=
+      ⟨_, _, _, _, rfl⟩
+    rw [TM.run_succ]
+    rw [hq] at h1 ⊢
+    have h1' : q = (⟨i, by omega⟩ : Fin (2 * w.length + 3)) := h1
+    rw [h1']
+    exact writeTM_step_state w (by omega) l aa r
+
+/-- `TM.init` 版：写词机第 `i` 步的状态号也是 `i`。 -/
+theorem writeTM_init_state (w : List ΓL) (x : List Bool) (i : ℕ)
+    (hi : i ≤ 2 * w.length + 1) :
+    ((writeTM w).run i ((writeTM w).init x)).state
+      = (⟨i, by omega⟩ : Fin (2 * w.length + 3)) := by
+  cases x with
+  | nil =>
+    have h : (writeTM w).init [] = ⟨(⟨0, by omega⟩ : Fin (2 * w.length + 3)), [], z, []⟩ := rfl
+    rw [h]
+    exact writeTM_state w i hi [] z []
+  | cons b bs =>
+    have h : (writeTM w).init (b :: bs) = ⟨(⟨0, by omega⟩ : Fin (2 * w.length + 3)), [],
+        o, bs.map (fun _ => o)⟩ := rfl
+    rw [h]
+    exact writeTM_state w i hi [] o (bs.map (fun _ => o))
+
+/-! ## 2. 布局词与铺带机本体 -/
+
+/-- 被模拟配置的格区（`StepB.oneStepIn` 的 `vs`）：镜像格 `(m,false)` 接 `A` 接头格 `(a,true)` 接下一格 `(v,false)`。 -/
+def layoutCells (L : Layout) : List (ℕ × Bool) :=
+  ((L.m, false) :: L.A) ++ (L.a, true) :: (L.v, false) :: []
+
+/-- **布局词**：`s` 接配置编码 `encCfgW`，再接抄写源段 `s :: o^(k+1) :: z`，再接尾部 `R6`。 -/
+def layoutWord (L : Layout) (R6 : List ΓL) : List ΓL :=
+  s :: (CfgCodec.encCfgW L.W L.q (layoutCells L) ++
+    (s :: List.replicate (L.k + 1) o ++ z :: R6))
+
+/-- **铺带机本体**：把布局词真的写到带上（从当前格往右逐格写，再回词头）。 -/
+def layoutTM (L : Layout) (R6 : List ΓL) : TM (Fin (2 * (layoutWord L R6).length + 3)) ΓL :=
+  writeTM (layoutWord L R6)
+
+theorem layoutWord_pos (L : Layout) (R6 : List ΓL) : 0 < (layoutWord L R6).length := by
+  simp [layoutWord]
+
+theorem rep_succ_head (v : ℕ) : (List.replicate (v + 1) o).head? = some o := rfl
+
+theorem encCfgW_head (W q : ℕ) (vs : List (ℕ × Bool)) :
+    (CfgCodec.encCfgW W q vs).head? = some o := by
+  simp [CfgCodec.encCfgW, CfgCodec.encCellW, rep_succ_head]
+
+theorem layoutWord_head (L : Layout) (R6 : List ΓL) :
+    (layoutWord L R6)[0]'(layoutWord_pos L R6) = s := rfl
+
+theorem encCfgW_ne_nil (W q : ℕ) (vs : List (ℕ × Bool)) :
+    CfgCodec.encCfgW W q vs ≠ [] := by
+  simp [CfgCodec.encCfgW, CfgCodec.encCellW]
+
+/-- **布局词的两格之后**：`drop 2` 正好是「配置段的尾巴 ++ 源段 ++ `R6`」。 -/
+theorem layoutWord_drop_two (L : Layout) (R6 : List ΓL) :
+    (layoutWord L R6).drop 2 = (CfgCodec.encCfgW L.W L.q (layoutCells L)).tail
+      ++ (s :: List.replicate (L.k + 1) o ++ z :: R6) := by
+  have hA : CfgCodec.encCfgW L.W L.q (layoutCells L) ≠ [] := encCfgW_ne_nil _ _ _
+  have h1 : (layoutWord L R6).drop 1
+      = CfgCodec.encCfgW L.W L.q (layoutCells L) ++
+        (s :: List.replicate (L.k + 1) o ++ z :: R6) := by
+    simp [layoutWord]
+  have h2 : (layoutWord L R6).drop 2 = ((layoutWord L R6).drop 1).tail := by
+    rw [List.tail_drop]
+  rw [h2, h1, List.tail_append_of_ne_nil hA]
+
+/-- **落点定理（`Padded` 版）**：铺带机跑完之后，与 `StepB.oneStepIn` 的起点 `Padded` 等价
+（`p = 0`、`q = 1`：正好多一格远端空白）。 -/
+theorem layoutTM_padded (L : Layout) (R6 : List ΓL) :
+    Padded (StepB.oneStepIn L.W L.q L.m L.k L.a L.v L.A [] R6)
+      ⟨StepB.oneStep.start, [s], o, (layoutWord L R6).drop 2 ++ [z]⟩ := by
+  refine ⟨rfl, rfl, ?_⟩
+  refine ⟨0, 1, ?_, ?_⟩
+  · rfl
+  · rw [layoutWord_drop_two]
+    rfl
+
+/-! ## 3. 整链：`layoutTM ▸ StepB.oneStep` -/
+
+/-- `TM.init` 的带子在写词机眼里就是「一格头符号 + 一串 `o`」（`inp = fun _ => o`）。 -/
+theorem writeTM_init_run (w : List ΓL) (x : List Bool) (hne : 1 ≤ x.length)
+    (hx : x.length ≤ w.length) (hw : 2 ≤ w.length) :
+    (writeTM w).run (2 * w.length + 1) ((writeTM w).init x)
+      = ⟨(writeTM w).accept, w[0] :: [], w[1], w.drop 2 ++ [z]⟩ := by
+  obtain ⟨b, bs, rfl⟩ := List.exists_cons_of_ne_nil (List.ne_nil_of_length_pos (by omega : 0 < x.length))
+  have hR : (bs.map (fun _ => o)).length + 1 ≤ w.length := by
+    simp only [List.length_map]
+    simpa using hx
+  have h := writeTM_run w [] o (bs.map (fun _ => o)) hw hR
+  simpa [TM.init, writeTM] using h
+
+/-- **整链（状态版）**：从 `TM.init x` 出发，铺带机 `2|w|+1` 步 + 交接 1 步 + 主链 `S` 步，
+整链状态与「从理想入口 `StepB.oneStepIn` 出发跑 `S` 步」的状态**逐位相同**。
+
+前提 `hx`：输入整段被布局词覆盖（布局词 ≥ 输入长；`canon` 布局下由 §4 的长度账给）。 -/
+theorem layoutTM_chain_state (L : Layout) (hL : Legal L) (R6 : List ΓL) (x : List Bool)
+    (hne : 1 ≤ x.length) (hx : x.length ≤ (layoutWord L R6).length) :
+    (((layoutTM L R6).seq StepB.oneStep).run
+        (2 * (layoutWord L R6).length + 1 + 1 + StepB.oneStepSteps L.W L.q L.m L.k L.a L.v L.A)
+        (((layoutTM L R6).seq StepB.oneStep).init x)).state
+      = Sum.inr ((StepB.oneStep.run (StepB.oneStepSteps L.W L.q L.m L.k L.a L.v L.A)
+          (StepB.oneStepIn L.W L.q L.m L.k L.a L.v L.A [] R6)).state) := by
+  have hn2 : 2 ≤ (layoutWord L R6).length := by
+    have h2 : 2 ≤ (s :: List.replicate (L.k + 1) o ++ z :: R6).length := by
+      simp only [List.length_cons, List.length_append, List.length_replicate]
+      omega
+    have h1 : (layoutWord L R6).length
+        = (CfgCodec.encCfgW L.W L.q (layoutCells L)).length
+          + (s :: List.replicate (L.k + 1) o ++ z :: R6).length + 1 := by
+      simp [layoutWord, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
+    omega
+  have hbl : (layoutTM L R6).blank = StepB.oneStep.blank := rfl
+  have hbloe : StepB.oneStep.blank = z := rfl
+  -- 写词机跑到出口（§1 主定理）
+  have hrun : (layoutTM L R6).run (2 * (layoutWord L R6).length + 1)
+      ((layoutTM L R6).init x)
+      = ⟨(layoutTM L R6).accept, [s], o, (layoutWord L R6).drop 2 ++ [z]⟩ := by
+    have h := writeTM_init_run (layoutWord L R6) x hne hx hn2
+    rw [show (layoutTM L R6) = writeTM (layoutWord L R6) from rfl]
+    exact h
+  -- 写词机在 `2n+1` 步内不停机（状态号 = i）
+  have hM : ∀ i < 2 * (layoutWord L R6).length + 1,
+      ((layoutTM L R6).run i ((layoutTM L R6).init x)).state ≠ (layoutTM L R6).accept ∧
+      ((layoutTM L R6).run i ((layoutTM L R6).init x)).state ≠ (layoutTM L R6).reject := by
+    intro i hi
+    simp only [layoutTM]
+    rw [writeTM_init_state (layoutWord L R6) x i (by omega)]
+    refine ⟨?_, ?_⟩
+    · intro h
+      have hv := congrArg Fin.val h
+      simp [writeTM] at hv
+      omega
+    · intro h
+      have hv := congrArg Fin.val h
+      simp [writeTM] at hv
+      omega
+  -- 主链在 `S` 步内不停机（`oneStep_run_aux` + `Padded` 搬运）
+  have hN : ∀ i < StepB.oneStepSteps L.W L.q L.m L.k L.a L.v L.A,
+      (StepB.oneStep.run i ⟨StepB.oneStep.start, [s], o,
+        (layoutWord L R6).drop 2 ++ [z]⟩).state ≠ StepB.oneStep.accept ∧
+      (StepB.oneStep.run i ⟨StepB.oneStep.start, [s], o,
+        (layoutWord L R6).drop 2 ++ [z]⟩).state ≠ StepB.oneStep.reject := by
+    intro i hi
+    have hiff := padded_halted_iff StepB.oneStep hbloe (layoutTM_padded L R6) i
+    obtain ⟨h1, h2⟩ := (StepB.oneStep_run_aux L.W L.q L.m L.k L.a L.v L.A [] R6
+      hL.qW hL.aW hL.vW hL.kW hL.mW
+      (fun p hp => ⟨(hL.Acell p hp).2, (hL.Acell p hp).1⟩)).2 i hi
+    exact ⟨fun h => (hiff.mp (Or.inl h)).elim h1 h2,
+      fun h => (hiff.mp (Or.inr h)).elim h1 h2⟩
+  -- 拼接
+  have hseq := TM.seq_run_accept (M := layoutTM L R6) (N := StepB.oneStep) hbl x
+    (t := 2 * (layoutWord L R6).length + 1) hM (by rw [hrun])
+    (StepB.oneStepSteps L.W L.q L.m L.k L.a L.v L.A) (by rw [hrun]; exact hN)
+  rw [hseq, hrun]
+  -- `Padded` 把两边的状态对齐
+  exact congrArg Sum.inr (padded_run_state StepB.oneStep hbloe (layoutTM_padded L R6)
+    (StepB.oneStepSteps L.W L.q L.m L.k L.a L.v L.A))
+
 end LayoutTape
 end PvsNP
-
-#print axioms PvsNP.LayoutTape.padded_step
-#print axioms PvsNP.LayoutTape.writeTM_run

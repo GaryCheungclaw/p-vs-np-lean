@@ -1,4 +1,22 @@
-import PvsNP.StepBSafety
-#check @List.replicate_succ'
-#check @List.replicate_add
-#check @List.replicate_one
+import PvsNP.PolyLayout
+
+open PvsNP
+#check @List.drop_succ
+#check @List.take_succ
+#check @List.drop_tail
+#check @List.tail_drop
+#check @List.drop_eq_nil_of_le
+#check @List.drop_eq_nil_iff
+#check @List.head?_cons
+#check @List.tail_cons
+#check @List.reverse_take
+#check @List.take_reverse
+#check @List.drop_reverse
+#check @List.reverse_drop
+#check @List.length_reverse
+#check @List.take_all
+#check @List.drop_length
+#check @List.getElem_cons_zero
+#check @List.getElem_cons_succ
+#check @List.take_append_of_le_length
+#check @List.nil_append
