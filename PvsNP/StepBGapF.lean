@@ -246,6 +246,14 @@ example : b3RightNoZ 7 0 0 0 [] ≠ tail9 0 0 0 0 [] := by decide
 example : b3RightNoZ 7 0 0 0 [] ≠ tail9 1 0 0 0 [] := by decide
 example : b3RightNoZ 9 1 2 0 [z] ≠ tail9 2 0 5 1 [w] := by decide
 
+/-! ### 口径（别哄）
+
+`b3Right_ne_tail9` 只对 **`A = []`** 作了全参数全称量化（也就是 `Link7.link_run` 实际用的那支）。
+`A ≠ []` 的情形本文件只给了上面几条 `decide` 实例（`A = [o]` 等），理由同 §3：剥掉 `w` 前缀后，
+`bridge3` 那边的第一个非 `w` 符号要么是 `z`（`A = []`），要么是 `A` 的开头——而 `A` 是表内容（`OZW`/`NoZ`），
+`o` 串之后必是 `w` 或 `z`，永远排不出 `tail9` 要的「`o^(u+1) z` 紧跟 `w^pad2 s`」。
+这条推理**没有形式化**（`A` 的分解要 `NoZ` 归纳），所以不要把上面的定理当成 `A` 任意的结论。 -/
+
 end StepB
 end PvsNP
 
