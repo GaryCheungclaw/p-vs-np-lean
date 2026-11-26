@@ -22,7 +22,11 @@ import PvsNP.Branch
 「按 `dir` 分支」的落点就是状态本身：`accept` = 右、`reject` = 左，于是
 `readDir.branch moveRight moveLeft` 由 `TM.branch_step_accept` / `TM.branch_step_reject`
 立刻给出两条分支（见文末 `readDir_branch_*`）。
-⚠️ 分支之后头还在**表区**（`dir` 段），要接阶段 9/10 的**格区**入口还差缺件 D（导航 + 搬运）。
+**接线**：`hitPath` / `roundOne` 的出口状态是那台机的接受态，所以接 `readDir` 要走一次 `seq`
+交接（1 步、同带、`TM.seq_step_accept`），带子逐字不变 —— 也就是 `hitPath ▸ readDir` 的步数
+是 `hitPath 的步数 + 1 + readDir 的步数`。
+⚠️ 分支之后头还在**表区**（`dir` 段终止符），要接阶段 9/10 的**格区**入口还差缺件 D：本文件只
+给出「方向在状态里」这个落点，导航（表区 → 格区）+ 搬运见 `PvsNP/Carry.lean`。
 
 判据：零 sorry、零新 axiom。
 -/

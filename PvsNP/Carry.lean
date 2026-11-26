@@ -34,6 +34,17 @@ import PvsNP.Search5Run
 `decSlotV`（数 `s` 前一元的 `o`，减 1）在 `slotOut k pad X` 上返回 `some (k, …)`：
 写进去再读出来等于原值（§3，三条，对应三个值）。
 
+## 接到已有段上
+
+入口形状逐字就是 `StepWrite.copyRun` 的入口（`x | w^pad | s | 源段`），所以：
+
+* 上游：任何把「工作格 + `pad` 个 `w` + `s` + 表段」摆好的机器（`GapFill.fillGap` 就是
+  `copyRun`，`fillQ`/`fillG` 只差镜像适配器，即缺件 B）都能直接接 `carry3`；
+* 下游：出口是 `⟨Sum.inr 8, slotOut…, z, R⟩`，`z` 后面就是 `R`（表尾/下一项），
+  所以 `restore`（阶段 7）或 `backToSep`（阶段 11）可以直接接（它们的入口都是 `s`/`z` 附近）；
+* 本文件**没有**做的：从真实表布局（`tabGap` 只有 `w^G` 缝、没有 `s`）造出入口的那台适配器
+  （缺件 B），以及「抄完回格区某格」的导航（`StepCellStart.backToCellStart_run` 那条路）。
+
 判据：零 sorry、零新 axiom。
 -/
 
