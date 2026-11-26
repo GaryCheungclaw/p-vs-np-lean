@@ -322,5 +322,270 @@ theorem markN_run2 (M : List ΓL) (hM : NoZ M) (hxM : NoX M)
     rw [hA₂, hA₁]
     simp]
 
+/-! ## 7. 沿途不停机（`markN` 版的 `safe`）：`TM.seq` 串接的硬前置 -/
+
+/-- 计数相右扫 `X`（无 `z`）的过程中状态恒为 `q`。 -/
+theorem mn_go_state : ∀ (X : List ΓL) (hX : NoZ X) (hxX : NoX X) (i q : ℕ) (hq : q ≤ i)
+    (L : List ΓL) (h : ΓL) (hh : h ≠ z) (S : List ΓL), ∀ m ≤ X.length + 1,
+    ((markN i).run m ⟨q, L, h, X ++ z :: S⟩).state = q := by
+  intro X
+  induction X with
+  | nil =>
+    intro hX hxX i q hq L h hh S m hm
+    have hm1 : m ≤ 1 := by simpa using hm
+    rcases m with _ | m'
+    · rfl
+    · have hm0 : m' = 0 := by omega
+      subst hm0
+      show ((markN i).run 1 ⟨q, L, h, z :: S⟩).state = q
+      rw [mn_pass i q hq L h hh z S]
+  | cons c X ih =>
+    intro hX hxX i q hq L h hh S m hm
+    have hc : c ≠ z := hX c (by simp)
+    have hX' : NoZ X := fun d hd => hX d (by simp [hd])
+    have hxX' : NoX X := fun d hd => hxX d (by simp [hd])
+    rcases m with _ | m'
+    · rfl
+    · rw [show m' + 1 = 1 + m' by omega, TM.run_add,
+        show (c :: X) ++ z :: S = c :: (X ++ z :: S) from rfl,
+        mn_pass i q hq L h hh c (X ++ z :: S)]
+      exact ih hX' hxX' i q hq (h :: L) c hc S m'
+        (by simp only [List.length_cons] at hm; omega)
+
+/-- 吃一组的过程中（第一步之后）状态恒为 `q+1`。 -/
+theorem mn_group_state (i q : ℕ) (hq : q < i) (o' : ΓL) (r : List ΓL) (ho' : o' ≠ z)
+    (hr : NoZ r) (hxo : o' ≠ x) (hxr : NoX r) (L : List ΓL) (S : List ΓL)
+    (m : ℕ) (hm1 : 1 ≤ m) (hm : m ≤ r.length + 1) :
+    ((markN i).run m ⟨q, L, z, o' :: (r ++ z :: S)⟩).state = q + 1 := by
+  obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+  rw [show m' + 1 = 1 + m' by omega, TM.run_add, mn_z_count i q hq L o' (r ++ z :: S)]
+  exact mn_go_state r hr hxr i (q + 1) (by omega) (z :: L) o' ho' S m' (by omega)
+
+/-- 左扫回程（`i+1`）的过程中状态恒为 `i+1`。 -/
+theorem mn_back_state : ∀ (K : List ΓL), NoX K → ∀ (i : ℕ) (L : List ΓL) (g : ΓL) (hg : g ≠ x)
+    (S : List ΓL), ∀ m ≤ K.length + 1,
+    ((markN i).run m ⟨i + 1, K ++ x :: L, g, S⟩).state = i + 1 := by
+  intro K
+  induction K with
+  | nil =>
+    intro hK i L g hg S m hm
+    have hm1 : m ≤ 1 := by simpa using hm
+    rcases m with _ | m'
+    · rfl
+    · have hm0 : m' = 0 := by omega
+      subst hm0
+      show ((markN i).run 1 ⟨i + 1, x :: L, g, S⟩).state = i + 1
+      rw [mn_back_step i x L g hg S]
+  | cons k K ih =>
+    intro hK i L g hg S m hm
+    have hk : k ≠ x := hK k (by simp)
+    have hK' : NoX K := fun d hd => hK d (by simp [hd])
+    rcases m with _ | m'
+    · rfl
+    · rw [show m' + 1 = 1 + m' by omega, TM.run_add,
+        show (k :: K) ++ x :: L = k :: (K ++ x :: L) from rfl,
+        mn_back_step i k (K ++ x :: L) g hg S]
+      exact ih hK' i L k hk (g :: S) m'
+        (by simp only [List.length_cons] at hm; omega)
+
+
+/-- 字面量状态的小抓手：状态是数字时直接给两个「不等于」。 -/
+theorem cfg_ne {q a b : ℕ} (ha : q ≠ a) (hb : q ≠ b) {l : List ΓL} {hd : ΓL} {r : List ΓL} :
+    (⟨q, l, hd, r⟩ : Cfg ℕ ΓL).state ≠ a ∧ (⟨q, l, hd, r⟩ : Cfg ℕ ΓL).state ≠ b :=
+  ⟨ha, hb⟩
+
+/-- **`i = 0` 的安全**：`markN_run0` 的步数内不停机（状态只经过 `0`、`1`）。 -/
+theorem markN_safe0 (M : List ΓL) (hM : NoZ M) (hxM : NoX M)
+    (L : List ΓL) (b : ΓL) (hb : b ≠ x) (S : List ΓL) :
+    ∀ j < 2 * M.length + 5,
+      ((markN 0).run j ⟨0, L, x, M ++ z :: b :: S⟩).state ≠ (2 : ℕ) ∧
+      ((markN 0).run j ⟨0, L, x, M ++ z :: b :: S⟩).state ≠ (3 : ℕ) := by
+  have hK : NoX (t :: M.reverse) := NoX_cons t (by decide) (NoX_reverse hxM)
+  have h1 : (markN 0).run (M.length + 1) ⟨0, L, x, M ++ z :: b :: S⟩
+      = ⟨0, M.reverse ++ x :: L, z, b :: S⟩ :=
+    mn_go 0 0 (by omega) M hM hxM L x (by decide) (b :: S)
+  have h2 : (markN 0).run 1 ⟨0, M.reverse ++ x :: L, z, b :: S⟩
+      = ⟨1, t :: (M.reverse ++ x :: L), b, S⟩ := mn_z_mark 0 _ b S
+  intro j hj
+  rcases Nat.lt_or_ge j (M.length + 1) with g0 | g0
+  · have hs : ((markN 0).run j ⟨0, L, x, M ++ z :: b :: S⟩).state = 0 :=
+      mn_go_state M hM hxM 0 0 (by omega) L x (by decide) (b :: S) j (by omega)
+    rw [hs]
+    exact ⟨by simp, by simp⟩
+  · rcases Nat.lt_or_ge j (M.length + 2) with g1 | g1
+    · have hj' : j = M.length + 1 := by omega
+      subst hj'
+      rw [h1]
+      exact ⟨by simp, by simp⟩
+    · obtain ⟨m, hm⟩ : ∃ m, j = (M.length + 1) + 1 + m := ⟨j - (M.length + 2), by omega⟩
+      subst hm
+      rw [show (M.length + 1) + 1 + m = (M.length + 1) + (1 + m) by omega,
+        TM.run_add (m := M.length + 1) (n := 1 + m), h1,
+        TM.run_add (m := 1) (n := m), h2]
+      have hs : ((markN 0).run m ⟨1, t :: (M.reverse ++ x :: L), b, S⟩).state = 1 := by
+        have hh := mn_back_state (t :: M.reverse) hK 0 L b hb S m (by
+          simp only [List.length_cons, List.length_reverse]; omega)
+        simpa using hh
+      rw [hs]
+      exact ⟨by simp, by simp⟩
+
+/-- **`i = 1` 的安全**：`markN_run1` 的步数内不停机（状态只经过 `0`、`1`、`2`）。 -/
+theorem markN_safe1 (M : List ΓL) (hM : NoZ M) (hxM : NoX M)
+    (o' : ΓL) (r : List ΓL) (ho' : o' ≠ z) (hr : NoZ r) (hxo : o' ≠ x) (hxr : NoX r)
+    (L : List ΓL) (b : ΓL) (hb : b ≠ x) (S : List ΓL) :
+    ∀ j < 2 * (M.length + (r.length + 2)) + 5,
+      ((markN 1).run j ⟨0, L, x, M ++ z :: o' :: (r ++ z :: b :: S)⟩).state ≠ (3 : ℕ) ∧
+      ((markN 1).run j ⟨0, L, x, M ++ z :: o' :: (r ++ z :: b :: S)⟩).state ≠ (4 : ℕ) := by
+  set A : List ΓL := (o' :: r).reverse ++ z :: M.reverse with hA
+  have hK : NoX (t :: A) := by
+    rw [hA]
+    exact NoX_cons t (by decide)
+      (NoX_append (NoX_reverse (NoX_cons o' hxo hxr))
+        (NoX_cons z (by decide) (NoX_reverse hxM)))
+  have h1 : (markN 1).run (M.length + 1) ⟨0, L, x, M ++ z :: o' :: (r ++ z :: b :: S)⟩
+      = ⟨0, M.reverse ++ x :: L, z, o' :: (r ++ z :: b :: S)⟩ :=
+    mn_go 1 0 (by omega) M hM hxM L x (by decide) (o' :: (r ++ z :: b :: S))
+  have h2 : (markN 1).run (r.length + 2) ⟨0, M.reverse ++ x :: L, z, o' :: (r ++ z :: b :: S)⟩
+      = ⟨1, A ++ x :: L, z, b :: S⟩ := by
+    have hh := mn_group 1 0 (by omega) o' r ho' hr hxo hxr (M.reverse ++ x :: L) (b :: S)
+    rw [hA]
+    simpa [assoc3] using hh
+  have h3 : (markN 1).run 1 ⟨1, A ++ x :: L, z, b :: S⟩
+      = ⟨2, t :: (A ++ x :: L), b, S⟩ := mn_z_mark 1 (A ++ x :: L) b S
+  intro j hj
+  rcases Nat.lt_or_ge j (M.length + 2) with g0 | g0
+  · have hs : ((markN 1).run j ⟨0, L, x, M ++ z :: o' :: (r ++ z :: b :: S)⟩).state = 0 :=
+      mn_go_state M hM hxM 1 0 (by omega) L x (by decide) _ j (by omega)
+    rw [hs]
+    exact ⟨by simp, by simp⟩
+  · rcases Nat.lt_or_ge j ((M.length + 1) + (r.length + 2)) with g1 | g1
+    · obtain ⟨m, hm⟩ : ∃ m, j = (M.length + 1) + m := ⟨j - (M.length + 1), by omega⟩
+      subst hm
+      rw [TM.run_add (m := M.length + 1) (n := m), h1]
+      have hs : ((markN 1).run m ⟨0, M.reverse ++ x :: L, z, o' :: (r ++ z :: b :: S)⟩).state
+          = 1 :=
+        mn_group_state 1 0 (by omega) o' r ho' hr hxo hxr (M.reverse ++ x :: L) (b :: S)
+          m (by omega) (by omega)
+      rw [hs]
+      exact ⟨by simp, by simp⟩
+    · rcases Nat.lt_or_ge j ((M.length + 1) + (r.length + 2) + 1) with g2 | g2
+      · have hj' : j = (M.length + 1) + (r.length + 2) := by omega
+        subst hj'
+        rw [TM.run_add (m := M.length + 1) (n := r.length + 2), h1, h2]
+        exact ⟨by simp, by simp⟩
+      · obtain ⟨m, hm⟩ : ∃ m, j = ((M.length + 1) + (r.length + 2)) + 1 + m :=
+          ⟨j - (((M.length + 1) + (r.length + 2)) + 1), by omega⟩
+        subst hm
+        rw [show ((M.length + 1) + (r.length + 2)) + 1 + m
+            = ((M.length + 1) + (r.length + 2)) + (1 + m) by omega,
+          TM.run_add (m := (M.length + 1) + (r.length + 2)) (n := 1 + m),
+          TM.run_add (m := M.length + 1) (n := r.length + 2), h1, h2,
+          TM.run_add (m := 1) (n := m), h3]
+        have hs : ((markN 1).run m ⟨2, t :: (A ++ x :: L), b, S⟩).state = 2 := by
+          have hh := mn_back_state (t :: A) hK 1 L b hb S m (by
+            rw [hA]
+            simp only [List.length_cons, List.length_append, List.length_reverse]
+            omega)
+          simpa using hh
+        rw [hs]
+        exact ⟨by simp, by simp⟩
+
+/-- **`i = 2` 的安全**：`markN_run2` 的步数内不停机（状态只经过 `0`、`1`、`2`、`3`）。 -/
+theorem markN_safe2 (M : List ΓL) (hM : NoZ M) (hxM : NoX M)
+    (o₁ : ΓL) (r₁ : List ΓL) (h₁o : o₁ ≠ z) (h₁r : NoZ r₁) (h₁x : o₁ ≠ x) (h₁xr : NoX r₁)
+    (o₂ : ΓL) (r₂ : List ΓL) (h₂o : o₂ ≠ z) (h₂r : NoZ r₂) (h₂x : o₂ ≠ x) (h₂xr : NoX r₂)
+    (L : List ΓL) (b : ΓL) (hb : b ≠ x) (S : List ΓL) :
+    ∀ j < 2 * (M.length + (r₁.length + 2) + (r₂.length + 2)) + 5,
+      ((markN 2).run j ⟨0, L, x,
+          M ++ z :: o₁ :: (r₁ ++ z :: o₂ :: (r₂ ++ z :: b :: S))⟩).state ≠ (4 : ℕ) ∧
+      ((markN 2).run j ⟨0, L, x,
+          M ++ z :: o₁ :: (r₁ ++ z :: o₂ :: (r₂ ++ z :: b :: S))⟩).state ≠ (5 : ℕ) := by
+  set A₁ : List ΓL := (o₁ :: r₁).reverse ++ z :: M.reverse with hA₁
+  set A₂ : List ΓL := (o₂ :: r₂).reverse ++ z :: A₁ with hA₂
+  have hK : NoX (t :: A₂) := by
+    rw [hA₂, hA₁]
+    exact NoX_cons t (by decide)
+      (NoX_append (NoX_reverse (NoX_cons o₂ h₂x h₂xr))
+        (NoX_cons z (by decide)
+          (NoX_append (NoX_reverse (NoX_cons o₁ h₁x h₁xr))
+            (NoX_cons z (by decide) (NoX_reverse hxM)))))
+  have h1 : (markN 2).run (M.length + 1)
+      ⟨0, L, x, M ++ z :: o₁ :: (r₁ ++ z :: o₂ :: (r₂ ++ z :: b :: S))⟩
+      = ⟨0, M.reverse ++ x :: L, z, o₁ :: (r₁ ++ z :: o₂ :: (r₂ ++ z :: b :: S))⟩ :=
+    mn_go 2 0 (by omega) M hM hxM L x (by decide) _
+  have h2 : (markN 2).run (r₁.length + 2)
+      ⟨0, M.reverse ++ x :: L, z, o₁ :: (r₁ ++ z :: o₂ :: (r₂ ++ z :: b :: S))⟩
+      = ⟨1, A₁ ++ x :: L, z, o₂ :: (r₂ ++ z :: b :: S)⟩ := by
+    have hh := mn_group 2 0 (by omega) o₁ r₁ h₁o h₁r h₁x h₁xr (M.reverse ++ x :: L)
+      (o₂ :: (r₂ ++ z :: b :: S))
+    rw [hA₁]
+    simpa [assoc3] using hh
+  have h3 : (markN 2).run (r₂.length + 2) ⟨1, A₁ ++ x :: L, z, o₂ :: (r₂ ++ z :: b :: S)⟩
+      = ⟨2, A₂ ++ x :: L, z, b :: S⟩ := by
+    have hh := mn_group 2 1 (by omega) o₂ r₂ h₂o h₂r h₂x h₂xr (A₁ ++ x :: L) (b :: S)
+    rw [hA₂]
+    simpa [assoc3] using hh
+  have h4 : (markN 2).run 1 ⟨2, A₂ ++ x :: L, z, b :: S⟩
+      = ⟨3, t :: (A₂ ++ x :: L), b, S⟩ := mn_z_mark 2 (A₂ ++ x :: L) b S
+  intro j hj
+  rcases Nat.lt_or_ge j (M.length + 2) with g0 | g0
+  · have hs : ((markN 2).run j ⟨0, L, x,
+        M ++ z :: o₁ :: (r₁ ++ z :: o₂ :: (r₂ ++ z :: b :: S))⟩).state = 0 :=
+      mn_go_state M hM hxM 2 0 (by omega) L x (by decide) _ j (by omega)
+    rw [hs]
+    exact ⟨by simp, by simp⟩
+  · rcases Nat.lt_or_ge j ((M.length + 1) + (r₁.length + 2)) with g1 | g1
+    · obtain ⟨m, hm⟩ : ∃ m, j = (M.length + 1) + m := ⟨j - (M.length + 1), by omega⟩
+      subst hm
+      rw [TM.run_add (m := M.length + 1) (n := m), h1]
+      have hs : ((markN 2).run m ⟨0, M.reverse ++ x :: L, z,
+          o₁ :: (r₁ ++ z :: o₂ :: (r₂ ++ z :: b :: S))⟩).state = 1 :=
+        mn_group_state 2 0 (by omega) o₁ r₁ h₁o h₁r h₁x h₁xr (M.reverse ++ x :: L)
+          (o₂ :: (r₂ ++ z :: b :: S)) m (by omega) (by omega)
+      rw [hs]
+      exact ⟨by simp, by simp⟩
+    · rcases Nat.lt_or_ge j ((M.length + 1) + (r₁.length + 2) + 1) with g2 | g2
+      · have hj' : j = (M.length + 1) + (r₁.length + 2) := by omega
+        subst hj'
+        rw [TM.run_add (m := M.length + 1) (n := r₁.length + 2), h1, h2]
+        exact ⟨by simp, by simp⟩
+      · rcases Nat.lt_or_ge j ((M.length + 1) + (r₁.length + 2) + (r₂.length + 2)) with g3 | g3
+        · obtain ⟨m, hm⟩ : ∃ m, j = ((M.length + 1) + (r₁.length + 2)) + m :=
+            ⟨j - ((M.length + 1) + (r₁.length + 2)), by omega⟩
+          subst hm
+          rw [TM.run_add (m := (M.length + 1) + (r₁.length + 2)) (n := m),
+            TM.run_add (m := M.length + 1) (n := r₁.length + 2), h1, h2]
+          have hs : ((markN 2).run m ⟨1, A₁ ++ x :: L, z, o₂ :: (r₂ ++ z :: b :: S)⟩).state
+              = 2 :=
+            mn_group_state 2 1 (by omega) o₂ r₂ h₂o h₂r h₂x h₂xr (A₁ ++ x :: L) (b :: S)
+              m (by omega) (by omega)
+          rw [hs]
+          exact ⟨by simp, by simp⟩
+        · rcases Nat.lt_or_ge j ((M.length + 1) + (r₁.length + 2) + (r₂.length + 2) + 1)
+            with g4 | g4
+          · have hj' : j = (M.length + 1) + (r₁.length + 2) + (r₂.length + 2) := by omega
+            subst hj'
+            rw [TM.run_add (m := (M.length + 1) + (r₁.length + 2)) (n := r₂.length + 2),
+              TM.run_add (m := M.length + 1) (n := r₁.length + 2), h1, h2, h3]
+            exact ⟨by simp, by simp⟩
+          · obtain ⟨m, hm⟩ : ∃ m,
+              j = ((M.length + 1) + (r₁.length + 2) + (r₂.length + 2)) + 1 + m :=
+              ⟨j - (((M.length + 1) + (r₁.length + 2) + (r₂.length + 2)) + 1), by omega⟩
+            subst hm
+            rw [show ((M.length + 1) + (r₁.length + 2) + (r₂.length + 2)) + 1 + m
+                = ((M.length + 1) + (r₁.length + 2) + (r₂.length + 2)) + (1 + m) by omega,
+              TM.run_add (m := (M.length + 1) + (r₁.length + 2) + (r₂.length + 2)) (n := 1 + m),
+              TM.run_add (m := (M.length + 1) + (r₁.length + 2)) (n := r₂.length + 2),
+              TM.run_add (m := M.length + 1) (n := r₁.length + 2), h1, h2, h3,
+              TM.run_add (m := 1) (n := m), h4]
+            have hs : ((markN 2).run m ⟨3, t :: (A₂ ++ x :: L), b, S⟩).state = 3 := by
+              have hh := mn_back_state (t :: A₂) hK 2 L b hb S m (by
+                rw [hA₂, hA₁]
+                simp only [List.length_cons, List.length_append, List.length_reverse]
+                omega)
+              simpa using hh
+            rw [hs]
+            exact ⟨by simp, by simp⟩
+
 end GapBridgeN
 end PvsNP
