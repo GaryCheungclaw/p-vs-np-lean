@@ -193,3 +193,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.G1.stepA_steps_le_input_cfgW
 #print axioms PvsNP.G1.perRound_stepsOnInput
 #print axioms PvsNP.G1.enumTotal_stepsOnInput
+#print axioms PvsNP.EnumLoop.init_no_none_in_right
+#print axioms PvsNP.EnumLoop.padBlankTM_run
+#print axioms PvsNP.EnumLoop.padBlankTM_run_homeBlanks
+#print axioms PvsNP.EnumLoop.pad_nonhalt
+#print axioms PvsNP.EnumLoop.seq_run_inr_noReject
+#print axioms PvsNP.EnumLoop.closeTM_step_handoff
+#print axioms PvsNP.EnumLoop.closeTM_run_from_handoff
+#print axioms PvsNP.EnumLoop.closeTM_safe
+#print axioms PvsNP.EnumLoop.loop_noReject_of_run
+#print axioms PvsNP.EnumLoop.closeTM_noReject
+#print axioms PvsNP.EnumLoop.closeTM_run_accept_Bpar
+#print axioms PvsNP.EnumLoop.closeTM_run_reject_Bacc
