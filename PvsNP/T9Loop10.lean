@@ -36,6 +36,7 @@ open PvsNP.T9H (QSegC QLoop loopTM loopIn loopOut loopSteps loop_run
   loopOut_right_form loopOut_srcSeg oneStepIn_right_form encU_len)
 open PvsNP.T9 (srcSeg srcSeg_length)
 open PvsNP.T9C (roundMid)
+open PvsNP.StepB (oneStepIn)
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -137,6 +138,165 @@ theorem back_run (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
     have h := hsafe i hi
     rw [← hentry] at h
     exact h
+
+/-- 出口右文（搬完之后）：`pre │ B │ s │ encU k │ R6`。 -/
+theorem backOut_right_form (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (backOut W q m k a v A L R6).right
+      = (roundMid W m ++ encCellW W k)
+        ++ (seamB W A a k ++ (s :: (Lookup.encU k ++ R6))) := by
+  unfold backOut PvsNP.T9.srcSeg
+  simp only [List.append_assoc, List.cons_append]
+
+/-! ## 3. 搬完还差什么：两条 `#eval` 已经看见的硬账（全参数全称） -/
+
+/-! ### 3.1 格块不通：末格旗标 `(k,true)` vs `(v',false)` -/
+
+/-- 这段带上没有 `s`（分隔符只许出现在段边界）。 -/
+def NoS (l : List ΓL) : Prop := ∀ c ∈ l, c ≠ s
+
+theorem noS_append {l₁ l₂ : List ΓL} (h₁ : NoS l₁) (h₂ : NoS l₂) : NoS (l₁ ++ l₂) := by
+  intro c hc
+  rcases List.mem_append.mp hc with h | h
+  · exact h₁ c h
+  · exact h₂ c h
+
+theorem noS_encCellW (W v : ℕ) : NoS (encCellW W v) := by
+  intro c hc
+  unfold encCellW at hc
+  rcases List.mem_append.mp hc with h | h
+  · rw [List.eq_of_mem_replicate h]; decide
+  · rcases List.mem_cons.mp h with rfl | h
+    · decide
+    · rw [List.eq_of_mem_replicate h]; decide
+
+theorem noS_encHeadW (W v : ℕ) : NoS (encHeadW W v) := by
+  intro c hc
+  unfold encHeadW at hc
+  rcases List.mem_append.mp hc with h | h
+  · rw [List.eq_of_mem_replicate h]; decide
+  · rcases List.mem_cons.mp h with rfl | h
+    · decide
+    · rw [List.eq_of_mem_replicate h]; decide
+
+theorem noS_encCellsW (W : ℕ) : ∀ vs : List (ℕ × Bool), NoS (encCellsW W vs)
+  | [] => by intro c hc; rw [encCellsW] at hc; simp at hc
+  | (v, b) :: t => by
+    have hcell : NoS (if b then encHeadW W v else encCellW W v) := by
+      cases b
+      · exact noS_encCellW W v
+      · exact noS_encHeadW W v
+    exact noS_append hcell (noS_encCellsW W t)
+
+/-- **`s`-自由前缀消去**：`l`、`l'` 里都没 `s`，则 `l ++ s·u = l' ++ s·u'` ⇒ `l = l'`。 -/
+theorem noS_append_s_inj : ∀ (l : List ΓL), NoS l → ∀ (l' : List ΓL), NoS l' →
+    ∀ (u u' : List ΓL), l ++ (s :: u) = l' ++ (s :: u') → l = l'
+  | [], _, l', _, u, u', heq => by
+    rcases l' with _ | ⟨c', t'⟩
+    · rfl
+    · simp only [List.nil_append, List.cons_append] at heq
+      have hhead : s = c' := by
+        have := congrArg List.head? heq
+        simpa using this
+      exact absurd hhead.symm (by
+        have h2 := ‹NoS (c' :: t')›
+        exact h2 c' (by simp))
+  | c :: t, h1, l', h2, u, u', heq => by
+    simp only [List.cons_append] at heq
+    have hc : c ≠ s := h1 c (by simp)
+    rcases l' with _ | ⟨c', t'⟩
+    · have hhead : c = s := by
+        have := congrArg List.head? heq
+        simpa using this
+      exact absurd hhead hc
+    · have hcc : c = c' := by
+        have := congrArg List.head? heq
+        simpa using this
+      have ht : t ++ (s :: u) = t' ++ (s :: u') := by
+        have := congrArg List.tail heq
+        simpa using this
+      have htt : t = t' := noS_append_s_inj t (fun x hx => h1 x (by simp [hx])) t'
+        (fun x hx => h2 x (by simp [hx])) u u' ht
+      rw [hcc, htt]
+
+/-- 剥掉公共（等长）前缀。 -/
+theorem eq_of_append_eq_append {α : Type} {P P' Z Z' : List α}
+    (h : P ++ Z = P' ++ Z') (hlen : P.length = P'.length) : Z = Z' := by
+  have key := congrArg (List.drop P.length) h
+  have h1 : (P ++ Z).drop P.length = Z := by
+    rw [List.drop_append, List.drop_length, Nat.sub_self, List.drop_zero, List.nil_append]
+  have h2 : (P' ++ Z').drop P.length = Z' := by
+    rw [List.drop_append, hlen, List.drop_length, Nat.sub_self, List.drop_zero,
+      List.nil_append]
+  rwa [h1, h2] at key
+
+/-- 定宽格子串**单射**（带界）。 -/
+theorem encCellsW_inj (W : ℕ) (vs vs' : List (ℕ × Bool))
+    (hW : 1 ≤ W) (hvs : ∀ p ∈ vs, p.1 + 2 ≤ W) (hvs' : ∀ p ∈ vs', p.1 + 2 ≤ W)
+    (heq : encCellsW W vs = encCellsW W vs') : vs = vs' := by
+  have hlen : vs.length = vs'.length := by
+    have h1 := congrArg List.length heq
+    rw [encCellsW_length W vs hvs, encCellsW_length W vs' hvs'] at h1
+    exact Nat.eq_of_mul_eq_mul_left (by omega) h1
+  have key := congrArg (fun l => decCellsAuxW vs.length l) (congrArg (· ++ ([] : List ΓL)) heq)
+  rw [decCellsAuxW_encCellsW W vs [] hvs] at key
+  rw [hlen, decCellsAuxW_encCellsW W vs' [] hvs'] at key
+  simpa [skipW] using key
+
+/-- **格块末格永不相容**：出口格块收在「头格 `(k,true)`」，入口格块收在「普通格 `(v',false)`」。 -/
+theorem block_tail_ne (A A' : List (ℕ × Bool)) (a k a' v' : ℕ) :
+    A ++ [(a, false), (k, true)] ≠ A' ++ [(a', true), (v', false)] := by
+  intro h
+  have hh := congrArg List.getLast? h
+  simp [List.getLast?_append, List.getLast?_cons] at hh
+
+/-- **搬完之后仍≠任何 `oneStepIn`**（全参数全称）：格块末格旗标 `true` vs `false`，无解。 -/
+theorem backOut_right_ne_oneStepIn (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hm : m + 2 ≤ W) (hk : k + 2 ≤ W) (ha : a + 2 ≤ W)
+    (hA : ∀ p ∈ A, p.1 + 2 ≤ W) :
+    ∀ (q' m' k' a' v' : ℕ) (A' : List (ℕ × Bool)) (L' R6' : List ΓL),
+      q' + 2 ≤ W → m' + 2 ≤ W → 1 ≤ W → (∀ p ∈ A', p.1 + 2 ≤ W) →
+        a' + 2 ≤ W → v' + 2 ≤ W →
+      (backOut W q m k a v A L R6).right ≠ (oneStepIn W q' m' k' a' v' A' L' R6').right := by
+  intro q' m' k' a' v' A' L' R6' hq' hm' hW hA' ha' hv' heq
+  have hpreX : (roundMid W m ++ encCellW W k).length = 2 * W := by
+    rw [List.length_append, T9F.roundMid_length W m hm, encCellW_length W k hk]
+    omega
+  have hpreY : ((encCellW W q').tail ++ s :: encCellW W m').length = 2 * W := by
+    rw [List.length_append, List.length_cons, List.length_tail,
+      encCellW_length W q' hq', encCellW_length W m' hm']
+    omega
+  have heq' : (roundMid W m ++ encCellW W k)
+        ++ (seamB W A a k ++ (s :: (Lookup.encU k ++ R6)))
+      = ((encCellW W q').tail ++ s :: encCellW W m')
+        ++ (encCellsW W (A' ++ [(a', true), (v', false)])
+          ++ (s :: (Lookup.encU k' ++ R6'))) := by
+    rw [backOut_right_form] at heq
+    rw [oneStepIn_right_form] at heq
+    exact heq
+  have hstrip : seamB W A a k ++ (s :: (Lookup.encU k ++ R6))
+      = encCellsW W (A' ++ [(a', true), (v', false)]) ++ (s :: (Lookup.encU k' ++ R6')) :=
+    eq_of_append_eq_append heq' (by rw [hpreX, hpreY])
+  have hB : seamB W A a k = encCellsW W (A' ++ [(a', true), (v', false)]) :=
+    noS_append_s_inj (seamB W A a k) (noS_encCellsW W _) _ (noS_encCellsW W _) _ _ hstrip
+  have hcells : A ++ [(a, false), (k, true)] = A' ++ [(a', true), (v', false)] := by
+    refine encCellsW_inj W _ _ hW ?_ ?_ (by simpa [seamB] using hB)
+    · intro p hp
+      rcases List.mem_append.mp hp with hp | hp
+      · exact hA p hp
+      · rcases List.mem_cons.mp hp with rfl | hp
+        · exact ha
+        · rw [List.mem_singleton] at hp
+          subst hp
+          exact hk
+    · intro p hp
+      rcases List.mem_append.mp hp with hp | hp
+      · exact hA' p hp
+      · rcases List.mem_cons.mp hp with rfl | hp
+        · exact ha'
+        · rw [List.mem_singleton] at hp
+          subst hp
+          exact hv'
+  exact block_tail_ne A A' a k a' v' hcells
 
 /-! ## 5. `#eval`：步数、格块解码、与 `oneStepIn` 逐字比对（先量再写定理） -/
 
