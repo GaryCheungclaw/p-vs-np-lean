@@ -176,3 +176,4 @@ import PvsNP.T9Loop7
 import PvsNP.OracleAsk
 import PvsNP.HaltBound
 import PvsNP.StepLeftEnd
+import PvsNP.SpaceDeciderInst

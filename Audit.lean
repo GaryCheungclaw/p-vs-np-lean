@@ -463,3 +463,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepLeftEnd.leftStep_run
 #print axioms PvsNP.StepLeftEnd.leftStep_safe
 #print axioms PvsNP.StepLeftEnd.navL_runB
+/-! T9 SpaceDecider 实例（SDInst）：整链包成 `SpaceDecider`（`Fin 3` 字母表 + 语义） -/
+#print axioms PvsNP.SDInst.acceptsInSpaceBound_of_run
+#print axioms PvsNP.SDInst.chainFinTM_acceptsInSpaceBound
+#print axioms PvsNP.SDInst.chainDecider_acceptsInSpace_eq
+#print axioms PvsNP.SDInst.le_budget
+#print axioms PvsNP.SDInst.two_mul_le_configCount
+#print axioms PvsNP.SDInst.halt_within_configCount
+#print axioms PvsNP.SDInst.chainTM_run_accept_at_halt
+#print axioms PvsNP.SDInst.chainTM_run_state_configCount
+#print axioms PvsNP.SDInst.chainTM_acceptsInSpaceBound_accept
+#print axioms PvsNP.SDInst.chainDecider_acceptsInSpace
+#print axioms PvsNP.SDInst.Demo.demo_acceptsInSpace

@@ -242,5 +242,47 @@ theorem chainDecider_acceptsInSpace (m : ℕ) (hm : 1 ≤ m)
   rw [chainDecider_acceptsInSpace_eq]
   exact chainTM_acceptsInSpaceBound_accept m hm l hl a as htab
 
+/-! ## 5. 端到端演示（一个具体输入）
+
+下面这台是真机器、真参数（`m = 2`、表 `l = [0]`）跑出来的那条链；`demo_acceptsInSpace`
+是 `chainDecider_acceptsInSpace` 在它上面的实例化，**由内核检查**。
+
+同一输入的 `#eval` 实测（`lake env lean` 单跑探针文件，结果抄在这里）：
+
+| 量 | 值 |
+|---|---|
+| 输入 `x` | `[true, true, false, false, false, false]`（长 6） |
+| 状态数 `k` | 24 = `l.length + 23` |
+| 符号数 `m` | 3 = `Fintype.card (Option Bool)` |
+| `d` | `T5.dT5` = 16417 |
+| 第一次落接受态的步数 | **30** |
+| 第 30 步的格局空间 | **7** 格 |
+| 0..30 步空间最大值 | **7** 格 |
+| 判定 | **接受**（`decide (state = accept) = true`；0..29 步都还没接受） |
+
+`chainDecider` 本身是 `Classical` 定义的（`Fintype.equivFinOfCardEq`），所以
+`#eval (chainDecider l0).k` 会报 `dependsOnNoncomputable` —— 这是打包层，不是仿真层；
+被跑的是 `chainTM`，两者判定相同由 §1 的定理保证，不是靠 `#eval`。 -/
+
+namespace Demo
+
+def m0 : ℕ := 2
+def l0 : List ℕ := [0]
+
+/-- 真输入：`m = 2` 的一元段 + 表 `[0]` 的一元编码 + 两个 `false` 候选位。 -/
+def x0 : List Bool := encInput m0 (l0.flatMap CodeBits.unary) (List.replicate m0 false)
+
+theorem x0_val : x0 = [true, true, false, false, false, false] := rfl
+
+theorem l0_htab : l0.flatMap CodeBits.unary = false :: [] := by decide
+
+/-- **端到端**：`chainDecider [0]` 在这条真输入上、在 `|x|^dT5+dT5` 空间内接受。 -/
+theorem demo_acceptsInSpace :
+    acceptsInSpace (chainDecider l0).M x0 (x0.length ^ T5.dT5 + T5.dT5) = true := by
+  rw [show x0 = encInput m0 (l0.flatMap CodeBits.unary) (List.replicate m0 false) from rfl]
+  exact chainDecider_acceptsInSpace m0 (by decide) l0 (by decide) false [] l0_htab
+
+end Demo
+
 end SDInst
 end PvsNP
