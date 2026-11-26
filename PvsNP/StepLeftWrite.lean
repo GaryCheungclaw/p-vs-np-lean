@@ -775,5 +775,217 @@ theorem roundL_safe (m j : ℕ) (Z Z' L1 T : List ΓL) (hZ : Z = w :: Z') (hj : 
           ++ (List.replicate (m - (j' + 1) - 1) o ++ T)))⟩)
       (t1 := (List.replicate (j' + 1) y ++ (s :: Z.reverse)).length + 2) (t2 := 2) hr4 h4 h5
 
+/-- 写段前 `j` 轮的安全半句（`j ≤ m`）。 -/
+theorem roundsL_safe (W m : ℕ) (Rest L1 T : List ΓL)
+    (hRs : ∀ c ∈ Rest, c ≠ s) (hRx : ∀ c ∈ Rest, c ≠ x)
+    (hL : ∀ c ∈ L1, c ≠ x) (hmW : m + 2 ≤ W) :
+    ∀ j ≤ m, ∀ i < j * (2 * (W - 1 + Rest.length) + 8),
+      Safe (StepWrite.copyRun.run i ⟨0, L1, x, List.replicate (W - 1) w ++ Rest
+        ++ s :: (List.replicate m o ++ T)⟩) := by
+  intro j hj
+  induction j with
+  | zero =>
+    intro i hi
+    rw [Nat.zero_mul] at hi
+    omega
+  | succ j ih =>
+    have hj' : j ≤ m := by omega
+    have hstep : (j + 1) * (2 * (W - 1 + Rest.length) + 8)
+        = j * (2 * (W - 1 + Rest.length) + 8) + (2 * (W - 1 + Rest.length) + 8) := by
+      ring
+    rw [hstep]
+    have hp : 1 ≤ W - 1 - j := by omega
+    have hZeq : List.replicate (W - 1 - j) w ++ Rest
+        = w :: (List.replicate (W - 1 - j - 1) w ++ Rest) :=
+      cons_of_pad (W - 1 - j) Rest hp
+    have hZs : ∀ c ∈ List.replicate (W - 1 - j) w ++ Rest, c ≠ s := by
+      intro c hc
+      rcases List.mem_append.mp hc with hc | hc
+      · rw [(List.mem_replicate.mp hc).2]; exact show w ≠ s from by decide
+      · exact hRs c hc
+    have hZx : ∀ c ∈ List.replicate (W - 1 - j) w ++ Rest, c ≠ x := by
+      intro c hc
+      rcases List.mem_append.mp hc with hc | hc
+      · rw [(List.mem_replicate.mp hc).2]; exact show w ≠ x from by decide
+      · exact hRx c hc
+    refine StepA.cr_safe_add
+      (c := ⟨0, L1, x, List.replicate (W - 1) w ++ Rest
+        ++ s :: (List.replicate m o ++ T)⟩)
+      (c1 := ⟨0, List.replicate j o ++ L1, x, List.replicate (W - 1 - j) w ++ Rest
+        ++ s :: (List.replicate j y ++ (List.replicate (m - j) o ++ T))⟩)
+      (t1 := j * (2 * (W - 1 + Rest.length) + 8))
+      (t2 := 2 * (W - 1 + Rest.length) + 8)
+      (roundsL W m Rest L1 T hRs hRx hL hmW j hj') (ih hj') ?_
+    intro k hk
+    have hcost : 2 * (W - 1 + Rest.length) + 8
+        = 2 * (List.replicate (W - 1 - j) w ++ Rest).length + 2 * j + 8 := by
+      rw [List.length_append, List.length_replicate]; omega
+    rw [hcost] at hk
+    exact roundL_safe m j (List.replicate (W - 1 - j) w ++ Rest)
+      (List.replicate (W - 1 - j - 1) w ++ Rest) L1 T hZeq (by omega) hZs hZx k hk
+
+/-- 写段出口的安全半句。 -/
+theorem exitL_safe (W m : ℕ) (Rest L1 R : List ΓL)
+    (hRs : ∀ c ∈ Rest, c ≠ s) (hRx : ∀ c ∈ Rest, c ≠ x)
+    (hL : ∀ c ∈ L1, c ≠ x) (hm : 1 ≤ m) (hmW : m + 2 ≤ W) :
+    ∀ i < (W - 1 - m + Rest.length) + 3 * m + 6,
+      Safe (StepWrite.copyRun.run i ⟨0, List.replicate m o ++ L1, x,
+        List.replicate (W - 1 - m) w ++ Rest ++ s :: (List.replicate m y ++ z :: R)⟩) := by
+  set Z : List ΓL := List.replicate (W - 1 - m) w ++ Rest with hZdef
+  have hZs : ∀ c ∈ Z, c ≠ s := by
+    intro c hc
+    rw [hZdef] at hc
+    rcases List.mem_append.mp hc with hc | hc
+    · rw [(List.mem_replicate.mp hc).2]; exact show w ≠ s from by decide
+    · exact hRs c hc
+  have hZx : ∀ c ∈ Z, c ≠ x := by
+    intro c hc
+    rw [hZdef] at hc
+    rcases List.mem_append.mp hc with hc | hc
+    · rw [(List.mem_replicate.mp hc).2]; exact show w ≠ x from by decide
+    · exact hRx c hc
+  have hym : List.replicate m y = y :: List.replicate (m - 1) y := rep_split_c y m hm
+  rw [hym]
+  have h1 : ∀ i < Z.length + 1,
+      Safe (StepWrite.copyRun.run i ⟨0, List.replicate m o ++ L1, x,
+        Z ++ s :: (y :: (List.replicate (m - 1) y ++ z :: R))⟩) :=
+    fun i hi => cr_toSepAny Z i (List.replicate m o ++ L1)
+      (y :: (List.replicate (m - 1) y ++ z :: R)) x hZs (by decide) (by omega)
+  have h2 : ∀ i < 1,
+      Safe (StepWrite.copyRun.run i ⟨0, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+        y :: (List.replicate (m - 1) y ++ z :: R)⟩) :=
+    cr_one (Z.reverse ++ x :: (List.replicate m o ++ L1)) s
+      (y :: (List.replicate (m - 1) y ++ z :: R)) 0 (by decide) (by decide)
+  have h3 : ∀ i < m - 1 + 2,
+      Safe (StepWrite.copyRun.run i ⟨1, s :: (Z.reverse ++ x :: (List.replicate m o ++ L1)), y,
+        List.replicate (m - 1) y ++ z :: R⟩) :=
+    fun i hi => StepA.cr_skipZ (m - 1) i (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1)))
+      R (by omega)
+  have h4 : ∀ i < m + 1,
+      Safe (StepWrite.copyRun.run i ⟨5, List.replicate m y
+        ++ (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))), z, R⟩) :=
+    fun i hi => by
+      have h := StepA.cr_leftY m i (Z.reverse ++ x :: (List.replicate m o ++ L1)) z R
+        (Or.inr rfl) (by omega)
+      simp only [Safe, h]
+      decide
+  have h5 : ∀ i < 1,
+      Safe (StepWrite.copyRun.run i ⟨5, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+        y :: (List.replicate (m - 1) y ++ z :: R)⟩) :=
+    cr_one (Z.reverse ++ x :: (List.replicate m o ++ L1)) s
+      (y :: (List.replicate (m - 1) y ++ z :: R)) 5 (by decide) (by decide)
+  have h6 : ∀ i < m + 1,
+      Safe (StepWrite.copyRun.run i ⟨7, s :: (Z.reverse ++ x :: (List.replicate m o ++ L1)), y,
+        List.replicate (m - 1) y ++ z :: R⟩) :=
+    fun i hi => by
+      have h := StepA.cr_restore (m - 1) i
+        (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))) R (by omega)
+      simp only [Safe, h]
+      decide
+  have hZlen : Z.length = (W - 1 - m) + Rest.length := by
+    rw [hZdef, List.length_append, List.length_replicate]
+  have hstep : (W - 1 - m + Rest.length) + 3 * m + 6
+      = (Z.length + 1) + (1 + ((m - 1 + 2) + ((m + 1) + (1 + (m + 1))))) := by
+    rw [hZlen]; omega
+  rw [hstep]
+  refine StepA.cr_safe_add
+    (c := ⟨0, List.replicate m o ++ L1, x,
+      Z ++ s :: (y :: (List.replicate (m - 1) y ++ z :: R))⟩)
+    (c1 := ⟨0, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+      y :: (List.replicate (m - 1) y ++ z :: R)⟩)
+    (t1 := Z.length + 1) (t2 := 1 + ((m - 1 + 2) + ((m + 1) + (1 + (m + 1)))))
+    (toSepAny Z (List.replicate m o ++ L1) (y :: (List.replicate (m - 1) y ++ z :: R)) x
+      hZs (by decide)) h1 ?_
+  refine StepA.cr_safe_add
+    (c := ⟨0, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+      y :: (List.replicate (m - 1) y ++ z :: R)⟩)
+    (c1 := ⟨1, s :: (Z.reverse ++ x :: (List.replicate m o ++ L1)), y,
+      List.replicate (m - 1) y ++ z :: R⟩)
+    (t1 := 1) (t2 := (m - 1 + 2) + ((m + 1) + (1 + (m + 1))))
+    (StepWrite.step_enter (Z.reverse ++ x :: (List.replicate m o ++ L1)) y
+      (List.replicate (m - 1) y ++ z :: R)) h2 ?_
+  have hr3 : StepWrite.copyRun.run (m - 1 + 2)
+      ⟨1, s :: (Z.reverse ++ x :: (List.replicate m o ++ L1)), y,
+        List.replicate (m - 1) y ++ z :: R⟩
+      = ⟨5, List.replicate m y ++ (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))),
+          z, R⟩ := by
+    have h := StepWrite.skipToZ (m - 1)
+      (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))) R
+    rw [show List.replicate (m - 1) y ++ y :: (s :: (Z.reverse ++ x
+          :: (List.replicate m o ++ L1))) = List.replicate m y
+        ++ (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))) from by
+      rw [StepErase.rep_shift (m - 1) y (s :: (Z.reverse ++ x
+          :: (List.replicate m o ++ L1))), show m - 1 + 1 = m by omega]] at h
+    exact h
+  refine StepA.cr_safe_add
+    (c := ⟨1, s :: (Z.reverse ++ x :: (List.replicate m o ++ L1)), y,
+      List.replicate (m - 1) y ++ z :: R⟩)
+    (c1 := ⟨5, List.replicate m y ++ (s :: (Z.reverse ++ x
+      :: (List.replicate m o ++ L1))), z, R⟩)
+    (t1 := m - 1 + 2) (t2 := (m + 1) + (1 + (m + 1))) hr3 h3 ?_
+  have hr4 : StepWrite.copyRun.run (m + 1)
+      ⟨5, List.replicate m y ++ (s :: (Z.reverse ++ x :: (List.replicate m o ++ L1))), z, R⟩
+      = ⟨5, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+          y :: (List.replicate (m - 1) y ++ z :: R)⟩ := by
+    rw [show (⟨5, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+          y :: (List.replicate (m - 1) y ++ z :: R)⟩ : Cfg (Fin 10) ΓL)
+        = ⟨5, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+            List.replicate m y ++ z :: R⟩ from by rw [hym]; rfl]
+    exact StepWrite.leftOverY m (Z.reverse ++ x :: (List.replicate m o ++ L1)) z R (Or.inr rfl)
+  refine StepA.cr_safe_add
+    (c := ⟨5, List.replicate m y ++ (s :: (Z.reverse ++ x
+      :: (List.replicate m o ++ L1))), z, R⟩)
+    (c1 := ⟨5, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+      y :: (List.replicate (m - 1) y ++ z :: R)⟩)
+    (t1 := m + 1) (t2 := 1 + (m + 1)) hr4 h4 ?_
+  exact StepA.cr_safe_add
+    (c := ⟨5, Z.reverse ++ x :: (List.replicate m o ++ L1), s,
+      y :: (List.replicate (m - 1) y ++ z :: R)⟩)
+    (c1 := ⟨7, s :: (Z.reverse ++ x :: (List.replicate m o ++ L1)), y,
+      List.replicate (m - 1) y ++ z :: R⟩)
+    (t1 := 1) (t2 := m + 1)
+    (StepWrite.step_atS5 (Z.reverse ++ x :: (List.replicate m o ++ L1)) y
+      (List.replicate (m - 1) y ++ z :: R)) h5 h6
+
+/-- 写段整趟（`m` 轮 + 出口）。 -/
+theorem writeL_run (W m : ℕ) (Rest L1 R : List ΓL)
+    (hRs : ∀ c ∈ Rest, c ≠ s) (hRx : ∀ c ∈ Rest, c ≠ x)
+    (hL : ∀ c ∈ L1, c ≠ x) (hm : 1 ≤ m) (hmW : m + 2 ≤ W) :
+    StepWrite.copyRun.run
+      (m * (2 * (W - 1 + Rest.length) + 8) + ((W - 1 - m + Rest.length) + 3 * m + 6))
+      ⟨0, L1, x, List.replicate (W - 1) w ++ Rest ++ s :: (List.replicate m o ++ z :: R)⟩
+      = ⟨8, List.replicate m o ++ (s :: ((List.replicate (W - 1 - m) w ++ Rest).reverse
+            ++ (x :: (List.replicate m o ++ L1)))), z, R⟩ := by
+  rw [TM.run_add]
+  rw [roundsL W m Rest L1 (z :: R) hRs hRx hL hmW m le_rfl]
+  rw [show List.replicate m y ++ (List.replicate (m - m) o ++ z :: R)
+      = List.replicate m y ++ (z :: R) from by
+    rw [Nat.sub_self, List.replicate_zero, List.nil_append]]
+  exact exitL W m Rest L1 R hRs hRx hL hm hmW
+
+/-- 写段整趟的安全半句。 -/
+theorem writeL_safe (W m : ℕ) (Rest L1 R : List ΓL)
+    (hRs : ∀ c ∈ Rest, c ≠ s) (hRx : ∀ c ∈ Rest, c ≠ x)
+    (hL : ∀ c ∈ L1, c ≠ x) (hm : 1 ≤ m) (hmW : m + 2 ≤ W) :
+    ∀ i < m * (2 * (W - 1 + Rest.length) + 8) + ((W - 1 - m + Rest.length) + 3 * m + 6),
+      Safe (StepWrite.copyRun.run i ⟨0, L1, x,
+        List.replicate (W - 1) w ++ Rest ++ s :: (List.replicate m o ++ z :: R)⟩) := by
+  refine StepA.cr_safe_add
+    (c := ⟨0, L1, x, List.replicate (W - 1) w ++ Rest
+      ++ s :: (List.replicate m o ++ z :: R)⟩)
+    (c1 := ⟨0, List.replicate m o ++ L1, x, List.replicate (W - 1 - m) w ++ Rest
+      ++ s :: (List.replicate m y ++ (List.replicate (m - m) o ++ z :: R))⟩)
+    (t1 := m * (2 * (W - 1 + Rest.length) + 8))
+    (t2 := (W - 1 - m + Rest.length) + 3 * m + 6)
+    (roundsL W m Rest L1 (z :: R) hRs hRx hL hmW m le_rfl)
+    (roundsL_safe W m Rest L1 (z :: R) hRs hRx hL hmW m le_rfl) ?_
+  intro i hi
+  rw [show (⟨0, List.replicate m o ++ L1, x, List.replicate (W - 1 - m) w ++ Rest
+        ++ s :: (List.replicate m y ++ (List.replicate (m - m) o ++ z :: R))⟩ : Cfg (Fin 10) ΓL)
+      = ⟨0, List.replicate m o ++ L1, x, List.replicate (W - 1 - m) w ++ Rest
+        ++ s :: (List.replicate m y ++ z :: R)⟩ from by
+    rw [Nat.sub_self, List.replicate_zero, List.nil_append]]
+  exact exitL_safe W m Rest L1 R hRs hRx hL hm hmW i hi
+
 end StepLeftWrite
 end PvsNP
