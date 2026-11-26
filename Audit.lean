@@ -560,3 +560,7 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9H.loop_exit_rewrite_len
 #print axioms PvsNP.T9H.loop_exit_len_forces_k
 #print axioms PvsNP.T9H.loop_exit_rewrite_shrink
+
+-- T7 铺带机：任意输入现算并铺 encInput
+#print axioms PvsNP.PadInput.padTM_pre
+#print axioms PvsNP.PadInput.padTM_tab
