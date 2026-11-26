@@ -12,3 +12,17 @@
 | 6 文档 | ✅ `gate.sh` 三项全过（135 文件无假声称） |
 
 **结论：合格，已合并。** 备注：`roundOne_run_end` 只给落点，拒绝态由 `roundOne_run_end_reject` 单独给出，两条合看才完整（已在 `NOTES_T3_roundone.md` 说明）。
+
+## 2026-11-26 08:5x — `StepA`（`daaf1a0` → 主仓 `afe96bd`）
+
+| 项 | 结果 |
+|---|---|
+| 1 陈述对照 | ✅ `stepA_run` 入口 `stepAIn`、出口 `stepAOut`；`stepA` 定义 = `readState ▸ (phaseFindHead ▸ (moveRight ▸ (eraseCell ▸ (pushx ▸ copyRun))))`，六段逐一对上；第 2 段只含 `phaseFindHead`（不含 `backToSep`），与机器定义一致（旧的 `stepAsteps` 多算了 backToSep，已删 `stepAfull`） |
+| 2 假设审查 | ✅ `hq : q+2 ≤ W`、`haW : a+2 = W`、`hv : v+2 ≤ W`、`hk : k+2 ≤ W-1`、`hA`（格子定宽 + 真值假）。全是形状/偏移前提，无 `False` 类空条件 |
+| 3 反作弊 | ✅ 无 `axiom` / `native_decide` / `unsafe` / `implemented_by` / `extern` / `sorry` / `admit` |
+| 4 数值核对 | ✅ 手算：`(W+1) + 1 + (\|A\|W+a+3) + 1 + ((W-(a+2))+v+3) + 1 + (2v+5) + 1 + (4(v+1)+2) + 1 + ((k+1)(2(W-1)+8) + (W-1+2k+8))`；第 2 段 = `pre.length+2`，`pre = encCellsW W A ++ o^(a+1)` 长度 `\|A\|W+a+1` ✓；5 次 `seq` 交接各 1 步 ✓ |
+| 5 真跑 | ⚠️ **没有为 `stepA` 本身写 `decide` 小实例**（子对话没做，本文件只有各段内部的 `by decide` 判据）。已记录为待补：下一步 `stepB` 或 `stepTM` 收口时补一个整体小实例 |
+| 6 文档 | ✅ `gate.sh` 三项全过（3262 jobs / 26 定理公理干净 / 136 文件无假声称） |
+| 额外 | ✅ `lake env lean PvsNP/StepA.lean` 单独编过，`#print axioms stepA_run` = `[propext, Classical.choice, Quot.sound]` |
+
+**结论：合格，已合并**（第 5 项留一条待补，不影响正确性）。
