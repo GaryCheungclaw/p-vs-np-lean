@@ -340,5 +340,17 @@ theorem stripClose_decides (B : TM Qb (Option Bool)) (hblank : B.blank = none)
   · rintro ⟨t₀, s, hlen, hbody⟩
     exact stripClose_accepts_of_reject B hblank hne hsA hsR hm h l hl a as htab hlen hbody
 
+/-! ## 7. `#eval` 实测（真机真跑）
+
+用真验证器 `Bpar`（偶候接受 / 奇候拒绝）、`m = 2`、表 `l = [1]`（`T = 1` 段一元），
+候选段取第 0 个候选 `[false, false]`。按 §5 的公式终点应是
+
+`(m+1) + (l.sum + l.length) + 1 + ((2m+2) + 1 + K)` = `3 + 2 + 1 + (7 + 18)` = **31** 步。
+
+跑出来：31 步、状态 `Sum.inr (Sum.inr 4)`（整链接受）。 -/
+
+#eval (let r := EnumLoop.untilHalt (stripCloseTM Bpar 1) (encInput 2 (CodeBits.unary 1) [false, false])
+       s!"chain Bpar m=2 T=1: {r.1} 步 | {EnumLoop.showCfg r.2}")
+
 end EnumInit
 end PvsNP
