@@ -255,3 +255,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.spaceDecider_d_of_finalSpace
 #print axioms PvsNP.spaceDecider_d_of_halt_le
 #print axioms PvsNP.spaceDecider_d_of_workspace
+
+-- T9 剥段机（EnumStrip）：stripTM 本体 + Padded 接缝
+#print axioms PvsNP.EnumLoop.strip_encInput_run
+#print axioms PvsNP.EnumLoop.strip_init_run
+#print axioms PvsNP.EnumLoop.strip_exit_padded
+#print axioms PvsNP.EnumLoop.strip_handoff_padded
