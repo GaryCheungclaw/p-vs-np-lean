@@ -2,7 +2,7 @@ import PvsNP.EnumClose
 import PvsNP.EnumTable
 
 /-!
-# T9 前置机 剥段机：把 `encInput m tab y` 剥成候选区
+# T9 前置机 `stripTM`：把 `encInput m tab y` 剥成候选区
 
 `EnumTable` 只做了**编码层**的字段分解（`encInput m tab y = 1^m ++ [false] ++ tab ++ y`），
 没有机器去把前面那两段吃掉。本文件补这台前置机，并且先把「能做什么 / 不能做什么」量出来。
@@ -15,10 +15,10 @@ import PvsNP.EnumTable
    这两个入口的带长都比 `|encInput m tab y|` 小（差的是 `m+1+|tab|`）。这不是「还没造出来」，
    是**构造性不可能**：TM 的带子只增不减，`left = []` 又要求头在最左端。
 3. **替代方案 = 空白不敏感接缝**（§2）：两格局若只差「远端空白」（`Padded`），
-   则状态演化、停机时刻、接受/拒绝**逐位相同**。所以 剥段机的出口只要与理想入口
+   则状态演化、停机时刻、接受/拒绝**逐位相同**。所以 `stripTM` 的出口只要与理想入口
    `Padded` 等价，整条链的**判定结论**就能一字不差地搬过去。
 
-## §3 的机器（剥段机）
+## §3 的机器（`stripTM T`）
 
 `T` = 表段的一元段个数（真表取 `3·(k·m)`，见 `EnumTable.tabBits_length`）。三段：
 
@@ -233,6 +233,264 @@ theorem padded_home_left {Q : Type} (q : Q) (a : Option Bool) (r : List (Option 
     Padded (⟨q, [none], a, r⟩ : Cfg Q (Option Bool)) ⟨q, List.replicate p none, a, r⟩ := by
   obtain ⟨p', rfl⟩ : ∃ p', p = p' + 1 := ⟨p - 1, by omega⟩
   exact ⟨rfl, rfl, p', 0, by simp [List.replicate_succ], by simp⟩
+
+end EnumLoop
+end PvsNP
+namespace PvsNP
+namespace EnumLoop
+
+open PvsNP.Count
+
+/-! ## 3. 剥段机 `stripTM`（边擦边走：不需要回程、不需要知道走了多远） -/
+
+/-- 状态索引进 `Fin (T+6)`（超界饱和，用不到）。 -/
+def fidx (T k : ℕ) : Fin (T + 6) := ⟨min k (T + 5), by
+  have h := Nat.min_le_right k (T + 5); omega⟩
+
+theorem fidx_val {T k : ℕ} (hk : k ≤ T + 5) : (fidx T k).val = k := Nat.min_eq_left hk
+
+/-- **剥段机**。状态：`0` 接受、`1` 拒绝（死）、`2` 扫计数段、`5+j`（`0 ≤ j < T`）
+扫第 `j+1` 段表；`3 / 4` 备用。规则一律「写空白、右移」，段尾的 `false` 顺手把计数器推一格；
+第 `T` 段的 `false` 之后直接进接受态（此时头已落在候选段第一位）。 -/
+def stripTM (T : ℕ) : TM (Fin (T + 6)) (Option Bool) where
+  start := fidx T 2
+  accept := fidx T 0
+  reject := fidx T 1
+  blank := none
+  inp := some
+  δ := fun q g =>
+    if q.val = 2 then
+      (if g = some true then (fidx T 2, none, Dir.right) else (fidx T 5, none, Dir.right))
+    else if 5 ≤ q.val ∧ q.val < 5 + T then
+      (if g = some true then (fidx T q.val, none, Dir.right)
+       else (fidx T (if q.val + 1 = 5 + T then 0 else q.val + 1), none, Dir.right))
+    else (fidx T q.val, g, Dir.stay)
+
+theorem strip_blank (T : ℕ) : (stripTM T).blank = none := rfl
+
+theorem strip_start (T : ℕ) : (stripTM T).start = fidx T 2 := rfl
+
+theorem strip_accept (T : ℕ) : (stripTM T).accept = fidx T 0 := rfl
+
+theorem strip_reject (T : ℕ) : (stripTM T).reject = fidx T 1 := rfl
+
+theorem strip_accept_ne_reject (T : ℕ) : (stripTM T).accept ≠ (stripTM T).reject := by
+  intro h
+  have h2 := congrArg Fin.val h
+  rw [strip_accept, strip_reject, fidx_val (by omega : 0 ≤ T + 5),
+    fidx_val (by omega : 1 ≤ T + 5)] at h2
+  omega
+
+/-- 计数段 `2` 的规则。 -/
+theorem strip_delta_count (T : ℕ) (g : Option Bool) :
+    (stripTM T).δ (fidx T 2) g =
+      (if g = some true then (fidx T 2, none, Dir.right) else (fidx T 5, none, Dir.right)) := by
+  have hv : (fidx T 2).val = 2 := fidx_val (by omega)
+  simp only [stripTM, hv]
+  simp
+
+/-- 第 `j+1` 段（`j + 1 < T`）的规则：段尾推进到下一段。 -/
+theorem strip_delta_seg (T : ℕ) {j : ℕ} (hj : j + 1 < T) (g : Option Bool) :
+    (stripTM T).δ (fidx T (5 + j)) g =
+      (if g = some true then (fidx T (5 + j), none, Dir.right)
+       else (fidx T (5 + j + 1), none, Dir.right)) := by
+  have hv : (fidx T (5 + j)).val = 5 + j := fidx_val (by omega)
+  have h2 : ¬(5 + j = 2) := by omega
+  have hlo : 5 ≤ 5 + j := by omega
+  have hhi : 5 + j < 5 + T := by omega
+  have hlast : ¬(5 + j + 1 = 5 + T) := by omega
+  have h3 : ¬(5 + j = 3) := by omega
+  simp only [stripTM, hv]
+  simp only [if_neg h2, if_neg h3, if_pos (show 5 ≤ 5 + j ∧ 5 + j < 5 + T from ⟨hlo, hhi⟩),
+    if_neg hlast, if_false]
+
+/-- 最后一段（`j + 1 = T`）的规则：段尾直接进接受态。 -/
+theorem strip_delta_last (T : ℕ) {j : ℕ} (hj : j + 1 = T) (g : Option Bool) :
+    (stripTM T).δ (fidx T (5 + j)) g =
+      (if g = some true then (fidx T (5 + j), none, Dir.right)
+       else (fidx T 0, none, Dir.right)) := by
+  have hv : (fidx T (5 + j)).val = 5 + j := fidx_val (by omega)
+  have h2 : ¬(5 + j = 2) := by omega
+  have hlo : 5 ≤ 5 + j := by omega
+  have hhi : 5 + j < 5 + T := by omega
+  have hlast : 5 + j + 1 = 5 + T := by omega
+  have h3 : ¬(5 + j = 3) := by omega
+  simp only [stripTM, hv]
+  simp only [if_neg h2, if_neg h3, if_pos (show 5 ≤ 5 + j ∧ 5 + j < 5 + T from ⟨hlo, hhi⟩),
+    if_pos hlast, if_false]
+
+
+/-- 一段扫描的一步：`some true` 留在 `q`，否则转 `nxt`；两支都写 `none`、右移。 -/
+theorem strip_scan_step (T : ℕ) (q nxt : Fin (T + 6))
+    (hacc : q ≠ (stripTM T).accept) (hrej : q ≠ (stripTM T).reject)
+    (hδ : ∀ g : Option Bool,
+      (stripTM T).δ q g = if g = some true then (q, none, Dir.right) else (nxt, none, Dir.right))
+    (L : List (Option Bool)) (x y : Option Bool) (R : List (Option Bool)) :
+    (stripTM T).step ⟨q, L, x, y :: R⟩ =
+      ⟨(if x = some true then q else nxt), none :: L, y, R⟩ := by
+  have hnh : ¬(stripTM T).halted (⟨q, L, x, y :: R⟩ : Cfg (Fin (T + 6)) (Option Bool)) := by
+    rintro (h | h)
+    · exact hacc h
+    · exact hrej h
+  rw [step_of_not_halted _ hnh, hδ x]
+  simp only []
+  by_cases hx : x = some true
+  · simp only [if_pos hx, TM.move]
+  · simp only [if_neg hx, TM.move]
+
+/-- `replicate n a ++ a :: L = replicate (n+1) a ++ L`。 -/
+theorem replicate_succ_append {α : Type} (n : ℕ) (a : α) (L : List α) :
+    List.replicate n a ++ a :: L = List.replicate (n + 1) a ++ L := by
+  induction n with
+  | zero => simp
+  | succ n ih => simp [List.replicate_succ, List.cons_append, ih]
+
+/-- 一元段永不为空。 -/
+theorem unary_ne_nil (n : ℕ) : CodeBits.unary n ≠ [] := by
+  simp [CodeBits.unary]
+
+/-- 一元段拆成「首格 + 其余」（段非空）。 -/
+theorem unary_exists_cons (n : ℕ) : ∃ a as, CodeBits.unary n = a :: as := by
+  cases h : CodeBits.unary n with
+  | nil => exact absurd h (unary_ne_nil n)
+  | cons a as => exact ⟨a, as, rfl⟩
+
+/-- **通用「边擦边走一段一元」**：跳过一个 `1^n 0`，`n+1` 步后头落在段后一格，前段全写空白。 -/
+theorem strip_seg_cons (T : ℕ) (q nxt : Fin (T + 6))
+    (hacc : q ≠ (stripTM T).accept) (hrej : q ≠ (stripTM T).reject)
+    (hδ : ∀ g : Option Bool,
+      (stripTM T).δ q g = if g = some true then (q, none, Dir.right) else (nxt, none, Dir.right)) :
+    ∀ (n : ℕ) (L : List (Option Bool)) (c : Bool) (cs : List Bool) (a : Bool) (as : List Bool),
+      CodeBits.unary n = a :: as →
+      (stripTM T).run (n + 1) ⟨q, L, some a, pack (as ++ c :: cs)⟩ =
+        ⟨nxt, List.replicate (n + 1) none ++ L, some c, pack cs⟩ := by
+  intro n
+  induction n with
+  | zero =>
+    intro L c cs a as h
+    rw [show CodeBits.unary 0 = [false] from rfl] at h
+    obtain ⟨rfl, rfl⟩ := List.cons.inj h
+    rw [List.nil_append, pack_cons]
+    rw [show (0 : ℕ) + 1 = 1 from rfl,
+      show (stripTM T).run 1 ⟨q, L, some false, some c :: pack cs⟩ =
+        (stripTM T).step ⟨q, L, some false, some c :: pack cs⟩ from rfl]
+    rw [strip_scan_step T q nxt hacc hrej hδ L (some false) (some c) (pack cs)]
+    simp
+  | succ n ih =>
+    intro L c cs a as h
+    have hu : CodeBits.unary (n + 1) = true :: CodeBits.unary n := by
+      simp [CodeBits.unary, List.replicate_succ]
+    rw [hu] at h
+    obtain ⟨a0, as0, h0⟩ := unary_exists_cons n
+    rw [h0] at h
+    obtain ⟨ha, has⟩ := List.cons.inj h
+    subst ha
+    subst has
+    have hstep : (stripTM T).run 1 ⟨q, L, some true, pack ((a0 :: as0) ++ c :: cs)⟩ =
+        ⟨q, none :: L, some a0, pack (as0 ++ c :: cs)⟩ := by
+      show (stripTM T).step ⟨q, L, some true, pack ((a0 :: as0) ++ c :: cs)⟩ = _
+      rw [List.cons_append, pack_cons]
+      rw [strip_scan_step T q nxt hacc hrej hδ L (some true) (some a0) (pack (as0 ++ c :: cs))]
+      simp
+    rw [show n + 1 + 1 = 1 + (n + 1) by omega, TM.run_add, hstep,
+      ih (none :: L) c cs a0 as0 h0]
+    rw [show 1 + (n + 1) = n + 1 + 1 by omega]
+    simp [replicate_succ_append]
+
+/-- `fidx` 在「不饱和」时是单射。 -/
+theorem fidx_inj {T k l : ℕ} (hk : k ≤ T + 5) (hl : l ≤ T + 5)
+    (h : fidx T k = fidx T l) : k = l := by
+  have h2 := congrArg Fin.val h
+  rwa [fidx_val hk, fidx_val hl] at h2
+
+/-- `fidx T (5+j)` 既不是接受态也不是拒绝态。 -/
+theorem fidx_five_ne_zero (T j : ℕ) : fidx T (5 + j) ≠ fidx T 0 := by
+  intro h
+  have h2 := congrArg Fin.val h
+  simp only [fidx] at h2
+  omega
+
+theorem fidx_five_ne_one (T j : ℕ) : fidx T (5 + j) ≠ fidx T 1 := by
+  intro h
+  have h2 := congrArg Fin.val h
+  simp only [fidx] at h2
+  omega
+
+theorem fidx_two_ne_zero (T : ℕ) : fidx T 2 ≠ fidx T 0 := by
+  intro h
+  have h2 := congrArg Fin.val h
+  simp only [fidx] at h2
+  omega
+
+theorem fidx_two_ne_one (T : ℕ) : fidx T 2 ≠ fidx T 1 := by
+  intro h
+  have h2 := congrArg Fin.val h
+  simp only [fidx] at h2
+  omega
+
+theorem flatMap_unary_ne_nil : ∀ l : List ℕ, l ≠ [] → l.flatMap CodeBits.unary ≠ [] := by
+  intro l hl h
+  cases l with
+  | nil => exact hl rfl
+  | cons x xs =>
+    rw [List.flatMap_cons] at h
+    exact unary_ne_nil x (List.append_eq_nil_iff.1 h).1
+
+/-- 非空段表的位串非空（拆成首格 + 其余）。 -/
+theorem unary_exists_cons_flatMap (l : List ℕ) (hl : l ≠ []) :
+    ∃ a as, l.flatMap CodeBits.unary = a :: as := by
+  have hne := flatMap_unary_ne_nil l hl
+  cases h : l.flatMap CodeBits.unary with
+  | nil => exact absurd h hne
+  | cons a as => exact ⟨a, as, rfl⟩
+
+/-- **跳过整张表**：从 `5+j`（`j` 段已过）起，`l` 是剩余段（`j + |l| = T`），最后落在接受态。 -/
+theorem strip_segs_run (T : ℕ) :
+    ∀ (l : List ℕ) (j : ℕ), l ≠ [] → j + l.length = T →
+      ∀ (L : List (Option Bool)) (c : Bool) (cs : List Bool) (a : Bool) (as : List Bool),
+        l.flatMap CodeBits.unary = a :: as →
+        (stripTM T).run (l.sum + l.length) ⟨fidx T (5 + j), L, some a, pack (as ++ c :: cs)⟩ =
+          ⟨fidx T 0, List.replicate (l.sum + l.length) none ++ L, some c, pack cs⟩ := by
+  intro l
+  induction l with
+  | nil => intro j hl; exact absurd rfl hl
+  | cons n l' ih =>
+    intro j hl hjL L c cs a as hblk
+    rw [List.flatMap_cons] at hblk
+    obtain ⟨a0, as0, h0⟩ := unary_exists_cons n
+    rw [h0, List.cons_append] at hblk
+    obtain ⟨rfl, rfl⟩ := List.cons.inj hblk
+    cases l' with
+    | nil =>
+      have hjT : j + 1 = T := by have := hjL; simpa using this
+      have hδ := strip_delta_last T hjT
+      simp only [List.flatMap_nil, List.append_nil]
+      rw [show (n :: ([] : List ℕ)).sum + (n :: ([] : List ℕ)).length = n + 1 by simp]
+      rw [strip_seg_cons T (fidx T (5 + j)) (fidx T 0)
+        (by rw [strip_accept]; exact fidx_five_ne_zero T j)
+        (by rw [strip_reject]; exact fidx_five_ne_one T j) hδ n L c cs a0 as0 h0]
+    | cons n2 l2' =>
+      have hjT : j + 1 < T := by
+        have h1 : (n :: n2 :: l2').length = 2 + l2'.length := by simp; omega
+        have := hjL; rw [h1] at this; omega
+      have hδ := strip_delta_seg T hjT
+      obtain ⟨a1, as1, h1⟩ := unary_exists_cons_flatMap (n2 :: l2') (List.cons_ne_nil n2 l2')
+      have hstep := strip_seg_cons T (fidx T (5 + j)) (fidx T (5 + j + 1))
+        (by rw [strip_accept]; exact fidx_five_ne_zero T j)
+        (by rw [strip_reject]; exact fidx_five_ne_one T j) hδ n L a1 (as1 ++ c :: cs) a0 as0 h0
+      rw [show (n :: n2 :: l2').sum + (n :: n2 :: l2').length
+          = (n + 1) + ((n2 :: l2').sum + (n2 :: l2').length) by
+        simp only [List.sum_cons, List.length_cons]; ring]
+      rw [TM.run_add, h1]
+      have hpack : pack (as0 ++ a1 :: as1 ++ c :: cs) = pack (as0 ++ a1 :: (as1 ++ c :: cs)) := by
+        exact congrArg pack (by simp)
+      rw [hpack, hstep]
+      rw [show (5 + j + 1 : ℕ) = 5 + (j + 1) by omega]
+      rw [ih (j + 1) (List.cons_ne_nil n2 l2')
+        (by simp only [List.length_cons] at hjL ⊢; omega) (List.replicate (n + 1) none ++ L)
+        c cs a1 as1 h1]
+      simp only [List.replicate_add, Nat.add_comm (n + 1) ((n2 :: l2').sum + (n2 :: l2').length),
+        List.append_assoc]
 
 end EnumLoop
 end PvsNP
