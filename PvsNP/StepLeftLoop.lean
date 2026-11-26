@@ -460,6 +460,148 @@ theorem loopNext (W k a z0 z02 : ℕ) (A' A2 B : List (ℕ × Bool)) (L R6 : Lis
   · rw [h1.2.2, h2.2.2, hA']
     simp only [List.append_assoc, List.singleton_append]
 
+/-! ## 8. 两轮：把 `loopNext` 真接到 `loopStep_run` 上 -/
+
+/-- 带子换状态（一轮之间复位到 `leftStep.start`，项目里这一步是 `TM.seq` 的交接）。 -/
+def reset (c : Cfg ((QnavL ⊕ (Fin 5 ⊕ Fin 10)) ⊕ Qrest) ΓL) :
+    Cfg ((QnavL ⊕ (Fin 5 ⊕ Fin 10)) ⊕ Qrest) ΓL :=
+  ⟨leftStep.start, c.left, c.head, c.right⟩
+
+/-- **两轮连跑**：第 1 轮的前提全部由第 2 轮沿用（`loopNext` 对齐），一步不多。 -/
+theorem loop2_run (W k a z0 z02 : ℕ) (A' A2 B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : k + 3 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hz0 : z0 + 2 ≤ W)
+    (hA' : A' = A2 ++ [(z02, false)])
+    (hfA : ∀ p ∈ A', p.2 = false) (hfB : ∀ p ∈ B, p.2 = false)
+    (hAWz : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hAW5 : ∀ p ∈ A' ++ (k, true) :: (a, false) :: B, p.1 + 2 ≤ W) :
+    leftStep.run (loopSteps W k z02 k A2 ((a, false) :: B))
+        (reset (leftStep.run (loopSteps W a z0 k A' B) (loopIn W k a z0 A' B L R6)))
+      = loopOut W k k A2 ((a, false) :: B) L R6 := by
+  -- 第 1 轮
+  have h1 := loopStep_run W k a z0 A' B L R6 hq hk4 ha hz0 hfA
+    (by simpa only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc] using hAWz) hfB
+    (by simpa only [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc] using hAW5)
+  -- 接缝
+  have h2 := loopNext W k a z0 z02 A' A2 B L R6 hA'
+  -- 第 2 轮的前提
+  have hz02 : z02 + 2 ≤ W := by
+    apply hAWz (z02, false)
+    rw [hA']
+    exact List.mem_append_left _ (by simp)
+  have hfA2 : ∀ p ∈ A2, p.2 = false := by
+    intro p hp
+    exact hfA p (by rw [hA']; exact List.mem_append_left _ hp)
+  have hAW2 : ∀ p ∈ A2 ++ (k, true) :: ((a, false) :: B), p.1 + 2 ≤ W := by
+    intro p hp
+    apply hAW5 p
+    rw [hA']
+    simp only [List.mem_append, List.mem_cons] at hp ⊢
+    tauto
+  have hfB2 : ∀ p ∈ (a, false) :: B, p.2 = false := by
+    intro p hp
+    rcases List.mem_cons.mp hp with rfl | h
+    · rfl
+    · exact hfB p h
+  have hAW5b : ∀ p ∈ A2 ++ (k, true) :: (k, false) :: (a, false) :: B, p.1 + 2 ≤ W := by
+    intro p hp
+    simp only [List.mem_append, List.mem_cons, List.singleton_append] at hp
+    rcases hp with h | rfl | rfl | rfl | h
+    · exact hAW5 p (by rw [hA']; simp only [List.mem_append, List.mem_cons]; tauto)
+    · omega
+    · omega
+    · exact ha
+    · exact hAWz p (by simp only [List.mem_append, List.mem_cons]; tauto)
+  -- 拼
+  have h3 := loopStep_run W k k z02 A2 ((a, false) :: B) L R6 hq hk4 (by omega) hz02
+    hfA2 hAW2 hfB2 (by simpa only [List.cons_append] using hAW5b)
+  rw [h1]
+  simp only [reset]
+  rw [h2.1, h2.2.1, h2.2.2]
+  exact h3
+
+
+/-- **三轮连跑**（`|A'| = 2` 拆两层；这是 `k = 3` 的参数）。 -/
+theorem loop3_run (W k a z0 z02 z03 : ℕ) (A' A2 A3 B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : k + 3 ≤ W) (hk4 : k + 4 ≤ W) (ha : a + 2 ≤ W) (hz0 : z0 + 2 ≤ W)
+    (hA' : A' = A2 ++ [(z02, false)]) (hA2 : A2 = A3 ++ [(z03, false)])
+    (hfA : ∀ p ∈ A', p.2 = false) (hfB : ∀ p ∈ B, p.2 = false)
+    (hAWz : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hAW5 : ∀ p ∈ A' ++ (k, true) :: (a, false) :: B, p.1 + 2 ≤ W) :
+    leftStep.run (loopSteps W k z03 k A3 ((k, false) :: (a, false) :: B))
+        (reset (leftStep.run (loopSteps W k z02 k A2 ((a, false) :: B))
+          (reset (leftStep.run (loopSteps W a z0 k A' B) (loopIn W k a z0 A' B L R6)))))
+      = loopOut W k k A3 ((k, false) :: (a, false) :: B) L R6 := by
+  have h12 := loop2_run W k a z0 z02 A' A2 B L R6 hq hk4 ha hz0 hA' hfA hfB hAWz hAW5
+  -- 第 3 轮的前提
+  have hfA2 : ∀ p ∈ A2, p.2 = false := by
+    intro p hp
+    exact hfA p (by rw [hA']; exact List.mem_append_left _ hp)
+  have hfA3 : ∀ p ∈ A3, p.2 = false := by
+    intro p hp
+    exact hfA2 p (by rw [hA2]; exact List.mem_append_left _ hp)
+  have hz03 : z03 + 2 ≤ W := by
+    apply hAWz (z03, false)
+    rw [hA', hA2]
+    simp only [List.mem_append, List.mem_cons, List.singleton_append]
+    tauto
+  have hAW2 : ∀ p ∈ A2 ++ (k, true) :: ((a, false) :: B), p.1 + 2 ≤ W := by
+    intro p hp
+    apply hAW5 p
+    rw [hA']
+    simp only [List.mem_append, List.mem_cons] at hp ⊢
+    tauto
+  have hfB2 : ∀ p ∈ (a, false) :: B, p.2 = false := by
+    intro p hp
+    rcases List.mem_cons.mp hp with rfl | h
+    · rfl
+    · exact hfB p h
+  have hz02 : z02 + 2 ≤ W := by
+    apply hAWz (z02, false)
+    rw [hA']
+    exact List.mem_append_left _ (by simp)
+  have hAW5b : ∀ p ∈ A2 ++ (k, true) :: (k, false) :: (a, false) :: B, p.1 + 2 ≤ W := by
+    intro p hp
+    simp only [List.mem_append, List.mem_cons, List.singleton_append] at hp
+    rcases hp with h | rfl | rfl | rfl | h
+    · exact hAW5 p (by rw [hA']; simp only [List.mem_append, List.mem_cons]; tauto)
+    · omega
+    · omega
+    · exact ha
+    · exact hAWz p (by simp only [List.mem_append, List.mem_cons]; tauto)
+  -- 第 3 轮：A3 的界
+  have hAW3 : ∀ p ∈ A3 ++ (k, true) :: ((k, false) :: (a, false) :: B), p.1 + 2 ≤ W := by
+    intro p hp
+    apply hAW5b p
+    rw [hA2]
+    simp only [List.mem_append, List.mem_cons, List.singleton_append] at hp ⊢
+    tauto
+  have hfB3 : ∀ p ∈ (k, false) :: (a, false) :: B, p.2 = false := by
+    intro p hp
+    rcases List.mem_cons.mp hp with rfl | hp
+    · rfl
+    · exact hfB2 p hp
+  have hAW5c : ∀ p ∈ A3 ++ (k, true) :: (k, false) :: (k, false) :: (a, false) :: B,
+      p.1 + 2 ≤ W := by
+    intro p hp
+    simp only [List.mem_append, List.mem_cons, List.singleton_append] at hp
+    rcases hp with h | rfl | rfl | rfl | rfl | h
+    · exact hAW5b p (by rw [hA2]; simp only [List.mem_append, List.mem_cons]; tauto)
+    · omega
+    · omega
+    · omega
+    · exact ha
+    · exact hAWz p (by simp only [List.mem_append, List.mem_cons]; tauto)
+  -- 接缝（第 2 轮 → 第 3 轮）
+  have hsep := loopNext W k k z02 z03 A2 A3 ((a, false) :: B) L R6 hA2
+  -- 第 3 轮
+  have h3 := loopStep_run W k k z03 A3 ((k, false) :: (a, false) :: B) L R6 hq hk4 (by omega)
+    hz03 hfA3 hAW3 hfB3 hAW5c
+  rw [h12]
+  simp only [reset]
+  rw [hsep.1, hsep.2.1, hsep.2.2]
+  exact h3
+
+
 #print axioms PvsNP.StepLeftLoop.leftRestB_length
 #print axioms PvsNP.StepLeftLoop.rev_leftRestB
 #print axioms PvsNP.StepLeftLoop.rev_leftCells_fourB
@@ -472,6 +614,8 @@ theorem loopNext (W k a z0 z02 : ℕ) (A' A2 B : List (ℕ × Bool)) (L R6 : Lis
 #print axioms PvsNP.StepLeftLoop.loopStep_run
 #print axioms PvsNP.StepLeftLoop.loopStep_safe
 #print axioms PvsNP.StepLeftLoop.loopNext
+#print axioms PvsNP.StepLeftLoop.loop2_run
+#print axioms PvsNP.StepLeftLoop.loop3_run
 
 end StepLeftLoop
 end PvsNP

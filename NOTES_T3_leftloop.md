@@ -125,14 +125,27 @@ leftStep.run (loopSteps W a z0 k A' B) (loopIn W k a z0 A' B L R6) = loopOut W k
 步数账：`k × 每轮上界 = 3 × 378 = 1134 ≥ 1070` ✅（每轮步数 = `navLsteps + 1 + leftMstep + 1 + fiveSteps`，
 `|A'|` 每轮 −1、`|B|` 每轮 +1，`|A'|+|B|` 守恒，所以每轮上界只跟 `|A'₀|`/`|B₀|` 有关）。
 
+### 3'. k 轮（定理级，不只 `#eval`）
+
+* `loop2_run` / **`loop3_run`**：两轮 / **三轮**连跑成定理。第 2、3 轮的前提**全部由第 1 轮推出来**
+  （格子宽度界沿 `A' ⊇ A2 ⊇ A3` 单调、`(a,f)`/`(k,f)` 都在界内），接缝用 `loopNext` 逐字换。
+  两轮的中间那一步是 `reset`（带子换状态，项目里对应 `TM.seq` 的交接一步）。
+* 结论形状（`k=3`，`A' = A3 ++ [(z03,f)] ++ [(z02,f)]`）：
+  ```
+  run(loopSteps W k z03 k A3 ((k,f)::(a,f)::B)) (reset (run(loopSteps W k z02 k A2 ((a,f)::B))
+        (reset (run(loopSteps W a z0 k A' B) (loopIn W k a z0 A' B L R6)))))
+    = loopOut W k k A3 ((k,f)::(a,f)::B) L R6
+  ```
+  即「三轮后出口仍是下一轮入口形状」，参数递推 2 次；`n` 轮同理（对 `|A'|` 归纳）。
+
 ## 六、左向能不能宣布完成
 
 **还差两件**（都不是数学缺口，是接口/工程量）：
 
-1. **k 轮的 n 轮定理**：`loopNext` + `loopStep_run` 已经给了「任意一轮自成一体、出口=下一轮入口」，
-   把 n 轮串起来只差**每轮前提的重复供给**（`hAW`/`hAW5` 这些格子宽度界：`|A'|` 只减不增、
-   `B` 只加 `(a,f)` 这类已在界内的格子，所以每条都能由第 1 轮的界推出）。
-   建议下一轮开工先写一个 `width_mono`（`X ⊆ 某张已在界内的表 ⇒ X 也在界内`），再按 `|A'|` 归纳。
+1. **n 轮的归纳定理**（现在只有 `loop2_run` / `loop3_run` 这两个手写的）：模式已完全定型 ——
+   接缝 `loopNext` + 前提逐轮推（`A' ⊇ A2 ⊇ …` 单调、新格子 `(k,f)` 在界内）。
+   要写成 `∀ n` 得先给「参数族」一个递归定义（`A'` 第 n 次 `dropLast`、`B` 前缀加 `(k,f)`），
+   再对 `n` 归纳；这是纯工程量（估 150–250 行），没有新数学。
 2. **一台真循环机**：一轮结束状态 = `leftStep.accept`（`Sum.inr^5 (1:Fin4)`），`TM.halted` 会咬住；
    要真循环得加 1 步状态复位（项目既有约定：`TM.seq` 交接一步，见 `NOTES_T3_leftlook`/`StepOneStep` §5）。
 

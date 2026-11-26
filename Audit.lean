@@ -509,3 +509,5 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepLeftLoop.loopStep_run
 #print axioms PvsNP.StepLeftLoop.loopStep_safe
 #print axioms PvsNP.StepLeftLoop.loopNext
+#print axioms PvsNP.StepLeftLoop.loop2_run
+#print axioms PvsNP.StepLeftLoop.loop3_run
