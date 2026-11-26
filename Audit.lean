@@ -58,3 +58,8 @@ open PvsNP PvsNP.Natural
 #print axioms StepB.sB5_run
 #print axioms StepB.stepB_run
 #print axioms StepB.stepB_run_safe
+#print axioms Link7.link_run
+#print axioms Link7.link_run_safe
+#print axioms Link7.link_run_from_hit
+#print axioms Link7.b3_run
+#print axioms Link7.walkX_run
