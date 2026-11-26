@@ -19,7 +19,8 @@ import PvsNP.StepChain12
    `TM.seq` 的那一步交接（`oneStep.accept` → `phase12.start`，带子不动、不停机）；
 3. `phase12_run_cfg_safe`：`phase12` 的整趟 **run + 全程不停机**（`StepChain12.phase12_run_cfg`
    只给了 run，`TM.seq` 要用到不停机）；
-4. `oneStepThenPhase12`：串起来的 run 定理 + 步数账 `oneStepSteps + 1 + phase12Steps`，中间不停机。
+4. `oneStepThenPhase12`：串起来的 run 定理 + 步数账 `oneStepSteps + 1 + phase12Steps`，中间不停机；
+5. 端到端 `#eval`：真跑一趟 `oneStep ▸ phase12`，打印出口形状与步数。
 
 判据：零 sorry、零新 axiom（只 `propext` / `Classical.choice` / `Quot.sound`）。
 -/
@@ -370,6 +371,40 @@ theorem oneStepThenPhase12 (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : 
     (StepB.oneStep_run W q m k a v A L R6 hq haW hv hk hm hA) hM hacc
     (phase12Steps W k A) (phase12Out W q m k a v A L R6) hrunN hsafeN
 
+/-! ## 5. 端到端验算
+
+`W=5, q=1, m=2, k=1, a=3, v=2, A=[]`：
+`oneStepSteps = 226`、`phase12Steps = 6+1+14+1+14 = 36`，合计 `226 + 1 + 36 = 263` 步。 -/
+
+/-- 状态名（只为 `#eval` 打印好看）。 -/
+def joinStateName : Qjoin → String
+  | Sum.inl _ => "oneStep-side"
+  | Sum.inr (Sum.inl q) => s!"phase12.readState[{q.val}]"
+  | Sum.inr (Sum.inr (Sum.inl q)) => s!"phase12.phaseFindHead[{q.val}]"
+  | Sum.inr (Sum.inr (Sum.inr q)) => s!"phase12.backToSep[{q.val}]"
+
+/-- 符号名（只为 `#eval` 打印好看：`z=0 o=1 s=2 x=3 w=4 y=5 t=6`）。 -/
+def symName : ΓL → String
+  | 0 => "z" | 1 => "o" | 2 => "s" | 3 => "x" | 4 => "w" | 5 => "y" | _ => "t"
+
+def tapeStr (l : List ΓL) : String :=
+  String.intercalate " " (l.map symName)
+
+#eval do
+  let c := joinTM.run (StepB.oneStepSteps 5 1 2 1 3 2 [] + 1 + phase12Steps 5 1 [])
+    (inject (StepB.oneStepIn 5 1 2 1 3 2 [] [] []))
+  IO.println s!"steps         = {StepB.oneStepSteps 5 1 2 1 3 2 []} + 1 + {phase12Steps 5 1 []} \
+= {StepB.oneStepSteps 5 1 2 1 3 2 [] + 1 + phase12Steps 5 1 []}"
+  IO.println s!"state         = {joinStateName c.state}"
+  IO.println s!"tape (L→R)    = {tapeStr (c.left.reverse)} ⟨{tapeStr [c.head]}⟩ {tapeStr c.right}"
+  IO.println s!"left          = {tapeStr c.left.reverse}"
+
+set_option maxRecDepth 400000 in
+set_option maxHeartbeats 40000000 in
+/-- `#eval` 复核（`W=5,q=1,m=2,k=1,a=3,v=2,A=[]`，实测 **263** 步）。 -/
+example : joinTM.run (StepB.oneStepSteps 5 1 2 1 3 2 [] + 1 + phase12Steps 5 1 [])
+      (inject (StepB.oneStepIn 5 1 2 1 3 2 [] [] []))
+    = oneStepThenPhase12Out 5 1 2 1 3 2 [] [] [] := by decide
 
 end ChainJoin
 end PvsNP
