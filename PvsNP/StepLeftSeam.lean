@@ -79,7 +79,7 @@ theorem navL_seam_hL (W q m a v z0 k : ℕ) (A' : List (ℕ × Bool)) (L R6 : Li
 
 /-! ## 2. 左向整趟：`leftRound = navL ▸ copyRunL`（`TM.seq`）
 
-只是形状对齐用；本文件不证它的 run 等式（要先把 `hL` 从 `copyRunL_spec` 里删掉）。 -/
+只是形状对齐用；run 等式在 §5（`leftRound_run`，前提是 `copyRunL_spec` 先删掉 `hL`，已删）。 -/
 
 /-- 左向整趟（navL ▸ munchRun ▸ copyRun）。 -/
 def leftRound : TM (QnavL ⊕ (Fin 5 ⊕ Fin 10)) ΓL := navL.seq copyRunL
@@ -87,10 +87,10 @@ def leftRound : TM (QnavL ⊕ (Fin 5 ⊕ Fin 10)) ΓL := navL.seq copyRunL
 /-- 左向整趟的入口（与 `StepB.oneStepIn` 的带子逐字相同，`navLIn_tape`）。 -/
 def leftRoundIn (W q m k a v z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL) :
     Cfg (QnavL ⊕ (Fin 5 ⊕ Fin 10)) ΓL :=
-  ⟨Sum.inl (Sum.inl (0 : Fin 4)), s :: L, o,
-    (encCfgW W q (((m, false) :: (A' ++ [(z0, false)]))
-        ++ (a, true) :: (v, false) :: [])).tail
-      ++ (s :: List.replicate (k + 1) o ++ z :: R6)⟩
+  ⟨Sum.inl (navLIn W q m k a v z0 A' L R6).state,
+    (navLIn W q m k a v z0 A' L R6).left,
+    (navLIn W q m k a v z0 A' L R6).head,
+    (navLIn W q m k a v z0 A' L R6).right⟩
 
 /-- 左向整趟的总步数：`navL` + 交接 1 + 磨段 `3(z0+1)+2` + 交接 1 + 写段。 -/
 def leftSteps (W a z0 m : ℕ) (A' : List (ℕ × Bool)) (RestLen : ℕ) : ℕ :=
@@ -98,10 +98,16 @@ def leftSteps (W a z0 m : ℕ) (A' : List (ℕ × Bool)) (RestLen : ℕ) : ℕ :
     + (3 * (z0 + 1) + 2 + 1
         + (m * (2 * (W - 1 + RestLen) + 8) + ((W - 1 - m + RestLen) + 3 * m + 6)))
 
-/-- 左向整趟出口 = `copyRunL_spec` 的出口（状态 `8`，头在残余段 `z` 上）。 -/
-def leftRoundOut (W m k z0 : ℕ) (A' : List (ℕ × Bool)) (Rest L1 R6 : List ΓL)
-    (g : ΓL) : Cfg (Fin 10) ΓL :=
-  ⟨8, List.replicate m o
+/-- 左向**写段**出口（`copyRunL_spec` 的出口，状态 `8`，头在残余段 `z` 上）。 -/
+def leftWriteOut (W m : ℕ) (Rest L1 R6 : List ΓL) (g : ΓL) : Cfg (Fin 5 ⊕ Fin 10) ΓL :=
+  ⟨Sum.inr 8, List.replicate m o
+      ++ (s :: ((List.replicate (W - 1 - m) w ++ Rest).reverse
+        ++ (x :: (List.replicate m o ++ g :: L1)))), z, R6⟩
+
+/-- 左向整趟（`navL ▸ munchRun ▸ copyRun`）的出口：与写段出口同形，状态裹一层。 -/
+def leftRoundOut (W m : ℕ) (Rest L1 R6 : List ΓL) (g : ΓL) :
+    Cfg (QnavL ⊕ (Fin 5 ⊕ Fin 10)) ΓL :=
+  ⟨Sum.inr (Sum.inr 8), List.replicate m o
       ++ (s :: ((List.replicate (W - 1 - m) w ++ Rest).reverse
         ++ (x :: (List.replicate m o ++ g :: L1)))), z, R6⟩
 
@@ -183,6 +189,8 @@ namespace StepLeftSeam
 
 open PvsNP Lookup Lookup.CfgCodec StepBFinal StepLeftWrite
 
+set_option maxHeartbeats 2000000
+
 /-- `(A ++ c :: B).reverse = B.reverse ++ c :: A.reverse`。 -/
 theorem rev_append_cons (A : List ΓL) (c : ΓL) (B : List ΓL) :
     (A ++ c :: B).reverse = B.reverse ++ c :: A.reverse := by
@@ -239,6 +247,160 @@ theorem navLOut_split (W q m a v z0 k : ℕ) (A' : List (ℕ × Bool)) (L R6 : L
 
 #print axioms PvsNP.StepLeftSeam.ctxW_head
 #print axioms PvsNP.StepLeftSeam.navLOut_split
+
+/-! ## 5. 左向整趟的 run 等式（`navL ▸ copyRunL`）
+
+写段左边的 `Rest` = 出口要跨过的那一段：旧头格 `encCellW W a` + 下一格 `encCellW W v`。
+写段轮数 = 残余段的 `o` 数 = `k+1`（目标格要写成 `encHeadW W k`）。 -/
+
+/-- 写段要跨过的 `Rest`：`o^(a+1) z w^(W-(a+2))`（旧头格）+ `encCellW W v`（下一格）。 -/
+def leftRest (W a v : ℕ) : List ΓL :=
+  List.replicate (a + 1) o ++ z :: (List.replicate (W - (a + 2)) w ++ encCellW W v)
+
+/-- 左向写段（链 `munchRun ▸ copyRun`）的步数。 -/
+def leftMstep (W z0 r : ℕ) (RestLen : ℕ) : ℕ :=
+  3 * (z0 + 1) + 2 + 1
+    + (r * (2 * (W - 1 + RestLen) + 8) + ((W - 1 - r + RestLen) + 3 * r + 6))
+
+/-- `encCellW W v` 里没有 `s`。 -/
+theorem encCellW_ne_s (W v : ℕ) : ∀ c ∈ encCellW W v, c ≠ s := by
+  intro c hc
+  have h : encCellW W v = List.replicate (v + 1) o
+      ++ z :: List.replicate (W - (v + 2)) w := rfl
+  rw [h] at hc
+  rcases List.mem_append.mp hc with hc | hc
+  · rw [(List.mem_replicate.mp hc).2]; decide
+  · rcases List.mem_cons.mp hc with hc | hc
+    · rw [hc]; decide
+    · rw [(List.mem_replicate.mp hc).2]; decide
+
+/-- `encCellW W v` 里没有 `x`。 -/
+theorem encCellW_ne_x (W v : ℕ) : ∀ c ∈ encCellW W v, c ≠ x := by
+  intro c hc
+  have h : encCellW W v = List.replicate (v + 1) o
+      ++ z :: List.replicate (W - (v + 2)) w := rfl
+  rw [h] at hc
+  rcases List.mem_append.mp hc with hc | hc
+  · rw [(List.mem_replicate.mp hc).2]; decide
+  · rcases List.mem_cons.mp hc with hc | hc
+    · rw [hc]; decide
+    · rw [(List.mem_replicate.mp hc).2]; decide
+
+/-- `leftRest` 里没有 `s`。 -/
+theorem leftRest_ne_s (W a v : ℕ) : ∀ c ∈ leftRest W a v, c ≠ s := by
+  intro c hc
+  rcases List.mem_append.mp hc with h1 | h2
+  · rw [(List.mem_replicate.mp h1).2]; decide
+  · rcases List.mem_cons.mp h2 with rfl | h3
+    · decide
+    · rcases List.mem_append.mp h3 with h4 | h5
+      · rw [(List.mem_replicate.mp h4).2]; decide
+      · exact encCellW_ne_s W v c h5
+
+/-- `leftRest` 里没有 `x`。 -/
+theorem leftRest_ne_x (W a v : ℕ) : ∀ c ∈ leftRest W a v, c ≠ x := by
+  intro c hc
+  rcases List.mem_append.mp hc with h1 | h2
+  · rw [(List.mem_replicate.mp h1).2]; decide
+  · rcases List.mem_cons.mp h2 with rfl | h3
+    · decide
+    · rcases List.mem_append.mp h3 with h4 | h5
+      · rw [(List.mem_replicate.mp h4).2]; decide
+      · exact encCellW_ne_x W v c h5
+
+/-- **左向整趟的 run + 全程不停机**：`navL ▸ munchRun ▸ copyRun` 从 `navLIn` 跑到写段出口
+（状态 `Sum.inr (Sum.inr 8)`，头在残余段 `z` 上）。`m` = 镜像格值，`k` = 新符号
+（写段轮数 = `k+1`）。 -/
+theorem leftRound_run_aux (W q m k a v z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (ha : a + 2 ≤ W) (hv : v + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false) (hAW : ∀ p ∈ A', p.1 + 2 ≤ W)
+    (hk : k + 3 ≤ W)
+    (hsplit : (navLOut W q m a v z0 k A' L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1)
+    (hg : g ≠ o) :
+    leftRound.run (navLsteps W a z0 A' + 1 + leftMstep W z0 (k + 1) (leftRest W a v).length)
+        (leftRoundIn W q m k a v z0 A' L R6)
+        = leftRoundOut W (k + 1) (leftRest W a v) L1 R6 g
+      ∧ ∀ i < navLsteps W a z0 A' + 1 + leftMstep W z0 (k + 1) (leftRest W a v).length,
+          (leftRound.run i (leftRoundIn W q m k a v z0 A' L R6)).state ≠ leftRound.accept
+          ∧ (leftRound.run i (leftRoundIn W q m k a v z0 A' L R6)).state ≠ leftRound.reject := by
+  have hnav := navL_run W q m k a v z0 A' L R6 hq hm ha hv hz0 hA hAW
+  have hnavS := navL_run_state W q m k a v z0 A' L R6 hq hm ha hv hz0 hA hAW
+  have hout : navLOut W q m a v z0 k A' L R6
+      = ⟨Sum.inr (Sum.inr (2 : Fin 4)), List.replicate (z0 + 1) o ++ g :: L1, x,
+          List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o
+            ++ z :: (List.replicate (W - (a + 2)) w ++ (encCellW W v
+              ++ s :: (List.replicate (k + 1) o ++ z :: R6))))⟩ := by
+    have hl : (navLOut W q m a v z0 k A' L R6).left
+        = List.replicate (z0 + 1) o ++ g :: L1 := hsplit
+    simp only [navLOut] at hl ⊢
+    rw [hl]
+  have hmain := copyRunL_run W (k + 1) z0 (leftRest W a v) L1 R6 g hg
+    (leftRest_ne_s W a v) (leftRest_ne_x W a v) hz0 (by omega) (by omega)
+  have hmainS := copyRunL_run_state W (k + 1) z0 (leftRest W a v) L1 R6 g hg
+    (leftRest_ne_s W a v) (leftRest_ne_x W a v) hz0 (by omega) (by omega)
+  have hR : List.replicate (W - (z0 + 2)) w ++ leftRest W a v
+        ++ s :: (List.replicate (k + 1) o ++ z :: R6)
+      = List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o
+          ++ z :: (List.replicate (W - (a + 2)) w ++ (encCellW W v
+            ++ s :: (List.replicate (k + 1) o ++ z :: R6)))) := by
+    simp only [leftRest, List.append_assoc, List.cons_append]
+  rw [hR] at hmain
+  -- `copyRunL` 的入口 = 落点配置（left = `o^(z0+1) ++ g :: L1`）
+  have hmainL : copyRunL.run (leftMstep W z0 (k + 1) (leftRest W a v).length)
+      ⟨Sum.inl (0 : Fin 5), List.replicate (z0 + 1) o ++ g :: L1, x,
+        List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o
+          ++ z :: (List.replicate (W - (a + 2)) w ++ (encCellW W v
+            ++ s :: (List.replicate (k + 1) o ++ z :: R6))))⟩
+      = leftWriteOut W (k + 1) (leftRest W a v) L1 R6 g := by
+    simpa only [leftWriteOut, leftMstep] using hmain
+  rw [hR] at hmainS
+  have hseq := Search5Run.seq_round navL copyRunL rfl (navLIn W q m k a v z0 A' L R6)
+    (navLsteps W a z0 A')
+    ⟨Sum.inr (Sum.inr (2 : Fin 4)), List.replicate (z0 + 1) o ++ g :: L1, x,
+      List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o
+        ++ z :: (List.replicate (W - (a + 2)) w ++ (encCellW W v
+          ++ s :: (List.replicate (k + 1) o ++ z :: R6))))⟩
+    (hnav.trans hout) hnavS (by rfl)
+    (leftMstep W z0 (k + 1) (leftRest W a v).length)
+    (leftWriteOut W (k + 1) (leftRest W a v) L1 R6 g)
+    hmainL hmainS
+  simp only [leftRound, leftRoundIn, leftWriteOut, leftRoundOut] at hseq ⊢
+  exact hseq
+
+/-- **左向整趟**（run 等式）。 -/
+theorem leftRound_run (W q m k a v z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (ha : a + 2 ≤ W) (hv : v + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false) (hAW : ∀ p ∈ A', p.1 + 2 ≤ W)
+    (hk : k + 3 ≤ W)
+    (hsplit : (navLOut W q m a v z0 k A' L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1)
+    (hg : g ≠ o) :
+    leftRound.run (navLsteps W a z0 A' + 1 + leftMstep W z0 (k + 1) (leftRest W a v).length)
+      (leftRoundIn W q m k a v z0 A' L R6)
+      = leftRoundOut W (k + 1) (leftRest W a v) L1 R6 g :=
+  (leftRound_run_aux W q m k a v z0 A' L R6 g L1 hq hm ha hv hz0 hA hAW hk hsplit hg).1
+
+/-- **左向整趟全程不停机**。 -/
+theorem leftRound_safe (W q m k a v z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (g : ΓL) (L1 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (ha : a + 2 ≤ W) (hv : v + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false) (hAW : ∀ p ∈ A', p.1 + 2 ≤ W)
+    (hk : k + 3 ≤ W)
+    (hsplit : (navLOut W q m a v z0 k A' L R6).left
+      = List.replicate (z0 + 1) o ++ g :: L1)
+    (hg : g ≠ o) :
+    ∀ i < navLsteps W a z0 A' + 1 + leftMstep W z0 (k + 1) (leftRest W a v).length,
+      (leftRound.run i (leftRoundIn W q m k a v z0 A' L R6)).state ≠ leftRound.accept
+      ∧ (leftRound.run i (leftRoundIn W q m k a v z0 A' L R6)).state ≠ leftRound.reject :=
+  (leftRound_run_aux W q m k a v z0 A' L R6 g L1 hq hm ha hv hz0 hA hAW hk hsplit hg).2
+
+#print axioms PvsNP.StepLeftSeam.leftRound_run
+#print axioms PvsNP.StepLeftSeam.leftRound_safe
+
+#print axioms PvsNP.StepLeftSeam.leftRound_run
 
 end StepLeftSeam
 end PvsNP
