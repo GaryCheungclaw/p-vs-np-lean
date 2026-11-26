@@ -312,6 +312,44 @@ theorem tail3steps_unbounded (u pad2 kk : ℕ) :
   unfold StepB.tail3steps
   omega
 
+/-! ## 4'. 格宽的定义（仓库里缺的那一条，这里补上）
+
+`CfgCodec` 的 `W` 一直是调用方传的自由参数；`SpaceDecider` 里也没存它。这里给一个
+**从机器自己算出来**的显式定义（最小合法值）：
+
+* 格值可以是状态号（`< k`）或符号号（`< m`）；
+* 方向码是 `0/1/2`，占 `+2`，所以下界还有 `4`；
+
+⇒ `cfgW s = max (max s.k s.m) 4 + 1`。它只依赖 `s`（也就只依赖输入：`s` 是从输入带上
+解出来的），且 `≤ |x| + 5`。**注意：这是一个新增的定义，不是在仓库里找到的定理。** -/
+
+/-- 方向码 ≤ 2。 -/
+theorem dirCode_le_two (c : Dir) : dirCode c ≤ 2 := by
+  cases c <;> simp [dirCode]
+
+/-- **格宽（补上的定义）**：最小合法格宽。 -/
+def cfgW (s : SpaceDecider) : ℕ := max (max s.k s.m) 4 + 1
+
+/-- 状态号写得进去：`q + 2 ≤ cfgW s`。 -/
+theorem cfgW_state (s : SpaceDecider) (q : ℕ) (hq : q < s.k) : q + 2 ≤ cfgW s := by
+  unfold cfgW; omega
+
+/-- 符号号写得进去：`m + 2 ≤ cfgW s`。 -/
+theorem cfgW_sym (s : SpaceDecider) (v : ℕ) (hv : v < s.m) : v + 2 ≤ cfgW s := by
+  unfold cfgW; omega
+
+/-- 方向码写得进去：`dirCode c + 2 ≤ cfgW s`。 -/
+theorem cfgW_dir (s : SpaceDecider) (c : Dir) : dirCode c + 2 ≤ cfgW s := by
+  have := dirCode_le_two c; unfold cfgW; omega
+
+/-- **G1-A4'（格宽 ≤ 输入长度 + 5）**。 -/
+theorem cfgW_le_input (s : SpaceDecider) (m : ℕ) (y : List Bool)
+    (sk : 1 ≤ s.k) (sm : 1 ≤ s.m) :
+    cfgW s ≤ (EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 5 := by
+  have h := stateSym_le_input s m y sk sm
+  unfold cfgW
+  omega
+
 /-! ## 5. 收口：G1 能变成定理的部分
 
 三条：
@@ -327,14 +365,14 @@ theorem tail3steps_unbounded (u pad2 kk : ℕ) :
    但**`rounds = 2^m` 时它不是多项式**（`PolyAssemble.not_polyStep_enum_loop`）——
    所以这条只能给「按趟数线性」的口径，不能给整趟。 -/
 
-/-- **G1 收口（阶段 1–6，核心不等式）**：只看 `n`。格宽 = 最小合法值，状态数/符号数 `≤ n`，
-格数 `≤ n`，则步数 `≤ 800·(n+1)²`。`k` 由几何前提 `k + 2 ≤ W - 1` 压住。 -/
-theorem stepA_steps_le_of_len (s : SpaceDecider) (n q k a v : ℕ) (A : List (ℕ × Bool))
-    (hq : q + 2 ≤ max s.k s.m + 1) (ha : a + 2 = max s.k s.m + 1)
-    (hv : v + 2 ≤ max s.k s.m + 1) (hk : k + 2 ≤ max s.k s.m + 1 - 1)
-    (hWn : max s.k s.m + 1 ≤ n + 1) (hAn : A.length ≤ n) :
-    StepA.stepAsteps (max s.k s.m + 1) q k a v A ≤ 800 * (n + 1) ^ 2 := by
-  have hquad := stepAsteps_le_quad (max s.k s.m + 1) q k a v A (4 * (n + 1))
+/-- **G1 收口（阶段 1–6，核心不等式）**：只看 `n` 与格宽 `W`。
+几何四条 + `W ≤ n+1` + 格数 `≤ n` ⇒ 步数 `≤ 800·(n+1)²`。 -/
+theorem stepA_steps_le_of_len (n W q k a v : ℕ) (A : List (ℕ × Bool))
+    (hq : q + 2 ≤ W) (ha : a + 2 = W)
+    (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hWn : W ≤ n + 1) (hAn : A.length ≤ n) :
+    StepA.stepAsteps W q k a v A ≤ 800 * (n + 1) ^ 2 := by
+  have hquad := stepAsteps_le_quad W q k a v A (4 * (n + 1))
     hq ha hv hk (by omega) (by omega)
   have hle : 4 * (n + 1) + 1 ≤ 5 * (n + 1) := by omega
   have hsq : (4 * (n + 1) + 1) * (4 * (n + 1) + 1)
@@ -365,7 +403,38 @@ theorem stepA_steps_le_input (s : SpaceDecider) (m : ℕ) (y : List Bool)
   have hWn : max s.k s.m + 1 ≤ (EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 1 := by
     have := stateSym_le_input s m y sk sm
     omega
-  exact stepA_steps_le_of_len s _ q k a v A hq ha hv hk hWn hAn
+  exact stepA_steps_le_of_len _ (max s.k s.m + 1) q k a v A hq ha hv hk hWn hAn
+
+/-- **G1 收口（阶段 1–6，格宽用 `cfgW` 这个真定义）**：唯一外部前提是 `|A| ≤ |x|`
+（被模拟机器跑起来占的格数）——那就是 G5 / 路线 B 的 `S`，**不是输入长度的函数**。 -/
+theorem stepA_steps_le_input_cfgW (s : SpaceDecider) (m : ℕ) (y : List Bool)
+    (sk : 1 ≤ s.k) (sm : 1 ≤ s.m)
+    (q k a v : ℕ) (A : List (ℕ × Bool))
+    (hq : q + 2 ≤ cfgW s) (ha : a + 2 = cfgW s)
+    (hv : v + 2 ≤ cfgW s) (hk : k + 2 ≤ cfgW s - 1)
+    (hAn : A.length ≤ (EnumLoop.encInput m (EnumLoop.tabBits s) y).length) :
+    StepA.stepAsteps (cfgW s) q k a v A
+      ≤ 20000 * ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 1) ^ 2 := by
+  have hW5 := cfgW_le_input s m y sk sm
+  have h1 : StepA.stepAsteps (cfgW s) q k a v A
+      ≤ 800 * (((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 4) + 1) ^ 2 :=
+    stepA_steps_le_of_len _ (cfgW s) q k a v A hq ha hv hk (by omega) (by omega)
+  have hle : (EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 5
+      ≤ 5 * ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 1) := by omega
+  have h2 : 800 * ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 5) ^ 2
+      ≤ 20000 * ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 1) ^ 2 := by
+    have hx := hle
+    have hp : ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 5) ^ 2
+        ≤ (5 * ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 1)) ^ 2 :=
+      Nat.pow_le_pow_left hx 2
+    have hm : 800 * ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 5) ^ 2
+        ≤ 800 * (5 * ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 1)) ^ 2 :=
+      Nat.mul_le_mul_left _ hp
+    have e : 800 * (5 * ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 1)) ^ 2
+        = 20000 * ((EnumLoop.encInput m (EnumLoop.tabBits s) y).length + 1) ^ 2 := by ring
+    rw [e] at hm
+    exact hm
+  exact le_trans h1 h2
 
 /-- **G1 收口（每趟，输入层面）**：`oneStepSteps + 1 + tail3steps` 在
 「每个规模量都是输入长度的多项式」下是输入长度的多项式。 -/
