@@ -11,25 +11,27 @@ import PvsNP.SpaceBoundTM
 
 本文件补的是那张表里剩下的两个空：
 
-1. **输入解析**（§1）：`TM.init x` 落进第一段入口的形状，是**算出来的**不是假设的；
-2. **终点空间账**（§2–§4）：把 `SpaceBoundTM` 那条 `≤ m + 2`（`m` = 候选长）
+1. **输入解析**（§1）：`TM.init x` 落进第一段入口的形状，是**算出来的**不是假设的
+   （`chainTM_init_eq`；它由 `TM.seq_init` 与 `EnumStrip.strip_init_eq` 拼出来）；
+2. **终点空间账**（§2–§5）：把 `SpaceBoundTM` 那条「候选长的常数」的界
    换成**输入长度**的多项式 `≤ Cs·(|x|+1)^Ds` —— 本批验收标准。
+   `Cs`、`Ds` 不再抽象：它们的显式值就在 `chainTM_space_le`（及两个落地推论
+   `chainTM_space_le_Bacc` / `chainTM_space_le_accept`）的结论项里。
 
-## 空间账的三段（都在 §3 里点名）
+## 空间账的三段（各自指回定理）
 
 | 段 | 起 | 终 | 格数 |
 |---|---|---|---|
-| 剥段 `stripTM T` | `TM.init x` | `⟨fidx 0, K₁ 格空白, 候选首位, 候选尾⟩` | `K₁ + m = |x|` |
-| 交接 `seq` | 同上 | 抬进右半边 | `|x|` |
-| 补空白 + 枚举 | `⟨start, K₁ 格空白, …⟩` | 接受 / 拒绝 | `≤ (m+2) + K₁ = |x| + 2` |
+| 剥段 `stripTM T` | `TM.init x` | 剥段出口 | `|x|`（`strip_exit_space`）|
+| 交接 `seq` | 剥段出口 | 抬进右半边 | 不变（`seqWrap_space`）|
+| 补空白 + 枚举 | 远端空白形入口 | 接受 / 拒绝 | `≤ m + 3`（`closeTM_loop_phase_space_le` / `closeTM_reject_space_le`）|
 
-第三段的账用一条**一般**引理（§2）：`Padded` 两块带子只差远端空白时，
-**多出来的空白格数沿 run 不增**（`padded_space_run`）。于是
-「补空白机在带剥离段的带子上跑」的空间 = 「在理想入口上跑」的空间 + `K₁`，
-而理想入口那趟的终点空间是已知的 `m+2`（`SpaceBoundTM` 已经算过）。
-
-结论（§4，显式常数）：`Cs = 2`、`Ds = 1` ——
-`∀ i ≤ T, space ≤ 2·(|x|+1)^1`。（真实值是 `|x|+1`，这里留一格余量不吃亏。）
+第三段的账靠一条**一般**引理（§2）：`Padded` 两块带子只差远端空白时，
+**多出来的空白格数沿 run 不增**（`padded_space_run`，单步版 `padded_step_space`，
+格数算术在 `move_space_le`）。于是「补空白机在带剥离段的带子上跑」的空间
+= 「在理想入口上跑」的空间 + 剥段交出去的远端空白格数 `K₁`；
+而理想入口那趟的终点账由 `SpaceBoundTM` 的 `loopTM_*_halt_space` 供给，
+`homeBlanks` 入口那半格由 `homeAt_padded_homeBlanks` + `homeBlanks_rep_slack` 搬过去。
 
 判据：零 sorry / 零 admit；公理只有 `propext` / `Classical.choice` / `Quot.sound`。
 -/
