@@ -123,5 +123,143 @@ theorem parFrom_cand {m k : ℕ} {s : List Bool}
     parFrom false s = popPar k := by
   rw [parFrom_false_eq_popPar, b2n_incN_zero h]
 
+/-! ## 3. 奇偶账：`k₀ = 1`（奇偶前提的自动推导） -/
+
+theorem popPar_one : popPar 1 = true := by
+  rw [popPar_of_ne (by norm_num : (1 : ℕ) ≠ 0)]
+  rw [show Nat.div2 1 = 0 from rfl, popPar_zero]
+  rfl
+
+theorem incN_one_eq_inc (bs : List Bool) : incN 1 bs = inc bs := by
+  simp [incN]
+
+/-- `1^...`：`0^m`（`m ≥ 1`）自增一次就是 `[true] ++ 0^(m-1)`。 -/
+theorem inc_replicate_false {m : ℕ} (hm : 1 ≤ m) :
+    inc (List.replicate m false) = some (true :: List.replicate (m - 1) false) := by
+  rcases m with _ | k
+  · omega
+  · rw [List.replicate_succ]
+    rfl
+
+/-- `m ≥ 1` 时第 `1` 个候选存在（就是 `[true] ++ 0^(m-1)`）。 -/
+theorem incN_one_replicate {m : ℕ} (hm : 1 ≤ m) :
+    incN 1 (List.replicate m false) = some (true :: List.replicate (m - 1) false) := by
+  rw [incN_one_eq_inc]
+  exact inc_replicate_false hm
+
+/-- **奇偶账本体**：`k₀` 是第一个奇候 ⇒ `k₀ = 1`。
+
+`Bpar` 的「偶候接受 / 奇候拒绝」只跟**候选下标**的位和奇偶有关（§2 的 `parFrom_cand`），
+而 `0` 的位和是偶数、`1` 的位和是奇数，所以「前面全是偶候、自己是奇候」只有 `k₀ = 1`。 -/
+theorem parity_forces (m k₀ : ℕ) (hm : 1 ≤ m) {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    (hp₀ : parFrom false s₀ = true)
+    (hprev : ∀ (j : ℕ), j < k₀ → ∀ sj, incN j (List.replicate m false) = some sj →
+      parFrom false sj = false) :
+    k₀ = 1 := by
+  have h0 : popPar k₀ = true := by rw [← parFrom_cand hs₀]; exact hp₀
+  by_cases hk : k₀ < 2
+  · -- k₀ ≤ 1；k₀ = 0 时 popPar 0 = false，矛盾
+    have hne : k₀ ≠ 0 := by
+      intro h; rw [h, popPar_zero] at h0; exact Bool.noConfusion h0
+    omega
+  · -- k₀ ≥ 2：第 1 个候选是偶候，但 popPar 1 = true
+    have h1 := incN_one_replicate (m := m) hm
+    have := hprev 1 (by omega) _ h1
+    rw [parFrom_cand h1, popPar_one] at this
+    exact Bool.noConfusion this
+
+/-! ## 4. 显式步数预算：`d := routeBd 0 0 13 1` -/
+
+/-- **T5 用的显式指数**：每轮 `≤ 4m+9 ≤ 13(n+1)`，空间多项式取常数 `0`。 -/
+def dT5 : ℕ := routeBd 0 0 13 1
+
+theorem dT5_val : dT5 = 16417 := by decide
+
+theorem two_le_dT5 : 2 ≤ dT5 := two_le_routeBd 0 0 13 1
+
+theorem twentyeight_le_dT5 : 2 * (13 + 1) ≤ dT5 := by
+  rw [dT5_val]; norm_num
+
+theorem two_pow_fourteen_le_dT5 : 2 ^ (13 + 1) ≤ dT5 := by
+  rw [dT5_val]; norm_num
+
+/-- `13(n+1) ≤ n^dT5 + dT5`（`mul_pow_le_pow_add` 的实例）。 -/
+theorem thirteen_le_pow (n : ℕ) : 13 * (n + 1) ^ 1 ≤ n ^ dT5 + dT5 :=
+  mul_pow_le_pow_add (C := 13) (D := 1) (d := dT5) twentyeight_le_dT5 two_pow_fourteen_le_dT5 n
+
+/-- **每轮代价的预算**：`4m+9 ≤ n^dT5 + dT5`（`m ≤ n`）。 -/
+theorem four_m_add_nine_le_pow {m n : ℕ} (hmn : m ≤ n) :
+    4 * m + 9 ≤ n ^ dT5 + dT5 := by
+  have h1 : 4 * m + 9 ≤ 13 * (n + 1) := by
+    have : 13 * (n + 1) = 13 * n + 13 := by ring
+    omega
+  calc 4 * m + 9 ≤ 13 * (n + 1) := h1
+    _ = 13 * (n + 1) ^ 1 := by ring
+    _ ≤ n ^ dT5 + dT5 := thirteen_le_pow n
+
+/-- 尾部常数 `2m+3` 也进预算。 -/
+theorem two_m_add_three_le_pow {m n : ℕ} (hmn : m ≤ n) :
+    2 * m + 3 ≤ n ^ dT5 + dT5 := by
+  have h := four_m_add_nine_le_pow hmn
+  omega
+
+/-- 趟数那一项 `2m` 也进预算。 -/
+theorem two_m_le_pow {m n : ℕ} (hmn : m ≤ n) : 2 * m ≤ n ^ dT5 + dT5 := by
+  have h := four_m_add_nine_le_pow hmn
+  omega
+
+/-- **`k₀ ≤ 2^m`**：`k₀` 个候选走得到 ⇒ `k₀` 在 `2^m` 以内。 -/
+theorem incN_le_two_pow {m k : ℕ} {s : List Bool}
+    (h : incN k (List.replicate m false) = some s) : k ≤ 2 ^ m := by
+  have hval : b2n s = k := b2n_incN_zero h
+  have hlt : b2n s < 2 ^ s.length := b2n_lt s
+  have hlen : s.length = m := by
+    have := incN_length k (List.replicate m false) s h
+    simpa using this
+  rw [hlen] at hlt
+  omega
+
+/-- **总预算塞进 `configCount`**：`k₀(4m+9) + (2m+3) ≤ configCount`，只要
+`k₀ ≤ 2^m`、`2m ≤ S`、`4m+9 ≤ S`、`2m+3 ≤ S`（`k`、`m` 是字母表/状态数，均 `≥ 1`）。
+
+这正是任务书里 `2^m · C · m^D` 那一步的**正确形状**：`2^n` 不能塞进 `n^d`（`n^d` 是
+多项式、`2^n` 不是），能塞进的是**构型数** `configCount k K S`。 -/
+theorem budget_le_configCount {k K m k₀ S : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (hk0 : k₀ ≤ 2 ^ m) (hS : 2 * m ≤ S) (hP : 4 * m + 9 ≤ S) (hQ : 2 * m + 3 ≤ S) :
+    k₀ * (4 * m + 9) + (2 * m + 3) ≤ configCount k K S := by
+  have h2 : 2 ^ m ≤ (K + 1) ^ S := two_pow_le_pow_of_two_mul_le hK hS
+  have hP' : 4 * m + 9 ≤ S := hP
+  have hk0P : k₀ * (4 * m + 9) ≤ (K + 1) ^ S * S :=
+    calc k₀ * (4 * m + 9) ≤ 2 ^ m * (4 * m + 9) := Nat.mul_le_mul_right _ hk0
+      _ ≤ (K + 1) ^ S * S := Nat.mul_le_mul h2 hP'
+  have hST : S ≤ (K + 1) ^ S := by
+    have hS1 : S ≤ 2 ^ S := le_of_lt (show S < 2 ^ S from Nat.lt_two_pow_self)
+    have h2K : 2 ≤ K + 1 := by omega
+    calc S ≤ 2 ^ S := hS1
+      _ ≤ (K + 1) ^ S := Nat.pow_le_pow_left h2K S
+  have htot : k₀ * (4 * m + 9) + (2 * m + 3) ≤ S * ((K + 1) ^ S + 1) := by
+    have : k₀ * (4 * m + 9) + (2 * m + 3) ≤ (K + 1) ^ S * S + S := by
+      exact Nat.add_le_add hk0P hQ
+    calc k₀ * (4 * m + 9) + (2 * m + 3) ≤ (K + 1) ^ S * S + S := this
+      _ = S * ((K + 1) ^ S) + S * 1 := by ring
+      _ = S * ((K + 1) ^ S + 1) := by ring
+  have hfin : S * ((K + 1) ^ S + 1) ≤ k * (S + 1) * (K + 1) ^ S := by
+    have h1 : S * ((K + 1) ^ S + 1) ≤ S * ((K + 1) ^ S) + (K + 1) ^ S := by
+      have : S * ((K + 1) ^ S + 1) = S * ((K + 1) ^ S) + S := by ring
+      rw [this]
+      exact Nat.add_le_add_left hST _
+    have h2 : S * ((K + 1) ^ S) + (K + 1) ^ S = (S + 1) * (K + 1) ^ S := by ring
+    have h3 : (S + 1) * (K + 1) ^ S ≤ k * (S + 1) * (K + 1) ^ S := by
+      have h4 : (S + 1) * (K + 1) ^ S = 1 * (S + 1) * (K + 1) ^ S := by ring
+      rw [h4]
+      exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hk)
+    calc S * ((K + 1) ^ S + 1) ≤ S * ((K + 1) ^ S) + (K + 1) ^ S := h1
+      _ = (S + 1) * (K + 1) ^ S := h2
+      _ ≤ k * (S + 1) * (K + 1) ^ S := h3
+  calc k₀ * (4 * m + 9) + (2 * m + 3) ≤ S * ((K + 1) ^ S + 1) := htot
+    _ ≤ k * (S + 1) * (K + 1) ^ S := hfin
+    _ ≤ configCount k K S := by unfold configCount; omega
+
 end T5
 end PvsNP
