@@ -36,6 +36,11 @@ namespace PvsNP
 namespace T9G
 
 open PvsNP Lookup Lookup.CfgCodec
+open PvsNP.T9E (walkR walkL walkR_run walkL_run)
+open PvsNP.T9F (walkR_safe walkL_safe)
+open PvsNP.T9 (srcSeg)
+open PvsNP.T9C (roundMid roundSuf roundIn roundIn_right)
+open PvsNP.Search5Run (seq_round)
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -542,6 +547,253 @@ theorem sr_loop_safe (n m : ℕ) (hn : 4 ≤ n) :
       have := ih hi2 L (Z.rotate 1) hZ1 hZY1 R (j - (2 * n - 1)) hj'
       rw [show j = (2 * n - 1) + (j - (2 * n - 1)) from by omega, TM.run_add, hrot, hbsi]
       exact this
+
+/-! ## 9. `NoY` 工具：格子串与源段 -/
+
+theorem noY_replicate_o : ∀ n : ℕ, NoY (List.replicate n o)
+  | 0 => noY_nil
+  | n + 1 => by
+    rw [List.replicate_succ]
+    refine noY_append (l₁ := [o]) ?_ (noY_replicate_o n)
+    intro c hc
+    rw [List.mem_singleton] at hc
+    subst hc
+    decide
+
+theorem noY_encCellW (W v : ℕ) : NoY (encCellW W v) := by
+  intro c hc
+  unfold encCellW at hc
+  rcases List.mem_append.mp hc with h | h
+  · rw [List.eq_of_mem_replicate h]; decide
+  · rcases List.mem_cons.mp h with rfl | h
+    · decide
+    · rw [List.eq_of_mem_replicate h]; decide
+
+theorem noY_encHeadW (W v : ℕ) : NoY (encHeadW W v) := by
+  intro c hc
+  unfold encHeadW at hc
+  rcases List.mem_append.mp hc with h | h
+  · rw [List.eq_of_mem_replicate h]; decide
+  · rcases List.mem_cons.mp h with rfl | h
+    · decide
+    · rw [List.eq_of_mem_replicate h]; decide
+
+theorem noY_encCellsW (W : ℕ) : ∀ vs : List (ℕ × Bool), NoY (encCellsW W vs)
+  | [] => noY_nil
+  | (v, b) :: t => by
+    have hcell : NoY (if b then encHeadW W v else encCellW W v) := by
+      cases b
+      · exact noY_encCellW W v
+      · exact noY_encHeadW W v
+    exact noY_append hcell (noY_encCellsW W t)
+
+theorem noY_srcSeg (k : ℕ) : NoY (srcSeg k) := by
+  have h1 : srcSeg k = s :: Lookup.encU k := rfl
+  have h2 : Lookup.encU k = List.replicate (k + 1) o ++ [z] := rfl
+  rw [h1, h2]
+  refine noY_append (l₁ := [s]) ?_ (noY_append (l₁ := List.replicate (k + 1) o)
+    (noY_replicate_o (k + 1)) ?_)
+  · intro c hc
+    rw [List.mem_singleton] at hc
+    subst hc
+    decide
+  · intro c hc
+    rw [List.mem_singleton] at hc
+    subst hc
+    decide
+
+/-- 非空表 = 首符号 :: 尾。 -/
+theorem cons_headD_tail {l : List ΓL} (h : l ≠ []) : l.headD z :: l.tail = l := by
+  cases l with
+  | nil => exact absurd rfl h
+  | cons a t => rfl
+
+/-! ## 10. 总装：`walkR (2W+1) ▸ segRot n m ▸ walkL (2W+1)` -/
+
+/-- **原地对调机**：右走 `2W+1` 到区首 ▸ 区左旋 `m` 次 ▸ 左走 `2W+1` 回 home。 -/
+def segSwap (W n m : ℕ) : TM ((((ℕ ⊕ Fin 2) ⊕ QSW) ⊕ (ℕ ⊕ Fin 2))) ΓL :=
+  ((walkR (2 * W + 1)).seq (segRot n m)).seq (walkL (2 * W + 1))
+
+theorem segSwap_blank (W n m : ℕ) : (segSwap W n m).blank = z := rfl
+
+theorem segSwap_accept (W n m : ℕ) :
+    (segSwap W n m).accept = Sum.inr (Sum.inr (1 : Fin 2)) := rfl
+
+theorem segSwap_reject (W n m : ℕ) :
+    (segSwap W n m).reject = Sum.inr (Sum.inr (0 : Fin 2)) := rfl
+
+/-- **总装的一次运行**：入口 `s ▸ L │ hd │ pre │ Z │ R6`，出口 `s ▸ L │ hd │ pre │ Z左旋m │ R6`，
+`4W + 6 + m·(2n-1)` 步，全程不停机（`|pre| = 2W`、`|Z| = n ≥ 4`）。 -/
+theorem segSwap_core (W n m : ℕ) (hn : 4 ≤ n) (hm : 1 ≤ m)
+    (s0 : ΓL) (Ls : List ΓL) (hd : ΓL) (pre : List ΓL) (hpre : pre.length = 2 * W)
+    (z0 : ΓL) (zt : List ΓL) (hzl : zt.length + 1 = n) (hzy : NoY (z0 :: zt))
+    (R6 : List ΓL) :
+    (segSwap W n m).run (4 * W + 6 + m * (2 * n - 1))
+        ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s0 :: Ls, hd, pre ++ (z0 :: (zt ++ R6))⟩
+      = ⟨Sum.inr (Sum.inr (1 : Fin 2)), s0 :: Ls, hd, pre ++ (((z0 :: zt).rotate m) ++ R6)⟩
+    ∧ ∀ j < 4 * W + 6 + m * (2 * n - 1),
+        ((segSwap W n m).run j
+          ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s0 :: Ls, hd,
+            pre ++ (z0 :: (zt ++ R6))⟩).state ≠ (segSwap W n m).accept
+        ∧ ((segSwap W n m).run j
+          ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s0 :: Ls, hd,
+            pre ++ (z0 :: (zt ++ R6))⟩).state ≠ (segSwap W n m).reject := by
+  have hzn : (z0 :: zt).length = n := by simp; omega
+  -- ① walkR 段
+  have hw : (walkR (2 * W + 1)).run (2 * W + 2)
+      ⟨Sum.inl (2 * W + 1), s0 :: Ls, hd, pre ++ (z0 :: (zt ++ R6))⟩
+      = ⟨Sum.inr (1 : Fin 2), pre.reverse ++ hd :: (s0 :: Ls), z0, zt ++ R6⟩ := by
+    have h := walkR_run (2 * W + 1) pre (s0 :: Ls) hd z0 (zt ++ R6)
+    rw [hpre] at h
+    exact h
+  -- ② segRot 段
+  have hs : (segRot n m).run (m * (2 * n - 1))
+      ⟨Sum.inl (m, (false, n - 1, y)), pre.reverse ++ hd :: (s0 :: Ls), z0, zt ++ R6⟩
+      = ⟨Sum.inr (0 : Fin 2), pre.reverse ++ hd :: (s0 :: Ls),
+          ((z0 :: zt).rotate m).headD z, ((z0 :: zt).rotate m).tail ++ R6⟩ := by
+    have h := sr_loop_run n m hn m hm (pre.reverse ++ hd :: (s0 :: Ls)) (z0 :: zt) hzn hzy R6
+    simpa using h
+  -- ③ 左走段
+  have hq : ((z0 :: zt).rotate m) ≠ [] := by
+    intro hnil
+    have hl : ((z0 :: zt).rotate m).length = n := by rw [List.length_rotate, hzn]
+    rw [hnil] at hl
+    simp at hl
+    omega
+  have hwl : (walkL (2 * W + 1)).run (2 * W + 2)
+      ⟨Sum.inl (2 * W + 1), pre.reverse ++ hd :: (s0 :: Ls),
+        ((z0 :: zt).rotate m).headD z, ((z0 :: zt).rotate m).tail ++ R6⟩
+      = ⟨Sum.inr (1 : Fin 2), s0 :: Ls, hd,
+          pre ++ (((z0 :: zt).rotate m) ++ R6)⟩ := by
+    have h := walkL_run (2 * W + 1) pre.reverse hd s0 Ls
+      (((z0 :: zt).rotate m).headD z) (((z0 :: zt).rotate m).tail ++ R6)
+    rw [List.length_reverse, hpre] at h
+    rw [h]
+    simp only [List.reverse_reverse]
+    rw [← List.cons_append, cons_headD_tail hq]
+  -- ④ 第一次串接
+  obtain ⟨hr1, hs1⟩ := seq_round (walkR (2 * W + 1)) (segRot n m) (by rfl)
+    ⟨Sum.inl (2 * W + 1), s0 :: Ls, hd, pre ++ (z0 :: (zt ++ R6))⟩ (2 * W + 2)
+    ⟨Sum.inr (1 : Fin 2), pre.reverse ++ hd :: (s0 :: Ls), z0, zt ++ R6⟩ hw
+    (fun i hi => walkR_safe (2 * W + 1) (2 * W + 1) (s0 :: Ls) hd
+      (pre ++ (z0 :: (zt ++ R6))) i (by omega))
+    rfl
+    (m * (2 * n - 1))
+    ⟨Sum.inr (0 : Fin 2), pre.reverse ++ hd :: (s0 :: Ls),
+      ((z0 :: zt).rotate m).headD z, ((z0 :: zt).rotate m).tail ++ R6⟩ hs
+    (fun i hi => sr_loop_safe n m hn m hm (pre.reverse ++ hd :: (s0 :: Ls)) (z0 :: zt)
+      hzn hzy R6 i hi)
+  -- ⑤ 第二次串接
+  obtain ⟨hr2, hs2⟩ := seq_round ((walkR (2 * W + 1)).seq (segRot n m)) (walkL (2 * W + 1))
+    (by rfl)
+    ⟨Sum.inl (Sum.inl (2 * W + 1)), s0 :: Ls, hd, pre ++ (z0 :: (zt ++ R6))⟩
+    (2 * W + 2 + 1 + m * (2 * n - 1))
+    ⟨Sum.inr (Sum.inr (0 : Fin 2)), pre.reverse ++ hd :: (s0 :: Ls),
+      ((z0 :: zt).rotate m).headD z, ((z0 :: zt).rotate m).tail ++ R6⟩ hr1
+    hs1 rfl (2 * W + 2)
+    ⟨Sum.inr (1 : Fin 2), s0 :: Ls, hd, pre ++ (((z0 :: zt).rotate m) ++ R6)⟩ hwl
+    (fun i hi => walkL_safe (2 * W + 1) (2 * W + 1) (pre.reverse ++ hd :: (s0 :: Ls))
+      (((z0 :: zt).rotate m).headD z) (((z0 :: zt).rotate m).tail ++ R6) i (by omega))
+  refine ⟨?_, ?_⟩
+  · rw [show (2 * W + 2 + 1 + m * (2 * n - 1)) + 1 + (2 * W + 2) = 4 * W + 6 + m * (2 * n - 1)
+      from by omega] at hr2
+    exact hr2
+  · intro j hj
+    have := hs2 j (by
+      rw [show (2 * W + 2 + 1 + m * (2 * n - 1)) + 1 + (2 * W + 2)
+        = 4 * W + 6 + m * (2 * n - 1) from by omega]
+      exact hj)
+    exact this
+
+
+/-! ## 11. 缝里的格块 `B` -/
+
+/-- 缝里挡路的格块 `B = encCellsW W (A ++ [(a,false),(k,true)])`。 -/
+def seamB (W : ℕ) (A : List (ℕ × Bool)) (a k : ℕ) : List ΓL :=
+  encCellsW W (A ++ [(a, false), (k, true)])
+
+/-- 区的长度 `n = |B| + k + 3`（`srcSeg k = s :: o^(k+1) z` 长 `k+3`）。 -/
+def seamN (W : ℕ) (A : List (ℕ × Bool)) (a k : ℕ) : ℕ :=
+  (seamB W A a k).length + k + 3
+
+/-- 总步数：`4W + 6 + |B|·(2n-1)`。 -/
+def seamSteps (W : ℕ) (A : List (ℕ × Bool)) (a k : ℕ) : ℕ :=
+  4 * W + 6 + (seamB W A a k).length * (2 * seamN W A a k - 1)
+
+theorem seamB_length (W : ℕ) (A : List (ℕ × Bool)) (a k : ℕ)
+    (hA : ∀ p ∈ A, p.1 + 2 ≤ W) (ha : a + 2 ≤ W) (hk : k + 2 ≤ W) :
+    (seamB W A a k).length = W * (A.length + 2) := by
+  unfold seamB
+  rw [encCellsW_length]
+  · simp
+  · intro p hp
+    rcases List.mem_append.mp hp with hp | hp
+    · exact hA p hp
+    · rcases List.mem_cons.mp hp with rfl | hp
+      · exact ha
+      · rw [List.mem_singleton] at hp
+        subst hp
+        exact hk
+
+/-! ## 12. `#eval`：两组真跑（逐字核） -/
+
+section Eval
+
+/-- W=5、`A=[]`、`a=3`、`k=1`：`B` 长 10、`n=14`。 -/
+def tB1 : List ΓL := seamB 5 [] 3 1
+def tN1 : ℕ := seamN 5 [] 3 1
+def tS1 : ℕ := seamSteps 5 [] 3 1
+/-- W=6、`A=[(0,false)]`、`a=4`、`k=3`：`B` 长 18、`n=24`。 -/
+def tB2 : List ΓL := seamB 6 [(0, false)] 4 3
+def tN2 : ℕ := seamN 6 [(0, false)] 4 3
+def tS2 : ℕ := seamSteps 6 [(0, false)] 4 3
+
+/-- 第 1 组的入口格局（缝的入口 = `oneStepOut` 出口形状）。 -/
+def tIn1 : Cfg ((((ℕ ⊕ Fin 2) ⊕ QSW) ⊕ (ℕ ⊕ Fin 2))) ΓL :=
+  ⟨Sum.inl (Sum.inl (Sum.inl (2 * 5 + 1))), s :: [], o,
+    roundMid 5 2 ++ (encCellW 5 2 ++ (tB1 ++ (s :: (Lookup.encU 1 ++ []))))⟩
+
+def tIn2 : Cfg ((((ℕ ⊕ Fin 2) ⊕ QSW) ⊕ (ℕ ⊕ Fin 2))) ΓL :=
+  ⟨Sum.inl (Sum.inl (Sum.inl (2 * 6 + 1))), s :: [], o,
+    roundMid 6 2 ++ (encCellW 6 2 ++ (tB2 ++ (s :: (Lookup.encU 3 ++ []))))⟩
+
+-- 尺寸账
+#eval (tB1.length, tN1, tS1, 2 * tN1 - 1)
+#eval (tB2.length, tN2, tS2, 2 * tN2 - 1)
+-- 入口右文长度（应与 `roundIn` 入口一致）
+#eval (tIn1.right.length, (T9C.roundIn 5 2 1 [] (tB1 ++ [])).right.length)
+#eval (tIn2.right.length, (T9C.roundIn 6 2 3 [] (tB2 ++ [])).right.length)
+-- 真跑第 1 组
+#eval ((segSwap 5 tN1 tB1.length).run tS1 tIn1).state
+#eval ((segSwap 5 tN1 tB1.length).run tS1 tIn1).left
+#eval ((segSwap 5 tN1 tB1.length).run tS1 tIn1).head
+#eval ((segSwap 5 tN1 tB1.length).run tS1 tIn1).right
+#eval ((T9C.roundIn 5 2 1 [] (tB1 ++ [])).left,
+        (T9C.roundIn 5 2 1 [] (tB1 ++ [])).head,
+        (T9C.roundIn 5 2 1 [] (tB1 ++ [])).right)
+-- 真跑第 2 组
+#eval ((segSwap 6 tN2 tB2.length).run tS2 tIn2).state
+#eval ((segSwap 6 tN2 tB2.length).run tS2 tIn2).left
+#eval ((segSwap 6 tN2 tB2.length).run tS2 tIn2).head
+#eval ((segSwap 6 tN2 tB2.length).run tS2 tIn2).right
+#eval ((T9C.roundIn 6 2 3 [] (tB2 ++ [])).left,
+        (T9C.roundIn 6 2 3 [] (tB2 ++ [])).head,
+        (T9C.roundIn 6 2 3 [] (tB2 ++ [])).right)
+-- 逐字核（布尔）
+#eval (((segSwap 5 tN1 tB1.length).run tS1 tIn1).left == (T9C.roundIn 5 2 1 [] tB1).left
+        && ((segSwap 5 tN1 tB1.length).run tS1 tIn1).head == (T9C.roundIn 5 2 1 [] tB1).head
+        && ((segSwap 5 tN1 tB1.length).run tS1 tIn1).right == (T9C.roundIn 5 2 1 [] tB1).right)
+#eval (((segSwap 6 tN2 tB2.length).run tS2 tIn2).left == (T9C.roundIn 6 2 3 [] tB2).left
+        && ((segSwap 6 tN2 tB2.length).run tS2 tIn2).head == (T9C.roundIn 6 2 3 [] tB2).head
+        && ((segSwap 6 tN2 tB2.length).run tS2 tIn2).right == (T9C.roundIn 6 2 3 [] tB2).right)
+-- 带长不变（置换）
+#eval (((segSwap 5 tN1 tB1.length).run tS1 tIn1).right.length == tIn1.right.length,
+        ((segSwap 6 tN2 tB2.length).run tS2 tIn2).right.length == tIn2.right.length)
+-- 出口带子里 `y` 的个数 = 0
+#eval (((segSwap 5 tN1 tB1.length).run tS1 tIn1).right.filter (fun c => c == y)).length
+#eval (((segSwap 6 tN2 tB2.length).run tS2 tIn2).right.filter (fun c => c == y)).length
+
+end Eval
 
 end T9G
 end PvsNP
