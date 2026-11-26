@@ -524,5 +524,157 @@ theorem loop_nonePT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
     have := not_halted_run_add (loopTM B) hAB hBC
     simpa only [show K1 + (t + 1) + (m + 1) = K1 + (t + 1 + (m + 1)) by omega] using this
 
+/-! ## 7. 真验证器 `Bpar` 落在 `homeBlanks` 接口上（`tail = 1`） -/
+
+/-- `Bpar` 的起点就是扫描态 `sc false`（`Fin 7` 的 `0`）。 -/
+theorem Bpar_start_sc : Bpar.start = sc false := rfl
+
+/-- 扫描段（带一格尾随空白）：那一格是**真实存在**的格子，踩上去行为不变。 -/
+theorem par_scan_gen_b1 (p : Bool) :
+    ∀ (bs : List Bool) (L : List (Option Bool)) (b : Bool),
+      Bpar.run (bs.length + 1) ⟨sc p, L, some b, pack bs ++ [none]⟩ =
+        ⟨sc (parFrom p (b :: bs)), (pack (b :: bs)).reverse ++ L, none, []⟩
+  | [], L, b => by simpa [parFrom_cons] using par_step_scan_cons p b L none []
+  | c :: cs, L, b => by
+    rw [parFrom_cons]
+    have hstep : Bpar.run 1 (⟨sc p, L, some b, pack (c :: cs) ++ [none]⟩ :
+        Cfg (Fin 7) (Option Bool)) =
+        ⟨sc (xor p b), some b :: L, some c, pack cs ++ [none]⟩ := by
+      simpa [pack_cons] using par_step_scan_cons p b L (some c) (pack cs ++ [none])
+    have hlen : (c :: cs).length + 1 = 1 + (cs.length + 1) := by
+      simp only [List.length_cons]; omega
+    rw [hlen, TM.run_add, hstep, par_scan_gen_b1 (xor p b) cs (some b :: L) c]
+    simp [pack_cons, List.reverse_cons, List.append_assoc]
+
+/-- `Bpar` 扫描段（`homeBlanks` 形）：`|bs|` 步扫到候选右边那格空白（它是真实格子）。 -/
+theorem Bpar_run_blanksOne (p : Bool) (bs : List Bool) (h : bs ≠ []) :
+    Bpar.run bs.length (homeBlanks (sc p) bs 1) =
+      ⟨sc (parFrom p bs), (pack bs).reverse ++ [none], none, []⟩ := by
+  cases bs with
+  | nil => exact absurd rfl h
+  | cons c cs =>
+    rw [homeBlanks_cons]
+    simpa using par_scan_gen_b1 p cs [none] c
+
+/-- **`Bpar` 是真内层机（`homeBlanks` 形，`tail = 1`）**：`2|bs|+2` 步跑完，
+终点是「在家 + 一格空白」，停机态由奇偶决定。 -/
+theorem Bpar_run_blanksOne_full (bs : List Bool) (h : bs ≠ []) :
+    Bpar.run (2 * bs.length + 2) (homeBlanks Bpar.start bs 1) =
+      homeBlanks (haltOf (parFrom false bs)) bs 1 := by
+  cases bs with
+  | nil => exact absurd rfl h
+  | cons c cs =>
+    have hne : (c :: cs) ≠ [] := by simp
+    rw [Bpar_start_sc]
+    rw [show 2 * (c :: cs).length + 2 = (c :: cs).length + ((c :: cs).length + 2) by
+        simp only [List.length_cons]; omega, TM.run_add,
+      Bpar_run_blanksOne false (c :: cs) hne,
+      par_return (parFrom false (c :: cs)) (c :: cs) hne]
+
+/-- 空候选那一支（`m = 0`）：`2` 步从「在家 + 一格空白」跑到接受态，空白仍是一格。 -/
+theorem Bpar_run_blanksOne_nil :
+    Bpar.run 2 (homeBlanks Bpar.start ([] : List Bool) 1) =
+      homeBlanks Bpar.accept ([] : List Bool) 1 := by
+  rw [Bpar_start_sc]
+  simp [homeBlanks, Bpar, sc, TM.run, TM.step, TM.halted, TM.move]
+
+/-- `Bpar` 的安全半句（`homeBlanks` 形）：`2|bs|+2` 步之前从不停机。 -/
+theorem Bpar_safe_blanksOne (bs : List Bool) (h : bs ≠ []) :
+    ∀ i < 2 * bs.length + 2,
+      (Bpar.run i (homeBlanks Bpar.start bs 1)).state ≠ Bpar.accept ∧
+        (Bpar.run i (homeBlanks Bpar.start bs 1)).state ≠ Bpar.reject := by
+  cases bs with
+  | nil => exact absurd rfl h
+  | cons c cs =>
+    have hne : (c :: cs) ≠ [] := by simp
+    rw [Bpar_start_sc]
+    have hscan : Bpar.run (c :: cs).length (homeBlanks (sc false) (c :: cs) 1) =
+        (⟨sc (parFrom false (c :: cs)), (pack (c :: cs)).reverse ++ [none], none, []⟩ :
+          Cfg (Fin 7) (Option Bool)) :=
+      Bpar_run_blanksOne false (c :: cs) hne
+    have hE1 : ¬Bpar.halted (Bpar.run (c :: cs).length (homeBlanks (sc false) (c :: cs) 1)) := by
+      rw [hscan]
+      exact Bpar_nonhalt_sc _ _ _ _
+    have hsplit : (c :: cs).dropLast ++ [(c :: cs).getLast hne] = (c :: cs) :=
+      List.dropLast_append_getLast hne
+    have hpre : Bpar.run ((c :: cs).dropLast.length + 2)
+        (⟨sc (parFrom false (c :: cs)), (pack (c :: cs)).reverse ++ [none], none, []⟩ :
+          Cfg (Fin 7) (Option Bool)) =
+        ⟨rw (parFrom false (c :: cs)), [], none, pack (c :: cs) ++ [none]⟩ := by
+      have h0 := par_prehalt (parFrom false (c :: cs)) (c :: cs).dropLast ((c :: cs).getLast hne)
+      rw [hsplit] at h0
+      exact h0
+    have hpre_nh : ¬Bpar.halted (Bpar.run ((c :: cs).dropLast.length + 2)
+        (⟨sc (parFrom false (c :: cs)), (pack (c :: cs)).reverse ++ [none], none, []⟩ :
+          Cfg (Fin 7) (Option Bool))) := by
+      rw [hpre]
+      exact Bpar_nonhalt_rw _ _ _ _
+    have hdl : (c :: cs).dropLast.length = (c :: cs).length - 1 := by simp
+    have hA : ∀ j < (c :: cs).length,
+        ¬Bpar.halted (Bpar.run j (homeBlanks (sc false) (c :: cs) 1)) :=
+      fun j _ => TM.not_halted_run_le Bpar (by omega) hE1
+    have hB : ∀ j < (c :: cs).length + 2,
+        ¬Bpar.halted (Bpar.run j (Bpar.run (c :: cs).length
+          (homeBlanks (sc false) (c :: cs) 1))) := by
+      intro j hj
+      rw [hscan]
+      exact TM.not_halted_run_le Bpar (by omega) hpre_nh
+    have hjoin := not_halted_run_add Bpar hA hB
+    intro i hi
+    have hh := hjoin i (by simp only [List.length_cons] at hi ⊢; omega)
+    exact ⟨fun hc => hh (Or.inl hc), fun hc => hh (Or.inr hc)⟩
+
+/-- **`Bpar` 满足 `homeBlanks` 形有界接口（`tail = 1`，`b = 2m+2`）**。 -/
+theorem Bpar_cleanHaltsPTB (m : ℕ) : CleanHaltsPTB Bpar m (2 * m + 2) 1 := by
+  intro bs hlen
+  cases bs with
+  | nil =>
+    refine ⟨2, by omega, Or.inl Bpar_run_blanksOne_nil, ?_⟩
+    intro i hi
+    interval_cases i
+    · have h0 : (Bpar.run 0 (homeBlanks Bpar.start ([] : List Bool) 1)).state = (0 : Fin 7) :=
+        rfl
+      rw [h0]; simp [Bpar]
+    · have h1 : (Bpar.run 1 (homeBlanks Bpar.start ([] : List Bool) 1)).state = (2 : Fin 7) := by
+        rw [Bpar_start_sc]
+        simp [homeBlanks, Bpar, sc, TM.run, TM.step, TM.halted, TM.move]
+      rw [h1]; simp [Bpar]
+  | cons c cs =>
+    refine ⟨2 * (c :: cs).length + 2, ?_, ?_, ?_⟩
+    · simp only [List.length_cons] at hlen ⊢; omega
+    · have hfull := Bpar_run_blanksOne_full (c :: cs) (by simp)
+      rcases homeBlanks_haltOf (c :: cs) with h' | h'
+      · exact Or.inl (hfull.trans h')
+      · exact Or.inr (hfull.trans h')
+    · intro i hi
+      exact Bpar_safe_blanksOne (c :: cs) (by simp) i
+        (by simp only [List.length_cons] at hlen hi ⊢; omega)
+
+/-- `Bpar` 在奇偶为 `true`（奇数个 `1`）的候选上：拒绝（`homeBlanks` 形，`tail = 1`）。 -/
+theorem Bpar_reject_of_parFrom (bs : List Bool) (h : bs ≠ []) (hp : parFrom false bs = true) :
+    Bpar.run (2 * bs.length + 2) (homeBlanks Bpar.start bs 1) = homeBlanks Bpar.reject bs 1 := by
+  rw [Bpar_run_blanksOne_full bs h, hp]
+  rfl
+
+/-- `Bpar` 在奇偶为 `false`（偶数个 `1`）的候选上：接受（`homeBlanks` 形，`tail = 1`）。 -/
+theorem Bpar_accept_of_parFrom (bs : List Bool) (h : bs ≠ []) (hp : parFrom false bs = false) :
+    Bpar.run (2 * bs.length + 2) (homeBlanks Bpar.start bs 1) = homeBlanks Bpar.accept bs 1 := by
+  rw [Bpar_run_blanksOne_full bs h, hp]
+  rfl
+
+/-- **真内层机落地**：`Bpar` 在某个候选上拒绝 ⇒ 枚举循环接受（`tail = 1`）。
+接口束全部用本文件证的真东西，一个假设不留。 -/
+theorem loop_accepts_of_Bpar_reject (m : ℕ) (_hm : 1 ≤ m) {k₀ : ℕ} {s : List Bool}
+    (hinc : incN k₀ (List.replicate m false) = some s) (hlen : s.length = m)
+    (hne : s ≠ []) (hp : parFrom false s = true) :
+    ∃ (K : ℕ) (s' : List Bool),
+      K ≤ k₀ * (2 * m + 2 + 2 * m + 7) + (2 * m + 2) + 1 ∧
+      (loopTM Bpar).run K (homeBlanks (Sum.inl Bpar.start) (List.replicate m false) 1)
+        = homeBlanks (Sum.inr 4) s' 1 := by
+  refine loop_some_reject_acceptsPT Bpar rfl (by decide) (by decide) (by decide)
+    (Bpar_cleanHaltsPTB m) hinc (by omega) (Bpar_reject_of_parFrom s hne hp) ?_
+  intro i hi
+  exact Bpar_safe_blanksOne s hne i (by omega)
+
 end EnumLoop
 end PvsNP
