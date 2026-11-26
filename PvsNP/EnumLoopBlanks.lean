@@ -1,0 +1,281 @@
+import PvsNP.EnumInner
+
+/-!
+# T7 · 甲路线：枚举循环的接口重述到「在家伙 + `tail` 格尾随空白」
+
+入口形状 `homeBlanks q bs tail`（定义在 `EnumInner`），出口同形状；`tail` 是显式参数，
+真验证器 `Bpar` 那台取 `tail = 1`（`Bpar_run_blanksOne`）。旧文件 `EnumLoop.lean`
+一行未动：本文件所有定理新名带 `PT` 后缀。
+
+多出来的尾随空白只在「全 1 溢出」那一步被计数器读到；读到的是 `none`，行为仍是
+「写 `0`、落本机拒绝态」，只是溢出后还剩 `tail-1` 格空白 —— 引理 `loop_overflow_step_b`
+/ `loop_overflow_chain_b`，这是重述里唯一有语义内容的地方。
+
+步数一律看定理陈述（文件头不抄数字）。
+-/
+
+namespace PvsNP
+namespace EnumLoop
+
+open PvsNP.Count
+
+variable {Qb : Type} [DecidableEq Qb]
+
+/-! ## 1. `homeBlanks` 的形状与投影 -/
+
+@[simp] theorem homeBlanks_nil {Q : Type} (q : Q) (k : ℕ) :
+    homeBlanks q ([] : List Bool) k = ⟨q, [none], none, List.replicate k none⟩ := rfl
+
+@[simp] theorem homeBlanks_cons {Q : Type} (q : Q) (b : Bool) (rest : List Bool) (k : ℕ) :
+    homeBlanks q (b :: rest) k =
+      ⟨q, [none], some b, pack rest ++ List.replicate k none⟩ := rfl
+
+/-- `homeBlanks` 的状态投影。 -/
+theorem homeBlanks_state_self {Q : Type} (q : Q) (bs : List Bool) (k : ℕ) :
+    (homeBlanks q bs k).state = q := by
+  cases bs <;> rfl
+
+/-- 打包进 `Q ⊕ Fin 6` 左半边 = 先在 `Q` 里取「在家 + 空白」再包装。 -/
+theorem wrapInl_homeBlanks {Q : Type} (q : Q) (bs : List Bool) (k : ℕ) :
+    wrapInl (homeBlanks q bs k) = homeBlanks (Sum.inl q) bs k := by
+  cases bs <;> rfl
+
+/-- 「在家 + 空白」格局在 `inl` 半边永远不停机。 -/
+theorem homeBlanks_nonhalt_inl (B : TM Qb (Option Bool)) (q : Qb) (bs : List Bool) (k : ℕ) :
+    ¬(loopTM B).halted (homeBlanks (Sum.inl q) bs k) := by
+  cases bs with
+  | nil => simpa only [homeBlanks_nil] using loop_nonhalt_inl B q _ _ _
+  | cons b rest => simpa only [homeBlanks_cons] using loop_nonhalt_inl B q _ _ _
+
+/-- 「在家 + 空白」格局在计数器态 1 不停机。 -/
+theorem homeBlanks_nonhalt_inr1 (B : TM Qb (Option Bool)) (bs : List Bool) (k : ℕ) :
+    ¬(loopTM B).halted (homeBlanks (Sum.inr 1) bs k) := by
+  cases bs with
+  | nil =>
+    simpa only [homeBlanks_nil] using loop_nonhalt_inr B 1 (by decide) (by decide) _ _ _
+  | cons b rest =>
+    simpa only [homeBlanks_cons] using loop_nonhalt_inr B 1 (by decide) (by decide) _ _ _
+
+/-! ## 2. 溢出的语义内容：读到的是 `none`，仍落拒绝态，尾随空白剩 `tail-1` -/
+
+/-- **多出的空白只在溢出这一步被读到**：计数器状态 1 带着最后的 `1` 向右，
+右边有 `k` 格**实际存在**的空白（而不是「带子到头」）时，走的仍是同一步
+（写 `0`、右移），再一步读到 `none` 落本机拒绝态；尾随空白剩 `k-1` 格
+（`k = 0` 时与 `loop_overflow_step` 逐字相同）。 -/
+theorem loop_overflow_step_b (B : TM Qb (Option Bool)) (L : List (Option Bool)) :
+    ∀ k : ℕ,
+      (loopTM B).run 2 ⟨Sum.inr 1, L, some true, List.replicate k none⟩ =
+        ⟨Sum.inr 2, some false :: L, none, List.replicate (k - 1) none⟩
+  | 0 => by simpa using loop_overflow_step B L
+  | k + 1 => by
+    rw [List.replicate_succ]
+    simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+
+/-- **溢出主链（带尾随空白）**：`j` 个 1 之后撞上 `k` 格实际空白 —— 仍写 `0` 出新格、
+落本机拒绝态，尾随空白剩 `k-1` 格。 -/
+theorem loop_overflow_chain_b (B : TM Qb (Option Bool)) (L : List (Option Bool)) :
+    ∀ (j k : ℕ),
+      (loopTM B).run (j + 2) ⟨Sum.inr 1, L, some true,
+          List.replicate j (some true) ++ List.replicate k none⟩ =
+        ⟨Sum.inr 2, List.replicate (j + 1) (some false) ++ L, none,
+          List.replicate (k - 1) none⟩
+  | 0, k => by simpa using loop_overflow_step_b B L k
+  | j + 1, k => by
+    have hstep : (loopTM B).run 1 ⟨Sum.inr 1, L, some true,
+        List.replicate (j + 1) (some true) ++ List.replicate k none⟩ =
+        ⟨Sum.inr 1, some false :: L, some true,
+          List.replicate j (some true) ++ List.replicate k none⟩ := by
+      rw [List.replicate_succ, List.cons_append]
+      simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+    rw [show j + 1 + 2 = 1 + (j + 2) by omega, TM.run_add, hstep,
+      loop_overflow_chain_b B (some false :: L) j k]
+    simp [List.replicate_succ, List.cons_append, PvsNP.replicate_append_cons]
+
+/-- **溢出（重述版）**：全 1 候选从「在家 + `tail` 格空白」跑满，落本机拒绝态；
+带子上的 `0` 段与原来逐字相同，尾随空白剩 `tail-1` 格。 -/
+theorem loop_overflowPT (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m) (tail : ℕ) :
+    (loopTM B).run (m + 1) (homeBlanks (Sum.inr 1) (List.replicate m true) tail) =
+      ⟨Sum.inr 2, List.replicate m (some false) ++ [none], none,
+        List.replicate (tail - 1) none⟩ := by
+  obtain ⟨k, rfl⟩ : ∃ k, m = k + 1 := ⟨m - 1, by omega⟩
+  have hcfg : homeBlanks (Sum.inr 1) (List.replicate (k + 1) true) tail =
+      (⟨Sum.inr 1, [none], some true,
+        List.replicate k (some true) ++ List.replicate tail none⟩ :
+        Cfg (Qb ⊕ Fin 6) (Option Bool)) := by
+    rw [List.replicate_succ]
+    simp [homeBlanks, homeAt, homeT, pack, List.map]
+  rw [hcfg]
+  exact loop_overflow_chain_b B [none] k tail
+
+/-! ## 3. 一轮：自增 / 交接（全部在 `homeBlanks` 形上） -/
+
+/-- **一轮自增（重述版）**：`inc bs = some s` 时（不是全 1，撞不到尾随空白），
+从「在家 + `tail` 格空白」出发回到内层机起点，空白格数一格不少。 -/
+theorem loop_roundPT (B : TM Qb (Option Bool)) (bs s : List Bool) (hinc : inc bs = some s)
+    (tail : ℕ) :
+    ∃ k, k ≤ 2 * bs.length + 6 ∧
+      (loopTM B).run k (homeBlanks (Sum.inr 1) bs tail)
+        = homeBlanks (Sum.inl B.start) s tail := by
+  cases bs with
+  | nil => simp [inc] at hinc
+  | cons w rest =>
+    cases w with
+    | false =>
+      simp only [inc, Option.some.injEq] at hinc
+      subst hinc
+      refine ⟨4, by simp only [List.length_cons]; omega, ?_⟩
+      rw [homeBlanks_cons, homeBlanks_cons]
+      exact loop_cycle_zero B (pack rest ++ List.replicate tail none)
+    | true =>
+      obtain ⟨j, R', hR, hs⟩ := inc_true_split rest s hinc
+      refine ⟨2 * j + 6, ?_, ?_⟩
+      · rw [hR]; simp [List.length_append, List.length_replicate]; omega
+      · rw [hR, hs]
+        show (loopTM B).run (2 * j + 6)
+            ⟨Sum.inr 1, [none], some true,
+              pack (List.replicate j true ++ false :: R') ++ List.replicate tail none⟩ =
+          ⟨Sum.inl B.start, [none], some false,
+            pack (List.replicate j false ++ true :: R') ++ List.replicate tail none⟩
+        simpa [pack, List.map, homeT, pack_append, pack_replicate, List.replicate_succ,
+          List.cons_append, List.append_assoc]
+          using loop_cycle_carry B j (pack R' ++ List.replicate tail none)
+
+/-- 交接：内层机接受态 → 计数器（开始自增），空白格数不变。 -/
+theorem loop_handoffPT (B : TM Qb (Option Bool)) (bs : List Bool) (tail : ℕ) :
+    (loopTM B).run 1 (homeBlanks (Sum.inl B.accept) bs tail)
+      = homeBlanks (Sum.inr 1) bs tail := by
+  cases bs <;> simp [homeBlanks, TM.run, TM.step, TM.halted, loopTM, TM.move]
+
+/-- 交接：内层机拒绝态 → 本机接受态（带子原样，空白格数不变）。 -/
+theorem loop_handoff_rejectPT (B : TM Qb (Option Bool)) (hne : B.reject ≠ B.accept)
+    (bs : List Bool) (tail : ℕ) :
+    (loopTM B).run 1 (homeBlanks (Sum.inl B.reject) bs tail)
+      = homeBlanks (Sum.inr 4) bs tail := by
+  cases bs <;> simp [homeBlanks, TM.run, TM.step, TM.halted, loopTM, TM.move, hne]
+
+/-- 内层机那一段（`homeBlanks` 形）：与 `B` 自己的 run 逐步同步。 -/
+theorem loop_run_inner_toPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (bs : List Bool) (t : ℕ) (q : Qb) (tail : ℕ)
+    (hbody : B.run t (homeBlanks B.start bs tail) = homeBlanks q bs tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+      (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject) :
+    (loopTM B).run t (homeBlanks (Sum.inl B.start) bs tail)
+      = homeBlanks (Sum.inl q) bs tail := by
+  cases bs with
+  | nil =>
+    rw [homeBlanks_nil, homeBlanks_nil]
+    refine (loop_run_inl B hblank (homeBlanks B.start [] tail) t hsafe).trans ?_
+    rw [hbody]
+    rfl
+  | cons b rest =>
+    rw [homeBlanks_cons, homeBlanks_cons]
+    refine (loop_run_inl B hblank (homeBlanks B.start (b :: rest) tail) t hsafe).trans ?_
+    rw [hbody]
+    rfl
+
+/-- 一轮的前半段（内层机接受）：`t` 步 + 交接 1 步，落在计数器态 1。 -/
+theorem loop_head_runPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (bs : List Bool) (t : ℕ) (tail : ℕ)
+    (hbody : B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+      (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject) :
+    (loopTM B).run (t + 1) (homeBlanks (Sum.inl B.start) bs tail)
+      = homeBlanks (Sum.inr 1) bs tail := by
+  rw [TM.run_add, loop_run_inner_toPT B hblank bs t B.accept tail hbody hsafe, loop_handoffPT]
+
+/-- 一轮的前半段（内层机拒绝）：`t` 步 + 交接 1 步，落在本机接受态。 -/
+theorem loop_head_run_rejectPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (bs : List Bool) (t : ℕ) (tail : ℕ)
+    (hbody : B.run t (homeBlanks B.start bs tail) = homeBlanks B.reject bs tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+      (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject) :
+    (loopTM B).run (t + 1) (homeBlanks (Sum.inl B.start) bs tail)
+      = homeBlanks (Sum.inr 4) bs tail := by
+  rw [TM.run_add, loop_run_inner_toPT B hblank bs t B.reject tail hbody hsafe,
+    loop_handoff_rejectPT B hne]
+
+/-- 一轮的前半段全程不停机（内层机接受那种）。 -/
+theorem loop_head_nonhaltPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (bs : List Bool) (t : ℕ) (tail : ℕ)
+    (hbody : B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+      (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject) :
+    ∀ i < t + 1, ¬(loopTM B).halted ((loopTM B).run i (homeBlanks (Sum.inl B.start) bs tail)) := by
+  have hmid := loop_head_runPT B hblank bs t tail hbody hsafe
+  have h1 : ¬(loopTM B).halted ((loopTM B).run (t + 1) (homeBlanks (Sum.inl B.start) bs tail)) := by
+    rw [hmid]
+    exact homeBlanks_nonhalt_inr1 B bs tail
+  intro i hi
+  exact TM.not_halted_run_le (loopTM B) (by omega) h1
+
+/-- 一轮的前半段全程不停机（内层机拒绝那种）。 -/
+theorem loop_head_nonhalt_rejectPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (bs : List Bool) (t : ℕ) (tail : ℕ)
+    (hbody : B.run t (homeBlanks B.start bs tail) = homeBlanks B.reject bs tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+      (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject) :
+    ∀ i < t + 1, ¬(loopTM B).halted ((loopTM B).run i (homeBlanks (Sum.inl B.start) bs tail)) := by
+  have hmid := loop_run_inner_toPT B hblank bs t B.reject tail hbody hsafe
+  have h1 : ¬(loopTM B).halted ((loopTM B).run t (homeBlanks (Sum.inl B.start) bs tail)) := by
+    rw [hmid]
+    exact homeBlanks_nonhalt_inl B B.reject bs tail
+  intro i hi
+  exact TM.not_halted_run_le (loopTM B) (by omega) h1
+
+/-- **一轮的 run（接受版，重述）**。 -/
+theorem loop_round_fullPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (bs bs' : List Bool) (t k₁ : ℕ) (tail : ℕ)
+    (hbody : B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+      (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject)
+    (hround : (loopTM B).run k₁ (homeBlanks (Sum.inr 1) bs tail)
+      = homeBlanks (Sum.inl B.start) bs' tail) :
+    (loopTM B).run (t + 1 + k₁) (homeBlanks (Sum.inl B.start) bs tail)
+      = homeBlanks (Sum.inl B.start) bs' tail := by
+  rw [TM.run_add, loop_head_runPT B hblank bs t tail hbody hsafe, hround]
+
+/-- **一轮的 run（拒绝版，重述）**。 -/
+theorem loop_round_full_rejectPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (bs : List Bool) (t : ℕ) (tail : ℕ)
+    (hbody : B.run t (homeBlanks B.start bs tail) = homeBlanks B.reject bs tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+      (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject) :
+    (loopTM B).run (t + 1) (homeBlanks (Sum.inl B.start) bs tail)
+      = homeBlanks (Sum.inr 4) bs tail :=
+  loop_head_run_rejectPT B hblank hne bs t tail hbody hsafe
+
+/-- **一轮的 run（溢出版，重述）**：内层机接受 → 交接 → 计数器溢出（本机拒绝）。 -/
+theorem loop_round_overflowPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (m t : ℕ) (hm : 1 ≤ m) (tail : ℕ)
+    (hbody : B.run t (homeBlanks B.start (List.replicate m true) tail)
+      = homeBlanks B.accept (List.replicate m true) tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start (List.replicate m true) tail)).state
+      ≠ B.accept ∧ (B.run i (homeBlanks B.start (List.replicate m true) tail)).state
+      ≠ B.reject) :
+    (loopTM B).run (t + 1 + (m + 1)) (homeBlanks (Sum.inl B.start) (List.replicate m true) tail) =
+      ⟨Sum.inr 2, List.replicate m (some false) ++ [none], none,
+        List.replicate (tail - 1) none⟩ := by
+  rw [TM.run_add, loop_head_runPT B hblank (List.replicate m true) t tail hbody hsafe,
+    loop_overflowPT B m hm tail]
+
+/-- **一轮全程不停机（重述版）**。 -/
+theorem loop_round_nonhaltPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (bs hs : List Bool) (t k₁ : ℕ) (tail : ℕ)
+    (hbody : B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+      (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject)
+    (hrest : (loopTM B).run k₁ (homeBlanks (Sum.inr 1) bs tail)
+      = homeBlanks (Sum.inl B.start) hs tail) :
+    ∀ i < t + 1 + k₁, ¬(loopTM B).halted ((loopTM B).run i (homeBlanks (Sum.inl B.start) bs tail)) := by
+  have hhead := loop_head_nonhaltPT B hblank bs t tail hbody hsafe
+  have hmid := loop_head_runPT B hblank bs t tail hbody hsafe
+  have hfin : ¬(loopTM B).halted ((loopTM B).run k₁ (homeBlanks (Sum.inr 1) bs tail)) := by
+    rw [hrest]
+    exact homeBlanks_nonhalt_inl B B.start hs tail
+  refine not_halted_run_add (loopTM B) hhead ?_
+  intro j hj
+  rw [hmid]
+  exact TM.not_halted_run_le (loopTM B) (by omega) hfin
+
+end EnumLoop
+end PvsNP
