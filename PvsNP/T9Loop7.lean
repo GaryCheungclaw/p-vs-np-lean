@@ -38,7 +38,7 @@ open PvsNP.T9 (QSR srcShrink srcShrink_accept srcShrink_reject srcShrink_walk sr
   rep_w_cons rep_w_two rep_w_three)
 open PvsNP.T9E (walkR walkL walkR_run walkL_run srcShrink_run_g)
 open PvsNP.Search5Run (seq_round)
-open PvsNP.T9C (roundMid roundSuf roundTM roundSteps roundOut roundIn roundMid_eq encCellW_inj)
+open PvsNP.T9C (QMW roundMid roundSuf roundTM roundSteps roundOut roundIn roundMid_eq encCellW_inj)
 open PvsNP.T9D (roundGenIn roundGenOut roundGenOutC roundGenSteps roundGenInv roundGen_run
   roundGenIn_right roundGenOut_right roundGen_feeds_next)
 
@@ -536,6 +536,90 @@ theorem adv2_run (W q src c : ℕ) (hqW : q + 2 ≤ W) (hsW : src + 2 ≤ W) (hc
     exact h3
   · intro i hi
     exact h4 i hi
+
+/-! ## 8. 加上一轮：`advTM = 一轮 ▸ walkR ▸ srcShrink ▸ walkL`
+
+入口 `roundGenIn W q mir src L R`（`R ≠ []`，源段 `o^(src+1) z` 后面必须有东西），
+出口 `roundGenIn W q src c L (w^(src-c) ++ R)`：**镜像格变成旧源值 `src`、源段变成新值 `c`**，
+带长逐字不变（`w^(src-c)` 缓冲吸收了 `src - c` 个格子）。 -/
+
+/-- 整台复合机的状态类型。 -/
+abbrev QAdv : Type := (QMW ⊕ Fin 5) ⊕ QAdv2
+
+/-- `advTM = 一轮 ▸ walkR ▸ srcShrink ▸ walkL`。 -/
+def advTM (W src c : ℕ) : TM QAdv ΓL := roundTM.seq (advTM2 W src c)
+
+/-- 整台机器的入口（状态提进它的状态类型；`R` 整段任意，只要非空）。 -/
+def advIn (W q mir src : ℕ) (L R : List ΓL) : Cfg QAdv ΓL :=
+  ⟨Sum.inl (roundGenIn W q mir src L R).state, (roundGenIn W q mir src L R).left,
+    (roundGenIn W q mir src L R).head, (roundGenIn W q mir src L R).right⟩
+
+/-- 整台机器的出口（停在接受态；带子 = 源值已改成 `c` 的轮入口带子）。 -/
+def advOut (W q src c : ℕ) (L R : List ΓL) : Cfg QAdv ΓL :=
+  ⟨(advTM W src c).accept, s :: L, o,
+    roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU c
+      ++ (List.replicate (src - c) w ++ R))))⟩
+
+/-- **出口带子 = 换参数的轮入口带子**（下一台 `advTM` 接得上）。 -/
+theorem advOut_tape (W q src c : ℕ) (L R : List ΓL) :
+    (advOut W q src c L R).left = (roundGenIn W q src c L (List.replicate (src - c) w ++ R)).left
+      ∧ (advOut W q src c L R).head
+          = (roundGenIn W q src c L (List.replicate (src - c) w ++ R)).head
+      ∧ (advOut W q src c L R).right
+          = (roundGenIn W q src c L (List.replicate (src - c) w ++ R)).right := by
+  refine ⟨rfl, rfl, ?_⟩
+  show roundMid W q ++ (encCellW W src ++ (s :: (Lookup.encU c
+      ++ (List.replicate (src - c) w ++ R))))
+      = (roundGenIn W q src c L (List.replicate (src - c) w ++ R)).right
+  rw [roundGenIn_right]
+  simp [roundSuf]
+
+/-- 步数：一轮 + 交接 + 三段。 -/
+def advSteps (W mir src : ℕ) : ℕ := roundGenSteps W mir src + 1 + adv2Steps W src
+
+/-- `R ≠ []` 的 `cons` 展开。 -/
+theorem exists_cons_of_ne_nil {α : Type} {l : List α} (h : l ≠ []) :
+    ∃ (a : α) (t : List α), l = a :: t := by
+  cases l with
+  | nil => exact absurd rfl h
+  | cons a t => exact ⟨a, t, rfl⟩
+
+/-- **一整台 `advTM`**：源值 `src ↦ c`，镜像格 `mir ↦ src`，头回游标，全程不停机。 -/
+theorem adv_run (W q mir src c : ℕ) (hqW : q + 2 ≤ W) (hmW : mir + 2 ≤ W)
+    (hsW : src + 2 ≤ W - 1) (hck : c < src) (L : List ΓL) (R : List ΓL) (hR : R ≠ []) :
+    (advTM W src c).run (advSteps W mir src) (advIn W q mir src L R)
+        = advOut W q src c L R
+      ∧ ∀ i < advSteps W mir src,
+          ((advTM W src c).run i (advIn W q mir src L R)).state ≠ (advTM W src c).accept
+            ∧ ((advTM W src c).run i (advIn W q mir src L R)).state ≠ (advTM W src c).reject := by
+  obtain ⟨b, R1, rfl⟩ := exists_cons_of_ne_nil hR
+  have hsrcW : src + 2 ≤ W := by omega
+  have h1 := roundGen_run W q mir src hqW hmW hsW L (b :: R1)
+  have h2 := adv2_run W q src c hqW hsrcW hck L b R1
+  -- 一轮出口 → 走右机入口：只有右文需要重新关联
+  have hseam : (⟨(advTM2 W src c).start,
+      (roundGenOutC W q mir src L (b :: R1)).left,
+      (roundGenOutC W q mir src L (b :: R1)).head,
+      (roundGenOutC W q mir src L (b :: R1)).right⟩ : Cfg QAdv2 ΓL)
+      = advIn2 W q src L b R1 := by
+    have hs : (advTM2 W src c).start = (advIn2 W q src L b R1).state := rfl
+    have hl : (roundGenOutC W q mir src L (b :: R1)).left
+        = (advIn2 W q src L b R1).left := rfl
+    have hh : (roundGenOutC W q mir src L (b :: R1)).head
+        = (advIn2 W q src L b R1).head := rfl
+    have hr : (roundGenOutC W q mir src L (b :: R1)).right
+        = (advIn2 W q src L b R1).right := by
+      show (roundGenOut W q mir src L (b :: R1)).right = _
+      rw [roundGenOut_right]
+      rfl
+    rw [hs, hl, hh, hr]
+  have hacc : (roundGenOutC W q mir src L (b :: R1)).state = roundTM.accept := rfl
+  have hstep : advSteps W mir src = roundGenSteps W mir src + 1 + adv2Steps W src := rfl
+  refine seq_round roundTM (advTM2 W src c) (by rfl) (roundGenIn W q mir src L (b :: R1))
+    (roundGenSteps W mir src) (roundGenOutC W q mir src L (b :: R1)) h1.1 h1.2 hacc
+    (adv2Steps W src) (advOut2 W q src c L b R1) ?_ ?_
+  · rw [hseam]; exact h2.1
+  · rw [hseam]; exact h2.2
 
 end T9F
 end PvsNP
