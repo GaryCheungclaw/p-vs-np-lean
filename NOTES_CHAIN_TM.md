@@ -135,3 +135,65 @@
    的多项式步数上限（`∀ i ≤ n^d + d`），还得再做一次「`2^m·C·m^D ≤ n^d`」的算术
    （`m ≤ n = |x|` 已有，`enumSteps` 一族里有现成的形状）。
 3. 铺带机（§5 第 3 条）不变。
+
+---
+
+# §7 上两条留白已消（2026-11-26 晚，分支 `t5_261126`，`PvsNP/T5Arith.lean`）
+
+新文件 `PvsNP/T5Arith.lean`（10 条定理，全登记进 `Audit.lean`，`PvsNP.lean` 加一行 import；
+未改任何已有模块）。`lake build` 3318 jobs、`bash tools/gate.sh` 三项全过、零 sorry / 零 admit。
+
+## 7.1 位串 ↔ 索引桥（`b2n` / `testBit` / `Nat.bit`）
+
+| 名字 | 内容 |
+|---|---|
+| `b2n_cons` | `b2n (b::bs) = Nat.bit b (b2n bs)`（`b2n` 就是 `Nat.bit` 的 fold） |
+| `b2n_testBit` | `(b2n bs).testBit i = bs.getD i false`（**逐位互逆**） |
+| `b2n_testBit_get` | 有效位段内 `testBit = get` |
+| `b2n_incN_zero` | `incN k (0^m) = some s ⇒ b2n s = k`（第 k 个候选的数值就是 k） |
+| `cand_testBit` | 第 k 个候选的位串 = `k` 的二进制（逐位） |
+
+## 7.2 ⚠ 一个真错：奇偶**不是** `b2n mod 2`
+
+`Bpar` 读的是**位和**（`true` 的个数的奇偶；`parFrom` 每读一位就 xor 一次），
+不是最低位。反例：`[true,true]` 的 `b2n = 3`、`3 % 2 = 1`，但位和是 2（偶）。
+所以桥必须是 `popPar`（数字和的奇偶，按 `div2` 递归），不是 `b2n % 2`。
+
+| 名字 | 内容 |
+|---|---|
+| `popPar` | 位和奇偶（`if n = 0 then false else xor (popPar (div2 n)) (bodd n)`） |
+| `popPar_bit` | `popPar (Nat.bit b r) = xor b (popPar r)` |
+| `parFrom_eq_xor_popPar` | `parFrom p s = xor p (popPar (b2n s))` |
+| `parFrom_false_eq_popPar` | `parFrom false s = popPar (b2n s)` |
+| **`parFrom_cand`** | **`incN k (0^m) = some s ⇒ parFrom false s = popPar k`**（奇偶账本体） |
+
+## 7.3 奇偶前提消掉：`k₀ = 1`
+
+`parity_forces`：`k₀` 是「前面全是偶候、自己是奇候」⇒ **`k₀ = 1`**（`popPar 0 = false`、
+`popPar 1 = true`，其它下标都够不到）。这不是 bug，是 `Bpar` 这个玩具验证器的语义本来就这么窄
+（§6 也写了「偶候接受 / 奇候拒绝」）；但它意味着 `Bpar` 那侧的奇偶数据**不是自由的**。
+
+| 名字 | 内容 |
+|---|---|
+| **`chainTM_space_le_accept_Bpar_auto`** | `Bpar` 整链接受侧，**零奇偶前提**（`hp₀`/`hprev` 全部推出） |
+
+## 7.4 步数预算：`n^d` 还是 `configCount`？
+
+**任务书原文 `2^m·C·m^D ≤ n^d` 对一般 `k₀` 是假的**：`m ≤ n` 时 `2^m` 可以是 `2^n`，
+比任何固定 `n^d` 都大 —— 这正是 `routeA_unavailable_for_enum_loop` 说的。两种正确形状都给了：
+
+1. **`k₀ = 1`（奇偶消掉之后）** ⇒ 预算退化成多项式，真的能写成 `n^d`：
+   `dT5 := routeBd 0 0 13 1`（数值见 `dT5_val`）、`thirteen_le_pow` /
+   `six_m_add_twelve_le_pow`（`m ≤ n` 版）⇒ **`chainTM_space_le_accept_Bpar_poly`**：
+   `K ≤ |x|^dT5 + dT5`。
+2. **一般 `k₀`** ⇒ 塞进构型数 `configCount k K (n^dT5 + dT5)`：
+   `incN_le_two_pow`（`k₀ ≤ 2^m`）、`budget_le_configCount`（`k₀(4m+9)+(2m+3) ≤ configCount`）
+   ⇒ **`chainTM_space_le_accept_Bpar_configBudget`**。
+
+## 7.5 还没做（明确留白）
+
+1. `K` 仍是**存在量化**（结论形如 `∃ K ≤ n^d+d, ∀ i ≤ 常数 + K, …`）。要换成
+   `∀ i ≤ 常数 + n^d + d` 需要「停机后空间冻结」这一步，而 `chainTM_space_le_accept`
+   的接口里没把「`K` 上**确实停机**」带出来（`TM.run_of_halted` 用得上，缺的是前提）。
+2. `configCount` 版的 `k` / `K`（状态数 / 字母表）还没接到整机实数（那是 T9 的 `Fin k / Fin 3`）。
+3. 铺带机（§5 第 3 条）不变。
