@@ -67,3 +67,5 @@ open PvsNP PvsNP.Natural
 #print axioms Link7.link_run_from_hit
 #print axioms Link7.b3_run
 #print axioms Link7.walkX_run
+#print axioms StepB.b3Right_ne_tail9
+#print axioms StepB.b3RightNoZ_ne_tail9
