@@ -145,6 +145,12 @@ theorem cons_tail_encCfgW₂ (W q m : ℕ) (vs : List (ℕ × Bool)) :
     o :: (encCfgW₂ W q m vs).tail = encCfgW₂ W q m vs :=
   encCellW_cons_tail W q (s :: (encCellW W m ++ encCellsW W vs))
 
+/-- 入口与 `StepPhase.readState_run_cfg` 的入口**逐字一致**（`vs` 换成 `(m, false) :: vs`）：
+第 7 步整趟装配的出口只要落成 `cfgW₂In`，下一轮阶段 1 就能原样接。 -/
+theorem cfgW₂In_readState (W q m : ℕ) (vs : List (ℕ × Bool)) (L' R : List ΓL) :
+    cfgW₂In W q m vs L' R
+      = ⟨0, s :: L', o, (encCfgW W q ((m, false) :: vs)).tail ++ R⟩ := rfl
+
 /-- **整带形状**（左→右）：`L'.reverse ++ s :: encCfgW₂ … ++ R`。
 前地标只出现在左文里，编码本身不含它。 -/
 theorem cfgW₂In_band (W q m : ℕ) (vs : List (ℕ × Bool)) (L' R : List ΓL) :
@@ -186,4 +192,5 @@ end PvsNP
 #print axioms PvsNP.StepB.decCfgW₂_encCfgW₂
 #print axioms PvsNP.StepB.decCfgW₂_append
 #print axioms PvsNP.StepB.encCfgW₂_length
+#print axioms PvsNP.StepB.cfgW₂In_readState
 #print axioms PvsNP.StepB.cfgW₂In_band
