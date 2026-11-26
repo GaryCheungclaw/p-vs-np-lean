@@ -19,6 +19,7 @@ import PvsNP.T9Loop3
 import PvsNP.T9Loop4
 import PvsNP.T9Loop5
 import PvsNP.T9Total
+import PvsNP.SeamGuard
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
@@ -349,3 +350,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumChain.chainTM_space_le
 #print axioms PvsNP.EnumChain.chainTM_space_le_Bacc
 #print axioms PvsNP.EnumChain.chainTM_space_le_accept
+/-! 接缝守卫（SeamGuard）：`seq` 没有形状检查（带子瞎子）+ T9 轮接缝「硬注入后不在任何轮入口上」 -/
+#print axioms PvsNP.SeamGuard.seq_bridge_blind
+#print axioms PvsNP.SeamGuard.seq_bridge_tape
+#print axioms PvsNP.SeamGuard.seq_handoff_not_entry
+#print axioms PvsNP.SeamGuard.roundOut_right_ne_anyRoundIn_right
+#print axioms PvsNP.SeamGuard.roundOut_tape_ne_roundIn
+#print axioms PvsNP.SeamGuard.roundIn_state_eq_start
+#print axioms PvsNP.SeamGuard.twoRound_run_first
+#print axioms PvsNP.SeamGuard.twoRound_run_handoff
+#print axioms PvsNP.SeamGuard.twoRound_handoff_not_any_entry
