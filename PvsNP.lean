@@ -117,3 +117,6 @@ import PvsNP.BackSegGt
 import PvsNP.Embed
 import PvsNP.RoundOne
 import PvsNP.StepA
+import PvsNP.StepAJoin
+import PvsNP.StepBSafety
+import PvsNP.RestoreBack

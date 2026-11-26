@@ -26,3 +26,22 @@
 | 额外 | ✅ `lake env lean PvsNP/StepA.lean` 单独编过，`#print axioms stepA_run` = `[propext, Classical.choice, Quot.sound]` |
 
 **结论：合格，已合并**（第 5 项留一条待补，不影响正确性）。
+
+## 2026-11-26 09:2x — `stepB` 装配前审计（子代理 `pvnp-stepB2`）：**未过(缺件)**，已补 side condition
+
+对「阶段 7→11 串机」做的不是合并质检，而是**装配可行性审计**。六项检查里 1/2/3/4/5 全过的那部分已合并；
+`stepB` 本身**没有落地**，原因记在 `NOTES_T3_stepB_audit.md`（缺件 A–D）。
+
+| 项 | 结果 |
+|---|---|
+| 1 陈述对照 | ❌ `stepAOut` 与阶段 7 / 8c / 9 / 10 的入口**逐字不符**（`#eval` 算出真实带序：头在 `z`、整带无 `y`、`x` 留在格区左端；8c 要的是 `w^G ++ seg0` 带缝表布局） |
+| 2 假设审查 | ✅ 本轮新增定理的假设全为形状/偏移前提（`hk : k+2 ≤ W-1` 等），无空条件 |
+| 3 反作弊 | ✅ `StepAJoin` / `StepBSafety` / `RestoreBack`：无 `axiom`/`native_decide`/`unsafe`/`sorry`/`admit` |
+| 4 数值核对 | ✅ `stepAback` = `81 + 1 + 4 = 86`（decide）；`restoreBack` = `(2+2)+1+(2+3) = 10`（decide）；`restore_run` 的 `k+2`、`backToSep_run` 的 `k+3` 与源码一致 |
+| 5 真跑 | ✅ 三个 `decide` 实例：`stepAback.run 86`、`restoreBack.run 10`（k=2）、`restoreBack.run 7`（k=0）；另三条机器验过的否定事实（出口无 `y` / 头是 `z` / 左边长 20） |
+| 6 文档 | ✅ `gate.sh` 三项全过（3265 jobs / 26 定理公理干净 / 140 文件无假声称） |
+
+**缺件（阻塞 `stepB`，详见审计笔记 §3）**：A `dir`(seg4) 无消费者机；B `fillQ/fillG` 入口布局；
+C 整表循环单机 `step1`；D 表区→格区导航（带 `q'/g'/dir`）。
+**本轮补上**：`stepA_run_state`（stepA 全程不停机）、`restore_run_state`、`moveLeft_run_state`、
+`stepAback_run`（`stepA ▸ backToSep`）、`restoreBack_run`（阶段 7 ▸ 11）。
