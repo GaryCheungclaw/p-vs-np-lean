@@ -17,6 +17,7 @@ import PvsNP.CountedChain
 -/
 
 set_option synthInstance.maxSize 4096
+set_option maxRecDepth 4000
 set_option maxHeartbeats 1600000
 
 namespace PvsNP
@@ -169,4 +170,191 @@ theorem codePrinterOTM_orun_inr (s : SpaceDecider) (A : List Bool → Bool) :
     rw [codePrinterOTM_orun_inr s A t ((codePrinterInner s).ostep A c)]
     rfl
 
+/-! ## 6. 通用小引理：不停机时 `step` / `ostep` 的形状 -/
+
+/-- 没停机时 `step` 就是按 `δ` 走一步。 -/
+theorem codePrinter_step_of_not_halted {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ)
+    {c : Cfg Q Γ} (h : ¬ M.halted c) :
+    M.step c = M.move (M.δ c.state c.head).1 c.left (M.δ c.state c.head).2.1 c.right
+      (M.δ c.state c.head).2.2 := by
+  unfold TM.step
+  rw [if_neg h]
+
+/-- 没停机、也没到询问态时 `ostep` 就是 `plain`。 -/
+theorem codePrinter_ostep_plain {Q Γ : Type} [DecidableEq Q] (M : OTM Q Γ)
+    (O : List Bool → Bool) {c : OCfg Q Γ} (hh : ¬ M.halted c.cfg)
+    (ha : c.cfg.state ≠ M.ask) : M.ostep O c = M.plain c := by
+  unfold OTM.ostep
+  rw [if_neg hh, if_neg ha]
+
+/-! ## 7. 内层复合机的总装定理 -/
+
+/-- **链 + 常数尾**：非空位块 ⇒ 停在询问态，缓冲 = `pre ++ codeQuery s x blkL.length`。 -/
+theorem codePrinterInner_run (s : SpaceDecider) (ys : List Γ₅) (hne : ys ≠ [])
+    (hnz : ∀ g ∈ ys, g ≠ 0) (pre : List Bool) :
+    ∃ K ≤ chainQueryBudget (s.d + 1) ys.length + (codeTail s).length + 1, ∃ blkL : List Γ₅,
+      (codePrinterInner s).orun (fun _ => false) K
+          (OSeq.embL (Q₂ := Fin ((codeTail s).length + 3)) (start7 ys pre (s.d + 1))) =
+        OSeq.embR (Q₁ := QsC (s.d + 1)) (Q₂ := Fin ((codeTail s).length + 3))
+          (⟨⟨(codeEmitOTM (codeTail s)).ask, blkL.reverse ++ [0], 0, []⟩,
+            pre ++ List.replicate ys.length true ++ [false] ++ ys.map bitOf
+              ++ List.replicate blkL.length true ++ [false] ++ codeTail s⟩ :
+            OCfg (Fin ((codeTail s).length + 3)) Γ₅) ∧
+      (∀ h ∈ blkL, h ≠ 0) ∧ ys.length ^ (s.d + 1) ≤ blkL.length := by
+  classical
+  set O : List Bool → Bool := fun _ => false with hO
+  set d := s.d + 1 with hd
+  set C := codeTail s with hC
+  set E8 : OCfg (QsC d) Γ₅ := start7 ys pre d with hE8
+  set buf2 : List Bool :=
+    pre ++ List.replicate ys.length true ++ [false] ++ ys.map bitOf with hbuf2
+  have hd1 : 1 ≤ d := by omega
+  have hstep : ∀ c : OCfg (QI s) Γ₅,
+      (codePrinterInner s).ostep O c
+        = (OTM.oseq (queryChainOTM d) (codeEmitOTM C)).ostep O c := fun c => rfl
+  have horun : ∀ (K : ℕ) (c : OCfg (QI s) Γ₅),
+      (codePrinterInner s).orun O K c
+        = (OTM.oseq (queryChainOTM d) (codeEmitOTM C)).orun O K c := by
+    intro K
+    induction K with
+    | zero => intro c; rfl
+    | succ k ih =>
+      intro c
+      show (codePrinterInner s).orun O k ((codePrinterInner s).ostep O c)
+        = (OTM.oseq (queryChainOTM d) (codeEmitOTM C)).orun O k
+            ((OTM.oseq (queryChainOTM d) (codeEmitOTM C)).ostep O c)
+      rw [hstep]
+      exact ih _
+  obtain ⟨K8, hK8, blkL, h8, hnb, hge, hge2⟩ :=
+    ChainProof.chain_to_query_bounded ys hne hnz pre d hd1
+  have hB8 : (queryChainOTM d).orun O K8 E8 =
+      OSeq.embR (Q₁ := QsB d) (Q₂ := Fin 7)
+        (⟨⟨⟨4, by decide⟩, blkL.reverse ++ [0], 0, []⟩,
+          buf2 ++ List.replicate blkL.length true ++ [false]⟩ : OCfg (Fin 7) Γ₅) := by
+    rw [hE8]
+    exact h8
+  have hGood8 : OTM.Good O (queryChainOTM d) E8 K8 := by
+    refine OTM.good_of_endpoint_ask (M := queryChainOTM d) (O := O) ?_ ?_ rfl rfl ?_
+    · intro h
+      have h4 : (⟨4, by decide⟩ : Fin 7) = ⟨5, by decide⟩ := Sum.inr.inj h
+      exact absurd (congrArg Fin.val h4) (by simp)
+    · intro h
+      have h6 : (⟨4, by decide⟩ : Fin 7) = ⟨6, by decide⟩ := Sum.inr.inj h
+      exact absurd (congrArg Fin.val h6) (by simp)
+    · rw [hB8]; rfl
+  have h9 := OSeqProof.run_oseq (M := queryChainOTM d) (N := codeEmitOTM C) (hbl := rfl) O E8 K8
+    hGood8 (by rw [hB8]; rfl) C.length
+  have hemit : (codeEmitOTM C).orun O C.length
+      (⟨⟨(codeEmitOTM C).start, blkL.reverse ++ [0], (0 : Γ₅), []⟩,
+        buf2 ++ List.replicate blkL.length true ++ [false]⟩ : OCfg (Fin (C.length + 3)) Γ₅) =
+      (⟨⟨(codeEmitOTM C).ask, blkL.reverse ++ [0], (0 : Γ₅), []⟩,
+        buf2 ++ List.replicate blkL.length true ++ [false] ++ C⟩ :
+        OCfg (Fin (C.length + 3)) Γ₅) :=
+    codeEmit_run C O (buf2 ++ List.replicate blkL.length true ++ [false])
+      (blkL.reverse ++ [0]) 0 []
+  refine ⟨K8 + 1 + C.length, by
+    show K8 + 1 + C.length ≤ chainQueryBudget d ys.length + C.length + 1
+    omega, blkL, ?_, hnb, hge2⟩
+  calc (codePrinterInner s).orun O (K8 + 1 + C.length)
+        (OSeq.embL (Q₂ := Fin (C.length + 3)) E8)
+      = (OTM.oseq (queryChainOTM d) (codeEmitOTM C)).orun O (K8 + 1 + C.length)
+          (OSeq.embL (Q₂ := Fin (C.length + 3)) E8) := horun _ _
+    _ = OSeq.embR (Q₁ := QsC d) (Q₂ := Fin (C.length + 3))
+          (⟨⟨(codeEmitOTM C).ask, blkL.reverse ++ [0], 0, []⟩,
+            buf2 ++ List.replicate blkL.length true ++ [false] ++ C⟩ :
+            OCfg (Fin (C.length + 3)) Γ₅) := by
+          rw [h9, hB8]
+          show OSeq.embR (Q₁ := QsC d)
+              ((codeEmitOTM C).orun O C.length
+                (⟨⟨(codeEmitOTM C).start, blkL.reverse ++ [0], (0 : Γ₅), []⟩,
+                  buf2 ++ List.replicate blkL.length true ++ [false]⟩ :
+                  OCfg (Fin (C.length + 3)) Γ₅)) = _
+          rw [hemit]
+
+/-! ## 8. 输入对齐与守卫一步 -/
+
+/-- 守卫起点（非空输入）：读头是输入第一位。 -/
+theorem codePrinterOTM_oinit_cons (s : SpaceDecider) (b : Bool) (bs : List Bool) :
+    (codePrinterOTM s).oinit (b :: bs) =
+      (⟨⟨Sum.inl ⟨⟩, [], (if b then c1 else cX),
+        bs.map (fun b => if b then c1 else cX)⟩, []⟩ : OCfg (QP s) Γ₅) := by
+  simp only [codePrinterOTM, OTM.oinit, TM.init]
+
+/-- 守卫起点（空输入）：读头落在空白格。 -/
+theorem codePrinterOTM_oinit_nil (s : SpaceDecider) :
+    (codePrinterOTM s).oinit [] = (⟨⟨Sum.inl ⟨⟩, [], (0 : Γ₅), []⟩, []⟩ : OCfg (QP s) Γ₅) := by
+  simp only [codePrinterOTM, OTM.oinit, TM.init]
+
+/-- `if b then` 与 `if b = true then` 是同一个东西。 -/
+theorem ite_bool_eq (b : Bool) (x y : Γ₅) :
+    (if b then x else y) = (if b = true then x else y) := by
+  cases b <;> rfl
+
+/-- `TM.init` 的字母映射与 `blkOf` 是同一个函数（`if b = true` vs `if b`）。 -/
+theorem map_inp_blkOf (l : List Bool) :
+    l.map (fun b => if b = true then c1 else cX) = blkOf l := by
+  induction l with
+  | nil => rfl
+  | cons b bs ih =>
+    cases b with
+    | false =>
+      show (if (false = true) then c1 else cX)
+          :: (bs.map fun b => if b = true then c1 else cX)
+        = (if false then c1 else cX) :: blkOf bs
+      rw [ih]
+    | true =>
+      show (if (true = true) then c1 else cX)
+          :: (bs.map fun b => if b = true then c1 else cX)
+        = (if true then c1 else cX) :: blkOf bs
+      rw [ih]
+
+/-- `blkOf` 的 cons 展开。 -/
+theorem blkOf_cons (b : Bool) (bs : List Bool) :
+    blkOf (b :: bs) = (if b then c1 else cX) :: blkOf bs := rfl
+
+/-- 内层起点 = 链的起点（非空输入）。 -/
+theorem codePrinterInner_oinit_cons (s : SpaceDecider) (b : Bool) (bs : List Bool) :
+    (codePrinterInner s).oinit (b :: bs)
+      = OSeq.embL (Q₂ := Fin ((codeTail s).length + 3))
+          (start7 (blkOf (b :: bs)) [] (s.d + 1)) := by
+  simp only [codePrinterInner, OTM.oseq, start7, OTM.oinit, TM.init, queryChainOTM]
+  rw [map_inp_blkOf, blkOf_cons, ite_bool_eq, List.headD_cons, List.tail_cons]
+  simp only [OSeq.embL, emitOTM]
+
+/-- **守卫一步（非空输入）**：交棒给内层机。 -/
+theorem codePrinterOTM_guard_nonempty (s : SpaceDecider) (A : List Bool → Bool)
+    (l : List Γ₅) (g : Γ₅) (r : List Γ₅) (hg : g ≠ 0) :
+    (codePrinterOTM s).ostep A (⟨⟨Sum.inl ⟨⟩, l, g, r⟩, []⟩ : OCfg (QP s) Γ₅)
+      = cfgInr (⟨⟨(codePrinterInner s).start, l, g, r⟩, []⟩ : OCfg (QI s) Γ₅) := by
+  have hnh : ¬ (codePrinterOTM s).halted (⟨Sum.inl ⟨⟩, l, g, r⟩ : Cfg (QP s) Γ₅) := by
+    rintro (h | h) <;> exact absurd h (by simp [codePrinterOTM])
+  have hne : (⟨Sum.inl ⟨⟩, l, g, r⟩ : Cfg (QP s) Γ₅).state ≠ (codePrinterOTM s).ask := by
+    intro h; exact absurd h (by simp [codePrinterOTM])
+  rw [codePrinter_ostep_plain _ A hnh hne]
+  simp only [OTM.plain]
+  rw [codePrinter_step_of_not_halted _ hnh]
+  simp only [codePrinterOTM, TM.move, if_neg hg, Option.toList_none, List.nil_append]
+  rfl
+
+/-- **守卫一步（空输入）**：按 `s` 在空串上的真值直接落接受/拒绝。 -/
+theorem codePrinterOTM_guard_empty (s : SpaceDecider) (A : List Bool → Bool)
+    (l r : List Γ₅) :
+    (codePrinterOTM s).ostep A (⟨⟨Sum.inl ⟨⟩, l, (0 : Γ₅), r⟩, []⟩ : OCfg (QP s) Γ₅)
+      = (⟨⟨Sum.inr (if acceptsInSpace s.M [] (0 ^ s.d + s.d)
+            then (codePrinterInner s).accept else (codePrinterInner s).reject), l, 0, r⟩, []⟩ :
+          OCfg (QP s) Γ₅) := by
+  have hnh : ¬ (codePrinterOTM s).halted (⟨Sum.inl ⟨⟩, l, (0 : Γ₅), r⟩ : Cfg (QP s) Γ₅) := by
+    rintro (h | h) <;> exact absurd h (by simp [codePrinterOTM])
+  have hne : (⟨Sum.inl ⟨⟩, l, (0 : Γ₅), r⟩ : Cfg (QP s) Γ₅).state ≠ (codePrinterOTM s).ask := by
+    intro h; exact absurd h (by simp [codePrinterOTM])
+  rw [codePrinter_ostep_plain _ A hnh hne]
+  simp only [OTM.plain]
+  rw [codePrinter_step_of_not_halted _ hnh]
+  simp only [codePrinterOTM, TM.move, Option.toList_none, List.nil_append]
+  cases l <;> cases r <;> (simp only [ite_true, ite_false] <;> rfl)
+
 end PvsNP
+
+#print axioms PvsNP.codePrinterInner_run
+#print axioms PvsNP.codePrinterOTM_guard_nonempty
+#print axioms PvsNP.codePrinterOTM_guard_empty
