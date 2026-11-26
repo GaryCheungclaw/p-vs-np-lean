@@ -37,12 +37,17 @@ import PvsNP.RunSafe
 `(k+1)*(2P+2|A|+8) + (2P+2|A|+7)` = 每轮 `2P+2|A|+8`，收尾一趟 `2P+2|A|+7`。
 出口剩余空格 `P-k-2`：每轮吃 1 个 `w`（`k+1` 轮），收尾 `6→7` 再吃 1 个。）
 
-三连 `bridge3 = mark3 ▸ pullSeg ▸ pullSeg ▸ pullSeg`：命中（`step1Lt_run_hit` 的出口）
-右边是 `o^k1 z o (o^k2 z) o (o^k3 z)`，`mark3` 把三个源段前的 `z` 改成 `t`，三趟
-`pullSeg` 依次把 `q'`/`g'`/`dir` 抄进格区，最后格区里是
+三连 `bridge3 = pullSeg ▸ markN 1 ▸ pullSeg ▸ markN 2 ▸ pullSeg`（见 `PvsNP/GapBridge3.lean`）：
+命中（`step1Lt_run_hit` 的出口）后右边是 `t ++ o^(k1+1) z o^(k2+1) z o^(k3+1) z`，第一趟 `pullSeg`
+只需源段前有一个 `t`；此后每一趟之前用 `markN i` 把下一段的左边界 `z` 就地改成 `t`。
+
+⚠️ 中间那两台是 **`markN 1` / `markN 2`**，不是 `markN 0` / `markN 1`：`ps_run` 的出口把
+源段左边界那个 `t` 还原成 `z`，于是第 2 次进入 `pullSeg` 时游标右边已经是
+`w^(P1-k1-2) ++ A ++ z₁ ++ seg₁ ++ z₂ ++ …`——第一个 `z`（`z₁`）不是该标的那个，
+要「跳过 1 组 `z`+`o`-串」才到 `z₂`（第 3 次要跳过 2 组）。三趟抄完格区里是
 
 ```
-o^(k1+1) s o^(k2+1) s o^(k3+1) s      （从左到右，正好 q'/g'/dir 的值）
+s :: seg₃ ++ (s :: seg₂ ++ (s :: seg₁ ++ L))      （从左到右，正好 q'/g'/dir 的值）
 ```
 
 表三段逐字还原（`Carry.decSlotV` 直接读得回 `k1`/`k2`/`k3`）。
