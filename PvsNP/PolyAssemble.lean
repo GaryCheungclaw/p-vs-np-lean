@@ -28,16 +28,16 @@ def PolyStep (f : ℕ → ℕ) : Prop := ∃ C D : ℕ, ∀ n, f n ≤ C * (n + 
 
 ## 三件交付
 
-1. **合成**：`PolyStep` 对 `+`、`*`、有限和、复合封闭（`polyStep_add` / `polyStep_mul` /
-   `polyStep_finset_sum` / `polyStep_comp`）；有限多段共用**同一个** `(C, D)`（`polyStep_uniform`）；
+1. **合成**：`PolyStep` 对 `+`、`*`、有限和、复合封闭（`PolyStep.add` / `PolyStep.mul` /
+   `PolyStep.finset_sum` / `PolyStep.comp`）；有限多段共用**同一个** `(C, D)`（`PolyStep.uniform`）；
    `seq` 层面的直接套用形 `seq_run_polyStep`（步数按 `k + 1 + n` 拼，交接 1 步）。
 2. **逐段**：`StepA.stepAsteps`、`StepB.oneStepSteps`、`ChainJoin.phase12Steps`、
    `StepB.tail3steps`、`BranchMirror.tail3Lsteps`、`Carry.csteps`、`EnumLoop` 的轮数账，
    全部写成「参数的多项式」；参数含义与它和 `|x|` 的关系在 §2 抬头逐条写清楚，
    **没有证的关系不假设**（见 §2 末尾与 §3 的缺口清单）。
-3. **T9 接口**：`decider_space_exponent`——段步数多项式 + 单步空间多项式 ⇒ 存在单个
-   `d` 使 `acceptsInSpace M x (n^d + d)` 等于真跑结果；以及
-   `not_polyStep_two_pow`——枚举循环的 `2^m` **不是**多项式，这条负结果把缺口钉死。
+3. **T9 接口**：见 `PvsNP/PolyInterface.lean` 的 `exists_d_of_polyStep` / `spaceDecider_d_of_polyStep`——
+   段步数多项式 + 单步空间多项式 ⇒ 存在单个 `d` 使 `acceptsInSpace M x (n^d + d)` 等于真跑结果；
+   以及 `not_polyStep_two_pow`——枚举循环的 `2^m` **不是**多项式，这条负结果把缺口钉死。
 
 判据：零 sorry / 零 admit，公理只有 propext / Classical.choice / Quot.sound。
 -/
