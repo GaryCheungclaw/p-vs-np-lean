@@ -89,3 +89,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumLoop.loop_none
 #print axioms PvsNP.EnumLoop.loop_rounds
 #print axioms PvsNP.EnumLoop.loop_accepts_only_on_reject
+#print axioms PvsNP.EnumLoop.loop_decides
+#print axioms PvsNP.EnumLoop.loop_walk
+#print axioms PvsNP.EnumLoop.loop_some_reject_accepts
+#print axioms PvsNP.EnumLoop.loop_none_poly
+#print axioms PvsNP.EnumLoop.loop_found_poly
+#print axioms PvsNP.EnumLoop.decInput_encInput
+#print axioms PvsNP.EnumLoop.encInput_inj
+#print axioms PvsNP.EnumLoop.init_ne_home
