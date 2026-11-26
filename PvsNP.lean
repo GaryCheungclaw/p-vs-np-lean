@@ -162,3 +162,4 @@ import PvsNP.SpaceBoundTM
 import PvsNP.StepBFinal
 import PvsNP.LayoutTape
 import PvsNP.StepLeftWrite
+import PvsNP.CollapseFinal

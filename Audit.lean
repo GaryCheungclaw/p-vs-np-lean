@@ -19,6 +19,7 @@ import PvsNP.T9Loop3
 import PvsNP.T9Loop4
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
+import PvsNP.CollapseFinal
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -301,3 +302,10 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepLeftWrite.roundL
 #print axioms PvsNP.StepLeftWrite.roundsL
 #print axioms PvsNP.StepLeftWrite.exitL
+-- T9 收口（CollapseFinal）：109 行四格 —— d/k/m 免费 + 极性 + 语义束
+#print axioms PvsNP.CollapseFinal.sliceGap_verbatim
+#print axioms PvsNP.CollapseFinal.exists_d_of_poly_space_steps
+#print axioms PvsNP.CollapseFinal.exists_fin_form
+#print axioms PvsNP.CollapseFinal.sliceGap_of_simulation
+#print axioms PvsNP.TM.swapOut_run
+#print axioms PvsNP.TM.swapOut_accept_iff
