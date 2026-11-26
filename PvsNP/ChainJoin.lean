@@ -16,7 +16,10 @@ import PvsNP.StepChain12
 
 1. `inject`：把 `oneStep` 一侧的配置**注入**接缝机的类型（状态进左边 `inl`，带子三格原样）；
 2. `handoff` / `handoff_step`：**逐字段**等式（状态 / 左文 / 头 / 右文四样），并给出
-   `TM.seq` 的那一步交接（`oneStep.accept` → `phase12.start`，带子不动、不停机）。
+   `TM.seq` 的那一步交接（`oneStep.accept` → `phase12.start`，带子不动、不停机）；
+3. `phase12_run_cfg_safe`：`phase12` 的整趟 **run + 全程不停机**（`StepChain12.phase12_run_cfg`
+   只给了 run，`TM.seq` 要用到不停机）；
+4. `oneStepThenPhase12`：串起来的 run 定理 + 步数账 `oneStepSteps + 1 + phase12Steps`，中间不停机。
 
 判据：零 sorry、零新 axiom（只 `propext` / `Classical.choice` / `Quot.sound`）。
 -/
@@ -139,6 +142,235 @@ theorem handoff_step_apply (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : 
     (StepB.oneStepOut W q m k a v A L R6).right
   simpa only [StepB.oneStepOut, oneStep_accept_eq, phase12InCfg, phase12_start_eq] using h
 
+/-! ## 3. `phase12` 的整趟：run + 全程不停机
+
+`StepChain12.phase12_run_cfg` 只给了 run（`seq_round` 的 `.1`）；`TM.seq` 的交接要用到
+`N` 在自己 `s` 步里**没停**（`seq_round` 的 `hN`）。这里把同一份证明补齐成一对。 -/
+
+theorem phase12_run_cfg_safe (W q v : ℕ) (hq : q + 2 ≤ W) (_hv : v + 2 ≤ W)
+    (A B : List (ℕ × Bool)) (hA : ∀ p ∈ A, p.2 = false)
+    (hAW : ∀ p ∈ A, p.1 + 2 ≤ W) (_hBW : ∀ p ∈ B, p.1 + 2 ≤ W)
+    (L R : List ΓL) :
+    (StepChain12.phase12).run
+        ((W + 1) + 1 + (A.length * W + v + 3) + 1 + (A.length * W + v + 3))
+        ⟨Sum.inl (0 : Fin 4), L, o, (encCfgW W q (A ++ (v, true) :: B)).tail ++ R⟩
+      = ⟨Sum.inr (Sum.inr (1 : Fin 3)),
+          s :: (List.replicate (W - (q + 2)) w ++ z :: (List.replicate (q + 1) x ++ L)), o,
+          (encCellsW W A ++ List.replicate (v + 1) o).tail
+            ++ x :: (List.replicate (W - (v + 2)) w ++ encCellsW W B ++ R)⟩
+    ∧ ∀ i < (W + 1) + 1 + (A.length * W + v + 3) + 1 + (A.length * W + v + 3),
+        ((StepChain12.phase12).run i
+          ⟨Sum.inl (0 : Fin 4), L, o,
+            (encCfgW W q (A ++ (v, true) :: B)).tail ++ R⟩).state
+            ≠ Sum.inr (Sum.inr (1 : Fin 3))
+        ∧ ((StepChain12.phase12).run i
+          ⟨Sum.inl (0 : Fin 4), L, o,
+            (encCfgW W q (A ++ (v, true) :: B)).tail ++ R⟩).state
+            ≠ Sum.inr (Sum.inr (2 : Fin 3)) := by
+  set L' : List ΓL := List.replicate (W - (q + 2)) w ++ z :: (List.replicate (q + 1) x ++ L)
+    with hL'
+  set pre : List ΓL := encCellsW W A ++ List.replicate (v + 1) o with hpre
+  set rest : List ΓL := List.replicate (W - (v + 2)) w ++ encCellsW W B with hrest
+  have hvs : encCellsW W (A ++ (v, true) :: B) = pre ++ x :: rest := by
+    rw [hpre, hrest]
+    exact StepChain12.encCellsW_split W v A B
+  -- 阶段 1：读状态，停在 `s` 上
+  have h1 : StepPhase.readState.run (W + 1)
+      ⟨0, L, o, (encCfgW W q (A ++ (v, true) :: B)).tail ++ R⟩
+      = ⟨2, L', s, encCellsW W (A ++ (v, true) :: B) ++ R⟩ := by
+    simpa only [hL'] using
+      StepPhase.readState_run_cfg W q hq (A ++ (v, true) :: B) L R
+  have h1s : ∀ i < W + 1,
+      (StepPhase.readState.run i
+        ⟨0, L, o, (encCfgW W q (A ++ (v, true) :: B)).tail ++ R⟩).state ≠ (2 : Fin 4) ∧
+      (StepPhase.readState.run i
+        ⟨0, L, o, (encCfgW W q (A ++ (v, true) :: B)).tail ++ R⟩).state ≠ (3 : Fin 4) := by
+    intro i hi
+    have h := PhaseSafe.readState_run_state W q hq L
+      (encCellsW W (A ++ (v, true) :: B) ++ R) i (by omega)
+    simpa only [StepChain12.encCfgW_tail_eq, List.append_assoc, List.cons_append] using h
+  -- 阶段 2：从 `s` 扫到头格子的 `x`
+  have hx : x ∉ pre := by
+    rw [hpre]
+    exact StepChain12.not_mem_x_pre W v A hA
+  have h2in : encCellsW W (A ++ (v, true) :: B) ++ R = pre ++ x :: (rest ++ R) := by
+    rw [hvs, List.append_assoc]
+    rfl
+  have h2 : StepPhase.phaseFindHead.run (pre.length + 2)
+      ⟨0, L', s, encCellsW W (A ++ (v, true) :: B) ++ R⟩
+      = ⟨1, pre.reverse ++ s :: L', x, rest ++ R⟩ := by
+    rw [h2in]
+    exact StepPhase.phaseFindHead_run_generic pre (rest ++ R) L' s (by decide) hx
+  have h2s : ∀ i < pre.length + 2,
+      (StepPhase.phaseFindHead.run i
+        ⟨0, L', s, encCellsW W (A ++ (v, true) :: B) ++ R⟩).state ≠ (1 : Fin 3) ∧
+      (StepPhase.phaseFindHead.run i
+        ⟨0, L', s, encCellsW W (A ++ (v, true) :: B) ++ R⟩).state ≠ (2 : Fin 3) := by
+    intro i hi
+    rw [h2in]
+    exact PhaseSafe.phaseFindHead_run_state pre (rest ++ R) L' s i (by decide) hx (by omega)
+  -- 阶段 4c：回锚点
+  have hpre_cons : pre = o :: pre.tail := by
+    rw [hpre]
+    exact FindAndBack.encCellsW_head_o W A v hA
+  have hshape : pre.reverse ++ s :: L' = pre.tail.reverse ++ o :: s :: L' := by
+    rw [hpre_cons, List.reverse_cons]
+    simp [List.append_assoc]
+  have hsA : ∀ c ∈ pre.tail.reverse, c ≠ s := by
+    rw [hpre]
+    exact FindAndBack.s_not_mem_tail_reverse W A v
+  have h3 : StepBack.backToSep.run (pre.tail.reverse.length + 3)
+      ⟨0, pre.reverse ++ s :: L', x, rest ++ R⟩
+      = ⟨1, s :: L', o, pre.tail.reverse.reverse ++ x :: (rest ++ R)⟩ := by
+    rw [hshape]
+    exact StepBack.backToSep_run pre.tail.reverse o L' (rest ++ R) x hsA (by decide) (by decide)
+  have h3s : ∀ i < pre.tail.reverse.length + 3,
+      (StepBack.backToSep.run i ⟨0, pre.reverse ++ s :: L', x, rest ++ R⟩).state ≠ 1 ∧
+      (StepBack.backToSep.run i ⟨0, pre.reverse ++ s :: L', x, rest ++ R⟩).state ≠ 2 := by
+    intro i hi
+    rw [hshape]
+    exact BackSafe.backToSep_run_state pre.tail.reverse o L' (rest ++ R) x hsA (by decide)
+      (by decide) i (by omega)
+  -- 阶段 2 ▸ 4c（一台 `phaseFindHead.seq backToSep`）
+  obtain ⟨hNrun, hNsafe⟩ :=
+    seq_round StepPhase.phaseFindHead StepBack.backToSep rfl
+      ⟨(0 : Fin 3), L', s, encCellsW W (A ++ (v, true) :: B) ++ R⟩ (pre.length + 2)
+      ⟨(1 : Fin 3), pre.reverse ++ s :: L', x, rest ++ R⟩ h2 h2s rfl
+      (pre.tail.reverse.length + 3)
+      ⟨(1 : Fin 3), s :: L', o, pre.tail.reverse.reverse ++ x :: (rest ++ R)⟩
+      h3 h3s
+  -- 阶段 1 ▸ 上述整台
+  have hfin :=
+    seq_round StepPhase.readState (StepPhase.phaseFindHead.seq StepBack.backToSep) rfl
+      ⟨(0 : Fin 4), L, o, (encCfgW W q (A ++ (v, true) :: B)).tail ++ R⟩ (W + 1)
+      ⟨(2 : Fin 4), L', s, encCellsW W (A ++ (v, true) :: B) ++ R⟩ h1 h1s rfl
+      ((pre.length + 2) + 1 + (pre.tail.reverse.length + 3))
+      ⟨Sum.inr (1 : Fin 3), s :: L', o, pre.tail.reverse.reverse ++ x :: (rest ++ R)⟩
+      hNrun hNsafe
+  have hstep : (W + 1) + 1 + (A.length * W + v + 3) + 1 + (A.length * W + v + 3)
+      = (W + 1) + 1 + ((pre.length + 2) + 1 + (pre.tail.reverse.length + 3)) := by
+    rw [hpre, StepChain12.len_pre W v A hAW, StepChain12.len_tail_rev W v A hAW]
+    ring
+  have hr : pre.tail.reverse.reverse = pre.tail := List.reverse_reverse pre.tail
+  rw [hr] at hfin
+  refine ⟨?_, ?_⟩
+  · rw [hstep]
+    exact hfin.1
+  · intro i hi
+    rw [hstep] at hi
+    exact hfin.2 i hi
+
+/-! ## 4. 串起来：`oneStepThenPhase12` -/
+
+/-- `phase12` 一段的步数：`(W+1) + 1 + (|A|·W+k+3) + 1 + (|A|·W+k+3)`，
+其中 `|A|` 是 `phase12Cells m a A` 的长度 = `A.length + 2`。 -/
+def phase12Steps (W k : ℕ) (A : List (ℕ × Bool)) : ℕ :=
+  (W + 1) + 1 + ((A.length + 2) * W + k + 3) + 1 + ((A.length + 2) * W + k + 3)
+
+/-- `phase12Steps` 与 `phase12_run_cfg_safe` 里的步数表达式对齐（`|phase12Cells m a A| = |A|+2`）。 -/
+theorem phase12Steps_eq (W k a m : ℕ) (A : List (ℕ × Bool)) :
+    phase12Steps W k A
+      = (W + 1) + 1 + ((phase12Cells m a A).length * W + k + 3)
+          + 1 + ((phase12Cells m a A).length * W + k + 3) := by
+  simp only [phase12Steps, phase12Cells, List.length_cons, List.length_append, List.length_nil]
+
+/-- **`phase12` 的出口配置**（`phase12` 一侧的类型）：
+`phase12_run_cfg` 的出口，`（相位 4c 接受态 `backToSep.accept`）。 -/
+def phase12Out (W _q m k a _v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) : Cfg Q12 ΓL :=
+  ⟨Sum.inr (Sum.inr (1 : Fin 3)),
+    s :: (List.replicate (W - (m + 2)) w ++ z :: (List.replicate (m + 1) x ++ (s :: L))), o,
+    (encCellsW W (phase12Cells m a A) ++ List.replicate (k + 1) o).tail
+      ++ x :: (List.replicate (W - (k + 2)) w
+        ++ (s :: List.replicate (k + 1) o ++ z :: R6))⟩
+
+/-- **接缝机的出口配置**：把 `phase12Out` 的状态包一层 `Sum.inr`（进接缝机的右半边）。 -/
+abbrev oneStepThenPhase12Out (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg Qjoin ΓL :=
+  ⟨Sum.inr (phase12Out W q m k a v A L R6).state,
+    (phase12Out W q m k a v A L R6).left, (phase12Out W q m k a v A L R6).head,
+    (phase12Out W q m k a v A L R6).right⟩
+
+/-- **`oneStep ▸ phase12` 串机**：`oneStepSteps + 1 + phase12Steps` 步，
+中间那 `+1` 就是 `TM.seq` 的交接步（`oneStep.accept` → `phase12.start`），全程不停机。 -/
+theorem oneStepThenPhase12 (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hk : k + 2 ≤ W - 1)
+    (hm : m + 2 ≤ W - 1) (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) :
+    joinTM.run (StepB.oneStepSteps W q m k a v A + 1 + phase12Steps W k A)
+        (inject (StepB.oneStepIn W q m k a v A L R6))
+      = oneStepThenPhase12Out W q m k a v A L R6
+    ∧ ∀ i < StepB.oneStepSteps W q m k a v A + 1 + phase12Steps W k A,
+        (joinTM.run i (inject (StepB.oneStepIn W q m k a v A L R6))).state
+            ≠ Sum.inr (Sum.inr (Sum.inr (1 : Fin 3)))
+        ∧ (joinTM.run i (inject (StepB.oneStepIn W q m k a v A L R6))).state
+            ≠ Sum.inr (Sum.inr (Sum.inr (2 : Fin 3))) := by
+  -- `phase12` 入口那一串的前提
+  have hA0 : ∀ p ∈ phase12Cells m a A, p.2 = false := by
+    intro p hp
+    rcases List.mem_cons.mp hp with h | h
+    · rw [h]
+    · rcases List.mem_append.mp h with h1 | h1
+      · exact (hA p h1).1
+      · rw [List.mem_singleton.mp h1]
+  have hA0W : ∀ p ∈ phase12Cells m a A, p.1 + 2 ≤ W := by
+    intro p hp
+    rcases List.mem_cons.mp hp with h | h
+    · rw [h]; omega
+    · rcases List.mem_append.mp h with h1 | h1
+      · exact (hA p h1).2
+      · rw [List.mem_singleton.mp h1]; omega
+  -- `phase12` 整趟（run + 不停机）
+  obtain ⟨h12run, h12safe⟩ :=
+    phase12_run_cfg_safe W m k (by omega) (by omega) (phase12Cells m a A) [] hA0 hA0W
+      (fun p hp => (List.not_mem_nil hp).elim) (s :: L)
+      (s :: List.replicate (k + 1) o ++ z :: R6)
+  -- 入口右文对齐（`phase12Cells m a A ++ (k,true) :: []` ↔ `oneStepOut` 的右文）
+  have hright : (encCfgW W m (phase12Cells m a A ++ (k, true) :: [])).tail
+        ++ (s :: List.replicate (k + 1) o ++ z :: R6)
+      = (encCfgW W m ((m, false) :: (A ++ (a, false) :: (k, true) :: []))).tail
+        ++ (s :: List.replicate (k + 1) o ++ z :: R6) := by
+    simp only [phase12Cells, List.append_assoc, List.cons_append, List.nil_append]
+  -- `encCellsW W [] = []`（`phase12_run_cfg_safe` 的出口里还留着它）
+  have hnil : (encCellsW W [] : List ΓL) = [] := by simp [encCellsW]
+  simp only [hnil, List.append_nil] at h12run
+  -- `N` 的 run：接到 `oneStepOut` 的带子上
+  have hrunN : StepChain12.phase12.run (phase12Steps W k A)
+      ⟨Sum.inl (0 : Fin 4), s :: L, o,
+        (encCfgW W m ((m, false) :: (A ++ (a, false) :: (k, true) :: []))).tail
+          ++ (s :: List.replicate (k + 1) o ++ z :: R6)⟩
+      = phase12Out W q m k a v A L R6 := by
+    rw [phase12Steps_eq W k a m A, ← hright]
+    exact h12run
+  -- `N` 的不停机
+  have hsafeN : ∀ i < phase12Steps W k A,
+      (StepChain12.phase12.run i
+        ⟨Sum.inl (0 : Fin 4), s :: L, o,
+          (encCfgW W m ((m, false) :: (A ++ (a, false) :: (k, true) :: []))).tail
+            ++ (s :: List.replicate (k + 1) o ++ z :: R6)⟩).state
+          ≠ Sum.inr (Sum.inr (1 : Fin 3))
+      ∧ (StepChain12.phase12.run i
+        ⟨Sum.inl (0 : Fin 4), s :: L, o,
+          (encCfgW W m ((m, false) :: (A ++ (a, false) :: (k, true) :: []))).tail
+            ++ (s :: List.replicate (k + 1) o ++ z :: R6)⟩).state
+          ≠ Sum.inr (Sum.inr (2 : Fin 3)) := by
+    intro i hi
+    rw [phase12Steps_eq W k a m A] at hi
+    rw [← hright]
+    exact h12safe i hi
+  -- `M` 的不停机
+  have hM : ∀ i < StepB.oneStepSteps W q m k a v A,
+      (StepB.oneStep.run i (StepB.oneStepIn W q m k a v A L R6)).state ≠ StepB.oneStep.accept
+      ∧ (StepB.oneStep.run i (StepB.oneStepIn W q m k a v A L R6)).state
+          ≠ StepB.oneStep.reject :=
+    StepB.oneStep_run_state W q m k a v A L R6 hq haW hv hk hm hA
+  have hacc : (StepB.oneStepOut W q m k a v A L R6).state = StepB.oneStep.accept :=
+    oneStep_accept_eq.symm
+  exact seq_round StepB.oneStep StepChain12.phase12 blank_eq
+    (StepB.oneStepIn W q m k a v A L R6) (StepB.oneStepSteps W q m k a v A)
+    (StepB.oneStepOut W q m k a v A L R6)
+    (StepB.oneStep_run W q m k a v A L R6 hq haW hv hk hm hA) hM hacc
+    (phase12Steps W k A) (phase12Out W q m k a v A L R6) hrunN hsafeN
+
+
 end ChainJoin
 end PvsNP
 
@@ -148,3 +380,6 @@ end PvsNP
 #print axioms PvsNP.ChainJoin.handoff
 #print axioms PvsNP.ChainJoin.handoff_step
 #print axioms PvsNP.ChainJoin.handoff_step_apply
+#print axioms PvsNP.ChainJoin.phase12_run_cfg_safe
+#print axioms PvsNP.ChainJoin.phase12Steps_eq
+#print axioms PvsNP.ChainJoin.oneStepThenPhase12

@@ -110,6 +110,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ChainJoin.handoff
 #print axioms PvsNP.ChainJoin.handoff_step
 #print axioms PvsNP.ChainJoin.handoff_step_apply
+#print axioms PvsNP.ChainJoin.phase12_run_cfg_safe
+#print axioms PvsNP.ChainJoin.phase12Steps_eq
+#print axioms PvsNP.ChainJoin.oneStepThenPhase12
 
 -- 左分支镜像 `slotSep`（2026-11-26）
 #print axioms PvsNP.BranchMirror.slotSep_run
