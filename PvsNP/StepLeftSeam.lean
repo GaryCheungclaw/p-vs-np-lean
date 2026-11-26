@@ -171,3 +171,74 @@ dir=1 的同一张循环表跑（`oneStepL ▸ phase12`，`phase12` 与方向无
 
 end StepLeftSeam
 end PvsNP
+
+/-! ## 4. 拼 `navL` 需要的拆分件（补 `hL` 之后就能直接用）
+
+`navL` 出口左文是 `o^(z0+1) ++ ((encCellsW W A').reverse ++ ((encCellW W m).reverse ++ …))`，
+要喂给 `munchRun` 就得把它拆成 `o^(z0+1) ++ g :: L` 并证明 `g ≠ o`。
+下面的 `ctxW_head` 就是这个拆分（`cellW_rev_head` 是单格版）。 -/
+
+namespace PvsNP
+namespace StepLeftSeam
+
+open PvsNP Lookup Lookup.CfgCodec StepBFinal StepLeftWrite
+
+/-- `(A ++ c :: B).reverse = B.reverse ++ c :: A.reverse`。 -/
+theorem rev_append_cons (A : List ΓL) (c : ΓL) (B : List ΓL) :
+    (A ++ c :: B).reverse = B.reverse ++ c :: A.reverse := by
+  rw [List.reverse_append, List.reverse_cons, List.append_assoc]
+  simp
+
+/-- **单格反转的头**：`(encCellW W v).reverse` 的第一个符号是 `w`（填非空）或 `z`（填空）。 -/
+theorem cellW_rev_head (W v : ℕ) :
+    ∃ g L, (encCellW W v).reverse = g :: L ∧ (g = w ∨ g = z) := by
+  have hcell : encCellW W v
+      = List.replicate (v + 1) o ++ z :: List.replicate (W - (v + 2)) w := rfl
+  rw [hcell, rev_append_cons, List.reverse_replicate]
+  rcases Nat.eq_zero_or_pos (W - (v + 2)) with hp | hp
+  · rw [hp, List.replicate_zero, List.nil_append]
+    exact ⟨z, (List.replicate (v + 1) o).reverse, rfl, Or.inr rfl⟩
+  · obtain ⟨p', hp'⟩ : ∃ p', W - (v + 2) = p' + 1 := ⟨W - (v + 2) - 1, by omega⟩
+    rw [hp', List.replicate_succ]
+    exact ⟨w, List.replicate p' w ++ z :: (List.replicate (v + 1) o).reverse, rfl, Or.inl rfl⟩
+
+/-- **格子串反转的头**：`(encCellsW W l).reverse ++ ((encCellW W m).reverse ++ Z)` 的第一个符号
+一定不是 `o`（是 `w` 或 `z`，来自最靠左那一格的终止符/填充）。 -/
+theorem ctxW_head : ∀ (W : ℕ) (l : List (ℕ × Bool)) (m : ℕ) (Z : List ΓL),
+    (∀ p ∈ l, p.2 = false) →
+    ∃ g L, (encCellsW W l).reverse ++ ((encCellW W m).reverse ++ Z) = g :: L ∧ g ≠ o
+  | W, [], m, Z, _ => by
+    obtain ⟨g, L0, hL0, hg⟩ := cellW_rev_head W m
+    refine ⟨g, L0 ++ Z, ?_, ?_⟩
+    · rw [show encCellsW W ([] : List (ℕ × Bool)) = [] from rfl, List.reverse_nil,
+        List.nil_append, hL0]
+      rfl
+    · rcases hg with rfl | rfl <;> decide
+  | W, (v, b) :: t, m, Z, h => by
+    have hb : b = false := h (v, b) (List.mem_cons_self ..)
+    subst hb
+    have h' : ∀ p ∈ t, p.2 = false := fun p hp => h p (List.mem_cons_of_mem _ hp)
+    obtain ⟨g, L, hh, hg⟩ := ctxW_head W t v ((encCellW W m).reverse ++ Z) h'
+    refine ⟨g, L, ?_, hg⟩
+    show (encCellW W v ++ encCellsW W t).reverse ++ ((encCellW W m).reverse ++ Z) = g :: L
+    rw [List.reverse_append, List.append_assoc]
+    exact hh
+
+/-- **`navL` 出口左文的拆分**（`munchRun` 的入口形状）。 -/
+theorem navLOut_split (W q m a v z0 k : ℕ) (A' : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hA : ∀ p ∈ A', p.2 = false) :
+    ∃ g L1, (navLOut W q m a v z0 k A' L R6).left
+        = List.replicate (z0 + 1) o ++ g :: L1
+      ∧ g ≠ o := by
+  obtain ⟨g, L1, hsplit, hg⟩ :=
+    ctxW_head W A' m (s :: (List.replicate (W - (q + 2)) w
+      ++ z :: (List.replicate (q + 1) x ++ s :: L))) hA
+  refine ⟨g, L1, ?_, hg⟩
+  simp only [navLOut]
+  rw [hsplit]
+
+#print axioms PvsNP.StepLeftSeam.ctxW_head
+#print axioms PvsNP.StepLeftSeam.navLOut_split
+
+end StepLeftSeam
+end PvsNP
