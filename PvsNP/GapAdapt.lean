@@ -1,4 +1,6 @@
 import PvsNP.Lookup5
+import PvsNP.GapFill
+import PvsNP.Carry
 
 /-!
 # T3 · 缺件 B（一）：表区布局适配器 `markGap` / `unmarkGap`（缝里就地造 `s`）
@@ -291,9 +293,40 @@ theorem mark_unmark (ν : ℕ) (hν : 1 ≤ ν) (L : List ΓL) (c : ΓL) (R : Li
   refine ⟨⟨4, L, x, List.replicate (ν - 1) w ++ s :: c :: R⟩, markGap_run ν hν L c R hc, ?_⟩
   exact unmarkGap_run ν hν L c R
 
+/-! ## 3. 接到 `fillGap` / `carry3` 上（缺件 B 的落点） -/
+
+/-- **把查询抄进缝（缺件 B）**：`markGap` 的出口带子正是 `GapFill.fillGap`（= `copyRun`）的入口，
+所以「缝 `w^(ν+1)` + 源段 `encU k`」一步到位变成「缝里右贴 `s` 出现一份 `o^(k+1)`」。
+（`hk : k + 2 ≤ ν - 1` 是 `copyRun` 要的 `pad ≥ k+2`，`pad = ν-1`。） -/
+theorem fillFromGap_run (ν k : ℕ) (hν : 1 ≤ ν) (hk : k + 2 ≤ ν - 1) (L : List ΓL) (R : List ΓL) :
+    GapFill.fillGap.run ((k + 1) * (2 * (ν - 1) + 8) + ((ν - 1) + 2 * k + 8))
+      ⟨0,
+        (markGap.run (2 * ν + 3)
+          ⟨0, L, w, List.replicate ν w ++ (o :: (List.replicate k o ++ z :: R))⟩).left,
+        (markGap.run (2 * ν + 3)
+          ⟨0, L, w, List.replicate ν w ++ (o :: (List.replicate k o ++ z :: R))⟩).head,
+        (markGap.run (2 * ν + 3)
+          ⟨0, L, w, List.replicate ν w ++ (o :: (List.replicate k o ++ z :: R))⟩).right⟩
+      = ⟨8, List.replicate (k + 1) o
+            ++ (s :: (List.replicate (ν - 1 - (k + 1)) w
+              ++ (x :: (List.replicate (k + 1) o ++ L)))), z, R⟩ := by
+  have h := markGap_run ν hν L o (List.replicate k o ++ z :: R) (by decide)
+  rw [h]
+  exact GapFill.fillGap_run k (ν - 1) L R hk
+
+/-- **三段都摆好之后 `carry3` 直接吃**：`Carry.carry3In` 的入口就是
+三个 `markGap` 出口（`x w^pad s 段`）首尾相接，`pad = ν-1`。 -/
+theorem carry3_from_marks (pad : ℕ) (k1 k2 k3 : ℕ) (L : List ΓL) (R : List ΓL)
+    (h1 : k1 + 2 ≤ pad) (h2 : k2 + 2 ≤ pad) (h3 : k3 + 2 ≤ pad) :
+    Carry.carry3.run (Carry.carry3steps pad k1 k2 k3) (Carry.carry3In pad k1 k2 k3 L R)
+        = Carry.carry3Out pad k1 k2 k3 L R
+      ∧ ∀ i < Carry.carry3steps pad k1 k2 k3,
+          (Carry.carry3.run i (Carry.carry3In pad k1 k2 k3 L R)).state ≠ Carry.carry3.accept
+          ∧ (Carry.carry3.run i (Carry.carry3In pad k1 k2 k3 L R)).state ≠ Carry.carry3.reject :=
+  Carry.carry3_run pad k1 k2 k3 L R h1 h2 h3
+
+#print axioms PvsNP.GapAdapt.fillFromGap_run
+#print axioms PvsNP.GapAdapt.carry3_from_marks
+
 end GapAdapt
 end PvsNP
-
-#print axioms PvsNP.GapAdapt.markGap_run
-#print axioms PvsNP.GapAdapt.unmarkGap_run
-#print axioms PvsNP.GapAdapt.mark_unmark

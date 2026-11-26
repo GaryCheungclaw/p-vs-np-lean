@@ -121,6 +121,8 @@ import PvsNP.StepBSafety
 import PvsNP.RestoreBack
 import PvsNP.ReadDir
 import PvsNP.Carry
+import PvsNP.GapAdapt
+import PvsNP.Step1Dir
 import PvsNP.BranchLoop
 import PvsNP.Step1
 import PvsNP.Step1Run
