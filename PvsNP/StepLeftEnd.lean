@@ -549,5 +549,189 @@ theorem leftStep_safe (W q k a v z0 : ℕ) (A' : List (ℕ × Bool)) (L R6 : Lis
 #print axioms PvsNP.StepLeftEnd.leftStep_run
 #print axioms PvsNP.StepLeftEnd.leftStep_safe
 
+
+/-! ## 9. `navL` 尾部一般化（`(v,false) :: []` → 任意尾部 `B`）
+
+左向出口头格右后带**两格**（`(a,f)`、`(v,f)`），`oneStepIn` 只要**一格**
+⇒ `navL` 的入口尾部要一般化成「任意尾部（格表）」。**带长不变**（不插格）。
+机器不动（`navL` 原样复用），只换入口/出口配置与证明。 -/
+
+/-- `navL` 的入口（尾部任意：头格右边挂 `B`）。 -/
+def navLInB (W q m k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL) : Cfg QnavL ΓL :=
+  ⟨Sum.inl (0 : Fin 4), s :: L, o,
+    (encCfgW W q ((m, false) :: (A' ++ (z0, false) :: (a, true) :: B))).tail
+      ++ (s :: List.replicate (k + 1) o ++ z :: R6)⟩
+
+/-- `navL` 的出口（尾部 `encCellsW W B` 顶替原来的 `encCellW W v`）。 -/
+def navLOutB (W q m a z0 k : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL) :
+    Cfg QnavL ΓL :=
+  ⟨Sum.inr (Sum.inr (2 : Fin 4)),
+    List.replicate (z0 + 1) o ++ ((encCellsW W A').reverse ++ ((encCellW W m).reverse
+      ++ (s :: (List.replicate (W - (q + 2)) w
+        ++ (z :: (List.replicate (q + 1) x ++ (s :: L))))))),
+    x,
+    List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o
+      ++ z :: (List.replicate (W - (a + 2)) w ++ (encCellsW W B
+        ++ s :: (List.replicate (k + 1) o ++ z :: R6))))⟩
+
+/-- **`navL` 整趟（尾部一般化）**：入口 → 出口 + 全程不停机。 -/
+theorem navL_runB_aux (W q m k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (hB : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false) :
+    navL.run (navLsteps W a z0 A') (navLInB W q m k a z0 A' B L R6)
+        = navLOutB W q m a z0 k A' B L R6
+      ∧ ∀ i < navLsteps W a z0 A',
+          (navL.run i (navLInB W q m k a z0 A' B L R6)).state ≠ navL.accept
+          ∧ (navL.run i (navLInB W q m k a z0 A' B L R6)).state ≠ navL.reject := by
+  set cells : List (ℕ × Bool) := (m, false) :: (A' ++ [(z0, false)]) with hcells
+  set vs : List (ℕ × Bool) := cells ++ (a, true) :: B with hvsq
+  set Rsrc : List ΓL := s :: List.replicate (k + 1) o ++ z :: R6 with hRsrc
+  set L' : List ΓL := List.replicate (W - (q + 2)) w
+    ++ z :: (List.replicate (q + 1) x ++ s :: L) with hL'
+  set pre : List ΓL := encCellsW W cells ++ List.replicate (a + 1) o with hpre
+  set rest : List ΓL := List.replicate (W - (a + 2)) w ++ encCellsW W B with hrest
+  set pre_left : List ΓL := List.replicate (z0 + 1) o
+    ++ ((encCellsW W A').reverse ++ ((encCellW W m).reverse ++ (s :: L'))) with hpl
+  have hcellsF : ∀ p ∈ cells, p.2 = false := by
+    intro p hp
+    rw [hcells] at hp
+    rcases List.mem_cons.mp hp with h | h
+    · rw [h]
+    · rcases List.mem_append.mp h with h1 | h1
+      · exact hA p h1
+      rcases List.mem_cons.mp h1 with h2 | h2
+      · rw [h2]
+      · exact absurd h2 (by simp)
+  have hcellsW : ∀ p ∈ cells, p.1 + 2 ≤ W := by
+    intro p hp
+    rw [hcells] at hp
+    rcases List.mem_cons.mp hp with h | h
+    · rw [h]; exact hm
+    · rcases List.mem_append.mp h with h1 | h1
+      · exact hB p (List.mem_append_left _ h1)
+      rcases List.mem_cons.mp h1 with h2 | h2
+      · rw [h2]; exact hz0
+      · exact absurd h2 (by simp)
+  -- 阶段 1：读状态
+  have h1 : StepPhase.readState.run (W + 1)
+      ⟨0, s :: L, o, (encCfgW W q vs).tail ++ Rsrc⟩
+      = ⟨2, L', s, encCellsW W vs ++ Rsrc⟩ := by
+    simpa only [hL'] using StepPhase.readState_run_cfg W q hq vs (s :: L) Rsrc
+  have h1s : ∀ i < W + 1,
+      (StepPhase.readState.run i ⟨0, s :: L, o, (encCfgW W q vs).tail ++ Rsrc⟩).state
+          ≠ (2 : Fin 4)
+      ∧ (StepPhase.readState.run i ⟨0, s :: L, o, (encCfgW W q vs).tail ++ Rsrc⟩).state
+          ≠ (3 : Fin 4) := by
+    intro i hi
+    have h := PhaseSafe.readState_run_state W q hq (s :: L)
+      (encCellsW W vs ++ Rsrc) i (by omega)
+    simpa only [StepChain12.encCfgW_tail_eq, List.append_assoc, List.cons_append] using h
+  -- 阶段 2：找头格子
+  have hsplit : encCellsW W vs ++ Rsrc = pre ++ x :: (rest ++ Rsrc) := by
+    rw [hvsq, hpre, hrest, StepChain12.encCellsW_split W a cells B]
+    simp [encCellsW, List.append_assoc]
+  have hx : x ∉ pre := by
+    rw [hpre]
+    exact StepChain12.not_mem_x_pre W a cells hcellsF
+  have h2 : StepPhase.phaseFindHead.run (pre.length + 2)
+      ⟨0, L', s, encCellsW W vs ++ Rsrc⟩
+      = ⟨1, pre.reverse ++ s :: L', x, rest ++ Rsrc⟩ := by
+    rw [hsplit]
+    exact StepPhase.phaseFindHead_run_generic pre (rest ++ Rsrc) L' s (by decide) hx
+  have h2s : ∀ i < pre.length + 2,
+      (StepPhase.phaseFindHead.run i ⟨0, L', s, encCellsW W vs ++ Rsrc⟩).state
+          ≠ (1 : Fin 3)
+      ∧ (StepPhase.phaseFindHead.run i ⟨0, L', s, encCellsW W vs ++ Rsrc⟩).state
+          ≠ (2 : Fin 3) := by
+    intro i hi
+    rw [hsplit]
+    exact PhaseSafe.phaseFindHead_run_state pre (rest ++ Rsrc) L' s i (by decide) hx (by omega)
+  -- 阶段 3 的关键形状
+  have hpre_eq : pre = (encCellW W m ++ (encCellsW W A' ++ List.replicate (z0 + 1) o))
+      ++ z :: (List.replicate (W - (z0 + 2)) w ++ List.replicate (a + 1) o) := by
+    rw [hpre, hcells]
+    simp only [encCellsW, List.cons_append, List.nil_append, Bool.false_eq_true, ite_false]
+    rw [StepPhase.encCellsW_append]
+    simp only [encCellsW, encCellW, List.cons_append, List.nil_append, List.append_assoc,
+      Bool.false_eq_true, ite_false]
+  have hshape : pre.reverse ++ s :: L'
+      = List.replicate (a + 1) o
+        ++ (List.replicate (W - (z0 + 2)) w ++ z :: pre_left) := by
+    rw [hpre_eq, hpl]
+    simp only [List.reverse_append, List.reverse_cons, List.reverse_replicate,
+      List.append_assoc, List.cons_append, List.nil_append]
+  have h3 : StepMove.moveLeft.run (a + (W - (z0 + 2)) + 3)
+      ⟨0, pre.reverse ++ s :: L', x, rest ++ Rsrc⟩
+      = ⟨2, pre_left, x,
+          List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o ++ z :: (rest ++ Rsrc))⟩ := by
+    rw [hshape]
+    rw [StepMove.moveLeft_run (W - (z0 + 2)) a pre_left (rest ++ Rsrc)]
+    rw [moveLeft_out_eq a (W - (z0 + 2)) (rest ++ Rsrc)]
+  have h3s : ∀ i < a + (W - (z0 + 2)) + 3,
+      (StepMove.moveLeft.run i ⟨0, pre.reverse ++ s :: L', x, rest ++ Rsrc⟩).state ≠ (2 : Fin 4)
+      ∧ (StepMove.moveLeft.run i ⟨0, pre.reverse ++ s :: L', x, rest ++ Rsrc⟩).state
+          ≠ (3 : Fin 4) := by
+    intro i hi
+    rw [hshape]
+    exact StepBSafe.moveLeft_run_state (W - (z0 + 2)) a pre_left (rest ++ Rsrc) i (by omega)
+  -- 阶段 2 ▸ 3
+  have inner := seq_round StepPhase.phaseFindHead StepMove.moveLeft rfl
+    ⟨(0 : Fin 3), L', s, encCellsW W vs ++ Rsrc⟩ (pre.length + 2)
+    ⟨(1 : Fin 3), pre.reverse ++ s :: L', x, rest ++ Rsrc⟩ h2 h2s rfl
+    (a + (W - (z0 + 2)) + 3)
+    ⟨(2 : Fin 4), pre_left, x,
+      List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o ++ z :: (rest ++ Rsrc))⟩
+    h3 h3s
+  -- 阶段 1 ▸ 上述整台
+  have h223 : StepPhase.readState.run (W + 1)
+      ⟨0, s :: L, o, (encCfgW W q vs).tail ++ Rsrc⟩
+      = ⟨2, L', s, encCellsW W vs ++ Rsrc⟩ := h1
+  obtain ⟨hfin, hsaf⟩ := seq_round StepPhase.readState
+    (StepPhase.phaseFindHead.seq StepMove.moveLeft) rfl
+    ⟨(0 : Fin 4), s :: L, o, (encCfgW W q vs).tail ++ Rsrc⟩ (W + 1)
+    ⟨(2 : Fin 4), L', s, encCellsW W vs ++ Rsrc⟩ h1 h1s rfl
+    (pre.length + 2 + 1 + (a + (W - (z0 + 2)) + 3))
+    ⟨Sum.inr (2 : Fin 4), pre_left, x,
+      List.replicate (W - (z0 + 2)) w ++ (List.replicate (a + 1) o ++ z :: (rest ++ Rsrc))⟩
+    inner.1 inner.2
+  have hcellslen : cells.length = A'.length + 2 := by
+    rw [hcells, List.length_cons, List.length_append, List.length_singleton]
+  have hprelen : pre.length = W * (A'.length + 2) + (a + 1) := by
+    rw [hpre, List.length_append, StepPhase.encCellsW_length W cells hcellsW, hcellslen,
+      List.length_replicate, Nat.mul_comm W]
+  have hsteps : navLsteps W a z0 A' = (W + 1) + 1
+      + ((pre.length + 2) + 1 + (a + (W - (z0 + 2)) + 3)) := by
+    rw [navLsteps, ← hprelen]
+    omega
+  have hentry : navLInB W q m k a z0 A' B L R6
+      = ⟨Sum.inl (0 : Fin 4), s :: L, o, (encCfgW W q vs).tail ++ Rsrc⟩ := by
+    simp only [navLInB, hvsq, hcells, hRsrc, List.append_assoc, List.cons_append,
+      List.nil_append]
+  constructor
+  · rw [hsteps, hentry]
+    refine hfin.trans ?_
+    simp only [navLOutB, hpl, hrest, hRsrc, hL', List.append_assoc, List.cons_append]
+  · intro i hi
+    rw [hsteps] at hi
+    rw [hentry]
+    exact hsaf i hi
+
+/-- **`navL` 整趟（尾部一般化，run 等式）。 -/
+theorem navL_runB (W q m k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (hB : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false) :
+    navL.run (navLsteps W a z0 A') (navLInB W q m k a z0 A' B L R6)
+      = navLOutB W q m a z0 k A' B L R6 :=
+  (navL_runB_aux W q m k a z0 A' B L R6 hq hm hB hz0 hA).1
+
+/-- **`navL` 全程不停机（尾部一般化）。 -/
+theorem navL_runB_state (W q m k a z0 : ℕ) (A' B : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hq : q + 2 ≤ W) (hm : m + 2 ≤ W) (hB : ∀ p ∈ A' ++ (a, true) :: B, p.1 + 2 ≤ W)
+    (hz0 : z0 + 2 ≤ W) (hA : ∀ p ∈ A', p.2 = false) :
+    ∀ i < navLsteps W a z0 A',
+      (navL.run i (navLInB W q m k a z0 A' B L R6)).state ≠ navL.accept
+      ∧ (navL.run i (navLInB W q m k a z0 A' B L R6)).state ≠ navL.reject :=
+  (navL_runB_aux W q m k a z0 A' B L R6 hq hm hB hz0 hA).2
+
 end StepLeftEnd
 end PvsNP
