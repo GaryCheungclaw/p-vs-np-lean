@@ -15,7 +15,7 @@ configCount k K S = k * (S + 1) * (K + 1) ^ S + 1
 
 1. **核心不等式**：`2 ^ m ≤ (M + 1) ^ S`，只需 `1 ≤ M` 与 `2 * m ≤ S`。
    证明走 `2 ≤ (M+1)^2` ⇒ `2^m ≤ ((M+1)^2)^m = (M+1)^(2m) ≤ (M+1)^S`，
-   不用 `native_decide`，对任意 `m`、`S` 成立。
+   不用 native_decide，对任意 `m`、`S` 成立。
 2. **多项式因子被 `S` 吸收**：`C * (n+1)^D ≤ n^d + d`（`d` 取足够大的显式数）。
    于是「每趟步数 `perRound`」那一项不需要额外的系数假设，直接被 `S` 吞掉。
 3. **合并**：`2^m · P ≤ configCount k K S`，只要 `1 ≤ k`、`1 ≤ K`、`2*m ≤ S`、`P ≤ S`。
@@ -52,7 +52,7 @@ theorem two_pow_le_pow_of_two_mul_le {M m S : ℕ} (hM : 1 ≤ M) (hS : 2 * m �
     _ = (M + 1) ^ (2 * m) := by rw [← Nat.pow_mul]
     _ ≤ (M + 1) ^ S := Nat.pow_le_pow_right (by omega) hS
 
-/-- `C ≤ 2^C`（`Nat.lt_two_pow_self` 的 `≤` 版，下面吸收系数时反复用）。 -/
+/-- `C ≤ 2^C`（Mathlib 的 Nat.lt_two_pow_self 的 `≤` 版，下面吸收系数时反复用）。 -/
 theorem self_le_two_pow (C : ℕ) : C ≤ 2 ^ C := le_of_lt Nat.lt_two_pow_self
 
 /-! ## 2. 多项式因子被 `S = n^d + d` 吸收 -/
