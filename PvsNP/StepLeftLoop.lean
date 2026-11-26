@@ -853,7 +853,7 @@ theorem loopN_run (n : ℕ) : ∀ (W k a z0 : ℕ) (A B : List (ℕ × Bool)) (L
     -- 接缝：`loopOut → 下一轮 loopIn`（左移一格，带子逐字相等）
     have hseam := loopNext W k (nA k a n) (nZ z0 A n) (lastV (dropN A n))
       (dropN A n) ((dropN A n).dropLast) (nB k a B n) L R6 hA1eq
-    -- 第 `n+2` 轮：入口 = 归一化参数（上面所有 `_succ` 等式都是 `rfl`）
+    -- 第 n+2 轮：入口 = 归一化参数（上面所有 _succ 等式都是 rfl）
     have h3 := loopStep_run W k k (lastV (dropN A n)) ((dropN A n).dropLast)
       ((nA k a n, false) :: nB k a B n) L R6 hq hk4 hk2 hz1W
       (fun p hp => hA1f p (List.mem_of_mem_dropLast hp))

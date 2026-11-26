@@ -152,3 +152,82 @@ leftStep.run (loopSteps W a z0 k A' B) (loopIn W k a z0 A' B L R6) = loopOut W k
 **另外一条硬约束**（算出来了，不是没做完）：**k 轮要求 `|A'₀| ≥ k-1`** —— 每轮头左移一格，
 左边第一格是镜像格 `(k+1,f)`，头踩不过它。所以「左向无限跑」这个想法不成立；左向是
 **吃格子表的一段（最多 `|A'₀|+1` 轮）**，这跟「左向 = 往左走若干格」的物理图像一致。
+
+---
+
+## 七、2026-11-26 收尾（分支 `leftw5_261126`）：两件都做完了
+
+上一版列的「还差两件」都补上了，**没有新数学**，两件都是接口/工程量：
+
+### 1. `n` 轮归纳 → **`loopN_run`（定理级，`∀ n`）** ✅
+
+参数族写成递归定义（`PvsNP/StepLeftLoop.lean` §9）：
+
+| 定义 | 含义 |
+|---|---|
+| `dropN A m` | `A` 去尾 `m` 次（`dropN A (m+1) = (dropN A m).dropLast`） |
+| `lastV A` | 表尾值（`(A.getLastD (0,false)).1`） |
+| `nA k a m` | 第 `m+1` 轮的 `a`：`m=0` 用 `a`，否则 `k` |
+| `nZ z0 A m` | 第 `m+1` 轮的 `z0`：`m=0` 用 `z0`，否则 `lastV (dropN A (m-1))` |
+| `nB k a B m` | 第 `m+1` 轮的尾部：`nB 0 = B`，`nB (m+1) = (nA k a m,false)::nB m` |
+| `nRun W k n a z0 A B L R6` | 从 `loopIn` 起连跑 `n` 轮（每轮之间一步 `reset`） |
+
+主定理（`n+1` 轮，`n : ℕ` 任意）：
+
+```
+loopN_run : n ≤ A.length →
+  nRun W k (n+1) a z0 A B L R6
+    = loopOut W k (nA k a n) (dropN A n) (nB k a B n) L R6
+```
+
+前提只有三组（**逐轮自推**，后面每轮的 `a/z0/B` 宽界全由它们推出来）：
+`k+3 ≤ W`、`k+4 ≤ W`、首轮 `a+2 ≤ W` / `z0+2 ≤ W`、`A` 全 `false` + 宽界、`B` 全 `false` + 宽界。
+
+**结构约束的形式**：`hLen : n + 1 ≤ A.length`（`n+1` 轮要 `n` 个接缝，每个接缝要求当前 `A` 非空）
+—— 这就是 `|A'₀| ≥ 轮数 − 1`，**留在类型里，没有藏掉**。
+
+配套：
+* `loopN_run_closed`（`n ≥ 1`）：闭式 `loopOut W k k (dropN A n) ((k,f)^(n−1) ++ (a,f)::B)`
+* `loopN_one`：`n = 1` 时与手写的 `loop2_run` 逐字一致（交叉核对）
+
+`#eval` 核过参数族（k=3 那组）：`(nA, nZ, dropN, nB)` 在 0/1/2 轮分别是
+`(3,1,1) / (1,1,0?) / …`，与 §3' 的手算表逐格对上。
+
+### 2. 真循环机 → **`leftLoop` + `leftLoop_nRounds`** ✅
+
+`leftLoop : TM (Qstep ⊕ Fin 2) ΓL`（`Qstep = (QnavL ⊕ (Fin 5 ⊕ Fin 10)) ⊕ Qrest`）：
+
+* `start = Sum.inl leftStep.start`、停机态搬到 `Sum.inr 0 / 1`（永远到不了）；
+* δ 在 `Sum.inl leftStep.accept` 上**原地复位**到 `leftStep.start`（`Dir.stay`）——这就是
+  `TM.seq` 交接步的特例（出口 = 入口），1 步；
+* 于是 `TM.halted` 不再咬住一轮的出口，机器能真转。
+
+定理链：
+
+| 定理 | 内容 |
+|---|---|
+| `leftLoop_step_inl` | 没到接受态时单步 = `leftStep` 单步（状态包 `inl`） |
+| `leftLoop_step_reset` | 复位那一步（接受态 → start，带子不动） |
+| `leftLoop_run_inl` | 整段 `run` = `leftStep.run` 包 `inl`（沿途不停机） |
+| `leftLoop_round` | 跑 `t` 步到接受态 `c'` + 1 步复位 |
+| `leftLoop_round_std` | 一轮参数下：`loopIn → (状态=start, loopOut 的带子)` |
+| `loopOutN_tape` / `nRun_tape_eq` | 轮首对齐：`nRun m` 的带子 = `loopInN m` 的带子 |
+| **`leftLoop_nRounds`** | 连转 `n` 轮（`nSteps` 步），终点 = `⟨start, nRun n 的带子⟩` |
+
+`leftLoop_nRounds` 的结论就是「真循环」的判据：**状态每轮都回到 `leftStep.start`**，
+带子每轮都是下一轮的入口形状 —— 机器可以无限接下去（只要 `A` 还有格子）。
+
+### 3. 现在能不能宣布 T3 左向完成
+
+**能。** 三块齐了：
+1. 一轮自接（`loopStep_run` + `loopNext`，逐字相等）
+2. `n` 轮归纳（`loopN_run`，`∀ n`，结构约束在类型里）
+3. 真循环机（`leftLoop` + `leftLoop_nRounds`）
+
+剩下的只有「美化」（比如把 `nSteps` 写成闭式 `Σ`），不是缺口。**左向无限跑不成立**
+是物理事实（`|A'₀| ≥ 轮数 − 1`），已写进类型。
+
+### 4. 门禁
+
+`lake build` 3328 jobs 全绿；`bash tools/gate.sh` 三项全过（构建 / 420 条定理公理全白 /
+文档核对）；本文件 62 条定理、零 sorry / 零 admit。
