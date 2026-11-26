@@ -91,7 +91,7 @@ zo2zo2zo2w ⟨o⟩ wz
 |---|---|---|
 | 8c 命中出口 → bridge3 入口 | 🟡 **可接，但需要「往左走 + 补写游标」的适配机** | 头位置：一个在表**右端**、一个在表**左端**；标记：`o` vs `x`；还要有一个 `t` 紧贴第一段。三段的**物理排布本身是兼容的**（8c 出口左文读成物理序恰好是 `o^(γ+1) z o^(γ+1) z o^(q1+1) z` = `encU γ ++ encU γ ++ encU q1`），所以适配机只需「左走固定步数 + 在落点写 `x`」，见 §5。 |
 | bridge3 出口 → stepB 入口 | 🔴 **接不上** | 不是同一阶段：`bridge3` 已经**做了** stepB 阶段 8（`carry3`）的活（把三段抄进格区）。stepB 入口要的是「三段还在右边、`w^pad1 s` 分隔、头压 `y`」——那是阶段 7 的入口。桥的出口里三段在左边、右边是表残余，两者差一整块数据搬移方向。 |
-| bridge3 出口 → stepB 阶段 9（`sB4` 入口） | 🔴 **接不上** | stepB 阶段 9 要左文是 `slotOut` 三摞（`o^k s w^.. x o^k`，**带 `x` 标记和 `w` 填充**），bridge3 给的是 `s o^k s o^k s o^k`（无 `x`、无 `w`）。差的是「格区布局的第二种形态」，见 §6。 |
+| bridge3 出口 → stepB 阶段 9（`sB4` 入口） | 🟡 **左文已接**（缺件 E 消解）/ 右文仍缺（缺件 F） | 左：实测 `moveRight`/`copyRun` 左文参数任意、`backToSep` 只认 `copyRun` 自造的 `s` ⇒ 三摞形状无关，`tail3_run` 证明（§7 14:2x）。右：阶段 9 要 `w^npad o^(u+1) z` 目标格，`bridge3` 给的是表残余，差造格机。 |
 | bridge3 出口 → stepB 出口 | 🔴 **接不上** | stepB 出口左文 `s w^(pad2-kk-1) x o^(kk+1) …`，bridge3 出口左文 `s o^(k₃+1) …`：要往 `s` 与 `o` 串之间**插入** `w^.. x`，TM 不能插入。 |
 
 ## 5. 适配机设计（8c 命中出口 → bridge3 入口）：`walkX`
@@ -127,7 +127,7 @@ A'.reverse = w^P ++ t :: encU γ ++ encU γ ++ encU q1
 
 | 缺口 | 卡在哪 | 为什么贵 | 预估 |
 |---|---|---|---|
-| **缺件 E：格区布局二 → 布局一（`s o^k` → `slotOut`）** | `bridge3` 出口左文 vs `stepB` 阶段 9 入口左文 | 要把 `o^(k+1) s` 改成 `o^(k+1) x w^(pad-k-1) s`，**每摞都要额外两个格**，而 TM 不能插入格；要么假设格区预留了 `w` 填充（那就得改 `bridge3` 的出口形状），要么新写一台「原地重排」机（左走 + 写 `w`/`x` 计数器）。 | 150–250 行 |
+| **缺件 E：格区布局二 → 布局一（`s o^k` → `slotOut`）** | `bridge3` 出口左文 vs `stepB` 阶段 9 入口左文 | ~~要把 `o^(k+1) s` 改成 `o^(k+1) x w^(pad-k-1) s`，每摞都要额外两个格，而 TM 不能插入格~~ **2026-11-26 14:2x 已消解：这三摞对阶段 9–11 是死重，`slotOut` 形非必要，见 §7 与该日条目（`PvsNP/StepBFree.lean` 的 `tail3_run`）** | 0（原来是估 150–250） |
 | **缺件 F：写状态的第二种 `copyRun`** | `bridge3` 出口右文是表残余，没有目标格 | 阶段 10 `copyRun` 要 `x w^pad2 s encU kk` 目标格；`bridge3` 之后带上没有这个格。要先造格（= 缺件 B/E），或者新写一台按 `bridge3` 布局写状态的机。 | 200+ 行 |
 | 缺件 D（老账）：表区 → 格区导航 | `carry3` 要三段摆在「`w^pad s` 分隔」的格区右边 | 真实表布局是 `w^G` 缝、无 `s`；要把三段围着 `w^pad s` 重排。 | 已在 `NOTES_T3_stepB_plan.md` §3/§5 记着 |
 | 左分支（`dir = 0`） | `copyRun` 的镜像机 | 不存在。 | 老账 |
@@ -158,5 +158,26 @@ A'.reverse = w^P ++ t :: encU γ ++ encU γ ++ encU q1
   `sososo ⟨x⟩ w3zozozozow`，状态 `inr(inr 8)` = `link.accept`）。`linksteps 1 2 12 = 405`。
 - 下一步（**没做，缺口**）：bridge3 出口 → stepB 入口/阶段 9 = 缺件 E（格区布局二 → 布局一）+ 缺件 F
   （写状态的第二种 `copyRun`），见 §6；另：8c 出口态 → `link.start` 的「状态嵌入组合子」也是老账。
+- **2026-11-26 14:2x｜缺件 E 消解（不是「造机」，是「不需要」）**。路线选择：**路线 3 的更便宜变体**——
+  不改 `bridge3`、不改 `stepB` 任何既有陈述，只**新写一台把携带左文留成变量的尾机**；
+  理由：`#eval` 实测（`scratch/probe_slotfree.lean`）证明 `moveRight` / `copyRun` 的左文参数本来就是任意的、
+  `backToSep` 只认 `copyRun` 自己新造的那个 `s`，所以三摞是 `slotOut` 形还是 `s o^k` 形对这三台机**毫无影响**；
+  路线 1（原地重排）要 O(带长) 的移位、路线 2（改 `bridge3` 出口）要动 `pullSeg` 的写格逻辑，两者都比「不造」贵。
+  交付：新文件 `PvsNP/StepBFree.lean`（+`PvsNP.lean` 一行 import、`Audit.lean` 四条）——
+  `tail3`（= `moveRight ▸ copyRun ▸ backToSep`）/ `tail3steps` / `tail3_start` / `tail3_accept` / `tail3_reject` /
+  **`tail3_run`**（左文 `L0` 全称量化）/ **`b3Triple`**（`bridge3` 出口那三摞，`s` 分隔、无 `x`/无 `w`）/
+  **`tail3_run_b3`** / **`tail3_run_b3_safe`** / **`tail3_run_slotOut`**（`L0` 取回 `slotOut` 三摞时与 `stepBOut`
+  出口字段**逐字相同**——证明这是同一个机器的精确推广，不是换机）。零 sorry，
+  `#print axioms tail3_run` = `[propext, Classical.choice, Quot.sound]`。
+  `#eval` 实测（`scratch/probe_gapE_e2e.lean`，P=7、k₁=k₂=k₃=0）：`bridge3` 真跑 **171 步**，出口
+  `sososo ⟨x⟩ wzozozoz`、左文 `== b3Triple 0 0 0 []` 为 `true`、状态 `8`；把这条真实左文喂 `tail3`（`npad=1,u=0,pad2=3,kk=0`，
+  **34 步**）落点 `sw2xo2wzsososo ⟨o⟩ z`、状态 `1`，与 `tail3_run_b3` 逐字对上；另用一条完全不像 `slotOut` 的
+  左文 `[o,o,s,w,x,s]` 真跑，出口同样逐字符合（`L0` 任意）。`bash tools/gate.sh` 三项全过：**3279 jobs** /
+  **53 条定理**公理全白名单 / **154 files** 文档核对 OK。commit `f01105a`。
+  ⚠️ **剩下的不是 E 而是 F**：`bridge3` 出口**右文**是表残余（`w^.. A' z o^.. z o^.. z o^.. z R`），
+  阶段 9 要的右文是 `w^npad o^(u+1) z :: w^pad2 s :: encU kk :: R`（多一个 `z`、且没有目标格）——
+  所以「命中 → `stepB` 出口」还差**缺件 F**（造目标格 / 第二种 `copyRun`），与左文无关。
+  另：`slotOut` 的 `x`/`w` 填充在本仓库内**没有任何下游读机**需要（三摞在阶段 9–11 里纯属被搬运），
+  若将来有「读回槽位」的机，才需要那套标记；这一点本文件不给结论，只标口径。
 
 
