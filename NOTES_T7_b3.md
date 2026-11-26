@@ -131,16 +131,33 @@ CleanHaltsPT B m := ∀ s, s.length = m → ∃ t k, (B.run t (homeAt B.start s)
 
 | 检查 | 实测 |
 |---|---|
-| `Bpar.run 8` on `[1,0,1]` | `"5 | _ ⟨101_⟩"`（偶数个 1 → accept）/ 4 个 1 的 `[1,0,0]` → reject |
+| `Bpar.run 8` on `[1,0,1]` | `"5 | _ ⟨101_⟩"`（偶数个 1 → accept 态 5）/ `[1,0,0]`（1 个 1 → 奇）→ 拒绝态 6 |
 | `run 8 == homeAt accept [1,0,1]` | `false`（**这就是修正性事实**） |
 | `run 8 == homeBlanks accept [1,0,1] 1` | `true` |
-| `run 7` 是否已停机 | `false`（安全半句撑到 8） |
+| `run 7` 的状态是否已 == accept | `false`（还没停，安全半句撑到第 8 步） |
 | 空候选 `run 2 == homeAt accept []` | `true`（`k = 0`） |
 | 带子逐字 | `left = [none]`、`head :: right = 1 :: [0,1,none]`（一位没改） |
 | `loopTM B1` (m=3) 5 / 10 / 20 步 | `"R0 | ⟨_100⟩"` → `"R4 | _ ⟨100⟩"` → 不变 |
-| `run 20 == homeAt (inr 4) [1,0,0]` | `true`（候选 = `incN 1 000`） |
+| `run 20 == homeAt (inr 4) [1,0,0]` | `true`（20 步已停在本机接受态，`s = incN 1 000`） |
 | `k=0..7` 里被 `B1` 拒的 | `[1,3,5,7]`（首格为 1 者）——RHS 的存在性证据 |
 | `loopTM Bpar` m=3 跑 30 步 | `Sum.inr 4`（接得上，只是没走满回合） |
+
+### 再一个实测：`CleanHaltsPT` 为什么接不进 loop（`scratch/probe_b3_inner2.lean`）
+
+从 loop 的家形状出发（`m=2` 全 0，`Bpar` 当内层机），逐步打出来：
+
+| 步数 | 形状 |
+|---|---|
+| 6 | `L5 \| _ ⟨00_⟩`（内层机停在 accept，**右端多一格空白**）|
+| 7 | `R1 \| _ ⟨00_⟩`（交接进计数器）|
+| 10 | `R0 \|  ⟨_10_⟩`（回程扫到左端空白）|
+| 11 | `L0 \| _ ⟨10_⟩`（一轮结束：回到 `inl B.start`，但**那格空白跟着回来了**）|
+
+两个判定：`run 11 == homeAt (inl start) [1,0]` → **false**；
+`run 11 == homeBlanks (inl start) [1,0] 1` → **true**。也就是说这一格空白**一轮一轮传下去、
+不会自己消掉**（`Cfg.right` 只在头上右踩时才会弹元素，而回程只会往右列表前面塞）。
+这就是 `loop_decides` 一系（逐字 `homeAt`）套不上的实测面；两种修法（改成 `homeBlanks·1`
+重述 / 引入「尾随空白等价」）写在 `EnumInner.lean` 模块文档 §7。
 
 ### 留账
 

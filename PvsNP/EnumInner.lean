@@ -570,7 +570,7 @@ theorem B1_cleanHaltsPT (m : ℕ) : CleanHaltsPT B1 m :=
 #print axioms Bpar_not_cleanHaltsB
 #print axioms B1_cleanHaltsB
 
-/-! ## 8. 两套接口的实例化：`InnerOK`（字面）与 `InnerOKPT`（放宽） -/
+/-! ## 9. 两套接口的实例化：`InnerOK`（字面）与 `InnerOKPT`（放宽） -/
 
 /-- 放宽版接口束：只要求「在家伙 + 若干格尾随空白」，其余与 `InnerOK` 逐字相同。
 存在的理由：`CleanHaltsB` 对「读满 `m` 位」的验证器不可满足（见 §5 的
@@ -584,7 +584,8 @@ structure InnerOKPT (B : TM Qb (Option Bool)) (m : ℕ) : Prop where
   start_acc : B.start ≠ B.accept
   /-- 起点不是拒绝态。 -/
   start_rej : B.start ≠ B.reject
-  /-- 每个候选 `b` 步以内「带尾随空白地」干净停机。 -/
+  /-- 每个候选都能「带尾随空白地」干净停机。**步数不管**（`CleanHaltsPT` 不带界，
+  要步数就得另加假设或回到 `CleanHaltsB`）。 -/
   clean : CleanHaltsPT B m
 
 /-- 字面接口束 ⇒ 放宽接口束（`k = 0`，尾随空白为零格）。 -/
@@ -624,7 +625,7 @@ theorem loop_decides_B1 (m : ℕ) :
         B1.run t (homeAt B1.start s) = homeAt B1.reject s) :=
   loop_decides B1 (B1_innerOK m)
 
-/-! ## 9. 公理审计（续） -/
+/-! ## 10. 公理审计（续） -/
 
 #print axioms B1_innerOK
 #print axioms InnerOK.toPT
