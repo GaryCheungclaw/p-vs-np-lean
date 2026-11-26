@@ -222,3 +222,20 @@ A'.reverse = w^P ++ t :: encU γ ++ encU γ ++ encU q1
   ⑤ 施工 580–800 行，零破坏面（前地标 `s` 藏在各入口定理全称量化的 `L` 里）。
   本块交付 `PvsNP/StepBGapD.lean`（+`PvsNP.lean` 一行 import、`Audit.lean` 两条），零 sorry，
   `#print axioms` = `[propext, Quot.sound]`。commit `e901ffd`。
+
+- **2026-11-26 15:4x｜缺件 D 装配第 2/3/4 步落地（commit `549ca46`）**。
+  新文件 `PvsNP/StepCfgW2.lean`（189 行）+ `PvsNP/StepSlotWrite.lean`（266 行），零 sorry，
+  `#print axioms` 全在 `[propext, Classical.choice, Quot.sound]`；`lake env lean` 单文件 + `lake build` + `bash tools/gate.sh` 全绿（**3283 jobs / 57 条定理公理全白名单 / 158 files 文档核对 OK**）。
+  ① **第 2 步**：`encCfgW₂`/`decCfgW₂`（状态格 `|` `s` `|` 镜像格 `|` 数据格）。
+  `encCfgW₂_eq` 是 **`rfl`**（镜像格 = `vs` 第 0 格）⇒ 旧的 `decCfgW_encCfgW` 原样管用，
+  往返 `decCfgW₂_encCfgW₂` 15 行就完；另给 `decCfgW₂_append`（后缀无关，第 7 步的带上形状）
+  和 `cfgW₂In_band`（前地标 `s` 只在左文里，编码不含它）。
+  ② **第 3 步**：`slotWrite = eraseCell.seq (pushx.seq copyRun)` 抽成组合引理，
+  **`stepA` 内建的 `a + 2 = W` 成功一般化成 `v + 2 ≤ W`（+ `k + 2 ≤ W - 1`）**，
+  既有定理一条未改；出口物理序 `slotWrite_phys` 用 `StepBGapD.slotOut_rev` 收口。
+  ③ **第 4 步**：`zMark`（`x→z` 1 步）+ `zMark_tape`（`encHeadW W k` → `encCellW W k`，同宽）。
+  ④ `#eval` 真跑（`scratch/probe_step234.lean`）：`W=5,v=1,k=1` 65 步、`W=6,v=1,k=0`（`v+2<W` 的一般情形）50 步、
+  `W=6,v=0,k=2` 84 步，形状与定理逐字一致。
+  ⑤ **⚠ 给第 7 步留的坑**：`slotWrite` 出口头在源段 `z` 上，不在新格 `x` 上 ⇒ 第 7 步要补一趟
+  「游标挪到那个 `x`」，或把 `x→z` 并进 `toSlot0` 的左扫。下一步 = 第 5 步 `toSlot0` + 第 6 步 `dirStep`。
+

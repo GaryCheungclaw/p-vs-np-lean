@@ -139,14 +139,19 @@ T9 总装不需要新编码；候选 3 省 300 行，但要重算每期的步数
 | # | 内容 | 估价 | 状态 |
 |---|---|---|---|
 | 1 | `slotOut_rev`（两套约定同一格子层）+ `b3Right_ne_mrEntry`（F ⊂ D） | — | ✅ 本块，`StepBGapD.lean`，commit `e901ffd` |
-| 2 | `encCfgW₂` / `decCfgW₂`（状态格 + 镜像格 + 数据格；前地标 `s` 进 `L`）+ 往返 | 120–180 | ⬜ |
+| 2 | `encCfgW₂` / `decCfgW₂`（状态格 + 镜像格 + 数据格；前地标 `s` 进 `L`）+ 往返 | 120–180 | ✅ `StepCfgW2.lean`（189 行），commit `549ca46`。布局 = 状态格 `|` `s` `|` 镜像格 `|` 数据格；`encCfgW₂_eq` **逐字 rfl**（镜像格就是 `vs` 第 0 格）⇒ `decCfgW_encCfgW` 原样可用。定理：`decCfgW₂_encCfgW₂` / `decCfgW₂_append`（后缀无关，第 7 步要用的形状）/ `encCfgW₂_length` / `cfgW₂In_band`（`s` 只在左文里）。`decide` 实测 `W=5,q=1,m=2,vs=[(0,·),(3,·)]` → 21 符号，读回 `some (1, vs)` |
 | 3 | `slotWrite` = `eraseCell ▸ pushx ▸ copyRun` 抽成独立组合引理：
-`encCellW W v` 原地 → `encHeadW W k`，宽度不变（`stepA` 内部已做过这三段，此处一般化掉 `a+2 = W` 限制） | 80–120 (+25 若 `pushx` 缺 safe) | ⬜ |
-| 4 | `zMark`（`x→z`，1 步）+ run/safe | 40 | ⬜ |
+`encCellW W v` 原地 → `encHeadW W k`，宽度不变（`stepA` 内部已做过这三段，此处一般化掉 `a+2 = W` 限制） | 80–120 (+25 若 `pushx` 缺 safe) | ✅ `StepSlotWrite.lean` §1（128 行），commit `549ca46`。**`a + 2 = W` 一般化成功**：前提只剩 `v + 2 ≤ W`（旧值装得下）+ `k + 2 ≤ W - 1`（`copyRun` 的 `pad = W-1`），`stepA` 既有定理一条未动。出口物理序 `slotWrite_phys` = `L ++ z :: encHeadW W k ++ s :: encU k ++ R`（用第 1 步的 `slotOut_rev` 收口），宽度 `slotWrite_width`。`pushx` 的 safe 已有现成的（`StepA.pushx_run_state`），没多花 25 行 |
+| 4 | `zMark`（`x→z`，1 步）+ run/safe | 40 | ✅ `StepSlotWrite.lean` §2（44 行），commit `549ca46`。`zMark` / `zMark_run` / `zMark_safe` / `zMark_tape`（`encHeadW W k` 原地变 `encCellW W k`，宽度不变） |
 | 5 | `toSlot0`：左扫 `{o,w,z,x}` 停在前地标 `s`，右 1 步 = 第 0 格第一个 `o`（`backToSep_run` 的同构推广） | 90–120 | ⬜ |
 | 6 | `dirStep`：dir=1 用 `moveRight`；dir=0 用 `moveLeft` + 两个「无 `z`」扫（§5） | 100–140 | ⬜ |
 | 7 | 整趟 `oneStep_run`：`stepA(1–6) ▸ slotWrite ▸ zMark ▸ toSlot0`，出口**逐字** = `phase12_run_cfg` 入口，步数显式 | 150–200 | ⬜ |
 | 8 | T9 总装（`stepTM` + T5 计数层） | 另计 | ⬜ |
+
+**2/3/4 实测总行数 361**（189 + 128 + 44，含注释与 `decide` 验算；不含探针 `scratch/probe_step234.lean` 71 行）。
+原估价 240–340，超 21–121 行，主要花在**第 2 步的「后缀无关往返」**（`decCfgW₂_append`：
+`decCfgW` 内部的 match 得先掰成 `decCfgW_step` 才肯化简）——这钱必须花，第 7 步的带上配置段右边永远有东西。
+剩 5/6/7 的估价仍是 340–460 行。
 
 **合计 580–800 行**（含已完成的第 1 步），对比原计划的「F 250–320 + 左 260–320 + D ≥300 = 810–940」，
 省 250–350 行，且**零破坏面**。顺序上的硬要求：**2 → 3 → 5 → 6 → 7**（3 依赖 2 的镜像格位置，
@@ -165,3 +170,26 @@ T9 总装不需要新编码；候选 3 省 300 行，但要重算每期的步数
   是本设计最大的未定项 —— 抽不出一般引理就**多带一条前提**，但**绝不许削弱 `stepA` 既有定理**。
 - **不许**：为了让 F / 左分支「看起来接上了」去改 `stepB` / `tail3` 的陈述、加前提、或删掉 `z`。
   （`b3Right_noZ` 那条假想形状已经证过「删 `z` 也不行」，那条否证要留着。）
+
+---
+
+## 8. 施工记录（2026-11-26 下午，第 2/3/4 步落地）
+
+* **第 2 步**（`StepCfgW2.lean`，189 行）：`encCfgW₂ W q m vs = encCellW W q ++ s :: (encCellW W m ++ encCellsW W vs)`。
+  关键便宜处：镜像格**就是** `vs` 的第 0 格 ⇒ `encCfgW₂_eq` 是 `rfl` ⇒ `decCfgW_encCfgW` 一条不改就能用。
+  `decCfgW₂` = 读定宽配置后 `List.tail`（丢镜像）。前地标 `s` 不进编码（`cfgW₂In` 的左文 = `s :: L'`）。
+* **第 3 步**（`StepSlotWrite.lean` §1，128 行）：`slotWrite = eraseCell.seq (pushx.seq copyRun)`。
+  **`a + 2 = W` 一般化成功**，新前提 `v + 2 ≤ W`（旧值）+ `k + 2 ≤ W - 1`（新值走 `copyRun`，`pad = W-1`）。
+  两处非平凡：填充补齐 `w^(v+1) ++ w^(W-(v+2)) = w^(W-1)`（`omega` 一句），出口物理序借 `slotOut_rev`。
+* **第 4 步**（同文件 §2，44 行）：`zMark`（`x→z`，1 步）+ `zMark_tape`（`encHeadW W k` → `encCellW W k`，同宽）。
+* **`#eval` 实测**（`scratch/probe_step234.lean`，真跑，不是推）：
+  * `W=5, v=1, k=1`：65 步 → `z | o,o,X,w,w | s | o,o,z`（`X` 在新格内第 `k+2` 位）；
+  * `W=6, v=1, k=0`（**`v+2 < W`，正是 `stepA` 做不到的一般情形**）：50 步 → `z | o,X,w,w,w,w | s | o,z`；
+  * `W=6, v=0, k=2`：84 步 → `z | o,o,o,X,w,w | s | o,o,o,z`；
+  * 左文非空时左文逐字不动；`zMark` 后整带 = `encCellW W k`。
+* **⚠ 第 7 步的接线坑（别哄）**：`slotWrite` 出口头停在**源段终止符 `z`** 上（`copyRun` 的出口），
+  **不在**新格的 `x` 上。所以 `slotWrite ▸ zMark` 中间必须有一步「把游标挪到那个 `x`」；
+  或者把 `x→z` 并进第 5 步 `toSlot0` 的左扫（左扫本来就要踩过 `{o,w,z,x}`，顺手改写最省）。
+  两种都不削弱任何既有定理，但**第 7 步的 150–200 行估价要按「多一趟格内定向」理解**。
+* **口径**：`decCfgW₂` 丢弃镜像格（设计原话），镜像的值源语义由第 7 步装配负责摆对；本块不碰 `stepB`/`tail3`。
+
