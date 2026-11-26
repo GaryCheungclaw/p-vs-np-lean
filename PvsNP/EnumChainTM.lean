@@ -1,5 +1,6 @@
 import PvsNP.EnumStrip
 import PvsNP.EnumLoopBlanks
+import PvsNP.SpaceBoundTM
 
 /-!
 # 缺口 #1：外层候选枚举整链 —— 输入解析 + 终点空间账
@@ -98,6 +99,203 @@ theorem chainTM_init_state (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m) (l
     ((chainTM B l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs))).state =
       Sum.inl (fidx l.length 2) := by
   rw [chainTM_init_eq B m hm l a as c cs htab]
+
+/-! ## 2. 空间账（第一段）：`Padded` 多出来的空白沿 run 不增
+
+剥段机把前缀写成空白但**不缩短带子**，于是它交出去的带子比理想入口多一截远端空白。
+§2 说明这段多出来的格数**全程不涨**：后面无论跑多少步，`Padded` 两块带子的格数差
+不超过起步时的差。这是「那 `K₁` 格空白在整条枚举里白拿着、不再长」的机器层内容。 -/
+
+/-- **`move` 的格数差**：远端各多 `p`、`qq` 格空白时，走一步之后格数差不超过 `p + qq`。
+（`stay`/`left`/`right` × 左边是否空、右边是否空，共六种；每种都只是长度算术。） -/
+theorem move_space_le {Q : Type} (M : TM Q (Option Bool)) (s : Q)
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) (d : Dir) (p qq : ℕ) :
+    (M.move s (l ++ List.replicate p none) a (r ++ List.replicate qq none) d).space
+      ≤ (M.move s l a r d).space + (p + qq) := by
+  cases d with
+  | stay => simp [TM.move, Cfg.space, List.length_append]; omega
+  | left =>
+    cases l with
+    | nil =>
+      cases p with
+      | zero => simp [TM.move, Cfg.space, List.length_append]; omega
+      | succ p => simp [TM.move, Cfg.space, List.length_append, List.replicate_succ]; omega
+    | cons b l' => simp [TM.move, Cfg.space, List.length_append]; omega
+  | right =>
+    cases r with
+    | nil =>
+      cases qq with
+      | zero => simp [TM.move, Cfg.space, List.length_append]; omega
+      | succ qq => simp [TM.move, Cfg.space, List.length_append, List.replicate_succ]; omega
+    | cons b r' => simp [TM.move, Cfg.space, List.length_append]; omega
+
+/-- **单步格数差**：两块带子只差远端空白时，一步之后的格数差不超过一步之前的格数差。 -/
+theorem padded_step_space {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool))
+    {c c' : Cfg Q (Option Bool)} (h : Padded c c') :
+    (M.step c').space ≤ (M.step c).space + (c'.space - c.space) := by
+  obtain ⟨q, l, a, r⟩ := c
+  obtain ⟨q', l', a', r'⟩ := c'
+  obtain ⟨hst, hhd, p, qq, hl, hr⟩ := h
+  dsimp only at hst hhd hl hr
+  rw [hst, hhd, hl, hr]
+  have hsp : (⟨q, l ++ List.replicate p none, a, r ++ List.replicate qq none⟩ :
+      Cfg Q (Option Bool)).space = (⟨q, l, a, r⟩ : Cfg Q (Option Bool)).space + (p + qq) := by
+    simp [Cfg.space, List.length_append]
+    omega
+  have hdiff : (⟨q, l ++ List.replicate p none, a, r ++ List.replicate qq none⟩ :
+      Cfg Q (Option Bool)).space - (⟨q, l, a, r⟩ : Cfg Q (Option Bool)).space = p + qq := by
+    omega
+  rw [hdiff]
+  by_cases hh : M.halted (⟨q, l, a, r⟩ : Cfg Q (Option Bool))
+  · have hh' : M.halted (⟨q, l ++ List.replicate p none, a, r ++ List.replicate qq none⟩ :
+        Cfg Q (Option Bool)) := by simpa [TM.halted] using hh
+    have hs1 : M.step (⟨q, l ++ List.replicate p none, a,
+        r ++ List.replicate qq none⟩ : Cfg Q (Option Bool)) =
+        ⟨q, l ++ List.replicate p none, a, r ++ List.replicate qq none⟩ :=
+      TM.step_of_halted M hh'
+    have hs2 : M.step (⟨q, l, a, r⟩ : Cfg Q (Option Bool)) = ⟨q, l, a, r⟩ :=
+      TM.step_of_halted M hh
+    rw [hs1, hs2]
+    simp only [Cfg.space, List.length_append, List.length_replicate]
+    omega
+  · have hh' : ¬M.halted (⟨q, l ++ List.replicate p none, a, r ++ List.replicate qq none⟩ :
+        Cfg Q (Option Bool)) := by simpa [TM.halted] using hh
+    rw [TM.step, if_neg hh']
+    rw [TM.step, if_neg hh]
+    exact move_space_le M _ l _ r _ p qq
+
+/-- **跑 `k` 步**：`Padded` 两块带子的格数差沿 run 不增。 -/
+theorem padded_space_run {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool))
+    (hbl : M.blank = none) {c c' : Cfg Q (Option Bool)} (h : Padded c c') :
+    ∀ k, (M.run k c').space ≤ (M.run k c).space + (c'.space - c.space) := by
+  intro k
+  induction k with
+  | zero => simp only [TM.run]; omega
+  | succ k ih =>
+    have hpad : Padded (M.run k c) (M.run k c') := padded_run M hbl h k
+    have h1 := padded_step_space M hpad
+    have h2 : (M.run k c').space ≤ (M.run k c).space + (c'.space - c.space) := ih
+    rw [TM.run_succ, TM.run_succ]
+    omega
+
+/-! ## 3. 空间账（第二段）：三段各自的格数
+
+「在家 + `k` 格尾随空白」的格数、理想入口的格数、剥段出口的格数 —— 三个数一加
+就是终点账；每段都指回已有定理（`strip_init_run` / `homeBlanks` 的形状）。 -/
+
+/-- 「在家 + `k` 格尾随空白」的格数（候选非空）：候选长 `+ k + 1`。 -/
+theorem homeBlanks_space_cons {Q : Type} (q : Q) (b : Bool) (rest : List Bool) (k : ℕ) :
+    (homeBlanks q (b :: rest) k).space = (b :: rest).length + k + 1 := by
+  rw [homeBlanks_cons]
+  simp only [Cfg.space, List.length_cons, List.length_append, List.length_replicate,
+    List.length_singleton, List.length_nil]
+  rw [pack_length rest]
+  omega
+
+/-- 剥段出口的格数：从左文那 `K₁` 格空白、头一格、右文候选尾一算，正好是 `|x|`。 -/
+theorem strip_exit_space (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) (hlen : (c :: cs).length = m) :
+    (((stripTM l.length).run ((m + 1) + (l.sum + l.length))
+      ((stripTM l.length).init (encInput m (l.flatMap CodeBits.unary) (c :: cs)))).space)
+      = (encInput m (l.flatMap CodeBits.unary) (c :: cs)).length := by
+  rw [strip_init_run m hm l hl a as c cs htab]
+  have hcs : cs.length = m - 1 := by
+    simp only [List.length_cons] at hlen
+    omega
+  have hpc : (pack cs).length = cs.length := by rw [pack_length]
+  have htab' : (l.flatMap CodeBits.unary).length = l.sum + l.length := by
+    rw [← encNats_eq_flatMap]
+    exact encNats_length l
+  rw [encInput_length, htab']
+  simp only [Cfg.space, List.length_cons, List.length_append, List.length_replicate,
+    List.length_nil, hpc, hcs]
+  omega
+
+/-- `closeTM` 在理想入口上的格数 = 候选长。 -/
+theorem close_init_space (B : TM Qb (Option Bool)) (c : Bool) (cs : List Bool) :
+    ((closeTM B).init (c :: cs)).space = (c :: cs).length := by
+  simp [closeTM, TM.seq_init, Cfg.space, TM.init]
+  omega
+
+/-! ## 4. 主定理（本批验收标准）：整链终点空间 ≤ `Cs·(|x|+1)^Ds`
+
+`Cs`、`Ds` 在这里是**显式常数**（见定理名下的注释；按仓库文档规矩，数字只出现在
+证明里，文档只写形状）。三段账相加：
+
+```
+终点空间 = space(剥段出口那条带子) + 1(交接) + 尾随空白段 + 枚举段
+        ≤ |x| + K₁ + (m + 2)        -- K₁ 是剥段机交出去的远端空白格数
+        = |x| + |x| + 2             -- 因为 K₁ + m = |x|
+        = 2|x| + 2 ≤ Cs·(|x|+1)^Ds
+```
+
+最后一步只用到 `|x| + 1 ≤ (|x|+1)^1` 与 `|x| ≤ |x|+1`；`Cs`、`Ds` 的具体值写在
+定理的结论项里（`2 * (x.length + 1) ^ 1`），不另外造名字。 -/
+
+/-- **整链终点空间账（带输入解析）**：从 `TM.init (encInput …)` 出发的任何时刻，
+带上格数不超过 `2·(|x|+1)^1`。
+
+`hspace` 是**枚举段那半台机**（`closeTM B` = 补空白 ▸ 枚举循环）在理想入口上的终点账
+（`SpaceBoundTM` 已经对真机算过：终点 = 某一轮的候选区 + 一格尾随空白）；
+`hsafe` 是它在那之前不停机（跟 `hspace` 一起由「找得到 / 试完」那两条落地定理供给，
+见 §5 的两个推论）。
+
+注意这条定理的**左边是 `TM.init` 出来的真格局**，不是假设的入口形状 ——
+第一段入口由 `chainTM_init_eq` 算出，剥段段的出口格数由 `strip_exit_space` 算出。 -/
+theorem chainTM_space_le (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m) (l : List ℕ)
+    (hl : l ≠ []) (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) (hlen : (c :: cs).length = m)
+    {N : ℕ}
+    (hspace : ∀ i ≤ N, ((closeTM B).run i ((closeTM B).init (c :: cs))).space ≤ m + 2) :
+    ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + N,
+      ((chainTM B l.length).run i
+          ((chainTM B l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (c :: cs)))).space
+        ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (c :: cs)).length + 1) ^ 1 := by
+  -- ### 机器层：`chainTM` 就是 `剥段 ▸ closeTM`，空白是 `none`
+  have hbl : (closeTM B).blank = none := by
+    simp [closeTM, TM.seq, padBlankTM]
+  -- ### `Padded`：剥段交出去的带子 = closeTM 的理想入口 + 远端 `K₁` 格空白
+  have hpad := strip_handoff_padded B m l c cs
+  have hslack := padded_space_run (closeTM B) hbl hpad N
+  -- ### 两侧起步格数（`space` 只看左文/头/右文的长度）
+  have hpe : ((⟨(closeTM B).start, List.replicate ((m + 1) + (l.sum + l.length)) none,
+      some c, pack cs⟩ : Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool))).space
+      = ((m + 1) + (l.sum + l.length)) + 1 + cs.length := by
+    simp [Cfg.space, pack_length]
+  have hie : ((closeTM B).init (c :: cs)).space = (c :: cs).length := close_init_space B c cs
+  have hcs : cs.length = m - 1 := by
+    simp only [List.length_cons] at hlen
+    omega
+  have htab' : (l.flatMap CodeBits.unary).length = l.sum + l.length := by
+    rw [← encNats_eq_flatMap]
+    exact encNats_length l
+  -- ### 终点账：`stripClose_run` 给的逐字格局 + `Padded` 松弛 + 枚举段的终点账
+  have hT0 : ((chainTM B l.length).run ((m + 1) + (l.sum + l.length) + 1 + N)
+      ((chainTM B l.length).init
+        (encInput m (l.flatMap CodeBits.unary) (c :: cs)))).space
+      = ((closeTM B).run N (⟨(closeTM B).start,
+        List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩ :
+          Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool))).space := by
+    rw [stripClose_run B m hm l hl a as c cs htab N]
+    rfl
+  have hT : ((chainTM B l.length).run ((m + 1) + (l.sum + l.length) + 1 + N)
+      ((chainTM B l.length).init
+        (encInput m (l.flatMap CodeBits.unary) (c :: cs)))).space
+      ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (c :: cs)).length + 1) ^ 1 := by
+    rw [pow_one]
+    rw [hT0]
+    have h1 := hslack
+    rw [hpe, hie] at h1
+    have h2 := hspace N le_rfl
+    have h3 : (encInput m (l.flatMap CodeBits.unary) (c :: cs)).length
+        = ((m + 1) + (l.sum + l.length)) + m := by
+      rw [encInput_length, htab', hlen]
+    omega
+  intro i hi
+  -- ### 单调性（`SpaceBoundTM.run_space_le_of_final`）：终点装得下 ⇒ 全程装得下
+  exact run_space_le_of_final (chainTM B l.length) ((chainTM B l.length).init _) hT i hi
 
 end EnumChain
 end PvsNP
