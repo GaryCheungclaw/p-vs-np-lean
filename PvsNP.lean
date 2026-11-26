@@ -168,3 +168,4 @@ import PvsNP.LayoutTape
 import PvsNP.StepLeftWrite
 import PvsNP.CollapseFinal
 import PvsNP.StepLeftSeam
+import PvsNP.T9Loop6

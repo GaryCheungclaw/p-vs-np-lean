@@ -360,3 +360,10 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SeamGuard.twoRound_run_first
 #print axioms PvsNP.SeamGuard.twoRound_run_handoff
 #print axioms PvsNP.SeamGuard.twoRound_handoff_not_any_entry
+
+-- T9 搬段缝判定（T9Loop6）：置换/空白 0 + 导航机 + 源段原地改
+#print axioms PvsNP.T9E.oneStepOut_seam_closed_iff
+#print axioms PvsNP.T9E.oneStepOut_seam_never
+#print axioms PvsNP.T9E.walkR_run
+#print axioms PvsNP.T9E.walkL_run
+#print axioms PvsNP.T9E.srcShrink_run_g
