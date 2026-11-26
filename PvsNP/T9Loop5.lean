@@ -43,7 +43,8 @@ open PvsNP.T9B2 (markMirror markMirror_accept markMirror_reject mmSteps mmIn mmO
   skIn_unfold sk_two01 sk_from_s12 skF_o skF_z skF_w scRest mCell mCell_len mCell_map)
 open PvsNP.T9C (QMW roundTM roundTM_start roundTM_accept roundSteps roundSuf roundMid
   roundInv round_cursor_home round_src_untouched mwOut swOut encU_cons mw_run round_run
-  round_tape_idem round_closed_iff)
+  round_tape_idem round_closed_iff mm_safe sk_safe encCellW_inj)
+open PvsNP.Search5Run (seq_round)
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -249,6 +250,221 @@ theorem mmGen_run (W q mir src : ℕ) (hqW : q + 2 ≤ W) (L R : List ΓL) :
     simp only [mmStepsGen]; omega
   rw [hsteps, TM.run_add, hA, hB]
   simp [mmOutGen, List.reverse_replicate]
+
+/-! ## 4. 刷新机整条链（`markMirror ▸ slotWriteS`，解耦）
+
+`mirrorWrite` 的第二段 `slotWriteS` **只看镜像格的值 `mir` 与源段的值 `src`**，
+状态格 `q` 根本不进它的入口——所以解耦在物理上没有任何阻碍（这正是本批要确认的事）。 -/
+
+/-- 刷新机入口（`mmInGen` 提进 `mirrorWrite` 的状态类型）。 -/
+def mwGenIn (W q mir src : ℕ) (L R : List ΓL) : Cfg (Fin 4 ⊕ (Fin 5 ⊕ (Fin 6 ⊕ Fin 10))) ΓL :=
+  ⟨Sum.inl (mmInGen W q mir src L R).state, (mmInGen W q mir src L R).left,
+    (mmInGen W q mir src L R).head, (mmInGen W q mir src L R).right⟩
+
+/-- 刷新机出口（新格装好 `src`，头停在源段终止符 `z` 上）。 -/
+def mwGenOut (W q mir src : ℕ) (L R : List ΓL) : Cfg (Fin 5 ⊕ (Fin 6 ⊕ Fin 10)) ΓL :=
+  ⟨Sum.inr (Sum.inr (8 : Fin 10)),
+    PvsNP.Carry.slotOut src (W - 1) (s :: (List.replicate (W - (q + 2)) w ++ z ::
+      (List.replicate (q + 1) o ++ s :: L))), z, R⟩
+
+/-- 刷新机出口提进 `mirrorWrite` 的状态类型（`slotWriteS` 那半边）。 -/
+def mwGenOutC (W q mir src : ℕ) (L R : List ΓL) :
+    Cfg (Fin 4 ⊕ (Fin 5 ⊕ (Fin 6 ⊕ Fin 10))) ΓL :=
+  ⟨Sum.inr (mwGenOut W q mir src L R).state, (mwGenOut W q mir src L R).left,
+    (mwGenOut W q mir src L R).head, (mwGenOut W q mir src L R).right⟩
+
+/-- 刷新机步数：`markMirror` 段 + 交接 1 步 + `slotWriteS` 段。 -/
+def mwStepsGen (W mir src : ℕ) : ℕ := mmStepsGen W mir + 1 + swsSteps mir src W
+
+/-- **刷新机跑完（解耦）**：`mwStepsGen` 步、出口 `mwGenOut`、全程不停机。 -/
+theorem mwGen_run (W q mir src : ℕ) (hqW : q + 2 ≤ W) (hmW : mir + 2 ≤ W)
+    (hsW : src + 2 ≤ W - 1) (L R : List ΓL) :
+    mirrorWrite.run (mwStepsGen W mir src) (mwGenIn W q mir src L R) = mwGenOutC W q mir src L R
+      ∧ ∀ i < mwStepsGen W mir src,
+          (mirrorWrite.run i (mwGenIn W q mir src L R)).state ≠ mirrorWrite.accept
+            ∧ (mirrorWrite.run i (mwGenIn W q mir src L R)).state ≠ mirrorWrite.reject := by
+  have hsrun : slotWriteS.run (swsSteps mir src W)
+      ⟨Sum.inl eraseSlot.start, (mmOutGen W q mir src L R).left, (mmOutGen W q mir src L R).head,
+        (mmOutGen W q mir src L R).right⟩
+      = mwGenOut W q mir src L R :=
+    slotWriteS_run W mir src (List.replicate (W - (q + 2)) w ++ z ::
+      (List.replicate (q + 1) o ++ s :: L)) R hmW hsW
+  have hsnsafe : ∀ i < swsSteps mir src W,
+      (slotWriteS.run i ⟨Sum.inl eraseSlot.start, (mmOutGen W q mir src L R).left,
+        (mmOutGen W q mir src L R).head, (mmOutGen W q mir src L R).right⟩).state
+          ≠ slotWriteS.accept ∧
+      (slotWriteS.run i ⟨Sum.inl eraseSlot.start, (mmOutGen W q mir src L R).left,
+        (mmOutGen W q mir src L R).head, (mmOutGen W q mir src L R).right⟩).state
+          ≠ slotWriteS.reject :=
+    slotWriteS_run_state W mir src (List.replicate (W - (q + 2)) w ++ z ::
+      (List.replicate (q + 1) o ++ s :: L)) R hmW hsW
+  exact seq_round markMirror slotWriteS (by rfl) (mmInGen W q mir src L R) (mmStepsGen W mir)
+    (mmOutGen W q mir src L R) (mmGen_run W q mir src hqW L R) (mmGen_safe W q mir src hqW L R)
+    rfl (swsSteps mir src W) (mwGenOut W q mir src L R) hsrun hsnsafe
+
+/-! ## 5. 一轮真闭环（**无** `m = m'` 前提）
+
+入口 `s │ L │ 状态格(q) │ s │ 镜像格(mir) │ s │ 源段(src)`，跑完
+`s │ L │ 状态格(q) │ s │ 镜像格(src) │ s │ 源段(src)`：**只有镜像格变了**（`mir ↦ src`），
+状态格、源段、光标全原样。于是下一轮用参数 `(q, src, src)` 就能**无条件**接上
+（`roundGen_feeds_next`）——第四批那条 `m = m'` 的必要条件正是被这一条解除的。 -/
+
+/-- 刷新机出口喂得进 `seekSlot`：带子逐字 = `skIn W q src`。 -/
+theorem mwGenOut_seam (W q mir src : ℕ) (hsW : src + 2 ≤ W) (L R : List ΓL) :
+    (⟨seekSlot.start, (mwGenOut W q mir src L R).left, (mwGenOut W q mir src L R).head,
+        (mwGenOut W q mir src L R).right⟩ : Cfg (Fin 5) ΓL) = skIn W q src L R := by
+  have hk : W - 1 - (src + 1) = W - (src + 2) := by omega
+  simp [mwGenOut, skIn, mCell, scRest, PvsNP.Carry.slotOut, hk, List.append_assoc]; rfl
+
+/-- 一轮的入口（状态提进 `roundTM` 的状态类型）。 -/
+def roundGenIn (W q mir src : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL :=
+  ⟨Sum.inl (mwGenIn W q mir src L R).state, (mwGenIn W q mir src L R).left,
+    (mwGenIn W q mir src L R).head, (mwGenIn W q mir src L R).right⟩
+
+/-- 一轮的出口（= `seekSlot` 出口 `skOut W q src`）。 -/
+def roundGenOut (W q mir src : ℕ) (L R : List ΓL) : Cfg (Fin 5) ΓL := skOut W q src L R
+
+/-- 复合机意义上的出口（状态提进 `roundTM` 的状态类型）。 -/
+def roundGenOutC (W q mir src : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL :=
+  ⟨Sum.inr (roundGenOut W q mir src L R).state, (roundGenOut W q mir src L R).left,
+    (roundGenOut W q mir src L R).head, (roundGenOut W q mir src L R).right⟩
+
+/-- 一轮步数：刷新机 + 交接 1 步 + 回游标。 -/
+def roundGenSteps (W mir src : ℕ) : ℕ := mwStepsGen W mir src + 1 + skSteps W src
+
+/-- **`roundGen_run`：一轮 `roundGenSteps` 步、run 定理 + 全程不停机（解耦，无 `m = m'`）。** -/
+theorem roundGen_run (W q mir src : ℕ) (hqW : q + 2 ≤ W) (hmW : mir + 2 ≤ W)
+    (hsW : src + 2 ≤ W - 1) (L R : List ΓL) :
+    roundTM.run (roundGenSteps W mir src) (roundGenIn W q mir src L R)
+        = roundGenOutC W q mir src L R
+      ∧ ∀ i < roundGenSteps W mir src,
+          (roundTM.run i (roundGenIn W q mir src L R)).state
+              ≠ roundTM.accept
+            ∧ (roundTM.run i (roundGenIn W q mir src L R)).state
+              ≠ roundTM.reject := by
+  have hsrcW : src + 2 ≤ W := by omega
+  have hrunN : seekSlot.run (skSteps W src)
+      (⟨seekSlot.start, (mwGenOut W q mir src L R).left, (mwGenOut W q mir src L R).head,
+        (mwGenOut W q mir src L R).right⟩ : Cfg (Fin 5) ΓL) = roundGenOut W q mir src L R := by
+    rw [mwGenOut_seam W q mir src hsrcW L R]
+    exact sk_run W q src hqW hsrcW L R
+  have hnsafe : ∀ i < skSteps W src,
+      (seekSlot.run i ⟨seekSlot.start, (mwGenOut W q mir src L R).left,
+        (mwGenOut W q mir src L R).head, (mwGenOut W q mir src L R).right⟩).state
+          ≠ seekSlot.accept ∧
+      (seekSlot.run i ⟨seekSlot.start, (mwGenOut W q mir src L R).left,
+        (mwGenOut W q mir src L R).head, (mwGenOut W q mir src L R).right⟩).state
+          ≠ seekSlot.reject := by
+    rw [mwGenOut_seam W q mir src hsrcW L R]
+    exact sk_safe W q src hqW hsrcW L R
+  exact seq_round mirrorWrite seekSlot (by rfl) (mwGenIn W q mir src L R)
+    (mwStepsGen W mir src) (mwGenOutC W q mir src L R)
+    (mwGen_run W q mir src hqW hmW hsW L R).1 (mwGen_run W q mir src hqW hmW hsW L R).2
+    rfl (skSteps W src) (roundGenOut W q mir src L R) hrunN hnsafe
+
+/-! ### 5.1 真不变量（逐字） -/
+
+/-- 入口右文：`状态格(q) │ s │ 镜像格(mir) │ s │ 源段(src) │ R`。 -/
+theorem roundGenIn_right (W q mir src : ℕ) (L R : List ΓL) :
+    (roundGenIn W q mir src L R).right
+      = roundMid W q ++ (encCellW W mir ++ roundSuf src R) := by
+  simp [roundGenIn, mwGenIn, mmInGen, PvsNP.T9C.roundMid_eq, encCellW, roundSuf,
+    List.append_assoc, List.cons_append]
+
+/-- 出口右文：同一形状，**只有镜像格**换成 `src`（新状态）。 -/
+theorem roundGenOut_right (W q mir src : ℕ) (L R : List ΓL) :
+    (roundGenOut W q mir src L R).right
+      = roundMid W q ++ (encCellW W src ++ roundSuf src R) := by
+  simp [roundGenOut, skOut, PvsNP.T9C.roundMid_eq, encCellW, roundSuf, List.append_assoc,
+    List.cons_append, List.singleton_append]
+
+/-- **一轮真不变量（无条件）**：左文 / 头逐字不变（光标回起点），
+右文只有镜像格那一格 `mir ↦ src`——**没有任何 `m = m'` 前提**。 -/
+theorem roundGenInv (W q mir src : ℕ) (L R : List ΓL) :
+    (roundGenOut W q mir src L R).left = (roundGenIn W q mir src L R).left
+      ∧ (roundGenOut W q mir src L R).head = (roundGenIn W q mir src L R).head
+      ∧ (roundGenIn W q mir src L R).right
+          = roundMid W q ++ (encCellW W mir ++ roundSuf src R)
+      ∧ (roundGenOut W q mir src L R).right
+          = roundMid W q ++ (encCellW W src ++ roundSuf src R) :=
+  ⟨rfl, rfl, roundGenIn_right W q mir src L R, roundGenOut_right W q mir src L R⟩
+
+/-- **下一轮无条件接得上**：出口带子 = 参数换成 `(q, src, src)` 的入口带子。 -/
+theorem roundGen_feeds_next (W q mir src : ℕ) (L R : List ΓL) :
+    (roundGenOut W q mir src L R).right = (roundGenIn W q src src L R).right := by
+  rw [roundGenOut_right, roundGenIn_right]
+
+/-- **旧边界已解除**：`round_closed_iff`（同参数下必 `m = m'`）在解耦后不再是接得上的
+    必要条件——把入口镜像格参数换成新状态即可（上面那条）；而下面对照说明
+    **不改参数**时带子确实变了（`mir ≠ src`），所以解耦是必需的、不是空话。 -/
+theorem roundGen_needs_decoupling (W q mir src : ℕ) (hne : mir ≠ src) (L R : List ΓL) :
+    (roundGenOut W q mir src L R).right ≠ (roundGenIn W q mir src L R).right := by
+  intro h
+  rw [roundGenOut_right, roundGenIn_right] at h
+  have h2 : encCellW W src ++ roundSuf src R = encCellW W mir ++ roundSuf src R :=
+    List.append_cancel_left h
+  exact hne (PvsNP.T9C.encCellW_inj h2).symm
+
+/-! ## 6. `k = 3` 真跑 -/
+
+/-- 刷新/一轮步数对两个「旧值」参数单调（`csteps` 是 `k` 的线性函数，直接展开）。 -/
+theorem csteps_mono (k k' pad : ℕ) (h : k ≤ k') :
+    PvsNP.Carry.csteps k pad ≤ PvsNP.Carry.csteps k' pad := by
+  unfold PvsNP.Carry.csteps
+  have h' : k + 1 ≤ k' + 1 := by omega
+  nlinarith [Nat.mul_le_mul_right (2 * pad + 8) h']
+
+/-- `roundGenSteps` 对两个旧值参数单调。 -/
+theorem roundGenSteps_mono (W a b A B : ℕ) (ha : a ≤ A) (hb : b ≤ B) :
+    roundGenSteps W a b ≤ roundGenSteps W A B := by
+  have h1 : mmStepsGen W a ≤ mmStepsGen W A := by simp only [mmStepsGen]; omega
+  have h2 : swsSteps a b W ≤ swsSteps A B W := by
+    simp only [swsSteps]
+    have := csteps_mono b B (W - 1) hb
+    omega
+  have h3 : skSteps W b ≤ skSteps W B := by simp only [skSteps]; omega
+  simp only [roundGenSteps, mwStepsGen]; omega
+
+/-- **两轮**：参数 `(q, mir, src)` 后接 `(q, src, src)`（解耦后不需要定点）。 -/
+abbrev Q2G : Type := (QMW ⊕ Fin 5) ⊕ (QMW ⊕ Fin 5)
+
+/-- 两轮复合机。 -/
+def roundGen2TM : TM Q2G ΓL := roundTM.seq roundTM
+
+/-- 三轮复合机（`k = 3`）。 -/
+abbrev Q3G : Type := Q2G ⊕ (QMW ⊕ Fin 5)
+
+def roundGen3TM : TM Q3G ΓL := roundGen2TM.seq roundTM
+
+def cg1 (W q mir src : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL := roundGenIn W q mir src L R
+
+def dg1 (W q mir src : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL := roundGenOutC W q mir src L R
+
+def cg2 (W q mir src : ℕ) (L R : List ΓL) : Cfg Q2G ΓL :=
+  ⟨Sum.inl (cg1 W q mir src L R).state, (cg1 W q mir src L R).left,
+    (cg1 W q mir src L R).head, (cg1 W q mir src L R).right⟩
+
+def cg3 (W q mir src : ℕ) (L R : List ΓL) : Cfg Q3G ΓL :=
+  ⟨Sum.inl (cg2 W q mir src L R).state, (cg2 W q mir src L R).left,
+    (cg2 W q mir src L R).head, (cg2 W q mir src L R).right⟩
+
+/-- 第 2、3 轮的入口（参数 `(q, src, src)`）提进第二段复合机的状态类型。 -/
+def cg2next (W q mir src : ℕ) (L R : List ΓL) : Cfg Q2G ΓL :=
+  ⟨Sum.inl (cg1 W q src src L R).state, (cg1 W q src src L R).left,
+    (cg1 W q src src L R).head, (cg1 W q src src L R).right⟩
+
+/-- **第 1 轮出口 = 第 2 轮入口**（只换参数，不换带子）——解耦的直接产物。 -/
+theorem cg_seam (W q mir src : ℕ) (L R : List ΓL) :
+    (⟨roundTM.start, (dg1 W q mir src L R).left, (dg1 W q mir src L R).head,
+        (dg1 W q mir src L R).right⟩ : Cfg (QMW ⊕ Fin 5) ΓL) = cg1 W q src src L R := by
+  have hs : roundTM.start = (cg1 W q src src L R).state := rfl
+  have hl : (dg1 W q mir src L R).left = (cg1 W q src src L R).left := by
+    simp only [dg1, cg1, roundGenOutC, roundGenIn, mwGenIn, mmInGen, roundGenOut, skOut]
+  have hh : (dg1 W q mir src L R).head = (cg1 W q src src L R).head := by
+    simp only [dg1, cg1, roundGenOutC, roundGenIn, mwGenIn, mmInGen, roundGenOut, skOut]
+  have hr : (dg1 W q mir src L R).right = (cg1 W q src src L R).right := by
+    simpa only [dg1, cg1, roundGenOutC, roundGenIn] using roundGen_feeds_next W q mir src L R
+  rw [hs, hl, hh, hr]
 
 end T9D
 end PvsNP
