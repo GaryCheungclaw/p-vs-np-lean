@@ -261,5 +261,100 @@ theorem budget_le_configCount {k K m k₀ S : ℕ} (hk : 1 ≤ k) (hK : 1 ≤ K)
     _ ≤ k * (S + 1) * (K + 1) ^ S := hfin
     _ ≤ configCount k K S := by unfold configCount; omega
 
+/-- `6m+12 ≤ n^dT5 + dT5`（`m ≤ n`）：整趟步数预算的显式上界。 -/
+theorem six_m_add_twelve_le_pow {m n : ℕ} (hmn : m ≤ n) :
+    6 * m + 12 ≤ n ^ dT5 + dT5 := by
+  have h1 : 6 * m + 12 ≤ 13 * (n + 1) := by
+    have : 13 * (n + 1) = 13 * n + 13 := by ring
+    omega
+  calc 6 * m + 12 ≤ 13 * (n + 1) := h1
+    _ = 13 * (n + 1) ^ 1 := by ring
+    _ ≤ n ^ dT5 + dT5 := thirteen_le_pow n
+
+/-! ## 5. 落地：`Bpar` 那条定理的奇偶前提全消 -/
+
+/-- **整链接受侧，`Bpar` 落地，零奇偶前提**。
+
+`Bpar` 的语义是「偶候接受 / 奇候拒绝」，而奇偶只跟候选下标的位和有关（§2）；
+`popPar 0 = false`、`popPar 1 = true` ⇒ 第一轮接受、第二轮拒绝（`parity_forces`）。
+于是 `EnumCandLen` 里那两条奇偶前提（`hp₀` / `hprev`）**全部自动成立**，`k₀` 只能是 `1`。
+
+结论里的 `K` 是停机时刻，预算 `6m+12` 已与内层机无关。 -/
+theorem chainTM_space_le_accept_Bpar_auto (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ∃ K, K ≤ 6 * m + 12 ∧
+      ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2 * m + 2) + 1 + K),
+        ((chainTM Bpar l.length).run i ((chainTM Bpar l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+          ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  obtain ⟨K, hK, hsp⟩ := chainTM_space_le_accept_Bpar (m := m) hm l hl a as htab
+    (k₀ := 1) (s₀ := true :: List.replicate (m - 1) false)
+    (incN_one_replicate hm)
+    (by rw [parFrom_cand (incN_one_replicate hm), popPar_one])
+    (by
+      intro j hj sj hj'
+      have hj0 : j = 0 := by omega
+      subst hj0
+      rw [parFrom_cand hj']
+      exact popPar_zero)
+  exact ⟨K, by omega, hsp⟩
+
+/-- **显式多项式步数预算**：停机时刻 `K ≤ |x|^dT5 + dT5`，`dT5 = routeBd 0 0 13 1 = 16417`
+是只由系数算出来的**具体数**，`|x|` 是输入长度（`m ≤ |x|` 由 `encInput_length` 给出）。 -/
+theorem chainTM_space_le_accept_Bpar_poly (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) :
+    ∃ K, K ≤ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ dT5 + dT5 ∧
+      ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2 * m + 2) + 1 + K),
+        ((chainTM Bpar l.length).run i ((chainTM Bpar l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+          ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  obtain ⟨K, hK, hsp⟩ := chainTM_space_le_accept_Bpar_auto m hm l hl a as htab
+  have hmlen : m ≤ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length := by
+    rw [encInput_length]; omega
+  exact ⟨K, le_trans hK (six_m_add_twelve_le_pow hmlen), hsp⟩
+
+/-- **一般情形的显式预算（`configCount` 版）**：`k₀` 不固定时，`2^m` 趟塞不进 `n^d`
+（`2^n` 不是多项式），能塞进的是**构型数** `configCount k K (n^dT5 + dT5)`。
+这条是任务书 `2^m · C · m^D` 那一步的正确形状，`k`、`K` 是链的状态数 / 字母表大小。 -/
+theorem chainTM_space_le_accept_Bpar_configBudget (k K : ℕ) (hk : 1 ≤ k) (hK : 1 ≤ K)
+    (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as)
+    {k₀ : ℕ} {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    (hp₀ : parFrom false s₀ = true)
+    (hprev : ∀ (j : ℕ), j < k₀ → ∀ sj, incN j (List.replicate m false) = some sj →
+      parFrom false sj = false) :
+    ∃ K', K' ≤ configCount k K
+        ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length ^ dT5 + dT5) ∧
+      ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2 * m + 2) + 1 + K'),
+        ((chainTM Bpar l.length).run i ((chainTM Bpar l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+          ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  obtain ⟨K', hK', hsp⟩ := chainTM_space_le_accept_Bpar (m := m) hm l hl a as htab hs₀ hp₀ hprev
+  have hmlen : m ≤ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length := by
+    rw [encInput_length]; omega
+  have hK'' : K' ≤ k₀ * (4 * m + 9) + (2 * m + 3) := by
+    have hh := hK'
+    ring_nf at hh ⊢
+    exact hh
+  refine ⟨K', le_trans hK'' (budget_le_configCount hk hK (incN_le_two_pow hs₀)
+    (two_m_le_pow hmlen) (four_m_add_nine_le_pow hmlen) (two_m_add_three_le_pow hmlen)), hsp⟩
+
+/-! ## 6. 公理审计 -/
+
+#print axioms b2n_cons
+#print axioms b2n_testBit
+#print axioms parFrom_eq_xor_popPar
+#print axioms parFrom_cand
+#print axioms parity_forces
+#print axioms six_m_add_twelve_le_pow
+#print axioms budget_le_configCount
+#print axioms chainTM_space_le_accept_Bpar_auto
+#print axioms chainTM_space_le_accept_Bpar_poly
+#print axioms chainTM_space_le_accept_Bpar_configBudget
+
 end T5
 end PvsNP
