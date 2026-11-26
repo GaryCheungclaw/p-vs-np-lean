@@ -405,14 +405,39 @@ theorem roundGen_needs_decoupling (W q mir src : ℕ) (hne : mir ≠ src) (L R :
     List.append_cancel_left h
   exact hne (PvsNP.T9C.encCellW_inj h2).symm
 
-/-! ## 6. `k = 3` 真跑 -/
+/-! ### 5.2 光标回起点 / 源段原样 -/
 
-/-- 刷新/一轮步数对两个「旧值」参数单调（`csteps` 是 `k` 的线性函数，直接展开）。 -/
+/-- **光标回起点**：出口左文 = `s :: L`、头 = `o`（状态格第一个符号）。 -/
+theorem roundGen_cursor_home (W q mir src : ℕ) (L R : List ΓL) :
+    (roundGenOut W q mir src L R).left = s :: L ∧ (roundGenOut W q mir src L R).head = o :=
+  ⟨rfl, rfl⟩
+
+/-- **源段原样**：两块带子共用一个后缀 `s │ 源段 │ R`，一轮不动它。 -/
+theorem roundGen_src_untouched (W q mir src : ℕ) (L R : List ΓL) :
+    ∃ P P' : List ΓL,
+      (roundGenIn W q mir src L R).right = P ++ roundSuf src R
+        ∧ (roundGenOut W q mir src L R).right = P' ++ roundSuf src R :=
+  ⟨roundMid W q ++ encCellW W mir, roundMid W q ++ encCellW W src,
+    by rw [roundGenIn_right, ← List.append_assoc],
+    by rw [roundGenOut_right, ← List.append_assoc]⟩
+
+/-- **状态格原样（不只是源段）**：一轮里 `状态格 + s` 那一段逐字不变。 -/
+theorem roundGen_state_cell (W q mir src : ℕ) (L R : List ΓL) :
+    (roundGenIn W q mir src L R).right = roundMid W q ++ (encCellW W mir ++ roundSuf src R)
+      ∧ (roundGenOut W q mir src L R).right
+          = roundMid W q ++ (encCellW W src ++ roundSuf src R) :=
+  ⟨roundGenIn_right W q mir src L R, roundGenOut_right W q mir src L R⟩
+
+/-! ## 6. `k = 3` 真跑
+
+链路：`(q, mir, src) → (q, src, src) → (q, src, src)`（第一轮真的换状态，后两轮不动）。
+每轮都**无条件**接得上（`roundGen_feeds_next`），所以串联不需要任何定点前提。 -/
+
+/-- 刷新/一轮步数对两个「旧值」参数单调（`csteps` 展开后是 `k` 的线性函数）。 -/
 theorem csteps_mono (k k' pad : ℕ) (h : k ≤ k') :
     PvsNP.Carry.csteps k pad ≤ PvsNP.Carry.csteps k' pad := by
   unfold PvsNP.Carry.csteps
-  have h' : k + 1 ≤ k' + 1 := by omega
-  nlinarith [Nat.mul_le_mul_right (2 * pad + 8) h']
+  nlinarith [Nat.mul_le_mul_right (2 * pad + 8) (show k + 1 ≤ k' + 1 by omega)]
 
 /-- `roundGenSteps` 对两个旧值参数单调。 -/
 theorem roundGenSteps_mono (W a b A B : ℕ) (ha : a ≤ A) (hb : b ≤ B) :
@@ -425,33 +450,39 @@ theorem roundGenSteps_mono (W a b A B : ℕ) (ha : a ≤ A) (hb : b ≤ B) :
   have h3 : skSteps W b ≤ skSteps W B := by simp only [skSteps]; omega
   simp only [roundGenSteps, mwStepsGen]; omega
 
-/-- **两轮**：参数 `(q, mir, src)` 后接 `(q, src, src)`（解耦后不需要定点）。 -/
 abbrev Q2G : Type := (QMW ⊕ Fin 5) ⊕ (QMW ⊕ Fin 5)
 
 /-- 两轮复合机。 -/
 def roundGen2TM : TM Q2G ΓL := roundTM.seq roundTM
 
-/-- 三轮复合机（`k = 3`）。 -/
 abbrev Q3G : Type := Q2G ⊕ (QMW ⊕ Fin 5)
 
+/-- 三轮复合机（`k = 3`）。 -/
 def roundGen3TM : TM Q3G ΓL := roundGen2TM.seq roundTM
 
+/-- 第 1 轮入口 / 出口。 -/
 def cg1 (W q mir src : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL := roundGenIn W q mir src L R
 
-def dg1 (W q mir src : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL := roundGenOutC W q mir src L R
+def dg1 (W q mir src : ℕ) (L R : List ΓL) : Cfg (QMW ⊕ Fin 5) ΓL :=
+  roundGenOutC W q mir src L R
 
+/-- 两轮机的入口（第 1 轮入口提进 `Q2G`）与出口（第 2 轮出口提进 `Q2G`）。 -/
 def cg2 (W q mir src : ℕ) (L R : List ΓL) : Cfg Q2G ΓL :=
   ⟨Sum.inl (cg1 W q mir src L R).state, (cg1 W q mir src L R).left,
     (cg1 W q mir src L R).head, (cg1 W q mir src L R).right⟩
 
+def dg2 (W q mir src : ℕ) (L R : List ΓL) : Cfg Q2G ΓL :=
+  ⟨Sum.inr (dg1 W q src src L R).state, (dg1 W q src src L R).left,
+    (dg1 W q src src L R).head, (dg1 W q src src L R).right⟩
+
+/-- 三轮机的入口 / 出口。 -/
 def cg3 (W q mir src : ℕ) (L R : List ΓL) : Cfg Q3G ΓL :=
   ⟨Sum.inl (cg2 W q mir src L R).state, (cg2 W q mir src L R).left,
     (cg2 W q mir src L R).head, (cg2 W q mir src L R).right⟩
 
-/-- 第 2、3 轮的入口（参数 `(q, src, src)`）提进第二段复合机的状态类型。 -/
-def cg2next (W q mir src : ℕ) (L R : List ΓL) : Cfg Q2G ΓL :=
-  ⟨Sum.inl (cg1 W q src src L R).state, (cg1 W q src src L R).left,
-    (cg1 W q src src L R).head, (cg1 W q src src L R).right⟩
+def dg3 (W q mir src : ℕ) (L R : List ΓL) : Cfg Q3G ΓL :=
+  ⟨Sum.inr (dg1 W q src src L R).state, (dg1 W q src src L R).left,
+    (dg1 W q src src L R).head, (dg1 W q src src L R).right⟩
 
 /-- **第 1 轮出口 = 第 2 轮入口**（只换参数，不换带子）——解耦的直接产物。 -/
 theorem cg_seam (W q mir src : ℕ) (L R : List ΓL) :
@@ -465,6 +496,80 @@ theorem cg_seam (W q mir src : ℕ) (L R : List ΓL) :
   have hr : (dg1 W q mir src L R).right = (cg1 W q src src L R).right := by
     simpa only [dg1, cg1, roundGenOutC, roundGenIn] using roundGen_feeds_next W q mir src L R
   rw [hs, hl, hh, hr]
+
+/-- **第 2 轮出口 = 第 3 轮入口**。 -/
+theorem cg_seam2 (W q mir src : ℕ) (L R : List ΓL) :
+    (⟨roundTM.start, (dg2 W q mir src L R).left, (dg2 W q mir src L R).head,
+        (dg2 W q mir src L R).right⟩ : Cfg (QMW ⊕ Fin 5) ΓL) = cg1 W q src src L R := by
+  simp only [dg2]
+  exact cg_seam W q src src L R
+
+/-- **两轮（无定点前提）**：第 1 轮 `(q, mir, src)` + 第 2 轮 `(q, src, src)`。 -/
+theorem roundGen2_run (W q mir src : ℕ) (hqW : q + 2 ≤ W) (hmW : mir + 2 ≤ W)
+    (hsW : src + 2 ≤ W - 1) (L R : List ΓL) :
+    roundGen2TM.run (roundGenSteps W mir src + 1 + roundGenSteps W src src)
+        (cg2 W q mir src L R) = dg2 W q mir src L R
+      ∧ ∀ i < roundGenSteps W mir src + 1 + roundGenSteps W src src,
+          (roundGen2TM.run i (cg2 W q mir src L R)).state ≠ roundGen2TM.accept
+            ∧ (roundGen2TM.run i (cg2 W q mir src L R)).state ≠ roundGen2TM.reject := by
+  have h1 := roundGen_run W q mir src hqW hmW hsW L R
+  have h2 := roundGen_run W q src src hqW (by omega) hsW L R
+  exact seq_round roundTM roundTM (by rfl) (cg1 W q mir src L R) (roundGenSteps W mir src)
+    (dg1 W q mir src L R) h1.1 h1.2 rfl (roundGenSteps W src src) (dg1 W q src src L R)
+    (by rw [cg_seam W q mir src L R]; exact h2.1)
+    (by rw [cg_seam W q mir src L R]; exact h2.2)
+
+/-- **三轮（`k = 3`，无定点前提）**：`(q,mir,src) → (q,src,src) → (q,src,src)`。 -/
+theorem roundGen3_run (W q mir src : ℕ) (hqW : q + 2 ≤ W) (hmW : mir + 2 ≤ W)
+    (hsW : src + 2 ≤ W - 1) (L R : List ΓL) :
+    roundGen3TM.run (roundGenSteps W mir src + 1 + roundGenSteps W src src + 1
+        + roundGenSteps W src src) (cg3 W q mir src L R) = dg3 W q mir src L R
+      ∧ ∀ i < roundGenSteps W mir src + 1 + roundGenSteps W src src + 1
+          + roundGenSteps W src src,
+          (roundGen3TM.run i (cg3 W q mir src L R)).state ≠ roundGen3TM.accept
+            ∧ (roundGen3TM.run i (cg3 W q mir src L R)).state ≠ roundGen3TM.reject := by
+  have h2 := roundGen2_run W q mir src hqW hmW hsW L R
+  have h3 := roundGen_run W q src src hqW (by omega) hsW L R
+  exact seq_round roundGen2TM roundTM (by rfl) (cg2 W q mir src L R)
+    (roundGenSteps W mir src + 1 + roundGenSteps W src src) (dg2 W q mir src L R) h2.1 h2.2 rfl
+    (roundGenSteps W src src) (dg1 W q src src L R)
+    (by rw [cg_seam2 W q mir src L R]; exact h3.1)
+    (by rw [cg_seam2 W q mir src L R]; exact h3.2)
+
+/-- **`k = 3` 的步数账**：每轮（含交接）不超过 `R + 1`，则三轮不超过 `3 × (R + 1)`。 -/
+theorem roundGen3_steps_bound (W mir src M R : ℕ) (hm : mir ≤ M) (hs : src ≤ M)
+    (hR : roundGenSteps W M M = R) :
+    roundGenSteps W mir src + 1 + roundGenSteps W src src + 1 + roundGenSteps W src src
+      ≤ 3 * (R + 1) := by
+  have h0 : roundGenSteps W mir src ≤ R := by
+    rw [← hR]; exact roundGenSteps_mono W mir src M M hm hs
+  have h1 : roundGenSteps W src src ≤ R := by
+    rw [← hR]; exact roundGenSteps_mono W src src M M hs hs
+  omega
+
+/-! ### 6.1 实测（`#eval` 真跑） -/
+
+-- 步数表：`W = 6`，一轮 `(q=1, mir=2, src=3)` 与一动不动的那轮 `(3,3)`
+#eval (roundGenSteps 6 2 3, roundGenSteps 6 3 3, mwStepsGen 6 2 3, skSteps 6 3)
+-- 三轮总步数（第一轮真换状态，后两轮不动）
+#eval (roundGenSteps 6 2 3 + 1 + roundGenSteps 6 3 3 + 1 + roundGenSteps 6 3 3)
+-- 上界 `3 × (roundGenSteps 6 3 3 + 1)`
+#eval (3 * (roundGenSteps 6 3 3 + 1))
+
+-- 第 1 轮：`mir = 2 → src = 3`，出口带子应当 == 参数 `(1, 3, 3)` 的入口带子
+#eval (let c := roundTM.run (roundGenSteps 6 2 3) (cg1 6 1 2 3 [] [])
+  (decide (c.left = (cg1 6 1 3 3 [] []).left), decide (c.head = (cg1 6 1 3 3 [] []).head),
+    decide (c.right = (cg1 6 1 3 3 [] []).right), repr c.state))
+
+-- 三轮真跑（`W = 6, q = 1, mir = 2, src = 3`）：出口带子 + 状态
+#eval (let c := roundGen3TM.run (roundGenSteps 6 2 3 + 1 + roundGenSteps 6 3 3 + 1
+    + roundGenSteps 6 3 3) (cg3 6 1 2 3 [] [])
+  (c.left, c.head, c.right, repr c.state))
+-- 出口带子逐字 == `(1,3,3)` 的入口带子
+#eval (let c := roundGen3TM.run (roundGenSteps 6 2 3 + 1 + roundGenSteps 6 3 3 + 1
+    + roundGenSteps 6 3 3) (cg3 6 1 2 3 [] [])
+  (decide (c.left = (cg1 6 1 3 3 [] []).left), decide (c.head = (cg1 6 1 3 3 [] []).head),
+    decide (c.right = (cg1 6 1 3 3 [] []).right)))
 
 end T9D
 end PvsNP
