@@ -138,3 +138,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.EnumLoop.Bpar_not_cleanHaltsB
 #print axioms PvsNP.EnumLoop.CleanHaltsPT_of_CleanHaltsB
 #print axioms PvsNP.EnumLoop.B1_cleanHaltsB
+
+-- T7 乙路线（EnumQuot）：尾随空白等价 + 商空间判定 + 端到端总装
+#print axioms PvsNP.EnumQuot.tailEq_step
+#print axioms PvsNP.EnumQuot.tailEq_run
+#print axioms PvsNP.EnumQuot.tailEq_halt_iff
+#print axioms PvsNP.EnumQuot.stop_shape_iff
+#print axioms PvsNP.EnumQuot.loop_accepts_of_reject_padded
+#print axioms PvsNP.EnumQuot.seq_chain_run
