@@ -188,7 +188,7 @@ theorem homeBlanks_space_cons {Q : Type} (q : Q) (b : Bool) (rest : List Bool) (
     (homeBlanks q (b :: rest) k).space = (b :: rest).length + k + 1 := by
   rw [homeBlanks_cons]
   simp only [Cfg.space, List.length_cons, List.length_append, List.length_replicate,
-    List.length_singleton, List.length_nil]
+    List.length_nil]
   rw [pack_length rest]
   omega
 
@@ -208,14 +208,13 @@ theorem strip_exit_space (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ [])
     rw [← encNats_eq_flatMap]
     exact encNats_length l
   rw [encInput_length, htab']
-  simp only [Cfg.space, List.length_cons, List.length_append, List.length_replicate,
-    List.length_nil, hpc, hcs]
+  simp only [Cfg.space, List.length_cons, List.length_replicate, hpc, hcs]
   omega
 
 /-- `closeTM` 在理想入口上的格数 = 候选长。 -/
 theorem close_init_space (B : TM Qb (Option Bool)) (c : Bool) (cs : List Bool) :
     ((closeTM B).init (c :: cs)).space = (c :: cs).length := by
-  simp [closeTM, TM.seq_init, Cfg.space, TM.init]
+  simp [closeTM, Cfg.space, TM.init]
   omega
 
 /-! ## 4. 主定理（本批验收标准）：整链终点空间 ≤ `Cs·(|x|+1)^Ds`
@@ -247,7 +246,7 @@ theorem chainTM_space_le (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m) (l :
     (hl : l ≠ []) (a : Bool) (as : List Bool) (c : Bool) (cs : List Bool)
     (htab : l.flatMap CodeBits.unary = a :: as) (hlen : (c :: cs).length = m)
     {N : ℕ}
-    (hspace : ∀ i ≤ N, ((closeTM B).run i ((closeTM B).init (c :: cs))).space ≤ m + 2) :
+    (hspace : ∀ i ≤ N, ((closeTM B).run i ((closeTM B).init (c :: cs))).space ≤ m + 3) :
     ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + N,
       ((chainTM B l.length).run i
           ((chainTM B l.length).init
@@ -343,6 +342,132 @@ theorem chainTM_space_le_Bacc (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : Li
     (N := (2 * m + 2) + 1 + ((2 ^ m - 1) * (1 + 2 * m + 7) + 1 + 1 + (m + 1)))
     (hspace := fun i hi => by
       have h := closeTM_reject_space_le m hm i hi
+      have h' : ((closeTM Bacc).run i ((closeTM Bacc).init
+          (List.replicate m false))).space ≤ m + 3 := by omega
+      simpa [hrc] using h')
+  intro i hi
+  have h := hmain i hi
+  simpa [hrc] using h
+
+/-! ## 5b. 接受侧：把 `loopTM` 的 `homeAt` 终点账搬到 `homeBlanks` 与 `closeTM`
+
+`closeTM` 真的喂给 `loopTM` 的入口是 `homeBlanks … 1`（多一格尾随空白），而
+`SpaceBoundTM` 已经对 `homeAt` 入口证过 `≤ m + 2`。两者只差一格远端空白，
+于是 §2 的松弛引理直接给出 `homeBlanks` 入口上的 `≤ m + 3`。 -/
+
+/-- 候选非空时，`homeAt` 与 `homeBlanks … 1` 只差**一格**远端空白。 -/
+theorem homeAt_padded_homeBlanks {Q : Type} (q : Q) (b : Bool) (rest : List Bool) :
+    Padded (homeAt q (b :: rest)) (homeBlanks q (b :: rest) 1) := by
+  refine ⟨rfl, rfl, 0, 1, ?_, ?_⟩
+  · rfl
+  · rfl
+
+/-- 全零候选那一位上同理（`m = 0` 那格也没有差别：`[] ++ 一格空白` 还是 `Padded`）。 -/
+theorem homeAt_padded_homeBlanks_rep {Q : Type} (q : Q) (m : ℕ) :
+    Padded (homeAt q (List.replicate m false)) (homeBlanks q (List.replicate m false) 1) := by
+  cases m with
+  | zero => exact ⟨rfl, rfl, 0, 1, rfl, rfl⟩
+  | succ k =>
+    rw [List.replicate_succ]
+    exact homeAt_padded_homeBlanks q false (List.replicate k false)
+
+/-- `homeBlanks … 1` 比 `homeAt` 多的格数：恰好一格。 -/
+theorem homeBlanks_rep_slack {Q : Type} (q : Q) (m : ℕ) :
+    (homeBlanks q (List.replicate m false) 1).space
+      - (homeAt q (List.replicate m false)).space ≤ 1 := by
+  cases m with
+  | zero => simp [homeBlanks, homeAt, homeT, Cfg.space]
+  | succ k =>
+    rw [List.replicate_succ, homeBlanks_cons, homeAt_cons]
+    simp [Cfg.space, pack_length]
+    omega
+
+/-- **接受侧终点账（`homeBlanks` 入口版）**：`loopTM` 找到被拒候选时，
+全程（不只终点）`≤ m + 3` 格。 -/
+theorem loop_homeBlanks_found_space {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept) (b m C D : ℕ)
+    (hb : b + 2 * m + 7 ≤ C * m ^ D)
+    (hacc : ∀ (bs : List Bool), bs.length = m →
+      ∃ t, t ≤ b ∧ B.run t (homeAt B.start bs) = homeAt B.accept bs ∧
+        ∀ i < t, (B.run i (homeAt B.start bs)).state ≠ B.accept ∧
+          (B.run i (homeAt B.start bs)).state ≠ B.reject)
+    {k₀ : ℕ} (hk₀ : k₀ < 2 ^ m) {s₀ : List Bool}
+    (hs₀ : Count.incN k₀ (List.replicate m false) = some s₀)
+    {t : ℕ} (ht : t ≤ b) (hbody : B.run t (homeAt B.start s₀) = homeAt B.reject s₀)
+    (hsafe : ∀ i < t, (B.run i (homeAt B.start s₀)).state ≠ B.accept ∧
+      (B.run i (homeAt B.start s₀)).state ≠ B.reject) :
+    ∃ K, K ≤ 2 ^ m * (C * m ^ D) ∧
+      (loopTM B).halted ((loopTM B).run K
+        (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)) ∧
+      ∀ i ≤ K, ((loopTM B).run i
+        (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)).space ≤ m + 3 := by
+  obtain ⟨K, hK, hhalt, hsp⟩ :=
+    loopTM_found_halt_space B hblank hne b m C D hb hacc hk₀ hs₀ ht hbody hsafe
+  refine ⟨K, hK, (padded_halted_iff (loopTM B) (loopTM_blank B)
+    (homeAt_padded_homeBlanks_rep (Sum.inl B.start) m) K).2 hhalt, ?_⟩
+  intro i hi
+  have hslack := padded_space_run (loopTM B) (loopTM_blank B)
+    (homeAt_padded_homeBlanks_rep (Sum.inl B.start) m) i
+  have hsl := homeBlanks_rep_slack (Q := Qb ⊕ Fin 6) (Sum.inl B.start) m
+  have h1 := hsp i hi
+  omega
+
+/-- **`closeTM` 接受侧的全程格数**：补空白段 ≤ `m + 2`、交接不动、枚举段 ≤ `m + 3`。 -/
+theorem closeTM_loop_phase_space_le (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m) {K : ℕ}
+    (hloop : ∀ i ≤ K, ((loopTM B).run i
+      (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)).space ≤ m + 3)
+    (hnoHalt : ∀ i < K, ¬(loopTM B).halted
+      ((loopTM B).run i (homeBlanks (Sum.inl B.start) (List.replicate m false) 1))) :
+    ∀ i ≤ (2 * m + 2) + 1 + K,
+      ((closeTM B).run i ((closeTM B).init (List.replicate m false))).space ≤ m + 3 := by
+  intro i hi
+  have hbl : padBlankTM.blank = (loopTM B).blank := by rw [pad_blank]; rfl
+  by_cases hle : i ≤ 2 * m + 2
+  · have hsi := TM.seq_space_run_inl (M := padBlankTM) (N := loopTM B)
+      (x := List.replicate m false) i (fun j hj => pad_nonhalt m hm j (by omega))
+    have hfin : (padBlankTM.run (2 * m + 2)
+        (padBlankTM.init (List.replicate m false))).space ≤ m + 2 := by
+      rw [pad_run_rep hm]
+      simp [Cfg.space, pack_length]
+      omega
+    simp only [closeTM]
+    rw [hsi]
+    have := run_space_le_of_final padBlankTM _ hfin i hle
+    omega
+  · obtain ⟨j, hj⟩ : ∃ j, i = (2 * m + 2) + 1 + j := ⟨i - (2 * m + 2) - 1, by omega⟩
+    have hjK : j ≤ K := by omega
+    subst hj
+    have hstep := closeTM_step_handoff B m hm
+    simp only [closeTM] at hstep ⊢
+    rw [show (2 * m + 2) + 1 + j = ((2 * m + 2) + 1) + j by omega, TM.run_add, hstep]
+    rw [TM.seq_space_run_inr padBlankTM (loopTM B) hbl [none] (some false)
+      (pack (List.replicate (m - 1) false) ++ [none]) j ?_]
+    · rw [loop_entry_home B m hm]
+      exact hloop j hjK
+    · intro j2 hj2
+      rw [loop_entry_home B m hm]
+      exact ⟨fun h => hnoHalt j2 (by omega) (Or.inl h),
+        fun h => hnoHalt j2 (by omega) (Or.inr h)⟩
+
+/-- **整链空间界（接受侧）**：把 `closeTM` 接受侧的终点账塞进 §4，
+整链（`剥段 ▸ 补空白 ▸ 枚举`）全程 `≤ 2·(|x|+1)^1` 格。 -/
+theorem chainTM_space_le_accept (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as) {K : ℕ}
+    (hloop : ∀ i ≤ K, ((loopTM B).run i
+      (homeBlanks (Sum.inl B.start) (List.replicate m false) 1)).space ≤ m + 3)
+    (hnoHalt : ∀ i < K, ¬(loopTM B).halted
+      ((loopTM B).run i (homeBlanks (Sum.inl B.start) (List.replicate m false) 1))) :
+    ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2 * m + 2) + 1 + K),
+      ((chainTM B l.length).run i ((chainTM B l.length).init
+          (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+        ≤ 2 * ((encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length + 1) ^ 1 := by
+  have hrc := replicate_false_cons hm
+  have hmain := chainTM_space_le (B := B) m hm l hl a as false
+    (List.replicate (m - 1) false) htab (by simp; omega)
+    (N := (2 * m + 2) + 1 + K)
+    (hspace := fun i hi => by
+      have h := closeTM_loop_phase_space_le B m hm hloop hnoHalt i hi
       simpa [hrc] using h)
   intro i hi
   have h := hmain i hi
@@ -360,6 +485,10 @@ theorem chainTM_space_le_Bacc (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : Li
 #print axioms PvsNP.EnumChain.chainTM_space_le
 #print axioms PvsNP.EnumChain.closeTM_reject_space_le
 #print axioms PvsNP.EnumChain.chainTM_space_le_Bacc
+#print axioms PvsNP.EnumChain.homeAt_padded_homeBlanks
+#print axioms PvsNP.EnumChain.loop_homeBlanks_found_space
+#print axioms PvsNP.EnumChain.closeTM_loop_phase_space_le
+#print axioms PvsNP.EnumChain.chainTM_space_le_accept
 
 end EnumChain
 end PvsNP
