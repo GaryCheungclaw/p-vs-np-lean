@@ -597,3 +597,19 @@ open PvsNP PvsNP.Natural
 -- T9 收口机（T9Loop11）：差异表 + 八段总装 + 接缝逐字等于 oneStepIn
 #print axioms PvsNP.T9J.closeFix_run
 #print axioms PvsNP.T9J.loopBack_closeFix_run
+
+-- 语义层地基（Clock）：时钟接口 + 表驱动单步 + 单步空间账
+#print axioms PvsNP.haltsInTime_mono
+#print axioms PvsNP.haltsInSpace_iff_steps
+#print axioms PvsNP.haltsInSpace_of_haltsInTime
+#print axioms PvsNP.haltsInSpace_mono
+#print axioms PvsNP.step_space_le
+#print axioms PvsNP.decDir_dirCode
+#print axioms PvsNP.space_castCfg
+#print axioms PvsNP.halted_iff_val
+#print axioms PvsNP.castCfg_move
+#print axioms PvsNP.tableTMOf_delta
+#print axioms PvsNP.tableTM_step
+#print axioms PvsNP.tableTM_init
+#print axioms PvsNP.step_sim
+#print axioms PvsNP.tableTM_step_space
