@@ -75,5 +75,173 @@ set_option maxRecDepth 100000
 #eval (((PvsNP.StepB.oneStepOut 5 1 2 1 3 2 [] [] []).right).filter (· = 5),
        ((PvsNP.StepB.oneStepOut 6 1 2 3 4 2 [(0,false)] [] []).right).filter (· = 5))
 
+/-! ## 1. 走格机（**纯计数**，不看符号）
+
+缝的物理布局（`roundIn` 入口 = `roundGen` 出口，`#eval` 量过）：
+
+```
+位置  0 .. W-1 : 状态格 q（头在 0）
+位置  W        : s
+位置  W+1 .. 2W: 镜像格 mir
+位置  2W+1     : s
+位置  2W+2 ..  : 源段 encU src = o^(src+1) z
+```
+
+所以「从游标走到源段首 `o`」= 右走 `2W+2` 步；「从源段之后走回游标」= 左走 `2W+src+4` 步。
+两台走格机只看计数、不看符号，run 引理是纯清单簿记（`take/drop/reverse`）。
+
+⚠ 这也是本批的**结论之一**：源段值要换（`src_i ↦ src_{i+1}`）**不需要搬段机**——
+`T9Loop.lean` 的 `srcShrink`（`w` 缓冲、**原地**改写、带长不变）就够；
+它只是把入口左文写死成 `[s]`（带子最左），本文件推广成任意左文（`srcShrink_run_g`）。 -/
+
+/-- 右走机：`Sum.inl j` 还剩 `j` 步；走完一步 `stay` 进 `accept`（`Sum.inr 1`）。 -/
+def walkR (n : ℕ) : TM (ℕ ⊕ Fin 2) ΓL where
+  start := Sum.inl n
+  accept := Sum.inr 1
+  reject := Sum.inr 0
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    match q with
+    | Sum.inl 0 => (Sum.inr 1, g, Dir.stay)
+    | Sum.inl (j + 1) => (Sum.inl j, g, Dir.right)
+    | Sum.inr _ => (q, g, Dir.stay)
+
+/-- 左走机（同构，方向相反）。 -/
+def walkL (n : ℕ) : TM (ℕ ⊕ Fin 2) ΓL where
+  start := Sum.inl n
+  accept := Sum.inr 1
+  reject := Sum.inr 0
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    match q with
+    | Sum.inl 0 => (Sum.inr 1, g, Dir.stay)
+    | Sum.inl (j + 1) => (Sum.inl j, g, Dir.left)
+    | Sum.inr _ => (q, g, Dir.stay)
+
+theorem walkR_step (n j : ℕ) (L : List ΓL) (a b : ΓL) (R : List ΓL) :
+    (walkR n).step ⟨Sum.inl (j + 1), L, a, b :: R⟩ = ⟨Sum.inl j, a :: L, b, R⟩ := by
+  have h1 : ¬ ((Sum.inl (j + 1) : ℕ ⊕ Fin 2) = Sum.inr (1 : Fin 2)) := by simp
+  have h2 : ¬ ((Sum.inl (j + 1) : ℕ ⊕ Fin 2) = Sum.inr (0 : Fin 2)) := by simp
+  simp only [TM.step, TM.halted, h1, h2, or_false, ite_false, walkR, TM.move]
+
+theorem walkR_fin (n : ℕ) (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    (walkR n).step ⟨Sum.inl 0, L, a, R⟩ = ⟨Sum.inr 1, L, a, R⟩ := by
+  have h1 : ¬ ((Sum.inl 0 : ℕ ⊕ Fin 2) = Sum.inr (1 : Fin 2)) := by simp
+  have h2 : ¬ ((Sum.inl 0 : ℕ ⊕ Fin 2) = Sum.inr (0 : Fin 2)) := by simp
+  simp only [TM.step, TM.halted, h1, h2, or_false, ite_false, walkR, TM.move]
+
+/-- **右走**：头从 `X ++ c :: R` 的 `c` 之左出发，右走 `|X|` 步后落在 `c` 上（再一步 `stay` 进 accept）。 -/
+theorem walkR_run (n : ℕ) : ∀ (X : List ΓL) (L : List ΓL) (a c : ΓL) (R : List ΓL),
+    (walkR n).run (X.length + 2) ⟨Sum.inl (X.length + 1), L, a, X ++ c :: R⟩
+      = ⟨Sum.inr 1, X.reverse ++ a :: L, c, R⟩
+  | [], L, a, c, R => by
+    show (walkR n).run 2 ⟨Sum.inl 1, L, a, c :: R⟩ = _
+    rw [show (walkR n).run 2 ⟨Sum.inl 1, L, a, c :: R⟩
+        = (walkR n).step ((walkR n).step ⟨Sum.inl 1, L, a, c :: R⟩) from rfl,
+      walkR_step n 0 L a c R, walkR_fin]
+    simp
+  | x :: t, L, a, c, R => by
+    have hIH := walkR_run n t (a :: L) x c R
+    show (walkR n).run (t.length + 2 + 1)
+      ⟨Sum.inl (t.length + 1 + 1), L, a, x :: (t ++ c :: R)⟩ = _
+    rw [show (walkR n).run (t.length + 2 + 1)
+        ⟨Sum.inl (t.length + 1 + 1), L, a, x :: (t ++ c :: R)⟩
+        = (walkR n).run (t.length + 1 + 1) ((walkR n).step
+            ⟨Sum.inl (t.length + 1 + 1), L, a, x :: (t ++ c :: R)⟩) from rfl]
+    rw [walkR_step n (t.length + 1) L a x (t ++ c :: R)]
+    rw [hIH]
+    simp [List.reverse_cons]
+
+theorem walkL_step (n j : ℕ) (L : List ΓL) (b a : ΓL) (R : List ΓL) :
+    (walkL n).step ⟨Sum.inl (j + 1), b :: L, a, R⟩ = ⟨Sum.inl j, L, b, a :: R⟩ := by
+  have h1 : ¬ ((Sum.inl (j + 1) : ℕ ⊕ Fin 2) = Sum.inr (1 : Fin 2)) := by simp
+  have h2 : ¬ ((Sum.inl (j + 1) : ℕ ⊕ Fin 2) = Sum.inr (0 : Fin 2)) := by simp
+  simp only [TM.step, TM.halted, h1, h2, or_false, ite_false, walkL, TM.move]
+
+theorem walkL_fin (n : ℕ) (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    (walkL n).step ⟨Sum.inl 0, L, a, R⟩ = ⟨Sum.inr 1, L, a, R⟩ := by
+  have h1 : ¬ ((Sum.inl 0 : ℕ ⊕ Fin 2) = Sum.inr (1 : Fin 2)) := by simp
+  have h2 : ¬ ((Sum.inl 0 : ℕ ⊕ Fin 2) = Sum.inr (0 : Fin 2)) := by simp
+  simp only [TM.step, TM.halted, h1, h2, or_false, ite_false, walkL, TM.move]
+
+/-- **左走**：左文（最近先）= `t.reverse ++ g :: h :: L2`，左走 `|t|+1` 步后头落在 `g`、
+左文剩 `h :: L2`、右文攒出 `t ++ a :: R`。 -/
+theorem walkL_run (n : ℕ) : ∀ (U : List ΓL) (g h : ΓL) (L2 : List ΓL) (a : ΓL) (R : List ΓL),
+    (walkL n).run (U.length + 2) ⟨Sum.inl (U.length + 1), U ++ g :: h :: L2, a, R⟩
+      = ⟨Sum.inr 1, h :: L2, g, U.reverse ++ a :: R⟩
+  | [], g, h, L2, a, R => by
+    show (walkL n).run 2 ⟨Sum.inl 1, g :: h :: L2, a, R⟩ = _
+    rw [show (walkL n).run 2 ⟨Sum.inl 1, g :: h :: L2, a, R⟩
+        = (walkL n).step ((walkL n).step ⟨Sum.inl 1, g :: h :: L2, a, R⟩) from rfl,
+      walkL_step n 0 (h :: L2) g a R, walkL_fin]
+    simp
+  | y :: U, g, h, L2, a, R => by
+    have hIH := walkL_run n U g h L2 y (a :: R)
+    show (walkL n).run ((U.length + 1) + 2)
+      ⟨Sum.inl ((U.length + 1) + 1), y :: (U ++ g :: h :: L2), a, R⟩ = _
+    rw [show (walkL n).run ((U.length + 1) + 2)
+        ⟨Sum.inl ((U.length + 1) + 1), y :: (U ++ g :: h :: L2), a, R⟩
+        = (walkL n).run ((U.length + 1) + 1) ((walkL n).step
+            ⟨Sum.inl ((U.length + 1) + 1), y :: (U ++ g :: h :: L2), a, R⟩) from rfl]
+    rw [walkL_step n (U.length + 1) (U ++ g :: h :: L2) y a R]
+    rw [show (U.length + 1) + 1 = U.length + 2 from rfl]
+    rw [hIH]
+    simp [List.reverse_cons]
+
+/-! ## 2. `srcShrink` 的左文推广
+
+`T9Loop.srcShrink_run` 把入口左文写死成 `[s]`（带子最左）。中途用（带子左边还有别的东西）
+需要任意左文；证明逐字照搬（`srcShrink_walk` 本来就对任意 `L` 全称）。 -/
+
+open PvsNP.T9 (QSR srcShrink srcShrink_walk srcShrink_step_mark srcShrink_step_fin
+  srcShrink_step_z srcShrink_mark rep_w_cons)
+
+/-- **缩短机（任意左文）**：`s :: o^(k+1) z a::R` → `s :: o^(c+1) z w^(k-c) a::R`，`k+2` 步。 -/
+theorem srcShrink_run_g (c k : ℕ) (hck : c < k) (L0 : List ΓL) (a : ΓL) (R : List ΓL) :
+    (srcShrink c k).run (k + 2)
+        ⟨Sum.inl (c + 1), s :: L0, o, List.replicate k o ++ z :: a :: R⟩
+      = ⟨Sum.inr (Sum.inr 0),
+          List.replicate (k - c) w ++ (z :: (List.replicate (c + 1) o ++ s :: L0)), a, R⟩ := by
+  have hw := srcShrink_walk c k (c + 1) (s :: L0)
+    (List.replicate (k - (c + 1)) o ++ z :: a :: R)
+  have hsteps : k + 2 = (c + 1) + 1 + (k - c) := by omega
+  have hright : List.replicate k o ++ z :: a :: R
+      = List.replicate (c + 1) o ++ (List.replicate (k - (c + 1)) o ++ z :: a :: R) := by
+    conv_lhs => rw [show k = (c + 1) + (k - (c + 1)) by omega, List.replicate_add]
+    rw [List.append_assoc]
+  rw [hsteps, TM.run_add, TM.run_add, hright, hw]
+  rcases Nat.eq_zero_or_pos (k - (c + 1)) with hm | hm
+  · have hz' : (srcShrink c k).run 1 ⟨Sum.inl 0, List.replicate (c + 1) o ++ (s :: L0), o,
+        List.replicate (k - (c + 1)) o ++ z :: a :: R⟩
+        = ⟨Sum.inr (Sum.inl (k - c - 1)), z :: (List.replicate (c + 1) o ++ (s :: L0)), z,
+            a :: R⟩ := by
+      rw [hm, List.replicate_zero, List.nil_append]
+      rw [show (srcShrink c k).run 1 ⟨Sum.inl 0, List.replicate (c + 1) o ++ (s :: L0), o,
+          z :: a :: R⟩ = (srcShrink c k).step ⟨Sum.inl 0, List.replicate (c + 1) o ++ (s :: L0),
+            o, z :: a :: R⟩ from rfl]
+      rw [srcShrink_step_z]
+    rw [show k - c = 1 by omega, hz']
+    rw [show (srcShrink c k).run 1 ⟨Sum.inr (Sum.inl (k - c - 1)),
+        z :: (List.replicate (c + 1) o ++ (s :: L0)), z, a :: R⟩
+        = (srcShrink c k).step ⟨Sum.inr (Sum.inl (k - c - 1)),
+            z :: (List.replicate (c + 1) o ++ (s :: L0)), z, a :: R⟩ from rfl]
+    rw [show k - c - 1 = 0 by omega, srcShrink_step_fin, List.replicate_one,
+      List.singleton_append]
+  · obtain ⟨m, hm'⟩ : ∃ m, k - (c + 1) = m + 1 := ⟨k - (c + 1) - 1, by omega⟩
+    have hz' : (srcShrink c k).run 1 ⟨Sum.inl 0, List.replicate (c + 1) o ++ (s :: L0), o,
+        List.replicate (m + 1) o ++ z :: a :: R⟩
+        = ⟨Sum.inr (Sum.inl (k - c - 1)), z :: (List.replicate (c + 1) o ++ (s :: L0)), o,
+            List.replicate m o ++ z :: a :: R⟩ := by
+      rw [show (srcShrink c k).run 1 ⟨Sum.inl 0, List.replicate (c + 1) o ++ (s :: L0), o,
+          List.replicate (m + 1) o ++ z :: a :: R⟩
+          = (srcShrink c k).step ⟨Sum.inl 0, List.replicate (c + 1) o ++ (s :: L0), o,
+              List.replicate (m + 1) o ++ z :: a :: R⟩ from rfl]
+      rw [show List.replicate (m + 1) o = o :: List.replicate m o from rfl, List.cons_append]
+      rw [srcShrink_step_z]
+    rw [show k - c = m + 2 by omega, hm', hz', show k - c - 1 = m + 1 by omega]
+    rw [srcShrink_mark c k m (z :: (List.replicate (c + 1) o ++ (s :: L0))) a R]
+
 end T9E
 end PvsNP
