@@ -536,3 +536,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.codePrinterInner_run
 #print axioms PvsNP.codeQuery_budget_lt_length
 #print axioms PvsNP.codeOracle_route_of_obligations
+
+-- codeOracle 路线：预算算术 + 空间单调（收尾件 1 / 2）
+#print axioms PvsNP.pow_le_padLen
+#print axioms PvsNP.pow_add_le_padLen_succ
+#print axioms PvsNP.acceptsInSpace_eq_of_le_of_halts
+#print axioms PvsNP.ceTM_acc_one
+#print axioms PvsNP.ceTM_acc_fortySix
+#print axioms PvsNP.acceptsInSpace_not_mono_space
+#print axioms PvsNP.naive_padLen_bridge_fails

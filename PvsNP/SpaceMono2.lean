@@ -82,7 +82,26 @@ theorem pow_add_le_padLen_succ (d n : ℕ) (hn : 1 ≤ n) :
       omega
     exact le_trans hstep (pow_le_padLen (d + 1) n hn)
 
+/-- **单调性的「诚实」版（双边）**：如果小预算下的运行**真的停机**（返回一个 halted 格局），
+那么调大预算给出一模一样的结果 —— 两个方向都成立。
+
+`CodeEmit.acceptsInSpace_mono_space` 只有「小 ⇒ 大」；反方向必须有本条的前提：
+`PSPACE` 口径里的判定机在预算 `S` 上**不一定停机**（越界返回 `none`、或跑不完），
+那时 `acceptsInSpace` 是 `false`，而大预算下可能变成 `true`（反例见 `PvsNP/BudgetGap.lean`）。 -/
+theorem acceptsInSpace_eq_of_le_of_halts {k m : ℕ} (M : TM (Fin k) (Fin m))
+    (x : List Bool) {S S' : ℕ} (hSS : S ≤ S') {c' : Cfg (Fin k) (Fin m)}
+    (hrun : M.runInSpace S (configCount k m S) (M.init x) = some c') (hh : M.halted c') :
+    acceptsInSpace M x S' = acceptsInSpace M x S := by
+  have hle : configCount k m S ≤ configCount k m S' := configCount_mono hSS
+  have hmonoT : M.runInSpace S (configCount k m S') (M.init x) = some c' :=
+    runInSpace_some_mono M hrun hh hle
+  have hspace : M.runInSpace S' (configCount k m S') (M.init x) = some c' :=
+    TM.runInSpace_some_mono_space M hSS hmonoT
+  unfold acceptsInSpace TM.acceptsInSpaceBound
+  rw [hspace, hrun]
+
 end PvsNP
 
 #print axioms PvsNP.pow_le_padLen
 #print axioms PvsNP.pow_add_le_padLen_succ
+#print axioms PvsNP.acceptsInSpace_eq_of_le_of_halts
