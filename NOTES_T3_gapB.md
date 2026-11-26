@@ -160,6 +160,15 @@ step1Lt_hit_safe (γ g1) (L Rest) (i) (hi : i < costHit γ g1) :
 ## 6. commit
 
 * `911e179` markGap（`2ν+3`）
-* `1c7xxxx` unmarkGap + 往返（见 `git log`）
+* `8260cc8` unmarkGap + 往返 `mark_unmark`
 * `2331b1c` `dirPipe` + `step1Lt_hit_safe` + `hitDir`
-* 末条：`GapAdapt` 接 `fillGap`/`carry3` + 进全量构建 + gate
+* `674ec98` `GapAdapt` 接 `fillGap`/`carry3` + 进全量构建 + gate + 本笔记
+* `810622c` 三处 `decide` 真跑验算（`markGap` 7/9 步、`unmarkGap` 5 步）
+
+## 7. 定点验算（真跑，不套定理）
+
+```lean
+example : markGap.run 7 ⟨0, [], w, [w,w,o]⟩   = ⟨4, [], x, [w,s,o]⟩   := by decide  -- ν=2
+example : unmarkGap.run 5 ⟨0, [], x, [w,s,o]⟩ = ⟨3, [], w, [w,w,o]⟩   := by decide  -- ν=2
+example : markGap.run 9 ⟨0, [], w, [w,w,w,o]⟩ = ⟨4, [], x, [w,w,s,o]⟩ := by decide  -- ν=3
+```
