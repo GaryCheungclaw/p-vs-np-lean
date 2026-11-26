@@ -82,7 +82,7 @@ def encInputG (m : ℕ) (tab : List ΓL) : List ΓL :=
 theorem encInputG_eq_map (m : ℕ) (tab : List Bool) :
     encInputG m (tabBits tab)
       = (encInput m tab (List.replicate m false)).map (fun b => obG (some b)) := by
-  simp only [encInputG, encInput, encM, tabBits, List.map_append, List.map_cons, List.map_nil,
+  simp only [encInputG, encInput, encM, tabBits, List.map_append, List.map_cons,
     List.map_replicate, obG_some_true, obG_some_false, List.cons_append, List.nil_append, List.append_assoc]
 
 /-- 长度账：`2m+1+|tab|`。 -/
@@ -167,7 +167,7 @@ theorem preTM_run_pos (m : ℕ) (hm : 2 ≤ m) :
   rw [show preTM.run 1 ⟨(1 : Fin 4), List.replicate (m' + 1) o ++ [x], z, []⟩
       = preTM.step ⟨(1 : Fin 4), List.replicate (m' + 1) o ++ [x], z, []⟩ from rfl,
     preTM_step_end]
-  simp only [List.cons_append, List.nil_append, List.replicate_succ]
+  simp only [List.cons_append, List.replicate_succ]
 
 /-- **主定理（`m = 1`）**：`o` 跑两步变成 `x s`。 -/
 theorem preTM_run_one :
@@ -243,7 +243,7 @@ theorem padTM_step_eq (tab : List ΓL) {q : Fin (tab.length + 10)} {l : List ΓL
   have hnh : ¬(padTM tab).halted ⟨q, l, a, r⟩ := by
     simp only [TM.halted]
     tauto
-  rw [TM.step, if_neg hnh, hδ]
+  rw [TM.step, ite_eq_right hnh, hδ]
 
 /-- 跑一格（`run 1`）。 -/
 theorem padTM_run1 (tab : List ΓL) {q : Fin (tab.length + 10)} {l : List ΓL} {a : ΓL}
@@ -259,101 +259,101 @@ theorem padTM_run1 (tab : List ΓL) {q : Fin (tab.length + 10)} {l : List ΓL} {
 theorem padTM_δ_zero (tab : List ΓL) (g : ΓL) :
     (padTM tab).δ ⟨0, by omega⟩ g = (⟨1, by omega⟩, x, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_one_o (tab : List ΓL) :
     (padTM tab).δ ⟨1, by omega⟩ o = (⟨1, by omega⟩, o, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_one (tab : List ΓL) {g : ΓL} (hg : g ≠ o) :
     (padTM tab).δ ⟨1, by omega⟩ g = (⟨2, by omega⟩, s, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_tab (tab : List ΓL) (g : ΓL) {i : ℕ} (h0 : i ≠ 0) (h1 : i ≠ 1)
     (h2 : i < tab.length + 2) :
     (padTM tab).δ ⟨i, by omega⟩ g = (⟨i + 1, by omega⟩, tab.getD (i - 2) z, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_scanL_hit (tab : List ΓL) {g : ΓL} (hg : g = x ∨ g = y) :
     (padTM tab).δ ⟨tab.length + 2, by omega⟩ g
       = (⟨tab.length + 3, by omega⟩, g, Dir.stay) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_scanL (tab : List ΓL) {g : ΓL} (hg : g ≠ x) (hg2 : g ≠ y) :
     (padTM tab).δ ⟨tab.length + 2, by omega⟩ g
       = (⟨tab.length + 2, by omega⟩, g, Dir.left) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_start (tab : List ΓL) (g : ΓL) :
     (padTM tab).δ ⟨tab.length + 3, by omega⟩ g
       = (⟨tab.length + 4, by omega⟩, g, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_check_o (tab : List ΓL) :
     (padTM tab).δ ⟨tab.length + 4, by omega⟩ o
       = (⟨tab.length + 5, by omega⟩, y, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_check_s (tab : List ΓL) :
     (padTM tab).δ ⟨tab.length + 4, by omega⟩ s
       = (⟨tab.length + 6, by omega⟩, s, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_check (tab : List ΓL) {g : ΓL} (hg : g ≠ o) (hg2 : g ≠ s) :
     (padTM tab).δ ⟨tab.length + 4, by omega⟩ g
       = (⟨tab.length + 9, by omega⟩, g, Dir.stay) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_copy_blank (tab : List ΓL) :
     (padTM tab).δ ⟨tab.length + 5, by omega⟩ z
       = (⟨tab.length + 2, by omega⟩, s, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_copy (tab : List ΓL) {g : ΓL} (hg : g ≠ z) :
     (padTM tab).δ ⟨tab.length + 5, by omega⟩ g
       = (⟨tab.length + 5, by omega⟩, g, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_fin_blank (tab : List ΓL) :
     (padTM tab).δ ⟨tab.length + 6, by omega⟩ z
       = (⟨tab.length + 7, by omega⟩, s, Dir.stay) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_fin (tab : List ΓL) {g : ΓL} (hg : g ≠ z) :
     (padTM tab).δ ⟨tab.length + 6, by omega⟩ g
       = (⟨tab.length + 6, by omega⟩, g, Dir.right) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_restore_y (tab : List ΓL) :
     (padTM tab).δ ⟨tab.length + 7, by omega⟩ y
       = (⟨tab.length + 7, by omega⟩, o, Dir.left) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_restore_x (tab : List ΓL) :
     (padTM tab).δ ⟨tab.length + 7, by omega⟩ x
       = (⟨tab.length + 8, by omega⟩, o, Dir.stay) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 theorem padTM_δ_restore (tab : List ΓL) {g : ΓL} (hg : g ≠ y) (hg2 : g ≠ x) :
     (padTM tab).δ ⟨tab.length + 7, by omega⟩ g
       = (⟨tab.length + 7, by omega⟩, g, Dir.left) := by
   simp only [padTM]
-  split_ifs <;> first | rfl | (exfalso; omega) | (exfalso; tauto)
+  split_ifs <;> first | rfl | omega | tauto
 
 /-! ### 2.3 前段：`o^m → x o^(m-1) s`，接着写表段 `tab` -/
 
@@ -417,7 +417,7 @@ theorem padTM_scan_o (tab : List ΓL) (L : List ΓL) :
   | 0 => by
     show (padTM tab).step ⟨⟨1, by omega⟩, L, o, ([] : List ΓL)⟩
       = ⟨⟨1, by omega⟩, List.replicate 1 o ++ L, z, []⟩
-    rw [TM.step, if_neg (by simp [TM.halted, padTM]), padTM_δ_one_o]
+    rw [TM.step, ite_eq_right (by simp [TM.halted, padTM]), padTM_δ_one_o]
     simp [TM.move]
     rfl
   | k + 1 => by
@@ -428,7 +428,7 @@ theorem padTM_scan_o (tab : List ΓL) (L : List ΓL) :
             ⟨⟨1, by omega⟩, L, o, o :: List.replicate k o⟩) from rfl]
     rw [padTM_run1 tab (padTM_acc_ne tab (by omega)) (padTM_rej_ne tab (by omega))
       (padTM_δ_one_o tab)]
-    simp only [TM.move, List.head?_cons, Option.getD_some, List.tail_cons]
+    simp only [TM.move]
     rw [padTM_scan_o tab (o :: L) k]
     simp only [List.replicate_succ', List.append_assoc, List.cons_append, List.nil_append]
 
@@ -447,10 +447,10 @@ theorem padTM_pre (tab : List ΓL) (m : ℕ) (hm : 1 ≤ m) :
         = (padTM tab).run 1 ((padTM tab).run 1 ⟨⟨0, by omega⟩, [], o, []⟩) from rfl]
     rw [padTM_run1 tab (padTM_acc_ne tab (by omega)) (padTM_rej_ne tab (by omega))
       (padTM_δ_zero tab o)]
-    simp only [TM.move, List.head?_nil, Option.getD_none, List.tail_nil]
+    simp only [TM.move]
     rw [padTM_run1 tab (padTM_acc_ne tab (by omega)) (padTM_rej_ne tab (by omega))
       (padTM_δ_one tab (by simp [padTM]))]
-    simp only [TM.move, List.head?_nil, Option.getD_none, List.tail_nil]
+    simp only [TM.move]
     rfl
   | succ k =>
     rw [show k + 1 + 1 + 1 = 1 + (k + 1 + 1) from by omega, TM.run_add]
@@ -458,22 +458,25 @@ theorem padTM_pre (tab : List ΓL) (m : ℕ) (hm : 1 ≤ m) :
       rw [show k + 1 + 1 - 1 = k + 1 from by omega, List.replicate_succ]]
     rw [show (padTM tab).run 1 ⟨⟨0, by omega⟩, [], o, o :: List.replicate k o⟩
         = (padTM tab).step ⟨⟨0, by omega⟩, [], o, o :: List.replicate k o⟩ from rfl]
-    rw [TM.step, if_neg (by simp [TM.halted, padTM]), padTM_δ_zero tab o]
-    simp only [TM.move, List.head?_cons, Option.getD_some, List.tail_cons]
+    rw [TM.step, ite_eq_right (by simp [TM.halted, padTM]), padTM_δ_zero tab o]
+    simp only [TM.move]
     rw [show k + 1 + 1 = (k + 1) + 1 from by omega, TM.run_add]
     rw [padTM_scan_o tab [x] k]
     rw [padTM_run1 tab (padTM_acc_ne tab (by omega)) (padTM_rej_ne tab (by omega))
-      (padTM_δ_one tab (by simp [padTM]))]
-    simp only [TM.move, List.head?_nil, Option.getD_none, List.tail_nil]
+      (padTM_δ_one tab (by simp))]
+    simp only [TM.move]
     rw [show (padTM tab).blank = z from rfl, List.replicate_succ]
 
 /-- **表段**：把 `w`（= `tab` 的剩余后缀）逐格写上去，`|w|` 步。 -/
 theorem padTM_tab (tab : List ΓL) (w : List ΓL) (L : List ΓL) (i : ℕ)
     (hw : w = tab.drop i) (hlen : i + w.length = tab.length) :
     (padTM tab).run w.length ⟨⟨2 + i, by omega⟩, L, z, []⟩
-      = ⟨⟨2 + i + w.length, by omega⟩, w.reverse ++ L, z, []⟩ := by
+      = ⟨⟨2 + tab.length, by omega⟩, w.reverse ++ L, z, []⟩ := by
   induction w generalizing L i with
-  | nil => rfl
+  | nil =>
+    have hi : i = tab.length := by simpa using hlen
+    subst hi
+    rfl
   | cons a t ih =>
     have ht1 : t = (tab.drop i).tail := congrArg List.tail hw
     have ht : t = tab.drop (i + 1) :=
@@ -485,16 +488,21 @@ theorem padTM_tab (tab : List ΓL) (w : List ΓL) (L : List ΓL) (i : ℕ)
       omega
     have hi' : i < tab.length := by omega
     show (padTM tab).run (t.length + 1) ⟨⟨2 + i, by omega⟩, L, z, []⟩
-      = ⟨⟨2 + i + (t.length + 1), by omega⟩, (a :: t).reverse ++ L, z, []⟩
+      = ⟨⟨2 + tab.length, by omega⟩, (a :: t).reverse ++ L, z, []⟩
     rw [show t.length + 1 = 1 + t.length from by omega, TM.run_add]
     rw [show (padTM tab).run 1 ⟨⟨2 + i, by omega⟩, L, z, []⟩
         = (padTM tab).step ⟨⟨2 + i, by omega⟩, L, z, []⟩ from rfl]
-    rw [TM.step, if_neg (by simp [TM.halted, padTM]), hsym,
+    rw [TM.step, ite_eq_right (by
+        simp only [TM.halted, padTM, Fin.ext_iff]
+        omega),
       padTM_δ_tab tab z (by omega) (by omega) (by omega)]
-    simp only [TM.move, List.head?_nil, Option.getD_none, List.tail_nil]
-    rw [show 2 + i + 1 = 2 + (i + 1) from by omega]
+    simp only [TM.move]
+    rw [show 2 + i - 2 = i from by omega, hsym]
+    show (padTM tab).run t.length ⟨⟨2 + (i + 1), by omega⟩, a :: L, z, []⟩
+      = ⟨⟨2 + tab.length, by omega⟩, (a :: t).reverse ++ L, z, []⟩
     rw [ih (a :: L) (i + 1) ht hlen']
     simp only [List.reverse_cons, List.append_assoc]
+    rfl
 
 end PadInput
 end PvsNP
