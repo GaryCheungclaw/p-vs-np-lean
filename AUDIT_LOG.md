@@ -45,3 +45,11 @@
 C 整表循环单机 `step1`；D 表区→格区导航（带 `q'/g'/dir`）。
 **本轮补上**：`stepA_run_state`（stepA 全程不停机）、`restore_run_state`、`moveLeft_run_state`、
 `stepAback_run`（`stepA ▸ backToSep`）、`restoreBack_run`（阶段 7 ▸ 11）。
+
+## 2026-11-26 11:1x · 文档数字铁律（Gary 定）
+
+- 起因：`GapBridge.lean` 文件头写出口 `w^(P-k-3)`，`ps_run` 实际 `w^(P - (k+1) - 1)` = `P-k-2`，差一格。
+  定理没错，注释错，但骗了接手的那一手（它花时间核带子账才发现）。
+- `tools/gate.sh` 第三项只验标识符存在，**不验注释里的数字**，这是盲区。
+- 新规矩（已写进 `WORKFLOW.md`）：注释只写形状，数字一律指回定理名或直接抄定理陈述。Gary 明确不做人工核验。
+- 已修：`PvsNP/GapBridge.lean` 第 30 行注释改为 `w^(P-(k+1)-1)` + 「以 `ps_run` 为准」。
