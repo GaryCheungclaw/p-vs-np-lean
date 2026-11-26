@@ -96,3 +96,13 @@ stepB := restore ▸ markX ▸ carry3 ▸ markX ▸ moveRight ▸ copyRun ▸ ba
 - [x] 写 `PvsNP/StepB.lean`：`stepB` / `stepBIn` / `stepBOut` / `stepBsteps` / `stepB_run` / `stepB_run_safe`
 - [ ] 左分支（缺镜像 `copyRun`）
 - [ ] 表区 → 格区导航（缺件 D）
+
+## 7. 落地进度（逐条追加，防掐线失忆）
+
+- 12:3x `PvsNP/StepB.lean` 落地并绿（commit `3672aa9`）：`stepB` / `stepBIn` / `stepBOut` /
+  `stepBsteps` / `stepB_run` / `stepB_run_safe` / `stepB_run_aux`，零 sorry，
+  `#print axioms stepB_run` = `[propext, Classical.choice, Quot.sound]`；链路 7 台机逐段 `sB1_run`…`sB5_run` 都带「全程不停机」。
+  `decide` 实例：`stepBsteps 1 3 0 0 0 1 0 3 0 = 124`，全程真跑核对通过。
+- 12:4x `bash tools/gate.sh` 三项全过：3277 jobs / 37 条公理审计干净（4 条 sorryAx 是 Collapse·Main 那两处真 sorry 的下游）/ 152 files 文档核对 OK。
+- 下一步（若要继续）：① 左分支（`dir = 0`）的写状态需要 `copyRun` 的镜像机（缺 X，没做）；
+  ② 缺件 D 的导航机（表区 → 格区）没做，`carry3` 的三段仍要求调用方摆在格区右边。
