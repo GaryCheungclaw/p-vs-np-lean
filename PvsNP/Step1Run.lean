@@ -362,6 +362,141 @@ example : ∃ L', (step1LtFin).run ((List.map (fun e => costLt 0 2 e.1 e.2)
         simp only [List.mem_cons, List.not_mem_nil, or_false] at he
         rcases he with rfl | rfl <;> rfl)
 
+/-! ## 7. `b < a` 分支（`backSegGt`）：同样的「一项跑完回到同形」 -/
+
+/-- `b < a` 一项的回合步数。 -/
+def costGt (γ G b : ℕ) (t : List ℕ) : ℕ :=
+  ((γ + 4) + (b * (2 * γ + 9) + (3 * γ + 12))) + 1 +
+    ((γ - b + 1) + 1 + (((b :: t).sum + 8) + 1 + (G + 2))) + 1
+
+/-- **`b < a` 的整段推进**：`cmpU` 拒绝落点 → `backSegGt` → `skipF 4` → `toGap`。 -/
+theorem advGt_run (γ b0 G : ℕ) (h : b0 < γ) (t : List ℕ) (hlen : t.length = 3)
+    (L0 R : List ΓL) :
+    ((advGt).run ((γ - b0 + 1) + 1 + (((b0 :: t).sum + 8) + 1 + (G + 2)))
+      ⟨Sum.inl (0 : Fin 3),
+        List.replicate (b0 + 1) o ++ (w :: L0), o,
+        List.replicate (γ - b0 - 1) o ++ z ::
+          (List.replicate (b0 + 1) o ++ z ::
+            (groups t ++ (w :: (List.replicate G w ++ o :: R))))⟩
+      = ⟨Sum.inr (Sum.inr (1 : Fin 3)),
+          List.replicate (G + 1) w ++
+            ((groups (b0 :: t)).reverse ++ z :: (List.replicate (γ + 1) o ++ (w :: L0))), o, R⟩)
+    ∧ ∀ i < ((γ - b0 + 1) + 1 + (((b0 :: t).sum + 8) + 1 + (G + 2))),
+        ((advGt).run i
+          ⟨Sum.inl (0 : Fin 3),
+            List.replicate (b0 + 1) o ++ (w :: L0), o,
+            List.replicate (γ - b0 - 1) o ++ z ::
+              (List.replicate (b0 + 1) o ++ z ::
+                (groups t ++ (w :: (List.replicate G w ++ o :: R))))⟩).state
+            ≠ Sum.inr (Sum.inr (1 : Fin 3))
+        ∧ ((advGt).run i
+          ⟨Sum.inl (0 : Fin 3),
+            List.replicate (b0 + 1) o ++ (w :: L0), o,
+            List.replicate (γ - b0 - 1) o ++ z ::
+              (List.replicate (b0 + 1) o ++ z ::
+                (groups t ++ (w :: (List.replicate G w ++ o :: R))))⟩).state
+            ≠ Sum.inr (Sum.inr (2 : Fin 3)) := by
+  have hbs := BackSegGt.backSegGt_run γ b0 h (w :: L0)
+    (groups t ++ (w :: (List.replicate G w ++ o :: R)))
+  have hbsSafe := fun i hi => BackSegGt.backSegGt_safe γ b0 h (w :: L0)
+    (groups t ++ (w :: (List.replicate G w ++ o :: R))) i hi
+  have hadv := adv5_run b0 G t hlen
+    (z :: (List.replicate (γ + 1) o ++ (w :: L0))) R
+  have hbs' : BackSegGt.backSegGt.run (γ - b0 + 1)
+      ⟨0, List.replicate (b0 + 1) o ++ (w :: L0), o,
+        List.replicate (γ - b0 - 1) o ++ z ::
+          (List.replicate (b0 + 1) o ++ z ::
+            (groups t ++ (w :: (List.replicate G w ++ o :: R))))⟩
+      = ⟨1, z :: (List.replicate (γ + 1) o ++ (w :: L0)), o,
+          (groups (b0 :: t)).tail ++ w :: (List.replicate G w ++ o :: R)⟩ := by
+    rw [hbs, ← Search5Run.groups_tail_cons b0 t (w :: (List.replicate G w ++ o :: R))]
+  exact seq_round BackSegGt.backSegGt adv5 rfl
+    ⟨0, List.replicate (b0 + 1) o ++ (w :: L0), o,
+      List.replicate (γ - b0 - 1) o ++ z ::
+        (List.replicate (b0 + 1) o ++ z ::
+          (groups t ++ (w :: (List.replicate G w ++ o :: R))))⟩ (γ - b0 + 1)
+    ⟨1, z :: (List.replicate (γ + 1) o ++ (w :: L0)), o,
+      (groups (b0 :: t)).tail ++ w :: (List.replicate G w ++ o :: R)⟩
+    hbs' hbsSafe rfl (((b0 :: t).sum + 8) + 1 + (G + 2))
+    ⟨Sum.inr (1 : Fin 3),
+      List.replicate (G + 1) w ++
+        ((groups (b0 :: t)).reverse ++ z :: (List.replicate (γ + 1) o ++ (w :: L0))), o, R⟩
+    hadv.1 hadv.2
+
+theorem advGt_start : advGt.start = Sum.inl (0 : Fin 3) := rfl
+theorem advGt_accept : advGt.accept = Sum.inr (Sum.inr (1 : Fin 3)) := rfl
+theorem advGt_reject : advGt.reject = Sum.inr (Sum.inr (2 : Fin 3)) := rfl
+theorem step1Gt_accept :
+    step1Gt.accept = Sum.inr (Sum.inl (Sum.inr (SkipFin.st 1 1))) := rfl
+
+/-- **`b < a` 的一项跑完、回到同形的下一项**。 -/
+theorem step1Gt_run_miss (γ b0 G : ℕ) (h : b0 < γ) (t : List ℕ) (hlen : t.length = 3)
+    (rest : List (ℕ × List ℕ)) (L0 R : List ΓL) :
+    (step1Gt).run (costGt γ G b0 t)
+      ⟨Sum.inl (0 : Fin 13), w :: L0, o,
+        List.replicate γ o ++ z :: o :: (List.replicate b0 o ++ z ::
+          (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))⟩
+      = ⟨Sum.inl (0 : Fin 13),
+          List.replicate (G + 1) w ++ ((groups (b0 :: t)).reverse ++
+            z :: (List.replicate (γ + 1) o ++ (w :: L0))), o, entP G γ rest R⟩ := by
+  have hcmp0 := cmpU_ne_gt_explicit γ b0 h (w :: L0)
+    (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R)))
+  have hcmp : (CmpUnary.cmpU).run ((γ + 4) + (b0 * (2 * γ + 9) + (3 * γ + 12)))
+      ⟨(0 : Fin 13), w :: L0, o,
+        List.replicate γ o ++ z :: o :: (List.replicate b0 o ++ z ::
+          (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))⟩
+      = ⟨(12 : Fin 13), List.replicate (b0 + 1) o ++ (w :: L0), o,
+          List.replicate (γ - b0 - 1) o ++ z ::
+            (List.replicate (b0 + 1) o ++ z ::
+              (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))⟩ := by
+    rw [hcmp0]
+    simp only [List.append_assoc, List.cons_append]
+  have hMcmp : ∀ i < (γ + 4) + (b0 * (2 * γ + 9) + (3 * γ + 12)),
+      ((CmpUnary.cmpU).run i ⟨(0 : Fin 13), w :: L0, o,
+        List.replicate γ o ++ z :: o :: (List.replicate b0 o ++ z ::
+          (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))⟩).state
+        ≠ CmpUnary.cmpU.accept
+      ∧ ((CmpUnary.cmpU).run i ⟨(0 : Fin 13), w :: L0, o,
+        List.replicate γ o ++ z :: o :: (List.replicate b0 o ++ z ::
+          (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))⟩).state
+        ≠ CmpUnary.cmpU.reject :=
+    fun i hi => cmpU_safe_gt γ b0 h (w :: L0)
+      (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))) i hi
+  have hadv := advGt_run γ b0 G h t hlen L0 (entP G γ rest R)
+  have hadvSafe : ∀ i < (γ - b0 + 1) + 1 + (((b0 :: t).sum + 8) + 1 + (G + 2)),
+      ((advGt).run i ⟨Sum.inl (0 : Fin 3),
+        List.replicate (b0 + 1) o ++ (w :: L0), o,
+        List.replicate (γ - b0 - 1) o ++ z ::
+          (List.replicate (b0 + 1) o ++ z ::
+            (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))⟩).state
+        ≠ advGt.accept
+      ∧ ((advGt).run i ⟨Sum.inl (0 : Fin 3),
+        List.replicate (b0 + 1) o ++ (w :: L0), o,
+        List.replicate (γ - b0 - 1) o ++ z ::
+          (List.replicate (b0 + 1) o ++ z ::
+            (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))⟩).state
+        ≠ advGt.reject := by
+    intro i hi
+    have hh := hadv.2 i hi
+    exact ⟨fun hc => hh.1 (by rw [advGt_accept] at hc; exact hc),
+      fun hc => hh.2 (by rw [advGt_reject] at hc; exact hc)⟩
+  refine bl_run_miss (M := CmpUnary.cmpU) (Nok := hitFin) (Nno := advGt) (loopTo := 0)
+    (by decide) rfl (by decide)
+    ⟨(0 : Fin 13), w :: L0, o,
+      List.replicate γ o ++ z :: o :: (List.replicate b0 o ++ z ::
+        (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))⟩
+    ⟨(12 : Fin 13), List.replicate (b0 + 1) o ++ (w :: L0), o,
+      List.replicate (γ - b0 - 1) o ++ z ::
+        (List.replicate (b0 + 1) o ++ z ::
+          (groups t ++ (w :: (List.replicate G w ++ o :: entP G γ rest R))))⟩
+    hcmp hMcmp rfl
+    ((γ - b0 + 1) + 1 + (((b0 :: t).sum + 8) + 1 + (G + 2)))
+    ⟨Sum.inr (Sum.inr (1 : Fin 3)),
+      List.replicate (G + 1) w ++
+        ((groups (b0 :: t)).reverse ++ z :: (List.replicate (γ + 1) o ++ (w :: L0))), o,
+      entP G γ rest R⟩
+    hadv.1 hadvSafe rfl
+
 end Step1Run
 end PvsNP
 
@@ -374,3 +509,5 @@ end PvsNP
 #print axioms PvsNP.Step1Run.step1Lt_scan_none
 #print axioms PvsNP.Step1Run.step1LtFin_run_miss
 #print axioms PvsNP.Step1Run.step1LtFin_loop
+#print axioms PvsNP.Step1Run.step1Gt_run_miss
+#print axioms PvsNP.Step1Run.advGt_run
