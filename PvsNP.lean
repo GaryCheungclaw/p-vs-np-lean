@@ -164,6 +164,7 @@ import PvsNP.SeamGuard
 import PvsNP.SeamGuard2
 import PvsNP.PolyRouteB
 import PvsNP.EnumStrip
+import PvsNP.EnumInit
 import PvsNP.SpaceBoundTM
 import PvsNP.StepBFinal
 import PvsNP.LayoutTape

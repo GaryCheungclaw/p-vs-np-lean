@@ -2,6 +2,7 @@ import PvsNP.TuringMachine
 import PvsNP.Complexity
 import PvsNP.Main
 import PvsNP.TqbfRoute
+import PvsNP.EnumInit
 import PvsNP.QueryDiag
 import PvsNP.PolyBound
 import PvsNP.Relativization
@@ -574,3 +575,19 @@ open PvsNP PvsNP.Natural
 -- T7 铺带机：任意输入现算并铺 encInput
 #print axioms PvsNP.PadInput.padTM_pre
 #print axioms PvsNP.PadInput.padTM_tab
+
+-- T7 收口第三批（EnumInit）：整链反向定理 + 端到端判定
+#print axioms PvsNP.EnumInit.revInv_zeroPT_gen
+#print axioms PvsNP.EnumInit.revInv_allPT_gen
+#print axioms PvsNP.EnumInit.loop_state4_witness
+#print axioms PvsNP.EnumInit.pad_run_gen
+#print axioms PvsNP.EnumInit.pad_pre_gen
+#print axioms PvsNP.EnumInit.pad_nonhalt_gen
+#print axioms PvsNP.EnumInit.close_handoff_gen
+#print axioms PvsNP.EnumInit.close_phase_state
+#print axioms PvsNP.EnumInit.close_state_after
+#print axioms PvsNP.EnumInit.close_accept_split
+#print axioms PvsNP.EnumInit.stripClose_accept_split
+#print axioms PvsNP.EnumInit.stripClose_accept_witness
+#print axioms PvsNP.EnumInit.stripClose_accepts_of_reject
+#print axioms PvsNP.EnumInit.stripClose_decides
