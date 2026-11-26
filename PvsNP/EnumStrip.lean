@@ -600,5 +600,51 @@ theorem strip_exit_padded (m : ℕ) (hm : 1 ≤ m) (l : List ℕ) (hl : l ≠ []
   rw [strip_init_run m hm l hl a as c cs htab]
   refine ⟨rfl, rfl, (m + 1) + (l.sum + l.length), 0, by simp, by simp⟩
 
+/-! ## 6. 真跑（`#eval`）：`m = 1`、`m = 2` -/
+
+/-- 看形状用：`(状态值, 左文长度, 头符号, 右文)`。 -/
+def probe {Q : Type} (v : Q → ℕ) (c : Cfg Q (Option Bool)) :
+    ℕ × ℕ × Option Bool × List (Option Bool) :=
+  (v c.state, c.left.length, c.head, c.right)
+
+/- m = 1、表段 `[1]`（`tab = 1,0`）、候选 `[true]`：应落在接受态、左文 4 格空白、头在 `some true`。 -/
+#eval (let l : List ℕ := [1]
+       let tab := l.flatMap CodeBits.unary
+       let M := stripTM l.length
+       let out := M.run ((1 + 1) + (l.sum + l.length)) (M.init (encInput 1 tab [true]))
+       (probe Fin.val out, decide (M.halted out), M.accept.val))
+
+/- m = 2、表段 `[1,0]`（`tab = 1,0,0`）、候选 `[false,true]`：左文 6 格空白、头在 `some false`、
+右文 `[some true]`。 -/
+#eval (let l : List ℕ := [1, 0]
+       let tab := l.flatMap CodeBits.unary
+       let M := stripTM l.length
+       let out := M.run ((2 + 1) + (l.sum + l.length)) (M.init (encInput 2 tab [false, true]))
+       (probe Fin.val out, decide (M.halted out), M.accept.val))
+
+/-! ## 7. 接缝：出口 = `closeTM` 入口的「多几格远端空白」版 -/
+
+/-- 剥段机出口那条带子，喂给 `closeTM` 就是「`init (c :: cs)` 再往左多 `K` 格真实空白」。
+`closeTM B` 的空白是 `none`，于是 `padded_run` 说：从这条带子跑，**每一步的状态**
+与从理想入口 `init (c :: cs)` 跑**逐位相同** —— 判定结论原样搬过去。 -/
+theorem strip_handoff_padded {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (m : ℕ) (l : List ℕ) (c : Bool) (cs : List Bool) :
+    Padded ((closeTM B).init (c :: cs))
+      (⟨(closeTM B).start, List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) := by
+  refine ⟨rfl, rfl, (m + 1) + (l.sum + l.length), 0, ?_, ?_⟩
+  · simp [closeTM, TM.seq, TM.init, padBlankTM]
+  · simp [closeTM, TM.seq, TM.init, pack, padBlankTM]
+
+/-- **判定搬运**：`closeTM B` 从理想入口跑 `N` 步到状态 `s`，则从剥段机出口那条
+（多 `K` 格远端空白的）带子跑同样 `N` 步，状态也是 `s`。**这一步不需要重做任何计算。** -/
+theorem strip_exit_run_state {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (hbl : (closeTM B).blank = none)
+    (m : ℕ) (l : List ℕ) (c : Bool) (cs : List Bool) (N : ℕ) :
+    ((closeTM B).run N
+        ⟨(closeTM B).start, List.replicate ((m + 1) + (l.sum + l.length)) none, some c, pack cs⟩).state =
+      ((closeTM B).run N ((closeTM B).init (c :: cs))).state := by
+  exact padded_run_state (closeTM B) hbl (strip_handoff_padded B m l c cs) N
+
 end EnumLoop
 end PvsNP
