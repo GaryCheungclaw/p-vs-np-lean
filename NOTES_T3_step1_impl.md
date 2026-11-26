@@ -131,3 +131,25 @@ costEnd γ b t  = ((γ+4) + (γ*(2γ+9) + (2γ+9))) + 1 + ((γ+3) + 1 + ((Σ+8) 
 | `PvsNP/BranchLoop.lean` | 266 | `branchLoop` 的 `run`/安全引理（`bl_*`） |
 | `PvsNP/Step1.lean` | 384 | 段机器（`hitFin`/`adv5`/`advLt`/`advGt`）+ 表区 `entP`/`entE` + 各段 `run` |
 | `PvsNP/Step1Run.lean` | 513 | `step1Lt_run_miss` / `_hit` / `_end` / `_miss_not_halted` / `_loop` / `_scan_none` / `step1Gt_run_miss` + `Fin 31` 重编号 |
+
+## 7. 质检（真跑，不套定理）
+
+用 `#eval` 直接跑总机（`W` 无关，只跑带子），三处独立核对：
+
+```
+-- 1) miss：γ=0,G=2,项=(1,[1,1,1])，`costLt 0 2 1 [1,1,1] = 36`
+run 36 ⟨inl 0, [w], o, entP 2 0 [((1,[1,1,1]))] []⟩
+  → state = Sum.inl 0（回到项首 ✓） head = 1 = o ✓  right = [] = entP [] [] ✓  len(left) = 18
+     （定理预测 w^(3) ++ groups[1,1,1,1]^rev(12) ++ z ++ o ++ w = 18 ✓）
+
+-- 2) hit：γ=0,q1=1，`costHit 0 1 = 20`
+run 20 ⟨inl 0, [], o, o^0 z :: o :: (o^0 z :: (o^2 z :: o :: []))⟩
+  → state = Sum.inr (Sum.inl (Sum.inr 1)) = `step1Lt.accept` ✓  head = o（`q'` 段第一个 o ✓）
+
+-- 3) end：γ=0,b0=1,t=[1,1,1]，`costEnd 0 1 [1,1,1] = 32`
+run 32 ⟨inl 0, [w], o, entE 0 1 [1,1,1] []⟩
+  → state = Sum.inr (Sum.inr (Sum.inr (Sum.inr 2))) = **reject** ✓  head = s ✓（「没有」）
+```
+
+另外 `step1Lt_run_miss` 的 `example`（`decide` 之外的那条）与 `step1LtFin_loop` 的
+两项 `example` 都在全量构建里跑过。
