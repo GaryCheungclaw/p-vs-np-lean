@@ -1,3 +1,13 @@
+/-!
+# ⚠️ 死代码警告（2026-11-26）
+
+**本文件没有被任何模块 import，是历史遗留。**
+活的 `TM.seq` API 在 `PvsNP/Seq.lean`（`seq_run_inl` / `seq_step_accept` / `seq_step_inr` 等），
+本文件里的同名定义与它**签名不同**，误用会导致「看着像能接、其实接不上」。
+
+新代码请一律 `import PvsNP.Seq`。保留本文件只为历史追溯，不要往里加东西。
+-/
+
 import PvsNP.LogCycle
 
 /-!
