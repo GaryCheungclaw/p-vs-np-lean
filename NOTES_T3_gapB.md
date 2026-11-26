@@ -12,7 +12,7 @@
 
 | 文件 | 行数 | 内容 |
 |---|---|---|
-| `PvsNP/GapAdapt.lean` | 332 | `markGap` / `unmarkGap` / 往返 / `fillFromGap_run` / `carry3_from_marks` |
+| `PvsNP/GapAdapt.lean` | 350 | `markGap` / `unmarkGap` / 往返 / `fillFromGap_run` / `carry3_from_marks` |
 | `PvsNP/Step1Dir.lean` | 361 | `dirPipe`（`skipF 1 ▸ readDir`）/ `step1Lt_hit_safe` / `hitDir` |
 | `PvsNP.lean` | +2 行 import | 两个新模块都进了全量构建 |
 
