@@ -277,5 +277,107 @@ theorem loop_round_nonhaltPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
   rw [hmid]
   exact TM.not_halted_run_le (loopTM B) (by omega) hfin
 
+/-! ## 4. 有界内层机接口（`homeBlanks` 形） -/
+
+/-- 有界内层机接口：每个长度 `m` 的候选，从「在家 + `tail` 格空白」出发，在 `b` 步以内
+干净停机（接受或拒绝都行），带子逐字回到同一形状（空白格数不变）。 -/
+def CleanHaltsPTB (B : TM Qb (Option Bool)) (m b tail : ℕ) : Prop :=
+  ∀ (bs : List Bool), bs.length = m →
+    ∃ t, t ≤ b ∧ (B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail ∨
+          B.run t (homeBlanks B.start bs tail) = homeBlanks B.reject bs tail) ∧
+      ∀ i < t, (B.run i (homeBlanks B.start bs tail)).state ≠ B.accept ∧
+               (B.run i (homeBlanks B.start bs tail)).state ≠ B.reject
+
+/-- 干净停机 ⇒ 停机时刻 ≥ 1（起点本身不是停机态）。 -/
+theorem one_le_haltTime_b {B : TM Qb (Option Bool)} {bs : List Bool} {tail : ℕ}
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject) {t : ℕ}
+    (h : B.run t (homeBlanks B.start bs tail) = homeBlanks B.accept bs tail ∨
+         B.run t (homeBlanks B.start bs tail) = homeBlanks B.reject bs tail) : 1 ≤ t := by
+  rcases Nat.eq_zero_or_pos t with h0 | hpos
+  · rw [h0] at h
+    simp only [TM.run] at h
+    have hq : (homeBlanks B.start bs tail).state = B.start :=
+      homeBlanks_state_self B.start bs tail
+    rcases h with h | h
+    · rw [h] at hq
+      have hq' : B.start = B.accept :=
+        hq.symm.trans (homeBlanks_state_self B.accept bs tail)
+      exact absurd hq' hsA
+    · rw [h] at hq
+      have hq' : B.start = B.reject :=
+        hq.symm.trans (homeBlanks_state_self B.reject bs tail)
+      exact absurd hq' hsR
+  · exact hpos
+
+/-! ## 5. 走 `k` 轮（每轮要么继续、要么已接受） -/
+
+/-- **走 `k` 轮（重述版）：要么回到第 `k` 个候选的起点，要么早就接受了**。 -/
+theorem loop_walkPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    {m b tail : ℕ} (h : CleanHaltsPTB B m b tail) :
+    ∀ (k : ℕ) (s : List Bool), incN k (List.replicate m false) = some s →
+      ∃ (K : ℕ) (s' : List Bool), K ≤ k * (b + 2 * m + 7) ∧
+        (((loopTM B).run K (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)
+            = homeBlanks (Sum.inl B.start) s' tail ∧ s' = s) ∨
+         ((loopTM B).run K (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)
+            = homeBlanks (Sum.inr 4) s' tail))
+  | 0, s, hinc => by
+    simp only [incN, Option.some.injEq] at hinc
+    subst hinc
+    exact ⟨0, List.replicate m false, by simp, Or.inl ⟨rfl, rfl⟩⟩
+  | k + 1, s, hinc => by
+    simp only [incN] at hinc
+    cases hprev : incN k (List.replicate m false) with
+    | none => simp [hprev] at hinc
+    | some mid =>
+      simp only [hprev, Option.bind_some] at hinc
+      obtain ⟨K₁, s', hK₁, hres⟩ := loop_walkPT B hblank hne hsA hsR h k mid hprev
+      rcases hres with ⟨hrun, hs'⟩ | hacc
+      · have hrun' : (loopTM B).run K₁ (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)
+            = homeBlanks (Sum.inl B.start) mid tail := by rw [hrun, hs']
+        have hlen : mid.length = m := by
+          have := incN_length k (List.replicate m false) mid hprev
+          simpa using this
+        obtain ⟨t, ht, hdisj, hsafe⟩ := h mid hlen
+        rcases hdisj with haccmid | hrejmid
+        · obtain ⟨k₁, hk₁, hround⟩ := loop_roundPT B mid s hinc tail
+          have hk₁' : k₁ ≤ 2 * m + 6 := by rw [hlen] at hk₁; exact hk₁
+          refine ⟨K₁ + (t + 1 + k₁), s, ?_, Or.inl ⟨?_, rfl⟩⟩
+          · have h2 : k * (b + 2 * m + 7) + (b + 2 * m + 7) = (k + 1) * (b + 2 * m + 7) := by
+              ring
+            omega
+          · rw [TM.run_add, hrun']
+            exact loop_round_fullPT B hblank mid s t k₁ tail haccmid hsafe hround
+        · refine ⟨K₁ + (t + 1), mid, ?_, Or.inr ?_⟩
+          · have h2 : k * (b + 2 * m + 7) + (b + 2 * m + 7) = (k + 1) * (b + 2 * m + 7) := by
+              ring
+            omega
+          · rw [TM.run_add, hrun']
+            exact loop_round_full_rejectPT B hblank hne mid t tail hrejmid hsafe
+      · refine ⟨K₁, s', ?_, Or.inr hacc⟩
+        have h2 : k * (b + 2 * m + 7) + (b + 2 * m + 7) = (k + 1) * (b + 2 * m + 7) := by
+          ring
+        omega
+
+/-- **存在被拒候选 ⇒ 本机接受（重述版）**。 -/
+theorem loop_some_reject_acceptsPT (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    {m b tail : ℕ} (h : CleanHaltsPTB B m b tail)
+    {k₀ : ℕ} {s : List Bool} (hinc : incN k₀ (List.replicate m false) = some s)
+    {t : ℕ} (ht : t ≤ b) (hbody : B.run t (homeBlanks B.start s tail) = homeBlanks B.reject s tail)
+    (hsafe : ∀ i < t, (B.run i (homeBlanks B.start s tail)).state ≠ B.accept ∧
+                       (B.run i (homeBlanks B.start s tail)).state ≠ B.reject) :
+    ∃ (K : ℕ) (s' : List Bool), K ≤ k₀ * (b + 2 * m + 7) + b + 1 ∧
+      (loopTM B).run K (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)
+        = homeBlanks (Sum.inr 4) s' tail := by
+  obtain ⟨K₁, s', hK₁, hres⟩ := loop_walkPT B hblank hne hsA hsR h k₀ s hinc
+  rcases hres with ⟨hrun, hs'⟩ | hacc
+  · have hrun' : (loopTM B).run K₁ (homeBlanks (Sum.inl B.start) (List.replicate m false) tail)
+        = homeBlanks (Sum.inl B.start) s tail := by rw [hrun, hs']
+    refine ⟨K₁ + (t + 1), s, by omega, ?_⟩
+    rw [TM.run_add, hrun']
+    exact loop_round_full_rejectPT B hblank hne s t tail hbody hsafe
+  · exact ⟨K₁, s', by omega, hacc⟩
+
 end EnumLoop
 end PvsNP
