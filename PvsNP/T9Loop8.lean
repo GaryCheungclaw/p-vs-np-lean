@@ -735,6 +735,96 @@ theorem seamB_length (W : ℕ) (A : List (ℕ × Bool)) (a k : ℕ)
         subst hp
         exact hk
 
+
+/-! ## 13. 接缝：`oneStepOut` 的出口 = `roundIn` 的入口 -/
+
+theorem roundIn_left (W m m' : ℕ) (L R : List ΓL) : (roundIn W m m' L R).left = s :: L := rfl
+
+theorem roundIn_head (W m m' : ℕ) (L R : List ΓL) : (roundIn W m m' L R).head = o := rfl
+
+/-- **`roundIn` 入口右文**：`pre │ srcSeg k │ R`（`pre = roundMid ++ 镜像格`）。 -/
+theorem roundIn_right_form (W m k : ℕ) (L R : List ΓL) :
+    (roundIn W m k L R).right = (roundMid W m ++ encCellW W m) ++ (srcSeg k ++ R) := by
+  rw [roundIn_right, roundSuf]
+  simp [T9.srcSeg, Lookup.encU, List.append_assoc]
+
+/-- **接缝（逐字）**：从 `oneStepOut` 出口那种形状进来，跑 `seamSteps` 步，
+落在 `roundIn` 入口那种形状上（右文 `pre │ srcSeg k │ B │ R6`），且全程不停机。 -/
+theorem segSwap_seam (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hA : ∀ p ∈ A, p.1 + 2 ≤ W) (ha : a + 2 ≤ W) (hk : k + 2 ≤ W) (hmW : m + 2 ≤ W) :
+    (segSwap W (seamN W A a k) (seamB W A a k).length).run (seamSteps W A a k)
+        ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s :: L, o,
+          (roundMid W m ++ encCellW W m) ++ (seamB W A a k ++ (srcSeg k ++ R6))⟩
+      = ⟨Sum.inr (Sum.inr (1 : Fin 2)), s :: L, o,
+          (roundMid W m ++ encCellW W m) ++ ((srcSeg k ++ seamB W A a k) ++ R6)⟩
+    ∧ ∀ j < seamSteps W A a k,
+        ((segSwap W (seamN W A a k) (seamB W A a k).length).run j
+          ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s :: L, o,
+            (roundMid W m ++ encCellW W m) ++ (seamB W A a k ++ (srcSeg k ++ R6))⟩).state
+          ≠ (segSwap W (seamN W A a k) (seamB W A a k).length).accept
+        ∧ ((segSwap W (seamN W A a k) (seamB W A a k).length).run j
+          ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s :: L, o,
+            (roundMid W m ++ encCellW W m) ++ (seamB W A a k ++ (srcSeg k ++ R6))⟩).state
+          ≠ (segSwap W (seamN W A a k) (seamB W A a k).length).reject := by
+  have hBm : (seamB W A a k).length = W * (A.length + 2) := seamB_length W A a k hA ha hk
+  have hB1 : 1 ≤ (seamB W A a k).length := by
+    rw [hBm]
+    have hW2 : 2 ≤ W := by omega
+    have hA2 : 2 ≤ A.length + 2 := by omega
+    have hmul : 2 * 2 ≤ W * (A.length + 2) := Nat.mul_le_mul hW2 hA2
+    omega
+  have hn4 : 4 ≤ seamN W A a k := by unfold seamN; omega
+  have hzn : (seamB W A a k ++ srcSeg k).length = seamN W A a k := by
+    unfold seamN
+    rw [List.length_append, T9.srcSeg_length]
+    omega
+  have hzy : NoY (seamB W A a k ++ srcSeg k) :=
+    noY_append (noY_encCellsW W _) (noY_srcSeg k)
+  have hpre : (roundMid W m ++ encCellW W m).length = 2 * W := by
+    rw [List.length_append, T9F.roundMid_length W m hmW, encCellW_length W m hmW]
+    ring
+  have hne : (seamB W A a k ++ srcSeg k) ≠ [] := by
+    intro h
+    have h3 : 0 = seamN W A a k := by rw [← hzn, h]; rfl
+    omega
+  have hcore := segSwap_core W (seamN W A a k) (seamB W A a k).length hn4 hB1
+    s L o (roundMid W m ++ encCellW W m) hpre
+    ((seamB W A a k ++ srcSeg k).headD z) ((seamB W A a k ++ srcSeg k).tail)
+    (by
+      have h1 : (seamB W A a k ++ srcSeg k).tail.length + 1
+          = (seamB W A a k ++ srcSeg k).length := by
+        rcases hs : seamB W A a k ++ srcSeg k with _ | ⟨q, qt⟩
+        · rw [hs] at hne
+          exact absurd rfl hne
+        · simp
+      omega)
+    (by rw [cons_headD_tail hne]; exact hzy) R6
+  have hentry : (roundMid W m ++ encCellW W m) ++
+      ((seamB W A a k ++ srcSeg k).headD z :: ((seamB W A a k ++ srcSeg k).tail ++ R6))
+      = (roundMid W m ++ encCellW W m) ++ (seamB W A a k ++ (srcSeg k ++ R6)) := by
+    rw [← List.cons_append, cons_headD_tail hne]
+    simp only [List.append_assoc]
+  have hrot : ((seamB W A a k ++ srcSeg k).headD z ::
+      (seamB W A a k ++ srcSeg k).tail).rotate (seamB W A a k).length
+      = srcSeg k ++ seamB W A a k := by
+    rw [cons_headD_tail hne]
+    exact List.rotate_append_length_eq _ _
+  rw [hentry, hrot] at hcore
+  exact hcore
+
+/-- **接缝（对 `roundIn` 说的版本）**：出口 = `roundIn W m k L (B ++ R6)` 的带子（逐字）。 -/
+theorem segSwap_seam_roundIn (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hA : ∀ p ∈ A, p.1 + 2 ≤ W) (ha : a + 2 ≤ W) (hk : k + 2 ≤ W) (hmW : m + 2 ≤ W) :
+    (segSwap W (seamN W A a k) (seamB W A a k).length).run (seamSteps W A a k)
+        ⟨Sum.inl (Sum.inl (Sum.inl (2 * W + 1))), s :: L, o,
+          (roundMid W m ++ encCellW W m) ++ (seamB W A a k ++ (srcSeg k ++ R6))⟩
+      = ⟨Sum.inr (Sum.inr (1 : Fin 2)), (roundIn W m k L (seamB W A a k ++ R6)).left,
+          (roundIn W m k L (seamB W A a k ++ R6)).head,
+          (roundIn W m k L (seamB W A a k ++ R6)).right⟩ := by
+  rw [(segSwap_seam W m k a A L R6 hA ha hk hmW).1, roundIn_left, roundIn_head,
+    roundIn_right_form]
+  simp only [List.append_assoc]
+
 /-! ## 12. `#eval`：两组真跑（逐字核） -/
 
 section Eval
