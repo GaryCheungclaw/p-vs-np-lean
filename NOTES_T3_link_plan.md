@@ -208,3 +208,17 @@ A'.reverse = w^P ++ t :: encU γ ++ encU γ ++ encU q1
   ④ 状态嵌入组合子（8c 出口态 → `link.start` 的整链总定理）。
 
 
+- **2026-11-26 14:2x｜缺件 D 设计定案：状态槽 = 配置段第 0 格（固定）**。详见新文件
+  `NOTES_T3_gapD_design.md`（三候选 + 打分 + 施工顺序）。要点：
+  ① 仓库里是**两套格子约定**（阶段 1–6 的 `encCfgW`/`encCellsW` 均匀定宽、无分隔；阶段 8–11 的
+  `slotOut` 每格带 `x`+`s`）——**F/E/左分支的缺口全从这条缝来**；
+  ② 新定理 `StepBGapD.slotOut_rev`：`slotOut` 倒过来（物理序）= `X.reverse ++ encHeadW (pad+1) k ++ s :: o^(k+1)`
+  ⇒ 两套约定在格子这一层**是同一个东西**（只差 `x↔z` 与那个 `s`）；
+  ③ 新定理 `StepBGapD.b3Right_ne_mrEntry`：把 `copyRun` 从行尾整个拿掉、只留 `moveRight ▸ backToSep`，
+  `bridge3` 出口右文**仍接不上** ⇒ 缺件 F 不是「目标格」一件家具，是**整格** ⇒ **F ⊂ D，不是独立缺口**；
+  ④ 选定方案下 **F 需 0 行**（目标格 = 第 0 格自己的预留空白，源头 = 其后的「状态镜像格」，
+  写 = `eraseCell▸pushx▸copyRun` 原地完成，`#eval` 真跑过）；**左分支下调到 100–140 行**
+  （`copyRun` 方向无关，只有 `eraseCell`/`pushx` 两个 1 格扫要镜像）；
+  ⑤ 施工 580–800 行，零破坏面（前地标 `s` 藏在各入口定理全称量化的 `L` 里）。
+  本块交付 `PvsNP/StepBGapD.lean`（+`PvsNP.lean` 一行 import、`Audit.lean` 两条），零 sorry，
+  `#print axioms` = `[propext, Quot.sound]`。commit `e901ffd`。
