@@ -295,3 +295,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.LayoutTape.writeTM_run
 #print axioms PvsNP.LayoutTape.layoutTM_padded
 #print axioms PvsNP.LayoutTape.layoutTM_chain_state
+
+-- T3 左向写机（StepLeftWrite）：磨段 + 写段 + 出口
+#print axioms PvsNP.StepLeftWrite.toSepAny
+#print axioms PvsNP.StepLeftWrite.roundL
+#print axioms PvsNP.StepLeftWrite.roundsL
+#print axioms PvsNP.StepLeftWrite.exitL

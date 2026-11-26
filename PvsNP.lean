@@ -161,3 +161,4 @@ import PvsNP.EnumStrip
 import PvsNP.SpaceBoundTM
 import PvsNP.StepBFinal
 import PvsNP.LayoutTape
+import PvsNP.StepLeftWrite
