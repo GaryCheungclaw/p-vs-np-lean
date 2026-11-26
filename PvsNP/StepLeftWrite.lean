@@ -989,3 +989,93 @@ theorem writeL_safe (W m : ℕ) (Rest L1 R : List ΓL)
 
 end StepLeftWrite
 end PvsNP
+
+/-! ## 5. 合体：`copyRunL = munchRun ▸ copyRun`（`TM.seq`）——整趟 run + 步数账 + 安全半句 -/
+
+namespace PvsNP
+namespace StepLeftWrite
+
+open PvsNP Lookup Lookup.CfgCodec
+
+/-- 左向写机：磨段（`o` 磨成 `w`、`x` 走到目标格左端）+ 写段（跳旧头格向左搬源段）。 -/
+def copyRunL : TM (Sum (Fin 5) (Fin 10)) ΓL := munchRun.seq StepWrite.copyRun
+
+/-- `w^a ++ w^b = w^(a+b)`。 -/
+theorem rep_add_w (a b : ℕ) :
+    List.replicate a w ++ List.replicate b w = List.replicate (a + b) w := by
+  induction a with
+  | zero => simp
+  | succ k ih =>
+    rw [List.replicate_succ, List.cons_append, ih,
+      show k + 1 + b = (k + b) + 1 by omega, List.replicate_succ]
+
+/-- **左向写机整趟**（不含 `navL`）：磨段 `3*(z0+1)+2` 步 + 交接 `1` 步 + 写段
+`m*(2*(W-1+|Rest|)+8) + ((W-1-m+|Rest|)+3m+6)` 步，带全程安全半句。
+
+入口：`x` 在目标格上（左文 `o^(z0+1) ++ g :: L1`），目标格右边是剩下 `W-(z0+2)` 个 pad `w`；
+出口：目标格写成 `o^m ++ x :: ...`（`m = k+1`），头落到源段终止符 `z` 上。 -/
+theorem copyRunL_spec (W m z0 : ℕ) (Rest L1 R6 : List ΓL) (g : ΓL) (hg : g ≠ o)
+    (hRs : ∀ c ∈ Rest, c ≠ s) (hRx : ∀ c ∈ Rest, c ≠ x)
+    (hL : ∀ c ∈ g :: L1, c ≠ x) (hzW : z0 + 2 ≤ W) (hm : 1 ≤ m) (hmW : m + 2 ≤ W) :
+    copyRunL.run (3 * (z0 + 1) + 2 + 1
+        + (m * (2 * (W - 1 + Rest.length) + 8) + ((W - 1 - m + Rest.length) + 3 * m + 6)))
+      ⟨Sum.inl 0, List.replicate (z0 + 1) o ++ g :: L1, x,
+        List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩
+      = ⟨Sum.inr 8, List.replicate m o ++ (s :: ((List.replicate (W - 1 - m) w ++ Rest).reverse
+            ++ (x :: (List.replicate m o ++ g :: L1)))), z, R6⟩
+    ∧ ∀ i < 3 * (z0 + 1) + 2 + 1
+        + (m * (2 * (W - 1 + Rest.length) + 8) + ((W - 1 - m + Rest.length) + 3 * m + 6)),
+        (copyRunL.run i ⟨Sum.inl 0, List.replicate (z0 + 1) o ++ g :: L1, x,
+          List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩).state
+            ≠ Sum.inr (8 : Fin 10)
+        ∧ (copyRunL.run i ⟨Sum.inl 0, List.replicate (z0 + 1) o ++ g :: L1, x,
+          List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩).state
+            ≠ Sum.inr (9 : Fin 10) := by
+  have hmunch := munch_run z0 L1
+    (List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)) g hg
+  have hpad : List.replicate (z0 + 1) w ++ List.replicate (W - (z0 + 2)) w
+      = List.replicate (W - 1) w := by
+    rw [rep_add_w, show z0 + 1 + (W - (z0 + 2)) = W - 1 by omega]
+  rw [← List.append_assoc, hpad] at hmunch
+  have hmsafe := munch_run_state z0 L1
+    (List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)) g hg
+  exact seq_round munchRun StepWrite.copyRun rfl
+    ⟨0, List.replicate (z0 + 1) o ++ g :: L1, x,
+      List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩
+    (3 * (z0 + 1) + 2)
+    ⟨1, g :: L1, x, List.replicate (W - 1) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩
+    hmunch hmsafe rfl
+    (m * (2 * (W - 1 + Rest.length) + 8) + ((W - 1 - m + Rest.length) + 3 * m + 6))
+    ⟨8, List.replicate m o ++ (s :: ((List.replicate (W - 1 - m) w ++ Rest).reverse
+        ++ (x :: (List.replicate m o ++ g :: L1)))), z, R6⟩
+    (writeL_run W m Rest (g :: L1) R6 hRs hRx hL hm hmW)
+    (writeL_safe W m Rest (g :: L1) R6 hRs hRx hL hm hmW)
+
+/-- **左向写机整趟的 run**。 -/
+theorem copyRunL_run (W m z0 : ℕ) (Rest L1 R6 : List ΓL) (g : ΓL) (hg : g ≠ o)
+    (hRs : ∀ c ∈ Rest, c ≠ s) (hRx : ∀ c ∈ Rest, c ≠ x)
+    (hL : ∀ c ∈ g :: L1, c ≠ x) (hzW : z0 + 2 ≤ W) (hm : 1 ≤ m) (hmW : m + 2 ≤ W) :
+    copyRunL.run (3 * (z0 + 1) + 2 + 1
+        + (m * (2 * (W - 1 + Rest.length) + 8) + ((W - 1 - m + Rest.length) + 3 * m + 6)))
+      ⟨Sum.inl 0, List.replicate (z0 + 1) o ++ g :: L1, x,
+        List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩
+      = ⟨Sum.inr 8, List.replicate m o ++ (s :: ((List.replicate (W - 1 - m) w ++ Rest).reverse
+            ++ (x :: (List.replicate m o ++ g :: L1)))), z, R6⟩ :=
+  (copyRunL_spec W m z0 Rest L1 R6 g hg hRs hRx hL hzW hm hmW).1
+
+/-- **左向写机整趟的安全半句**（全程不进接受 / 拒绝）。 -/
+theorem copyRunL_run_state (W m z0 : ℕ) (Rest L1 R6 : List ΓL) (g : ΓL) (hg : g ≠ o)
+    (hRs : ∀ c ∈ Rest, c ≠ s) (hRx : ∀ c ∈ Rest, c ≠ x)
+    (hL : ∀ c ∈ g :: L1, c ≠ x) (hzW : z0 + 2 ≤ W) (hm : 1 ≤ m) (hmW : m + 2 ≤ W) :
+    ∀ i < 3 * (z0 + 1) + 2 + 1
+        + (m * (2 * (W - 1 + Rest.length) + 8) + ((W - 1 - m + Rest.length) + 3 * m + 6)),
+        (copyRunL.run i ⟨Sum.inl 0, List.replicate (z0 + 1) o ++ g :: L1, x,
+          List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩).state
+            ≠ Sum.inr (8 : Fin 10)
+        ∧ (copyRunL.run i ⟨Sum.inl 0, List.replicate (z0 + 1) o ++ g :: L1, x,
+          List.replicate (W - (z0 + 2)) w ++ Rest ++ s :: (List.replicate m o ++ z :: R6)⟩).state
+            ≠ Sum.inr (9 : Fin 10) :=
+  (copyRunL_spec W m z0 Rest L1 R6 g hg hRs hRx hL hzW hm hmW).2
+
+end StepLeftWrite
+end PvsNP
