@@ -166,5 +166,127 @@ theorem stepAOut_left_no_y (W q k a v : ℕ) (A : List (ℕ × Bool)) :
     ∀ c ∈ (stepAOut W q k a v A [] []).left, c ≠ y :=
   stepAOut_left_noY W q k a v A [] [] noY_nil
 
+/-! ### 1.2 出口左文的长度（闭式，全参数）
+
+取代 `StepAJoin` 里那条 `left.length = 20`（单参数）。任何参数下都能直接算：
+
+```
+len = (k+1) + 1 + (W-1-(k+1)) + 1 + (k+1) + 1 + (|encCellsW W A| + (a+1)) + 1 + (W-(q+2)) + 1 + (q+1) + |L|
+```
+-/
+
+/-- **出口左文长度的闭式**（全参数）。`W=4,q=1,k=1,a=2,v=1,A=[(1,false)],L=R6=[]` 时
+回落到 `StepAJoin` 的 `20`（见下一条）。 -/
+theorem stepAOut_left_length (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (stepAOut W q k a v A L R6).left.length
+      = (k + 1) + 1 + (W - 1 - (k + 1)) + 1 + (k + 1) + 1
+        + ((encCellsW W A).length + (a + 1)) + 1 + (W - (q + 2)) + 1 + (q + 1) + L.length := by
+  rw [stepAOut_left_shape]
+  simp only [List.length_append, List.length_cons, List.length_reverse, List.length_replicate]
+  omega
+
+/-- 闭式回落到旧 witness：`W=4,q=1,k=1,a=2,v=1,A=[(1,false)]` ⇒ `20`。 -/
+theorem stepAOut_left_length_test :
+    (stepAOut 4 1 1 2 1 [(1, false)] [] []).left.length = 20 := by
+  rw [stepAOut_left_length]
+  decide
+
+/-! ## 2. 三族否证：从单参数 witness 升级成全参数定理
+
+`StepAJoin` 末节（约 124–141 行）的 `example … := by decide` 只否证了**一组**参数。
+下面 `∀` 版，并且**每族都给三个层次**：
+
+| 层次 | 说什么 |
+|---|---|
+| 符号 | `stepAOut` 的头恒是 `z`（全参数） |
+| 形状 | 因此它**不可能**是下游机器的入口型（全参数、任何下游参数都不行） |
+| 后果 | 真接上去会怎样（`restore` 零工作接受 / `cmpU` 立即拒绝） |
+
+第三层最重要：形状不对**不会**触发任何报错，`TM.seq` 照交接，机器照跑。
+-/
+
+/-- 族 1（符号）：出口的头恒不可能是 `y`（任何参数）。 -/
+theorem stepAOut_head_ne_y (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (stepAOut W q k a v A L R6).head ≠ y := by
+  rw [stepAOut_head_eq_z]
+  decide
+
+/-- 族 2（符号）：出口的头恒不可能是 `o`（任何参数）。 -/
+theorem stepAOut_head_ne_o (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    (stepAOut W q k a v A L R6).head ≠ o := by
+  rw [stepAOut_head_eq_z]
+  decide
+
+/-! ### 2.1 族 1：接阶段 7（`restore`）
+
+`restore` 唯一的契约（`StepWrite.restore_run`）是
+
+```
+restore.run (k+2) ⟨0, L, y, y^k z R⟩ = ⟨1, o^(k+1) L, z, R⟩
+```
+
+入口型：状态 `0`、**头压 `y`**。出口的头是 `z`，于是：
+
+* `stepAOut_ne_restore_entry`：无论 `restore` 那边怎么选参数（`L'`、`m'`、`R'`），
+  出口**都不是**它的入口型 —— 全参数否定；
+* `stepAOut_to_restore_noop`：真接上去，`restore` **一步进接受态、一格没写**（`y→o` 的活全没干）。
+  这就是「接错的接缝」最典型的后果：编译过、跑得过、结果错。
+-/
+
+/-- **族 1 全参数否定**：`stepAOut` 的出口不是 `restore` 的任何入口型。 -/
+theorem stepAOut_ne_restore_entry (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (L' R' : List ΓL) (m' : ℕ) :
+    (⟨restore.start, (stepAOut W q k a v A L R6).left,
+        (stepAOut W q k a v A L R6).head, (stepAOut W q k a v A L R6).right⟩
+          : Cfg (Fin 3) ΓL)
+      ≠ ⟨restore.start, L', y, List.replicate m' y ++ z :: R'⟩ := by
+  intro h
+  have hh : (stepAOut W q k a v A L R6).head = y := by
+    have := congrArg (fun c : Cfg (Fin 3) ΓL => c.head) h
+    simpa using this
+  exact stepAOut_head_ne_y W q k a v A L R6 hh
+
+/-- **族 1 后果**：接上去 `restore` 原地接受，零工作（`y→o` 一个都没改）。 -/
+theorem stepAOut_to_restore_noop (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    restore.run 1 ⟨restore.start, (stepAOut W q k a v A L R6).left,
+        (stepAOut W q k a v A L R6).head, (stepAOut W q k a v A L R6).right⟩
+      = ⟨restore.accept, (stepAOut W q k a v A L R6).left,
+        (stepAOut W q k a v A L R6).head, (stepAOut W q k a v A L R6).right⟩ := by
+  rw [stepAOut_head_eq_z]
+  exact StepWrite.restore_z (stepAOut W q k a v A L R6).left (stepAOut W q k a v A L R6).right
+
+/-! ### 2.2 族 2：接阶段 8c（`roundOne` 的 `cmpU` 前缀）
+
+`cmpU` 的入口型（`CmpUnary.cmpU_ne_lt_explicit` / `cmpU_ne_gt_explicit`）是
+状态 `0`、**头压 `o`**，右文 `o^a z o o^b z R`。出口的头是 `z`，于是：
+
+* `stepAOut_ne_cmpU_entry`：全参数否定（任何 `a' b' L' R'` 都不行）；
+* `stepAOut_to_cmpU_reject`：真接上去，`cmpU` **第一步就进拒绝态**（`q=0` 且 `g ≠ o` ⇒ `→ 12`）。
+  这条和族 1 正好一对：族 1 是「静默空转」，族 2 是「立刻报废」。
+-/
+
+/-- **族 2 全参数否定**：`stepAOut` 的出口不是 `cmpU` 的任何入口型。 -/
+theorem stepAOut_ne_cmpU_entry (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (a' b' : ℕ) (L' R' : List ΓL) :
+    (⟨(0 : Fin 13), (stepAOut W q k a v A L R6).left,
+        (stepAOut W q k a v A L R6).head, (stepAOut W q k a v A L R6).right⟩
+          : Cfg (Fin 13) ΓL)
+      ≠ ⟨(0 : Fin 13), L', o, List.replicate a' o ++ z :: o ::
+          (List.replicate b' o ++ z :: R')⟩ := by
+  intro h
+  have hh : (stepAOut W q k a v A L R6).head = o := by
+    have := congrArg (fun c : Cfg (Fin 13) ΓL => c.head) h
+    simpa using this
+  exact stepAOut_head_ne_o W q k a v A L R6 hh
+
+/-- **族 2 后果**：接上去 `cmpU` 第一步就拒绝（零进展）。 -/
+theorem stepAOut_to_cmpU_reject (W q k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    cmpU.run 1 ⟨(0 : Fin 13), (stepAOut W q k a v A L R6).left,
+        (stepAOut W q k a v A L R6).head, (stepAOut W q k a v A L R6).right⟩
+      = ⟨(12 : Fin 13), (stepAOut W q k a v A L R6).left,
+        (stepAOut W q k a v A L R6).head, (stepAOut W q k a v A L R6).right⟩ := by
+  rw [stepAOut_head_eq_z]
+  simp [TM.run, TM.step, TM.halted, TM.move, CmpUnary.cmpU]
+
 end SeamGuard2
 end PvsNP
