@@ -45,6 +45,9 @@ set_option synthInstance.maxSize 2000
 
 复用 `ChainJoin` 的整趟：`joinTM = oneStep.seq phase12`，整趟 `226 + 1 + 36 = 263` 步。 -/
 
+/-- 接缝机类型可判定（`TM.run` 用）。 -/
+instance : DecidableEq Qjoin := inferInstance
+
 /-- 一轮的机器：`oneStep ▸ phase12`。 -/
 abbrev roundTM : TM Qjoin ΓL := joinTM
 
@@ -203,6 +206,11 @@ theorem encCellW_tail_form (W q : ℕ) :
     simp [encCellW, List.replicate_succ, List.cons_append, List.append_assoc]
   rw [h, List.tail_cons]
 
+/-- 状态格尾巴里正好一个 `z`。 -/
+theorem cntZ_cellW_tail (W q : ℕ) : ((encCellW W q).tail).count (z : ΓL) = 1 := by
+  rw [encCellW_tail_form]
+  simp [List.count_append, List.count_replicate, g_o_ne_z, g_w_ne_z]
+
 /-- 状态格尾巴里没有 `s`。 -/
 theorem encCellW_tail_no_s (W q : ℕ) : ∀ c ∈ (encCellW W q).tail, c ≠ s := by
   rw [encCellW_tail_form]
@@ -243,8 +251,7 @@ theorem cntZ_encCellsW_le (W : ℕ) :
     omega
 
 /-- **入口右文里第一个 `s` 之前 = 状态格的尾巴**（一条 `z`）。 -/
-theorem roundInRight_preS (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
-    (W' q' m' k' a' v' : ℕ) (A' : List (ℕ × Bool)) (L' R6' : List ΓL) :
+theorem roundInRight_preS (W' q' m' k' a' v' : ℕ) (A' : List (ℕ × Bool)) (L' R6' : List ΓL) :
     preS (roundIn W' q' m' k' a' v' A' L' R6').right = (encCellW W' q').tail := by
   rw [roundIn_right]
   exact preS_append_ns (encCellW_tail_no_s W' q') _
@@ -255,7 +262,7 @@ theorem roundOut_right_flat (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 :
       = ((encCellW W m).tail ++ encCellsW W A ++ encCellW W a ++ encHeadW W k)
         ++ (s :: (List.replicate (k + 1) o ++ (z :: R6))) := by
   rw [roundOut_right]
-  simp only [encHeadW, List.append_assoc]
+  simp only [encHeadW, List.append_assoc, List.cons_append]
 
 /-- **出口右文里第一个 `s` 之前 = 状态格尾巴 ++ 整条格子串**（`≥ 2` 个 `z`）。 -/
 theorem roundOutRight_preS (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
@@ -265,11 +272,11 @@ theorem roundOutRight_preS (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6 : 
   refine preS_append_ns ?_ _
   intro c hc
   rcases List.mem_append.mp hc with h | h
-  · exact encCellW_tail_no_s W m c h
-  rcases List.mem_append.mp h with h | h
-  · exact StepB.encCellsW_ne_s W A c h
-  rcases List.mem_append.mp h with h | h
-  · exact StepB.encCellW_ne_s W a c h
+  · rcases List.mem_append.mp h with h | h
+    · rcases List.mem_append.mp h with h | h
+      · exact encCellW_tail_no_s W m c h
+      · exact StepB.encCellsW_ne_s W A c h
+    · exact StepB.encCellW_ne_s W a c h
   · exact encHeadW_no_s W k c h
 
 /-- **理由 1（`z` 的个数）**：入口 `preS` 里 1 个 `z`，出口 `preS` 里 `≥ 2` 个。 -/
@@ -278,12 +285,11 @@ theorem roundOut_right_no_sep (W q m k a v : ℕ) (A : List (ℕ × Bool)) (L R6
     (preS (roundIn W' q' m' k' a' v' A' L' R6').right).count (z : ΓL) = 1
     ∧ 2 ≤ (preS (roundOut W q m k a v A L R6).right).count (z : ΓL) := by
   constructor
-  · rw [roundInRight_preS, encCellW_tail_form]
-    simp [List.count_append, List.count_replicate, g_o_ne_z, g_w_ne_z]
+  · have hpin : preS (roundIn W' q' m' k' a' v' A' L' R6').right = (encCellW W' q').tail :=
+      roundInRight_preS W' q' m' k' a' v' A' L' R6' 
+    rw [hpin, cntZ_cellW_tail]
   · rw [roundOutRight_preS, List.count_append, List.count_append, List.count_append]
-    have h1 : ((encCellW W m).tail).count (z : ΓL) = 1 := by
-      rw [encCellW_tail_form]
-      simp [List.count_append, List.count_replicate, g_o_ne_z, g_w_ne_z]
+    have h1 : ((encCellW W m).tail).count (z : ΓL) = 1 := cntZ_cellW_tail W m
     have h2 : (encCellW W a).count (z : ΓL) = 1 := by
       simp [encCellW, List.count_append, List.count_replicate, g_o_ne_z, g_w_ne_z]
     have h3 : (encHeadW W k).count (z : ΓL) = 0 := by
@@ -333,10 +339,116 @@ theorem roundOut_cells_ne_inCells (m a k a' v' m' : ℕ) (A A' : List (ℕ × Bo
   intro h
   have hlast := congrArg lastE h
   rw [lastE_append_single] at hlast
-  have hshape : inCells a' v' m' A' = (m', false) :: (A' ++ [(a', true), (v', false)]) := rfl
-  rw [hshape, lastE] at hlast
-  rw [lastE_append_single] at hlast
-  exact Bool.noConfusion (Prod.mk.inj hlast).2
+  have hshape : inCells a' v' m' A' = ((m', false) :: (A' ++ [(a', true)])) ++ [(v', false)] := by
+    simp [inCells]
+  rw [hshape, lastE_append_single] at hlast
+  have h2 := Prod.mk.inj (Option.some.inj hlast)
+  exact Bool.noConfusion h2.2
+
+/-! ## 3. `k` 轮：步数账（真定理）
+
+循环接不上（§2），但**每轮步数对候选序号 `k` 的依赖**是干净的：`stepAsteps` 的斜率
+`2W + 8`、`oneStepSteps` 再 `+1`、`phase12Steps` 再 `+2`，合起来 `roundSteps` 的斜率
+`2W + 11`（`W = 5` 时 21，实测 `k = 0,1,2,3 → 242,263,284,305`）。 -/
+
+/-- `stepAsteps` 对 `k` 的斜率：`(k+1+1)·pad` 比 `(k+1)·pad` 多一个 `pad`，
+`2(k+1)` 比 `2k` 多 2，`pad = 2(W-1)+8`。 -/
+theorem stepAsteps_succ (W q k a v : ℕ) (A : List (ℕ × Bool)) (hW : 1 ≤ W) :
+    StepA.stepAsteps W q (k + 1) a v A = StepA.stepAsteps W q k a v A + (2 * W + 8) := by
+  simp only [StepA.stepAsteps]
+  have h1 : (k + 1 + 1) * (2 * (W - 1) + 8)
+      = (k + 1) * (2 * (W - 1) + 8) + (2 * (W - 1) + 8) := by ring
+  rw [h1]
+  omega
+
+theorem oneStepSteps_succ (W q m a v : ℕ) (A : List (ℕ × Bool)) (k : ℕ) (hW : 1 ≤ W) :
+    oneStepSteps W q m (k + 1) a v A = oneStepSteps W q m k a v A + (2 * W + 9) := by
+  simp only [oneStepSteps]
+  rw [stepAsteps_succ W q k a v ((m, false) :: A) hW]
+  ring
+
+theorem phase12Steps_succ (W k : ℕ) (A : List (ℕ × Bool)) :
+    phase12Steps W (k + 1) A = phase12Steps W k A + 2 := by
+  simp only [phase12Steps]; omega
+
+/-- 一轮的步数对 `k` 的斜率 `2W + 11`。 -/
+theorem roundSteps_succ (W q m a v : ℕ) (A : List (ℕ × Bool)) (k : ℕ) (hW : 1 ≤ W) :
+    roundSteps W q m (k + 1) a v A = roundSteps W q m k a v A + (2 * W + 11) := by
+  simp only [roundSteps]
+  rw [oneStepSteps_succ W q m a v A k hW, phase12Steps_succ]
+  ring
+
+/-- **`k` 轮步数线性**：`roundSteps` 是 `k` 的一次函数。 -/
+theorem roundSteps_linear (W q m a v : ℕ) (A : List (ℕ × Bool)) (k : ℕ) (hW : 1 ≤ W) :
+    roundSteps W q m k a v A = roundSteps W q m 0 a v A + (2 * W + 11) * k := by
+  induction k with
+  | zero => simp
+  | succ k ih =>
+    rw [roundSteps_succ W q m a v A k hW, ih]
+    ring
+
+/-- 实测：`W=5` 时 `k = 0,1,2,3` 的每轮步数（242 / 263 / 284 / 305），斜率 21。 -/
+theorem roundSteps_test0 : roundSteps 5 1 2 0 3 2 [] = 242 := by decide
+theorem roundSteps_test2 : roundSteps 5 1 2 2 3 2 [] = 284 := by decide
+theorem roundSteps_slope_test : roundSteps 5 1 2 0 3 2 [] + 21 * 3 = roundSteps 5 1 2 3 3 2 [] := by
+  decide
+
+/-- `K` 轮累计步数（第 `i` 轮用候选序号 `i`）。 -/
+def roundsSteps (W q m a v : ℕ) (A : List (ℕ × Bool)) : ℕ → ℕ
+  | 0 => 0
+  | K + 1 => roundsSteps W q m a v A K + roundSteps W q m K a v A
+
+theorem roundsSteps_succ (W q m a v : ℕ) (A : List (ℕ × Bool)) (K : ℕ) :
+    roundsSteps W q m a v A (K + 1) = roundsSteps W q m a v A K + roundSteps W q m K a v A :=
+  rfl
+
+/-! ## 4. 实测（`#eval` 真跑）
+
+1. 一趟的入口 / 出口带子逐符号（和 §1.1 三条定理对得上）；
+2. 出口再跑 3 步 —— 机器**已经停机**（出口状态正是 `TM.seq` 的交接态
+   `inr(inr(inr 1))`），所以「原地接着跑」根本不动；
+3. `joinTM ▸ joinTM`：把出口重新注入成下一轮的入口再跑一趟 —— 带子被读成垃圾。
+   这就是 §2 那两处缺口在运行期的样子。
+-/
+
+/-- 符号名（`z=0 o=1 s=2 x=3 w=4 y=5 t=6`）。 -/
+def sn : ΓL → String
+  | 0 => "z" | 1 => "o" | 2 => "s" | 3 => "x" | 4 => "w" | 5 => "y" | _ => "t"
+
+def tp (l : List ΓL) : String := String.intercalate " " (l.map sn)
+
+def dumpCfg (name : String) (c : Cfg Qjoin ΓL) : IO Unit := do
+  IO.println s!"{name} state = {joinStateName c.state}"
+  IO.println s!"      tape = {tp c.left.reverse} <{tp [c.head]}> {tp c.right}"
+
+/-- 两趟串机（`joinTM ▸ joinTM`）：第二轮从 `Sum.inr` 那半边起。 -/
+abbrev twoRound : TM (Qjoin ⊕ Qjoin) ΓL := joinTM.seq joinTM
+
+/-- 入口配置（`twoRound` 类型）。 -/
+def twoRoundIn : Cfg (Qjoin ⊕ Qjoin) ΓL :=
+  ⟨Sum.inl (roundIn 5 1 2 1 3 2 [] [] []).state, (roundIn 5 1 2 1 3 2 [] [] []).left,
+    (roundIn 5 1 2 1 3 2 [] [] []).head, (roundIn 5 1 2 1 3 2 [] [] []).right⟩
+
+theorem twoRoundIn_state : twoRoundIn.state = Sum.inl (roundIn 5 1 2 1 3 2 [] [] []).state := rfl
+
+end T9Total
+end PvsNP
+
+namespace PvsNP
+namespace T9Total
+
+open PvsNP Lookup Lookup.CfgCodec ChainJoin
+
+#eval dumpCfg "入口 t=0    " (roundIn 5 1 2 1 3 2 [] [] [])
+#eval dumpCfg "出口 t=263  " (roundTM.run (roundSteps 5 1 2 1 3 2 []) (roundIn 5 1 2 1 3 2 [] [] []))
+#eval dumpCfg "出口 t=266  " (roundTM.run (roundSteps 5 1 2 1 3 2 [] + 3) (roundIn 5 1 2 1 3 2 [] [] []))
+
+/-- 第二轮真跑（`TM.seq` 交接 1 步 + 一整趟）。 -/
+def twoRoundRun : Cfg (Qjoin ⊕ Qjoin) ΓL :=
+  twoRound.run (roundSteps 5 1 2 1 3 2 [] + 1 + roundSteps 5 1 2 1 3 2 []) twoRoundIn
+
+#eval s!"第二轮后 tape = {tp twoRoundRun.left.reverse} <{tp [twoRoundRun.head]}> {tp twoRoundRun.right}"
+#eval s!"第二轮后 head = {tp [twoRoundRun.head]}   left 长 = {twoRoundRun.left.length}  right 长 = {twoRoundRun.right.length}"
 
 end T9Total
 end PvsNP
