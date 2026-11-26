@@ -105,3 +105,8 @@ open PvsNP PvsNP.Natural
 #print axioms StepB.toSlot0_run
 #print axioms StepB.rearm_run
 #print axioms StepB.tm3_run
+
+-- 左分支镜像 `slotSep`（2026-11-26）
+#print axioms PvsNP.BranchMirror.slotSep_run
+#print axioms PvsNP.BranchMirror.slotSep_run_state
+#print axioms PvsNP.BranchMirror.slotSep_on_dirStepL
