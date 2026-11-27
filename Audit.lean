@@ -716,3 +716,14 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ArithTM.mulTM_zero_right
 #print axioms PvsNP.ArithTM.mulCount_zero_left
 #print axioms PvsNP.ArithTM.mulCount_zero_right
+#print axioms PvsNP.SkipTM.skipSteps_cons
+#print axioms PvsNP.SkipTM.segs_append
+#print axioms PvsNP.SkipTM.segs_take_drop
+#print axioms PvsNP.SkipTM.segs_rev_cons
+#print axioms PvsNP.SkipTM.run_gen
+#print axioms PvsNP.SkipTM.skipTM_spec
+#print axioms PvsNP.SkipTM.skipTM_spec_all
+#print axioms PvsNP.SkipTM.skipSteps_take
+#print axioms PvsNP.SkipTM.skipTM_final_state
+#print axioms PvsNP.SkipTM.skipTM_tape
+#print axioms PvsNP.SkipTM.skipTM_tape_nil
