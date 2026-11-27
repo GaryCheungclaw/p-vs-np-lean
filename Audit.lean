@@ -624,3 +624,10 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.tableTM_run_space_le
 #print axioms PvsNP.tableTM_simulates
 #print axioms PvsNP.tableTM_haltsInSpace_transfer
+
+-- 严格空间口径（ClockStrict）：DSPACEStrict + 解释器迁移
+#print axioms PvsNP.strictly_imp_weakly
+#print axioms PvsNP.DSPACEStrict_subset_PSPACE
+#print axioms PvsNP.runInSpace_castCfg
+#print axioms PvsNP.acceptsInSpaceBound_eq
+#print axioms PvsNP.tableTM_strict_decides
