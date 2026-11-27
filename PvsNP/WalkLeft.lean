@@ -10,7 +10,7 @@ import PvsNP.HeadTM4
 * 状态 `1`：右行，读到 `hx` 原样右移（穿过 `hx` 段）；读到非 `hx` 就停（状态 `2`）；
 * `2 = accept = reject`，空白 = `hz`。
 
-字母表沿用 `PvsNP.HeadTM` 的 `ΓH = Fin 10`，`hx / hw / hz` 都是那里的符号。
+字母表沿用 `HeadTM` 的 `ΓH = Fin 10`，`hx / hw / hz` 都是那里的符号。
 
 ## 几何（物理带子，从左到右）
 
