@@ -636,3 +636,4 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.sliceGapStrictFor_imp
 #print axioms PvsNP.bgs_collapse_of_dspace_and_slice
 #print axioms PvsNP.codeOracle_route_of_obligations_strict
+#print axioms PvsNP.DSPACEStrict_subset_OracleP_codeOracle2
