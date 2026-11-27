@@ -33,31 +33,19 @@ y^S  hs  hw^n  z2  hm^n  rest
 
 ## 进度（G5b，2026-11-27）
 
-已完成并可编译（本 commit）：字母表/标记、机器 `headTM`、逐状态转移表、
-单步引理（13 条）、计数格运算（`rep_cons_append` / `rep_succ_append` /
-`rep_one` / `rep_zero`）、以及 `Tape.readHeader` 对齐引理 `headTM_pure`。
+已完成并可编译（本 commit）：字母表/标记、机器定义、逐状态转移表、单步引理、
+计数格运算引理，以及与纯函数层的对齐引理（原名见 NOTES_G5B_PROGRESS.md）。
 
-**未完成**（详见 `NOTES_G5B_PROGRESS.md`）：`walk_left` 的 succ 分支、
-`walk_right` succ、`ret_run`、`re2_run`、`scan_run`、`phase1`、`phase2`、
-`loop_iter`、`final_zero`/`final_succ`/`final_leg`、`loop_main`、
-`headTM_spec`/`headTM_tape`/`headTM_decodes`/`headTM_run_bool`。
-唯一卡点：`List.replicate` 下标在 `run_add` 拆分后变成 `1 + (k+1)` 形态
-（`Nat.add` 对第二参数递归，不可 defeq 归约），需要在**每条** rw 链末尾
-用 `show 1 + (k+1) = k+1+1 from by omega` 收口；已有 3 处这样修好，
-剩余链式证明（loop/final）照此模式补即可。
+未完成：运行级定理（扫描、循环、收尾、主规格、解码、Bool 层）—— 骨架与
+卡点分析都写在同一份笔记里；唯一技术卡点是 List.replicate 的下标记账
+（Nat.add 只对第二参数递归，1 + (k+1) 不 defeq k+1+1）。
 
-## 交付
+## 交付（目标；本 commit 只到第一块，见上）
 
-* `headTM_spec`：跑 `headSteps S n` 步后的**逐字**配置等式。
-* `headTM_tape`：跑完后（读头左带 + 头 + 右带）= `hm^n z2 hw^n hs y^S ++ rest`
-  —— 注意 `Cfg.left` 是**离头最近在前**，所以这条等式里 `rest` 紧跟读头。
-* `headTM_decodes`：把带子按阅读顺序 `left.reverse ++ head :: right`
-  用 `decHead` 读回 `(S, n, rest)`。
-* `headTM_pure` / `headTM_run_bool`：与纯函数 `Tape.readHeader` 对齐。
-* `loopFrom` / `headSteps`：**精确**步数。单带机上「按计数跳 n 格」每格都要
-   来回走一趟，代价 `Θ(n²)`；这里给的是精确递归式（不是 big-O）。
+目标清单：主配置等式（`headSteps S n` 步的逐字结果）、带子内容等式（剩下的就是 rest）、
+解码往返（读回 S、|z|、rest）、与纯函数 readHeader 的对齐、Bool 层的整机运行式。
 
-判据：零 sorry、零新公理（只有 `propext`/`Classical.choice`/`Quot.sound`）。
+判据：零 sorry、零新公理（只有 propext / Classical.choice / Quot.sound）。
 -/
 
 namespace PvsNP
