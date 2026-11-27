@@ -865,3 +865,5 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ApplyTM.applyTM_right
 #print axioms PvsNP.ApplyTM.applyTM_stay
 #print axioms PvsNP.ApplyTM.applyTM_left
+#print axioms PvsNP.SetStateTM.replicate_cons_append
+#print axioms PvsNP.SetStateTM.setState_run
