@@ -1,6 +1,10 @@
 import PvsNP.TuringMachine
 import PvsNP.WalkWall
 import PvsNP.RoundCopy
+import PvsNP.RoundCtx
+import PvsNP.DecCtr
+import PvsNP.LoopS1b
+import PvsNP.LoopClosed
 import PvsNP.Complexity
 import PvsNP.Main
 import PvsNP.TqbfRoute
@@ -780,8 +784,28 @@ open PvsNP PvsNP.Natural
 
 #print axioms PvsNP.RoundCopy.holdCfgH_spec_tail
 #print axioms PvsNP.RoundCopy.roundTM
+
+#print axioms PvsNP.RoundCtx.roundTM2
+#print axioms PvsNP.RoundCtx.round_run_gen
+#print axioms PvsNP.DecCtr.decCtr
+#print axioms PvsNP.DecCtr.decCtr_spec
+#print axioms PvsNP.DecCtr.decCtr_last
+#print axioms PvsNP.DecCtr.decCtr_spec_safe
+#print axioms PvsNP.DecCtr.decCtr_last_safe
+#print axioms PvsNP.LoopS1b.shellTM
+#print axioms PvsNP.LoopS1b.iter_run
+#print axioms PvsNP.LoopS1b.last_run
+#print axioms PvsNP.LoopS1b.loop_run
+#print axioms PvsNP.LoopS1b.s1b_spec
 #print axioms PvsNP.RoundCopy.round_run
 #print axioms PvsNP.RoundCopy.round_safe
 #print axioms PvsNP.RoundCopy.roundStep_tail
 #print axioms PvsNP.RoundCopy.emitSep_run
 #print axioms PvsNP.RoundCopy.toWall_safe
+
+#print axioms PvsNP.LoopClosed.pCost_eval
+#print axioms PvsNP.LoopClosed.T_sum
+#print axioms PvsNP.LoopClosed.T_closed
+#print axioms PvsNP.LoopClosed.regOf_eq_flatten
+#print axioms PvsNP.LoopClosed.s1b_spec_closed
+#print axioms PvsNP.LoopClosed.s1b_spec_shape
