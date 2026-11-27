@@ -196,3 +196,4 @@ import PvsNP.SliceStrict
 import PvsNP.CodeOracleStrict
 import PvsNP.ParseSeg
 import PvsNP.ParseQueryTM
+import PvsNP.HeadTM

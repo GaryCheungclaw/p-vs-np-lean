@@ -648,3 +648,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ParseQueryTM.pq_spec_on_input
 #print axioms PvsNP.ParseQueryTM.pq_decodes
 #print axioms PvsNP.ParseQueryTM.pq_decodes_tape
+#print axioms PvsNP.HeadTM.headTM_spec
+#print axioms PvsNP.HeadTM.rev_left
+#print axioms PvsNP.HeadTM.decHead_spec
+#print axioms PvsNP.HeadTM.headTM_decodes
+#print axioms PvsNP.HeadTM.headTM_decodes_nil
+#print axioms PvsNP.HeadTM.init_eq
+#print axioms PvsNP.HeadTM.headTM_run_bool
+#print axioms PvsNP.HeadTM.headTM_decodes_pure
