@@ -31,14 +31,20 @@ y^S  hs  hw^n  z2  hm^n  rest
 * `z` 块 `hm^n`（跳过标记，内容丢弃 —— 任务要求「跳过不是解码」）；
 * 读头停机在 `rest` 的第一个符号（`rest` 为空时读空白，与 `TM.init` 同约定）。
 
-## 进度（G5b，2026-11-27）
+## 进度（G5b 第二轮，2026-11-27）
 
 已完成并可编译（本 commit）：字母表/标记、机器定义、逐状态转移表、单步引理、
-计数格运算引理，以及与纯函数层的对齐引理（原名见 NOTES_G5B_PROGRESS.md）。
+计数格运算引理（含 `rep_add`）、与原名的对齐引理，以及**运行级引理三块**：
 
-未完成：运行级定理（扫描、循环、收尾、主规格、解码、Bool 层）—— 骨架与
-卡点分析都写在同一份笔记里；唯一技术卡点是 List.replicate 的下标记账
-（Nat.add 只对第二参数递归，1 + (k+1) 不 defeq k+1+1）。
+* 行走引理：`walk_lk`（状态 3 左行过 `hm`）、`walk_eat`（状态 4 左行数 `hw`）、
+  `walk_bk`（状态 5 右行过 `hw`）、`walk_bk2`（状态 6 右行过 `hm`）、
+  `walk_ret`（状态 7 右行过 `hw`）、`walk_re2`（状态 8 右行过 `hm`）；
+* 收尾合成：`ret_run`（`j+2` 步：过 `hw` 撞 `z2` 转状态 8）、`re2_run`（`j+2` 步：
+  过 `hm` 转状态 9）；
+* 扫描合成：`scan1`（状态 0，`j+2` 步）、`scan2`（状态 1，`j+2` 步）、
+  `phase1`（两段合成，`(S+2)+(n+2)` 步）。
+
+未完成：循环体、收尾、主规格、解码与 Bool 层（骨架与几何校正见新文件头的说明和 NOTES_G5B_PROGRESS.md）。
 
 ## 交付（目标；本 commit 只到第一块，见上）
 
@@ -274,6 +280,179 @@ theorem rep_one (a : ΓH) (L : List ΓH) : List.replicate 1 a ++ L = a :: L := r
 
 theorem rep_zero (a : ΓH) (L : List ΓH) : List.replicate 0 a ++ L = L := rfl
 
+/-- **下标记账的核心引理**：把 `replicate` 的拼接化成 `Nat.add`（对第一参数归纳）。 -/
+theorem rep_add (m n : ℕ) (a : ΓH) (L : List ΓH) :
+    List.replicate m a ++ List.replicate n a ++ L = List.replicate (m + n) a ++ L := by
+  induction m with
+  | zero => rw [Nat.zero_add, List.replicate_zero, List.nil_append]
+  | succ k ih =>
+    rw [Nat.succ_add]
+    show a :: (List.replicate k a ++ List.replicate n a ++ L)
+      = a :: (List.replicate (k + n) a ++ L)
+    rw [ih]
+
+/-! ## 6b. 行走引理：整块 `replicate` 的批量推进 -/
+
+/-- 状态 3 左行跳过 `hm` 标记块（`j` 个在左侧 + 头上一个）。 -/
+theorem walk_lk (j : ℕ) (L : List ΓH) (b : ΓH) (t : List ΓH) :
+    headTM.run (j + 1) ⟨3, List.replicate j hm ++ b :: L, hm, t⟩
+      = ⟨3, L, b, List.replicate j hm ++ hm :: t⟩ := by
+  induction j generalizing L t with
+  | zero => exact st_lk_hm b L t
+  | succ k ih =>
+    have hstep : headTM.run 1 ⟨3, List.replicate (k + 1) hm ++ b :: L, hm, t⟩
+        = ⟨3, List.replicate k hm ++ b :: L, hm, hm :: t⟩ :=
+      st_lk_hm hm (List.replicate k hm ++ b :: L) t
+    rw [show k + 1 + 1 = 1 + (k + 1) from by omega, TM.run_add, hstep, ih L (hm :: t),
+      rep_cons_append k hm (hm :: t)]
+
+/-- 状态 4 左行数计数器格：走过 `j` 个 `hw`，停在 `b`（≠ `hw`）上。 -/
+theorem walk_eat (j : ℕ) (L : List ΓH) (b : ΓH) (t : List ΓH) :
+    headTM.run (j + 1) ⟨4, List.replicate j hw ++ b :: L, hw, t⟩
+      = ⟨4, L, b, List.replicate j hw ++ hw :: t⟩ := by
+  induction j generalizing L t with
+  | zero => exact st_eat_hw b L t
+  | succ k ih =>
+    have hstep : headTM.run 1 ⟨4, List.replicate (k + 1) hw ++ b :: L, hw, t⟩
+        = ⟨4, List.replicate k hw ++ b :: L, hw, hw :: t⟩ :=
+      st_eat_hw hw (List.replicate k hw ++ b :: L) t
+    rw [show k + 1 + 1 = 1 + (k + 1) from by omega, TM.run_add, hstep, ih L (hw :: t),
+      rep_cons_append k hw (hw :: t)]
+
+/-- 状态 5 右行回块：走过 `j` 个 `hw`，停在 `hz` 上。 -/
+theorem walk_bk (j : ℕ) (L t : List ΓH) :
+    headTM.run (j + 1) ⟨5, L, hw, List.replicate j hw ++ hz :: t⟩
+      = ⟨5, List.replicate j hw ++ hw :: L, hz, t⟩ := by
+  induction j generalizing L with
+  | zero => exact st_bk_hw L hz t
+  | succ k ih =>
+    have hstep : headTM.run 1 ⟨5, L, hw, List.replicate (k + 1) hw ++ hz :: t⟩
+        = ⟨5, hw :: L, hw, List.replicate k hw ++ hz :: t⟩ :=
+      st_bk_hw L hw (List.replicate k hw ++ hz :: t)
+    rw [show k + 1 + 1 = 1 + (k + 1) from by omega, TM.run_add, hstep, ih (hw :: L),
+      rep_cons_append k hw (hw :: L)]
+
+/-- 状态 6 右行过标记：走过 `j` 个 `hm`，停在 `a` 上。 -/
+theorem walk_bk2 (j : ℕ) (L : List ΓH) (a : ΓH) (t : List ΓH) :
+    headTM.run (j + 1) ⟨6, L, hm, List.replicate j hm ++ a :: t⟩
+      = ⟨6, List.replicate j hm ++ hm :: L, a, t⟩ := by
+  induction j generalizing L with
+  | zero => exact st_bk2_hm L a t
+  | succ k ih =>
+    have hstep : headTM.run 1 ⟨6, L, hm, List.replicate (k + 1) hm ++ a :: t⟩
+        = ⟨6, hm :: L, hm, List.replicate k hm ++ a :: t⟩ :=
+      st_bk2_hm L hm (List.replicate k hm ++ a :: t)
+    rw [show k + 1 + 1 = 1 + (k + 1) from by omega, TM.run_add, hstep, ih (hm :: L),
+      rep_cons_append k hm (hm :: L)]
+
+/-- 状态 7 收尾右行：走过 `j` 个 `hw`，停在 `hz` 上。 -/
+theorem walk_ret (j : ℕ) (L t : List ΓH) :
+    headTM.run (j + 1) ⟨7, L, hw, List.replicate j hw ++ hz :: t⟩
+      = ⟨7, List.replicate j hw ++ hw :: L, hz, t⟩ := by
+  induction j generalizing L with
+  | zero => exact st_ret_pass L hw hz t hw_ne_hz
+  | succ k ih =>
+    have hstep : headTM.run 1 ⟨7, L, hw, List.replicate (k + 1) hw ++ hz :: t⟩
+        = ⟨7, hw :: L, hw, List.replicate k hw ++ hz :: t⟩ :=
+      st_ret_pass L hw hw (List.replicate k hw ++ hz :: t) hw_ne_hz
+    rw [show k + 1 + 1 = 1 + (k + 1) from by omega, TM.run_add, hstep, ih (hw :: L),
+      rep_cons_append k hw (hw :: L)]
+
+/-- 状态 8 收尾过标记：走过 `j` 个 `hm`，停在 `a` 上。 -/
+theorem walk_re2 (j : ℕ) (L : List ΓH) (a : ΓH) (t : List ΓH) :
+    headTM.run (j + 1) ⟨8, L, hm, List.replicate j hm ++ a :: t⟩
+      = ⟨8, List.replicate j hm ++ hm :: L, a, t⟩ := by
+  induction j generalizing L with
+  | zero => exact st_re2_hm L a t
+  | succ k ih =>
+    have hstep : headTM.run 1 ⟨8, L, hm, List.replicate (k + 1) hm ++ a :: t⟩
+        = ⟨8, hm :: L, hm, List.replicate k hm ++ a :: t⟩ :=
+      st_re2_hm L hm (List.replicate k hm ++ a :: t)
+    rw [show k + 1 + 1 = 1 + (k + 1) from by omega, TM.run_add, hstep, ih (hm :: L),
+      rep_cons_append k hm (hm :: L)]
+
+/-- **收尾第一段**：状态 7 从 `hw` 起右行 `j+1` 步撞 `hz`，再一步转状态 8。 -/
+theorem ret_run (j : ℕ) (L t : List ΓH) :
+    headTM.run (j + 1 + 1) ⟨7, L, hw, List.replicate j hw ++ hz :: t⟩
+      = cfH 8 (hz :: (List.replicate j hw ++ hw :: L)) t := by
+  rw [TM.run_add (M := headTM) (j + 1) 1, walk_ret j L t]
+  exact st_ret_z (List.replicate j hw ++ hw :: L) t
+
+/-- **收尾第二段**：状态 8 走过 `j+1` 个 `hm` 后停在 `a`（≠ `hm`）并转状态 9。 -/
+theorem re2_run (j : ℕ) (L : List ΓH) (a : ΓH) (t : List ΓH) (h : a ≠ hm) :
+    headTM.run (j + 1 + 1) ⟨8, L, hm, List.replicate j hm ++ a :: t⟩
+      = cfH 9 (List.replicate j hm ++ hm :: L) (a :: t) := by
+  rw [TM.run_add (M := headTM) (j + 1) 1, walk_re2 j L a t]
+  exact st_re2_stop (List.replicate j hm ++ hm :: L) a t h
+
+/-! ## 7. 扫描引理（状态 0 / 1） -/
+
+theorem st_s0_o (L : List ΓH) (b : ΓH) (r : List ΓH) :
+    headTM.run 1 ⟨0, L, ho, b :: r⟩ = ⟨0, hy :: L, b, r⟩ := by
+  rw [step_run 0 (by decide) L ho (b :: r) 0 hy Dir.right d0_o]
+  simp [TM.move]
+
+theorem st_s0_z (L : List ΓH) (g : ΓH) (r : List ΓH) (h : g ≠ ho) :
+    headTM.run 1 ⟨0, L, g, r⟩ = cfH 1 (hs :: L) r := by
+  rw [step_run 0 (by decide) L g r 1 hs Dir.right (d0_other g h)]
+  cases r with
+  | nil => simp [TM.move, cfH, headTM]
+  | cons b r' => simp [TM.move, cfH]
+
+theorem st_s1_o (L : List ΓH) (b : ΓH) (r : List ΓH) :
+    headTM.run 1 ⟨1, L, ho, b :: r⟩ = ⟨1, hx :: L, b, r⟩ := by
+  rw [step_run 1 (by decide) L ho (b :: r) 1 hx Dir.right d1_o]
+  simp [TM.move]
+
+theorem st_s1_z (L : List ΓH) (g : ΓH) (r : List ΓH) (h : g ≠ ho) :
+    headTM.run 1 ⟨1, L, g, r⟩ = cfH 2 (g :: L) r := by
+  rw [step_run 1 (by decide) L g r 2 g Dir.right (d1_other g h)]
+  cases r with
+  | nil => simp [TM.move, cfH, headTM]
+  | cons b r' => simp [TM.move, cfH]
+
+/-- 状态 0 扫第一段：`j` 个 `o` 在头后，涂成 `y`，撞 `hz` 转状态 1（写 `hs`）。 -/
+theorem scan1 (j : ℕ) (L : List ΓH) (t : List ΓH) :
+    headTM.run (j + 1 + 1) ⟨0, L, ho, List.replicate j ho ++ hz :: t⟩
+      = cfH 1 (hs :: (List.replicate j hy ++ hy :: L)) t := by
+  induction j generalizing L with
+  | zero =>
+    show headTM.run (1 + 1) ⟨0, L, ho, hz :: t⟩ = cfH 1 (hs :: hy :: L) t
+    rw [TM.run_add (M := headTM) 1 1, st_s0_o L hz t]
+    exact st_s0_z (hy :: L) hz t hz_ne_ho
+  | succ k ih =>
+    have hstep : headTM.run 1 ⟨0, L, ho, List.replicate (k + 1) ho ++ hz :: t⟩
+        = ⟨0, hy :: L, ho, List.replicate k ho ++ hz :: t⟩ :=
+      st_s0_o L ho (List.replicate k ho ++ hz :: t)
+    rw [show k + 1 + 1 + 1 = 1 + (k + 1 + 1) from by omega, TM.run_add, hstep, ih (hy :: L),
+      rep_cons_append k hy (hy :: L)]
+
+/-- 状态 1 扫第二段：`j` 个 `o` 在头后，涂成 `x`，撞 `g`（≠`o`）转状态 2。 -/
+theorem scan2 (j : ℕ) (L : List ΓH) (g : ΓH) (t : List ΓH) (h : g ≠ ho) :
+    headTM.run (j + 1 + 1) ⟨1, L, ho, List.replicate j ho ++ g :: t⟩
+      = cfH 2 (g :: (List.replicate j hx ++ hx :: L)) t := by
+  induction j generalizing L with
+  | zero =>
+    show headTM.run (1 + 1) ⟨1, L, ho, g :: t⟩ = cfH 2 (g :: hx :: L) t
+    rw [TM.run_add (M := headTM) 1 1, st_s1_o L g t]
+    exact st_s1_z (hx :: L) g t h
+  | succ k ih =>
+    have hstep : headTM.run 1 ⟨1, L, ho, List.replicate (k + 1) ho ++ g :: t⟩
+        = ⟨1, hx :: L, ho, List.replicate k ho ++ g :: t⟩ :=
+      st_s1_o L ho (List.replicate k ho ++ g :: t)
+    rw [show k + 1 + 1 + 1 = 1 + (k + 1 + 1) from by omega, TM.run_add, hstep, ih (hx :: L),
+      rep_cons_append k hx (hx :: L)]
+
+/-- **第一二段扫描合成**：`o^(S+1) z o^(n+1) z ...` 扫成 `hs` 哨兵 + `x^(n+1)` 计数格。 -/
+theorem phase1 (S n : ℕ) (L0 : List ΓH) (t : List ΓH) :
+    headTM.run ((S + 1 + 1) + (n + 1 + 1))
+      ⟨0, L0, ho, List.replicate S ho ++ hz :: ho :: (List.replicate n ho ++ hz :: t)⟩
+      = cfH 2 (hz :: (List.replicate n hx ++ hx :: (hs :: (List.replicate S hy ++ hy :: L0)))) t := by
+  rw [TM.run_add (M := headTM) (S + 1 + 1) (n + 1 + 1)]
+  rw [scan1 S L0 (ho :: (List.replicate n ho ++ hz :: t))]
+  rw [cfH_cons]
+  exact scan2 n (hs :: (List.replicate S hy ++ hy :: L0)) hz t hz_ne_ho
+
 /-! ## 与纯函数层对齐（已证） -/
 
 /-- **与 `Tape.readHeader` 一致**：头部三段读回来就是 `(S, z, rest)`。 -/
@@ -289,4 +468,16 @@ end PvsNP
 #print axioms PvsNP.HeadTM.st_bk2_mark
 #print axioms PvsNP.HeadTM.st_re2_stop
 #print axioms PvsNP.HeadTM.rep_cons_append
+#print axioms PvsNP.HeadTM.rep_add
+#print axioms PvsNP.HeadTM.walk_lk
+#print axioms PvsNP.HeadTM.walk_eat
+#print axioms PvsNP.HeadTM.walk_bk
+#print axioms PvsNP.HeadTM.walk_bk2
+#print axioms PvsNP.HeadTM.walk_ret
+#print axioms PvsNP.HeadTM.walk_re2
+#print axioms PvsNP.HeadTM.ret_run
+#print axioms PvsNP.HeadTM.re2_run
+#print axioms PvsNP.HeadTM.scan1
+#print axioms PvsNP.HeadTM.scan2
+#print axioms PvsNP.HeadTM.phase1
 #print axioms PvsNP.HeadTM.headTM_pure
