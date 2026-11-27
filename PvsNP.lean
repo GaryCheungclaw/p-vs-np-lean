@@ -205,3 +205,4 @@ import PvsNP.ArithTM
 import PvsNP.SkipTM
 import PvsNP.WalkLeft
 import PvsNP.SkipDynTM
+import PvsNP.Read3TM

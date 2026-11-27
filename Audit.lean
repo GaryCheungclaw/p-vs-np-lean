@@ -738,3 +738,6 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SkipDyn.skipDynTM_halt
 #print axioms PvsNP.SkipDyn.skipDynTM_tape
 #print axioms PvsNP.SkipDyn.skipDynSteps
+#print axioms PvsNP.Read3TM.read3TM_spec
+#print axioms PvsNP.Read3TM.read3TM_tape
+#print axioms PvsNP.Read3TM.blockRun
