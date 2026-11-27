@@ -749,3 +749,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.HoldCfg.roundStep
 #print axioms PvsNP.HoldCfg.loop_iter
 #print axioms PvsNP.HoldCfg.finish
+#print axioms PvsNP.Fetch3.arith_stage
+#print axioms PvsNP.Fetch3.arith_stage_count
+#print axioms PvsNP.Fetch3.fetch3_run_partial
+#print axioms PvsNP.Fetch3.fetch3_run
+#print axioms PvsNP.Fetch3.fetch3_tape
