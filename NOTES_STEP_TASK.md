@@ -15,14 +15,15 @@
 
 ## 1. 缺口（按依赖顺序，一次只做一个）
 
-### S1 计数器装配机（待建：`cntBuildTM`）
+### S1 计数器装配机（进行中：`cntBuildTM`；子件 S1a 已完成）
 
 `skipMulTM` 假设带上已经摆好 `(hw^m z)^q hw^g z`，但没人摆。要点：
 
 * `q` 在状态段（`o^(q+1) z` 里），`g` 在头格（`o^(g+1) x` 里），`m` 是表宽，建议做成
   表头的一块 `hw^m z`（机器不能把常数写进转移，只能从带上读）。
 * 三个子件，各自一条规格，**别合成一台大机**：
-  * S1a 单块拷贝（源段不动，右邻写一块 `hw^m z`）——`holdCfg` 已经能做「整段复制到右邻」，先看能不能直接用（待核）
+  * ✅ S1a 单块拷贝：`holdCfg` 是 `ho` 专用，**不能复用**；已造 `HoldCfgH`（`holdCfgH_spec`，`2n²+7n+4` 步），
+    `hw` 段原样复制到右邻、源段不改（2026-11-27 提交 `bfd7fba`）
   * S1b 外层重复 `q` 次：状态里带 `q`，每轮少一个（`TabTM` 的 `run_gen` 同款归纳）
   * S1c 尾巴接 `hw^g z`（`g` 从头格数出来，`o → hw` 换字形）
 * 规格形态：`run (steps q m g) ⟨start, …, hz, …⟩ = cfH … (cntRev q m g ++ hctr :: rest)`
@@ -70,6 +71,17 @@
 
 ## 3. 下一步（按性价比）
 
-1. 先核 `holdCfg` 能不能直接当 S1a（省一台机器）。
-2. 算方案 C 的空间账（表在左、配置在右），决定 S3 走哪条。
-3. 只做 S1a 一台，交规格 + 步数，别碰 S4/S5。
+1. ~~核 `holdCfg` 能不能直接当 S1a~~ → 不能（`ho` 专用），已另造 `HoldCfgH`。
+2. **S1b 外层重复**：每轮 = `holdCfgH` 复制一次 + 「回墙机」走回第二道墙 `hs`
+   （回墙机 = `hz→左`、`hw→左`、`hs→停机`，`n+2` 步；写它时踩到的坑见下）。
+3. 算方案 C 的空间账（表在左、配置在右），决定 S3 回程走哪条。
+
+## 3.1 Lean 坑（本机踩过的，别重复）
+
+* `TM.run_add` 是 `run_add (M) (m) (n) (c)`，M 显式；`rw [TM.run_add]` 只在目标是 `run (m+n)` 形状时匹配。
+  字面量 `2` 不是 `1+1` 的加法形状 → 先 `rw [show (2:ℕ) = 1 + 1 from by omega]` 再 `rw [TM.run_add]`；
+  但若这个数字处在依赖位置，`rw` 会报 motive 错，此时改用 `calc` + 显式 `TM.run_add toWallTM 1 1 c`。
+* `match n with | 0 | k+1` 会把 `n+2` 里的 `n` 也换掉，`show` 反而对不上 → 用 `induction n` 或先 `rw` 数字等式。
+* `replicate (k+1) a ++ L = replicate k a ++ (a :: L)` 必须显式证（`rep_cons`），`simp` 关不掉；
+  证的时候 `induction k generalizing L`，否则 ih 的 L 被锁死。
+* `simp [TM.move]` 简化 `move` 时要 `toWallTM.blank` 也进 simp 集，否则留 `blank` 残渣。
