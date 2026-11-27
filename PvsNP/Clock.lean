@@ -328,6 +328,22 @@ theorem tableTM_run_space_le {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ)
   rw [tableTM_run_space_eq_init]
   exact h
 
+/-- **严格口径向解释器迁移**：`M` 在空间 `S` 内真停机 ⇒ 读表机在**同样的步数上界**
+（`configCount k m S`）内真停机，且全程格数 `≤ S`。
+
+这就是「严格 `DSPACE` 见证机被解释后仍然严格」的第一步：步数界照搬 `haltsInSpace_iff_steps`，
+两条账全部由多步模拟免费给出（轨迹相等、空间相等）。 -/
+theorem tableTM_haltsInSpace_transfer {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ)
+    (x : List Bool) {S : ℕ} (h : HaltsInSpace M x S) :
+    ∃ t ≤ configCount k m S,
+      (tableTMOf M d).halted ((tableTMOf M d).run t ((tableTMOf M d).init x)) ∧
+      ∀ i ≤ t, ((tableTMOf M d).run i ((tableTMOf M d).init x)).space ≤ S := by
+  obtain ⟨t, ht, hhalt, hspace⟩ := (haltsInSpace_iff_steps M x S).1 h
+  refine ⟨t, ht, (tableTM_halts_iff M d x t).2 hhalt, ?_⟩
+  intro i hi
+  rw [tableTM_run_space_eq_init]
+  exact hspace i hi
+
 /-- **模拟总账**：轨迹、空间、停机三件事一并成立。
 
 这是「解释器在编码上跑 = 被解释机器跑」的多步形态，也是 `SliceGapStrictFor`

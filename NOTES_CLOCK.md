@@ -79,6 +79,7 @@
 | `tableTM_run_space_eq_init` / `tableTM_run_space_le` | 从 `init` 出发的相等版 / 装进 `S` 的迁移版 |
 | `tableTM_halts_iff` | 停机时刻一致（`HaltsInTime` 的 `Fin`-free 形态） |
 | **`tableTM_simulates`** | **轨迹 + 空间 + 停机三件事打包** |
+| **`tableTM_haltsInSpace_transfer`** | **严格口径迁移：`M` 在空间 `S` 内真停机 ⇒ 读表机在 `configCount k m S` 步内真停机、全程 `≤ S`** |
 
 记账意义：模拟的空间账是**精确相等**而不是 `S + t`——读表在 `δ` 里（值层），不占带子。
 真正的 `S + t` 只会出现在后面带**带子上**的计数器/临时带那层（G5）。
@@ -92,8 +93,10 @@
 
 ## 5. 下一个 20% 该做什么（一句话）
 
-多步模拟已落（§3.5）。下一步是 **空间口径**：把 `InSpaceStrictly`（`archive/defaudit_261126/NOTES_SPACE_DEFS.md`）
-接上 `tableTM_simulates`，证明「严格口径的见证机被解释时仍严格停机」——这是 `SliceGapStrictFor` 那个卡点的第一块。
+多步模拟与严格口径迁移已落（§3.5）。下一步是 **把 `DSPACEStrict` 真正搬进主仓**：
+`archive/defaudit_261126/SpaceDefs.lean` 的 `InSpaceStrictly` / `DSPACEStrict` 只需 import，
+然后用 `tableTM_haltsInSpace_transfer` 证「严格见证机被解释后仍严格」，
+再改述 `SliceGapStrictFor` 的义务——这是那个卡点的第一块。
 
 ---
 

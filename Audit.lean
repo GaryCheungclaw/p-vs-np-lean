@@ -623,3 +623,4 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.tableTM_halts_iff
 #print axioms PvsNP.tableTM_run_space_le
 #print axioms PvsNP.tableTM_simulates
+#print axioms PvsNP.tableTM_haltsInSpace_transfer
