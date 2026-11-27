@@ -194,3 +194,5 @@ import PvsNP.Clock
 import PvsNP.ClockStrict
 import PvsNP.SliceStrict
 import PvsNP.CodeOracleStrict
+import PvsNP.ParseSeg
+import PvsNP.ParseQueryTM

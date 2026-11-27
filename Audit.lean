@@ -637,3 +637,14 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.bgs_collapse_of_dspace_and_slice
 #print axioms PvsNP.codeOracle_route_of_obligations_strict
 #print axioms PvsNP.DSPACEStrict_subset_OracleP_codeOracle2
+
+-- G5 切片一（ParseSeg）：一元段读取机 segTM
+#print axioms PvsNP.ParseSeg.segTM_spec
+#print axioms PvsNP.ParseSeg.segTM_decU
+#print axioms PvsNP.ParseSeg.segTM_decodes
+
+-- G5 切片二（ParseQueryTM）：两段一元串接 = parseQuery
+#print axioms PvsNP.ParseQueryTM.pq_spec
+#print axioms PvsNP.ParseQueryTM.pq_spec_on_input
+#print axioms PvsNP.ParseQueryTM.pq_decodes
+#print axioms PvsNP.ParseQueryTM.pq_decodes_tape
