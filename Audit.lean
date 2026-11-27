@@ -1,5 +1,6 @@
 import PvsNP.TuringMachine
 import PvsNP.WalkWall
+import PvsNP.RoundCopy
 import PvsNP.Complexity
 import PvsNP.Main
 import PvsNP.TqbfRoute
@@ -776,3 +777,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.WalkWall.toWallTM
 #print axioms PvsNP.WalkWall.toWall_run
 #print axioms PvsNP.WalkWall.toWall_halt
+
+#print axioms PvsNP.RoundCopy.holdCfgH_spec_tail
+#print axioms PvsNP.RoundCopy.roundTM
+#print axioms PvsNP.RoundCopy.round_run
+#print axioms PvsNP.RoundCopy.round_safe
+#print axioms PvsNP.RoundCopy.roundStep_tail
+#print axioms PvsNP.RoundCopy.emitSep_run
+#print axioms PvsNP.RoundCopy.toWall_safe

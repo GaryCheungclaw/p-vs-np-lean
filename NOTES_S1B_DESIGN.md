@@ -233,3 +233,34 @@ T'(k,n) = (n+1)²k² + (n²+6n+8)k
 ---
 
 _本轮只产出本文档，未改任何 `.lean`，未跑全量构建。实测数据来自 `/tmp` 下的临时文件（已弃）。_
+
+## 实施记录（2026-11-27，S1b 一回合机落地）
+
+1. **新增 `PvsNP/RoundCopy.lean`**（`PvsNP.lean` / `Audit.lean` 已登记）。内容：
+   `holdCfgH_spec_tail`（尾部推广，`cost(n,ℓ)=2n²+7n+4+(2n+1)ℓ`）、`roundStep_tail` /
+   `roundLast_tail` / `loop_iter_tail` / `finish_tail`、`emitSepTM` + `emitSep_run`、
+   `toWall_safe`、分相位安全件（`walkR_safe` / `walkZ_safe` / `walkL_safe` /
+   `walkZ2_safe` / `walkZ2_5_safe` / `walkR5_safe` / `safe_append`）、`seq_round_gen`
+   （任意字母表的 `seq_round`）、`roundTM`、`round_run` / `round_safe`。
+2. **未改任何已绿文件的 `δ`**。原本计划给 `HoldCfgH` 加 3 条 `ctxB` 容错分支，实测不需要
+   （见第 4 条），所以 `HoldCfgH.lean` / `WalkWall.lean` 一个字没动，风险为零。
+3. **步数实测与公式对得上**：`holdCfgH_spec_tail` 的闭式 `2n²+7n+4+(2n+1)ℓ` 与设计文档
+   §1.2 的九个实测点一致；`n=1,ℓ=0` 退化成已绿的 13 步。逐项来源：每个子轮 +2ℓ
+   （`walkR` 与 `walkL` 各多走 ℓ），收尾 `walkZ2_5` +ℓ。
+4. **分隔符：`hz` 只在一回合内成立，多回合必须换记号**。本轮按 Gary 拍板让 `emitSepTM`
+   写 `hz`，单回合规格成立（`round_run` 落点 `hw^(n+ℓ) ++ [hz]`）。但**第 2 回合起不可用**：
+   `hz` 就是空白符，`holdCfgH` 的状态 2 走到第一个 `hz` 就写，会把上一块的尾巴当成副本尾
+   → 两块合并（设计文档 §1.3 的实测已证）。要真跑 `q` 回合，副本区必须有**非空白**分隔记号
+   （`ctxB`）或状态 2 做前瞻；本轮不涉及，留给循环外壳那一层决定。
+5. **一回合的实际成本比设计文档 §4.1 多 2 步**：`cost(n,ℓ) + 1 + 1 + 1 + (n+ℓ+2)`
+   （`holdCfgH` + 写分隔 1 步 + **两次** `seq` 交接各 1 步 + 回墙）。设计文档把 `emitSep`
+   与交接算成一步，实测是三步。`roundCost` 给了闭式
+   `= 2n²+7n+4+(2n+1)ℓ + (n+ℓ) + 5`。回墙走的距离是 `n+ℓ`（整条副本区），不是设计文档写的 `n+2`。
+6. **`round_run` / `round_safe` 目前把「`holdCfgH` 段不停机」作为显式前提 `hHsafe`**。
+   这条前提的封闭形式（`holdCfgH_spec_tail_safe`）没落地：每次把它写成
+   `∀ i < 2n²+7n+4+(2n+1)ℓ, ...` 的形状，Lean 都在 elaboration 阶段 `whnf` 心跳耗尽
+   （1M / 1.6M / 4M 都超时，报 `deterministic timeout at whnf`）。分相位安全件本身全绿
+   （`roundStep_tail_safe` / `roundLast_tail_safe` / `loop_iter_tail_safe` /
+   `finish_tail_safe` 都能编译），所以缺的只是最后那次总装。下一步建议：把安全陈述改成
+   谓词 `NoHalt c t`（用 `def` 打包，避免把巨大类型抄写三遍），总装时 `show` 展开。
+7. 判据：零 `sorry`、零 `admit`、无新 axiom（`#print axioms` 只有 `propext` / `Quot.sound`）。
