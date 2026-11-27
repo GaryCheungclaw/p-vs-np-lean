@@ -56,6 +56,7 @@ def toWallTM : TM (Fin 3) ΓH where
   δ := fun _ g =>
     if g = hz then (1, hz, Dir.left)
     else if g = hw then (1, hw, Dir.left)
+    else if g = 4 then (1, (4 : ΓH), Dir.left)
     else if g = hs then (0, hs, Dir.stay)
     else (2, g, Dir.stay)
 
@@ -67,12 +68,17 @@ theorem d_hz : toWallTM.δ 1 hz = (1, hz, Dir.left) := by simp [toWallTM]
 
 theorem d_hw : toWallTM.δ 1 hw = (1, hw, Dir.left) := by simp [toWallTM, hw_ne_hz]
 
-theorem d_hs : toWallTM.δ 1 hs = (0, hs, Dir.stay) := by
-  simp [toWallTM, hs_ne_hz, hs_ne_hw]
+theorem hs_ne_four : hs ≠ (4 : ΓH) := by decide
 
-theorem d_other (g : ΓH) (h1 : g ≠ hz) (h2 : g ≠ hw) (h3 : g ≠ hs) :
+theorem d_hs : toWallTM.δ 1 hs = (0, hs, Dir.stay) := by
+  simp [toWallTM, hs_ne_hz, hs_ne_hw, hs_ne_four]
+
+theorem d_ctxB : toWallTM.δ 1 (4 : ΓH) = (1, 4, Dir.left) := by
+  simp [toWallTM, hz, hw]
+
+theorem d_other (g : ΓH) (h1 : g ≠ hz) (h2 : g ≠ hw) (h4 : g ≠ 4) (h3 : g ≠ hs) :
     toWallTM.δ 1 g = (2, g, Dir.stay) := by
-  simp [toWallTM, h1, h2, h3]
+  simp [toWallTM, h1, h2, h3, h4]
 
 /-! ## 二、单步 -/
 

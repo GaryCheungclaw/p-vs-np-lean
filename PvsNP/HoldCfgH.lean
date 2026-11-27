@@ -46,11 +46,13 @@ def holdCfgH : TM (Fin 6) ΓH where
       (if g = ctxA then (2, ctxA, Dir.right)
        else if g = hs then (2, hs, Dir.right)
        else if g = hw then (2, hw, Dir.right)
+       else if g = ctxB then (2, ctxB, Dir.right)
        else if g = hz then (3, hw, Dir.stay)
        else (1, g, Dir.stay))
     else if q = 3 then
       (if g = hw then (3, hw, Dir.left)
        else if g = hs then (4, hs, Dir.left)
+       else if g = ctxB then (3, ctxB, Dir.left)
        else (1, g, Dir.stay))
     else if q = 4 then
       (if g = ctxA then (4, ctxA, Dir.left)
@@ -61,6 +63,7 @@ def holdCfgH : TM (Fin 6) ΓH where
       (if g = ctxA then (5, hw, Dir.right)
        else if g = hw then (5, hw, Dir.right)
        else if g = hs then (5, hs, Dir.right)
+       else if g = ctxB then (5, ctxB, Dir.right)
        else if g = hz then (0, hz, Dir.stay)
        else (1, g, Dir.stay))
     else (q, g, Dir.stay)
@@ -85,6 +88,9 @@ theorem d2_ctxA : holdCfgH.δ 2 ctxA = (2, ctxA, Dir.right) := by decide
 theorem d2_hs : holdCfgH.δ 2 hs = (2, hs, Dir.right) := by decide
 theorem d2_ho : holdCfgH.δ 2 hw = (2, hw, Dir.right) := by decide
 theorem d2_hz : holdCfgH.δ 2 hz = (3, hw, Dir.stay) := by decide
+theorem d2_ctxB : holdCfgH.δ 2 ctxB = (2, ctxB, Dir.right) := by decide
+theorem d3_ctxB : holdCfgH.δ 3 ctxB = (3, ctxB, Dir.left) := by decide
+theorem d5_ctxB : holdCfgH.δ 5 ctxB = (5, ctxB, Dir.right) := by decide
 theorem d3_ho : holdCfgH.δ 3 hw = (3, hw, Dir.left) := by decide
 theorem d3_hs : holdCfgH.δ 3 hs = (4, hs, Dir.left) := by decide
 theorem d4_ctxA : holdCfgH.δ 4 ctxA = (4, ctxA, Dir.left) := by decide
