@@ -6,6 +6,7 @@ import PvsNP.DecCtr
 import PvsNP.LoopS1b
 import PvsNP.LoopClosed
 import PvsNP.PhaseLoop
+import PvsNP.PhaseHandoff
 import PvsNP.Complexity
 import PvsNP.Main
 import PvsNP.TqbfRoute
@@ -819,3 +820,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.PhaseLoop.loop_run_R
 #print axioms PvsNP.PhaseLoop.phase_run
 #print axioms PvsNP.PhaseLoop.phase_bound
+#print axioms PvsNP.PhaseLoop.Aof
+#print axioms PvsNP.PhaseLoop.roundCost
+#print axioms PvsNP.PhaseLoop.endR_round_entry
+#print axioms PvsNP.PhaseLoop.phase_region_pass
+#print axioms PvsNP.PhaseLoop.phase_then_round
+#print axioms PvsNP.PhaseLoop.phase_handoff
