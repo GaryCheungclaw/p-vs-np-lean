@@ -111,3 +111,49 @@
 下一轮：`headTM_spec`（`phase1` ∘ `loop_main`，注意 `z` 块长度 = `n+1` 这层参数换算）→
 `headTM_tape`（带子内容）→ `decHead`/`decHead_spec` → `headTM_decodes` → `init_eq` → `headTM_run_bool`。
 解码假设：`rest` 各符号 ≠ `hm`（`loop_main` 要的就是 `∀ b ∈ R0, b ≠ hm`）。
+
+---
+
+# 第四轮（2026-11-27 12:2x）：主规格 + 解码 + Bool 层收口 ✅ 交付完成
+
+## 本轮新增（编译绿、零 sorry、公理只 propext/Quot.sound/propext）
+
+* `headSteps S n := (S+1+1) + (n+1+1) + (2*(n+1)*(n+1) + 7*(n+1) + 6)`，Θ(S+n²)。
+* `rep_append_one`（`a^m ++ [a] = a^(m+1)`）、`drop_of_length`（`(Z ++ R).drop Z.length = R`）。
+* **`headTM_spec`**：`phase1` ∘ `loop_main`。输入 `o^(S+1) z o^(n+1) z (Z ++ R)`（`|Z| = n+1`、`Z++R` 无 `hm`），
+  停机 = `y^(S+1) hs hw^(n+1) z2 hm^(n+1) | R`。
+  参数换算：`phase1` 产出 `x^(n+1)` 计数格 → `loop_main (n+1)`；`(Z++R).drop (n+1) = R` 用 `drop_of_length`。
+* **`tapeBits`**（整条带子左→右 = `left.reverse ++ head :: right`，右带空时末尾留一格空白），
+  `tapeBits_cons` / `tapeBits_nil`、`rev_rep`、**`rev_left`**（左带倒过来 = `y^(S+1) hs hw^(n+1) z2 hm^(n+1)`）。
+* **解码器**：`decY`（数 `y` 撞 `hs`）、`decW`（数 `hw` 撞 `hz`）、`skipM`（跳过 `hm` 块）、
+  `decHead`（`(decY l).bind (decW p.2).bind … some (p.1-1, q.1, skipM q.2)`）；
+  `decY_rep`/`decW_rep`/`skipM_eq_self`/`skipM_rep`/**`decHead_spec`**（读回 `(S, n+1, rest)`）。
+* **`headTM_decodes`**（rest 非空 → `some (S, n+1, r::rs)`）、
+  **`headTM_decodes_nil`**（rest 空 → `some (S, n+1, [hz])`，那一格是填充空白）。
+* **`init_eq`**：`headTM.init (unary (S+1) ++ unary (n+1) ++ z ++ rest) = cfH 0 [] …`。
+* **`headTM_run_bool`**：Bool 层整机运行式（`headSteps S n` 步，停机形态写明）。
+* **`headTM_decodes_pure`**：`(decHead ·).map (p.1, p.2.1)` = `(readHeader ·).map (p.1-1, p.2.1.length)` ——
+  与纯函数 `Tape.readHeader` 对齐（`unary` 的哨兵差 1，和 `segTM_decU` 同一惯例）。
+
+## 本轮踩的坑（重要，别重犯）
+
+1. **`a :: l ++ t` 解析成 `(a :: l) ++ t`**（`::` 结合力 67 > `++` 65）。所以：
+   * `cfH ?q ?L (?a :: ?r)` **不能**匹配 `ho :: rep S ho ++ X`（那是 cons 拼 append）；
+     必须先 `List.cons_append` 再 `cfH_cons`（`simp only [List.replicate_succ, List.cons_append, cfH_cons]`）。
+   * `decHead_spec` 里写 `hz :: rep (n+1) hm ++ rest` 实际是 `(hz :: …) ++ rest`，
+     `rw [decW_rep]` 找不到 —— 必须写成 `hz :: (rep (n+1) hm ++ rest)`。
+2. **`match c.right with | [] => … | _ => …` 在 `right` 是变量时不归约**（`tapeBits_cons` 报 unsolved goals）；
+   要么 `cases`，要么（本轮的选法）定义成纯 `left.reverse ++ head :: right`，
+   空尾那一格空白就当字面内容（`headTM_decodes_nil` 给出 `[hz]`）。
+3. **`Option.bind` 要分步**：`rw [decY_rep …]` 之后先 `simp only [Option.bind_some]`，再 `rw [decW_rep …]`；
+   一次性 `rw [a, b, c]` 里后面的引理匹配不到未归约的 bind。
+4. **`readHeader_append` 要求第二段是 `unary z.length`**：goal 里是 `unary (n+1)`，
+   先 `rw [← hlen]`（hlen : z.length = n+1）再 `Tape.readHeader_append`，最后 `simp [hlen]` 收口。
+5. `headTM.init` 在 `List.map inpB` 上要做 `List.map_cons` / `List.map_nil` 才是 cons/nil 形态。
+
+## 交付状态
+
+`headTM` 全链闭环：`headTM_spec` → `tapeBits`/`rev_left` → `decHead_spec` → `headTM_decodes(_nil)`
+→ `init_eq` → `headTM_run_bool` → `headTM_decodes_pure`。gate 全绿（3354 jobs / 527 定理 / 文档 OK）。
+**下一步（G5b 之外）**：把 `headTM` 接到 `headTM.init` 的真实 `codeBits` 前缀上，
+或者开始 G5c（表内取项的机器化）。

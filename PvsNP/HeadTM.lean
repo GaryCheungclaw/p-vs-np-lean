@@ -714,6 +714,237 @@ theorem headTM_pure (S : ℕ) (z rest : List Bool) :
       = some (S, z, rest) :=
   Tape.readHeader_append S z rest
 
+/-! ## 11. 主规格：`phase1` ∘ `loop_main` -/
+
+/-- 步数（与 `headTM_spec` 的算式逐字一致）。`S`、`n` 是两段的「额外」一元长度
+（第一段 `o^(S+1)`、第二段 `o^(n+1)`，因为读头那格也属于段）。 -/
+def headSteps (S n : ℕ) : ℕ :=
+  (S + 1 + 1) + (n + 1 + 1) + (2 * (n + 1) * (n + 1) + 7 * (n + 1) + 6)
+
+/-- `a^m ++ [a] = a^(m+1)`。 -/
+theorem rep_append_one (m : ℕ) (a : ΓH) :
+    List.replicate m a ++ [a] = List.replicate (m + 1) a := by
+  induction m with
+  | zero => rfl
+  | succ k ih =>
+    rw [List.replicate_succ]
+    show a :: (List.replicate k a ++ [a]) = a :: List.replicate (k + 1) a
+    rw [ih]
+
+/-- 从 `Z ++ R` 里去掉 `Z`（长度已知）就剩 `R`。 -/
+theorem drop_of_length (Z R : List ΓH) : (Z ++ R).drop Z.length = R := by
+  rw [List.drop_append, List.drop_length, List.nil_append, Nat.sub_self, List.drop_zero]
+
+/-- **主规格**：第一二段 `o^(S+1) z o^(n+1) z` + 长度 `n+1` 的 `z` 块 + `R`，
+整机 `headSteps S n` 步停机，得到 `y^(S+1) hs hw^(n+1) z2 hm^(n+1) | R`。
+唯一假设：`z` 块与 `R` 里没有 `hm`（标记符号）。 -/
+theorem headTM_spec (S n : ℕ) (Z R : List ΓH) (hZ : Z.length = n + 1)
+    (h : ∀ b ∈ Z ++ R, b ≠ hm) :
+    headTM.run (headSteps S n)
+      (cfH 0 [] (List.replicate (S + 1) ho ++ hz ::
+        (List.replicate (n + 1) ho ++ hz :: (Z ++ R))))
+      = cfH 9 (List.replicate (n + 1) hm ++
+          (hz :: (List.replicate (n + 1) hw ++ (hs :: List.replicate (S + 1) hy)))) R := by
+  have hdrop : (Z ++ R).drop (n + 1) = R := by
+    rw [← hZ]
+    exact drop_of_length Z R
+  have hinp : cfH 0 [] (List.replicate (S + 1) ho ++ hz ::
+      (List.replicate (n + 1) ho ++ hz :: (Z ++ R)))
+      = ⟨0, [], ho, List.replicate S ho ++ hz ::
+          (ho :: (List.replicate n ho ++ hz :: (Z ++ R)))⟩ := by
+    simp only [List.replicate_succ, List.cons_append, cfH_cons]
+  have hph : headTM.run ((S + 1 + 1) + (n + 1 + 1))
+      ⟨0, [], ho, List.replicate S ho ++ hz :: (ho :: (List.replicate n ho ++ hz :: (Z ++ R)))⟩
+      = cfH 2 (hz :: (List.replicate (n + 1) hx ++ (hs :: List.replicate (S + 1) hy)))
+          (Z ++ R) := by
+    rw [phase1 S n [] (Z ++ R), rep_cons_append n hx (hs :: (List.replicate S hy ++ [hy])),
+      rep_cons_append S hy [], List.append_nil]
+  rw [headSteps, hinp,
+    TM.run_add (M := headTM) ((S + 1 + 1) + (n + 1 + 1)) (2 * (n + 1) * (n + 1) + 7 * (n + 1) + 6),
+    hph, loop_main (n + 1) (List.replicate (S + 1) hy) (Z ++ R) h, hdrop]
+
+/-! ## 12. 停机后的整条带子（左→右） -/
+
+/-- 整条带子（左→右）：左带倒序 ++ 读头 ++ 右带。
+**注**：右带为空时读头那格是空白，字面上仍是带上的一格（TM 里「写空白」与「没写」不可区分）。 -/
+def tapeBits (c : Cfg ℕ ΓH) : List ΓH :=
+  c.left.reverse ++ c.head :: c.right
+
+theorem tapeBits_cons (q : ℕ) (L : List ΓH) (a : ΓH) (r : List ΓH) :
+    tapeBits (cfH q L (a :: r)) = L.reverse ++ a :: r := by
+  simp [tapeBits, cfH]
+
+theorem tapeBits_nil (q : ℕ) (L : List ΓH) : tapeBits (cfH q L []) = L.reverse ++ [hz] := by
+  simp [tapeBits, cfH]
+
+theorem rev_rep (m : ℕ) (a : ΓH) : (List.replicate m a).reverse = List.replicate m a := by
+  induction m with
+  | zero => rfl
+  | succ k ih =>
+    rw [List.replicate_succ, List.reverse_cons, ih, rep_append_one, List.replicate_succ]
+
+/-- 停机左带倒过来（左→右的带子形态）：`y^(S+1) hs hw^(n+1) z2 hm^(n+1)`。 -/
+theorem rev_left (S n : ℕ) :
+    (List.replicate (n + 1) hm ++ (hz :: (List.replicate (n + 1) hw ++
+      (hs :: List.replicate (S + 1) hy)))).reverse
+      = List.replicate (S + 1) hy ++ hs :: (List.replicate (n + 1) hw ++
+          hz :: List.replicate (n + 1) hm) := by
+  simp only [List.reverse_append, List.reverse_cons, rev_rep, List.append_assoc,
+    List.cons_append, List.nil_append, List.append_nil]
+
+/-! ## 13. 解码器 `decHead`：从带子上读回 `(S, |z|, rest)` -/
+
+theorem hs_ne_hy : hs ≠ hy := by decide
+
+/-- 读 `y` 串，遇 `hs` 结束（返回计数）。 -/
+def decY : List ΓH → Option (ℕ × List ΓH)
+  | [] => none
+  | c :: r => if c = hy then (decY r).map (fun p => (p.1 + 1, p.2))
+              else if c = hs then some (0, r) else none
+
+/-- 读 `hw` 串（计数器格），遇 `hz` 结束。 -/
+def decW : List ΓH → Option (ℕ × List ΓH)
+  | [] => none
+  | c :: r => if c = hw then (decW r).map (fun p => (p.1 + 1, p.2))
+              else if c = hz then some (0, r) else none
+
+/-- 跳过 `hm` 标记块，剩下的是 `rest`。 -/
+def skipM : List ΓH → List ΓH
+  | [] => []
+  | c :: r => if c = hm then skipM r else c :: r
+
+/-- 从（左→右的）整条带子上读头部三段：`y^(S+1) hs hw^(n+1) hz hm^(n+1) rest`。 -/
+def decHead (l : List ΓH) : Option (ℕ × ℕ × List ΓH) :=
+  (decY l).bind (fun p => (decW p.2).bind (fun q =>
+    some (p.1 - 1, q.1, skipM q.2)))
+
+theorem decY_rep : ∀ (m : ℕ) (t : List ΓH),
+    decY (List.replicate m hy ++ hs :: t) = some (m, t)
+  | 0, t => by simp [decY, hs_ne_hy]
+  | m + 1, t => by
+    rw [List.replicate_succ]
+    show (decY (List.replicate m hy ++ hs :: t)).map (fun p => (p.1 + 1, p.2)) = some (m + 1, t)
+    rw [decY_rep m t]
+    simp
+
+theorem decW_rep : ∀ (m : ℕ) (t : List ΓH),
+    decW (List.replicate m hw ++ hz :: t) = some (m, t)
+  | 0, t => by simp [decW, hz_ne_hw]
+  | m + 1, t => by
+    rw [List.replicate_succ]
+    show (decW (List.replicate m hw ++ hz :: t)).map (fun p => (p.1 + 1, p.2)) = some (m + 1, t)
+    rw [decW_rep m t]
+    simp
+
+theorem skipM_eq_self (l : List ΓH) (h : ∀ b ∈ l, b ≠ hm) : skipM l = l := by
+  cases l with
+  | nil => rfl
+  | cons a t =>
+    have ha : a ≠ hm := h a (by simp)
+    simp [skipM, ha]
+
+theorem skipM_rep : ∀ (m : ℕ) (rest : List ΓH), (∀ b ∈ rest, b ≠ hm) →
+    skipM (List.replicate m hm ++ rest) = rest
+  | 0, rest, h => by simpa using skipM_eq_self rest h
+  | m + 1, rest, h => by
+    rw [List.replicate_succ]
+    show skipM (hm :: (List.replicate m hm ++ rest)) = rest
+    simp [skipM, skipM_rep m rest h]
+
+/-- **解码规格**：三段读回来就是 `(S, n+1, rest)`。 -/
+theorem decHead_spec (S n : ℕ) (rest : List ΓH) (h : ∀ b ∈ rest, b ≠ hm) :
+    decHead (List.replicate (S + 1) hy ++ hs ::
+      (List.replicate (n + 1) hw ++ hz :: (List.replicate (n + 1) hm ++ rest)))
+      = some (S, n + 1, rest) := by
+  unfold decHead
+  rw [decY_rep (S + 1) _]
+  simp only [Option.bind_some]
+  rw [decW_rep (n + 1) _]
+  simp only [Option.bind_some]
+  rw [skipM_rep (n + 1) rest h]
+  simp
+
+/-- **解码收口（`rest` 非空）**：机器跑完的带子解码 = 输入的三段。 -/
+theorem headTM_decodes (S n : ℕ) (Z : List ΓH) (r : ΓH) (rs : List ΓH)
+    (hZ : Z.length = n + 1) (h : ∀ b ∈ Z ++ (r :: rs), b ≠ hm) :
+    decHead (tapeBits (headTM.run (headSteps S n)
+      (cfH 0 [] (List.replicate (S + 1) ho ++ hz ::
+        (List.replicate (n + 1) ho ++ hz :: (Z ++ (r :: rs)))))))
+      = some (S, n + 1, r :: rs) := by
+  rw [headTM_spec S n Z (r :: rs) hZ h, tapeBits_cons, rev_left]
+  simpa using decHead_spec S n (r :: rs) (fun b hb => h b (by simp [hb]))
+
+/-- **解码收口（`rest` 为空）**：读头停在填充空白上，解码末尾看到一格空白。 -/
+theorem headTM_decodes_nil (S n : ℕ) (Z : List ΓH) (hZ : Z.length = n + 1)
+    (h : ∀ b ∈ Z, b ≠ hm) :
+    decHead (tapeBits (headTM.run (headSteps S n)
+      (cfH 0 [] (List.replicate (S + 1) ho ++ hz ::
+        (List.replicate (n + 1) ho ++ hz :: (Z ++ []))))))
+      = some (S, n + 1, [hz]) := by
+  rw [headTM_spec S n Z [] (by simpa using hZ) (by simpa using h), tapeBits_nil, rev_left]
+  simpa [List.cons_append, List.append_assoc] using decHead_spec S n [hz] (by simp [hz_ne_hm])
+
+/-! ## 14. Bool 层：输入串 → 输出串 -/
+
+/-- `headTM.init` 在真实输入串上的形态。输入 = `unary (S+1) ++ unary (n+1) ++ z ++ rest`。 -/
+theorem init_eq (S n : ℕ) (z rest : List Bool) :
+    headTM.init (CodeBits.unary (S + 1) ++ (CodeBits.unary (n + 1) ++ (z ++ rest)))
+      = cfH 0 [] (List.replicate (S + 1) ho ++ hz ::
+          (List.replicate (n + 1) ho ++ hz :: (z.map inpB ++ rest.map inpB))) := by
+  have h1 : CodeBits.unary (S + 1) ++ (CodeBits.unary (n + 1) ++ (z ++ rest))
+      = true :: (List.replicate S true ++ false ::
+          (List.replicate (n + 1) true ++ false :: (z ++ rest))) := by
+    simp [CodeBits.unary, List.replicate_succ, List.cons_append, List.append_assoc]
+  rw [h1, TM.init]
+  simp [headTM, cfH, inpB, List.map_replicate, List.replicate_succ, List.cons_append,
+    List.append_assoc]
+
+/-- **整机运行（Bool 层输入）**：`unary (S+1) ++ unary (n+1) ++ z ++ rest`。 -/
+theorem headTM_run_bool (S n : ℕ) (z rest : List Bool) (hlen : z.length = n + 1) :
+    headTM.run (headSteps S n)
+      (headTM.init (CodeBits.unary (S + 1) ++ (CodeBits.unary (n + 1) ++ (z ++ rest))))
+      = cfH 9 (List.replicate (n + 1) hm ++
+          (hz :: (List.replicate (n + 1) hw ++ (hs :: List.replicate (S + 1) hy))))
+          (rest.map inpB) := by
+  rw [init_eq]
+  have hZm : (z.map inpB).length = n + 1 := by rw [List.length_map, hlen]
+  have hmem : ∀ b ∈ z.map inpB ++ rest.map inpB, b ≠ hm := by
+    intro b hb
+    simp only [List.mem_append, List.mem_map] at hb
+    rcases hb with ⟨x, _, rfl⟩ | ⟨x, _, rfl⟩
+    · exact inpB_ne_hm x
+    · exact inpB_ne_hm x
+  rw [headTM_spec S n (z.map inpB) (rest.map inpB) hZm hmem]
+
+/-- **与纯函数 `readHeader` 对齐**：机器解码出的 `(S, |z|)` = 纯函数读出的 `(S+1, |z|)` 各减哨兵。 -/
+theorem headTM_decodes_pure (S n : ℕ) (z rest : List Bool) (hlen : z.length = n + 1) :
+    (decHead (tapeBits (headTM.run (headSteps S n)
+      (headTM.init (CodeBits.unary (S + 1) ++ (CodeBits.unary (n + 1) ++ (z ++ rest))))))).map
+        (fun p => (p.1, p.2.1))
+      = (Tape.readHeader (CodeBits.unary (S + 1) ++
+          (CodeBits.unary (n + 1) ++ (z ++ rest)))).map
+        (fun p => (p.1 - 1, p.2.1.length)) := by
+  have hZm : (z.map inpB).length = n + 1 := by rw [List.length_map, hlen]
+  have hmem : ∀ b ∈ z.map inpB ++ rest.map inpB, b ≠ hm := by
+    intro b hb
+    simp only [List.mem_append, List.mem_map] at hb
+    rcases hb with ⟨x, _, rfl⟩ | ⟨x, _, rfl⟩
+    · exact inpB_ne_hm x
+    · exact inpB_ne_hm x
+  cases rest with
+  | nil =>
+    rw [init_eq]
+    simp only [List.map_nil]
+    rw [headTM_decodes_nil S n (z.map inpB) hZm (fun b hb => hmem b (by simp [hb])),
+      ← hlen, Tape.readHeader_append]
+    simp [hlen]
+  | cons r rs =>
+    rw [init_eq]
+    simp only [List.map_cons]
+    rw [headTM_decodes S n (z.map inpB) (inpB r) (List.map inpB rs) hZm
+        (fun b hb => hmem b (by simp [hb])), ← hlen, Tape.readHeader_append]
+    simp [hlen]
+
 end HeadTM
 end PvsNP
 
@@ -746,3 +977,14 @@ end PvsNP
 #print axioms PvsNP.HeadTM.mem_drop
 #print axioms PvsNP.HeadTM.loop_main_aux
 #print axioms PvsNP.HeadTM.loop_main
+#print axioms PvsNP.HeadTM.headTM_spec
+#print axioms PvsNP.HeadTM.tapeBits
+#print axioms PvsNP.HeadTM.rev_left
+#print axioms PvsNP.HeadTM.decHead_spec
+#print axioms PvsNP.HeadTM.headTM_decodes
+#print axioms PvsNP.HeadTM.headTM_decodes_nil
+#print axioms PvsNP.HeadTM.tapeBits_cons
+#print axioms PvsNP.HeadTM.skipM_rep
+#print axioms PvsNP.HeadTM.init_eq
+#print axioms PvsNP.HeadTM.headTM_run_bool
+#print axioms PvsNP.HeadTM.headTM_decodes_pure
