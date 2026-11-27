@@ -199,3 +199,4 @@ import PvsNP.ParseQueryTM
 import PvsNP.HeadTM
 import PvsNP.HeadTM2
 import PvsNP.HeadTM3
+import PvsNP.HeadTM4

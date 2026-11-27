@@ -668,3 +668,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.HeadTM3.decHead3_spec
 #print axioms PvsNP.HeadTM3.headTM3_decodes
 #print axioms PvsNP.HeadTM3.headTM3_input_headPrefix
+
+-- G5e：真实口径（`unary v = 1^v 0`）的头部解析
+#print axioms PvsNP.HeadTM4.scanGen0
+#print axioms PvsNP.HeadTM4.scanGenAll
+#print axioms PvsNP.HeadTM4.phase1_raw
+#print axioms PvsNP.HeadTM4.read3_raw
+#print axioms PvsNP.HeadTM4.read5_raw
+#print axioms PvsNP.HeadTM4.read12_raw
+#print axioms PvsNP.HeadTM4.skipM_hm_then
+#print axioms PvsNP.HeadTM4.decHead4_spec
+#print axioms PvsNP.HeadTM4.rev_left4
+#print axioms PvsNP.HeadTM4.headTM4_spec_real
+#print axioms PvsNP.HeadTM4.headTM4_spec_real_nil
+#print axioms PvsNP.HeadTM4.headTM4_decode_real
+#print axioms PvsNP.HeadTM4.headTM4_decode_real_nil
