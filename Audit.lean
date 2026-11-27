@@ -696,3 +696,23 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.TabTM.tabTM_tape_nil
 #print axioms PvsNP.TabTM.tabTM_decodes
 #print axioms PvsNP.TabTM.tabTM_decode_nil
+
+-- G5g：单带一元乘法 `ArithTM`
+#print axioms PvsNP.ArithTM.nHw_append
+#print axioms PvsNP.ArithTM.nHw_cons_z
+#print axioms PvsNP.ArithTM.nHw_rep_hw
+#print axioms PvsNP.ArithTM.nHw_blocks
+#print axioms PvsNP.ArithTM.copyTM_δ_o
+#print axioms PvsNP.ArithTM.copyTM_δ_z
+#print axioms PvsNP.ArithTM.copyTM_spec
+#print axioms PvsNP.ArithTM.mulSteps_eq
+#print axioms PvsNP.ArithTM.mulSteps_zero_left
+#print axioms PvsNP.ArithTM.mulSteps_zero_right
+#print axioms PvsNP.ArithTM.mulTM_spec
+#print axioms PvsNP.ArithTM.mulCount
+#print axioms PvsNP.ArithTM.mulTM_tape_count
+#print axioms PvsNP.ArithTM.mulTM_decodes
+#print axioms PvsNP.ArithTM.mulTM_zero_left
+#print axioms PvsNP.ArithTM.mulTM_zero_right
+#print axioms PvsNP.ArithTM.mulCount_zero_left
+#print axioms PvsNP.ArithTM.mulCount_zero_right
