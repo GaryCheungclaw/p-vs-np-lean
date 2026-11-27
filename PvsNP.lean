@@ -222,3 +222,5 @@ import PvsNP.PhaseLoop
 import PvsNP.PhaseHandoff
 import PvsNP.PhaseRearm
 import PvsNP.PhaseCycle
+import PvsNP.ApplyTMWalk
+import PvsNP.ApplyTM
