@@ -224,3 +224,4 @@ import PvsNP.PhaseRearm
 import PvsNP.PhaseCycle
 import PvsNP.ApplyTMWalk
 import PvsNP.ApplyTM
+import PvsNP.ApplyCompose
