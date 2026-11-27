@@ -202,3 +202,4 @@ import PvsNP.HeadTM3
 import PvsNP.HeadTM4
 import PvsNP.TabTM
 import PvsNP.ArithTM
+import PvsNP.SkipTM
