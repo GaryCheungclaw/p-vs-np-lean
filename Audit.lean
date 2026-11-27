@@ -744,3 +744,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Lookup.CfgH.decCellH_encCellH
 #print axioms PvsNP.Lookup.CfgH.encCfgH_length
 #print axioms PvsNP.Lookup.CfgH.embSH_encU
+#print axioms PvsNP.HoldCfg.holdCfg_spec
+#print axioms PvsNP.HoldCfg.holdCfg_spec_replicate
+#print axioms PvsNP.HoldCfg.roundStep
+#print axioms PvsNP.HoldCfg.loop_iter
+#print axioms PvsNP.HoldCfg.finish
