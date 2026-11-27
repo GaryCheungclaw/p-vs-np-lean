@@ -803,9 +803,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RoundCopy.emitSep_run
 #print axioms PvsNP.RoundCopy.toWall_safe
 
-#print axioms PvsNP.LoopClosed.pCost_eval
-#print axioms PvsNP.LoopClosed.T_sum
-#print axioms PvsNP.LoopClosed.T_closed
-#print axioms PvsNP.LoopClosed.regOf_eq_flatten
-#print axioms PvsNP.LoopClosed.s1b_spec_closed
-#print axioms PvsNP.LoopClosed.s1b_spec_shape
+#print axioms PvsNP.LoopS1b.pCost_eval
+#print axioms PvsNP.LoopS1b.T_sum
+#print axioms PvsNP.LoopS1b.T_closed
+#print axioms PvsNP.LoopS1b.regOf_eq_flatten
+#print axioms PvsNP.LoopS1b.s1b_spec_closed
+#print axioms PvsNP.LoopS1b.s1b_spec_shape
