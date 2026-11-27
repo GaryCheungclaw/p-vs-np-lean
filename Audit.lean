@@ -656,3 +656,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.HeadTM.init_eq
 #print axioms PvsNP.HeadTM.headTM_run_bool
 #print axioms PvsNP.HeadTM.headTM_decodes_pure
+
+/-! ### G5c：headTM2（读头部五段） -/
+#print axioms PvsNP.HeadTM2.scanGen
+#print axioms PvsNP.HeadTM2.scanK
+#print axioms PvsNP.HeadTM2.scanM
+#print axioms PvsNP.HeadTM2.headTM2_spec
+#print axioms PvsNP.HeadTM2.decHead2_spec
+#print axioms PvsNP.HeadTM2.headTM2_decodes
