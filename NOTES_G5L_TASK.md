@@ -9,7 +9,7 @@
 
 1. **符号嵌入** `embSH : ΓL → ΓH`，逐条定义：
    `z ↦ hz(0)`、`o ↦ ho(1)`、`s ↦ hs(9)`、`x ↦ hx(3)`、`w ↦ 2`、`y ↦ 4`、`t ↦ 6`
-   以及 `embSH_inj : Function.Injective embL`（`decide` 或 `fin_cases`）。
+   以及 `embSH_inj : Function.Injective embSH`（`decide` 或 `fin_cases`）。
    顺带给 `embSH` 在 2/4/6 上的取值起名字（`embW`/`embY`/`embT`），后面要引用。
 
 2. **ΓH 版一元段**：
