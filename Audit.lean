@@ -734,3 +734,7 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.WalkLeft.walkRightGen_halt
 #print axioms PvsNP.WalkLeft.walkRightGen_hz
 #print axioms PvsNP.WalkLeft.walkRoundGen
+#print axioms PvsNP.SkipDyn.skipDynTM_run
+#print axioms PvsNP.SkipDyn.skipDynTM_halt
+#print axioms PvsNP.SkipDyn.skipDynTM_tape
+#print axioms PvsNP.SkipDyn.skipDynSteps
