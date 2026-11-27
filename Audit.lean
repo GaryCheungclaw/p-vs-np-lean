@@ -636,3 +636,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.sliceGapStrictFor_imp
 #print axioms PvsNP.bgs_collapse_of_dspace_and_slice
 #print axioms PvsNP.codeOracle_route_of_obligations_strict
+
+-- G5 切片一（ParseSeg）：一元段读取机 segTM
+#print axioms PvsNP.ParseSeg.segTM_spec
+#print axioms PvsNP.ParseSeg.segTM_decU
+#print axioms PvsNP.ParseSeg.segTM_decodes
