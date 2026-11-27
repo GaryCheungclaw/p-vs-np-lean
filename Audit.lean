@@ -7,6 +7,7 @@ import PvsNP.LoopS1b
 import PvsNP.LoopClosed
 import PvsNP.PhaseLoop
 import PvsNP.PhaseHandoff
+import PvsNP.CarryBackRead3
 import PvsNP.Complexity
 import PvsNP.Main
 import PvsNP.TqbfRoute
@@ -826,3 +827,16 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.PhaseLoop.phase_region_pass
 #print axioms PvsNP.PhaseLoop.phase_then_round
 #print axioms PvsNP.PhaseLoop.phase_handoff
+
+#print axioms PvsNP.CarryBack.walkGen
+#print axioms PvsNP.CarryBack.walkGen_tape
+#print axioms PvsNP.CarryBack.walkToHs
+#print axioms PvsNP.CarryBack.carryToCfg
+#print axioms PvsNP.CarryBack.carryToCfg_tape
+#print axioms PvsNP.CarryBack.carryToCfg_halt
+#print axioms PvsNP.CarryBackRead3.trail_length
+#print axioms PvsNP.CarryBackRead3.read3_carry
+#print axioms PvsNP.CarryBackRead3.read3_then_carry
+#print axioms PvsNP.CarryBackRead3.read3_then_carry_tape
+#print axioms PvsNP.CarryBackRead3.carrySteps
+#print axioms PvsNP.CarryBackRead3.totalSteps
