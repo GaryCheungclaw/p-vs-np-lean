@@ -1,4 +1,5 @@
 import PvsNP.TuringMachine
+import PvsNP.WalkWall
 import PvsNP.Complexity
 import PvsNP.Main
 import PvsNP.TqbfRoute
@@ -771,3 +772,7 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Fetch3H.demo_fetch3H
 
 #print axioms PvsNP.HoldCfgH.holdCfgH_spec
+
+#print axioms PvsNP.WalkWall.toWallTM
+#print axioms PvsNP.WalkWall.toWall_run
+#print axioms PvsNP.WalkWall.toWall_halt
