@@ -631,3 +631,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.runInSpace_castCfg
 #print axioms PvsNP.acceptsInSpaceBound_eq
 #print axioms PvsNP.tableTM_strict_decides
+
+-- 严格切片义务（SliceStrict）：SliceGapStrictFor + 严格口径坍缩装配
+#print axioms PvsNP.sliceGapStrictFor_imp
+#print axioms PvsNP.bgs_collapse_of_dspace_and_slice
+#print axioms PvsNP.codeOracle_route_of_obligations_strict

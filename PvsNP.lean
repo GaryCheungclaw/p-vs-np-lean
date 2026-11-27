@@ -192,3 +192,4 @@ import PvsNP.PadInput
 import PvsNP.T9Loop11
 import PvsNP.Clock
 import PvsNP.ClockStrict
+import PvsNP.SliceStrict
