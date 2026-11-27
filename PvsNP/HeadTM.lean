@@ -453,6 +453,259 @@ theorem phase1 (S n : ℕ) (L0 : List ΓH) (t : List ΓH) :
   rw [cfH_cons]
   exact scan2 n (hs :: (List.replicate S hy ++ hy :: L0)) hz t hz_ne_ho
 
+/-! ## 8. 循环主体（状态 4/5/6 → 2） -/
+
+/-- `rep` 的一个移位形态：`a^j ++ a :: X = a :: (a^j ++ X)`。 -/
+theorem rep_shift (j : ℕ) (a : ΓH) (X : List ΓH) :
+    List.replicate j a ++ a :: X = a :: (List.replicate j a ++ X) := by
+  rw [rep_cons_append j a X, rep_succ_append j a X]
+
+/-- **吃一格计数格**：状态 4 从计数器块最右格 `hw` 左行 `j` 格到 `hx`，涂成 `hw` 转状态 5。 -/
+theorem eat_run (j : ℕ) (L : List ΓH) (R0 : List ΓH) :
+    headTM.run (j + 1 + 1) ⟨4, List.replicate j hw ++ hx :: L, hw, R0⟩
+      = ⟨5, hw :: L, hw, List.replicate j hw ++ R0⟩ := by
+  rw [TM.run_add (M := headTM) (j + 1) 1, walk_eat j L hx R0, rep_cons_append j hw R0,
+    rep_succ_append j hw R0]
+  exact st_eat_x L hw (List.replicate j hw ++ R0)
+
+/-- **回程过计数器块**：状态 5 右行 `j` 格 `hw` 撞 `z2`，右移转状态 6。 -/
+theorem bk_run (j : ℕ) (L : List ΓH) (b : ΓH) (t : List ΓH) :
+    headTM.run (j + 1 + 1)
+      ⟨5, hw :: L, hw, List.replicate j hw ++ hz :: b :: t⟩
+      = ⟨6, hz :: (List.replicate (j + 1) hw ++ hw :: L), b, t⟩ := by
+  rw [TM.run_add (M := headTM) (j + 1) 1, walk_bk j (hw :: L) (b :: t),
+    rep_cons_append j hw (hw :: L)]
+  exact st_bk_z (List.replicate (j + 1) hw ++ hw :: L) b t
+
+/-- **标记一格**：状态 6 右行 `j` 格 `hm` 停在 `a`（≠`hm`），写 `hm` 回状态 2。 -/
+theorem mark_run (j : ℕ) (L : List ΓH) (a : ΓH) (t : List ΓH) (h : a ≠ hm) :
+    headTM.run (j + 1 + 1) ⟨6, L, hm, List.replicate j hm ++ a :: t⟩
+      = cfH 2 (hm :: (List.replicate j hm ++ hm :: L)) t := by
+  rw [TM.run_add (M := headTM) (j + 1) 1, walk_bk2 j L a t]
+  exact st_bk2_mark (List.replicate j hm ++ hm :: L) a t h
+
+/-- **一整圈**：状态 2 起，吃一格计数格 + 标记一格 `z` 块，回状态 2（`4k+5` 步）。 -/
+theorem loop_iter (k : ℕ) (X' : List ΓH) (B : List ΓH) (a : ΓH) (t : List ΓH) (h : a ≠ hm) :
+    headTM.run (4 * k + 5)
+      (cfH 2 (List.replicate k hm ++ (hz :: (List.replicate k hw ++ (hx :: (X' ++ (hs :: B)))))) (a :: t))
+      = cfH 2 (List.replicate (k + 1) hm ++ (hz :: (List.replicate (k + 1) hw ++ (X' ++ (hs :: B))))) t := by
+  cases k with
+  | zero =>
+    show headTM.run (4 * 0 + 5) (cfH 2 (hz :: (hx :: (X' ++ (hs :: B)))) (a :: t))
+      = cfH 2 (hm :: (hz :: (hw :: (X' ++ (hs :: B))))) t
+    have h1 : headTM.run 1 (cfH 2 (hz :: (hx :: (X' ++ (hs :: B)))) (a :: t))
+        = ⟨3, hx :: (X' ++ (hs :: B)), hz, a :: t⟩ := by
+      rw [cfH_cons]; exact st_chk hz (hx :: (X' ++ (hs :: B))) a t
+    have h2 : headTM.run 1 ⟨3, hx :: (X' ++ (hs :: B)), hz, a :: t⟩
+        = ⟨4, X' ++ (hs :: B), hx, hz :: a :: t⟩ :=
+      st_lk_other hx (X' ++ (hs :: B)) hz (a :: t) hz_ne_hm
+    have h3 : headTM.run 1 ⟨4, X' ++ (hs :: B), hx, hz :: a :: t⟩
+        = ⟨5, hw :: (X' ++ (hs :: B)), hz, a :: t⟩ :=
+      st_eat_x (X' ++ (hs :: B)) hz (a :: t)
+    have h4 : headTM.run 1 ⟨5, hw :: (X' ++ (hs :: B)), hz, a :: t⟩
+        = ⟨6, hz :: (hw :: (X' ++ (hs :: B))), a, t⟩ :=
+      st_bk_z (hw :: (X' ++ (hs :: B))) a t
+    have h5 : headTM.run 1 ⟨6, hz :: (hw :: (X' ++ (hs :: B))), a, t⟩
+        = cfH 2 (hm :: (hz :: (hw :: (X' ++ (hs :: B))))) t :=
+      st_bk2_mark (hz :: (hw :: (X' ++ (hs :: B)))) a t h
+    rw [show (4:ℕ) * 0 + 5 = 1 + (1 + (1 + (1 + 1))) from by omega,
+      TM.run_add (M := headTM) 1 (1 + (1 + (1 + 1))), h1,
+      TM.run_add (M := headTM) 1 (1 + (1 + 1)), h2,
+      TM.run_add (M := headTM) 1 (1 + 1), h3,
+      TM.run_add (M := headTM) 1 1, h4, h5]
+  | succ k' =>
+    show headTM.run (4 * (k' + 1) + 5)
+        (cfH 2 (List.replicate (k' + 1) hm ++ (hz :: (List.replicate (k' + 1) hw ++ (hx :: (X' ++ (hs :: B)))))) (a :: t))
+      = cfH 2 (List.replicate ((k' + 1) + 1) hm ++ (hz :: (List.replicate ((k' + 1) + 1) hw ++ (X' ++ (hs :: B))))) t
+    have h1 : headTM.run 1
+        (cfH 2 (List.replicate (k' + 1) hm ++ (hz :: (List.replicate (k' + 1) hw ++ (hx :: (X' ++ (hs :: B)))))) (a :: t))
+        = ⟨3, List.replicate k' hm ++ (hz :: (List.replicate (k' + 1) hw ++ (hx :: (X' ++ (hs :: B))))), hm, a :: t⟩ := by
+      rw [cfH_cons]; exact st_chk hm _ a t
+    have h2 : headTM.run (k' + 1)
+        ⟨3, List.replicate k' hm ++ (hz :: (List.replicate (k' + 1) hw ++ (hx :: (X' ++ (hs :: B))))), hm, a :: t⟩
+        = ⟨3, List.replicate (k' + 1) hw ++ (hx :: (X' ++ (hs :: B))), hz,
+            List.replicate (k' + 1) hm ++ a :: t⟩ := by
+      rw [walk_lk k' (List.replicate (k' + 1) hw ++ (hx :: (X' ++ (hs :: B)))) hz (a :: t),
+        rep_cons_append k' hm (a :: t)]
+    have h3 : headTM.run 1
+        ⟨3, List.replicate (k' + 1) hw ++ (hx :: (X' ++ (hs :: B))), hz, List.replicate (k' + 1) hm ++ a :: t⟩
+        = ⟨4, List.replicate k' hw ++ (hx :: (X' ++ (hs :: B))), hw,
+            hz :: (List.replicate (k' + 1) hm ++ a :: t)⟩ :=
+      st_lk_other hw (List.replicate k' hw ++ (hx :: (X' ++ (hs :: B)))) hz _ hz_ne_hm
+    have h4 : headTM.run ((k' + 1) + 1)
+        ⟨4, List.replicate k' hw ++ (hx :: (X' ++ (hs :: B))), hw,
+          hz :: (List.replicate (k' + 1) hm ++ a :: t)⟩
+        = ⟨5, hw :: (X' ++ (hs :: B)), hw,
+            List.replicate k' hw ++ (hz :: (List.replicate (k' + 1) hm ++ a :: t))⟩ :=
+      eat_run k' (X' ++ (hs :: B)) (hz :: (List.replicate (k' + 1) hm ++ a :: t))
+    have h5 : headTM.run ((k' + 1) + 1)
+        ⟨5, hw :: (X' ++ (hs :: B)), hw,
+          List.replicate k' hw ++ (hz :: (List.replicate (k' + 1) hm ++ a :: t))⟩
+        = ⟨6, hz :: (List.replicate (k' + 1) hw ++ (hw :: (X' ++ (hs :: B)))), hm,
+            List.replicate k' hm ++ a :: t⟩ := by
+      rw [rep_succ_append k' hm (a :: t)]
+      exact bk_run k' (X' ++ (hs :: B)) hm (List.replicate k' hm ++ a :: t)
+    have h6 : headTM.run ((k' + 1) + 1)
+        ⟨6, hz :: (List.replicate (k' + 1) hw ++ (hw :: (X' ++ (hs :: B)))), hm,
+          List.replicate k' hm ++ a :: t⟩
+        = cfH 2 (hm :: (List.replicate k' hm ++ (hm :: hz ::
+            (List.replicate (k' + 1) hw ++ (hw :: (X' ++ (hs :: B))))))) t :=
+      mark_run k' (hz :: (List.replicate (k' + 1) hw ++ (hw :: (X' ++ (hs :: B))))) a t h
+    rw [show (4:ℕ) * (k' + 1) + 5
+          = 1 + ((k' + 1) + (1 + (((k' + 1) + 1) + (((k' + 1) + 1) + ((k' + 1) + 1))))) from by omega,
+      TM.run_add (M := headTM) 1 ((k' + 1) + (1 + (((k' + 1) + 1) + (((k' + 1) + 1) + ((k' + 1) + 1))))), h1,
+      TM.run_add (M := headTM) (k' + 1) (1 + (((k' + 1) + 1) + (((k' + 1) + 1) + ((k' + 1) + 1)))), h2,
+      TM.run_add (M := headTM) 1 (((k' + 1) + 1) + (((k' + 1) + 1) + ((k' + 1) + 1))), h3,
+      TM.run_add (M := headTM) ((k' + 1) + 1) (((k' + 1) + 1) + ((k' + 1) + 1)), h4,
+      TM.run_add (M := headTM) ((k' + 1) + 1) ((k' + 1) + 1), h5, h6,
+      rep_cons_append k' hm (hz :: (List.replicate (k' + 1) hw ++ (hw :: (X' ++ (hs :: B))))),
+      rep_cons_append (k' + 1) hw (X' ++ (hs :: B)),
+      ← rep_succ_append (k' + 1) hm (hz :: (List.replicate ((k' + 1) + 1) hw ++ (X' ++ (hs :: B))))]
+
+/-- `cfH` 形态的循环一圈（右带可为空）。 -/
+theorem loop_iter_cf (k : ℕ) (X' : List ΓH) (B : List ΓH) (R0 : List ΓH)
+    (h : ∀ b ∈ R0, b ≠ hm) :
+    headTM.run (4 * k + 5)
+      (cfH 2 (List.replicate k hm ++ (hz :: (List.replicate k hw ++ (hx :: (X' ++ (hs :: B)))))) R0)
+      = cfH 2 (List.replicate (k + 1) hm ++ (hz :: (List.replicate (k + 1) hw ++ (X' ++ (hs :: B))))) (R0.drop 1) := by
+  cases R0 with
+  | nil => exact loop_iter k X' B hz [] hz_ne_hm
+  | cons a t => exact loop_iter k X' B a t (h a (by simp))
+
+/-! ## 9. 收尾两态（状态 2 → 9） -/
+
+/-- **收尾·零格**：计数器块已空（`z` 块为空），6 步停机。 -/
+theorem final_zero (B : List ΓH) (a : ΓH) (t : List ΓH) (h : a ≠ hm) :
+    headTM.run 6 (cfH 2 (hz :: (hs :: B)) (a :: t)) = cfH 9 (hz :: (hs :: B)) (a :: t) := by
+  have h1 : headTM.run 1 (cfH 2 (hz :: (hs :: B)) (a :: t)) = ⟨3, hs :: B, hz, a :: t⟩ := by
+    rw [cfH_cons]; exact st_chk hz (hs :: B) a t
+  have h2 : headTM.run 1 ⟨3, hs :: B, hz, a :: t⟩ = ⟨4, B, hs, hz :: a :: t⟩ :=
+    st_lk_other hs B hz (a :: t) hz_ne_hm
+  have h3 : headTM.run 1 ⟨4, B, hs, hz :: a :: t⟩ = ⟨7, B, hs, hz :: a :: t⟩ :=
+    st_eat_stop B hs (hz :: a :: t) hs_ne_hx hs_ne_hw
+  have h4 : headTM.run 1 ⟨7, B, hs, hz :: a :: t⟩ = ⟨7, hs :: B, hz, a :: t⟩ :=
+    st_ret_pass B hs hz (a :: t) hs_ne_hz
+  have h5 : headTM.run 1 ⟨7, hs :: B, hz, a :: t⟩ = cfH 8 (hz :: (hs :: B)) (a :: t) :=
+    st_ret_z (hs :: B) (a :: t)
+  have h6 : headTM.run 1 (cfH 8 (hz :: (hs :: B)) (a :: t))
+      = cfH 9 (hz :: (hs :: B)) (a :: t) := by
+    rw [cfH_cons]; exact st_re2_stop (hz :: (hs :: B)) a t h
+  rw [show (6:ℕ) = 1 + (1 + (1 + (1 + (1 + 1)))) from by omega,
+    TM.run_add (M := headTM) 1 (1 + (1 + (1 + (1 + 1)))), h1,
+    TM.run_add (M := headTM) 1 (1 + (1 + (1 + 1))), h2,
+    TM.run_add (M := headTM) 1 (1 + (1 + 1)), h3,
+    TM.run_add (M := headTM) 1 (1 + 1), h4,
+    TM.run_add (M := headTM) 1 1, h5, h6]
+
+/-- **收尾·非零**：`z` 块有 `j+1` 格，`4(j+1)+6` 步停机、读头停在 `rest` 首符号。 -/
+theorem final_succ (j : ℕ) (B : List ΓH) (a : ΓH) (t : List ΓH) (h : a ≠ hm) :
+    headTM.run (4 * (j + 1) + 6)
+      (cfH 2 (List.replicate (j + 1) hm ++ (hz :: (List.replicate (j + 1) hw ++ (hs :: B)))) (a :: t))
+      = cfH 9 (List.replicate (j + 1) hm ++ (hz :: (List.replicate (j + 1) hw ++ (hs :: B)))) (a :: t) := by
+  have h1 : headTM.run 1
+      (cfH 2 (List.replicate (j + 1) hm ++ (hz :: (List.replicate (j + 1) hw ++ (hs :: B)))) (a :: t))
+      = ⟨3, List.replicate j hm ++ (hz :: (List.replicate (j + 1) hw ++ (hs :: B))), hm, a :: t⟩ := by
+    rw [cfH_cons]; exact st_chk hm _ a t
+  have h2 : headTM.run (j + 1)
+      ⟨3, List.replicate j hm ++ (hz :: (List.replicate (j + 1) hw ++ (hs :: B))), hm, a :: t⟩
+      = ⟨3, List.replicate (j + 1) hw ++ (hs :: B), hz, List.replicate (j + 1) hm ++ a :: t⟩ := by
+    rw [walk_lk j (List.replicate (j + 1) hw ++ (hs :: B)) hz (a :: t), rep_cons_append j hm (a :: t)]
+  have h3 : headTM.run 1
+      ⟨3, List.replicate (j + 1) hw ++ (hs :: B), hz, List.replicate (j + 1) hm ++ a :: t⟩
+      = ⟨4, List.replicate j hw ++ (hs :: B), hw, hz :: (List.replicate (j + 1) hm ++ a :: t)⟩ :=
+    st_lk_other hw (List.replicate j hw ++ (hs :: B)) hz _ hz_ne_hm
+  have h4 : headTM.run (j + 1)
+      ⟨4, List.replicate j hw ++ (hs :: B), hw, hz :: (List.replicate (j + 1) hm ++ a :: t)⟩
+      = ⟨4, B, hs, List.replicate j hw ++ hw :: (hz :: (List.replicate (j + 1) hm ++ a :: t))⟩ :=
+    walk_eat j B hs (hz :: (List.replicate (j + 1) hm ++ a :: t))
+  have h5 : headTM.run 1
+      ⟨4, B, hs, List.replicate j hw ++ hw :: (hz :: (List.replicate (j + 1) hm ++ a :: t))⟩
+      = ⟨7, B, hs, List.replicate j hw ++ hw :: (hz :: (List.replicate (j + 1) hm ++ a :: t))⟩ :=
+    st_eat_stop B hs _ hs_ne_hx hs_ne_hw
+  have h6 : headTM.run 1
+      ⟨7, B, hs, List.replicate j hw ++ hw :: (hz :: (List.replicate (j + 1) hm ++ a :: t))⟩
+      = ⟨7, hs :: B, hw, List.replicate j hw ++ hz :: (List.replicate (j + 1) hm ++ a :: t)⟩ := by
+    rw [rep_shift j hw (hz :: (List.replicate (j + 1) hm ++ a :: t))]
+    exact st_ret_pass B hs hw (List.replicate j hw ++ hz :: (List.replicate (j + 1) hm ++ a :: t)) hs_ne_hz
+  have h7 : headTM.run ((j + 1) + 1)
+      ⟨7, hs :: B, hw, List.replicate j hw ++ hz :: (List.replicate (j + 1) hm ++ a :: t)⟩
+      = cfH 8 (hz :: (List.replicate j hw ++ hw :: (hs :: B))) (List.replicate (j + 1) hm ++ a :: t) :=
+    ret_run j (hs :: B) (List.replicate (j + 1) hm ++ a :: t)
+  have h8 : headTM.run ((j + 1) + 1)
+      (cfH 8 (hz :: (List.replicate j hw ++ hw :: (hs :: B))) (List.replicate (j + 1) hm ++ a :: t))
+      = cfH 9 (List.replicate j hm ++ hm :: (hz :: (List.replicate j hw ++ hw :: (hs :: B)))) (a :: t) := by
+    rw [rep_succ_append j hm (a :: t), cfH_cons]
+    exact re2_run j _ a t h
+  rw [show (4:ℕ) * (j + 1) + 6
+        = 1 + ((j + 1) + (1 + ((j + 1) + (1 + (1 + (((j + 1) + 1) + ((j + 1) + 1))))))) from by omega,
+    TM.run_add (M := headTM) 1 ((j + 1) + (1 + ((j + 1) + (1 + (1 + (((j + 1) + 1) + ((j + 1) + 1))))))), h1,
+    TM.run_add (M := headTM) (j + 1) (1 + ((j + 1) + (1 + (1 + (((j + 1) + 1) + ((j + 1) + 1)))))), h2,
+    TM.run_add (M := headTM) 1 ((j + 1) + (1 + (1 + (((j + 1) + 1) + ((j + 1) + 1))))), h3,
+    TM.run_add (M := headTM) (j + 1) (1 + (1 + (((j + 1) + 1) + ((j + 1) + 1)))), h4,
+    TM.run_add (M := headTM) 1 (1 + (((j + 1) + 1) + ((j + 1) + 1))), h5,
+    TM.run_add (M := headTM) 1 (((j + 1) + 1) + ((j + 1) + 1)), h6,
+    TM.run_add (M := headTM) ((j + 1) + 1) ((j + 1) + 1), h7, h8,
+    rep_cons_append j hm (hz :: (List.replicate j hw ++ hw :: (hs :: B))),
+    rep_cons_append j hw (hs :: B)]
+
+/-- `cfH` 形态的收尾（右带可为空）。 -/
+theorem final_all (k : ℕ) (B : List ΓH) (R0 : List ΓH) (h : ∀ b ∈ R0, b ≠ hm) :
+    headTM.run (4 * k + 6)
+      (cfH 2 (List.replicate k hm ++ (hz :: (List.replicate k hw ++ (hs :: B)))) R0)
+      = cfH 9 (List.replicate k hm ++ (hz :: (List.replicate k hw ++ (hs :: B)))) R0 := by
+  cases R0 with
+  | nil =>
+    cases k with
+    | zero => exact final_zero B hz [] hz_ne_hm
+    | succ j => exact final_succ j B hz [] hz_ne_hm
+  | cons a t =>
+    cases k with
+    | zero => exact final_zero B a t (h a (by simp))
+    | succ j => exact final_succ j B a t (h a (by simp))
+
+/-! ## 10. 主循环（对剩余 `z` 块长度归纳） -/
+
+/-- 往下取一块的成员仍不是 `hm`。 -/
+theorem mem_drop {l : List ΓH} {n : ℕ} {b : ΓH} (hb : b ∈ l.drop n) : b ∈ l := by
+  induction l generalizing n with
+  | nil => simp at hb
+  | cons a t ih =>
+    cases n with
+    | zero => exact hb
+    | succ n => exact List.mem_cons_of_mem a (ih (by simpa using hb))
+
+/-- **主循环**：已做 `k` 圈、还剩 `p` 个计数器格时，整段 `2p² + 7p + 4kp + 4k + 6` 步停机。 -/
+theorem loop_main_aux (p : ℕ) :
+    ∀ (k : ℕ) (B R0 : List ΓH), (∀ b ∈ R0, b ≠ hm) →
+      headTM.run (2 * p * p + 7 * p + 4 * k * p + 4 * k + 6)
+        (cfH 2 (List.replicate k hm ++ (hz :: (List.replicate k hw ++ (List.replicate p hx ++ (hs :: B))))) R0)
+        = cfH 9 (List.replicate (k + p) hm ++ (hz :: (List.replicate (k + p) hw ++ (hs :: B)))) (R0.drop p) := by
+  induction p with
+  | zero =>
+    intro k B R0 h
+    simpa using final_all k B R0 h
+  | succ p' ih =>
+    intro k B R0 h
+    rw [show List.replicate (Nat.succ p') hx ++ (hs :: B)
+          = List.replicate (p' + 1) hx ++ (hs :: B) from rfl,
+      rep_succ_append p' hx (hs :: B)]
+    rw [show (2:ℕ) * (p' + 1) * (p' + 1) + 7 * (p' + 1) + 4 * k * (p' + 1) + 4 * k + 6
+          = (4 * k + 5) + (2 * p' * p' + 7 * p' + 4 * (k + 1) * p' + 4 * (k + 1) + 6) from by ring]
+    rw [TM.run_add (M := headTM) (4 * k + 5)
+        (2 * p' * p' + 7 * p' + 4 * (k + 1) * p' + 4 * (k + 1) + 6),
+      loop_iter_cf k (List.replicate p' hx) B R0 h,
+      show k + (p' + 1) = (k + 1) + p' from by omega,
+      show R0.drop (p' + 1) = (R0.drop 1).drop p' from by
+        rw [List.drop_drop, Nat.add_comm]]
+    exact ih (k + 1) B (R0.drop 1) (fun b hb => h b (mem_drop hb))
+
+/-- **主循环（从 0 起）**：`z` 块 `N` 格、`rest` 无 `hm` 时，`2N²+7N+6` 步停机。 -/
+theorem loop_main (N : ℕ) (B : List ΓH) (R0 : List ΓH) (h : ∀ b ∈ R0, b ≠ hm) :
+    headTM.run (2 * N * N + 7 * N + 6)
+      (cfH 2 (hz :: (List.replicate N hx ++ (hs :: B))) R0)
+      = cfH 9 (List.replicate N hm ++ (hz :: (List.replicate N hw ++ (hs :: B)))) (R0.drop N) := by
+  simpa using loop_main_aux N 0 B R0 h
+
 /-! ## 与纯函数层对齐（已证） -/
 
 /-- **与 `Tape.readHeader` 一致**：头部三段读回来就是 `(S, z, rest)`。 -/
@@ -481,3 +734,15 @@ end PvsNP
 #print axioms PvsNP.HeadTM.scan2
 #print axioms PvsNP.HeadTM.phase1
 #print axioms PvsNP.HeadTM.headTM_pure
+#print axioms PvsNP.HeadTM.rep_shift
+#print axioms PvsNP.HeadTM.eat_run
+#print axioms PvsNP.HeadTM.bk_run
+#print axioms PvsNP.HeadTM.mark_run
+#print axioms PvsNP.HeadTM.loop_iter
+#print axioms PvsNP.HeadTM.loop_iter_cf
+#print axioms PvsNP.HeadTM.final_zero
+#print axioms PvsNP.HeadTM.final_succ
+#print axioms PvsNP.HeadTM.final_all
+#print axioms PvsNP.HeadTM.mem_drop
+#print axioms PvsNP.HeadTM.loop_main_aux
+#print axioms PvsNP.HeadTM.loop_main

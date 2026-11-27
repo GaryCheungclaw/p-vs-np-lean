@@ -75,3 +75,39 @@
 
 第一轮在 `List.replicate` 下标上反复撞击，15 轮只绿一半。本轮先补 `rep_add`、
 统一 `Nat.add` 形态，再写长链，四步一次通过（编译 3 轮内清零）。以后照此办理。
+
+---
+
+# 第三轮（2026-11-27 12:2x）：循环主体证完 ✅
+
+## 本轮新增（编译绿、零 sorry、公理只 propext/Quot.sound）
+
+* `rep_shift`（`rep_shift j a X : a^j ++ a::X = a :: (a^j ++ X)`，把 `b :: t` 形态喂给单步引理用）。
+* `eat_run j L R0`（`j+2` 步）：状态 4 左行 `j` 个 `hw` 到 `hx`，涂 `hw`，状态 5。`= walk_eat + st_eat_x`。
+* `bk_run j L b t`（`j+2` 步）：状态 5 右行 `j` 个 `hw` 撞 `z2`，转 6，左带得 `z2 :: hw^(j+1) ++ hw :: L`。
+* `mark_run j L a t`（`j+2` 步）：状态 6 右行 `j` 个 `hm` 停 `a`，写 `hm` 回状态 2。
+* **`loop_iter k X' B a t`（`4k+5` 步）**：一整圈。`k=0` 走 5 个单步；`k=k'+1` 走
+  `st_chk 1 + walk_lk k' (k'+1) + st_lk_other 1 + eat_run k' (k'+2) + bk_run k' (k'+2) + mark_run k' (k'+2) = 4k'+9 = 4k+5`。
+* `loop_iter_cf`：`cfH` 形态（右带可空，空时用 `hz :: []` 恒等 + `hz_ne_hm`）。
+* `final_zero`（6 步）/ `final_succ j`（`4(j+1)+6` 步）/ `final_all k`（`4k+6`，含两分支）。
+* `mem_drop`（`b ∈ l.drop n → b ∈ l`，纯 `propext`）。
+* **`loop_main_aux p k`（`2p² + 7p + 4kp + 4k + 6` 步）** + **`loop_main N`（`2N²+7N+6` 步）**。
+
+## 🔴 几何/步数校正（本轮实测，覆盖上一轮笔记）
+
+上一轮笔记写 `headSteps S n = (S+1)+(n+1)+loopFrom 0 n+(4n+6)`、`loopFrom m (k+1) = loopFrom m k + (4(m+k)+5)`。
+**实测不对**：`phase1` 产出 `x^(n+1)` 个计数器格，循环要跑 **`n+1` 圈**（每圈吃一格）——
+即 `loopFrom 0 (n+1)`；`(w)` 那个数也只到 `4n+6` 的收尾（对应 `N=n+1` 格）。
+
+正确总量（N := 计数器格数 = `z` 块长度）：
+* 一圈 = `4k+5`（k = 已做圈数，0 起）。
+* 收尾 = `4N+6`（N=0 时 = 6）。
+* 合计 = `Σ_{k<N}(4k+5) + 4N+6 = 2N² + 7N + 6`。`#eval` 实测 N=1/2/3 → 15/28/45 ✓。
+
+整机（接 `phase1`）：`headSteps S n = (S+2) + (n+2) + (2N²+7N+6)`，`N = n+1`；Θ(S+n²)。
+
+布局（停机）：`y^(S+1) hs hw^N z2 hm^N | rest 首符号`（rest 空 → 读头在空白 `hz`）。
+
+下一轮：`headTM_spec`（`phase1` ∘ `loop_main`，注意 `z` 块长度 = `n+1` 这层参数换算）→
+`headTM_tape`（带子内容）→ `decHead`/`decHead_spec` → `headTM_decodes` → `init_eq` → `headTM_run_bool`。
+解码假设：`rest` 各符号 ≠ `hm`（`loop_main` 要的就是 `∀ b ∈ R0, b ≠ hm`）。
