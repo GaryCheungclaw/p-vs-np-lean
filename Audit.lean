@@ -7,6 +7,8 @@ import PvsNP.LoopS1b
 import PvsNP.LoopClosed
 import PvsNP.PhaseLoop
 import PvsNP.PhaseHandoff
+import PvsNP.PhaseRearm
+import PvsNP.PhaseCycle
 import PvsNP.CarryBackRead3
 import PvsNP.Complexity
 import PvsNP.Main
@@ -827,6 +829,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.PhaseLoop.phase_region_pass
 #print axioms PvsNP.PhaseLoop.phase_then_round
 #print axioms PvsNP.PhaseLoop.phase_handoff
+#print axioms PvsNP.PhaseLoop.rearmTM
+#print axioms PvsNP.PhaseLoop.rearm_pre
+#print axioms PvsNP.PhaseLoop.rearm_run
+#print axioms PvsNP.PhaseLoop.rearm_safe
+#print axioms PvsNP.PhaseLoop.TS
+#print axioms PvsNP.PhaseLoop.loop_short
+#print axioms PvsNP.PhaseLoop.loop_short_safe
+#print axioms PvsNP.PhaseLoop.cycle_loop
+#print axioms PvsNP.PhaseLoop.cycle_rearm
+#print axioms PvsNP.PhaseLoop.cycle_handoff
+#print axioms PvsNP.PhaseLoop.cycCost
+#print axioms PvsNP.PhaseLoop.cycle_bound
 
 #print axioms PvsNP.CarryBack.walkGen
 #print axioms PvsNP.CarryBack.walkGen_tape
