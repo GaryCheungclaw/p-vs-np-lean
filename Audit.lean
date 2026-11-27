@@ -664,3 +664,7 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.HeadTM2.headTM2_spec
 #print axioms PvsNP.HeadTM2.decHead2_spec
 #print axioms PvsNP.HeadTM2.headTM2_decodes
+#print axioms PvsNP.HeadTM3.headTM3_spec
+#print axioms PvsNP.HeadTM3.decHead3_spec
+#print axioms PvsNP.HeadTM3.headTM3_decodes
+#print axioms PvsNP.HeadTM3.headTM3_input_headPrefix
