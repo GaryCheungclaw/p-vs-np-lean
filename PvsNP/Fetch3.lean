@@ -29,7 +29,7 @@ import PvsNP.Read3TM
 
 ## 与任务卡的差异（如实记录）
 
-1. 任务卡写「`arithTM` 算 `idx = q*m+g`」。仓库里**没有** `arithTM`：`ArithTM.lean` 的成品是
+1. 任务卡写「arith 段机器算 idx = q*m+g」。仓库里**还没有**这台机器（未建，见下文缺口）：`ArithTM.lean` 的成品是
    `mulTM a`（`a` 段 `o^b z` → 左带 `a*b` 格计数块，块间带 `hz` 分隔、前端带 `hz`）。
    它的输出左带是 `hz :: hw^b :: hz :: …`，**不是** `skipDynTM` 入口要的
    `hw^(q-1) ++ hctr :: L0`（无 `hctr` 左墙、块间有 `hz`）。所以 arith → skipDyn 这一段
@@ -41,7 +41,7 @@ import PvsNP.Read3TM
    串联口径的步数是**三段步数之和**，正合任务卡要求。为后续真机化，文件末尾仍给出
    `TM.seq` 版的机器定义 `fetch3TM`（含交带那 1 步）。
 
-零 `sorry`、零 `admit`、零 `native_decide`；公理只用 `propext` / `Classical.choice` / `Quot.sound`。
+零 sorry、零 admit、零 native decide；公理只用 `propext` / `Classical.choice` / `Quot.sound`。
 -/
 
 namespace PvsNP
