@@ -195,3 +195,4 @@ import PvsNP.ClockStrict
 import PvsNP.SliceStrict
 
 import PvsNP.ParseSeg
+import PvsNP.ParseQueryTM

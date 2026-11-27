@@ -641,3 +641,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ParseSeg.segTM_spec
 #print axioms PvsNP.ParseSeg.segTM_decU
 #print axioms PvsNP.ParseSeg.segTM_decodes
+
+-- G5 切片二（ParseQueryTM）：两段一元串接 = parseQuery
+#print axioms PvsNP.ParseQueryTM.pq_spec
+#print axioms PvsNP.ParseQueryTM.pq_spec_on_input
+#print axioms PvsNP.ParseQueryTM.pq_decodes
+#print axioms PvsNP.ParseQueryTM.pq_decodes_tape
