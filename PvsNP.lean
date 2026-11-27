@@ -211,3 +211,4 @@ import PvsNP.HoldCfg
 import PvsNP.Fetch3
 import PvsNP.SkipMulTM
 import PvsNP.Fetch3H
+import PvsNP.HoldCfgH

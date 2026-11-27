@@ -28,6 +28,7 @@ import PvsNP.SeamGuard2
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
+import PvsNP.HoldCfgH
 import PvsNP.SkipMulTM
 import PvsNP.Fetch3H
 import PvsNP.T9Loop9
@@ -768,3 +769,5 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Fetch3H.fetch3H_run
 #print axioms PvsNP.Fetch3H.fetch3H_tape
 #print axioms PvsNP.Fetch3H.demo_fetch3H
+
+#print axioms PvsNP.HoldCfgH.holdCfgH_spec
