@@ -741,3 +741,6 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Read3TM.read3TM_spec
 #print axioms PvsNP.Read3TM.read3TM_tape
 #print axioms PvsNP.Read3TM.blockRun
+#print axioms PvsNP.Lookup.CfgH.decCellH_encCellH
+#print axioms PvsNP.Lookup.CfgH.encCfgH_length
+#print axioms PvsNP.Lookup.CfgH.embSH_encU

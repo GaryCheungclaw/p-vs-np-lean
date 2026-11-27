@@ -206,3 +206,4 @@ import PvsNP.SkipTM
 import PvsNP.WalkLeft
 import PvsNP.SkipDynTM
 import PvsNP.Read3TM
+import PvsNP.CfgH
