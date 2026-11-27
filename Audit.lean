@@ -28,6 +28,7 @@ import PvsNP.SeamGuard2
 import PvsNP.PolyLayout
 import PvsNP.SpaceBoundTM
 import PvsNP.CollapseFinal
+import PvsNP.SkipMulTM
 import PvsNP.T9Loop9
 import PvsNP.T9Loop10
 import PvsNP.OracleAsk
@@ -754,3 +755,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Fetch3.fetch3_run_partial
 #print axioms PvsNP.Fetch3.fetch3_run
 #print axioms PvsNP.Fetch3.fetch3_tape
+
+#print axioms PvsNP.SkipMul.skipMulTM_run
+#print axioms PvsNP.SkipMul.skipMulTM_halt
+#print axioms PvsNP.SkipMul.skipMulSteps
+#print axioms PvsNP.SkipMul.run_gen
+#print axioms PvsNP.SkipMul.countRun
+#print axioms PvsNP.SkipMul.scanAllH
+#print axioms PvsNP.SkipMul.demo_run
