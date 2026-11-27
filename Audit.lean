@@ -5,6 +5,7 @@ import PvsNP.RoundCtx
 import PvsNP.DecCtr
 import PvsNP.LoopS1b
 import PvsNP.LoopClosed
+import PvsNP.PhaseLoop
 import PvsNP.Complexity
 import PvsNP.Main
 import PvsNP.TqbfRoute
@@ -809,3 +810,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.LoopS1b.regOf_eq_flatten
 #print axioms PvsNP.LoopS1b.s1b_spec_closed
 #print axioms PvsNP.LoopS1b.s1b_spec_shape
+
+#print axioms PvsNP.PhaseLoop.pass_append
+#print axioms PvsNP.PhaseLoop.InvR
+#print axioms PvsNP.PhaseLoop.EndR
+#print axioms PvsNP.PhaseLoop.iter_run_R
+#print axioms PvsNP.PhaseLoop.last_run_R
+#print axioms PvsNP.PhaseLoop.loop_run_R
+#print axioms PvsNP.PhaseLoop.phase_run
+#print axioms PvsNP.PhaseLoop.phase_bound
