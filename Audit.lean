@@ -727,3 +727,10 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SkipTM.skipTM_final_state
 #print axioms PvsNP.SkipTM.skipTM_tape
 #print axioms PvsNP.SkipTM.skipTM_tape_nil
+
+#print axioms PvsNP.WalkLeft.walkLeftCore
+#print axioms PvsNP.WalkLeft.walkLeftGen
+#print axioms PvsNP.WalkLeft.walkRightGen
+#print axioms PvsNP.WalkLeft.walkRightGen_halt
+#print axioms PvsNP.WalkLeft.walkRightGen_hz
+#print axioms PvsNP.WalkLeft.walkRoundGen
