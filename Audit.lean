@@ -683,3 +683,16 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.HeadTM4.headTM4_spec_real_nil
 #print axioms PvsNP.HeadTM4.headTM4_decode_real
 #print axioms PvsNP.HeadTM4.headTM4_decode_real_nil
+#print axioms PvsNP.TabTM.sum_map_succ
+#print axioms PvsNP.TabTM.tabTM_δ_o
+#print axioms PvsNP.TabTM.tabTM_δ_z
+#print axioms PvsNP.TabTM.run_gen
+#print axioms PvsNP.TabTM.pile_rev
+#print axioms PvsNP.TabTM.map_inpB_encNats
+#print axioms PvsNP.TabTM.decNats_blocks
+#print axioms PvsNP.TabTM.tabTM_spec
+#print axioms PvsNP.TabTM.tabTM_spec_nil
+#print axioms PvsNP.TabTM.tabTM_tape
+#print axioms PvsNP.TabTM.tabTM_tape_nil
+#print axioms PvsNP.TabTM.tabTM_decodes
+#print axioms PvsNP.TabTM.tabTM_decode_nil
