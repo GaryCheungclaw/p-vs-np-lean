@@ -257,4 +257,87 @@ theorem tableTM_step_space {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ)
       ≤ (castCfg c).space + 1 := step_space_le _ _
     _ = c.space + 1 := by rw [space_castCfg]
 
+/-! ## §4 多步模拟（把 §2 从一步抬到 `run` 层） -/
+
+/-- 停机判定在两边一致：读表机停在 `castCfg c` 当且仅当 `M` 停在 `c`。 -/
+theorem tableTM_halted_iff {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ)
+    (c : Cfg (Fin k) (Fin m)) :
+    (tableTMOf M d).halted (castCfg c) ↔ M.halted c := by
+  have h1 : (tableTMOf M d).halted (castCfg c) ↔
+      (c.state.val = M.accept.val ∨ c.state.val = M.reject.val) := by
+    simp [TM.halted, castCfg, tableTMOf, tableTM]
+  rw [h1, halted_iff_val M c]
+
+/-- **多步模拟（主定理）**：读表机跑 `t` 步 = 原机器跑 `t` 步的抹索引。
+
+停机后两边都是固定点（`TM.step_of_halted`），所以归纳不需要额外前提。 -/
+theorem tableTM_run {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ) :
+    ∀ (t : ℕ) (c : Cfg (Fin k) (Fin m)),
+      (tableTMOf M d).run t (castCfg c) = castCfg (M.run t c) := by
+  intro t
+  induction t with
+  | zero => intro c; rfl
+  | succ t ih =>
+    intro c
+    have hrun : M.run (t + 1) c = M.run t (M.step c) := rfl
+    by_cases h : M.halted c
+    · have hth : (tableTMOf M d).halted (castCfg c) := (tableTM_halted_iff M d c).2 h
+      have hstep : (tableTMOf M d).step (castCfg c) = castCfg c := TM.step_of_halted _ hth
+      show (tableTMOf M d).run t ((tableTMOf M d).step (castCfg c))
+        = castCfg (M.run (t + 1) c)
+      rw [hstep, ih c, TM.run_of_halted M h t, TM.run_of_halted M h (t + 1)]
+    · have hstep : (tableTMOf M d).step (castCfg c) = castCfg (M.step c) :=
+        tableTM_step M d c h
+      show (tableTMOf M d).run t ((tableTMOf M d).step (castCfg c))
+        = castCfg (M.run (t + 1) c)
+      rw [hstep, ih (M.step c), hrun]
+
+/-- 从初始格局出发的多步模拟（接 `tableTM_init`）。 -/
+theorem tableTM_run_init {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ) (x : List Bool)
+    (t : ℕ) :
+    (tableTMOf M d).run t ((tableTMOf M d).init x) = castCfg (M.run t (M.init x)) := by
+  rw [tableTM_init M d x]
+  exact tableTM_run M d t (M.init x)
+
+/-- **空间逐点相等**：读表机第 `t` 步的带子格数 = 原机器第 `t` 步的带子格数。
+
+比「每步 `+1`」强：读表本身不占带子（表由 `tableTM` 的 `δ` 在值层面查），
+所以模拟的空间账是**精确相等**，不是上界。 -/
+theorem tableTM_run_space_eq {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ) (t : ℕ)
+    (c : Cfg (Fin k) (Fin m)) :
+    ((tableTMOf M d).run t (castCfg c)).space = (M.run t c).space := by
+  rw [tableTM_run M d t c, space_castCfg]
+
+/-- 从 `init` 出发：跑 `t` 步的带子格数 = 原机器跑 `t` 步的带子格数。 -/
+theorem tableTM_run_space_eq_init {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ)
+    (x : List Bool) (t : ℕ) :
+    ((tableTMOf M d).run t ((tableTMOf M d).init x)).space = (M.run t (M.init x)).space := by
+  rw [tableTM_run_init M d x t, space_castCfg]
+
+/-- 停机时刻一致（`HaltsInTime` 的 `Fin`-free 形态，用在 `tableTMOf` 上）。 -/
+theorem tableTM_halts_iff {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ) (x : List Bool)
+    (t : ℕ) :
+    (tableTMOf M d).halted ((tableTMOf M d).run t ((tableTMOf M d).init x))
+      ↔ M.halted (M.run t (M.init x)) := by
+  rw [tableTM_run_init M d x t, tableTM_halted_iff]
+
+/-- **空间不爆**：原机器 `t` 步时装进 `S`，读表机也装进 `S`（而且是相等）。 -/
+theorem tableTM_run_space_le {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ)
+    (x : List Bool) (t : ℕ) {S : ℕ} (h : (M.run t (M.init x)).space ≤ S) :
+    ((tableTMOf M d).run t ((tableTMOf M d).init x)).space ≤ S := by
+  rw [tableTM_run_space_eq_init]
+  exact h
+
+/-- **模拟总账**：轨迹、空间、停机三件事一并成立。
+
+这是「解释器在编码上跑 = 被解释机器跑」的多步形态，也是 `SliceGapStrictFor`
+那头要吃的第一条账（多步模拟 + 空间不爆）。 -/
+theorem tableTM_simulates {k m : ℕ} (M : TM (Fin k) (Fin m)) (d : ℕ) (x : List Bool)
+    (t : ℕ) :
+    (tableTMOf M d).run t ((tableTMOf M d).init x) = castCfg (M.run t (M.init x)) ∧
+      ((tableTMOf M d).run t ((tableTMOf M d).init x)).space = (M.run t (M.init x)).space ∧
+      ((tableTMOf M d).halted ((tableTMOf M d).run t ((tableTMOf M d).init x))
+        ↔ M.halted (M.run t (M.init x))) :=
+  ⟨tableTM_run_init M d x t, tableTM_run_space_eq_init M d x t, tableTM_halts_iff M d x t⟩
+
 end PvsNP

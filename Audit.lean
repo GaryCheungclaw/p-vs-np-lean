@@ -613,3 +613,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.tableTM_init
 #print axioms PvsNP.step_sim
 #print axioms PvsNP.tableTM_step_space
+
+-- §4 多步模拟（Clock）：run 层对应 + 空间逐点相等 + 停机时刻一致
+#print axioms PvsNP.tableTM_halted_iff
+#print axioms PvsNP.tableTM_run
+#print axioms PvsNP.tableTM_run_init
+#print axioms PvsNP.tableTM_run_space_eq
+#print axioms PvsNP.tableTM_run_space_eq_init
+#print axioms PvsNP.tableTM_halts_iff
+#print axioms PvsNP.tableTM_run_space_le
+#print axioms PvsNP.tableTM_simulates

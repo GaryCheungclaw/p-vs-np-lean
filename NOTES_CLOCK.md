@@ -1,4 +1,4 @@
-# NOTES · 语义层地基之一：时钟接口 / 表驱动单步 / 单步空间账（2026-11-27 夜）
+# NOTES · 语义层地基之一：时钟接口 / 表驱动单步 / 单步空间账（2026-11-27 夜，11:0x 补多步）
 
 分支 `sem_261127`（起点 `50afd3f`）· 新增 `PvsNP/Clock.lean`（0 改既有文件，除根 `PvsNP.lean` 与 `Audit.lean` 各加登记）
 · 零 sorry / 零 admit · 公理 ⊆ `[propext, Classical.choice, Quot.sound]`
@@ -66,20 +66,34 @@
   推论（没写成定理，明显的）：跑 `t` 步增长 ≤ `t`；再叠 `configCount` 步的预算就得到
   「空间 `S` 内模拟 `t` 步 ⇒ 解释器需要 `S + t`」这一层的骨架。
 
+## 3.5 多步模拟（2026-11-27 11:0x 追加，同一文件 §4）
+
+把 `tableTM_step` 抬到 `run` 层，停机后的固定点由 `TM.step_of_halted` 吃掉：
+
+| 名字 | 内容 |
+|---|---|
+| `tableTM_halted_iff` | 读表机停在 `castCfg c` ⟺ `M` 停在 `c` |
+| **`tableTM_run`** | **`(tableTMOf M d).run t (castCfg c) = castCfg (M.run t c)`（∀ t，无前提）** |
+| `tableTM_run_init` | 从 `init` 出发的版本（接 `tableTM_init`） |
+| **`tableTM_run_space_eq`** | **空间逐点相等：`space` 两边完全一样**（比「每步 +1」强，读表不占带子） |
+| `tableTM_run_space_eq_init` / `tableTM_run_space_le` | 从 `init` 出发的相等版 / 装进 `S` 的迁移版 |
+| `tableTM_halts_iff` | 停机时刻一致（`HaltsInTime` 的 `Fin`-free 形态） |
+| **`tableTM_simulates`** | **轨迹 + 空间 + 停机三件事打包** |
+
+记账意义：模拟的空间账是**精确相等**而不是 `S + t`——读表在 `δ` 里（值层），不占带子。
+真正的 `S + t` 只会出现在后面带**带子上**的计数器/临时带那层（G5）。
+
 ## 4. 没做的（下一条线，别在这里硬冲）
 
-* **多步**：`run` 层对应（`(tableTMOf M d).run t (castCfg c) = castCfg (M.run t c)`），
-  只需对 `tableTM_step` 归纳 + `tableTM_init`，但**要处理停机后的固定点**（两边都固定，
-  用 `TM.step_of_halted`），是本轮刻意的边界外。
-* **解码转移表的机器**（真的在带子上走格子读 `unary` 段）：`Tape.readTable_codeBits` 是
-  语义层的表，机器层的读表机在 T1/T2 那条线上。
+* **带子上的读表机**：`Tape.readTable_codeBits` 是语义层的表，真在带上走格读 `unary` 段的机器在 T1/T2 那条线上。
 * 子机器完整执行、oracle 应答：不碰。
+* `HaltsInSpace` 本身（`Fin k`/`Fin m` 口径）没有向 `tableTMOf`（`ℕ`/`ℕ`）迁移的版本，也不用迁：
+  迁移该做的是「值层机器 → 具体 `Fin` 编码」，等 G5 的应答机定型再说。
 
 ## 5. 下一个 20% 该做什么（一句话）
 
-把 `tableTM_step` 抬到 `run` 层（多步模拟 + 停机固定点），并把
-`haltsInSpace_iff_steps` 用到「模拟 `t` 步 ⇒ 空间 `S + t`」这条账上——
-这是 `SliceGapStrictFor` 那个卡点的第一块。
+多步模拟已落（§3.5）。下一步是 **空间口径**：把 `InSpaceStrictly`（`archive/defaudit_261126/NOTES_SPACE_DEFS.md`）
+接上 `tableTM_simulates`，证明「严格口径的见证机被解释时仍严格停机」——这是 `SliceGapStrictFor` 那个卡点的第一块。
 
 ---
 
