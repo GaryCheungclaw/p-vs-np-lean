@@ -26,13 +26,33 @@
 `CountAll/CountBits.incN` 是 `List Bool` 结构计数器、只能加不能减。
 ⇒ **要新造**一台几何极简的「减一并测零」机 `bgtTM`（3 个有效态，1 步一回合）。
 
-## 4. 本轮交付（40 分钟口径）
+## 4. 本轮实际交付（`309ac1f`，`lake build PvsNP.BudgetLoopH` 绿，3323 jobs）
 
-* `bgtTM`：`hz^j hw^g hs rest` 上的一元预算钟，一回合 1 步；`bgt_round_hw` / `bgt_round_empty`。
-* `shellTM`（四出口：`inr 2` = 循环接受 / `inr 3` = 循环拒绝 / 继续）：照抄 `LoopS1b.shellTM`
-  的单步证法；R 侧照抄 `LoopWrap.step_upR`。
-* `probeR`（判决桩：`hs` = 被仿真机接受 → R.reject；其余 → R.accept）+ 具体 `decide` 实例（g=2 两条路）。
-* 定理：`loop_consume_run`（4g 步，`hw^g` 打平成 `hz^g`）、`loop_accept_run`（+2 步到接受）、
-  `loop_reject_run`（+3 步到拒绝）、`budgetLoop_steps`（闭式）、
-  `budgetLoop_accepts_iff` / `budgetLoop_rejects_iff`（双向，在本实例上）。
-* **不交**：`stepHTM` 全参数版接进循环（缺判决机，见 §1）；只交结构 + 具体实例，写清缺口。
+`PvsNP/BudgetLoopH.lean`（零 sorry / 零 admit，公理只有 `propext` / `Quot.sound`）：
+
+* **`bgtTM`**（一元预算钟，`Fin 4`，1 步一回合）：`bgt_round_hw`（扣一格）、
+  `bgt_round_empty_hs` / `bgt_round_empty_hz`（测零判停）。
+* **`shellTM R`**（四出口：`inr 0` 预算起点 / `inr 1` 继续 / `inr 2` 循环接受 / `inr 3` 循环拒绝）
+  —— 单步证法照抄 `LoopS1b.shellTM`（`shell_step_inl` / `shell_move` / 各出口一步）。
+* **`probeR`** 判决桩：`hs`（被仿真机接受标记）→ `R.reject`（循环接受）；其余 → `R.accept`。
+* **`budgetLoop = shellTM probeR`**：
+  - `loop_round_hw`：一回合 4 步（R 1 + 交接 1 + 预算 1 + 重启 1）；
+  - `loop_consume_run`：4g 步把 `hw^(g+1)` 打成 `hz^(g+1)`（**局部重启**，不重扫整带）；
+  - `loop_accept_run`：`4g+6` 步 → `inr 2`（接受）；
+  - `loop_reject_run`：`4g+7` 步 → `inr 3`（拒绝）；
+  - `budgetLoop_steps`：两条路步数闭式（对 `g` 线性）；
+  - `budgetLoop_dichotomy`（**真双向**）：`4g+7` 步后停在接受 ⟺ 预算块尾部是 `hs`；
+  - `budgetLoop_accepts_iff` / `budgetLoop_rejects_iff`：闭式终点 ⟹ 判决（`↔ True` 形式，
+    因为终点已由闭式定理写死；含内容的双向我放在 `budgetLoop_dichotomy`）。
+* **`decide` 实例**：`budgetLoop_accept_demo`（`g=2`，14 步 → `inr 2`）、
+  `budgetLoop_reject_demo`（`g=2`，15 步 → `inr 3`）。
+
+## 5. 明确没做的（下一步的入口）
+
+1. **接 `stepHTM`**：需要一台「读一元状态段 `ho^(q'+1) z`、与 `accept`/`reject` 编号比较」的
+   判决机替换 `probeR`。仓库里没有（`SetStateTM` 只会写，不会读回判等）。
+   `StepH.stepH_exit_is_entry` 给的出口 = 下一步入口（只差相位重置 + 计数器重装）——
+   判决机之后还要一个「回到 `stepHTM` 入口」的几何重排（表区痕迹 `readTrace` 要复原）。
+2. **预算钟几何落位**：本文件的预算块就在读头下；真机上要挪到固定区（`LoopS1b.decCtr`
+   的 `2i+2n+8` 成本表可以照抄）。
+3. `accepts_iff` 的「最早接受时刻」细化（∃ `i ≤ T` 形式）——目前只给闭式终点。
