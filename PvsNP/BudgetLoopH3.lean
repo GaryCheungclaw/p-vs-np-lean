@@ -1,0 +1,384 @@
+import PvsNP.BudgetLoopH2
+
+/-!
+# P8d 多格预算罐 `shellTM6`：`g` 个只读回合真的扣掉 `g` 格
+
+`BudgetLoopH2.shellTM3` 的预算罐只能扣一格：扣法是「涂 `hz` + 右移」，一个回合后预算块
+**近端就是** `hz`，重启退一格必撞它 ⇒ 对任意 `g ≥ 1` 只允许 1 个继续回合。本轮把外壳从
+`Fin 4` 扩到 `Fin 6`，加两个走位状态：
+
+```
+   inr 1: 盲左退一格 → inr 4
+   inr 4: 「左走跳过已消耗段」  读到 hz → 左移，留在 4
+                                读到 hw → 扣一格（涂 hz）、右移、转 5
+                                其它（左墙 ho）→ inr 3（拒绝）
+   inr 5: 「右走回预算块末端」  读到 hz → 右移，留在 5
+                                读到 ho → 交回 inl R.start
+                                其它 → inr 3（拒绝）
+   inr 0: 预算格调度（与 `shellTM3` 同义，本机里不可达，只为 δ 全定义）
+   inr 2 / inr 3: 停机固定点
+```
+
+带子几何（预算块在状态段左侧，左墙是 `ho`，近端是分隔符 `ho`）：
+
+```
+   ... L0  ho  hz^c  hw^n  ho | ho^q hz t
+            ↑左墙 └─已消耗─┘└剩─┘ ↑分隔符（读头）
+```
+
+入口 `E(c,n) = ⟨inl R.start, hz^c ++ hw^n ++ ho :: L0, ho, ho^q ++ hz :: t⟩`。
+
+* 一个继续回合（第 `c` 格）：判 `4q+8` + 出口 1 + 退格 1 + 跳过 `c` 个 `hz` + 扣格 1
+  + 右回 `c` 个 `hz` + 交接 1 = **`4q + 2c + 12`**；
+* `g` 个回合：`Σ_{c<g}(4q+2c+12) = g(4q+12) + g(g−1)` 步，`hw^g ↦ hz^g`；
+* 预算耗尽：再判一趟 + 退格穿过 `hz^g` 撞左墙 `ho` ⇒ `inr 3`，`4q + g + 11` 步。
+
+零 sorry。
+-/
+
+set_option autoImplicit false
+set_option maxHeartbeats 1000000
+set_option maxRecDepth 4000
+
+namespace PvsNP
+namespace BudgetLoopH3
+
+open PvsNP
+open PvsNP.HeadTM3 (ΓH hz ho hx hw hs)
+open PvsNP.ChkStateH
+open PvsNP.BudgetLoopH2
+
+variable {a r : ℕ}
+
+/-- 本文件用到的字母表事实（`HeadTM3` 的定理没 `open` 进来）。 -/
+theorem hz_ne_ho' : hz ≠ ho := by decide
+theorem hw_ne_hz' : hw ≠ hz := by decide
+
+/-! ## 1. 六态外壳 `shellTM6` -/
+
+def shellTM6 {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) : TM (Q ⊕ Fin 6) ΓH where
+  start := Sum.inl R.start
+  accept := Sum.inr 2
+  reject := Sum.inr 3
+  blank := R.blank
+  inp := R.inp
+  δ := fun q g =>
+    match q with
+    | Sum.inl qr =>
+        if qr = R.accept then (Sum.inr 2, g, Dir.stay)
+        else if qr = R.reject then (Sum.inr 3, g, Dir.stay)
+        else if qr = cont then (Sum.inr 1, g, Dir.stay)
+        else
+          let t := R.δ qr g
+          (Sum.inl t.1, t.2.1, t.2.2)
+    | Sum.inr qc =>
+        if qc = 0 then
+          (if g = hw then (Sum.inr 5, hz, Dir.right)
+           else if g = ho then (Sum.inl R.start, ho, Dir.stay)
+           else (Sum.inr 3, g, Dir.stay))
+        else if qc = 1 then (Sum.inr 4, g, Dir.left)
+        else if qc = 4 then
+          (if g = hz then (Sum.inr 4, hz, Dir.left)
+           else if g = hw then (Sum.inr 5, hz, Dir.right)
+           else (Sum.inr 3, g, Dir.stay))
+        else if qc = 5 then
+          (if g = hz then (Sum.inr 5, hz, Dir.right)
+           else if g = ho then (Sum.inl R.start, ho, Dir.stay)
+           else (Sum.inr 3, g, Dir.stay))
+        else (Sum.inr qc, g, Dir.stay)
+
+theorem shell6_start {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).start = Sum.inl R.start := rfl
+theorem shell6_accept {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).accept = (Sum.inr 2 : Q ⊕ Fin 6) := rfl
+theorem shell6_reject {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).reject = (Sum.inr 3 : Q ⊕ Fin 6) := rfl
+theorem shell6_blank {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).blank = R.blank := rfl
+
+theorem shell6_accept_ne_reject {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).accept ≠ (shellTM6 R cont).reject := by
+  rw [shell6_accept, shell6_reject]
+  exact fun h => absurd (Sum.inr.inj h) (by decide)
+
+theorem shell6_move {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) (s : Q)
+    (l : List ΓH) (a : ΓH) (r : List ΓH) (d : Dir) :
+    (shellTM6 R cont).move (Sum.inl s) l a r d
+      = ⟨Sum.inl (R.move s l a r d).state, (R.move s l a r d).left,
+          (R.move s l a r d).head, (R.move s l a r d).right⟩ := by
+  cases d <;> cases l <;> cases r <;> rfl
+
+theorem shell6_not_halted_inl {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) (q : Q)
+    (l : List ΓH) (a : ΓH) (r : List ΓH) :
+    ¬ (shellTM6 R cont).halted ⟨Sum.inl q, l, a, r⟩ := by
+  show ¬ (Sum.inl q = (Sum.inr 2 : Q ⊕ Fin 6) ∨ Sum.inl q = Sum.inr 3)
+  simp
+
+theorem shell6_not_halted_inr {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (qc : Fin 6) (l : List ΓH) (a : ΓH) (r : List ΓH) (h2 : qc ≠ 2) (h3 : qc ≠ 3) :
+    ¬ (shellTM6 R cont).halted ⟨Sum.inr qc, l, a, r⟩ := by
+  show ¬ (Sum.inr qc = (Sum.inr 2 : Q ⊕ Fin 6) ∨ Sum.inr qc = Sum.inr 3)
+  simp [h2, h3]
+
+theorem shell6_δ_inl {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) (q : Q) (g : ΓH)
+    (hacc : q ≠ R.accept) (hrej : q ≠ R.reject) (hcont : q ≠ cont) :
+    (shellTM6 R cont).δ (Sum.inl q) g
+      = (Sum.inl (R.δ q g).1, (R.δ q g).2.1, (R.δ q g).2.2) := by
+  simp [shellTM6, hacc, hrej, hcont]
+
+theorem shell6_δ_accept {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (hne : R.accept ≠ R.reject) (hne2 : R.accept ≠ cont) (g : ΓH) :
+    (shellTM6 R cont).δ (Sum.inl R.accept) g = (Sum.inr 2, g, Dir.stay) := by
+  simp [shellTM6, hne, hne2]
+
+theorem shell6_δ_reject {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (hne : R.reject ≠ R.accept) (hne2 : R.reject ≠ cont) (g : ΓH) :
+    (shellTM6 R cont).δ (Sum.inl R.reject) g = (Sum.inr 3, g, Dir.stay) := by
+  simp [shellTM6, hne, hne2]
+
+theorem shell6_δ_cont {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (hacc : cont ≠ R.accept) (hrej : cont ≠ R.reject) (g : ΓH) :
+    (shellTM6 R cont).δ (Sum.inl cont) g = (Sum.inr 1, g, Dir.stay) := by
+  simp [shellTM6, hacc, hrej]
+
+theorem shell6_δ_restart {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) (g : ΓH) :
+    (shellTM6 R cont).δ (Sum.inr 1) g = (Sum.inr 4, g, Dir.left) := by
+  simp [shellTM6]
+
+theorem shell6_δ_seek_hz {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).δ (Sum.inr 4) hz = (Sum.inr 4, hz, Dir.left) := by
+  simp [shellTM6]
+
+theorem shell6_δ_seek_hw {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).δ (Sum.inr 4) hw = (Sum.inr 5, hz, Dir.right) := by
+  simp [shellTM6, hw_ne_hz']
+
+theorem shell6_δ_seek_other {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) (x : ΓH)
+    (hx : x ≠ hz) (hxw : x ≠ hw) :
+    (shellTM6 R cont).δ (Sum.inr 4) x = (Sum.inr 3, x, Dir.stay) := by
+  simp [shellTM6, hx, hxw]
+
+theorem shell6_δ_back_hz {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).δ (Sum.inr 5) hz = (Sum.inr 5, hz, Dir.right) := by
+  simp [shellTM6]
+
+theorem shell6_δ_back_ho {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).δ (Sum.inr 5) ho = (Sum.inl R.start, ho, Dir.stay) := by
+  simp [shellTM6]
+
+theorem shell6_δ_budget_hw {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).δ (Sum.inr 0) hw = (Sum.inr 5, hz, Dir.right) := by
+  simp [shellTM6]
+
+theorem shell6_δ_budget_ho {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    (shellTM6 R cont).δ (Sum.inr 0) ho = (Sum.inl R.start, ho, Dir.stay) := by
+  simp [shellTM6, ho, hw]
+
+theorem shell6_δ_budget_other {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) (x : ΓH)
+    (hx : x ≠ hw) (hxo : x ≠ ho) :
+    (shellTM6 R cont).δ (Sum.inr 0) x = (Sum.inr 3, x, Dir.stay) := by
+  simp [shellTM6, hx, hxo]
+
+/-! ### 单步件 -/
+
+theorem shell6_step_inl {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) (c : Cfg Q ΓH)
+    (hacc : c.state ≠ R.accept) (hrej : c.state ≠ R.reject) (hcont : c.state ≠ cont) :
+    (shellTM6 R cont).step ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = ⟨Sum.inl (R.step c).state, (R.step c).left, (R.step c).head, (R.step c).right⟩ := by
+  rcases hδ : R.δ c.state c.head with ⟨s, aa, d⟩
+  have hnh : ¬ R.halted c := by
+    rintro (h | h)
+    · exact hacc h
+    · exact hrej h
+  have hR : R.step c = R.move s c.left aa c.right d := by
+    unfold TM.step
+    rw [if_neg hnh, hδ]
+  have hS : (shellTM6 R cont).step ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = (shellTM6 R cont).move (Sum.inl s) c.left aa c.right d := by
+    unfold TM.step
+    rw [if_neg (shell6_not_halted_inl R cont c.state c.left c.head c.right),
+      shell6_δ_inl R cont c.state c.head hacc hrej hcont, hδ]
+  rw [hR, hS, shell6_move]
+
+theorem shell6_step_accept {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (hne : R.accept ≠ R.reject) (hne2 : R.accept ≠ cont) (l : List ΓH) (a : ΓH)
+    (r : List ΓH) :
+    (shellTM6 R cont).step ⟨Sum.inl R.accept, l, a, r⟩ = ⟨Sum.inr 2, l, a, r⟩ := by
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inl R cont R.accept l a r),
+    shell6_δ_accept R cont hne hne2 a]
+  simp [TM.move]
+
+theorem shell6_step_reject {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (hne : R.reject ≠ R.accept) (hne2 : R.reject ≠ cont) (l : List ΓH) (a : ΓH)
+    (r : List ΓH) :
+    (shellTM6 R cont).step ⟨Sum.inl R.reject, l, a, r⟩ = ⟨Sum.inr 3, l, a, r⟩ := by
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inl R cont R.reject l a r),
+    shell6_δ_reject R cont hne hne2 a]
+  simp [TM.move]
+
+theorem shell6_step_cont {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (hacc : cont ≠ R.accept) (hrej : cont ≠ R.reject) (l : List ΓH) (a : ΓH)
+    (r : List ΓH) :
+    (shellTM6 R cont).step ⟨Sum.inl cont, l, a, r⟩ = ⟨Sum.inr 1, l, a, r⟩ := by
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inl R cont cont l a r),
+    shell6_δ_cont R cont hacc hrej a]
+  simp [TM.move]
+
+/-- 重启：盲左退一格（源格 `b` 进右表）。 -/
+theorem shell6_step_restart_cons {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (b : ΓH) (l' : List ΓH) (a : ΓH) (r : List ΓH) :
+    (shellTM6 R cont).step ⟨Sum.inr 1, b :: l', a, r⟩ = ⟨Sum.inr 4, l', b, a :: r⟩ := by
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inr R cont 1 (b :: l') a r (by decide) (by decide)),
+    shell6_δ_restart R cont a]
+  rfl
+
+/-- 左走跳过已消耗格（`hz`）：头落到更左一格。 -/
+theorem shell6_step_seek_hz_cons {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (b : ΓH) (l' : List ΓH) (a : ΓH) (r : List ΓH) :
+    (shellTM6 R cont).step ⟨Sum.inr 4, b :: l', hz, r⟩ = ⟨Sum.inr 4, l', b, hz :: r⟩ := by
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inr R cont 4 (b :: l') hz r (by decide) (by decide)),
+    shell6_δ_seek_hz R cont]
+  rfl
+
+/-- 扣一格：读到 `hw` ⇒ 涂 `hz`、右移、转右走态 5。 -/
+theorem shell6_step_seek_hw_cons {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (l : List ΓH) (b : ΓH) (r : List ΓH) :
+    (shellTM6 R cont).step ⟨Sum.inr 4, l, hw, b :: r⟩ = ⟨Sum.inr 5, hz :: l, b, r⟩ := by
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inr R cont 4 l hw (b :: r) (by decide) (by decide)),
+    shell6_δ_seek_hw R cont]
+  rfl
+
+/-- 撞左墙（非 `hz`、非 `hw`）：拒绝。 -/
+theorem shell6_step_seek_other {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (l : List ΓH) (x : ΓH) (r : List ΓH) (hx : x ≠ hz) (hxw : x ≠ hw) :
+    (shellTM6 R cont).step ⟨Sum.inr 4, l, x, r⟩ = ⟨Sum.inr 3, l, x, r⟩ := by
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inr R cont 4 l x r (by decide) (by decide)),
+    shell6_δ_seek_other R cont x hx hxw]
+  simp [TM.move]
+
+/-- 右走回：跳过已消耗格（`hz`）。 -/
+theorem shell6_step_back_hz_cons {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (b : ΓH) (l' : List ΓH) (a : ΓH) (r : List ΓH) :
+    (shellTM6 R cont).step ⟨Sum.inr 5, b :: l', hz, a :: r⟩
+      = ⟨Sum.inr 5, hz :: b :: l', a, r⟩ := by
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inr R cont 5 (b :: l') hz (a :: r) (by decide) (by decide)),
+    shell6_δ_back_hz R cont]
+  rfl
+
+/-- 回到分隔符 `ho`：交回 `R.start`（带子不动）。 -/
+theorem shell6_step_back_ho {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q)
+    (l : List ΓH) (r : List ΓH) :
+    (shellTM6 R cont).step ⟨Sum.inr 5, l, ho, r⟩ = ⟨Sum.inl R.start, l, ho, r⟩ := by
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inr R cont 5 l ho r (by decide) (by decide)),
+    shell6_δ_back_ho R cont]
+  simp [TM.move]
+
+/-- **左半边 n 步 = `R` 的 n 步**（要求 `R` 途中不停机、控制态不是 `cont`）。 -/
+theorem shell6_run_inl {Q : Type} [DecidableEq Q] (R : TM Q ΓH) (cont : Q) :
+    ∀ (n : ℕ) (c : Cfg Q ΓH),
+      (∀ i < n, ¬ R.halted (R.run i c) ∧ (R.run i c).state ≠ cont) →
+      (shellTM6 R cont).run n ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+        = ⟨Sum.inl (R.run n c).state, (R.run n c).left, (R.run n c).head,
+            (R.run n c).right⟩ := by
+  intro n
+  induction n with
+  | zero => intro c _; rfl
+  | succ n ih =>
+    intro c hc
+    show (shellTM6 R cont).run n ((shellTM6 R cont).step
+      ⟨Sum.inl c.state, c.left, c.head, c.right⟩) = _
+    rw [shell6_step_inl R cont c
+      (hacc := fun h => (hc 0 (by omega)).1 (Or.inl h))
+      (hrej := fun h => (hc 0 (by omega)).1 (Or.inr h))
+      (hcont := fun h => (hc 0 (by omega)).2 h)]
+    exact ih (R.step c) (fun i hi => ⟨fun h => (hc (i + 1) (by omega)).1 h,
+      fun h => (hc (i + 1) (by omega)).2 h⟩)
+
+/-! ## 2. `budgetLoopH3 = shellTM6 (chkStateTM a r)` -/
+
+def budgetLoopH3 (a r : ℕ) : TM (QCS a r ⊕ Fin 6) ΓH :=
+  shellTM6 (chkStateTM a r) (QCS.ex 1)
+
+theorem blh3_start (a r : ℕ) :
+    (budgetLoopH3 a r).start = (Sum.inl (QCS.p1 ⟨0, by omega⟩) : QCS a r ⊕ Fin 6) := rfl
+theorem blh3_accept (a r : ℕ) :
+    (budgetLoopH3 a r).accept = (Sum.inr 2 : QCS a r ⊕ Fin 6) := rfl
+theorem blh3_reject (a r : ℕ) :
+    (budgetLoopH3 a r).reject = (Sum.inr 3 : QCS a r ⊕ Fin 6) := rfl
+theorem blh3_blank (a r : ℕ) : (budgetLoopH3 a r).blank = hz := rfl
+
+/-- 判决机一趟过外壳（接受路，`2q+4` 步）。 -/
+theorem blh3_run_chk_accept (q : ℕ) (L t : List ΓH) (hqa : q = a) :
+    (budgetLoopH3 a r).run (2 * q + 4)
+      ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl (QCS.ex 2), L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  have hfin := chkState_run_accept (a := a) (r := r) q L t hqa
+  have htr : ∀ i < 2 * q + 4,
+      ((chkStateTM a r).run i ⟨QCS.p1 ⟨0, by omega⟩, L, ho,
+        List.replicate q ho ++ hz :: t⟩).state ≠ QCS.ex 1 :=
+    chk_trace_ne_ex1 hfin (qcs_ex_ne (by decide))
+  show (shellTM6 (chkStateTM a r) (QCS.ex 1)).run (2 * q + 4)
+      ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩ = _
+  rw [shell6_run_inl (chkStateTM a r) (QCS.ex 1) (2 * q + 4) _
+    (fun i hi => ⟨chkState_noHalt_accept q L t hqa i hi, htr i hi⟩), hfin]
+
+/-- 判决机一趟过外壳（拒绝路，`4q+8` 步）。 -/
+theorem blh3_run_chk_reject (q : ℕ) (L t : List ΓH) (hne : q ≠ a) (hqr : q = r) :
+    (budgetLoopH3 a r).run (4 * q + 8)
+      ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl (QCS.ex 3), L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  have hfin := chkState_run_reject (a := a) (r := r) q L t hne hqr
+  have htr : ∀ i < 4 * q + 8,
+      ((chkStateTM a r).run i ⟨QCS.p1 ⟨0, by omega⟩, L, ho,
+        List.replicate q ho ++ hz :: t⟩).state ≠ QCS.ex 1 :=
+    chk_trace_ne_ex1 hfin (qcs_ex_ne (by decide))
+  show (shellTM6 (chkStateTM a r) (QCS.ex 1)).run (4 * q + 8)
+      ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩ = _
+  rw [shell6_run_inl (chkStateTM a r) (QCS.ex 1) (4 * q + 8) _
+    (fun i hi => ⟨chkState_noHalt_reject q L t hne hqr i hi, htr i hi⟩), hfin]
+
+/-- 判决机一趟过外壳（继续路前缀，`4q+7` 步，终点 `b2c`）。 -/
+theorem blh3_run_chk_cont_pre (q : ℕ) (L t : List ΓH) (hne : q ≠ a) (hne2 : q ≠ r) :
+    (budgetLoopH3 a r).run (4 * q + 7)
+      ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩ := by
+  have hfin := chkState_run_cont_pre (a := a) (r := r) q L t hne hne2
+  have htr : ∀ i < 4 * q + 7,
+      ((chkStateTM a r).run i ⟨QCS.p1 ⟨0, by omega⟩, L, ho,
+        List.replicate q ho ++ hz :: t⟩).state ≠ QCS.ex 1 :=
+    chk_trace_ne_ex1 hfin qcs_b2c_ne_ex1
+  show (shellTM6 (chkStateTM a r) (QCS.ex 1)).run (4 * q + 7)
+      ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩ = _
+  rw [shell6_run_inl (chkStateTM a r) (QCS.ex 1) (4 * q + 7) _
+    (fun i hi => ⟨chkState_noHalt_cont q L t hne hne2 i (by omega), htr i hi⟩), hfin]
+
+/-- 判决机一趟过外壳（继续路，`4q+8` 步，终点 `inl ex 1`）。 -/
+theorem blh3_run_chk_cont (q : ℕ) (L t : List ΓH) (hne : q ≠ a) (hne2 : q ≠ r) :
+    (budgetLoopH3 a r).run (4 * q + 8)
+      ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl (QCS.ex 1), L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  have hpre := blh3_run_chk_cont_pre (a := a) (r := r) q L t hne hne2
+  have hstep : (chkStateTM a r).step ⟨QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.ex 1, L, ho, List.replicate q ho ++ hz :: t⟩ :=
+    step_back_hx QCS.b2c (QCS.ex 1) not_halted_b2c δ_b2c_hx L
+      (List.replicate q ho ++ hz :: t)
+  rw [show 4 * q + 8 = (4 * q + 7) + 1 from by ring, TM.run_add, hpre]
+  show (shellTM6 (chkStateTM a r) (QCS.ex 1)).step
+      ⟨Sum.inl QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩
+    = ⟨Sum.inl (QCS.ex 1), L, ho, List.replicate q ho ++ hz :: t⟩
+  rw [shell6_step_inl (chkStateTM a r) (QCS.ex 1)
+      ⟨QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩
+      (fun h => qcs_b2c_ne_ex2 h) (fun h => qcs_b2c_ne_ex3 h)
+      (fun h => qcs_b2c_ne_ex1 h), hstep]
+
+end BudgetLoopH3
+end PvsNP
