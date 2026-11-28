@@ -137,3 +137,60 @@ scratch/MulOnTapeH_s7_wip.lean:440:4  Type mismatch: After simplification -- (�
 2. 按第 2.1–2.3 的配置逐条把 7.1/7.2 的 `show`/`rw` 修对（几何无误，纯 syntax 工）。
 3. `chain` + `mulTape_run` + `mulTape_steps`（第 2.4 节）。
 4. 再补 `mulTape_space` / `mulTape_noHalt`（第 2.4 节末的思路）。
+
+---
+
+# 第二棒（2026-11-28 深夜）：40+ 错 → 17 错，§1–§7.2 全绿
+
+起点 `30ed062`；**只改 `scratch/MulOnTapeH_s7_wip.lean`**（主体 `PvsNP/MulOnTapeH.lean`
+零改动，仍是 `9a24468` 全绿）。
+
+已绿（零 sorry）：`run1`（新）、`s4_hw`、`s4_scan`、`s5_back`、`s8_back`、`f5/f8` 逐符号引理、
+`init_s0…init_s6`、`init_phase`（含 `run_le_trans'` 新版界）、`round_s1`、`round_s2a`、
+`round_s2b`、`round_s3`。
+
+剩 17 条，全部在 `round_step` 之后（位置：759, 827, 831, 835, 850, 861, 863, 869, 871,
+972, 977, 986, 1037, 1040, 1052, 1065 + 1）。
+
+## 8 条硬规矩（下一棒直接照做）
+
+1. **列表一律右嵌套** `A ++ (x :: (B ++ (y :: rest)))`：`a ++ b :: c ++ d` 解析成
+   `a ++ ((b :: c) ++ d)`。`entry`/`exit`/`inner` 三个 def 已改成规范形（语义等价）。
+2. **`walkR`/`walkL` 一律 `simpa [bigset] using …`**，别 `rw`。`bigset` =
+   `[List.append_assoc, List.cons_append, List.singleton_append, List.nil_append,
+     List.reverse_cons, List.reverse_append, List.reverse_replicate,
+     List.map_cons, List.map_append, List.map_replicate, f5_*]`
+3. **`show mulTape.step _ = _` 对字面 `run 1` 会失败** ⇒ 用 `run1`（已加）。
+4. **`TM.run_add` 应用要给全**：`TM.run_add mulTape m n c`；`TM.run_add _ 1 _` 报参数类型不符
+   （= 1052/1065 的错）。
+5. **`run_le_trans'`（界 = K1+K2，本轮新增）** 优于 `run_le_trans`：后者隐式 `K2` 会留元变量，
+   `by omega` 在元变量上炸。`⟨n, by omega, lemma⟩` 里的界要么 `le_refl`，要么用新引理。
+6. **`f5`/`f8` 要逐符号引理**（已加 `f5_hw`/`f8_hm`…）；单独 `simp [f5]` 会留
+   `ho = hs → hw = ho`，写法：`by simp [f5] <;> decide`。
+7. **步数等式**：`have e : (l).length + 1 = N := by simp <;> omega`（`simp` 常自己关掉目标，
+   必须 `<;>` 不能 `;`）。
+8. **`round_s2b` 要 `1 ≤ jb`**（已加 `hjb1`）：`(jb-1)+1 = jb` 在 `jb=0` 时假。
+
+## 剩余 17 条的定位与改法
+
+* **759**：`round_s2b` 的 `hrep`/`b - (jb+1) = b - jb - 1` 类算术，需 `1 ≤ jb` / `jb < b`
+  同时可见（`omega` 缺 `b - jb ≥ 1`）。
+* **827/831/835（round_step, jb=0 支）**：`e2` 的 RHS 要**逐字**等于 `round_s2a` 输出
+  `⟨5, ho :: (replicate a hs ++ (hx :: (replicate P hm ++ [hz]))), hy, …⟩`；
+  `e3` 的 `hconv : (replicate 0 hy ++ (ho :: Z)) ++ [hz] = ho :: (Z ++ [hz])` 按
+  round_s3 语句原样写，`simp [List.append_assoc, List.cons_append]` 收。
+* **850/861/863（jb≥1 支）**：同理；`hconv` 换成 `(replicate (jb'+1) hy ++ (ho :: Z)) ++ [hz]`。
+  `round_s3` 调用（869/871）步数写成 `jb' + 1 + a + P + 3` 与语句同形，否则参数不匹配。
+* **972/977/986（chain k=1 支）**：目标 `n ≤ (0+1) * (100 * X^3)`；`quad_le` 结论是
+  `n ≤ 100 * X^3`。`exact quad_le hX (by omega)` 前先 `show n ≤ 100 * (a*b+a+b+2)^3`
+  （不行就 `simp only [Nat.zero_add, Nat.one_mul]`）。`hstep` 已写好。
+* **1037/1040（mulTape_run 界）**：`hn1' : n1 ≤ 100 * X^3` 的 `set X` 顺序敏感；
+  若 `set X` 在 `obtain` 之后会拿不到 `X` 形，需在 `set` 之后 `obtain`。
+* **1052/1065（mulTape_run/steps 等式）**：`rw [TM.run_add, …]` 换成
+  `TM.run_add mulTape n1 (n2+n3) (entry a b T)` 显式三段 calc。
+
+## 完全没动的（第三棒）
+
+`mulTape_space`（需「走段不改带长」伴生引理 + `Safe`/`BoundedRun`；全程 `space ≤ 3X`）、
+`mulTape_noHalt`（`step_state_ne_zero_of_ne` + 状态 8 的 `head ≠ hz` 归纳）、
+最后并回 `PvsNP/MulOnTapeH.lean`（以 scratch 的 def 为准）、删 scratch、`lake build` 全绿。
