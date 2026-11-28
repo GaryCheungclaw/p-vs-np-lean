@@ -68,6 +68,7 @@ namespace PvsNP
 namespace TabFromH
 
 open PvsNP.HeadTM3
+open PvsNP.ChkStateH
 open PvsNP.CodeBits (unary encNats)
 
 set_option maxHeartbeats 2000000
@@ -136,31 +137,99 @@ theorem mblocks_cons (v : ℕ) (vs : List ℕ) :
 
 theorem mblocks_nil : mblocks [] = [] := rfl
 
-/-- 已处理块区只含 `hw` / `hk1`（⇒ 都不是 `ho`/`hz`/`hy`）。 -/
-theorem mblocks_ok (tbl : List ℕ) : ∀ g ∈ mblocks tbl, g ≠ ho ∧ g ≠ hz ∧ g ≠ hy := by
+theorem blocks_cons (v : ℕ) (vs : List ℕ) :
+    TabTM.blocks (v :: vs) = List.replicate v hw ++ hz :: TabTM.blocks vs := rfl
+
+/-- `segs [] = []`。 -/
+theorem segs_nil : TabTM.segs [] = [] := rfl
+
+theorem segs_cons (v : ℕ) (vs : List ℕ) :
+    TabTM.segs (v :: vs) = List.replicate v ho ++ hz :: TabTM.segs vs := rfl
+
+theorem unmark_hz : unmark hz = hz := unmark_of_ne hz_ne_hk1
+theorem unmark_ho : unmark ho = ho := unmark_of_ne ho_ne_hk1
+theorem unmark_hx : unmark hx = hx := unmark_of_ne hx_ne_hk1
+theorem unmark_hw : unmark hw = hw := unmark_of_ne hw_ne_hk1
+theorem unmark_hy : unmark hy = hy := unmark_of_ne hy_ne_hk1
+
+/-- 收尾还原把「标记块」变回 `tabTM` 的 `blocks`（这才是「出口逐字对齐」的关键一步）。 -/
+theorem unmark_map_mblocks : ∀ tbl : List ℕ, (mblocks tbl).map unmark = TabTM.blocks tbl
+  | [] => rfl
+  | v :: vs => by
+    rw [mblocks_cons, blocks_cons, List.map_append, List.map_cons, unmark_hk1,
+      unmark_map_mblocks vs]
+    simp [unmark_hw]
+
+theorem rep_ok (μ : ΓH) (k : ℕ) (h1 : μ ≠ ho) (h2 : μ ≠ hz) (h3 : μ ≠ hy) :
+    ∀ g ∈ List.replicate k μ, g ≠ ho ∧ g ≠ hz ∧ g ≠ hy := by
+  intro g hg
+  have h : g = μ := List.eq_of_mem_replicate hg
+  subst h
+  exact ⟨h1, h2, h3⟩
+
+theorem rev_ok (X : List ΓH) (hX : ∀ g ∈ X, g ≠ ho ∧ g ≠ hz ∧ g ≠ hy) :
+    ∀ g ∈ X.reverse, g ≠ ho ∧ g ≠ hz ∧ g ≠ hy := by
+  intro g hg
+  exact hX g (by simpa using hg)
+
+/-- 已处理块区只含 `hw` / `hk1`。 -/
+theorem mblocks_ok (tbl : List ℕ) : ∀ g ∈ mblocks tbl, g = hw ∨ g = hk1 := by
   induction tbl with
   | nil => intro g hg; simp [mblocks] at hg
   | cons v vs ih =>
     intro g hg
     rw [mblocks_cons] at hg
-    rcases List.mem_append.1 hg with h1 | h2
-    · have : g = hw := List.eq_of_mem_replicate h1
-      subst this
-      exact ⟨hw_ne_ho, hw_ne_hz, hw_ne_hy⟩
-    · rcases List.mem_cons.1 h2 with h2 | h2
-      · subst h2
-        exact ⟨hk1_ne_ho, hk1_ne_hz, hk1_ne_hy⟩
+    rcases List.mem_append.1 hg with h | h
+    · left; exact List.eq_of_mem_replicate h
+    · rcases List.mem_cons.1 h with h2 | h2
+      · right; exact h2
       · exact ih g h2
 
 /-- 块区追加保持「只含 `hw`/`hk1`」。 -/
-theorem append_ok (B B' : List ΓH)
-    (h1 : ∀ g ∈ B, g ≠ ho ∧ g ≠ hz ∧ g ≠ hy)
-    (h2 : ∀ g ∈ B', g ≠ ho ∧ g ≠ hz ∧ g ≠ hy) :
-    ∀ g ∈ B ++ B', g ≠ ho ∧ g ≠ hz ∧ g ≠ hy := by
+theorem append_ok (B B' : List ΓH) (h1 : ∀ g ∈ B, g = hw ∨ g = hk1)
+    (h2 : ∀ g ∈ B', g = hw ∨ g = hk1) : ∀ g ∈ B ++ B', g = hw ∨ g = hk1 := by
   intro g hg
   rcases List.mem_append.1 hg with h | h
   · exact h1 g h
   · exact h2 g h
+
+/-- `hw`/`hk1` 与 `ho`/`hz`/`hy` 全不同。 -/
+theorem hwk1_facts {g : ΓH} (h : g = hw ∨ g = hk1) : g ≠ ho ∧ g ≠ hz ∧ g ≠ hy := by
+  rcases h with h | h <;> subst h
+  · exact ⟨hw_ne_ho, hw_ne_hz, hw_ne_hy⟩
+  · exact ⟨hk1_ne_ho, hk1_ne_hz, hk1_ne_hy⟩
+
+/-- `hw`/`hk1` 都不是 `hk2`。 -/
+theorem hwk1_ne_hk2 {g : ΓH} (h : g = hw ∨ g = hk1) : g ≠ hk2 := by
+  rcases h with h | h <;> subst h
+  · exact hw_ne_hk2
+  · exact hk1_ne_hk2
+
+/-! ### 「不是 `ho` 也不是 `hy`」的组合工具（左行清扫用） -/
+
+theorem app_ok2 (X Y : List ΓH) (hX : ∀ g ∈ X, g ≠ ho ∧ g ≠ hy)
+    (hY : ∀ g ∈ Y, g ≠ ho ∧ g ≠ hy) : ∀ g ∈ X ++ Y, g ≠ ho ∧ g ≠ hy := by
+  intro g hg
+  rcases List.mem_append.1 hg with h | h
+  · exact hX g h
+  · exact hY g h
+
+theorem rev_ok2 (X : List ΓH) (hX : ∀ g ∈ X, g ≠ ho ∧ g ≠ hy) :
+    ∀ g ∈ X.reverse, g ≠ ho ∧ g ≠ hy := by
+  intro g hg; exact hX g (by simpa using hg)
+
+theorem rep_ok2 (μ : ΓH) (k : ℕ) (h1 : μ ≠ ho) (h2 : μ ≠ hy) :
+    ∀ g ∈ List.replicate k μ, g ≠ ho ∧ g ≠ hy := by
+  intro g hg
+  have h : g = μ := List.eq_of_mem_replicate hg
+  subst h; exact ⟨h1, h2⟩
+
+theorem cons_ok2 (μ : ΓH) (h1 : μ ≠ ho) (h2 : μ ≠ hy) (X : List ΓH)
+    (hX : ∀ g ∈ X, g ≠ ho ∧ g ≠ hy) : ∀ g ∈ μ :: X, g ≠ ho ∧ g ≠ hy := by
+  intro g hg
+  rcases List.mem_cons.1 hg with h | h
+  · subst h; exact ⟨h1, h2⟩
+  · exact hX g h
 
 /-! ## 2. 机器 -/
 
@@ -507,6 +576,472 @@ theorem tf_walk5 (X : List ΓH) (hX : ∀ g ∈ X, g ≠ hk2) :
             simp [List.length_cons]; omega,
         TM.run_add, h1, tf_walk5 X' hX' g hg (unmark a :: L) R0]
       simp [List.reverse_cons, List.append_assoc, List.map_cons]
+
+/-! ## 5. 吃一格计数 + 跨残余（`tf_go`） -/
+
+/-- 吃掉一格计数（`ho ↦ hz`），再跨过 `hz^j` 残余与右墙 `hx`，落进段区（状态 `3` 停在墙上）。 -/
+theorem tf_go (j : ℕ) (L : List ΓH) (R0 : List ΓH) :
+    tfTM.run (j + 2)
+        (⟨4, L, ho, List.replicate j hz ++ hx :: R0⟩ : Cfg ℕ ΓH)
+      = ⟨3, List.replicate (j + 1) hz ++ L, hx, R0⟩ := by
+  cases j with
+  | zero =>
+    have h1 : tfTM.run 1 (⟨4, L, ho, hx :: R0⟩ : Cfg ℕ ΓH) = ⟨2, hz :: L, hx, R0⟩ :=
+      tf_step_4_consume hx L R0
+    rw [show List.replicate 0 hz = ([] : List ΓH) from rfl, List.nil_append,
+      show 0 + 2 = 1 + 1 from rfl, TM.run_add, h1, tf_step_2_hx]
+    rfl
+  | succ k =>
+    have h1 : tfTM.run 1
+        (⟨4, L, ho, List.replicate (k + 1) hz ++ hx :: R0⟩ : Cfg ℕ ΓH)
+        = ⟨2, hz :: L, hz, List.replicate k hz ++ hx :: R0⟩ := by
+      rw [List.replicate_succ, List.cons_append]
+      exact tf_step_4_consume hz L (List.replicate k hz ++ hx :: R0)
+    have h2 := tf_walk2_hz k (hz :: L) hx R0
+    rw [show k + 1 + 2 = 1 + ((k + 1) + 1) from by omega, TM.run_add, h1, TM.run_add,
+      h2, tf_step_2_hx]
+    rw [tf_rep_cons (k + 1) hz L]
+
+/-! ## 6. 循环点 / 代价 / 输入形态 -/
+
+/-- 循环点：还剩 `st` 段。`st` 非空时读头压在下一格计数 `ho` 上（左带 `ho^(|st|-1) hy`），
+`st = []` 时压在计数器左端哨兵 `hy` 上。计数区残余 `hz^j` 与已处理块区 `B` 都在右带。 -/
+def loopCfg (j : ℕ) (B : List ΓH) (st : List ℕ) (R : List ΓH) : Cfg ℕ ΓH :=
+  match st with
+  | [] => ⟨4, [], hy, List.replicate j hz ++ hx :: B ++ hk2 :: R⟩
+  | v :: vs => ⟨4, List.replicate vs.length ho ++ [hy], ho,
+                List.replicate j hz ++ hx :: B ++ TabTM.segs (v :: vs) ++ hk2 :: R⟩
+
+theorem loopCfg_nil (j : ℕ) (B : List ΓH) (R : List ΓH) :
+    loopCfg j B [] R = ⟨4, [], hy, List.replicate j hz ++ hx :: B ++ hk2 :: R⟩ := rfl
+
+theorem loopCfg_cons (j : ℕ) (B : List ΓH) (v : ℕ) (vs : List ℕ) (R : List ΓH) :
+    loopCfg j B (v :: vs) R
+      = ⟨4, List.replicate vs.length ho ++ [hy], ho,
+          List.replicate j hz ++ hx :: B ++ TabTM.segs (v :: vs) ++ hk2 :: R⟩ := rfl
+
+/-- 处理一段的代价（见 `phase`：`2j + 2|B| + 2v + 6`）。 -/
+def segCost (j : ℕ) (B : List ΓH) (v : ℕ) : ℕ := 2 * j + 2 * B.length + 2 * v + 6
+
+/-- 循环总步数（精确值；`tabFrom_steps` 给粗界）。 -/
+def loopSteps : ℕ → List ΓH → List ℕ → ℕ
+  | j, B, [] => j + B.length + 4
+  | j, B, v :: vs => segCost j B v + loopSteps (j + 1) (B ++ mblocks [v]) vs
+
+/-- 输入形态：`hy ho^N hx segs tbl hk2 rest`，读头压在计数区右墙 `hx` 上。 -/
+def inCfg (tbl : List ℕ) (R : List ΓH) : Cfg ℕ ΓH :=
+  ⟨4, List.replicate tbl.length ho ++ [hy], hx, TabTM.segs tbl ++ hk2 :: R⟩
+
+/-- 总步数：`1`（步进到循环点）`+ loopSteps 0 [] tbl`。 -/
+def tabFromSteps (tbl : List ℕ) : ℕ := 1 + loopSteps 0 [] tbl
+
+/-! ## 7. 第二半：跨块区 + 展开一段 + 回到计数 -/
+
+/-- 从「状态 `3` 压在计数区右墙 `hx`、左带 `hz^(j+1) ++ t :: L1`」出发，
+处理掉下一段 `ho^v hz`（内容按 `o ↦ hw` 展开），落回计数区（头压在下一格计数 `t` 上）。 -/
+theorem phase_b (j : ℕ) (B : List ΓH) (hB : ∀ g ∈ B, g = hw ∨ g = hk1)
+    (v : ℕ) (S : List ΓH) (t : ΓH) (L1 : List ΓH) (R : List ΓH) :
+    tfTM.run (2 * B.length + 2 * v + j + 4)
+      (⟨3, List.replicate (j + 1) hz ++ (t :: L1), hx,
+        (B ++ (List.replicate v ho ++ hz :: S)) ++ hk2 :: R⟩ : Cfg ℕ ΓH)
+      = ⟨4, L1, t, (List.replicate (j + 1) hz ++ (hx :: B)) ++
+          (List.replicate v hw ++ hk1 :: S) ++ hk2 :: R⟩ := by
+  have hB1 : ∀ g ∈ B, g ≠ ho ∧ g ≠ hz :=
+    fun g hg => ⟨(hwk1_facts (hB g hg)).1, (hwk1_facts (hB g hg)).2.1⟩
+  have hB2 : ∀ g ∈ B, g ≠ ho ∧ g ≠ hy :=
+    fun g hg => ⟨(hwk1_facts (hB g hg)).1, (hwk1_facts (hB g hg)).2.2⟩
+  have hB5 : ∀ g ∈ B, g ≠ hk2 := fun g hg => hwk1_ne_hk2 (hB g hg)
+  have hZ : ∀ g ∈ List.replicate (j + 1) hz, g ≠ ho ∧ g ≠ hy :=
+    rep_ok2 hz (j + 1) hz_ne_ho hz_ne_hy
+  cases v with
+  | zero =>
+    -- 空段：跨块区直接落在段尾 `hz` 上
+    have h1 : tfTM.run (B.length + 1)
+        (⟨3, List.replicate (j + 1) hz ++ (t :: L1), hx,
+          (B ++ (List.replicate 0 ho ++ hz :: S)) ++ hk2 :: R⟩ : Cfg ℕ ΓH)
+        = ⟨3, B.reverse ++ hx :: (List.replicate (j + 1) hz ++ (t :: L1)), hz,
+            S ++ hk2 :: R⟩ := by
+      simpa using tf_walk3 B hB1 hx hz (List.replicate (j + 1) hz ++ (t :: L1))
+        (S ++ hk2 :: R) ⟨hx_ne_ho, hx_ne_hz⟩
+    -- 收尾：左行到 `t`
+    have hZne : (B.reverse ++ (hx :: List.replicate (j + 1) hz)) ≠ [] := by simp
+    have hZ2 : ∀ g ∈ B.reverse ++ (hx :: List.replicate (j + 1) hz), g ≠ ho ∧ g ≠ hy :=
+      app_ok2 B.reverse (hx :: List.replicate (j + 1) hz) (rev_ok2 B hB2)
+        (cons_ok2 hx hx_ne_ho hx_ne_hy _ hZ)
+    have h2 : tfTM.run ((B.reverse ++ (hx :: List.replicate (j + 1) hz)).length + 1)
+        (⟨3, B.reverse ++ hx :: (List.replicate (j + 1) hz ++ (t :: L1)), hz,
+          S ++ hk2 :: R⟩ : Cfg ℕ ΓH)
+        = ⟨4, L1, t, (List.replicate (j + 1) hz ++ (hx :: B)) ++
+            (List.replicate 0 hw ++ hk1 :: S) ++ hk2 :: R⟩ := by
+      simpa using tf_seek_ne (B.reverse ++ (hx :: List.replicate (j + 1) hz)) hZne hZ2
+        t L1 (S ++ hk2 :: R)
+    rw [show 2 * B.length + 2 * 0 + j + 4
+          = (B.length + 1) +
+              ((B.reverse ++ (hx :: List.replicate (j + 1) hz)).length + 1) from by
+        simp only [List.length_append, List.length_cons, List.length_reverse,
+          List.length_replicate]
+        omega,
+      TM.run_add, h1, h2]
+  | succ k =>
+    -- 非空段：先跨块区到段体首格
+    have h1 : tfTM.run (B.length + 1)
+        (⟨3, List.replicate (j + 1) hz ++ (t :: L1), hx,
+          (B ++ (List.replicate (k + 1) ho ++ hz :: S)) ++ hk2 :: R⟩ : Cfg ℕ ΓH)
+        = ⟨3, B.reverse ++ hx :: (List.replicate (j + 1) hz ++ (t :: L1)), ho,
+            List.replicate k ho ++ hz :: S ++ hk2 :: R⟩ := by
+      simpa [List.replicate_succ] using tf_walk3 B hB1 hx ho
+        (List.replicate (j + 1) hz ++ (t :: L1))
+        (List.replicate k ho ++ hz :: S ++ hk2 :: R) ⟨hx_ne_ho, hx_ne_hz⟩
+    -- 段体：`ho^k` 改写成 `hw^k`
+    have h2 : tfTM.run k
+        (⟨3, B.reverse ++ hx :: (List.replicate (j + 1) hz ++ (t :: L1)), ho,
+          List.replicate k ho ++ hz :: S ++ hk2 :: R⟩ : Cfg ℕ ΓH)
+        = ⟨3, List.replicate k hw ++ (B.reverse ++ hx ::
+              (List.replicate (j + 1) hz ++ (t :: L1))), ho,
+            hz :: S ++ hk2 :: R⟩ := by
+      simpa using tf_body k (B.reverse ++ hx :: (List.replicate (j + 1) hz ++ (t :: L1)))
+        hz (S ++ hk2 :: R)
+    -- 段体最后一格：右行落到段尾 `hz` 上
+    have h3 : tfTM.run 1
+        (⟨3, List.replicate k hw ++ (B.reverse ++ hx ::
+              (List.replicate (j + 1) hz ++ (t :: L1))), ho,
+            hz :: S ++ hk2 :: R⟩ : Cfg ℕ ΓH)
+        = ⟨3, hw :: (List.replicate k hw ++ (B.reverse ++ hx ::
+              (List.replicate (j + 1) hz ++ (t :: L1)))), hz, S ++ hk2 :: R⟩ := by
+      simpa using tf_step_3_ho hz
+        (List.replicate k hw ++ (B.reverse ++ hx :: (List.replicate (j + 1) hz ++ (t :: L1))))
+        (S ++ hk2 :: R)
+    -- 收尾：左行到 `t`；清理块区 = `hw :: (hw^k ++ B.reverse)`
+    have hXne : (hw :: (List.replicate k hw ++ B.reverse ++ (hx ::
+        List.replicate (j + 1) hz))) ≠ [] := by simp
+    have hXok : ∀ g ∈ hw :: (List.replicate k hw ++ B.reverse ++ (hx ::
+        List.replicate (j + 1) hz)), g ≠ ho ∧ g ≠ hy :=
+      cons_ok2 hw hw_ne_ho hw_ne_hy _
+        (app_ok2 (List.replicate k hw ++ B.reverse) (hx :: List.replicate (j + 1) hz)
+          (app_ok2 (List.replicate k hw) B.reverse
+            (rep_ok2 hw k hw_ne_ho hw_ne_hy) (rev_ok2 B hB2))
+          (cons_ok2 hx hx_ne_ho hx_ne_hy _ hZ))
+    have h4 : tfTM.run ((hw :: (List.replicate k hw ++ B.reverse ++ (hx ::
+          List.replicate (j + 1) hz))).length + 1)
+        (⟨3, hw :: (List.replicate k hw ++ B.reverse ++ (hx ::
+            List.replicate (j + 1) hz)) ++ (t :: L1), hz,
+          S ++ hk2 :: R⟩ : Cfg ℕ ΓH)
+        = ⟨4, L1, t, (List.replicate (j + 1) hz ++ (hx :: B)) ++
+            (List.replicate k hw ++ hw :: hk1 :: S) ++ hk2 :: R⟩ := by
+      simpa using tf_seek_ne (hw :: (List.replicate k hw ++ B.reverse ++ (hx ::
+        List.replicate (j + 1) hz))) hXne hXok t L1 (S ++ hk2 :: R)
+    have hjoin : hw :: (List.replicate k hw ++ (B.reverse ++ hx ::
+        (List.replicate (j + 1) hz ++ (t :: L1))))
+        = (hw :: (List.replicate k hw ++ B.reverse ++ (hx ::
+            List.replicate (j + 1) hz))) ++ (t :: L1) := by
+      simp [List.append_assoc]
+    rw [hjoin] at h3
+    rw [show 2 * B.length + 2 * (k + 1) + j + 4
+          = (B.length + 1) + (k + (1 + ((hw :: (List.replicate k hw ++ B.reverse ++ (hx ::
+              List.replicate (j + 1) hz))).length + 1))) from by
+        simp only [List.length_cons, List.length_append, List.length_reverse,
+          List.length_replicate, List.length_nil, List.length_cons]
+        omega,
+      TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, h4, tf_rep_cons k hw (hk1 :: S)]
+
+/-! ## 8. 一段的完整代价（吃计数 + 跨块区 + 展开 + 回到计数） -/
+
+/-- 一段的完整代价：`segCost j B v` 步后从 `loopCfg j B (v :: vs)` 走到
+`loopCfg (j+1) (B ++ mblocks [v]) vs`。 -/
+theorem phase (j : ℕ) (B : List ΓH) (hB : ∀ g ∈ B, g = hw ∨ g = hk1)
+    (v : ℕ) (vs : List ℕ) (R : List ΓH) :
+    tfTM.run (segCost j B v) (loopCfg j B (v :: vs) R)
+      = loopCfg (j + 1) (B ++ mblocks [v]) vs R := by
+  -- ① 吃掉一格计数，落进段区
+  have h1 : tfTM.run (j + 2) (loopCfg j B (v :: vs) R)
+      = ⟨3, List.replicate (j + 1) hz ++ (List.replicate vs.length ho ++ [hy]), hx,
+          B ++ (TabTM.segs (v :: vs) ++ hk2 :: R)⟩ := by
+    rw [loopCfg_cons]
+    simpa using tf_go j (List.replicate vs.length ho ++ [hy])
+      (B ++ (TabTM.segs (v :: vs) ++ hk2 :: R))
+  -- ② 跨块区、展开一段、回到计数区
+  cases vs with
+  | nil =>
+    have h1' : tfTM.run (j + 2) (loopCfg j B (v :: []) R)
+        = ⟨3, List.replicate (j + 1) hz ++ [hy], hx,
+            B ++ (TabTM.segs [v] ++ hk2 :: R)⟩ := by
+      simpa only [List.length_nil, List.replicate_zero, List.nil_append] using h1
+    have h2 := phase_b j B hB v (TabTM.segs []) hy [] (R := R)
+    rw [show segCost j B v = (j + 2) + (2 * B.length + 2 * v + j + 4) from by
+        simp only [segCost]; omega,
+      TM.run_add, h1']
+    rw [show B ++ (TabTM.segs [v] ++ hk2 :: R)
+          = B ++ (List.replicate v ho ++ hz :: TabTM.segs []) ++ hk2 :: R from by
+        rw [segs_cons]; simp [List.append_assoc]]
+    rw [h2]
+    rw [show TabTM.segs [] = ([] : List ΓH) from rfl]
+    simp [loopCfg, mblocks_cons, mblocks_nil, List.append_assoc, List.singleton_append]
+  | cons w ws =>
+    have h1' : tfTM.run (j + 2) (loopCfg j B (v :: w :: ws) R)
+        = ⟨3, List.replicate (j + 1) hz ++ (ho :: (List.replicate ws.length ho ++ [hy])), hx,
+            B ++ (TabTM.segs (v :: w :: ws) ++ hk2 :: R)⟩ := by
+      simpa only [List.length_cons, List.replicate_succ, List.cons_append] using h1
+    have h2 := phase_b j B hB v (TabTM.segs (w :: ws)) ho
+      (List.replicate ws.length ho ++ [hy]) (R := R)
+    rw [show segCost j B v = (j + 2) + (2 * B.length + 2 * v + j + 4) from by
+        simp only [segCost]; omega,
+      TM.run_add, h1']
+    rw [show B ++ (TabTM.segs (v :: w :: ws) ++ hk2 :: R)
+          = (B ++ (List.replicate v ho ++ hz :: TabTM.segs (w :: ws))) ++ hk2 :: R from by
+        rw [segs_cons]; simp [List.append_assoc]]
+    rw [h2]
+    simp [loopCfg, mblocks_cons, mblocks_nil, List.append_assoc, List.singleton_append,
+      List.cons_append, List.replicate_succ]
+
+/-! ## 9. 见底：收尾清扫 -/
+
+/-- 计数器见底（`st = []`）：`1` 步转 `5`，然后右行清扫（`hk1 ↦ hz`）并跨 `hk2` 停机。 -/
+theorem sweep (d : ℕ) (B : List ΓH) (hB : ∀ g ∈ B, g = hw ∨ g = hk1)
+    (R : List ΓH) :
+    tfTM.run (d + B.length + 4) (loopCfg d B [] R)
+      = cfH 0 (hk2 :: (B.map unmark).reverse ++
+          hx :: (List.replicate d hz ++ [hy])) R := by
+  have h1 : tfTM.run 1 (loopCfg d B [] R)
+      = ⟨5, [], hy, List.replicate d hz ++ hx :: B ++ hk2 :: R⟩ := by
+    rw [loopCfg_nil]
+    exact tf_step_4_end [] _
+  have hZ : ∀ g ∈ List.replicate d hz ++ hx :: B, g ≠ hk2 := by
+    intro g hg
+    rcases List.mem_append.1 hg with h | h
+    · have hg2 : g = hz := List.eq_of_mem_replicate h
+      subst hg2
+      exact hz_ne_hk2
+    · rcases List.mem_cons.1 h with h2 | h2
+      · subst h2; exact hx_ne_hk2
+      · exact hwk1_ne_hk2 (hB g h2)
+  have h2 : tfTM.run ((List.replicate d hz ++ hx :: B).length + 2)
+      (⟨5, [], hy, (List.replicate d hz ++ hx :: B) ++ hk2 :: R⟩ : Cfg ℕ ΓH)
+      = cfH 0 (hk2 :: ((List.replicate d hz ++ hx :: B).map unmark).reverse ++
+          unmark hy :: []) R :=
+    tf_walk5 _ hZ hy hy_ne_hk2 [] R
+  rw [show d + B.length + 4
+        = 1 + ((List.replicate d hz ++ hx :: B).length + 2) from by
+      simp only [List.length_append, List.length_replicate, List.length_cons]
+      omega,
+    TM.run_add, h1, h2]
+  simp only [List.map_append, List.map_cons, unmark_hz, unmark_hx, unmark_hy,
+    List.map_replicate, List.reverse_append, List.reverse_cons,
+    List.reverse_replicate, List.singleton_append, List.cons_append, List.append_assoc,
+    List.nil_append]
+
+/-! ## 10. 主循环归纳 -/
+
+theorem loop_run (j : ℕ) (B : List ΓH) (hB : ∀ g ∈ B, g = hw ∨ g = hk1)
+    (st : List ℕ) (R : List ΓH) :
+    tfTM.run (loopSteps j B st) (loopCfg j B st R)
+      = cfH 0 (hk2 :: ((B ++ mblocks st).map unmark).reverse ++
+          hx :: (List.replicate (j + st.length) hz ++ [hy])) R := by
+  induction st generalizing j B with
+  | nil =>
+    have h := sweep j B hB R
+    simpa [loopSteps, mblocks_nil, List.map_nil, List.append_nil] using h
+  | cons v vs ih =>
+    have hB' : ∀ g ∈ B ++ mblocks [v], g = hw ∨ g = hk1 :=
+      append_ok B (mblocks [v]) hB (mblocks_ok [v])
+    have hp := phase j B hB v vs R
+    have hrec := ih (j + 1) (B ++ mblocks [v]) hB'
+    rw [loopSteps, TM.run_add, hp, hrec]
+    have hEq : (B ++ mblocks [v]) ++ mblocks vs = B ++ mblocks (v :: vs) := by
+      simp only [mblocks_cons, mblocks_nil, List.nil_append, List.append_assoc,
+        List.singleton_append]
+    have hidx : j + 1 + vs.length = j + (v :: vs).length := by
+      simp only [List.length_cons]; omega
+    rw [hEq, hidx]
+
+/-! ## 11. 主定理 -/
+
+/-- 输入一步到循环点（`hy ho^N | hx` → 头压在最后一格计数上）。 -/
+theorem inCfg_step (tbl : List ℕ) (R : List ΓH) :
+    tfTM.run 1 (inCfg tbl R) = loopCfg 0 [] tbl R := by
+  cases tbl with
+  | nil => rfl
+  | cons v vs =>
+    have h := tf_step_4_pass hx hx_ne_ho hx_ne_hy ho
+      (List.replicate vs.length ho ++ [hy]) (TabTM.segs (v :: vs) ++ hk2 :: R)
+    have hL : List.replicate (v :: vs).length ho ++ [hy]
+        = ho :: (List.replicate vs.length ho ++ [hy]) := by
+      rw [show (v :: vs).length = vs.length + 1 from rfl, List.replicate_succ,
+        List.cons_append]
+    show tfTM.run 1 (⟨4, List.replicate (v :: vs).length ho ++ [hy], hx,
+        TabTM.segs (v :: vs) ++ hk2 :: R⟩ : Cfg ℕ ΓH) = loopCfg 0 [] (v :: vs) R
+    rw [hL]
+    exact h
+
+/-- 输入 `hy ho^N hx segs tbl hk2 rest`（头在计数区右墙 `hx` 上），`tabFromSteps tbl` 步停机：
+
+出口左带 = `hk2 :: pile tbl [] ++ hx :: hz^N ++ [hy]`，读头压在 `rest` 首格。
+其中 `pile tbl []` 与 `TabTM.tabTM_spec` 的出口**逐字一致**，前面多一个 `hk2`（`rest` 隔墙），
+后面多 `hx :: hz^N ++ [hy]`（计数区残渣：被吃掉的 `N` 格计数 + 两道哨兵）。 -/
+theorem tabFrom_run (tbl : List ℕ) (rest : List ΓH) :
+    tfTM.run (tabFromSteps tbl) (inCfg tbl rest)
+      = cfH 0 (hk2 :: (TabTM.pile tbl [] ++ hx ::
+          (List.replicate tbl.length hz ++ [hy]))) rest := by
+  have hpile : (TabTM.pile tbl []).reverse = TabTM.blocks tbl := by
+    simpa using TabTM.pile_rev tbl []
+  have hB : ∀ g ∈ ([] : List ΓH), g = hw ∨ g = hk1 := by
+    intro g hg; simp at hg
+  rw [tabFromSteps, TM.run_add, inCfg_step, loop_run 0 [] hB tbl rest]
+  simp only [List.nil_append, unmark_map_mblocks, Nat.zero_add]
+  rw [← hpile, List.reverse_reverse]
+  rfl
+
+/-- 停机后的物理带子（左→右）：`hy hz^N hx blocks tbl hk2` 接上 `rest`（读头压在 `rest` 首格）。 -/
+theorem tabFrom_tape (tbl : List ℕ) (a : ΓH) (r : List ΓH) :
+    tapeBits (tfTM.run (tabFromSteps tbl) (inCfg tbl (a :: r)))
+      = hy :: (List.replicate tbl.length hz ++ hx :: TabTM.blocks tbl ++ hk2 :: a :: r) := by
+  rw [tabFrom_run]
+  simp [tapeBits_cons, TabTM.pile_rev, List.append_assoc]
+
+/-! ## 12. 步数粗界 -/
+
+/-- 循环步数的粗界母函数。 -/
+def boundLoop (j : ℕ) (B : List ΓH) (st : List ℕ) : ℕ :=
+  3 * j + 2 * B.length + 2 * st.sum + 5 * st.length + 6
+
+theorem mblocks_len : ∀ tbl : List ℕ, (mblocks tbl).length = tbl.sum + tbl.length
+  | [] => rfl
+  | v :: vs => by
+    rw [mblocks_cons, List.length_append, List.length_cons, List.length_replicate,
+      mblocks_len vs]
+    simp only [List.sum_cons, List.length_cons]
+    omega
+
+/-- **粗界**：`loopSteps j B st ≤ (|st|+1) * boundLoop j B st`（每段代价被「当前 j/|B|」的
+粗界压住，而 `boundLoop` 沿递归不增）。 -/
+theorem loopSteps_le (j : ℕ) (B : List ΓH) (st : List ℕ) :
+    loopSteps j B st ≤ (st.length + 1) * boundLoop j B st := by
+  induction st generalizing j B with
+  | nil =>
+    rw [loopSteps]
+    simp only [boundLoop, List.length_nil, List.sum_nil, Nat.mul_zero, Nat.zero_add,
+      Nat.add_zero]
+    try omega
+  | cons v vs ih =>
+    rw [loopSteps]
+    have h1 := ih (j + 1) (B ++ mblocks [v])
+    have hM : boundLoop (j + 1) (B ++ mblocks [v]) vs = boundLoop j B (v :: vs) := by
+      simp only [boundLoop, List.length_append]
+      rw [mblocks_len [v]]
+      simp
+      try omega
+    rw [hM] at h1
+    have hseg : segCost j B v ≤ boundLoop j B (v :: vs) := by
+      simp only [segCost, boundLoop]
+      simp
+      try omega
+    calc segCost j B v + loopSteps (j + 1) (B ++ mblocks [v]) vs
+        ≤ boundLoop j B (v :: vs) + (vs.length + 1) * boundLoop j B (v :: vs) :=
+          Nat.add_le_add hseg h1
+      _ = ((v :: vs).length + 1) * boundLoop j B (v :: vs) := by
+          rw [Nat.add_comm, ← Nat.succ_mul]
+          congr 1
+
+/-- 粗界（干净形式）。 -/
+def tabFromStepsBound (tbl : List ℕ) : ℕ :=
+  1 + (tbl.length + 1) * (2 * tbl.sum + 5 * tbl.length + 6)
+
+/-- **`tabFrom_steps`**：精确步数 `tabFromSteps tbl` 不超过 `tabFromStepsBound tbl`
+（`O(|tbl| · (Σ tbl + |tbl|))`）。 -/
+theorem tabFrom_steps (tbl : List ℕ) :
+    tabFromSteps tbl ≤ tabFromStepsBound tbl := by
+  have h := loopSteps_le 0 [] tbl
+  simp only [boundLoop, List.length_nil, List.sum_nil, Nat.mul_zero, Nat.zero_mul,
+    Nat.zero_add, Nat.add_zero] at h
+  simp only [tabFromSteps, tabFromStepsBound]
+  omega
+
+/-- 粗界版主定理：机器在前 `tabFromStepsBound tbl` 步内就停机在出口形态上。 -/
+theorem tabFrom_run_bound (tbl : List ℕ) (rest : List ΓH) :
+    tfTM.run (tabFromStepsBound tbl) (inCfg tbl rest)
+      = cfH 0 (hk2 :: (TabTM.pile tbl [] ++ hx ::
+          (List.replicate tbl.length hz ++ [hy]))) rest := by
+  have hle := tabFrom_steps tbl
+  have hmain := tabFrom_run tbl rest
+  obtain ⟨e, he⟩ := Nat.le.dest hle
+  rw [← he, TM.run_add, hmain]
+  refine TM.run_of_halted tfTM (Or.inl ?_) e
+  cases rest <;> simp [cfH, tfTM]
+
+/-! ## 13. 空间 -/
+
+theorem pile_len_gen : ∀ (tbl : List ℕ) (L : List ΓH),
+    (TabTM.pile tbl L).length = L.length + tbl.sum + tbl.length
+  | [], L => by simp [TabTM.pile]
+  | v :: vs, L => by
+    rw [show TabTM.pile (v :: vs) L
+        = TabTM.pile vs (hz :: (List.replicate v hw ++ L)) from by simp [TabTM.pile]]
+    rw [pile_len_gen vs (hz :: (List.replicate v hw ++ L))]
+    simp only [List.length_cons, List.length_append, List.length_replicate, List.sum_cons,
+      List.length_nil, List.sum_nil]
+    omega
+
+theorem pile_len (tbl : List ℕ) : (TabTM.pile tbl []).length = tbl.sum + tbl.length := by
+  have h := pile_len_gen tbl []
+  simpa using h
+
+theorem segs_len (tbl : List ℕ) : (TabTM.segs tbl).length = tbl.sum + tbl.length := by
+  induction tbl with
+  | nil => rfl
+  | cons v vs ih =>
+    rw [segs_cons, List.length_append, List.length_cons, List.length_replicate, ih]
+    simp only [List.sum_cons, List.length_cons]
+    omega
+
+/-- **空间**：格数只多 1（`rest = []` 时读头跨到新空白格；`rest` 非空时**格数完全不变**）。 -/
+theorem tabFrom_space (tbl : List ℕ) (rest : List ΓH) :
+    cellCount (tfTM.run (tabFromSteps tbl) (inCfg tbl rest))
+      ≤ cellCount (inCfg tbl rest) + 1 := by
+  rw [tabFrom_run]
+  cases rest with
+  | nil =>
+    simp only [cellCount, cfH_nil, inCfg, List.length_cons, List.length_append,
+      List.length_replicate, List.length_nil, pile_len, segs_len]
+    omega
+  | cons a r =>
+    simp only [cellCount, cfH_cons, inCfg, List.length_cons, List.length_append,
+      List.length_replicate, List.concat_eq_append, pile_len, segs_len]
+    omega
+
+/-! ## 14. 小实例（`decide`） -/
+
+/-- `tbl = [2]`：一段 `ho ho hz`，收尾见底。 -/
+theorem tabFrom_demo2 :
+    tfTM.run (tabFromSteps [2]) (inCfg [2] [])
+      = ⟨0, [hk2, hz, hw, hw, hx, hz, hy], hz, []⟩ := by decide
+
+/-- `tbl = [0, 1]`：第一段是空段（`hz`），第二段一格。 -/
+theorem tabFrom_demo01 :
+    tfTM.run (tabFromSteps [0, 1]) (inCfg [0, 1] [])
+      = ⟨0, [hk2, hz, hw, hz, hx, hz, hz, hy], hz, []⟩ := by decide
+
+/-! ## 15. 公理 -/
+
+#print axioms PvsNP.TabFromH.mblocks_ok
+#print axioms PvsNP.TabFromH.unmark_map_mblocks
+#print axioms PvsNP.TabFromH.tf_walk3
+#print axioms PvsNP.TabFromH.tf_walk4
+#print axioms PvsNP.TabFromH.tf_seek
+#print axioms PvsNP.TabFromH.tf_walk5
+#print axioms PvsNP.TabFromH.tf_go
+#print axioms PvsNP.TabFromH.phase_b
+#print axioms PvsNP.TabFromH.phase
+#print axioms PvsNP.TabFromH.sweep
+#print axioms PvsNP.TabFromH.loop_run
+#print axioms PvsNP.TabFromH.inCfg_step
+#print axioms PvsNP.TabFromH.tabFrom_run
+#print axioms PvsNP.TabFromH.loopSteps_le
+#print axioms PvsNP.TabFromH.tabFrom_steps
+#print axioms PvsNP.TabFromH.tabFrom_run_bound
+#print axioms PvsNP.TabFromH.pile_len
+#print axioms PvsNP.TabFromH.segs_len
+#print axioms PvsNP.TabFromH.tabFrom_space
+#print axioms PvsNP.TabFromH.tabFrom_demo2
+#print axioms PvsNP.TabFromH.tabFrom_demo01
 
 end TabFromH
 end PvsNP
