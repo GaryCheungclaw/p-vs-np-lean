@@ -133,3 +133,35 @@ hx  hz^(a+b+1) hz^k  |  ho^b hz ho^a hz  |  hx  D
 6. **落点**：`reemitTwo` 只要把 `π = [1,0]` 代进去就是 `k=2` 情形；先证 `k=3` 的
    `reemitThree_run`（`π = [2,0,1]`）再归纳到 `List (Fin k)` 更省力——两段版的状态机已经
    把「右读左写」的几何打通了，剩下的只是相位表的机械扩张。
+
+---
+
+## §5 第十一棒（2026-11-29 凌晨）：`ReemitSegsH`——n 段版（已绿）
+
+**结论先行**：`reemitTwoTM` 本身已经是**任意段数**的机器（相位 0/5 对 `hz` 都能续吃，相位 2/6 分别写
+「段内符号」和「段间定界」），`reemitTwo_run` 只是它的 k=2 实例。所以 n 段版不需要新机器，
+只需要把 `runA`/`runB` 那套「按长度归纳」升级成**按段表（源区格串）归纳**。
+
+| 件 | 内容 |
+|---|---|
+| `segsTape` | 段表 → 源区带串（段间一个 `hz`，末段后不带定界，紧跟 `hk1`） |
+| `emitSym` | 读一格写什么：`ho ↦ hy`、`hz ↦ hm` |
+| `entryC` | 逐格吃的入口格局（`T` 是从右往左排的剩余源区） |
+| `eatStack` | **核心**：对源区格串归纳，一格一圈（`round_ho`/`round_hz`），出口 `curC [] hx …` |
+| `segsIn` / `segsCost` | 入口（左墙 + 源区 + `hk1` + 空白目标区 + 右墙）/ 步数（寻位 + `sumCost` + 收尾扫） |
+| `seek_entry` | 寻位段：`seek` 的出口正好是 `entryC` |
+| `reemitSegs_run` | **主定理**：`doneCfg` 形出口 |
+| `reemitSegs_tape` | 出口逐字带串：`hx · hz^(L+1) · segsTape ns.reverse · hz · hx D` |
+| `segsTape_reverse` | `(segsTape ns).reverse = segsTape ns.reverse`（把带串写成「倒序段表」用） |
+| `nineSegs_run` / `nineSegs_tape` | 九段实例化：段长 `n0…n8` 全是变元，出口次序 `n8 … n0` |
+| decide 实例 | 三段 `[1,2,3]`，出口 `ho^3 hz ho^2 hz ho hz`（倒序 `3,2,1`） |
+
+**语义（据实说）**：这台机器**只做整段倒序**，不做任意排列 π。`reemitTwo_run` 的 `A B ↦ B A` 就是这个
+语义在 k=2 的实例（同一台机器、同一机制，不是两条独立路线）。任意 π 有三条路，都还没做：
+
+1. 编码期把段**按 π 的逆序**摆上带（把代价推给 `encInput` 的布局，机器不动）；
+2. 按 §3 的「状态链 + 段索引」另做取段机（相位 × 9，读 `p` 段再搬）；
+3. 把倒序当**原子操作**：任意 π = 若干次「段块换位」的复合（`swapSegTM` 那类，尚未做）。
+
+**未做**：带尾定界 `hz` 的源区（本机要求末段后直接 `hk1`）；§3 的 `hm` 等长标记 + 收尾扫
+（本轮沿用「吃成 `hm`」，收尾扫由 `finish` 一趟完成，`cleanSym` 把 `hm → hz`、`hy → ho`）。

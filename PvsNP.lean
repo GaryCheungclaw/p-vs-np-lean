@@ -313,5 +313,6 @@ import PvsNP.StepLoopH
 import PvsNP.RestartTM
 import PvsNP.LoopInstantiateH
 import PvsNP.Reemit2H
+import PvsNP.ReemitSegsH
 import PvsNP.WallRoundH
 import PvsNP.RoundIterate

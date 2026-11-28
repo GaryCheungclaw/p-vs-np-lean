@@ -64,6 +64,7 @@ import PvsNP.ReemitH
 import PvsNP.RestartTM
 import PvsNP.RoundSystemReal
 import PvsNP.Reemit2H
+import PvsNP.ReemitSegsH
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1461,6 +1462,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Reemit2H.reemitTwo_run
 #print axioms PvsNP.Reemit2H.reemitTwo_tape
 #print axioms PvsNP.Reemit2H.reemitTwo_space
+#print axioms PvsNP.ReemitSegsH.reemitSegs_run
+#print axioms PvsNP.ReemitSegsH.reemitSegs_tape
+#print axioms PvsNP.ReemitSegsH.reemitSegs_space
 
 -- P31（2026-11-29，第十五棒 A）：从墙到墙的完整一圈 WallRoundH（回合 ▸ 标块 ▸ 空手回墙 ▸ 收数）
 #print axioms PvsNP.WallRoundH.retWalk
