@@ -1079,3 +1079,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.PadGrow.lw_add
 #print axioms PvsNP.PadGrow.padLSteps
 #print axioms PvsNP.PadGrow.padL_run
+
+-- E6 四合一判定器（DecPad）：列表恒等式 + 参数化 Rep（2026-11-28）
+#print axioms PvsNP.DecPad.TOutPadLR_eq_initEncR
+#print axioms PvsNP.DecPad.initEncR_rep_j
+#print axioms PvsNP.DecPad.rep_after_pad
