@@ -1,6 +1,6 @@
 # P30 第十二棒 B —— `RestartTM`：类型稳定的重启件（交接卡）
 
-模块：`PvsNP/RestartTM.lean`（namespace `PvsNP.RestartTM`）。commit `3f5a689`。
+模块：`PvsNP/RestartTM.lean`（namespace RestartTM）。commit `3f5a689`。
 全量构建 3478 jobs 绿，审计 1178 条定理、公理全在白名单，`tools/gate.sh` 三项全过。
 
 ## 为什么要有这个件
