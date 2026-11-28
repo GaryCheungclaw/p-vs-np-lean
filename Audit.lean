@@ -989,3 +989,6 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SimIterate.sim_round
 #print axioms PvsNP.SimIterate.sim_iterate
 #print axioms PvsNP.SimIterate.sim_halts
+#print axioms PvsNP.SimIterate.cellsOf_length
+#print axioms PvsNP.SimIterate.cellsOf_lc_length
+#print axioms PvsNP.SimIterate.costOf_le

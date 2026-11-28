@@ -274,5 +274,129 @@ theorem sim_halts (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W P : ℕ)
   exact stepDyn_run_halt M dflt W (P - (M.run n c).state.val) (M.run n c).state
     (M.run n c).head L1 Tn hstop
 
+/-! ## 7. 单轮成本的线性界 -/
+
+/-- 每个值都塞得进一格 ⇒ 格区总长就是 `W × 格数`。 -/
+theorem cellsOf_length (W : ℕ) (vs : List ℕ) (h : ∀ v ∈ vs, v + 2 ≤ W) :
+    (cellsOf W vs).length = W * vs.length := by
+  induction vs with
+  | nil => simp [cellsOf]
+  | cons a t ih =>
+      have ha : a + 2 ≤ W := h a (by simp)
+      have ht : ∀ v ∈ t, v + 2 ≤ W := fun v hv => h v (by simp [hv])
+      rw [cellsOf_cons, List.length_append, cell_length W a ha, ih ht, List.length_cons]
+      ring
+
+/-- 左格区的格数 × 格宽。 -/
+theorem cellsOf_lc_length (W : ℕ) (c : Cfg (Fin k) (Fin K))
+    (h : ∀ v ∈ lc c, v + 2 ≤ W) :
+    (cellsOf W (lc c)).length = W * c.left.length := by
+  rw [cellsOf_length W _ h, lc, List.length_reverse, List.length_map]
+
+/-- 左格区末尾再添一格（新写的符号）后的总长。 -/
+theorem cellsOf_lc_snoc_length (W : ℕ) (c : Cfg (Fin k) (Fin K)) (g : ℕ)
+    (h : ∀ v ∈ lc c, v + 2 ≤ W) (hg : g + 2 ≤ W) :
+    (cellsOf W (lc c ++ [g])).length = W * c.left.length + W := by
+  have hmem : ∀ v ∈ lc c ++ [g], v + 2 ≤ W := by
+    intro v hv
+    rcases List.mem_append.mp hv with h1 | h2
+    · exact h v h1
+    · have : v = g := by simpa using h2
+      rw [this]; exact hg
+  rw [cellsOf_length W _ hmem, List.length_append, List.length_cons, List.length_nil,
+    lc, List.length_reverse, List.length_map]
+  ring
+
+/-- 右带最靠读头那格的值不超过 `K`。 -/
+theorem rightHead_le (c : Cfg (Fin k) (Fin K)) : rightHead c ≤ K := by
+  obtain ⟨s, l, a, r⟩ := c
+  cases r with
+  | nil => simp [rightHead]
+  | cons u t =>
+      simp only [rightHead]
+      exact Nat.le_of_lt u.isLt
+
+/-- 左带最靠读头那格的值不超过 `K`。 -/
+theorem leftHead_le (c : Cfg (Fin k) (Fin K)) : leftHead c ≤ K := by
+  obtain ⟨s, l, a, r⟩ := c
+  cases l with
+  | nil => simp [leftHead]
+  | cons w t =>
+      simp only [leftHead]
+      exact Nat.le_of_lt w.isLt
+
+/-- `lc c` 去掉最靠读头那一格后，格区总长不超过 `W × 左带格数`（`c.left` 空时为 `0`）。 -/
+theorem cellsOf_tail_lc_length (W : ℕ) (c : Cfg (Fin k) (Fin K))
+    (h : ∀ v ∈ lc c, v + 2 ≤ W) :
+    (cellsOf W (((c.left.tail).map Fin.val).reverse)).length ≤ W * c.left.length := by
+  obtain ⟨s, l, a, r⟩ := c
+  cases l with
+  | nil => simp [cellsOf]
+  | cons w ls =>
+      have hmem : ∀ v ∈ (ls.map Fin.val).reverse, v + 2 ≤ W := by
+        intro v hv
+        apply h
+        simp only [lc, List.map_cons, List.reverse_cons]
+        exact List.mem_append.mpr (Or.inl hv)
+      simp only [List.tail_cons]
+      rw [cellsOf_length W _ hmem, List.length_reverse, List.length_map, List.length_cons]
+      exact Nat.mul_le_mul_left W (by omega)
+
+/-- **单轮成本的线性界**：`P`、左带格数、格宽、状态数、字母表大小决定。
+
+（`P` 是状态段总长不变量；`hlc` 说左带每格的值都塞得下；`hgv` 说这轮要写的符号塞得下。） -/
+theorem costOf_le (M : TM (Fin k) (Fin K)) (W P : ℕ) (c : Cfg (Fin k) (Fin K))
+    (hW : 2 ≤ W) (hqP : c.state.val ≤ P)
+    (hlc : ∀ v ∈ lc c, v + 2 ≤ W)
+    (hgv : (M.δ c.state c.head).2.1.val + 2 ≤ W) :
+    costOf W P M c ≤ 6 * P + 4 * (W * c.left.length) + 4 * W + 2 * k + 2 * K + 47 := by
+  rcases hd : M.δ c.state c.head with ⟨q', g', d⟩
+  have hgv' : g'.val + 2 ≤ W := by
+    have h := hgv
+    rw [hd] at h
+    exact h
+  have hPs : (P - c.state.val) + c.state.val = P := Nat.sub_add_cancel hqP
+  have hqk : q'.val ≤ k := by have := q'.isLt; omega
+  have hK : g'.val ≤ K := by have := g'.isLt; omega
+  have hL : (cellsOf W (lc c)).length = W * c.left.length := cellsOf_lc_length W c hlc
+  cases d
+  · -- `left`
+    simp only [costOf, hd]
+    have hLt := cellsOf_tail_lc_length W c hlc
+    have hwv := leftHead_le (k := k) (K := K) c
+    rw [hPs, hL]
+    omega
+  · -- `right`
+    rw [costOf_eq_right W P M c q' g' hd, hPs, hL,
+      cellsOf_lc_snoc_length W c g'.val hlc hgv']
+    have hrH := rightHead_le (k := k) (K := K) c
+    omega
+  · -- `stay`
+    rw [costOf_eq_stay W P M c q' g' hd, hPs, hL]
+    omega
+
+/-! ## 8. 实测：`costOf` 的数值 + 端到端一步 -/
+
+open PvsNP.StepDyn in
+/-- `demoM`（读什么都 `(1, 0, right)`，`accept = reject = 1`）、`q = 0`、左带空、右带 `[0]`、
+`W = 4`、`P = 3` 时 `costOf = 18 + 8 + 14 + 8 + 29 = 77`。 -/
+example : costOf 4 3 PvsNP.StepDyn.demoM (⟨0, [], 0, [0]⟩ : Cfg (Fin 2) (Fin 2)) = 77 := by
+  set_option maxRecDepth 100000 in
+  decide
+
+open PvsNP.StepDyn in
+/-- **端到端**：`costOf` 步之后机器真的回到 `entry`，且带子就是「`M` 走了一步」的编码
+（`q = 0 → q' = 1`、头往右挪一格）。 -/
+example :
+    (stepDynTM PvsNP.StepDyn.demoM 0 4 3).run (costOf 4 3 PvsNP.StepDyn.demoM (⟨0, [], 0, [0]⟩ : Cfg (Fin 2) (Fin 2)))
+      ⟨StR.entry 0 0, [], hs,
+        hz :: (List.replicate 1 ho ++ (List.replicate 3 hz
+          ++ (hs :: ([] ++ headcell 4 0 ++ cell 4 0 ++ [] ++ hm :: []))))⟩
+    = ⟨StR.entry 1 0, [], hs,
+        hz :: (List.replicate 2 ho ++ (List.replicate (3 + 0 - 1) hz
+          ++ (hs :: ([] ++ cell 4 0 ++ headcell 4 0 ++ [] ++ hm :: []))))⟩ := by
+  set_option maxRecDepth 100000 in
+  decide
+
 end SimIterate
 end PvsNP
