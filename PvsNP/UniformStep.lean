@@ -51,7 +51,7 @@ namespace UniformStep
 open PvsNP.HeadTM3
 open PvsNP.ApplyTM
 open PvsNP.UniformPatch (runOneR runOneS repc)
-open PvsNP.UniformApply (WS wδ wsymFrom scanWstep scanGstep wrStep_go wsIn)
+open PvsNP.UniformApply (WS wδ wsymFrom scanWstep scanGstep wrStep_go wsIn dWsG_ho dWrZero)
 
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 100000
@@ -301,3 +301,76 @@ theorem dHomeWall (g : ΓH) (h : g = hs) :
 theorem dHomeOther (g : ΓH) (h : g ≠ hs) :
     patchSymFrom.δ PS.home g = (PS.home, g, Dir.left) := by
   simp [patchSymFrom, pδ, h]
+
+/-! ## 3. ② `g' = 0` 的写格体（照 `UniformPatch.posIn_zero` 的补法） -/
+
+/-!
+`UniformApply.wsymFrom_run` 要求 `1 ≤ g'`（要数 `g'` 块得有个 `hw` 当头）。
+`g' = 0` 时 `g'` 块是空的：数完 `W` 块后读头直接落在**分隔 `ho`** 上，
+`scanG W 0` 一步进 `wr (W−1) 1`（只写 1 个 `ho`），其余照抄。
+与 `wsym W 0 c = if c ≤ W−2 then hz else ho` 一致。步数 `2W + 2`。
+-/
+
+theorem wsymFrom_run_zero (W : ℕ) (hW : 2 ≤ W) (hg : 3 ≤ W) (L : List ΓH) (x : ΓH)
+    (C1 : List ΓH) (hC1 : C1.length = W - 2) (y : ΓH) (rest : List ΓH) :
+    wsymFrom.run (2 * W + 2) (wsIn W 0 L x C1 y rest)
+      = ⟨WS.done,
+          List.replicate 1 ho
+            ++ (List.replicate (W - 1 - 1) hz
+                ++ (ho :: (List.replicate 0 hw ++ (ho :: (List.replicate W hw ++ L))))),
+          y, rest⟩ := by
+  have h1 : wsymFrom.run (W + 1)
+      ⟨WS.scanW 0, L, hw,
+        List.replicate (W - 1) hw ++ (ho :: (ho :: (x :: (C1 ++ (y :: rest)))))⟩
+      = ⟨WS.scanG W 0, ho :: (List.replicate W hw ++ L), ho,
+          x :: (C1 ++ (y :: rest))⟩ := by
+    have h := scanWstep 0 (W - 1) L ho (x :: (C1 ++ (y :: rest)))
+    rw [show W - 1 + 2 = W + 1 from by omega, show W - 1 + 1 = W from by omega,
+      show 0 + (W - 1) + 1 = W from by omega] at h
+    exact h
+  have h2 : wsymFrom.run 1
+      ⟨WS.scanG W 0, ho :: (List.replicate W hw ++ L), ho, x :: (C1 ++ (y :: rest))⟩
+      = ⟨WS.wr (W - 1) 1, ho :: (ho :: (List.replicate W hw ++ L)), x,
+          C1 ++ (y :: rest)⟩ :=
+    runOneR wsymFrom (WS.scanG W 0) (WS.wr (W - 1) 1) ho ho (by intro h; cases h)
+      (by intro h; cases h) (dWsG_ho W 0) (ho :: (List.replicate W hw ++ L)) x
+      (C1 ++ (y :: rest))
+  have h3 := wrStep_go 1 (ho :: (ho :: (List.replicate W hw ++ L))) x C1 y rest (by omega)
+  have h4 : wsymFrom.run 1
+      ⟨WS.wr 0 (1 - (C1.length + 1)),
+        List.replicate 1 ho ++ List.replicate (C1.length + 1 - 1) hz
+          ++ (ho :: (ho :: (List.replicate W hw ++ L))), y, rest⟩
+      = ⟨WS.done,
+          List.replicate 1 ho ++ List.replicate (C1.length + 1 - 1) hz
+            ++ (ho :: (ho :: (List.replicate W hw ++ L))), y, rest⟩ :=
+    runOneS wsymFrom (WS.wr 0 (1 - (C1.length + 1))) WS.done y y (by intro h; cases h)
+      (by intro h; cases h) (dWrZero (1 - (C1.length + 1)) y) _ rest
+  rw [show 2 * W + 2 = (W + 1) + (1 + ((C1.length + 1) + 1)) from by omega,
+    TM.run_add, TM.run_add, TM.run_add,
+    show wsIn W 0 L x C1 y rest
+      = ⟨WS.scanW 0, L, hw,
+          List.replicate (W - 1) hw ++ (ho :: (ho :: (x :: (C1 ++ (y :: rest)))))⟩ from rfl,
+    h1, h2, show W - 1 = C1.length + 1 from by omega, h3, h4, hC1,
+    show W - 2 + 1 - 1 = W - 1 - 1 from by omega,
+    List.replicate_zero, List.nil_append, List.append_assoc]
+
+/-- `g' = 0` 时出口左带前缀正是 `(written (wsym W 0) (W−1)).reverse`
+（`UniformApply.wsymFrom_run_written` 的零版）。 -/
+theorem wsymFrom_run_zero_written (W : ℕ) (hW : 2 ≤ W) (hg : 3 ≤ W) (L : List ΓH) (x : ΓH)
+    (C1 : List ΓH) (hC1 : C1.length = W - 2) (y : ΓH) (rest : List ΓH) :
+    wsymFrom.run (2 * W + 2) (wsIn W 0 L x C1 y rest)
+      = ⟨WS.done,
+          (PvsNP.ApplyTM.written (PvsNP.ApplyTM.wsym W 0) (W - 1)).reverse
+            ++ (ho :: (ho :: (List.replicate W hw ++ L))),
+          y, rest⟩ := by
+  rw [wsymFrom_run_zero W hW hg L x C1 hC1 y rest,
+    PvsNP.ApplyTM.written_wsym_rev W 0 (show 1 ≤ W by omega) hg,
+    show W - 2 = W - 1 - 1 from by omega, List.replicate_zero, List.nil_append,
+    List.append_assoc]
+
+end UniformStep
+end PvsNP
+
+#print axioms PvsNP.UniformStep.patchSymFrom
+#print axioms PvsNP.UniformStep.wsymFrom_run_zero
+#print axioms PvsNP.UniformStep.wsymFrom_run_zero_written
