@@ -213,6 +213,27 @@ example :
         List.replicate 1 hw ++ (hs :: (List.replicate 2 ctxA ++ [hz])), hs,
         Rgt 2 1 3 0 [0, 0, 0] [] 2⟩ := by decide
 
+/-- 前提自洽：`q=2, n=1, n'=3, W=3`、表格 `[0,1,0]` 是 `loop_run_fixed` 的**合法**实例
+（`q+1 ≤ n'`、`q+1 ≤ |vals|` 都满足）。 -/
+example :
+    (stepLoopTM (roundTM2 2 2 3 3 0)).run
+      (stepSum (roundCost 1 (roundCost2 2 3 3)) (2 - 1)
+        + (roundCost2 2 3 3 (2 - 1) + 1 + (2 * (2 - 1) + 2 * 1 + 8)))
+      ⟨Sum.inl st0, CL 1 2 0, hs, Rgt 2 3 3 0 [0, 1, 0] [] 0⟩
+    = ⟨Sum.inr (decCtr.reject),
+        List.replicate 1 hw ++ (hs :: (List.replicate 2 ctxA ++ [hz])), hs,
+        Rgt 2 3 3 0 [0, 1, 0] [] 2⟩ :=
+  loop_run_fixed 1 2 3 3 0 (by omega) (by omega) (by omega) (by omega) (by omega)
+    [0, 1, 0] (by intro v hv; simp at hv; omega) (by decide) []
+
+/-- 同一实例的端到端 `decide`：`m 0 = 54`、`m 1 = 60`，总共 `66 + 73 = 139` 步。 -/
+example :
+    (stepLoopTM (roundTM2 2 2 3 3 0)).run 139
+      ⟨Sum.inl st0, CL 1 2 0, hs, Rgt 2 3 3 0 [0, 1, 0] [] 0⟩
+    = ⟨Sum.inr (decCtr.reject),
+        List.replicate 1 hw ++ (hs :: (List.replicate 2 ctxA ++ [hz])), hs,
+        Rgt 2 3 3 0 [0, 1, 0] [] 2⟩ := by decide
+
 end LoopInst
 end PvsNP
 
