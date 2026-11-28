@@ -1220,3 +1220,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.BudgetLoopH2.budgetLoopH_accepts_iff
 #print axioms PvsNP.BudgetLoopH2.budgetLoopH_rejects_iff
 #print axioms PvsNP.BudgetLoopH2.blh_exhaust_g3_demo
+
+-- P8d（2026-11-28）：多格预算罐 shellTM6（左走跳 hz / 右走回位）——真 g 回合
+#print axioms PvsNP.BudgetLoopH3.blh3_round_cont
+#print axioms PvsNP.BudgetLoopH3.blh3_consume_g
+#print axioms PvsNP.BudgetLoopH3.blh3_reject_exhaust
+#print axioms PvsNP.BudgetLoopH3.blh3_accepts_iff
+#print axioms PvsNP.BudgetLoopH3.blh3_rejects_iff
+#print axioms PvsNP.BudgetLoopH3.blh3_consume_g3_demo
+#print axioms PvsNP.BudgetLoopH3.blh3_exhaust_g3_demo
