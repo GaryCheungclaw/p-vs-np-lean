@@ -297,7 +297,7 @@ theorem inner_step_full (P j a : ℕ) (hj : j < a) (B : List ΓH) :
     refine hwalk.congr ?_
     unfold inner fr
     rw [h1]
-    simp [List.append_assoc, List.cons_append]
+    simp
   have e1 : mulTape.run ((List.replicate P hm ++ hx :: List.replicate j hs).length + 1)
       (inner P j a B)
       = ⟨6, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
@@ -326,7 +326,7 @@ theorem inner_step_full (P j a : ℕ) (hj : j < a) (B : List ΓH) :
     have hwalk := nh_walkL 7 (by decide) hz
       (List.replicate j hs ++ hx :: List.replicate P hm) [] (fun x => x) hall7 hs
       (List.replicate (a - j - 1) hw ++ ho :: B) (mδ7_skip hs (by decide))
-    exact hwalk.congr (by simp)
+    simpa using hwalk
   have e3 : mulTape.run ((List.replicate j hs ++ hx :: List.replicate P hm).length + 1)
       ⟨7, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
         hs, List.replicate (a - j - 1) hw ++ ho :: B⟩
@@ -399,6 +399,217 @@ theorem inner_loop_le_nh (P j k a : ℕ) (ha : a = j + k) (B : List ΓH) :
         _ = (k + 1) * (2 * (P + (k + 1)) + 2 * (j + (k + 1)) + 6) := by ring
     · rw [eN]
       simp only [hP, hj]
+
+/-! ## 4. 一轮（`round_step_nh`） -/
+
+theorem s4_scan_nh (j : ℕ) (hj : 1 ≤ j) (L R : List ΓH) :
+    NoHalt mulTape ⟨4, L, hy, List.replicate (j - 1) hy ++ (hw :: R)⟩ (j + 1) := by
+  have hall : ∀ x ∈ hy :: List.replicate (j - 1) hy, mulδ 4 x = (4, x, Dir.right) := by
+    intro x hx1
+    have h : x = hy := by
+      simp only [List.mem_cons, List.mem_replicate] at hx1; tauto
+    subst h; decide
+  have hwalk := nh_walkR 4 (by decide) hy (List.replicate (j - 1) hy) hw R hall L
+  have hrun := walkR 4 (by decide) hy (List.replicate (j - 1) hy) hw R hall L
+  have h := hwalk.add hrun (nh_step (q := 4) (by decide) _ _ _)
+  simp only [List.length_replicate] at h
+  exact h.mono (by omega)
+
+/-- 状态 `5` 左走回前沿（不停机）。 -/
+theorem s5_back_nh (pre : List ΓH) (R : List ΓH) (hpre : ∀ x ∈ pre, x ≠ hz) :
+    NoHalt mulTape ⟨5, pre ++ [hz], hy, R⟩ (pre.length + 1) :=
+  nh_walkL 5 (by decide) hz pre [] f5 (fun x hx' => mδ5_f x (hpre x hx')) hy R
+    (mδ5_f hy (by decide))
+
+theorem round_step_nh (a b P jb : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (hjb : jb < b)
+    (hP : P ≤ a * b) (T : List ΓH) :
+    ∃ N, N ≤ 100 * (a * b + a + b + 2) ^ 3 ∧
+      mulTape.run N (inner P a a (Bblk b jb T)) = inner (P + a) a a (Bblk b (jb + 1) T) ∧
+      NoHalt mulTape (inner P a a (Bblk b jb T)) N := by
+  set X := a * b + a + b + 2 with hXdef
+  have hX : 1 ≤ X := by omega
+  have haX : a ≤ X := by omega
+  have hPX : P ≤ X := by omega
+  -- 段 1
+  have hall6 : ∀ x ∈ hz :: (List.replicate P hm ++ (hx :: List.replicate a hs)),
+      mulδ 6 x = (6, x, Dir.right) := by
+    intro x hx1
+    have h : x = hz ∨ x = hm ∨ x = hx ∨ x = hs := by
+      simp only [List.mem_cons, List.mem_append, List.mem_replicate] at hx1; tauto
+    rcases h with rfl | rfl | rfl | rfl <;> decide
+  have hinner1 : inner P a a (Bblk b jb T)
+      = ⟨6, [], hz, List.replicate P hm ++ (hx :: (List.replicate a hs ++ (ho :: Bblk b jb T)))⟩ := by
+    unfold inner fr
+    simp only [show a - a = 0 from by omega, List.replicate_zero, List.nil_append]
+  have n1 : NoHalt mulTape (inner P a a (Bblk b jb T)) (P + a + 2) := by
+    rw [hinner1]
+    have hwalk := nh_walkR 6 (by decide) hz (List.replicate P hm ++ (hx :: List.replicate a hs)) ho
+      (Bblk b jb T) hall6 []
+    have hb : P + a + 2 ≤ (List.replicate P hm ++ (hx :: List.replicate a hs)).length + 1 := by
+      simp only [List.length_append, List.length_cons, List.length_replicate]
+      omega
+    have hc : (⟨6, [], hz, (List.replicate P hm ++ (hx :: List.replicate a hs))
+        ++ ho :: Bblk b jb T⟩ : Cfg ℕ ΓH)
+        = ⟨6, [], hz, List.replicate P hm ++ (hx :: (List.replicate a hs
+            ++ (ho :: Bblk b jb T)))⟩ := by
+      simp
+    exact (hwalk.mono hb).congr hc
+  have e1 : mulTape.run (P + a + 2) (inner P a a (Bblk b jb T))
+      = ⟨6, List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])), ho, Bblk b jb T⟩ := by
+    rw [hinner1]
+    exact round_s1 P a (Bblk b jb T)
+  rcases Nat.eq_zero_or_pos jb with hj0 | hjpos
+  · subst hj0
+    -- 段 2（`jb = 0`）：`round_s2a` 两步
+    have n2 : NoHalt mulTape ⟨6, List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])),
+        ho, Bblk b 0 T⟩ 2 := by
+      have p1 := nh_step (q := 6) (by decide)
+        (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))) ho (Bblk b 0 T)
+      have r1 : mulTape.run 1 ⟨6, List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])),
+          ho, Bblk b 0 T⟩
+          = ⟨4, ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))), hw,
+              List.replicate (b - 1) hw ++ (ho :: T)⟩ := by
+        rw [run1, Bblk_split b 0 (by omega) T]
+        simp only [List.replicate_zero, List.nil_append]
+        exact step_R 6 4 (by decide) ho ho _ hw _ mδ6_ho
+      have p2 := nh_step (q := 4) (by decide)
+        (ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])))) hw
+        (List.replicate (b - 1) hw ++ (ho :: T))
+      exact p1.add r1 p2
+    have e2 : mulTape.run 2 ⟨6, List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])),
+        ho, Bblk b 0 T⟩
+        = ⟨5, ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))), hy,
+            List.replicate (b - 1) hw ++ (ho :: T)⟩ :=
+      round_s2a b hb _ T
+    -- 段 3：`round_s3`
+    have hpre3 : ∀ x ∈ ho :: (List.replicate a hs ++ (hx :: List.replicate P hm)), x ≠ hz := by
+      intro x hx1
+      have h : x = ho ∨ x = hs ∨ x = hx ∨ x = hm := by
+        simp only [List.mem_cons, List.mem_append, List.mem_replicate] at hx1; tauto
+      rcases h with rfl | rfl | rfl | rfl <;> decide
+    have n3 : NoHalt mulTape ⟨5, ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))),
+        hy, List.replicate (b - 1) hw ++ (ho :: T)⟩ (a + P + 4) := by
+      have h := (s5_back_nh (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm)))
+        (List.replicate (b - 1) hw ++ (ho :: T)) hpre3).add
+        (s5_back (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm)))
+          (List.replicate (b - 1) hw ++ (ho :: T)) hpre3)
+        (nh_step (q := 5) (by decide) _ _ _)
+      have hb : a + P + 4
+          ≤ (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm))).length + 1 + 1 := by
+        simp only [List.length_append, List.length_cons, List.length_replicate]
+        omega
+      have hc : (⟨5, (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm))) ++ [hz], hy,
+          List.replicate (b - 1) hw ++ (ho :: T)⟩ : Cfg ℕ ΓH)
+          = ⟨5, ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))), hy,
+              List.replicate (b - 1) hw ++ (ho :: T)⟩ := by
+        simp
+      exact (h.mono hb).congr hc
+    have e3 : mulTape.run (a + P + 4)
+        ⟨5, ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))), hy,
+          List.replicate (b - 1) hw ++ (ho :: T)⟩ = inner P 0 a (Bblk b 1 T) := by
+      have hconv : (List.replicate 0 hy ++ (ho :: (List.replicate a hs
+            ++ (hx :: List.replicate P hm)))) ++ [hz]
+          = ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))) := by
+        simp
+      rw [← hconv]
+      simpa using round_s3 a b P 0 (by omega) T
+    obtain ⟨n4, hb4, r4, hN4⟩ := inner_loop_le_nh P 0 a a (by omega) (Bblk b 1 T)
+    have e4 : mulTape.run n4 (inner P 0 a (Bblk b 1 T)) = inner (P + a) a a (Bblk b 1 T) := by
+      simpa using r4
+    obtain ⟨h12, e12⟩ := n1.chain e1 n2 e2
+    obtain ⟨h123, e123⟩ := h12.chain e12 n3 e3
+    obtain ⟨h1234, e1234⟩ := h123.chain e123 hN4 e4
+    refine ⟨_, ?_, e1234, h1234⟩
+    have hprod : a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ 10 * X * X + 10 * X + 20 := by
+      have h1 : 2 * (P + a) + 2 * (0 + a) + 6 ≤ 2 * (X + X) + 2 * X + 6 := by omega
+      have h2 := Nat.mul_le_mul haX h1
+      calc a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ X * (2 * (X + X) + 2 * X + 6) := h2
+        _ ≤ 10 * X * X + 10 * X + 20 := by nlinarith
+    have hb4' : n4 ≤ 10 * X * X + 10 * X + 20 := le_trans hb4 hprod
+    nlinarith [hb4', hPX, haX]
+  · -- `jb ≥ 1`
+    obtain ⟨jb', rfl⟩ : ∃ jb', jb = jb' + 1 := ⟨jb - 1, by omega⟩
+    have n2 : NoHalt mulTape ⟨6, List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])),
+        ho, Bblk b (jb' + 1) T⟩ (jb' + 1 + 2) := by
+      have p1 := nh_step (q := 6) (by decide)
+        (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))) ho (Bblk b (jb' + 1) T)
+      have hB : Bblk b (jb' + 1) T
+          = hy :: (List.replicate jb' hy
+              ++ (hw :: (List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)))) := by
+        rw [Bblk_split b (jb' + 1) (by omega) T]
+        simp only [List.replicate_succ, List.cons_append]
+      have r1 : mulTape.run 1 ⟨6, List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])),
+          ho, Bblk b (jb' + 1) T⟩
+          = ⟨4, ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))), hy,
+              List.replicate jb' hy ++ (hw :: (List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)))⟩ := by
+        rw [run1, hB]
+        exact step_R 6 4 (by decide) ho ho _ hy _ mδ6_ho
+      have p2 := s4_scan_nh (jb' + 1) (by omega)
+        (ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))))
+        (List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T))
+      exact (p1.add r1 (p2.congr (by simp))).mono (by omega)
+    have e2 : mulTape.run (jb' + 1 + 2)
+        ⟨6, List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])), ho, Bblk b (jb' + 1) T⟩
+        = ⟨5, List.replicate (jb' + 1) hy ++ (ho :: (List.replicate a hs
+            ++ (hx :: (List.replicate P hm ++ [hz])))), hy,
+            List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)⟩ :=
+      round_s2b b (jb' + 1) (by omega) (by omega) _ T
+    have hpre3 : ∀ x ∈ List.replicate (jb' + 1) hy
+        ++ (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm))), x ≠ hz := by
+      intro x hx1
+      have h : x = hy ∨ x = ho ∨ x = hs ∨ x = hx ∨ x = hm := by
+        simp only [List.mem_cons, List.mem_append, List.mem_replicate] at hx1; tauto
+      rcases h with rfl | rfl | rfl | rfl | rfl <;> decide
+    have n3 : NoHalt mulTape ⟨5, List.replicate (jb' + 1) hy ++ (ho :: (List.replicate a hs
+        ++ (hx :: (List.replicate P hm ++ [hz])))), hy,
+        List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)⟩ ((jb' + 1) + a + P + 4) := by
+      have h := (s5_back_nh (List.replicate (jb' + 1) hy
+          ++ (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm))))
+          (List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)) hpre3).add
+        (s5_back (List.replicate (jb' + 1) hy
+          ++ (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm))))
+          (List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)) hpre3)
+        (nh_step (q := 5) (by decide) _ _ _)
+      have hb : (jb' + 1) + a + P + 4
+          ≤ (List.replicate (jb' + 1) hy
+              ++ (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm)))).length + 1 + 1 := by
+        simp only [List.length_append, List.length_cons, List.length_replicate]
+        omega
+      have hc : (⟨5, (List.replicate (jb' + 1) hy
+          ++ (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm)))) ++ [hz], hy,
+          List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)⟩ : Cfg ℕ ΓH)
+          = ⟨5, List.replicate (jb' + 1) hy ++ (ho :: (List.replicate a hs
+              ++ (hx :: (List.replicate P hm ++ [hz])))), hy,
+              List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)⟩ := by
+        simp
+      exact (h.mono hb).congr hc
+    have e3 : mulTape.run ((jb' + 1) + a + P + 4)
+        ⟨5, List.replicate (jb' + 1) hy
+          ++ (ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])))), hy,
+          List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)⟩
+        = inner P 0 a (Bblk b (jb' + 1 + 1) T) := by
+      have hconv : (List.replicate (jb' + 1) hy ++ (ho :: (List.replicate a hs
+            ++ (hx :: List.replicate P hm)))) ++ [hz]
+          = List.replicate (jb' + 1) hy ++ (ho :: (List.replicate a hs
+            ++ (hx :: (List.replicate P hm ++ [hz])))) := by
+        simp
+      rw [← hconv]
+      simpa using round_s3 a b P (jb' + 1) (by omega) T
+    obtain ⟨n4, hb4, r4, hN4⟩ := inner_loop_le_nh P 0 a a (by omega) (Bblk b (jb' + 1 + 1) T)
+    have e4 : mulTape.run n4 (inner P 0 a (Bblk b (jb' + 1 + 1) T))
+        = inner (P + a) a a (Bblk b (jb' + 1 + 1) T) := by
+      simpa using r4
+    obtain ⟨h12, e12⟩ := n1.chain e1 n2 e2
+    obtain ⟨h123, e123⟩ := h12.chain e12 n3 e3
+    obtain ⟨h1234, e1234⟩ := h123.chain e123 hN4 e4
+    refine ⟨_, ?_, e1234, h1234⟩
+    have hprod : a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ 10 * X * X + 10 * X + 20 := by
+      have h1 : 2 * (P + a) + 2 * (0 + a) + 6 ≤ 2 * (X + X) + 2 * X + 6 := by omega
+      have h2 := Nat.mul_le_mul haX h1
+      calc a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ X * (2 * (X + X) + 2 * X + 6) := h2
+        _ ≤ 10 * X * X + 10 * X + 20 := by nlinarith
+    have hb4' : n4 ≤ 10 * X * X + 10 * X + 20 := le_trans hb4 hprod
+    nlinarith [hb4', hPX, haX]
 
 end MulOnTapeH
 end PvsNP

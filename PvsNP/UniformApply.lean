@@ -375,6 +375,343 @@ theorem cmpLe_ex_gt :
       = ⟨CS.gt, [hw, ho, hw, hw, hw, hw], ho, []⟩ := by
   decide
 
+/-! ## 7. `wsymFrom`：右行写 `W−1` 位、模式由 `g'` 块驱动 -/
+
+/-!
+`applyTM` 的第二相位是「覆写格体 `W−1` 位」，写模式是
+`wrwsym (wsym W g') (W−1) = hz^(W−g'−2) ++ ho^(g'+1)`（`written_wsym`）。
+这里把它做成值驱动的：`W`、`g'` 都从带上的一元块读进状态计数器。
+
+关键：**不需要算术减法的比较**。写的时候拿两个计数器：`k` = 还要写的位数（从 `W` 数出后
+减 1），`j` = 还要写的 `ho` 数（`g'` 数出后加 1）；规则是
+「`k = j` 就写 `ho` 并两边同减，否则写 `hz` 只减 `k`」——
+于是前 `W−g'−2` 位写 `hz`、后 `g'+1` 位写 `ho`，逐字对齐 `wsym`。
+
+入口（`W ≥ 2`、`1 ≤ g'`、`g'+3 ≤ W`）：
+```
+⟨scanW 0, L, hw, hw^(W−1) ++ [ho] ++ hw^g' ++ [ho] ++ (x :: (C1 ++ (y :: rest)))⟩
+```
+其中`x :: C1` 是被写的格体（长 `W−1`），`y :: rest` 是其余带。
+-/
+
+/-- 相位：`scanW k` 数 `W` 块；`scanG W j` 数 `g'` 块；`wr k j` 写（`k` 位数、`j` 个 `ho` 左）；
+`done` 停机。 -/
+inductive WS
+  | scanW (k : ℕ)
+  | scanG (W j : ℕ)
+  | wr (k j : ℕ)
+  | done
+  deriving DecidableEq, Repr
+
+/-- 转移表：`W`、`g'` 全程只在状态计数器里（从带上读）。 -/
+def wδ : WS → ΓH → WS × ΓH × Dir
+  | .scanW k, g =>
+      if g = hw then (.scanW (k + 1), g, Dir.right) else (.scanG k 0, g, Dir.right)
+  | .scanG W j, g =>
+      if g = hw then (.scanG W (j + 1), g, Dir.right) else (.wr (W - 1) (j + 1), g, Dir.right)
+  | .wr k j, g =>
+      if k = 0 then (.done, g, Dir.stay)
+      else if k = j then (.wr (k - 1) (j - 1), ho, Dir.right)
+      else (.wr (k - 1) j, hz, Dir.right)
+  | .done, g => (.done, g, Dir.stay)
+
+/-- 写格体机（值驱动）。 -/
+def wsymFrom : TM WS ΓH where
+  start := .scanW 0
+  accept := .done
+  reject := .done
+  blank := hz
+  inp := inpB
+  δ := wδ
+
+theorem wsymFrom_blank : wsymFrom.blank = hz := rfl
+
+/-! ### 7.1 转移表的值 -/
+
+theorem dWsW_hw (k : ℕ) : wδ (WS.scanW k) hw = (WS.scanW (k + 1), hw, Dir.right) := by
+  simp [wδ]
+
+theorem dWsW_ho (k : ℕ) : wδ (WS.scanW k) ho = (WS.scanG k 0, ho, Dir.right) := by
+  show (if ho = hw then (WS.scanW (k + 1), ho, Dir.right)
+      else (WS.scanG k 0, ho, Dir.right)) = (WS.scanG k 0, ho, Dir.right)
+  rw [if_neg (show ¬ (ho = hw) from by decide)]
+
+theorem dWsG_hw (W j : ℕ) :
+    wδ (WS.scanG W j) hw = (WS.scanG W (j + 1), hw, Dir.right) := by
+  simp [wδ]
+
+theorem dWsG_ho (W j : ℕ) :
+    wδ (WS.scanG W j) ho = (WS.wr (W - 1) (j + 1), ho, Dir.right) := by
+  show (if ho = hw then (WS.scanG W (j + 1), ho, Dir.right)
+      else (WS.wr (W - 1) (j + 1), ho, Dir.right)) = (WS.wr (W - 1) (j + 1), ho, Dir.right)
+  rw [if_neg (show ¬ (ho = hw) from by decide)]
+
+theorem dWr_ho (k j : ℕ) (hk : k ≠ 0) (hkj : k = j) :
+    wδ (WS.wr k j) ho = (WS.wr (k - 1) (j - 1), ho, Dir.right) := by
+  show (if k = 0 then (WS.done, ho, Dir.stay)
+      else if k = j then (WS.wr (k - 1) (j - 1), ho, Dir.right)
+      else (WS.wr (k - 1) j, hz, Dir.right)) = (WS.wr (k - 1) (j - 1), ho, Dir.right)
+  rw [if_neg hk, if_pos hkj]
+
+theorem dWr_hz (k j : ℕ) (hk : k ≠ 0) (hkj : ¬ k = j) :
+    wδ (WS.wr k j) hz = (WS.wr (k - 1) j, hz, Dir.right) := by
+  show (if k = 0 then (WS.done, hz, Dir.stay)
+      else if k = j then (WS.wr (k - 1) (j - 1), ho, Dir.right)
+      else (WS.wr (k - 1) j, hz, Dir.right)) = (WS.wr (k - 1) j, hz, Dir.right)
+  rw [if_neg hk, if_neg hkj]
+
+theorem dWr_any (k j : ℕ) (hk : k ≠ 0) (hkj : k = j) (g : ΓH) :
+    wδ (WS.wr k j) g = (WS.wr (k - 1) (j - 1), ho, Dir.right) := by
+  show (if k = 0 then (WS.done, g, Dir.stay)
+      else if k = j then (WS.wr (k - 1) (j - 1), ho, Dir.right)
+      else (WS.wr (k - 1) j, hz, Dir.right)) = (WS.wr (k - 1) (j - 1), ho, Dir.right)
+  rw [if_neg hk, if_pos hkj]
+
+theorem dWr_any2 (k j : ℕ) (hk : k ≠ 0) (hkj : ¬ k = j) (g : ΓH) :
+    wδ (WS.wr k j) g = (WS.wr (k - 1) j, hz, Dir.right) := by
+  show (if k = 0 then (WS.done, g, Dir.stay)
+      else if k = j then (WS.wr (k - 1) (j - 1), ho, Dir.right)
+      else (WS.wr (k - 1) j, hz, Dir.right)) = (WS.wr (k - 1) j, hz, Dir.right)
+  rw [if_neg hk, if_neg hkj]
+
+theorem dWrZero (j : ℕ) (g : ΓH) : wδ (WS.wr 0 j) g = (WS.done, g, Dir.stay) := by
+  show (if (0:ℕ) = 0 then (WS.done, g, Dir.stay) else _) = (WS.done, g, Dir.stay)
+  rw [if_pos rfl]
+
+/-! ### 7.2 数 `W`、数 `g'` -/
+
+theorem scanWstep (k m : ℕ) (L : List ΓH) (x : ΓH) (rest : List ΓH) :
+    wsymFrom.run (m + 2)
+        ⟨WS.scanW k, L, hw, List.replicate m hw ++ (ho :: (x :: rest))⟩
+      = ⟨WS.scanG (k + m + 1) 0, ho :: (List.replicate (m + 1) hw ++ L), x, rest⟩ := by
+  induction m generalizing k L with
+  | zero =>
+    show wsymFrom.run 2 ⟨WS.scanW k, L, hw, ho :: (x :: rest)⟩
+      = ⟨WS.scanG (k + 0 + 1) 0, ho :: (List.replicate (0 + 1) hw ++ L), x, rest⟩
+    rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add,
+      runOneR wsymFrom (WS.scanW k) (WS.scanW (k + 1)) hw hw (by intro h; cases h)
+        (by intro h; cases h) (dWsW_hw k) L ho (x :: rest),
+      runOneR wsymFrom (WS.scanW (k + 1)) (WS.scanG (k + 1) 0) ho ho (by intro h; cases h)
+        (by intro h; cases h) (dWsW_ho (k + 1)) (hw :: L) x rest]
+    rfl
+  | succ i ih =>
+    have hstep : wsymFrom.run 1
+        ⟨WS.scanW k, L, hw, List.replicate (i + 1) hw ++ (ho :: (x :: rest))⟩
+        = ⟨WS.scanW (k + 1), hw :: L, hw, List.replicate i hw ++ (ho :: (x :: rest))⟩ := by
+      rw [List.replicate_succ]
+      exact runOneR wsymFrom (WS.scanW k) (WS.scanW (k + 1)) hw hw (by intro h; cases h)
+        (by intro h; cases h) (dWsW_hw k) L hw (List.replicate i hw ++ (ho :: (x :: rest)))
+    rw [show i + 1 + 2 = 1 + (i + 2) from by omega, TM.run_add, hstep,
+      ih (k + 1) (hw :: L), repc,
+      show k + 1 + i + 1 = k + (i + 1) + 1 from by omega]
+
+theorem scanGstep (W0 j m : ℕ) (L : List ΓH) (x : ΓH) (rest : List ΓH) :
+    wsymFrom.run (m + 2)
+        ⟨WS.scanG W0 j, L, hw, List.replicate m hw ++ (ho :: (x :: rest))⟩
+      = ⟨WS.wr (W0 - 1) (j + m + 2), ho :: (List.replicate (m + 1) hw ++ L), x, rest⟩ := by
+  induction m generalizing j L with
+  | zero =>
+    show wsymFrom.run 2 ⟨WS.scanG W0 j, L, hw, ho :: (x :: rest)⟩
+      = ⟨WS.wr (W0 - 1) (j + 0 + 2), ho :: (List.replicate (0 + 1) hw ++ L), x, rest⟩
+    rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add,
+      runOneR wsymFrom (WS.scanG W0 j) (WS.scanG W0 (j + 1)) hw hw (by intro h; cases h)
+        (by intro h; cases h) (dWsG_hw W0 j) L ho (x :: rest),
+      runOneR wsymFrom (WS.scanG W0 (j + 1)) (WS.wr (W0 - 1) (j + 1 + 1)) ho ho
+        (by intro h; cases h) (by intro h; cases h) (dWsG_ho W0 (j + 1)) (hw :: L) x rest]
+    rfl
+  | succ i ih =>
+    have hstep : wsymFrom.run 1
+        ⟨WS.scanG W0 j, L, hw, List.replicate (i + 1) hw ++ (ho :: (x :: rest))⟩
+        = ⟨WS.scanG W0 (j + 1), hw :: L, hw,
+            List.replicate i hw ++ (ho :: (x :: rest))⟩ := by
+      rw [List.replicate_succ]
+      exact runOneR wsymFrom (WS.scanG W0 j) (WS.scanG W0 (j + 1)) hw hw (by intro h; cases h)
+        (by intro h; cases h) (dWsG_hw W0 j) L hw
+        (List.replicate i hw ++ (ho :: (x :: rest)))
+    rw [show i + 1 + 2 = 1 + (i + 2) from by omega, TM.run_add, hstep,
+      ih (j + 1) (hw :: L), repc,
+      show j + 1 + i + 2 = j + (i + 1) + 2 from by omega]
+
+/-! ### 7.3 写段（按 `k = j` 分相） -/
+
+theorem hopk (k : ℕ) (L : List ΓH) :
+    List.replicate k ho ++ (ho :: L) = List.replicate (k + 1) ho ++ L := by
+  induction k with
+  | zero => rfl
+  | succ i ih =>
+    rw [List.replicate_succ, List.replicate_succ, List.cons_append, ih]
+
+theorem hzpk (k : ℕ) (L : List ΓH) :
+    List.replicate k hz ++ (hz :: L) = List.replicate (k + 1) hz ++ L := by
+  induction k with
+  | zero => rfl
+  | succ i ih =>
+    rw [List.replicate_succ, List.replicate_succ, List.cons_append, ih]
+
+/-- **写段**：从 `⟨wr (|C1|+1) j, L, w, C1 ++ (y :: rest)⟩` 出发，`|C1|+1` 步写完
+这 `|C1|+1` 个位置，左带逆序累积 `ho^j ++ hz^(|C1|+1−j)`，落在 `y` 上。
+（`δ` 不看被写格的内容 ⇒ 目标带可任意。） -/
+theorem wrStep_go (j : ℕ) (L : List ΓH) (w : ΓH) (C1 : List ΓH) (y : ΓH) (rest : List ΓH)
+    (hj : j ≤ C1.length + 1) :
+    wsymFrom.run (C1.length + 1) ⟨WS.wr (C1.length + 1) j, L, w, C1 ++ (y :: rest)⟩
+      = ⟨WS.wr 0 (j - (C1.length + 1)),
+          List.replicate j ho ++ List.replicate (C1.length + 1 - j) hz ++ L, y, rest⟩ := by
+  induction C1 generalizing j L w with
+  | nil =>
+    have hj1 : j ≤ 1 := by simpa using hj
+    interval_cases j
+    · show wsymFrom.run 1 ⟨WS.wr 1 0, L, w, y :: rest⟩
+        = ⟨WS.wr 0 (0 - 1), List.replicate 0 ho ++ List.replicate (0 + 1 - 0) hz ++ L, y, rest⟩
+      rw [runOneR wsymFrom (WS.wr 1 0) (WS.wr 0 0) w hz (by intro h; cases h)
+        (by intro h; cases h) (dWr_any2 1 0 (by omega) (by omega) w) L y rest]
+      simp
+    · show wsymFrom.run 1 ⟨WS.wr 1 1, L, w, y :: rest⟩
+        = ⟨WS.wr 0 (1 - 1), List.replicate 1 ho ++ List.replicate (0 + 1 - 1) hz ++ L, y, rest⟩
+      rw [runOneR wsymFrom (WS.wr 1 1) (WS.wr 0 0) w ho (by intro h; cases h)
+        (by intro h; cases h) (dWr_any 1 1 (by omega) rfl w) L y rest]
+      simp
+  | cons c C1' ih =>
+    simp only [List.length_cons, List.cons_append] at hj ⊢
+    by_cases hkj : C1'.length + 1 + 1 = j
+    · have hδ := dWr_any (1 + (C1'.length + 1)) j (by omega) (by omega) w
+      rw [show 1 + (C1'.length + 1) - 1 = C1'.length + 1 from by omega] at hδ
+      have hstep : wsymFrom.run 1
+          ⟨WS.wr (1 + (C1'.length + 1)) j, L, w, c :: (C1' ++ (y :: rest))⟩
+          = ⟨WS.wr (C1'.length + 1) (j - 1), ho :: L, c, C1' ++ (y :: rest)⟩ :=
+        runOneR wsymFrom (WS.wr (1 + (C1'.length + 1)) j) (WS.wr (C1'.length + 1) (j - 1))
+          w ho (by intro h; cases h) (by intro h; cases h) hδ L c (C1' ++ (y :: rest))
+      have hih := ih (j - 1) (ho :: L) c (by omega)
+      rw [show C1'.length + 1 + 1 = 1 + (C1'.length + 1) from by omega, TM.run_add,
+        hstep, hih, Cfg.mk.injEq]
+      refine ⟨by rw [WS.wr.injEq]; omega, ?_, rfl, rfl⟩
+      rw [show 1 + (C1'.length + 1) - j = 0 from by omega, List.replicate_zero,
+        show C1'.length + 1 - (j - 1) = 0 from by omega, List.replicate_zero,
+        List.append_nil, hopk (j - 1) L, show (j - 1) + 1 = j from by omega]
+    · have hδ := dWr_any2 (1 + (C1'.length + 1)) j (by omega) (by omega) w
+      rw [show 1 + (C1'.length + 1) - 1 = C1'.length + 1 from by omega] at hδ
+      have hstep : wsymFrom.run 1
+          ⟨WS.wr (1 + (C1'.length + 1)) j, L, w, c :: (C1' ++ (y :: rest))⟩
+          = ⟨WS.wr (C1'.length + 1) j, hz :: L, c, C1' ++ (y :: rest)⟩ :=
+        runOneR wsymFrom (WS.wr (1 + (C1'.length + 1)) j) (WS.wr (C1'.length + 1) j)
+          w hz (by intro h; cases h) (by intro h; cases h) hδ L c (C1' ++ (y :: rest))
+      have hih := ih j (hz :: L) c (by omega)
+      rw [show C1'.length + 1 + 1 = 1 + (C1'.length + 1) from by omega, TM.run_add,
+        hstep, hih, Cfg.mk.injEq]
+      refine ⟨by rw [WS.wr.injEq]; omega, ?_, rfl, rfl⟩
+      rw [show 1 + (C1'.length + 1) - j = C1'.length + 1 - j + 1 from by omega,
+        hzpk (C1'.length + 1 - j) L]
+
+/-! ### 7.4 主定理 -/
+
+/-- 入口形：`W` 块、`g'` 块、被写格体 `x :: C1`（长 `W−1`）、后续带。 -/
+def wsIn (W g' : ℕ) (L : List ΓH) (x : ΓH) (C1 : List ΓH) (y : ΓH) (rest : List ΓH) :
+    Cfg WS ΓH :=
+  ⟨WS.scanW 0, L, hw,
+    List.replicate (W - 1) hw
+      ++ (ho :: (List.replicate g' hw ++ (ho :: (x :: (C1 ++ (y :: rest))))))⟩
+
+/-- **`wsymFrom_run`**（`1 ≤ g'`）：`2W+g'+2` 步写满 `W−1` 位；
+左带逆序累积 `ho^(g'+1) ++ hz^(W−g'−2)`，恰好是 `(written (wsym W g') (W−1)).reverse`。 -/
+theorem wsymFrom_run (W g' : ℕ) (hW : 2 ≤ W) (hg : g' + 3 ≤ W) (hg1 : 1 ≤ g')
+    (L : List ΓH) (x : ΓH) (C1 : List ΓH) (hC1 : C1.length = W - 2) (y : ΓH)
+    (rest : List ΓH) :
+    wsymFrom.run (2 * W + g' + 2) (wsIn W g' L x C1 y rest)
+      = ⟨WS.done,
+          List.replicate (g' + 1) ho
+            ++ (List.replicate (W - 1 - (g' + 1)) hz
+                ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))),
+          y, rest⟩ := by
+  have htail : List.replicate g' hw = hw :: List.replicate (g' - 1) hw := by
+    conv_lhs => rw [show g' = (g' - 1) + 1 from by omega]
+    rw [List.replicate_succ]
+  -- (1) 数 W：W−1 个 hw 在右，共 W 个
+  have h1 : wsymFrom.run (W + 1)
+      ⟨WS.scanW 0, L, hw,
+        List.replicate (W - 1) hw
+          ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+              ++ (ho :: (x :: (C1 ++ (y :: rest)))))))⟩
+      = ⟨WS.scanG W 0, ho :: (List.replicate W hw ++ L), hw,
+          List.replicate (g' - 1) hw ++ (ho :: (x :: (C1 ++ (y :: rest))))⟩ := by
+    have h := scanWstep 0 (W - 1) L hw
+      (List.replicate (g' - 1) hw ++ (ho :: (x :: (C1 ++ (y :: rest)))))
+    rw [show W - 1 + 2 = W + 1 from by omega, show W - 1 + 1 = W from by omega,
+      show 0 + (W - 1) + 1 = W from by omega] at h
+    exact h
+  -- (2) 数 g'
+  have h2 : wsymFrom.run (g' + 1)
+      ⟨WS.scanG W 0, ho :: (List.replicate W hw ++ L), hw,
+        List.replicate (g' - 1) hw ++ (ho :: (x :: (C1 ++ (y :: rest))))⟩
+      = ⟨WS.wr (W - 1) (g' + 1), ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))),
+          x, C1 ++ (y :: rest)⟩ := by
+    have h := scanGstep W 0 (g' - 1)
+      (ho :: (List.replicate W hw ++ L)) x (C1 ++ (y :: rest))
+    rw [show g' - 1 + 2 = g' + 1 from by omega,
+      show g' - 1 + 1 = g' from by omega, show 0 + (g' - 1) + 2 = g' + 1 from by omega] at h
+    exact h
+  -- (3) 写 W−1 位
+  have h3 := wrStep_go (g' + 1)
+    (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))) x C1 y rest
+    (by omega)
+  -- (4) 收尾一步
+  have h4 : wsymFrom.run 1
+      ⟨WS.wr 0 (g' + 1 - (C1.length + 1)),
+        List.replicate (g' + 1) ho ++ List.replicate (C1.length + 1 - (g' + 1)) hz
+          ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))),
+        y, rest⟩
+      = ⟨WS.done,
+          List.replicate (g' + 1) ho ++ List.replicate (C1.length + 1 - (g' + 1)) hz
+            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))),
+          y, rest⟩ :=
+    runOneS wsymFrom (WS.wr 0 (g' + 1 - (C1.length + 1))) WS.done y y (by intro h; cases h) (by intro h; cases h)
+      (dWrZero _ y) _ rest
+  rw [show 2 * W + g' + 2 = (W + 1) + ((g' + 1) + ((C1.length + 1) + 1)) from by omega,
+    TM.run_add, TM.run_add, TM.run_add, show wsIn W g' L x C1 y rest
+      = ⟨WS.scanW 0, L, hw,
+          List.replicate (W - 1) hw
+            ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+                ++ (ho :: (x :: (C1 ++ (y :: rest)))))))⟩ from by
+      rw [wsIn, htail]
+      rfl,
+    h1, h2, h3, h4, hC1]
+
+/-- **与 `ApplyTM.wsym` 逐字对齐**：出口左带的前缀正是 `(written (wsym W g') (W−1)).reverse`。 -/
+theorem wsymFrom_run_written (W g' : ℕ) (hW : 2 ≤ W) (hg : g' + 3 ≤ W) (hg1 : 1 ≤ g')
+    (L : List ΓH) (x : ΓH) (C1 : List ΓH) (hC1 : C1.length = W - 2) (y : ΓH)
+    (rest : List ΓH) :
+    wsymFrom.run (2 * W + g' + 2) (wsIn W g' L x C1 y rest)
+      = ⟨WS.done,
+          (PvsNP.ApplyTM.written (PvsNP.ApplyTM.wsym W g') (W - 1)).reverse
+            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))),
+          y, rest⟩ := by
+  rw [wsymFrom_run W g' hW hg hg1 L x C1 hC1 y rest,
+    PvsNP.ApplyTM.written_wsym_rev W g' (by omega) hg,
+    show W - (g' + 2) = W - 1 - (g' + 1) from by omega, List.append_assoc]
+
+/-- **空间**：写前写后带长不变（改写不改长度）。 -/
+theorem wsymFrom_space (W g' : ℕ) (hW : 2 ≤ W) (hg : g' + 3 ≤ W) (hg1 : 1 ≤ g')
+    (L : List ΓH) (x : ΓH) (C1 : List ΓH) (hC1 : C1.length = W - 2) (y : ΓH)
+    (rest : List ΓH) :
+    PvsNP.ChkStateH.cellCount (wsymFrom.run (2 * W + g' + 2) (wsIn W g' L x C1 y rest))
+      = PvsNP.ChkStateH.cellCount (wsIn W g' L x C1 y rest) := by
+  rw [wsymFrom_run W g' hW hg hg1 L x C1 hC1 y rest]
+  show (List.replicate (g' + 1) ho
+      ++ (List.replicate (W - 1 - (g' + 1)) hz
+          ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))))).length
+      + 1 + rest.length
+    = L.length + 1
+      + (List.replicate (W - 1) hw
+          ++ (ho :: (List.replicate g' hw ++ (ho :: (x :: (C1 ++ (y :: rest))))))).length
+  simp [List.length_append, List.length_replicate, List.length_cons, hC1]
+  omega
+
+/-- `decide` 自检：`W = 4`、`g' = 1`、格体 3 位（`x :: C1`，`|C1| = 2`）。
+写模式应为 `hz^(4−3) ++ ho^2 = [hz, ho, ho]`（逆序累积 `[ho, ho, hz]`）。 -/
+theorem wsymFrom_ex :
+    wsymFrom.run 11
+        ⟨WS.scanW 0, [], hw, [hw, hw, hw, ho, hw, ho, ho, hz, ho, ho]⟩
+      = ⟨WS.done, [ho, ho, hz, ho, hw, ho, hw, hw, hw, hw], ho, []⟩ := by
+  decide
+
 end UniformApply
 end PvsNP
 
