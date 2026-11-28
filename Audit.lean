@@ -1234,8 +1234,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ExpandTM.expand_run
 #print axioms PvsNP.ExpandTM.expand_count_rep
 #print axioms PvsNP.ExpandTM.expand_noHalt
-#print axioms PvsNP.ClockH.clockWidth_run
-#print axioms PvsNP.ClockH.tickTM_borrow
-#print axioms PvsNP.ClockH.three_sq_le_clockBits
-#print axioms PvsNP.ClockH.queryClock_covers
-#print axioms PvsNP.ClockH.clockBits_le_poly
+#print axioms PvsNP.clockWidth_run
+#print axioms PvsNP.tickTM_borrow
+#print axioms PvsNP.three_sq_le_clockBits
+#print axioms PvsNP.queryClock_covers
+#print axioms PvsNP.clockBits_le_poly
