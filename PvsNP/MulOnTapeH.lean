@@ -1095,6 +1095,70 @@ theorem mulTape_steps (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
     _ = 100 * X ^ 4 := by ring
 
 
+/-! ## 8. 空间（`C = 3`）：带子只增不减，故全程不超过出口带长 -/
+
+open PvsNP.ChkStateH
+
+/-- 单步 `move` 不会让带子变短（只在贴边时新开一格）。 -/
+theorem cellCount_move_ge {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (s s' : Q)
+    (l : List Γ) (hd w : Γ) (r : List Γ) (d : Dir) :
+    cellCount (⟨s, l, hd, r⟩ : Cfg Q Γ) ≤ cellCount (M.move s' l w r d) := by
+  cases d with
+  | stay => simp [TM.move, cellCount]
+  | left =>
+    match hl : l with
+    | [] => simp [TM.move, cellCount, hl] <;> try omega
+    | b :: l' => simp [TM.move, cellCount, hl] <;> try omega
+  | right =>
+    match hr : r with
+    | [] => simp [TM.move, cellCount, hr] <;> try omega
+    | b :: r' => simp [TM.move, cellCount, hr] <;> try omega
+
+/-- 一整步也不会让带子变短（停机格局是固定点）。 -/
+theorem cellCount_step_ge {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    cellCount c ≤ cellCount (M.step c) := by
+  by_cases hh : M.halted c
+  · rw [TM.step_of_halted M hh]
+  · rw [TM.step, if_neg hh]
+    obtain ⟨s, a, d⟩ := M.δ c.state c.head
+    simpa using cellCount_move_ge M c.state s c.left c.head a c.right d
+
+/-- 跑任意步数都不会让带子变短。 -/
+theorem cellCount_run_ge {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) :
+    ∀ (n : ℕ) (c : Cfg Q Γ), cellCount c ≤ cellCount (M.run n c)
+  | 0, c => le_rfl
+  | n + 1, c => le_trans (cellCount_step_ge M c) (cellCount_run_ge M n (M.step c))
+
+/-- 单调：`i ≤ n` 时第 `i` 步的带长 ≤ 第 `n` 步的带长。 -/
+theorem cellCount_run_mono (c : Cfg ℕ ΓH) {i n : ℕ} (h : i ≤ n) :
+    cellCount (mulTape.run i c) ≤ cellCount (mulTape.run n c) := by
+  obtain ⟨k, rfl⟩ : ∃ k, n = i + k := ⟨n - i, by omega⟩
+  have h1 := cellCount_run_ge mulTape k (mulTape.run i c)
+  rw [← TM.run_add mulTape i k c] at h1
+  exact h1
+
+/-- 出口带长（显式）。 -/
+theorem exit_cellCount (a b : ℕ) (T : List ΓH) :
+    cellCount (exit a b T) = a * b + a + b + T.length + 4 := by
+  simp [exit, cellCount]
+  ring
+
+/-- **`mulTape_space`**：全程（前 `N` 步每一步）带长 ≤ `3 * (X + |T|)`。
+
+`X = a*b+a+b+2`。证法：带长只增不减（`cellCount_run_mono`），故全程最大值就是
+出口带长 `a*b+a+b+|T|+3`，它 ≤ `3*(X+|T|)`。 -/
+theorem mulTape_space (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
+    ∃ N, mulTape.run N (entry a b T) = exit a b T ∧
+      ∀ i, i ≤ N →
+        cellCount (mulTape.run i (entry a b T)) ≤ 3 * (a * b + a + b + 2 + T.length) := by
+  obtain ⟨N, hN⟩ := mulTape_run a b ha hb T
+  refine ⟨N, hN, fun i hi => ?_⟩
+  calc cellCount (mulTape.run i (entry a b T))
+      ≤ cellCount (mulTape.run N (entry a b T)) := cellCount_run_mono _ hi
+    _ = cellCount (exit a b T) := by rw [hN]
+    _ = a * b + a + b + T.length + 4 := exit_cellCount a b T
+    _ ≤ 3 * (a * b + a + b + 2 + T.length) := by omega
+
 /-! ## 4. 语义实例（`decide`，先把机器跑对） -/
 
 theorem mulTape_demo_23 :

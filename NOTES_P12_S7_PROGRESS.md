@@ -1,3 +1,55 @@
+# P12 第三段（MulOnTapeH 外层收尾）— 2026-11-28 夜
+
+起点 `b46db33`（17 条错）。**本轮全部清零并已并回主体**，`lake build PvsNP` = 3444 jobs 全绿。
+
+## 1. 修掉的 17 条错（根因，务必记住）
+
+| 处 | 根因 | 修法 |
+|---|---|---|
+| `round_s3`（759） | **步数差 1**：`walkL` 的 `pre.length+1` 里那个 `+1` 是「处理当前头格」的一步，所以 `s5_back` 之后还要再 `step_S` 一次；定理写成 `jb+a+P+3`，应为 **`+4`**（`e` 的 RHS 也 `+3`） | 索引 +1 |
+| `final_phase` e3（972/986） | 同款差 1：`e` 的 RHS 应为 `a*b+a+b+3`（`∃ n ≤ ...+3+1` 原本就对） | `e` RHS +1 |
+| `round_step` jb=0 支（827） | `round_s3` 给 `0+a+P+4`/`b-0-1`/`Bblk b (0+1)`，目标写的人形 | `simpa using round_s3 ...` |
+| jb≥1 支（864/872） | e3 的**输入**必须写成 e2 的**输出**形（`[hz]` 在里层），再 `rw [← hconv]` 换 s5 形；原来 e3 直接写 s5 形 ⇒ hconv 用不上、`run_le_trans'` 也拼不上 | 改 e3 语句 + `simp [List.append_assoc, List.cons_append]` |
+| 二次界（835/878/1037） | `quad_le` 的隐式 `n` 由 `hprod` 合一，但 `hprod` 只证到 `6X²+6X`（calc 末步没接上）；`omega` 又把 `6*X*X`/`10*X*X` 原子化 ⇒ 推不动 | `have hstep : n ≤ 10X²+10X+20 := by nlinarith [hbn]`；`quad_le hX hstep` |
+| `chain` k≥1（1040） | `k*a ≤ a*b` 是乘性，`omega` 不行 | `calc k*a ≤ b*a := Nat.mul_le_mul_right a (by omega) _ = a*b := Nat.mul_comm b a` |
+| `chain` k=0（1033） | 目标是 `n ≤ (0+1)*T` | `simpa [Nat.one_mul] using quad_le hX hstep` |
+| `chain` 调用（1040/1055/1076） | `chain` 的两个前提顺序是 `1 ≤ k` 在前、`k ≤ b` 在后 | `chain a b ha hb T b hb le_rfl` |
+| `mulTape_run/steps`（1052/1065） | `rw [TM.run_add, ...]` 留元变量 | 显式 `TM.run_add mulTape n1 (n2+n3) (entry a b T)` 的 calc |
+
+## 2. `mulTape_space`（**新做法，比原计划简单得多**）
+
+关键观察：**`cellCount` 对任何 TM 都单调不减**（`move` 只在贴边新开一格，其余长度守恒）。
+于是全程最大值 = 出口带长：
+
+* `cellCount_move_ge`（`s`/`s'` 状态无关，`hd` 头符号与 `w` 写入符号分开——`TM.step` 的
+  `move` 传的是**写入符号**当新头，这点卡过一次）；
+* `cellCount_step_ge` / `cellCount_run_ge` / `cellCount_run_mono`（`i ≤ n` ⇒ 第 i 步带长 ≤ 第 n 步，用 `TM.run_add mulTape i (n-i) c`）；
+* `exit_cellCount : cellCount (exit a b T) = a*b+a+b+|T|+4`；
+* **`mulTape_space`**：`∃ N, run N entry = exit ∧ ∀ i ≤ N, cellCount (run i entry) ≤ 3*(a*b+a+b+2+|T|)`。
+  完全不需要「增长步计数」，也不需要 `Safe`/`BoundedRun`。
+
+## 3. 唯一剩下：`mulTape_noHalt`
+
+需要的不是空间那套，而是**状态跟踪**：`halted ⟺ state = 0`，而 δ 表里只有
+`mulδ 8 hz = (0, hz, stay)` 一个入口，且状态 8 只由状态 4「撞到 `ho`」（`mδ4_other`）进入，
+状态 4 由状态 6 撞 `ho` 进入。推荐做法（~1.5h）：
+
+1. 给 `walkR`/`walkL` 各加**伴生引理** `walkR_nh`/`walkL_nh`：走段中状态恒为 `q ≠ 0` ⇒ `¬ halted`（walk 里状态不变，归纳很短）；
+2. 每个相位段（`init_s0..s6`、`round_s1/s2a/s2b/s3`、`s4_hw`、`s4_scan`、`s5_back`、`s8_back`）
+   各加一条 `_nh`（单步段的直接由 `mδ` 表给 `q' ≠ 0`）；
+3. `run_nh_add` 组合器：`∀ j < n1, ¬halted (run j c)` + `run n1 c = c'` + `∀ j < n2, ¬halted (run j c')` ⇒ `∀ j < n1+n2`；
+4. 逐层拼 `init_nh` / `inner_loop_le_nh`（内层要对 `k` 归纳）/ `round_nh` / `chain_nh` / `final_nh`，
+   最终 `mulTape_noHalt : ∀ j < N, ¬ mulTape.halted (run j (entry a b T))`。
+
+**注意**：目前仓库里没有任何文件引用 `mulTape`，所以 `noHalt` 不是下游硬需求，可以先放着。
+
+## 4. 状态
+
+* 主体 `PvsNP/MulOnTapeH.lean`：§1–§8 全绿零 sorry（`entry → exit` + `≤100X⁴` 步 + `≤3(X+|T|)` 空间）；
+* `PvsNP.lean` 已 `import PvsNP.MulOnTapeH`（默认构建 3444 jobs）；
+* `scratch/MulOnTapeH_s7_wip.lean` 已删（内容即主体）。
+
+---
 # P12 第二段（MulOnTapeH 外层）进度与交接 — 2026-11-28 晚
 
 起点 commit `9a24468`（全绿 3442 jobs）。本轮**未落新 commit 到主体文件**：
