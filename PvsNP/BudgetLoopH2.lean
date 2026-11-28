@@ -672,7 +672,6 @@ theorem blh_step_exit_reject (l : List ΓH) (x : ΓH) (rr : List ΓH) :
 
 步数与预算格数 `g` 无关（第一次判就命中；`i = 1 ≤ g`）。 -/
 
-步数与预算格数 `g` 无关（第一次判就命中；`i = 1 ≤ g`）。 -/
 theorem budgetLoopH_run_accept (g q : ℕ) (_hg : 1 ≤ g) (hqa : q = a) (L0 t : List ΓH) :
     (budgetLoopH a r).run (2 * q + 5)
       ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ L0, ho,
