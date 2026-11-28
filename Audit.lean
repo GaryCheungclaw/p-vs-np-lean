@@ -1300,3 +1300,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SegCMoveH.cMove3_space
 #print axioms PvsNP.SegCMoveH.demo1
 #print axioms PvsNP.SegCMoveH.demo3
+
+#print axioms PvsNP.RoundMachine.roundFull3_run
+#print axioms PvsNP.RoundMachine.rearmTM_nh
+#print axioms PvsNP.RoundMachine.rearmStep_run
+#print axioms PvsNP.RoundMachine.rearmManyStep_run
+#print axioms PvsNP.RoundMachine.rearmSegment_stateOut
+#print axioms PvsNP.RoundMachine.roundFull_closed
+#print axioms PvsNP.RoundMachine.roundFull_closed_length
