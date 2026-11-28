@@ -1,3 +1,4 @@
+import PvsNP.SpaceLedger
 import PvsNP.StepUniformH
 import PvsNP.TabFromH
 import PvsNP.TuringMachine
@@ -1354,3 +1355,17 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.PrepGlueH.padC2_demo
 #print axioms PvsNP.PrepGlueH.prepHalt_run
 #print axioms PvsNP.PrepGlueH.prepChain_run
+
+-- P29（2026-11-29，第八棒 B）：空间账 SpaceLedger（分段 cellCount 界 + 整圈 g·K + 追加式 n^(D+1)）
+#print axioms PvsNP.SpaceLedger.cellCount_eq_totalLen
+#print axioms PvsNP.SpaceLedger.cellCount_iterate_le
+#print axioms PvsNP.SpaceLedger.run_iterate_eq
+#print axioms PvsNP.SpaceLedger.round_space_bound
+#print axioms PvsNP.SpaceLedger.Seg.resetTM_space
+#print axioms PvsNP.SpaceLedger.Seg.cntRefill3_space
+#print axioms PvsNP.SpaceLedger.Seg.prepChain_space
+#print axioms PvsNP.SpaceLedger.Round.roundSteps_le_poly
+#print axioms PvsNP.SpaceLedger.Layout.cellCount_of_blocks
+#print axioms PvsNP.SpaceLedger.Layout.append_overflows_budget
+#print axioms PvsNP.SpaceLedger.Layout.exponent_must_exceed
+#print axioms PvsNP.SpaceLedger.Layout.append_layout_fits
