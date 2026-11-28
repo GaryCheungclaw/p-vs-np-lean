@@ -42,3 +42,46 @@
   （只依赖 `cells.length / W / g' / q''`），`q' = q'' = q` 时入口带形是**不动点**
   （`stateIn n q q → stateIn n q q`），参数区则要用 `cntLoop_region_restored` 才能首尾逐字
   ——这一条（区域 `pRegionC W g' q 0` 与 `pRegion` 的差别）是真正剩下的活。
+
+---
+
+# P30 第十四棒 B —— `RoundSystemReal`：交接机跑完落回 `R.start`（交接卡）
+
+模块：`PvsNP/RoundSystemReal.lean`（namespace `PvsNP.RoundSystemReal`）。
+起点 `c884280`。全量 **3482 jobs 绿**、审计 **1206 条定理**、`tools/gate.sh` 三项全过、零 sorry。
+
+## 拿到了什么
+
+状态空间 `Q := RQ ⊕ (CS ⊕ RS)`（`RQ = (PS ⊕ SSt) ⊕ RSt` = `roundFull3TM` 的），
+`qLift/rCfg` 是两半边的抬层。**交接机出口那格 δ 做出来了**：
+
+* `realT`（δ = `realTδ`）：与 `cntRearmTM hz` 逐字相同，只多一格
+  **`Sum.inr RS.halt ↦ Sum.inl R.start`（原地）**；停机态放 `inl` 半边 ⇒
+  `realT_not_halted_inr`：交接半边**永不停机** ⇒ `clock_mid`/`hand_noHalt` 靠 `Sum` 标签
+  **结构性**成立，不用逐相位算；
+* `realT_step` / `realT_run_eq`：`cntRearmTM hz` 的 `run` 抬成 `realT` 的 `run`（逐步 δ 同步）；
+* `exitHand_run`：`rearmLoop_exit` 那趟 + 出口边一格，**一条 `run`**落点
+  `⟨inl R.start, stateIn (n+q-q'') q' q'', hs, …⟩` = 下一圈入口那一格；
+* `exitHand_run_pRegion`：**③ 机器级**——出口带的 `pRegionC W g' 0 q'' d` 经
+  `cntLoop_region_restored` **就是** `pRegion W g' q'' d`，与下一圈入口带逐字相同；
+* `realR`（`roundFull3TM` 抬进 `inl`，接受态 = 出口 `Sum.inr RSt.done`，`halted` 与
+  `roundFull3TM` 逐字一致）+ `realR_run_lift`（`N` 步 `run` 抬一层的通用引理）+
+  `realR_round`（`roundFull3_run` 的逐字机器版，两条 `noHalt` 仍是前提）。
+
+## 「下一棒的真缺口」（逐条，含差哪一格）
+
+1. **① `h1nh`/`h2nh` 仍未证**（`realR_round` 原样收成前提）。要
+   `patchSymFrom`/`setStateFrom` 的**逐相位不停机**，仓库里这两台机**没有任何**
+   `NoHaltG`，也没有分段 `noHalt` 伴生（`bwWalk`/`convRun`/`tail_run`/`walkHit` 只有 `run`）。
+   `setStateFrom` 侧较近：八相位只差 `cv→fin→done`；`patchSymFrom` 侧多一个真坑——
+   `home` 读到 `hs` 就落 `halt`，「除 `halt` 外全体」对 δ **不封闭**，要单独证
+   「`home` 相位读头收尾前不在 `hs` 上」（`hs ∉ cells` 那条走位引理）。
+   ⇒ 差**一整台机的相位账**，不是一格 δ。
+2. **② 的「`q''` 圈那半」单台机做不到**：圈里写 `hw`、收尾那程写 `hz`，两台机**只差
+   δ 里那个符号**，控制状态序列完全一样（都从 `RS.arm` 起、`walkH/walkO/back` 走）。
+   带上唯一能分的信号是「块里还有没有 `hj`」，而 `RearmH.rδ` **不读 `hj`**。
+   ⇒ 差的正是那一格 δ：**`rδ` 在 `hj` 上的分支**（有 `hj` ⇒ 写 `hw` 支；全 `hw` ⇒ 写 `hz` 支）。
+   本轮交付收尾那半（`hz` 机 + 出口边），圈里那半仍按 `RearmLoopFull` 的两台机串。
+3. **`realT_run_eq` 的前提**「`cntRearmTM hz` 那趟沿途不停机、不踩 `RS.halt`」没有现成整体
+   引理：分段都在（`cntTrip_empty_nh`、`rearmTM_nh`），但整趟的合取是 `rearmLoop_exit`
+   证明里的局部 `nhE`/`nhZ`，没导出。⇒ 差「把已证分段拼成整趟」一步，不是新数学。

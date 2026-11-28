@@ -62,6 +62,7 @@ import PvsNP.SetupTMRun
 import PvsNP.DecTM
 import PvsNP.ReemitH
 import PvsNP.RestartTM
+import PvsNP.RoundSystemReal
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -73,6 +74,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.oneStep_state_takes_mirror
 #print axioms PvsNP.T9.loopInv_step
 #print axioms PvsNP.T9.rounds_run
+
+#print axioms PvsNP.RoundSystemReal.realT_step
+#print axioms PvsNP.RoundSystemReal.realT_run_eq
+#print axioms PvsNP.RoundSystemReal.realT_step_exit
+#print axioms PvsNP.RoundSystemReal.exitHand_run
+#print axioms PvsNP.RoundSystemReal.exitHand_run_pRegion
+#print axioms PvsNP.RoundSystemReal.realR_step
+#print axioms PvsNP.RoundSystemReal.realR_run_lift
+#print axioms PvsNP.RoundSystemReal.realR_round
 #print axioms PvsNP.T9.oneStep_rounds
 #print axioms PvsNP.T9B2.sk_run
 #print axioms PvsNP.T9B2.hlink_false
