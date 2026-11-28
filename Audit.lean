@@ -1209,5 +1209,6 @@ open PvsNP PvsNP.Natural
 
 -- P6e（2026-11-28）：stepHTM 单机全参数版（9 段 seq 串接，步数 stepHSteps + 4）
 #print axioms PvsNP.StepHSafe.stepHTM_run
+#print axioms PvsNP.StepHSafe.stepHTM_run_demo
 #print axioms PvsNP.StepHSafe.seq_noHalt
 #print axioms PvsNP.StepHSafe.patchState_noHalt

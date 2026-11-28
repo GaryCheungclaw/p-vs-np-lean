@@ -787,9 +787,37 @@ theorem stepHTM_run (q m g : ℕ) (hk : 1 ≤ q * m + g) (pre : List ℕ)
   exact h1
 
 
+/-! ## 10. 实例复验：`stepHTM_run` 落到 P5 的 105 步 `demoOut` -/
+
+/-- 实例的格数组（= `demoIn` 里的 `cells`）。 -/
+def demoCells : List ΓH :=
+  PvsNP.ApplyTM.cellsOf 4 [] ++ PvsNP.ApplyTM.headcell 4 0
+    ++ PvsNP.ApplyTM.cell 4 0 ++ PvsNP.ApplyTM.cellsOf 4 [0]
+
+/-- **实例复验**：把 `stepHTM_run` 在 P5 的实例参数上落地（`q=m=g=a=b=c=sg=1`、
+`pre` 六块、`W=4`、`g'=1`、`q'=0`、`BL=[hz,hz]`、`vsL=[]`、`v=u=0`、`vsR=[0]`），
+得到 `105` 步后逐字 `= StepH.demoOut` —— 与 `StepH.stepHTM_demo`（`decide` 真跑）同一条结果。 -/
+theorem stepHTM_run_demo :
+    (StepH.stepHTM 0 4 1 Dir.right).run 105 StepH.demoIn = StepH.demoOut := by
+  have hcell : demoCells.dropLast.reverse.reverse ++ [hz] = demoCells := by
+    have h1 : demoCells.getLast (by decide) = hz := by decide
+    rw [List.reverse_reverse, ← h1]
+    exact List.dropLast_append_getLast (l := demoCells) (by decide)
+  have h := stepHTM_run (q := 1) (m := 1) (g := 1) (by decide) [1, 1, 1, 1, 1, 1]
+    (by decide) 1 1 1 1 hz (by decide) demoCells.dropLast.reverse (by decide)
+    [hz, hz] (by decide) 0 (by decide) 4 1 0 0 [] [0] ho (by decide) []
+    (by decide) (by decide) (by decide) hcell
+  rw [StepH.cellsOf_nil, List.length_nil] at h
+  rw [show demoCells.dropLast.reverse.length = 11 from by decide] at h
+  rw [show StepH.stepHSteps 1 1 1 [1, 1, 1, 1, 1, 1] 1 1 1 1 4 Dir.right 0 0 11 + 4
+      = 105 from by decide] at h
+  simp only [StepH.demoIn, StepH.demoOut, demoCells] at h ⊢
+  convert h using 2 <;> decide
+
 #print axioms PvsNP.StepHSafe.cfH_state
 #print axioms PvsNP.StepHSafe.cfH_eta
 #print axioms PvsNP.StepHSafe.stepHTM_run
+#print axioms PvsNP.StepHSafe.stepHTM_run_demo
 
 end StepHSafe
 end PvsNP
