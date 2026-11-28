@@ -1423,3 +1423,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RestartTM.LoopSystem.loopTM_delta_round
 #print axioms PvsNP.RestartTM.LoopSystem.loopTM_iterate
 #print axioms PvsNP.RestartTM.LoopSystem.loopTM_iterate_noHalt
+
+-- P30（2026-11-29，第十三棒 A）：前置标块 MarkPreH（markTM 整块 + 复原 + 整圈账）
+#print axioms PvsNP.MarkPreH.mark_run_block
+#print axioms PvsNP.MarkPreH.unmark_run_block
+#print axioms PvsNP.MarkPreH.markVerify_run
+#print axioms PvsNP.MarkPreH.markRestore_run
+#print axioms PvsNP.MarkPreH.markVerify_run_three
+#print axioms PvsNP.MarkPreH.markRestore_run_three
+#print axioms PvsNP.MarkPreH.markVerify_run_length
+#print axioms PvsNP.MarkPreH.markVerify_regionC
+#print axioms PvsNP.MarkPreH.markRestore_regionC
+#print axioms PvsNP.MarkPreH.roundFullTotal_entry
+#print axioms PvsNP.MarkPreH.roundFullTotal_run
+#print axioms PvsNP.MarkPreH.roundFullTotal_steps
+#print axioms PvsNP.MarkPreH.roundFullTotal_next
