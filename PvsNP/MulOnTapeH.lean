@@ -28,6 +28,18 @@ import PvsNP.CntRefillH
 * `10`：左走把 a 块 `hs` 擦回 `hw`、产物 `hm` 转 `hw`、`hx` 留着；见 `hz` → 停机 `0`。
 
 时间不是本项目的账（最终账本只卡空间），只给粗多项式界。
+
+## 当前进度（P12 第一段，全绿零 sorry）
+
+* ✅ 机器定义 + 转移引理 + 出口/入口 `decide` 两例（(2,3)、(1,4) 逐字出口）；
+* ✅ 走段引擎 `walkR` / `walkL`（左走可按 `f` 逐格重写，恢复/转换都靠它）；
+* ✅ `inner_step`：一次内层迭代（右扫到票 → 吃票 → 左走回前沿 → 冲压一格 `hm`）；
+* ✅ `inner_loop`：内层整段（用掉 `a` 票、产物长 `P+a`）；
+* ⏳ 待写：`init_phase`（入口 → 第一轮内层起点）、`round_step`（一轮收尾：数掉一格 `b`、
+  左走恢复 a 块，回到内层起点）、`final_phase`（`hy`/`hs` 擦回 `hw`、`hm` 转 `hw`、
+  `hx` 留墙）、按 `b` 的外层归纳 `chain`，然后 `mulTape_run` / `mulTape_steps` /
+  `mulTape_space` / `mulTape_noHalt`。各段形状见本文档「几何」一节，段间状态：
+  `inner P j a B`（内层）、`fr 6`（前沿）。
 -/
 
 set_option autoImplicit false
@@ -337,6 +349,21 @@ theorem inner_step (P j a : ℕ) (hj : j < a) (B : List ΓH) :
     exact congrArg (fun C : List ΓH => (⟨6, [], hz, C⟩ : Cfg ℕ ΓH)) key
   exact run_trans (run_trans (run_trans s1 s2) s3) s4
 
+/-- **内层整段**：从「用掉 `j` 格、产物 `P` 格」跑到「用掉 `a` 格、产物 `P+(a-j)` 格」。 -/
+theorem inner_loop (P j k a : ℕ) (ha : a = j + k) (B : List ΓH) :
+    ∃ N, mulTape.run N (inner P j a B) = inner (P + k) (j + k) a B := by
+  induction k generalizing P j with
+  | zero =>
+    exact ⟨0, by rw [ha]; rfl⟩
+  | succ k ih =>
+    have ha' : a = j + 1 + k := by omega
+    obtain ⟨n1, e1⟩ := inner_step P j a (by omega) B
+    have hP : P + 1 + k = P + (k + 1) := by omega
+    have hj : j + 1 + k = j + (k + 1) := by omega
+    have step2 : ∃ N, mulTape.run N (inner (P + 1) (j + 1) a B)
+        = inner ((P + 1) + k) ((j + 1) + k) a B := ih (P + 1) (j + 1) ha'
+    obtain ⟨n2, e2⟩ := step2
+    exact run_trans ⟨n1, e1⟩ ⟨n2, by rw [e2, hP, hj]⟩
 /-! ## 4. 语义实例（`decide`，先把机器跑对） -/
 
 theorem mulTape_demo_23 :
