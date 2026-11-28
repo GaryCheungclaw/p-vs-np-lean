@@ -286,8 +286,10 @@ import PvsNP.EvalPolyMachine
 import PvsNP.StepUniformH
 import PvsNP.RoundDrv
 import PvsNP.RearmH
+import PvsNP.RearmCount
 
 import PvsNP.TabFromH
 
 import PvsNP.NoHaltExtra
 import PvsNP.PrepSeqH
+import PvsNP.BridgeH
