@@ -1197,3 +1197,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.PatchState.patchState_space_right
 #print axioms PvsNP.PatchState.patchState_ex_right_shrink
 #print axioms PvsNP.PatchState.patchState_ex_stay_grow
+
+-- P5 总装（StepHTM，2026-11-28）：五件串成「模拟一步」—— fetch3H ▸ s1cTail ▸ cbTM ▸ patchSym ▸ patchState
+#print axioms PvsNP.StepH.stepHSteps_eq
+#print axioms PvsNP.StepH.stepH_read_to_cfg
+#print axioms PvsNP.StepH.stepH_run
+#print axioms PvsNP.StepH.stepH_exit_is_entry
+#print axioms PvsNP.StepH.stepH_space
+#print axioms PvsNP.StepH.stepHTM_demo
+#print axioms PvsNP.StepH.stepHSteps_demo
