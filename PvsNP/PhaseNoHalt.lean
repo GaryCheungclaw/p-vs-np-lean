@@ -411,5 +411,270 @@ theorem rearmLoop_exit_state_ne_halt (n q q' W g' q'' : ℕ) (d : Dir) (cells re
 
 end Realm
 
+/-! ## 3. `patchSymFrom` 的相位账（`pre → 读参数区 → back → scan → wr^W → home`）
+
+**坑**：`home` 读到 `hs` 就落 `halt`（`accept = reject = halt`），所以「除 `halt` 外全体」
+对 `δ` **不封闭**。本段把核心段单独切出来：收尾那程 `walkHomeL` 只证到**撞墙前一步**
+（状态仍是 `home`，`walkHomeL_state`），因此「核心段内部不停」成立；最后那一格
+`home --(hs)--> halt` 正好落在 `N` 步之外。
+
+⚠️ 与 `setStateFrom` 不同，这台机**没有填充步**：`halt` 正好在第 `N` 步落地，
+所以 `∀ i < N` 是**真的**（`h1nh` 的上界 `N` 不用改）。 -/
+
+namespace PatchSeg
+
+open PvsNP.ApplyTM
+
+/-- `PvsNP.UniformStep.patchSymFrom` 只在 `halt` 上停机。 -/
+theorem ps_not_halted (q : PvsNP.UniformStep.PS) (hq : q ≠ PvsNP.UniformStep.PS.halt) (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    ¬ PvsNP.UniformStep.patchSymFrom.halted ⟨q, L, g, R⟩ := by
+  intro hh
+  rcases hh with h' | h'
+  · exact hq h'
+  · exact hq h'
+
+/-- **`PvsNP.UniformStep.patchSymFrom` 相位账：跑到 `halt` 之前（含第 `N-1` 步、不含最后一格）不停机**。
+
+形状与 `RoundSystemReal.realR_round` 的 `h1nh` 逐字相同（`PvsNP.UniformStep.PS.pre` 起、`stateIn` 左带、
+`PvsNP.UniformStep.pRegion` 参数区、上界 `N`）。 -/
+theorem patchSymFrom_noHalt (W g' q' v u : ℕ) (vsL vsR : List ℕ) (L1 rest : List ΓH)
+    (hW : 2 ≤ W) (_hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hg1 : 1 ≤ g') (hq1 : 1 ≤ q') :
+    NoHaltG PvsNP.UniformStep.patchSymFrom
+      ⟨PvsNP.UniformStep.PS.pre, L1, hs, cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR
+        ++ hm :: (PvsNP.UniformStep.pRegion W g' q' Dir.right ++ hz :: rest)⟩
+      (2 * (cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR).length
+        + 2 * (W + g' + q' + 5) + 2 * (cellsOf W vsL).length + 2 * W + 10) := by
+  set A : List ΓH := cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR with hA
+  have hmem : hm ∉ A := PvsNP.UniformStep.hm_notMem_cells W v u vsL vsR
+  have hhs : hs ∉ A := PvsNP.UniformStep.hs_notMem_cells W v u vsL vsR
+  -- 入口的 `PvsNP.UniformStep.pRegion` 形式 = `hw :: PvsNP.UniformStep.regionRight` 形式
+  have hrep : ∀ m : ℕ, 1 ≤ m → hw :: List.replicate (m - 1) hw = List.replicate m hw := by
+    intro m hm1
+    rw [show m = (m - 1) + 1 from by omega, List.replicate_succ]
+    simp
+  have hbridge : hm :: (PvsNP.UniformStep.pRegion W g' q' Dir.right ++ hz :: rest)
+      = hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest := by
+    simp only [PvsNP.UniformStep.pRegion, PvsNP.UniformStep.dblk, PvsNP.UniformStep.regionRight]
+    rw [← hrep W (by omega), ← hrep g' hg1, ← hrep q' hq1]
+    simp [List.append_assoc]
+  -- 相位 1：`.pre` 右行撞 `hm`（读参数区入口）
+  have p1 : PvsNP.UniformStep.patchSymFrom.run (A.length + 2)
+      ⟨PvsNP.UniformStep.PS.pre, L1, hs, A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩
+      = ⟨PvsNP.UniformStep.PS.rW 0, hm :: (A.reverse ++ (hs :: L1)), hw,
+          PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩ := by
+    rw [show A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest
+        = A ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest) from rfl,
+      walkHit PvsNP.UniformStep.patchSymFrom hm PvsNP.UniformStep.PS.pre (PvsNP.UniformStep.PS.rW 0) hm Dir.right
+        (by intro h; cases h) (by intro h; cases h)
+        (fun g hg => PvsNP.UniformStep.dPre_other g hg) PvsNP.UniformStep.dPre_hit A hmem hs hs_ne_hm L1
+        (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest),
+      mvRight]
+  -- 相位 2：读参数区 `W / g' / q'` 三段 + 方向块
+  have p2 : PvsNP.UniformStep.patchSymFrom.run (W + g' + q' + 5)
+      ⟨PvsNP.UniformStep.PS.rW 0, hm :: (A.reverse ++ (hs :: L1)), hw,
+        PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩
+      = ⟨PvsNP.UniformStep.PS.back W g' Dir.right,
+          (PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse ++ (hm :: (A.reverse ++ (hs :: L1))), hz, rest⟩ :=
+    PvsNP.UniformStep.readRegion_right W g' q' (show 1 ≤ W by omega) hg1 hq1
+      (hm :: (A.reverse ++ (hs :: L1))) rest
+  -- 相位 3：`back` 左行回 `hs`（状态仍是 `back`）
+  have p3 : PvsNP.UniformStep.patchSymFrom.run
+      (((PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse)).length + 2)
+      ⟨PvsNP.UniformStep.PS.back W g' Dir.right,
+        ((PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse)) ++ (hs :: L1), hz, rest⟩
+      = ⟨PvsNP.UniformStep.PS.scan W g' Dir.right, L1, hs,
+          A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩ := by
+    rw [walkHomeL PvsNP.UniformStep.patchSymFrom hs (PvsNP.UniformStep.PS.back W g' Dir.right) (PvsNP.UniformStep.PS.scan W g' Dir.right)
+      (by intro h; cases h) (by intro h; cases h)
+      (fun g hg => PvsNP.UniformStep.dBack_other W g' Dir.right g hg) (PvsNP.UniformStep.dBack_hs W g' Dir.right)
+      ((PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse))
+      (PvsNP.UniformStep.hs_notMem_regionRev W g' q' Dir.right A.reverse (fun h => hhs (List.mem_reverse.mp h)))
+      hz (fun h => hs_ne_hz h.symm) L1 rest,
+      show ((PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse
+          ++ (hm :: A.reverse)).reverse ++ (hz :: rest)
+        = A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest from by
+        simp only [PvsNP.UniformStep.pRegion, PvsNP.UniformStep.dblk,
+          PvsNP.UniformStep.regionRight]
+        rw [show W = (W - 1) + 1 from by omega, List.replicate_succ,
+          show g' = (g' - 1) + 1 from by omega, List.replicate_succ,
+          show q' = (q' - 1) + 1 from by omega, List.replicate_succ]
+        simp [List.reverse_append, List.reverse_reverse, List.append_assoc,
+          List.cons_append]]
+  -- 核心段（写格体）：`.scan` 撞 `hhd` → `.wr (W-1)`
+  have hne : ∀ c : ℕ, 1 ≤ c → (PvsNP.UniformStep.PS.wr W g' Dir.right) c ≠ PvsNP.UniformStep.patchSymFrom.accept := by
+    intro c _ h
+    cases h
+  have hsw : ∀ k : ℕ, wsym W g' k ≠ hs := by
+    intro k
+    by_cases h : k ≤ W - (g' + 2)
+    · rw [wsym_hz h]; exact fun h' => hs_ne_hz h'.symm
+    · rw [wsym_ho h]; exact fun h' => hs_ne_ho h'.symm
+  have c1 : PvsNP.UniformStep.patchSymFrom.run ((cellsOf W vsL).length + 2)
+      ⟨PvsNP.UniformStep.PS.scan W g' Dir.right, L1, hs,
+        A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩
+      = ⟨(PvsNP.UniformStep.PS.wr W g' Dir.right) (W - 1),
+          hz :: ((cellsOf W vsL).reverse ++ (hs :: L1)), ho,
+          List.replicate v ho ++ List.replicate (W - (v + 2)) hz ++ cell W u
+            ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)⟩ := by
+    rw [show A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest
+        = cellsOf W vsL
+          ++ hhd :: (cbody W v ++ cell W u ++ cellsOf W vsR
+            ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)) from by
+      simp [hA, headcell],
+      walkHit PvsNP.UniformStep.patchSymFrom hhd (PvsNP.UniformStep.PS.scan W g' Dir.right) ((PvsNP.UniformStep.PS.wr W g' Dir.right) (W - 1))
+        (aph Dir.right) Dir.right
+        (by intro h; cases h) (by intro h; cases h)
+        (fun g hg => PvsNP.UniformStep.dScanOther W g' Dir.right g hg) (PvsNP.UniformStep.dScanHit W g' Dir.right)
+        (cellsOf W vsL) (hhd_notMem_cellsOf W vsL) hs hs_ne_hhd L1
+        (cbody W v ++ cell W u ++ cellsOf W vsR
+          ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest))]
+    simp only [cbody_cons, List.cons_append]
+    rw [mvRight]
+    simp [aph]
+  -- 核心段：`.wr (W-1)` 右行覆写格体 → `.wr 0`
+  have c2 : PvsNP.UniformStep.patchSymFrom.run (W - 1)
+      ⟨(PvsNP.UniformStep.PS.wr W g' Dir.right) (W - 1),
+        hz :: ((cellsOf W vsL).reverse ++ (hs :: L1)), ho,
+        List.replicate v ho ++ List.replicate (W - (v + 2)) hz ++ cell W u
+          ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)⟩
+      = ⟨(PvsNP.UniformStep.PS.wr W g' Dir.right) 0,
+          written (wsym W g') (W - 1) ++ (hz :: ((cellsOf W vsL).reverse ++ (hs :: L1))), hz,
+          cbody W u ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)⟩ := by
+    have hlen : (List.replicate v ho ++ List.replicate (W - (v + 2)) hz).length
+        = (W - 1) - 1 := by
+      simp
+      omega
+    have htap : List.replicate v ho ++ List.replicate (W - (v + 2)) hz ++ cell W u
+          ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)
+        = (List.replicate v ho ++ List.replicate (W - (v + 2)) hz)
+          ++ hz :: (cbody W u ++ cellsOf W vsR
+            ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)) := by
+      simp [cell, List.append_assoc]
+    rw [htap,
+      writePat PvsNP.UniformStep.patchSymFrom (wsym W g') (PvsNP.UniformStep.PS.wr W g' Dir.right) hne hne
+        (fun c g hc => PvsNP.UniformStep.dWrPos W g' Dir.right c (by omega) g) (W - 1) (by omega)
+        (List.replicate v ho ++ List.replicate (W - (v + 2)) hz) hlen
+        (hz :: ((cellsOf W vsL).reverse ++ (hs :: L1))) ho hz
+        (cbody W u ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest))]
+  -- 核心段：`.wr 0` 一步（`hz → hhd`、右移）→ `.home`
+  have c3 : PvsNP.UniformStep.patchSymFrom.run 1
+      ⟨(PvsNP.UniformStep.PS.wr W g' Dir.right) 0,
+          written (wsym W g') (W - 1) ++ (hz :: ((cellsOf W vsL).reverse ++ (hs :: L1))), hz,
+          cbody W u ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)⟩
+      = ⟨PvsNP.UniformStep.PS.home,
+          hhd :: (written (wsym W g') (W - 1)
+            ++ (hz :: ((cellsOf W vsL).reverse ++ (hs :: L1)))), ho,
+          List.replicate u ho ++ List.replicate (W - (u + 2)) hz
+            ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)⟩ := by
+    rw [stepOf PvsNP.UniformStep.patchSymFrom ((PvsNP.UniformStep.PS.wr W g' Dir.right) 0) PvsNP.UniformStep.PS.home hz hhd Dir.right
+        (by intro h; cases h) (by intro h; cases h) (PvsNP.UniformStep.dWrZeroRight W g' hz)
+        (written (wsym W g') (W - 1) ++ (hz :: ((cellsOf W vsL).reverse ++ (hs :: L1))))
+        (cbody W u ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest))]
+    simp only [cbody_cons, List.cons_append]
+    rw [mvRight]
+  -- 收尾那程：`.home` 左行到撞墙**前一步**（状态仍是 `home`，还没读 `hs`）
+  have hnotmem : hs ∉ (hhd :: (written (wsym W g') (W - 1)
+      ++ (hz :: (cellsOf W vsL).reverse))) := by
+    intro h
+    rcases List.mem_cons.mp h with h1 | h1
+    · exact hs_ne_hhd h1
+    · rcases List.mem_append.mp h1 with h2 | h2
+      · exact written_notMem (wsym W g') hs hsw (W - 1) h2
+      · rcases List.mem_cons.mp h2 with h3 | h3
+        · exact hs_ne_hz h3
+        · exact hs_notMem_cellsOf W vsL (List.mem_reverse.mp h3)
+  have hlenA : (hhd :: (written (wsym W g') (W - 1)
+      ++ (hz :: (cellsOf W vsL).reverse))).length
+      = W + (cellsOf W vsL).length + 1 := by
+    simp [written_length]
+    omega
+  have c4 : (PvsNP.UniformStep.patchSymFrom.run ((hhd :: (written (wsym W g') (W - 1)
+        ++ (hz :: (cellsOf W vsL).reverse))).length + 1)
+      ⟨PvsNP.UniformStep.PS.home, hhd :: (written (wsym W g') (W - 1)
+          ++ (hz :: ((cellsOf W vsL).reverse ++ (hs :: L1)))), ho,
+        List.replicate u ho ++ List.replicate (W - (u + 2)) hz
+          ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)⟩).state
+      = PvsNP.UniformStep.PS.home := by
+    rw [show hhd :: (written (wsym W g') (W - 1)
+          ++ (hz :: ((cellsOf W vsL).reverse ++ (hs :: L1))))
+        = (hhd :: (written (wsym W g') (W - 1) ++ (hz :: (cellsOf W vsL).reverse)))
+          ++ (hs :: L1) from by
+      simp [List.append_assoc]]
+    exact walkHomeL_state PvsNP.UniformStep.patchSymFrom hs PvsNP.UniformStep.PS.home (by intro h; cases h) (by intro h; cases h)
+      (fun g hg => PvsNP.UniformStep.dHomeOther g hg)
+      (hhd :: (written (wsym W g') (W - 1) ++ (hz :: (cellsOf W vsL).reverse))) hnotmem
+      ho (fun h => hs_ne_ho h.symm) L1
+      (List.replicate u ho ++ List.replicate (W - (u + 2)) hz
+        ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest))
+  -- 前六段拼成 `run` 方程
+  have r1 : PvsNP.UniformStep.patchSymFrom.run ((A.length + 2)
+        + ((W + g' + q' + 5)
+          + (((PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse)).length + 2)))
+      ⟨PvsNP.UniformStep.PS.pre, L1, hs, A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩
+      = ⟨PvsNP.UniformStep.PS.scan W g' Dir.right, L1, hs,
+          A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩ := by
+    rw [TM.run_add, TM.run_add, p1, p2,
+      show (PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse ++ (hm :: (A.reverse ++ (hs :: L1)))
+        = ((PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse)) ++ (hs :: L1) from by
+        simp [List.append_assoc],
+      p3]
+  have r2 : PvsNP.UniformStep.patchSymFrom.run (((cellsOf W vsL).length + 2) + ((W - 1) + 1))
+      ⟨PvsNP.UniformStep.PS.scan W g' Dir.right, L1, hs,
+        A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩
+      = ⟨PvsNP.UniformStep.PS.home, hhd :: (written (wsym W g') (W - 1)
+          ++ (hz :: ((cellsOf W vsL).reverse ++ (hs :: L1)))), ho,
+        List.replicate u ho ++ List.replicate (W - (u + 2)) hz
+          ++ cellsOf W vsR ++ hm :: (hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest)⟩ := by
+    rw [TM.run_add, TM.run_add, c1, c2, c3]
+  -- 总长 `N-1`（最后一格 `home → halt` 不算）
+  have hprev : (PvsNP.UniformStep.patchSymFrom.run
+      (((A.length + 2) + ((W + g' + q' + 5)
+          + (((PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse)).length + 2)))
+        + (((cellsOf W vsL).length + 2) + ((W - 1) + 1)
+          + ((hhd :: (written (wsym W g') (W - 1)
+            ++ (hz :: (cellsOf W vsL).reverse))).length + 1)))
+      ⟨PvsNP.UniformStep.PS.pre, L1, hs, A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩).state
+      = PvsNP.UniformStep.PS.home := by
+    rw [TM.run_add, r1, TM.run_add, r2, c4]
+  -- `N` 步版本：第 `N-1` 步还没停机 ⇒ 前面都没停
+  rw [hbridge]
+  have hlast : ¬ PvsNP.UniformStep.patchSymFrom.halted
+      (PvsNP.UniformStep.patchSymFrom.run
+        (((A.length + 2) + ((W + g' + q' + 5)
+            + (((PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse
+                ++ (hm :: A.reverse)).length + 2)))
+          + (((cellsOf W vsL).length + 2) + ((W - 1) + 1)
+            + ((hhd :: (written (wsym W g') (W - 1)
+              ++ (hz :: (cellsOf W vsL).reverse))).length + 1)))
+        ⟨PvsNP.UniformStep.PS.pre, L1, hs,
+          A ++ hm :: hw :: PvsNP.UniformStep.regionRight W g' q' Dir.right rest⟩) := by
+    intro hh
+    unfold TM.halted at hh
+    rw [hprev] at hh
+    rcases hh with h | h <;> exact (nomatch h)
+  have hN := noHaltG_of_not_halted_at PvsNP.UniformStep.patchSymFrom hlast
+  rw [show 2 * A.length + 2 * (W + g' + q' + 5) + 2 * (cellsOf W vsL).length + 2 * W + 10
+      = (((A.length + 2) + ((W + g' + q' + 5)
+            + (((PvsNP.UniformStep.pRegion W g' q' Dir.right).reverse
+                ++ (hm :: A.reverse)).length + 2)))
+          + (((cellsOf W vsL).length + 2) + ((W - 1) + 1)
+            + ((hhd :: (written (wsym W g') (W - 1)
+              ++ (hz :: (cellsOf W vsL).reverse))).length + 1))) + 1 from by
+    simp [PvsNP.UniformStep.pRegion_length, written_length]
+    omega]
+  exact hN
+
+end PatchSeg
+
 end PhaseNoHalt
 end PvsNP
+
+/-! ## 4. 审计 -/
+
+#print axioms PvsNP.PhaseNoHalt.noHaltG_of_not_halted_at
+#print axioms PvsNP.PhaseNoHalt.StateSeg.setStateFrom_noHalt
+#print axioms PvsNP.PhaseNoHalt.Realm.cLift_noHalt
+#print axioms PvsNP.PhaseNoHalt.Realm.rLift_noHalt
+#print axioms PvsNP.PhaseNoHalt.Realm.rearmLoop_exit_noHalt
+#print axioms PvsNP.PhaseNoHalt.Realm.rearmLoop_exit_state_ne_halt
+#print axioms PvsNP.PhaseNoHalt.PatchSeg.patchSymFrom_noHalt
