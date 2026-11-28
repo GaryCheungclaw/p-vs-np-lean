@@ -285,6 +285,7 @@ import PvsNP.ExpandTM
 import PvsNP.EvalPolyMachine
 import PvsNP.StepUniformH
 import PvsNP.RoundDrv
+import PvsNP.RearmH
 
 import PvsNP.TabFromH
 
