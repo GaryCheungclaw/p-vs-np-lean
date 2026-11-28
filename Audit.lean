@@ -1438,3 +1438,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.MarkPreH.roundFullTotal_run
 #print axioms PvsNP.MarkPreH.roundFullTotal_steps
 #print axioms PvsNP.MarkPreH.roundFullTotal_next
+
+-- P30（2026-11-29，第十四棒 A）：标块机两个位移相 WalkPosH（墙→块首 / 块尾→墙）
+#print axioms PvsNP.WalkPosH.walkToBlock_run
+#print axioms PvsNP.WalkPosH.markVerify_wp
+#print axioms PvsNP.WalkPosH.markVerify_wp_agrees
+#print axioms PvsNP.WalkPosH.restore_agrees
+#print axioms PvsNP.WalkPosH.walkBack_run
+#print axioms PvsNP.WalkPosH.wallRoundTrip_run
+#print axioms PvsNP.WalkPosH.roundTrip_region
