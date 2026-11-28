@@ -339,24 +339,197 @@ theorem writeHW (s : ℕ) (h5 : 5 ≤ s) (k : ℕ) (L : List ΓH) (R : List ΓH)
 
 /-! ## 8. 主定理 -/
 
-/-! ## 8. 主定理（**未完成**，见 NOTES_P15_MOVEBLK.md）
+/-! ## 8. 主定理 `moveBlk_run`
 
-`moveBlk_run` 的分段全部绿了（`#check` 见下），只差把 14 段用 `TM.run_add` 串起来：
-卡在**书写形状对不上**——`a ++ ho :: b ++ c` 的解析与 `walkHW` 输出的
-`a ++ (ho :: (b ++ c))` 在顶层 `++`/`::` 结合处不同，`rw` 的语法匹配不认。
-下一步两条路（都便宜）：
-1. 把整份入口/分段带子写成**规范右结合括号形**（`a ++ (b ++ (c ++ T))`，`::` 只在最内层），
-   并把定理入口一起改成同一形状；或
-2. 先让 Lean 把 `s1 … s14` 的类型 `#check` 打印出来，照抄回 `have sN : …` 的类型标注。
-
-引擎件与各段（全部零 sorry）：
-
-* `mvδ` / `moveBlk` / `moveBlkSteps` / `moveBlk_not_halted`
-* 转移表：`d1_hw d1_other d2_hw d2_other d3_hw d3_other d4_hw d4_other`
-  `dst_hw dst_ho dst_hs dst_hx dst_hz dst_hz5`
-* 单步形态：`step_go step_S step_R step_L step_R_hw step_R_hz step_L_hs moveBlk_run_one`
-* 走带件：`walkHW markHW eraseHS eraseMix writeHW`
+入口/全部分段按**规范右结合**写（`a ++ (b ++ (c ++ T))`，`::` 只在最内层），
+这样各段 RHS 与下一段 LHS 语法逐字相同，`rw [TM.run_add, s1, …]` 一链到底。
+15 段（比旧账多 1 段：`hs` 擦完还要一步 `dst_ho` 才落进 `eraseMix` 的入口形状）。
 -/
+
+/-- 两块 `hz` 串互换（都是 `hz`，用 `replicate_shift` + `Nat.add_comm` 走账）。 -/
+theorem rep_hz_comm (a b : ℕ) (X : List ΓH) :
+    List.replicate a hz ++ (List.replicate b hz ++ X)
+      = List.replicate b hz ++ (List.replicate a hz ++ X) := by
+  rw [replicate_shift, replicate_shift, Nat.add_comm]
+
+/-- `eraseMix` 的右结合三段形：`A ++ (ho :: (B ++ (hx :: L)))`。 -/
+theorem eraseMix3 (s : ℕ) (h5 : 5 ≤ s) (A B : List ΓH)
+    (hA : ∀ z ∈ A, z = hw ∨ z = ho) (hB : ∀ z ∈ B, z = hw ∨ z = ho)
+    (a : ΓH) (ha : a = hw ∨ a = ho) (L : List ΓH) (R : List ΓH) :
+    moveBlk.run (A.length + B.length + 2)
+      (⟨s, A ++ (ho :: (B ++ (hx :: L))), a, R⟩ : Cfg ℕ ΓH)
+      = ⟨s, L, hx, List.replicate (A.length + B.length + 2) hz ++ R⟩ := by
+  have hmem : ∀ z ∈ (A ++ ho :: B), z = hw ∨ z = ho := by
+    intro z hz'
+    rcases List.mem_append.mp hz' with h | h
+    · exact hA z h
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact Or.inr rfl
+      · exact hB z h
+  have h := eraseMix s h5 (A ++ ho :: B) hmem a ha L R
+  rw [show (A ++ ho :: B).length + 1 = A.length + B.length + 2 by
+    simp only [List.length_append, List.length_cons]; omega] at h
+  simpa only [List.append_assoc, List.cons_append] using h
+
+/-- **`moveBlk_run`**：入口 `hw^(p-1) hw[hx] hw^q ho hw^m ho hw^g ho T`（读头压乘积块首格），
+`p + 2q + 2m + 3g + 7` 步后左带 `hw^(p+g)`、读头压空白、右带 `hz^(q+m+2) ho T`。
+（`q`、`m`、`g` 块以「首格 + `replicate (k-1)`」写，便于逐段 `step_R` 下拆。） -/
+theorem moveBlk_run (p q m g : ℕ) (hp : 1 ≤ p) (hq : 1 ≤ q) (hm : 1 ≤ m) (hg : 1 ≤ g)
+    (L0 T : List ΓH) :
+    moveBlk.run (moveBlkSteps p q m g)
+      (⟨1, L0, hw,
+        List.replicate (p - 1) hw ++
+          (hx :: (hw :: (List.replicate (q - 1) hw ++
+            (ho :: (hw :: (List.replicate (m - 1) hw ++
+              (ho :: (hw :: (List.replicate (g - 1) hw ++ (ho :: T))))))))))⟩ : Cfg ℕ ΓH)
+      = ⟨0, List.replicate (p + g) hw ++ L0, hz,
+          List.replicate (q + m + 2) hz ++ (ho :: T)⟩ := by
+  -- 步数拆成 15 段（右结合）
+  have hsteps : moveBlkSteps p q m g
+      = (p - 1 + 1) + (1 + ((q - 1 + 1) + (1 + ((m - 1 + 1) + (1 + ((g - 1 + 1) + (1 + ((g - 1) + (1 + (1 + (((m - 1) + ((q - 1) + 1) + 2) + (1 + ((g - 1) + (1)))))))))))))) := by
+    unfold moveBlkSteps; omega
+  rw [hsteps]
+  -- ① p 块：扫到 hx
+  rw [TM.run_add,
+    walkHW 1 (by decide) d1_hw (p - 1) L0 hx
+      (hw :: (List.replicate (q - 1) hw ++
+        (ho :: (hw :: (List.replicate (m - 1) hw ++
+          (ho :: (hw :: (List.replicate (g - 1) hw ++ (ho :: T)))))))))]
+  -- ② hx → 状态 2，落到 q 块首格
+  rw [TM.run_add, moveBlk_run_one,
+    step_R 1 2 (by decide) hx hx (List.replicate (p - 1 + 1) hw ++ L0) hw
+      (List.replicate (q - 1) hw ++
+        (ho :: (hw :: (List.replicate (m - 1) hw ++
+          (ho :: (hw :: (List.replicate (g - 1) hw ++ (ho :: T))))))))
+      (d1_other hx (by decide))]
+  -- ③ q 块：扫到 ho
+  rw [TM.run_add,
+    walkHW 2 (by decide) d2_hw (q - 1) (hx :: (List.replicate (p - 1 + 1) hw ++ L0)) ho
+      (hw :: (List.replicate (m - 1) hw ++
+        (ho :: (hw :: (List.replicate (g - 1) hw ++ (ho :: T))))))]
+  -- ④ ho → 状态 3，落到 m 块首格
+  rw [TM.run_add, moveBlk_run_one,
+    step_R 2 3 (by decide) ho ho
+      (List.replicate (q - 1 + 1) hw ++ (hx :: (List.replicate (p - 1 + 1) hw ++ L0))) hw
+      (List.replicate (m - 1) hw ++
+        (ho :: (hw :: (List.replicate (g - 1) hw ++ (ho :: T)))))
+      (d2_other ho (by decide))]
+  -- ⑤ m 块：扫到 ho
+  rw [TM.run_add,
+    walkHW 3 (by decide) d3_hw (m - 1)
+      (ho :: (List.replicate (q - 1 + 1) hw ++ (hx :: (List.replicate (p - 1 + 1) hw ++ L0)))) ho
+      (hw :: (List.replicate (g - 1) hw ++ (ho :: T)))]
+  -- ⑥ ho → 状态 4，落到 g 块首格
+  rw [TM.run_add, moveBlk_run_one,
+    step_R 3 4 (by decide) ho ho
+      (List.replicate (m - 1 + 1) hw ++
+        (ho :: (List.replicate (q - 1 + 1) hw ++ (hx :: (List.replicate (p - 1 + 1) hw ++ L0))))) hw
+      (List.replicate (g - 1) hw ++ (ho :: T))
+      (d3_other ho (by decide))]
+  -- ⑦ g 块标 hs
+  rw [TM.run_add,
+    markHW (g - 1)
+      (ho :: (List.replicate (m - 1 + 1) hw ++
+        (ho :: (List.replicate (q - 1 + 1) hw ++ (hx :: (List.replicate (p - 1 + 1) hw ++ L0)))))) ho T]
+  -- ⑧ ho → 状态 5，左移到最后的 hs（先把 `replicate (…+1)` 拆成 `hs ::`）
+  rw [List.replicate_succ, List.cons_append]
+  rw [TM.run_add, moveBlk_run_one,
+    step_L 4 5 (by decide) ho ho hs
+      (List.replicate (g - 1) hs ++
+        (ho :: (List.replicate (m - 1 + 1) hw ++
+          (ho :: (List.replicate (q - 1 + 1) hw ++ (hx :: (List.replicate (p - 1 + 1) hw ++ L0))))))) T
+      (d4_other ho (by decide))]
+  -- ⑨ 擦 g-1 格 hs（计数 +2 每格）
+  rw [TM.run_add,
+    eraseHS 5 (by decide) (g - 1)
+      (ho :: (List.replicate (m - 1 + 1) hw ++
+        (ho :: (List.replicate (q - 1 + 1) hw ++ (hx :: (List.replicate (p - 1 + 1) hw ++ L0))))))
+      (ho :: T)]
+  -- ⑩ 最后一格 hs
+  rw [TM.run_add, moveBlk_run_one,
+    step_L (5 + 2 * (g - 1)) (5 + 2 * (g - 1) + 2) (by omega) hs hz ho
+      (List.replicate (m - 1 + 1) hw ++
+        (ho :: (List.replicate (q - 1 + 1) hw ++ (hx :: (List.replicate (p - 1 + 1) hw ++ L0)))))
+      (List.replicate (g - 1) hz ++ (ho :: T))
+      (dst_hs (5 + 2 * (g - 1)) (by omega))]
+  -- ⑪ 再左移一格越过 ho（落进 eraseMix 入口形）
+  rw [List.replicate_succ, List.cons_append]
+  rw [TM.run_add, moveBlk_run_one,
+    step_L (5 + 2 * (g - 1) + 2) (5 + 2 * (g - 1) + 2) (by omega) ho hz hw
+      (List.replicate (m - 1) hw ++
+        (ho :: (List.replicate (q - 1 + 1) hw ++ (hx :: (List.replicate (p - 1 + 1) hw ++ L0)))))
+      (hz :: (List.replicate (g - 1) hz ++ (ho :: T)))
+      (dst_ho (5 + 2 * (g - 1) + 2) (by omega))]
+  -- ⑫ 擦 m/ho/q 混合区（落回 hx）
+  have s12 : moveBlk.run ((m - 1) + (q - 1 + 1) + 2)
+      (⟨5 + 2 * (g - 1) + 2,
+        List.replicate (m - 1) hw ++
+          (ho :: (List.replicate (q - 1 + 1) hw ++
+            (hx :: (List.replicate (p - 1 + 1) hw ++ L0)))), hw,
+        hz :: (hz :: (List.replicate (g - 1) hz ++ (ho :: T)))⟩ : Cfg ℕ ΓH)
+      = ⟨5 + 2 * (g - 1) + 2, List.replicate (p - 1 + 1) hw ++ L0, hx,
+          List.replicate ((m - 1) + (q - 1 + 1) + 2) hz ++
+            (hz :: (hz :: (List.replicate (g - 1) hz ++ (ho :: T))))⟩ := by
+    simpa only [List.length_replicate] using
+      eraseMix3 (5 + 2 * (g - 1) + 2) (by omega)
+        (List.replicate (m - 1) hw) (List.replicate (q - 1 + 1) hw)
+        (fun z hz' => by rw [List.mem_replicate] at hz'; obtain ⟨-, rfl⟩ := hz'; exact Or.inl rfl)
+        (fun z hz' => by rw [List.mem_replicate] at hz'; obtain ⟨-, rfl⟩ := hz'; exact Or.inl rfl)
+        hw (Or.inl rfl) (List.replicate (p - 1 + 1) hw ++ L0)
+        (hz :: (hz :: (List.replicate (g - 1) hz ++ (ho :: T))))
+  rw [TM.run_add, s12]
+  rw [rep_cons ((m - 1) + (q - 1 + 1) + 2) hz (hz :: (List.replicate (g - 1) hz ++ (ho :: T))),
+    rep_cons ((m - 1) + (q - 1 + 1) + 2 + 1) hz (List.replicate (g - 1) hz ++ (ho :: T))]
+  -- ⑬ hx → 写 hw，右移（状态 3+2g）
+  rw [TM.run_add, moveBlk_run_one,
+    step_R_hz (5 + 2 * (g - 1) + 2) (5 + 2 * (g - 1) + 2 - 2) (by omega) hx hw
+      (List.replicate (p - 1 + 1) hw ++ L0) ((m - 1) + (q - 1 + 1) + 2 + 1)
+      (List.replicate (g - 1) hz ++ (ho :: T))
+      (dst_hx (5 + 2 * (g - 1) + 2) (by omega))]
+  rw [show (5 + 2 * (g - 1) + 2) - 2 = 5 + 2 * (g - 1) from by omega]
+  -- ⑭ 写 g-1 格 hw（状态降到 5），先把两块 hz 换序
+  rw [rep_hz_comm ((m - 1) + (q - 1 + 1) + 2 + 1) (g - 1) (ho :: T)]
+  rw [TM.run_add,
+    writeHW 5 (by decide) (g - 1) (hw :: (List.replicate (p - 1 + 1) hw ++ L0))
+      (List.replicate ((m - 1) + (q - 1 + 1) + 2 + 1) hz ++ (ho :: T)),
+    moveBlk_run_one]
+  -- ⑮ 停机
+  rw [step_S 5 0 (by decide) hz hz
+      (List.replicate (g - 1) hw ++ (hw :: (List.replicate (p - 1 + 1) hw ++ L0)))
+      (List.replicate ((m - 1) + (q - 1 + 1) + 2 + 1) hz ++ (ho :: T)) dst_hz5]
+  -- 收尾归一
+  rw [rep_cons (g - 1) hw (List.replicate (p - 1 + 1) hw ++ L0),
+    show List.replicate (g - 1 + 1) hw ++ (List.replicate (p - 1 + 1) hw ++ L0)
+      = List.replicate (p + g) hw ++ L0 from by
+      rw [← List.append_assoc, ← List.replicate_add,
+        show (g - 1 + 1) + (p - 1 + 1) = p + g from by omega],
+    show (m - 1) + (q - 1 + 1) + 2 + 1 = q + m + 2 from by omega]
+
+/-- **`moveBlk_run_pretty`**：入口写成自然的一元块形 `hw^p hx hw^q ho hw^m ho hw^g ho T`。 -/
+theorem moveBlk_run_pretty (p q m g : ℕ) (hp : 1 ≤ p) (hq : 1 ≤ q) (hm : 1 ≤ m) (hg : 1 ≤ g)
+    (L0 T : List ΓH) :
+    moveBlk.run (moveBlkSteps p q m g)
+      (⟨1, L0, hw,
+        List.replicate (p - 1) hw ++
+          (hx :: (List.replicate q hw ++
+            (ho :: (List.replicate m hw ++
+              (ho :: (List.replicate g hw ++ (ho :: T)))))))⟩ : Cfg ℕ ΓH)
+      = ⟨0, List.replicate (p + g) hw ++ L0, hz,
+          List.replicate (q + m + 2) hz ++ (ho :: T)⟩ := by
+  rw [show (List.replicate (p - 1) hw ++
+        (hx :: (List.replicate q hw ++
+          (ho :: (List.replicate m hw ++
+            (ho :: (List.replicate g hw ++ (ho :: T))))))))
+      = (List.replicate (p - 1) hw ++
+        (hx :: (hw :: (List.replicate (q - 1) hw ++
+          (ho :: (hw :: (List.replicate (m - 1) hw ++
+            (ho :: (hw :: (List.replicate (g - 1) hw ++ (ho :: T))))))))))) from by
+    rw [show q = q - 1 + 1 from by omega, show m = m - 1 + 1 from by omega,
+      show g = g - 1 + 1 from by omega]
+    simp only [List.replicate_succ, List.cons_append, Nat.add_sub_cancel]]
+  exact moveBlk_run p q m g hp hq hm hg L0 T
+
+#print axioms PvsNP.MoveBlkH.moveBlk_run
 
 #check @PvsNP.MoveBlkH.walkHW
 #check @PvsNP.MoveBlkH.markHW
