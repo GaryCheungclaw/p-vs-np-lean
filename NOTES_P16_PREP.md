@@ -1,5 +1,13 @@
 # P16（第三棒）交接：`moveBlk_run` 收尾 ✅ + `cntRefill2` 定案 + prep 链侦察
 
+> 🔴 **2026-11-28 更正（第二棒）**：下面 ② 的结论「`N = q*m+g` 直接写进 `start`、
+> 乘法不必上带」**作废**。`q`（状态数）、`m`（带数）、`g`（头位置）是从查询串里
+> 解出来的（`CodeOracleRoute.lean:99` / `codeQuery`），随输入变化 ⇒ 不能当状态参数，
+> 一致性是硬要求。`stampTM (q*m+g+1)` 不许用；乘法必须上带（`mulTape` 那条路要
+> 走完）。最新进展见 `NOTES_P16_CNTREFILL3.md`（`lwTM` + `addG_run` + `cntRefill3_run`）。
+> 仍然可用的：`stamp_countRun` / `cntRefill_count_matches`（「冲压块可替换 `cntRev`」
+> 的接口引理）。
+
 起点 `bdb1097` → 终点 commit 见 git log。`lake build PvsNP.MoveBlkH` ✅ 零 sorry。
 
 ## ① `moveBlk_run` 已完成（`PvsNP/MoveBlkH.lean`，绿）
