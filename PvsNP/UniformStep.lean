@@ -620,6 +620,122 @@ theorem readRegion_left (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 �
   simp only [regionRight, h1, h2, h3, h4]
 
 
+theorem readRegion_right (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
+    (L rest : List ΓH) :
+    patchSymFrom.run (W + g' + q' + 5)
+        ⟨PS.rW 0, L, hw, regionRight W g' q' Dir.right rest⟩
+      = ⟨PS.back W g' Dir.right,
+          ho :: (hw :: (ho :: (List.replicate q' hw
+            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))))), hz, rest⟩ := by
+  have h1 : patchSymFrom.run (W + 1)
+      ⟨PS.rW 0, L, hw,
+        List.replicate (W - 1) hw
+          ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (hw :: (ho :: (hz :: rest))))))))))⟩
+      = ⟨PS.rG W 0, ho :: (List.replicate W hw ++ L), hw,
+          List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (hw :: (ho :: (hz :: rest)))))))⟩ := by
+    have h := rWstep 0 (W - 1) L hw
+      (List.replicate (g' - 1) hw
+        ++ (ho :: (hw :: (List.replicate (q' - 1) hw ++ (ho :: (hw :: (ho :: (hz :: rest))))))))
+    rw [show W - 1 + 2 = W + 1 from by omega, show W - 1 + 1 = W from by omega,
+      show 0 + (W - 1) + 1 = W from by omega] at h
+    exact h
+  have h2 : patchSymFrom.run (g' + 1)
+      ⟨PS.rG W 0, ho :: (List.replicate W hw ++ L), hw,
+        List.replicate (g' - 1) hw
+          ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+            ++ (ho :: (hw :: (ho :: (hz :: rest)))))))⟩
+      = ⟨PS.rQ W g' 0,
+          ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))), hw,
+          List.replicate (q' - 1) hw ++ (ho :: (hw :: (ho :: (hz :: rest))))⟩ := by
+    have h := rGstep W 0 (g' - 1) (ho :: (List.replicate W hw ++ L)) hw
+      (List.replicate (q' - 1) hw ++ (ho :: (hw :: (ho :: (hz :: rest)))))
+    rw [show g' - 1 + 2 = g' + 1 from by omega, show g' - 1 + 1 = g' from by omega,
+      show 0 + (g' - 1) + 1 = g' from by omega] at h
+    exact h
+  have h3 : patchSymFrom.run (q' + 1)
+      ⟨PS.rQ W g' 0,
+          ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))), hw,
+          List.replicate (q' - 1) hw ++ (ho :: (hw :: (ho :: (hz :: rest))))⟩
+      = ⟨PS.rD0 W g' q',
+          ho :: (List.replicate q' hw
+            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))), hw,
+          ho :: (hz :: rest)⟩ := by
+    have h := rQstep W g' 0 (q' - 1)
+      (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))) hw (ho :: (hz :: rest))
+    rw [show q' - 1 + 2 = q' + 1 from by omega, show q' - 1 + 1 = q' from by omega,
+      show 0 + (q' - 1) + 1 = q' from by omega] at h
+    exact h
+  have h4 := rD_right W g' q'
+    (ho :: (List.replicate q' hw
+      ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))))) rest
+  rw [show W + g' + q' + 5 = (W + 1) + ((g' + 1) + ((q' + 1) + 2)) from by omega,
+    TM.run_add, TM.run_add, TM.run_add]
+  simp only [regionRight, h1, h2, h3, h4]
+
+
+
+theorem readRegion_stay (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
+    (L rest : List ΓH) :
+    patchSymFrom.run (W + g' + q' + 5)
+        ⟨PS.rW 0, L, hw, regionRight W g' q' Dir.stay rest⟩
+      = ⟨PS.back W g' Dir.stay,
+          ho :: (ho :: (ho :: (List.replicate q' hw
+            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))))), hz, rest⟩ := by
+  have h1 : patchSymFrom.run (W + 1)
+      ⟨PS.rW 0, L, hw,
+        List.replicate (W - 1) hw
+          ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (ho :: (ho :: (hz :: rest))))))))))⟩
+      = ⟨PS.rG W 0, ho :: (List.replicate W hw ++ L), hw,
+          List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (ho :: (ho :: (hz :: rest)))))))⟩ := by
+    have h := rWstep 0 (W - 1) L hw
+      (List.replicate (g' - 1) hw
+        ++ (ho :: (hw :: (List.replicate (q' - 1) hw ++ (ho :: (ho :: (ho :: (hz :: rest))))))))
+    rw [show W - 1 + 2 = W + 1 from by omega, show W - 1 + 1 = W from by omega,
+      show 0 + (W - 1) + 1 = W from by omega] at h
+    exact h
+  have h2 : patchSymFrom.run (g' + 1)
+      ⟨PS.rG W 0, ho :: (List.replicate W hw ++ L), hw,
+        List.replicate (g' - 1) hw
+          ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+            ++ (ho :: (ho :: (ho :: (hz :: rest)))))))⟩
+      = ⟨PS.rQ W g' 0,
+          ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))), hw,
+          List.replicate (q' - 1) hw ++ (ho :: (ho :: (ho :: (hz :: rest))))⟩ := by
+    have h := rGstep W 0 (g' - 1) (ho :: (List.replicate W hw ++ L)) hw
+      (List.replicate (q' - 1) hw ++ (ho :: (ho :: (ho :: (hz :: rest)))))
+    rw [show g' - 1 + 2 = g' + 1 from by omega, show g' - 1 + 1 = g' from by omega,
+      show 0 + (g' - 1) + 1 = g' from by omega] at h
+    exact h
+  have h3 : patchSymFrom.run (q' + 1)
+      ⟨PS.rQ W g' 0,
+          ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))), hw,
+          List.replicate (q' - 1) hw ++ (ho :: (ho :: (ho :: (hz :: rest))))⟩
+      = ⟨PS.rD0 W g' q',
+          ho :: (List.replicate q' hw
+            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))), ho,
+          ho :: (hz :: rest)⟩ := by
+    have h := rQstep W g' 0 (q' - 1)
+      (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))) ho (ho :: (hz :: rest))
+    rw [show q' - 1 + 2 = q' + 1 from by omega, show q' - 1 + 1 = q' from by omega,
+      show 0 + (q' - 1) + 1 = q' from by omega] at h
+    exact h
+  have h4 := rD_stay W g' q'
+    (ho :: (List.replicate q' hw
+      ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))))) rest
+  rw [show W + g' + q' + 5 = (W + 1) + ((g' + 1) + ((q' + 1) + 2)) from by omega,
+    TM.run_add, TM.run_add, TM.run_add]
+  simp only [regionRight, h1, h2, h3, h4]
+
+
+
 /-! ## 5. 核心相位（`scan` / `wr` / 方向步 / `home`）—— 与 `applyTM` 的三个主规格逐字同形 -/
 
 /-!
