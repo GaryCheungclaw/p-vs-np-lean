@@ -992,3 +992,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SimIterate.cellsOf_length
 #print axioms PvsNP.SimIterate.cellsOf_lc_length
 #print axioms PvsNP.SimIterate.costOf_le
+#print axioms PvsNP.SimInit.padL_initPad
+#print axioms PvsNP.SimInit.pad_step
+#print axioms PvsNP.SimInit.pad_run
+#print axioms PvsNP.SimInit.pad_run_info
+#print axioms PvsNP.SimInit.stepOk_pad
+#print axioms PvsNP.SimInit.initEnc_rep
+#print axioms PvsNP.SimInit.lc_padL
+#print axioms PvsNP.SimInit.sim_init_halts_core
+#print axioms PvsNP.SimInit.sim_init_halts
+#print axioms PvsNP.SimInit.sim_init_halts_enc
