@@ -10,6 +10,7 @@ import PvsNP.PhaseHandoff
 import PvsNP.PhaseRearm
 import PvsNP.PhaseCycle
 import PvsNP.CarryBackRead3
+import PvsNP.CarryBackH
 import PvsNP.ApplyTMWalk
 import PvsNP.ApplyTM
 import PvsNP.Complexity
@@ -1150,3 +1151,23 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SpaceBound.decPStepsNil_le
 #print axioms PvsNP.SpaceBound.decP_space_bound
 #print axioms PvsNP.SpaceBound.decP_space_bound_nil
+
+-- P2 回填接线（CarryBackH，2026-11-28）：read3 / s1cTail 出口 ▸ cbTM 一路到配置段右墙 hs
+#print axioms PvsNP.CarryBackH.hm_notMem_segsH
+#print axioms PvsNP.CarryBackH.s1cTail_carry
+#print axioms PvsNP.CarryBackH.s1cTail_carry_steps
+#print axioms PvsNP.CarryBackH.s1cTail_carry_tape
+#print axioms PvsNP.CarryBackH.s1cTail_carry_halt
+#print axioms PvsNP.CarryBackH.read3_then_carryCfg
+#print axioms PvsNP.CarryBackH.read3_then_carryCfg_steps
+#print axioms PvsNP.CarryBackH.read3_then_carryCfg_tape
+#print axioms PvsNP.CarryBackH.read3_then_carryCfg_steps_trail
+#print axioms PvsNP.CarryBackH.hm_notMem_trailH
+#print axioms PvsNP.CarryBackH.s1cTail_after_fetch3H_carry
+#print axioms PvsNP.CarryBackH.s1cTail_after_fetch3H_carry_steps
+#print axioms PvsNP.CarryBackH.carryToCfg_totalLen
+#print axioms PvsNP.CarryBackH.s1cTail_carry_space_le
+#print axioms PvsNP.CarryBackH.s1cTail_carry_totalLen
+#print axioms PvsNP.CarryBackH.demo_s1cTail_carry
+#print axioms PvsNP.CarryBackH.demo_s1cTail_carry_spec
+#print axioms PvsNP.CarryBackH.demo_read3_then_carryCfg
