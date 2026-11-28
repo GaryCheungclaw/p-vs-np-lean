@@ -61,6 +61,13 @@ theorem NoHalt.add {M : TM ℕ ΓH} {c c' : Cfg ℕ ΓH} {n1 n2 : ℕ}
     rw [e]
     exact h2 k hk
 
+/-- 串一段（同时带上「跑到哪」的等式）。 -/
+theorem NoHalt.chain {M : TM ℕ ΓH} {c c' c'' : Cfg ℕ ΓH} {n1 n2 : ℕ}
+    (h1 : NoHalt M c n1) (e1 : M.run n1 c = c')
+    (h2 : NoHalt M c' n2) (e2 : M.run n2 c' = c'') :
+    NoHalt M c (n1 + n2) ∧ M.run (n1 + n2) c = c'' :=
+  ⟨h1.add e1 h2, by rw [TM.run_add, e1, e2]⟩
+
 /-- 单步：起点状态非零 ⇒ 一步内不进停机态。 -/
 theorem nohalt_step {M : TM ℕ ΓH} (hacc : M.accept = 0) (hrej : M.reject = 0)
     {q : ℕ} (hq : q ≠ 0) (L : List ΓH) (g : ΓH) (R : List ΓH) :
@@ -205,6 +212,59 @@ theorem nh_walkL (q : ℕ) (hq : q ≠ 0) (h : ΓH) (pre : List ΓH) (L' : List 
   intro h0
   have hst := run_state_walkL (M := mulTape) rfl rfl q hq h pre L' f hall a R ha j (by omega)
   exact hq (hst.symm.trans h0)
+
+/-! ## 2. 初相：入口 → 内层起点 -/
+
+theorem init_nh (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
+    NoHalt mulTape (entry a b T) (2 * a + 10) := by
+  have h0 : NoHalt mulTape (entry a b T) 1 := by
+    unfold entry
+    exact nh_step (by decide) _ _ _
+  have h1 : NoHalt mulTape ⟨2, [], hz,
+      List.replicate a hw ++ (ho :: (List.replicate b hw ++ (ho :: T)))⟩ 1 :=
+    nh_step (by decide) _ _ _
+  have h2 : NoHalt mulTape ⟨3, [], hz,
+      hx :: (List.replicate a hw ++ (ho :: (List.replicate b hw ++ (ho :: T))))⟩ (a + 2) := by
+    have hall : ∀ x ∈ hz :: (hx :: List.replicate a hw), mulδ 3 x = (3, x, Dir.right) := by
+      intro x hx1
+      have hmem : x = hz ∨ x = hx ∨ x = hw := by
+        simp only [List.mem_cons, List.mem_replicate] at hx1; tauto
+      have hne : x ≠ ho := by rcases hmem with rfl | rfl | rfl <;> decide
+      exact mδ3_skip x hne
+    have h := nh_walkR 3 (by decide) hz (hx :: List.replicate a hw) ho
+      (List.replicate b hw ++ (ho :: T)) hall []
+    simp only [List.length_cons, List.length_replicate] at h
+    exact (h.congr (by simp)).mono (by omega)
+  have h3 : NoHalt mulTape ⟨3, List.replicate a hw ++ (hx :: (hz :: [])), ho,
+      List.replicate b hw ++ (ho :: T)⟩ 1 :=
+    nh_step (by decide) _ _ _
+  have h4 : NoHalt mulTape ⟨4, ho :: (List.replicate a hw ++ (hx :: (hz :: []))), hw,
+      List.replicate (b - 1) hw ++ (ho :: T)⟩ 1 :=
+    nh_step (by decide) _ _ _
+  have h5 : NoHalt mulTape ⟨5, ho :: (List.replicate a hw ++ [hx, hz]), hy,
+      List.replicate (b - 1) hw ++ (ho :: T)⟩ (a + 3) := by
+    have hpre : ∀ x ∈ ho :: (List.replicate a hw ++ (hx :: [])), x ≠ hz := by
+      intro x hx1
+      have h : x = ho ∨ x = hw ∨ x = hx := by
+        simp only [List.mem_cons, List.mem_append, List.mem_replicate] at hx1; tauto
+      rcases h with rfl | rfl | rfl <;> decide
+    have hall : ∀ x ∈ ho :: (List.replicate a hw ++ (hx :: [])),
+        mulδ 5 x = (5, f5 x, Dir.left) :=
+      fun x hx' => mδ5_f x (hpre x hx')
+    have h := nh_walkL 5 (by decide) hz (ho :: (List.replicate a hw ++ (hx :: []))) [] f5 hall
+      hy (List.replicate (b - 1) hw ++ (ho :: T)) (mδ5_f hy (by decide))
+    simp only [List.length_cons, List.length_append, List.length_replicate, List.nil_append] at h
+    exact (h.congr (by simp)).mono (by omega)
+  have h6 : NoHalt mulTape ⟨5, [], hz,
+      hx :: (List.replicate a hw ++ (ho :: (hy :: (List.replicate (b - 1) hw ++ (ho :: T)))))⟩ 1 :=
+    nh_step (by decide) _ _ _
+  obtain ⟨s1, e1⟩ := h0.chain (init_s0 a b ha T) h1 (init_s1 a b T)
+  obtain ⟨s2, e2⟩ := s1.chain e1 h2 (init_s2 a b T)
+  obtain ⟨s3, e3⟩ := s2.chain e2 h3 (init_s3 a b hb T)
+  obtain ⟨s4, e4⟩ := s3.chain e3 h4 (init_s4 a b hb T)
+  obtain ⟨s5, e5⟩ := s4.chain e4 h5 (init_s5 a b T)
+  obtain ⟨s6, _⟩ := s5.chain e5 h6 (init_s6 a b T)
+  exact s6.mono (by omega)
 
 end MulOnTapeH
 end PvsNP
