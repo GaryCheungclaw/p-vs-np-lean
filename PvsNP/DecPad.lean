@@ -645,5 +645,312 @@ theorem decP_run_padL (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j : ℕ) (v :
   rfl
 
 
+/-! ## ③.5 右插垫段（`padRTM` 推广到任意格区 `C`） -/
+
+/-- 右插垫机的通用步数：格区 `C` 有 `n` 格时 `4k+15+2jW+2n`。 -/
+def padRGSteps (k : ℕ) (W j n : ℕ) : ℕ :=
+  (2 * k + 4 + n + 2) + (((j * W) + 2) + (((j * W) + n + 2) + (2 * k + 4 + 1)))
+
+theorem padRGSteps_closed (k W j n : ℕ) :
+    padRGSteps k W j n = 4 * k + 15 + 2 * j * W + 2 * n := by
+  simp only [padRGSteps]; ring
+
+/-- 右行到 `hm`（通用格区 `C`）。 -/
+theorem walk_to_hm_gen (M : TM (Fin k) (Fin K)) (W j : ℕ) (C : List ΓH)
+    (hC : hm ∉ C) :
+    (padRTM M W j).run ((preCell M ++ hs :: C).length + 2)
+      (CfP .start [] hs (preCell M ++ hs :: (C ++ [hm])))
+      = CfP (.wr (cellsBlank M W j)) (hs :: (preCell M ++ hs :: C)) hm [] := by
+  have hne : (.start : PadGrow.StP k) ≠ (padRTM M W j).accept := by
+    rw [padRTM_accept]; intro h; cases h
+  have hne' : (.start : PadGrow.StP k) ≠ (padRTM M W j).reject := by
+    rw [padRTM_reject]; intro h; cases h
+  have hnot : hm ∉ preCell M ++ hs :: C := by
+    intro h
+    rcases List.mem_append.mp h with h1 | h1
+    · exact hm_notMem_preCell M h1
+    · rcases List.mem_cons.mp h1 with h2 | h2
+      · exact hs_ne_hm h2.symm
+      · exact hC h2
+  have hsh : preCell M ++ hs :: (C ++ [hm]) = (preCell M ++ hs :: C) ++ [hm] := by
+    simp [List.append_assoc]
+  rw [hsh]
+  show (padRTM M W j).run ((preCell M ++ hs :: C).length + 2)
+      (⟨.start, [], hs, (preCell M ++ hs :: C) ++ [hm]⟩ : Cfg (PadGrow.StP k) ΓH)
+    = CfP (.wr (cellsBlank M W j)) (hs :: (preCell M ++ hs :: C)) hm []
+  rw [walkHit (padRTM M W j) hm .start (.wr (cellsBlank M W j)) hm Dir.stay hne hne'
+    (fun g hg => dStartOther M W j g hg) (dStartHm M W j) (preCell M ++ hs :: C) hnot hs
+    hs_ne_hm [] []]
+  simpa [CfP] using mvStay (padRTM M W j) (.wr (cellsBlank M W j))
+    ((preCell M ++ hs :: C).reverse ++ [hs]) [] hm
+
+/-- **右插垫段主定理（通用）**：`preCell · 内墙 · C · hm` 补 `j` 格右空白。 -/
+theorem padR_gen_run (M : TM (Fin k) (Fin K)) (W j : ℕ) (C : List ΓH)
+    (hC : hs ∉ C) (hmC : hm ∉ C) (hW : 3 ≤ W) (hK : K + 3 ≤ W) :
+    (padRTM M W j).run (padRGSteps k W j C.length)
+      (CfP .start [] hs (preCell M ++ hs :: (C ++ [hm])))
+      = CfP .done [] hs (preCell M ++ hs :: (C ++ cellsBlank M W j ++ [hm])) := by
+  set A := cellsBlank M W j with hAdef
+  have hA_nm : hs ∉ A := by rw [hAdef]; exact hs_notMem_cellsBlank M W j
+  have s1 := walk_to_hm_gen M W j C hmC
+  have s2 : (padRTM M W j).run (A.length + 2)
+      (CfP (.wr A) (hs :: (preCell M ++ hs :: C)) hm [])
+      = CfP .back (hs :: (preCell M ++ hs :: (C ++ A))) hm [] := by
+    have h := wr_void_run M W j A (hs :: (preCell M ++ hs :: C)) hm
+    simpa only [List.cons_append, List.append_assoc] using h
+  have s3 := back_to_wall M W j A C hA_nm hC
+  have s4 := lk_home M W j ((C ++ A) ++ [hm])
+  have hsteps : padRGSteps k W j C.length
+      = ((preCell M ++ hs :: C).length + 2) + ((A.length + 2) +
+          ((A.length + C.length + 2) + (2 * k + 4 + 1))) := by
+    simp only [padRGSteps, List.length_append, List.length_cons, preCell_length,
+      hAdef, cellsBlank_length M W j hK]
+    ring_nf
+  rw [hsteps]
+  conv_lhs => rw [TM.run_add]
+  rw [s1]
+  conv_lhs => rw [TM.run_add]
+  rw [s2]
+  conv_lhs => rw [TM.run_add]
+  rw [s3]
+  rw [s4]
+
+/-- 右插垫机走完 `lk` 相的前 `2k+4` 步（停在 `.lk 0`，`left` 是标准形）。 -/
+theorem padR_lk_to_lk0 (M : TM (Fin k) (Fin K)) (W j : ℕ) (R : List ΓH) :
+    (padRTM M W j).run (2 * k + 4) ⟨.lk (2 * k + 4), (hs :: preCell M).reverse, hs, R⟩
+      = ⟨.lk 0, [], hs, preCell M ++ (hs :: R)⟩ := by
+  have hne : ∀ c, 1 ≤ c → ((.lk c : PadGrow.StP k) ≠ (padRTM M W j).accept) := by
+    intro c _ h; rw [padRTM_accept] at h; cases h
+  have hne' : ∀ c, 1 ≤ c → ((.lk c : PadGrow.StP k) ≠ (padRTM M W j).reject) := by
+    intro c _ h; rw [padRTM_reject] at h; cases h
+  have hδ : ∀ (c : ℕ) (g : ΓH), 1 ≤ c →
+      (padRTM M W j).δ (.lk c) g = (.lk (c - 1), g, Dir.left) := by
+    intro c g hc
+    rw [show c = (c - 1) + 1 from by omega]
+    exact dLkSucc M W j (c - 1) g
+  rw [show (hs :: preCell M).reverse = (preCell M).reverse ++ (hs :: ([] : List ΓH)) from by simp,
+    writeL (padRTM M W j) (fun c => (.lk c : PadGrow.StP k)) hne hne' hδ (2 * k + 4)
+      (by omega) (preCell M).reverse
+      (by rw [List.length_reverse, preCell_length]; omega) hs [] R hs]
+  simp only [List.reverse_reverse]
+
+/-- **右插垫段的「差一步」配置**。 -/
+theorem padR_gen_to_lk0 (M : TM (Fin k) (Fin K)) (W j : ℕ) (C : List ΓH)
+    (hC : hs ∉ C) (hmC : hm ∉ C) (hW : 3 ≤ W) (hK : K + 3 ≤ W) :
+    (padRTM M W j).run (padRGSteps k W j C.length - 1)
+      (CfP .start [] hs (preCell M ++ hs :: (C ++ [hm])))
+      = CfP (.lk 0) [] hs (preCell M ++ hs :: (C ++ cellsBlank M W j ++ [hm])) := by
+  set A := cellsBlank M W j with hAdef
+  have hA_nm : hs ∉ A := by rw [hAdef]; exact hs_notMem_cellsBlank M W j
+  have s1 := walk_to_hm_gen M W j C hmC
+  have s2 : (padRTM M W j).run (A.length + 2)
+      (CfP (.wr A) (hs :: (preCell M ++ hs :: C)) hm [])
+      = CfP .back (hs :: (preCell M ++ hs :: (C ++ A))) hm [] := by
+    have h := wr_void_run M W j A (hs :: (preCell M ++ hs :: C)) hm
+    simpa only [List.cons_append, List.append_assoc] using h
+  have s3 := back_to_wall M W j A C hA_nm hC
+  have s4 : (padRTM M W j).run (2 * k + 4)
+      (CfP (.lk (2 * k + 4)) (hs :: preCell M) hs ((C ++ A) ++ [hm]))
+      = CfP (.lk 0) [] hs (preCell M ++ hs :: ((C ++ A) ++ [hm])) :=
+    padR_lk_to_lk0 M W j ((C ++ A) ++ [hm])
+  have hsteps1 : padRGSteps k W j C.length
+      = ((preCell M ++ hs :: C).length + 2) + ((A.length + 2) +
+          ((A.length + C.length + 2) + (2 * k + 4))) + 1 := by
+    simp only [padRGSteps, List.length_append, List.length_cons, preCell_length,
+      hAdef, cellsBlank_length M W j hK]
+    ring
+  have hsteps : padRGSteps k W j C.length - 1
+      = ((preCell M ++ hs :: C).length + 2) + ((A.length + 2) +
+          ((A.length + C.length + 2) + (2 * k + 4))) := by omega
+  rw [hsteps]
+  conv_lhs => rw [TM.run_add]
+  rw [s1]
+  conv_lhs => rw [TM.run_add]
+  rw [s2]
+  conv_lhs => rw [TM.run_add]
+  rw [s3]
+  rw [s4]
+
+/-! ## ③.6 右插垫段并入：`TOutPadL → TOutPadLR` 并交棒给 sim -/
+
+/-- `TOutPadL` 内墙右边那段（= `cellsBlank j · 头格 · 格区`）。 -/
+def cellRegionL (M : TM (Fin k) (Fin K)) (W j v₀ : ℕ) (vs : List ℕ) : List ΓH :=
+  cellsBlank M W j ++ (headcell W v₀ ++ cellsOf W vs)
+
+theorem TOutPadL_eq_L (M : TM (Fin k) (Fin K)) (W j v₀ : ℕ) (vs : List ℕ) :
+    TOutPadL M W j v₀ vs = preCell M ++ hs :: (cellRegionL M W j v₀ vs ++ [hm]) := by
+  simp only [TOutPadL_eq_region, cellRegionL, List.append_assoc]
+
+theorem TOutPadLR_eq_L (M : TM (Fin k) (Fin K)) (W j v₀ : ℕ) (vs : List ℕ) :
+    TOutPadLR M W j v₀ vs
+      = preCell M ++ hs :: (cellRegionL M W j v₀ vs ++ cellsBlank M W j ++ [hm]) := by
+  simp only [TOutPadLR, cellRegionL, List.append_assoc]
+
+theorem hs_notMem_cellRegionL (M : TM (Fin k) (Fin K)) (W j v₀ : ℕ) (vs : List ℕ) :
+    hs ∉ cellRegionL M W j v₀ vs := by
+  simp only [cellRegionL, List.mem_append, not_or]
+  exact ⟨hs_notMem_cellsBlank M W j, hs_notMem_headcell W v₀, hs_notMem_cellsOf W vs⟩
+
+theorem hm_notMem_cellRegionL (M : TM (Fin k) (Fin K)) (W j v₀ : ℕ) (vs : List ℕ) :
+    hm ∉ cellRegionL M W j v₀ vs := by
+  simp only [cellRegionL, List.mem_append, not_or]
+  exact ⟨hm_notMem_cellsOf W _, hm_notMem_headcell W v₀, hm_notMem_cellsOf W vs⟩
+
+theorem cellRegionL_length (M : TM (Fin k) (Fin K)) (W j v₀ : ℕ) (vs : List ℕ)
+    (hK : K + 3 ≤ W) (hv₀ : v₀ + 2 ≤ W) (hvs : ∀ v ∈ vs, v + 2 ≤ W) :
+    (cellRegionL M W j v₀ vs).length = j * W + W + W * vs.length := by
+  simp only [cellRegionL, List.length_append, cellsBlank_length M W j hK,
+    headcellLen hv₀, cellsOfLen W vs hvs]
+  ring
+
+/-- **右插垫段的「差一步」配置**（复合带）。 -/
+theorem padR_to_lk0 (M : TM (Fin k) (Fin K)) (W j : ℕ) (v₀ : ℕ) (vs : List ℕ)
+    (hW : 3 ≤ W) (hK : K + 3 ≤ W) (hv₀ : v₀ + 2 ≤ W)
+    (hvs : ∀ v ∈ vs, v + 2 ≤ W) :
+    (padRTM M W j).run (padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1)
+      ⟨.start, [], hs, TOutPadL M W j v₀ vs⟩
+      = ⟨.lk 0, [], hs, TOutPadLR M W j v₀ vs⟩ := by
+  have h := padR_gen_to_lk0 M W j (cellRegionL M W j v₀ vs)
+    (hs_notMem_cellRegionL M W j v₀ vs) (hm_notMem_cellRegionL M W j v₀ vs) hW hK
+  rw [show (⟨.start, [], hs, TOutPadL M W j v₀ vs⟩ : Cfg (PadGrow.StP k) ΓH)
+      = CfP .start [] hs (preCell M ++ hs :: (cellRegionL M W j v₀ vs ++ [hm])) from by
+    rw [TOutPadL_eq_L M W j v₀ vs]; rfl]
+  rw [show (⟨.lk 0, [], hs, TOutPadLR M W j v₀ vs⟩ : Cfg (PadGrow.StP k) ΓH)
+      = CfP (.lk 0) [] hs
+          (preCell M ++ hs :: (cellRegionL M W j v₀ vs ++ cellsBlank M W j ++ [hm])) from by
+    rw [TOutPadLR_eq_L M W j v₀ vs]; rfl]
+  exact h
+
+/-- `padRTM` 停在 `.done` 后冻结。 -/
+theorem padR_freeze (M : TM (Fin k) (Fin K)) (W j : ℕ) (c : Cfg (PadGrow.StP k) ΓH)
+    (h : c.state = .done) (t : ℕ) : (padRTM M W j).run t c = c := by
+  have hh : (padRTM M W j).halted c := by simp [TM.halted, padRTM, h]
+  induction t with
+  | zero => rfl
+  | succ t ih => rw [TM.run_succ, ih, TM.step_of_halted _ hh]
+
+/-- **右插垫段没有提前停机**。 -/
+theorem padR_ndone (M : TM (Fin k) (Fin K)) (W j : ℕ) (v₀ : ℕ) (vs : List ℕ)
+    (hW : 3 ≤ W) (hK : K + 3 ≤ W) (hv₀ : v₀ + 2 ≤ W)
+    (hvs : ∀ v ∈ vs, v + 2 ≤ W) :
+    ∀ i < padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1,
+      ((padRTM M W j).run i ⟨.start, [], hs, TOutPadL M W j v₀ vs⟩).state ≠ .done ∧
+      ((padRTM M W j).run i ⟨.start, [], hs, TOutPadL M W j v₀ vs⟩).state ≠ .lk 0 := by
+  intro i hi
+  set c₀ : Cfg (PadGrow.StP k) ΓH := ⟨.start, [], hs, TOutPadL M W j v₀ vs⟩ with hc₀
+  have hlk := padR_to_lk0 M W j v₀ vs hW hK hv₀ hvs
+  have hlk0_done : ∀ (c : Cfg (PadGrow.StP k) ΓH), c.state = .lk 0 →
+      ((padRTM M W j).step c).state = .done := by
+    intro c hc
+    obtain ⟨q, l, a, r⟩ := c
+    simp only at hc
+    subst hc
+    rw [stepAt (padRTM M W j) (.lk 0) .done a a Dir.stay (by simp [padRTM])
+      (by simp [padRTM]) (dLkZero M W j a) l r]
+    rfl
+  refine ⟨?_, ?_⟩
+  · intro hcon
+    have hfix : ∀ t, (padRTM M W j).run t ((padRTM M W j).run i c₀)
+        = (padRTM M W j).run i c₀ := fun t => padR_freeze M W j _ hcon t
+    have hs : i + (padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1 - i)
+        = padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1 := by omega
+    have h1 : (padRTM M W j).run (padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1) c₀
+        = (padRTM M W j).run i c₀ := by
+      rw [← hs, TM.run_add]; exact hfix _
+    rw [hlk] at h1
+    have hst := congrArg Cfg.state h1
+    rw [hcon] at hst
+    cases hst
+  · intro hcon
+    have hstep : ((padRTM M W j).step ((padRTM M W j).run i c₀)).state = .done :=
+      hlk0_done _ hcon
+    have hfix : ∀ t, (padRTM M W j).run t ((padRTM M W j).step ((padRTM M W j).run i c₀))
+        = (padRTM M W j).step ((padRTM M W j).run i c₀) :=
+      fun t => padR_freeze M W j _ hstep t
+    have hs : (i + 1) + (padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1 - (i + 1))
+        = padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1 := by omega
+    have h1 : (padRTM M W j).run (padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1) c₀
+        = (padRTM M W j).step ((padRTM M W j).run i c₀) := by
+      rw [show padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1
+          = (i + 1) + (padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1 - (i + 1))
+          from hs.symm, TM.run_add, TM.run_succ]
+      exact hfix _
+    rw [hlk] at h1
+    have hst := congrArg Cfg.state h1
+    rw [hstep] at hst
+    cases hst
+
+/-- 把 `PadGrow.StP` 的配置贴上「头格值 `v`」的标签，嵌进右插垫半。 -/
+def tagR (v : Fin K) (c : Cfg (PadGrow.StP k) ΓH) : Cfg (StT k K) ΓH :=
+  ⟨Sum.inr (Sum.inr (v, c.state)), c.left, c.head, c.right⟩
+
+theorem tagR_move (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j : ℕ) (v : Fin K)
+    (q : PadGrow.StP k) (l : List ΓH) (a : ΓH) (r : List ΓH) (d : Dir) :
+    (decPTM M dflt W m j).move (Sum.inr (Sum.inr (v, q))) l a r d
+      = tagR v ((padRTM M W j).move q l a r d) := by
+  cases d <;> cases l <;> cases r <;> rfl
+
+theorem tagR_step (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j : ℕ) (v : Fin K)
+    (c : Cfg (PadGrow.StP k) ΓH) (hq : c.state ≠ .done) (hlk : c.state ≠ .lk 0) :
+    (decPTM M dflt W m j).step (tagR v c) = tagR v ((padRTM M W j).step c) := by
+  obtain ⟨q, l, a, r⟩ := c
+  have hD : ¬ (decPTM M dflt W m j).halted (tagR v ⟨q, l, a, r⟩) := by
+    simp [TM.halted, tagR, decPTM]
+  have hS : ¬ (padRTM M W j).halted (⟨q, l, a, r⟩ : Cfg (PadGrow.StP k) ΓH) := by
+    simp [TM.halted, padRTM, hq]
+  show (decPTM M dflt W m j).step (tagR v ⟨q, l, a, r⟩)
+    = tagR v ((padRTM M W j).step ⟨q, l, a, r⟩)
+  rw [show tagR v (⟨q, l, a, r⟩ : Cfg (PadGrow.StP k) ΓH)
+      = (⟨Sum.inr (Sum.inr (v, q)), l, a, r⟩ : Cfg (StT k K) ΓH) from rfl]
+  rw [stepAt (decPTM M dflt W m j) (Sum.inr (Sum.inr (v, q)))
+      (Sum.inr (Sum.inr (v, (padRδ M W j q a).1))) a (padRδ M W j q a).2.1 (padRδ M W j q a).2.2
+      (by simp [decPTM]) (by simp [decPTM])
+      (by rw [decPTM_δ]; exact dP_padR M dflt W m j v q hlk a) l r]
+  rw [stepAt (padRTM M W j) q (padRδ M W j q a).1 a (padRδ M W j q a).2.1 (padRδ M W j q a).2.2
+      (by simp [padRTM, hq]) (by simp [padRTM, hq]) rfl l r]
+  exact tagR_move M dflt W m j v (padRδ M W j q a).1 l (padRδ M W j q a).2.1 r
+    (padRδ M W j q a).2.2
+
+theorem tagR_run (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j : ℕ) (v : Fin K) :
+    ∀ (t : ℕ) (c : Cfg (PadGrow.StP k) ΓH),
+      (∀ i < t, ((padRTM M W j).run i c).state ≠ .done ∧
+        ((padRTM M W j).run i c).state ≠ .lk 0) →
+      (decPTM M dflt W m j).run t (tagR v c) = tagR v ((padRTM M W j).run t c)
+  | 0, c, _ => rfl
+  | t + 1, c, h => by
+      rw [TM.run_succ, TM.run_succ,
+        tagR_run M dflt W m j v t c (fun i hi => h i (by omega))]
+      obtain ⟨h1, h2⟩ := h t (by omega)
+      exact tagR_step M dflt W m j v _ h1 h2
+
+/-- **`decP_run_padR`**：右插垫段 `padRGSteps` 步，`TOutPadL → TOutPadLR`，交棒给 sim。 -/
+theorem decP_run_padR (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j : ℕ) (v : Fin K)
+    (v₀ : ℕ) (vs : List ℕ)
+    (hW : 3 ≤ W) (hK : K + 3 ≤ W) (hv₀ : v₀ + 2 ≤ W)
+    (hvs : ∀ v ∈ vs, v + 2 ≤ W) :
+    (decPTM M dflt W m j).run (padRGSteps k W j (cellRegionL M W j v₀ vs).length)
+        (⟨Sum.inr (Sum.inr (v, PadGrow.StP.start)), [], hs, TOutPadL M W j v₀ vs⟩
+          : Cfg (StT k K) ΓH)
+      = ⟨Sum.inl (Sum.inr (Sum.inl (StR.entry M.start v))), [], hs,
+          TOutPadLR M W j v₀ vs⟩ := by
+  have hnd := padR_ndone M W j v₀ vs hW hK hv₀ hvs
+  have hpos : 0 < padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1 := by
+    simp only [padRGSteps]; omega
+  rw [show (⟨Sum.inr (Sum.inr (v, PadGrow.StP.start)), [], hs, TOutPadL M W j v₀ vs⟩
+      : Cfg (StT k K) ΓH) = tagR v ⟨PadGrow.StP.start, [], hs, TOutPadL M W j v₀ vs⟩ from rfl]
+  rw [show padRGSteps k W j (cellRegionL M W j v₀ vs).length
+      = (padRGSteps k W j (cellRegionL M W j v₀ vs).length - 1) + 1 from by omega,
+    TM.run_add, tagR_run M dflt W m j v _ _ hnd,
+    padR_to_lk0 M W j v₀ vs hW hK hv₀ hvs]
+  show (decPTM M dflt W m j).step
+      (⟨Sum.inr (Sum.inr (v, PadGrow.StP.lk 0)), [], hs, TOutPadLR M W j v₀ vs⟩
+        : Cfg (StT k K) ΓH) = _
+  rw [stepAt (decPTM M dflt W m j) (Sum.inr (Sum.inr (v, PadGrow.StP.lk 0)))
+      (Sum.inl (Sum.inr (Sum.inl (StR.entry M.start v)))) hs hs Dir.stay
+      (by simp [decPTM]) (by simp [decPTM])
+      (by rw [decPTM_δ]; exact dP_lk0R M dflt W m j v hs) [] (TOutPadLR M W j v₀ vs)]
+  rfl
+
+
 end DecPad
 end PvsNP
