@@ -1239,3 +1239,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.three_sq_le_clockBits
 #print axioms PvsNP.queryClock_covers
 #print axioms PvsNP.clockBits_le_poly
+
+-- P11/P12（2026-11-28）：计数器重灌 + 一元乘法（无参数）
+#print axioms PvsNP.CntRefillH.cntRefill_run
+#print axioms PvsNP.CntRefillH.cntRefill_space
+#print axioms PvsNP.CntRefillH.cntRefill_noHalt
+#print axioms PvsNP.MulOnTapeH.mulTape_run
+#print axioms PvsNP.MulOnTapeH.mulTape_steps
+#print axioms PvsNP.MulOnTapeH.mulTape_space

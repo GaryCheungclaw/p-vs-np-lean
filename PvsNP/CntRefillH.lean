@@ -129,7 +129,7 @@ theorem stamp_noHalt (N : ℕ) (a₀ : ΓH) (T : List ΓH) :
   · rw [stamp_run_prog N a₀ T j hj1 (by omega)]
     exact stamp_not_halted N (N - j) (by omega) [] hz T
 
-/-- **`stamp_space`**：整段步数内带长恰好 `+N`（每步拓一格，原地不删）。 -/
+/-- **`stamp_cellCount`**：整段步数内带长恰好 `+N`（每步拓一格，原地不删）。 -/
 theorem stamp_cellCount (N : ℕ) (hN : 1 ≤ N) (a₀ : ΓH) (T : List ΓH) :
     PvsNP.ChkStateH.cellCount ((stampTM N).run N (⟨N, [], a₀, T⟩ : Cfg ℕ ΓH))
       = PvsNP.ChkStateH.cellCount (⟨N, [], a₀, T⟩ : Cfg ℕ ΓH) + N := by
