@@ -1,0 +1,139 @@
+# P12 第二段（MulOnTapeH 外层）进度与交接 — 2026-11-28 晚
+
+起点 commit `9a24468`（全绿 3442 jobs）。本轮**未落新 commit 到主体文件**：
+`PvsNP/MulOnTapeH.lean` 保持 `9a24468` 原样（`lake build PvsNP` 已验证仍全绿）。
+
+写好的草稿在 **`scratch/MulOnTapeH_s7_wip.lean`**（不在 lake lib 里，不影响 build）。
+草稿里 inner_step / inner_loop / Bblk / 走段件已成形，**剩 ~15 条错误**，第一条错误附近
+的全部几何已在本文件推导完毕，照抄即可。
+
+---
+
+## 1. 已在草稿里证成的部分（可直接搬回主体）
+
+| 引理 | 内容 | 状态 |
+|---|---|---|
+| `inner_step`（改版，带界） | `∃ N ≤ 2*P+2*j+6, inner P j a B → inner (P+1) (j+1) a B` | ✅ 草稿里已绿 |
+| `inner_loop_le` | `∃ N ≤ k*(2*(P+k)+2*j+6), inner P j a B → inner (P+k) (j+k) a B` | ⚠️ 差 `omega`/`ring` 细节（错误 1、2） |
+| `inner_loop`（原，无界） | 改成 `obtain ⟨n1, _, e1⟩` 即可继续用 | ✅ 已改 |
+| `Bblk` + `Bblk_zero/one/succ/split` | b 块「前 jb 格已数」的四种拆法 | ✅ 绿（但注意 `Bblk_succ` 里 `← rep_cons_rep` 的用法要复核） |
+| `le_cube` / `quad_le` | 线性量 / 二次量 → `100*X^3`（`X≥1`） | ✅ 绿 |
+| `run_le_trans`（改版） | **必须显式给目标界**：`run_le_trans h1 h2 (K := ...) (by omega)` | ✅ 绿 |
+
+**关键教训（务必保留）**
+1. `run_le_trans` 的目标界 `K` 若靠合一推，`omega` 会在元变量上炸 ⇒ **每次都写 `(K := 显式)`**。
+2. `refine ⟨_, by omega, ?_⟩` 里 `_` 是洞，`by omega` 推不出来 ⇒ **步数界必须给显式项**
+   （如 `(List.replicate P hm ++ hx :: List.replicate j hs).length + 1`，界用 `simp only [...]; omega`）。
+3. `show ... = _` 只有当目标配置**语法上**匹配时才成立；否则先 `unfold inner fr`、
+   `rw [hB]`（Bblk 拆法）再 `simp`。
+4. `hpre : ∀ x ∈ pre, x ≠ hz` 风格的证明用
+   `simp only [List.mem_cons, List.mem_append, List.mem_replicate] at hx1; tauto`
+   然后 `rcases h with rfl | ... <;> decide`（`decide` 能判具体 `Fin 10` 的 `≠`；
+   但 `rcases` 分支里若出现 `⟨-, rfl⟩` 形式会 `synthInstanceFailed`，改用 `tauto` +
+   先 `have h : x = A ∨ x = B ...` 再 `rcases`）。
+
+## 2. 几何（已逐字推导，直接照抄）
+
+记 `X := a*b+a+b+2`，`Bblk b jb T = hy^jb ++ (hw^(b-jb) ++ ho :: T)`。
+`inner P j a B = ⟨6, [], hz, hm^P ++ hx :: hs^j ++ hw^(a-j) ++ ho :: B⟩`。
+
+### 2.1 init_phase：`entry a b T → inner 0 0 a (Bblk b 1 T)`（需 `1≤a`、`1≤b`）
+
+入口 `⟨1,[],hw, hw^(a-1) ++ (ho :: hw^b ++ ho :: T)⟩`，7 段（总步数 `2a+10`）：
+
+1. `step_L_nil 1 2`（`mδ1 hw`）→ `⟨2,[],hz, hw^a ++ (ho :: hw^b ++ ho :: T)⟩`
+   （列表改写 `hw :: hw^(a-1) = hw^a`，用 `List.cons_append` + `rep_cons_self` + `omega`）
+2. `step_L_nil 2 3`（`mδ2 hz`）→ `⟨3,[],hz, hx :: (hw^a ++ …)⟩`
+3. `walkR 3`，`pre = hx :: hw^a`，`g = ho`，`post = hw^b ++ ho :: T`，`L=[]`
+   → `⟨3, hw^a ++ (hx :: hz :: []), ho, hw^b ++ ho :: T⟩`（步数 `a+2`）
+   `hall3` 用 `mδ3_skip`（`x ≠ ho`）
+4. `step_R 3 4`（`mδ3_ho`，`p = hw`；先把 `hw^b` 拆成 `hw :: hw^(b-1)`）
+   → `⟨4, ho :: (hw^a ++ hx :: hz :: []), hw, hw^(b-1) ++ ho :: T⟩`
+5. `s4_hw`（`mδ4_hw`）→ 同左带、`hy`、进状态 5
+6. `s5_back (ho :: (hw^a ++ hx)) R`（`pre` 无 `hz`）步数 `a+3`
+   → `⟨5, [], hz, hx :: (hw^a ++ (ho :: hy :: hw^(b-1) ++ ho :: T))⟩`
+7. `step_S 5 6`（`mδ5_hz`）→ `inner 0 0 a (Bblk b 1 T)`（`Bblk_one` 展开后 `simp`）
+
+界：`2a+10 ≤ 12X` ⇒ `le_cube`。
+
+### 2.2 round_step：`inner P a a (Bblk b jb T) → inner (P+a) a a (Bblk b (jb+1) T)`（`jb<b`）
+
+四段（记 `LL := hs^a ++ (hx :: hm^P ++ [hz])`）：
+
+1. `round_s1 P a (Bblk b jb T)`：`walkR 6` 扫 `pre = hm^P ++ (hx :: hs^a)`，`g = ho`
+   → `⟨6, hs^a ++ (hx :: (hm^P ++ [hz])), ho, Bblk b jb T⟩`，步数 `P+a+2`
+2. 过 `ho` 分两支（**状态 4 从 b 块首格开始扫**）：
+   * `jb = 0`：`step_R 6 4`（`mδ6_ho`，`p = hw`，用 `Bblk_split b 0`）→ `⟨4, ho::LL, hw, hw^(b-1) ++ ho::T⟩`
+     → `s4_hw` → `⟨5, ho::LL, hy, hw^(b-1) ++ ho::T⟩`（共 2 步）
+   * `jb = jb'+1`：`step_R 6 4`（`p = hy`，用 `Bblk_succ`/`Bblk_split` 拆出 `hy :: hy^(jb'-1) :: …`）
+     → `s4_scan (jb'+1)` → `⟨5, hy^(jb'+1) ++ (ho :: LL), hy, hw^(b-jb'-2) ++ ho :: T⟩`（共 `jb'+2` 步）
+     ⚠️ 左带是 `hy^j ++ (ho :: LL)`（`hy` 在前），**不是** `ho :: (hy^j ++ LL)`
+3. `round_s3 a b P jb`：`s5_back (hy^jb ++ (ho :: (hs^a ++ (hx :: hm^P)))) R` 步数 `jb+a+P+2`，
+   再 `step_S 5 6`（`mδ5_hz`）；结果左带
+   `hm^P ++ hx :: (hw^a ++ (ho :: hy^(jb+1) ++ R))`（`hy^jb ++ hy :: R = hy^(jb+1) ++ R` 用 `rep_cons_rep`）
+   → `inner P 0 a (Bblk b (jb+1) T)`（`Bblk_succ`）
+4. `inner_loop_le P 0 a a`：`∃ N ≤ a*(2*(P+a)+6)` → `inner (P+a) a a (Bblk b (jb+1) T)`
+
+界：`(P+a+2)+2+(a+P+3)+a*(2*(P+a)+6)`，用 `hP : P ≤ a*b`、`a ≤ X` 把
+`a*(2*(P+a)+6) ≤ 4X²+6X`（`Nat.mul_le_mul` + `ring`），再 `omega` 到 `10X²+10X+20`，`quad_le`。
+（注意 `Nat.mul_le_mul` 给出的乘法式再用 `ring` 收尾时需要 `maxRecDepth` 已调大——文件头已有。）
+
+### 2.3 final_phase：`inner (a*b) a a (Bblk b b T) → exit a b T`
+
+`Bblk b b T = hy^b ++ (ho :: T)`。三段：
+
+1. `round_s1 (a*b) a (Bblk b b T)` → `⟨6, hs^a ++ (hx :: (hm^(a*b) ++ [hz])), ho, Bblk b b T⟩`
+2. `step_R 6 4`（`p = hy`，`hy^b = hy :: hy^(b-1)`）+ `walkR 4`（`pre = hy^(b-1)`，`g = ho`，`post = T`）
+   + `step_S 4 8`（`mδ4_other ho`）
+   → `⟨8, hy^b ++ (ho :: (hs^a ++ (hx :: (hm^(a*b) ++ [hz])))), ho, T⟩`（共 `b+2` 步）
+3. `s8_back (hy^b ++ (ho :: (hs^a ++ (hx :: hm^(a*b))))) ho T`（`f8`：`hy/hs/hm ↦ hw`）
+   步数 `a*b+a+b+2`，再 `step_S 8 0`（`mδ8_hz`）
+   → tape `hw^(a*b) ++ hx :: hw^a ++ ho :: hw^b ++ ho :: T` = **`exit a b T`** ✅
+
+界：`(a*b+a+2)+(b+2)+(a*b+a+b+3)` ≤ `12X` ⇒ `le_cube`。
+（草稿里这段的 `run_le_trans` 组装还在用旧的隐式写法，要改成 `(K := ...)`。）
+
+### 2.4 chain / mulTape_run / mulTape_steps
+
+```
+theorem chain (a b) (ha) (hb) (T) : ∀ k, 1 ≤ k → k ≤ b →
+    ∃ N, N ≤ k * (100*X^3) ∧ run N (inner 0 0 a (Bblk b 0 T)) = inner (k*a) a a (Bblk b k T)
+```
+* `k = 1` 用 `round_step a b 0 0`（`hP : 0 ≤ a*b`），结论 `inner (0+a) …` 与
+  `inner (1*a) …` 用 `Nat.one_mul`/`zero_add` 对齐；
+* 步进用 `round_step a b (k*a) k`（`hP : k*a ≤ a*b` 由 `k ≤ b` + `Nat.mul_comm`），
+  目标 `inner (k*a + a) …` 与 `inner ((k+1)*a) …` 用 `Nat.succ_mul`（`(k+1)*m = k*m + m`）；
+* 界：`k*B + B ≤ (k+1)*B`（`Nat.succ_mul` 反向 + `omega`，**不要**指望 `omega` 自己分配）。
+
+```
+mulTape_run  : ∃ N, run N (entry a b T) = exit a b T            (1≤a,1≤b)
+mulTape_steps: ∃ N ≤ 100*(a*b+a+b+2)^4, run N (entry a b T) = exit a b T
+```
+组成：`init_phase`（≤100X³）+ `chain b`（≤ b·100X³）+ `final_phase`（≤100X³）
+⇒ `(b+2)*100X³ ≤ 100X⁴`（`b+2 ≤ X`）。
+
+**未做**：`mulTape_space`（点式 `∀ i ≤ N, space ≤ 3*(…)`）、`mulTape_noHalt`。
+* space 的思路：走段不改带长（`walkR`/`walkL` 步内），单步只 +1（状态 1、2 各一次左移、
+  状态 7 每次冲压 +1），故全程 `space ≤ 入口带长 + 2 + a*b ≤ 3X`；实现需要
+  「走段内带长不变」的伴生引理 + `Safe`/`BoundedRun` 组合器。
+* noHalt 的思路：停机只看 `mulδ 8 hz`；非 8 状态任意符号下一步状态必非 0
+  （`step_state_ne_zero_of_ne`），状态 8 只在终相、且走到 `hz` 前 `head ≠ hz`
+  （`s8_back` 型归纳）⇒ 组成 `Safe` 链即可。
+
+## 3. 草稿当前头 3 条错误
+
+```
+scratch/MulOnTapeH_s7_wip.lean:403:6  omega could not prove the goal      -- inner_loop_le 末步界
+scratch/MulOnTapeH_s7_wip.lean:431:87 unsolved goals                      -- inner_loop_le 等式末步
+scratch/MulOnTapeH_s7_wip.lean:440:4  Type mismatch: After simplification -- (同上，simp 形状)
+```
+后面 12 条都是 7.1/7.2 的「`show` 模式不匹配 / rewrite 找不到 / `synthInstanceFailed`」，
+按第 1 节「关键教训」4 条逐条改即可，无需新数学。
+
+## 4. 建议下一步（顺序）
+
+1. `inner_loop_le` 收尾（错误 1–3）：把 `hsum` 的 `ring` 换成 `Nat.succ_mul` 反向 + `omega`，
+   等式末步用 `simp only [hP, hj, Nat.add_assoc]`。
+2. 按第 2.1–2.3 的配置逐条把 7.1/7.2 的 `show`/`rw` 修对（几何无误，纯 syntax 工）。
+3. `chain` + `mulTape_run` + `mulTape_steps`（第 2.4 节）。
+4. 再补 `mulTape_space` / `mulTape_noHalt`（第 2.4 节末的思路）。
