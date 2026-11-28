@@ -887,3 +887,5 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ApplyTM.applyTM_safe_left
 #print axioms PvsNP.roundTM
 #print axioms PvsNP.round_run
+#print axioms PvsNP.round_run_stay
+#print axioms PvsNP.round_run_left
