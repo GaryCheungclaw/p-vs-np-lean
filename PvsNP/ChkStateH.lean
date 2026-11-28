@@ -658,5 +658,91 @@ theorem chkState_steps (q : ℕ) (L t : List ΓH) :
    fun h h2 => chkState_run_reject q L t h h2,
    fun h h2 => chkState_run_cont q L t h h2⟩
 
+/-! ## 9. 空间：每步带长最多 +1 ⇒ 全程线性界 -/
+
+/-- 带格总数（左侧 + 读头 + 右侧）。 -/
+def cellCount {Q Γ : Type} (c : Cfg Q Γ) : ℕ := c.left.length + 1 + c.right.length
+
+/-- 单次 `move` 最多让带子长一格。 -/
+theorem move_cellCount_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (s : Q)
+    (l : List Γ) (a : Γ) (r : List Γ) (d : Dir) :
+    cellCount (M.move s l a r d) ≤ cellCount (⟨s, l, a, r⟩ : Cfg Q Γ) + 1 := by
+  cases d with
+  | stay => simp [TM.move, cellCount]
+  | left =>
+    cases l with
+    | nil => simp [TM.move, cellCount]; try omega
+    | cons b l' => simp [TM.move, cellCount]; try omega
+  | right =>
+    cases r with
+    | nil => simp [TM.move, cellCount]; try omega
+    | cons b r' => simp [TM.move, cellCount]; try omega
+
+/-- 一步最多让带子长一格（只在「贴边且往外走」时才长）。 -/
+theorem step_cellCount_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    cellCount (M.step c) ≤ cellCount c + 1 := by
+  rcases hδ : M.δ c.state c.head with ⟨s, a, d⟩
+  by_cases hh : M.halted c
+  · rw [TM.step_of_halted M hh]; unfold cellCount; omega
+  · have hstep : M.step c = M.move s c.left a c.right d := by
+      unfold TM.step
+      rw [if_neg hh, hδ]
+    rw [hstep]
+    have h := move_cellCount_le M s c.left a c.right d
+    simpa [cellCount] using h
+
+/-- 多步：`run i` 的带长 ≤ 原带长 + i。 -/
+theorem run_cellCount_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (n : ℕ) (c : Cfg Q Γ) :
+    cellCount (M.run n c) ≤ cellCount c + n := by
+  induction n generalizing c with
+  | zero => simp [TM.run, cellCount]
+  | succ n ih =>
+    have h1 : cellCount (M.run n (M.step c)) ≤ cellCount (M.step c) + n := ih (M.step c)
+    have h2 : cellCount (M.step c) ≤ cellCount c + 1 := step_cellCount_le M c
+    have : M.run (n + 1) c = M.run n (M.step c) := rfl
+    rw [this]; omega
+
+/-- **`chkState_space`**：任何 `i ≤ 4q+8` 步内，带长 ≤ 初始带长 + `4q+8`
+（单一元段读一遍不动其它段；本机每步只在段内走，界与 `q` 线性）。 -/
+theorem chkState_space (q : ℕ) (L t : List ΓH) (i : ℕ) (hi : i ≤ 4 * q + 8) :
+    cellCount ((chkStateTM a r).run i
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩)
+      ≤ cellCount (⟨QCS.p1 ⟨0, by omega⟩, L, ho,
+          List.replicate q ho ++ hz :: t⟩ : Cfg (QCS a r) ΓH) + (4 * q + 8) := by
+  have h := run_cellCount_le (chkStateTM a r) i
+    (⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩ : Cfg (QCS a r) ΓH)
+  omega
+
+/-- 常数形式：`≤ 5q + |L| + |t| + 10`（常数只与「段内外固定符号」有关）。 -/
+theorem chkState_space_bound (q : ℕ) (L t : List ΓH) (i : ℕ) (hi : i ≤ 4 * q + 8) :
+    cellCount ((chkStateTM a r).run i
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩)
+      ≤ 5 * q + L.length + t.length + 10 := by
+  have h := chkState_space (a := a) (r := r) q L t i hi
+  have hc : cellCount (⟨QCS.p1 ⟨0, by omega⟩, L, ho,
+      List.replicate q ho ++ hz :: t⟩ : Cfg (QCS a r) ΓH)
+      = L.length + 1 + (q + 1 + t.length) := by
+    simp [cellCount]
+    omega
+  omega
+
+/-! ## 10. `decide` 实例：`a = 2`、`r = 5` -/
+
+/-- 命中接受：`q = 2`，8 步 → `ex 2`。 -/
+theorem chkState_accept_demo :
+    (chkStateTM 2 5).run 8 ⟨QCS.p1 ⟨0, by decide⟩, [], ho, [ho, ho, hz]⟩
+      = ⟨QCS.ex 2, [], ho, [ho, ho, hz]⟩ := by decide
+
+/-- 命中拒绝：`q = 5`，28 步 → `ex 3`。 -/
+theorem chkState_reject_demo :
+    (chkStateTM 2 5).run 28 ⟨QCS.p1 ⟨0, by decide⟩, [], ho,
+        [ho, ho, ho, ho, ho, hz]⟩
+      = ⟨QCS.ex 3, [], ho, [ho, ho, ho, ho, ho, hz]⟩ := by decide
+
+/-- 都不命中：`q = 0`，8 步 → `ex 1`（继续）。 -/
+theorem chkState_cont_demo :
+    (chkStateTM 2 5).run 8 ⟨QCS.p1 ⟨0, by decide⟩, [], ho, [hz]⟩
+      = ⟨QCS.ex 1, [], ho, [hz]⟩ := by decide
+
 end ChkStateH
 end PvsNP
