@@ -978,3 +978,7 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepDyn.stepDyn_run_right
 #print axioms PvsNP.StepDyn.stepDyn_run_stay
 #print axioms PvsNP.StepDyn.stepDyn_run_left
+#print axioms PvsNP.SimRel.rep_tape
+#print axioms PvsNP.SimRel.rep_round_right
+#print axioms PvsNP.SimRel.rep_round_stay
+#print axioms PvsNP.SimRel.rep_round_left
