@@ -568,8 +568,7 @@ theorem readRegion_left (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 �
     patchSymFrom.run (W + g' + q' + 5)
         ⟨PS.rW 0, L, hw, regionRight W g' q' Dir.left rest⟩
       = ⟨PS.back W g' Dir.left,
-          hw :: (ho :: (ho :: (List.replicate q' hw
-            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))))), hz, rest⟩ := by
+          (pRegion W g' q' Dir.left).reverse ++ L, hz, rest⟩ := by
   have h1 : patchSymFrom.run (W + 1)
       ⟨PS.rW 0, L, hw,
         List.replicate (W - 1) hw
@@ -618,6 +617,7 @@ theorem readRegion_left (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 �
   rw [show W + g' + q' + 5 = (W + 1) + ((g' + 1) + ((q' + 1) + 2)) from by omega,
     TM.run_add, TM.run_add, TM.run_add]
   simp only [regionRight, h1, h2, h3, h4]
+  simp [pRegion, dblk, rev_repH, List.append_assoc, List.cons_append]
 
 
 theorem readRegion_right (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
@@ -625,8 +625,7 @@ theorem readRegion_right (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 
     patchSymFrom.run (W + g' + q' + 5)
         ⟨PS.rW 0, L, hw, regionRight W g' q' Dir.right rest⟩
       = ⟨PS.back W g' Dir.right,
-          ho :: (hw :: (ho :: (List.replicate q' hw
-            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))))), hz, rest⟩ := by
+          (pRegion W g' q' Dir.right).reverse ++ L, hz, rest⟩ := by
   have h1 : patchSymFrom.run (W + 1)
       ⟨PS.rW 0, L, hw,
         List.replicate (W - 1) hw
@@ -675,6 +674,7 @@ theorem readRegion_right (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 
   rw [show W + g' + q' + 5 = (W + 1) + ((g' + 1) + ((q' + 1) + 2)) from by omega,
     TM.run_add, TM.run_add, TM.run_add]
   simp only [regionRight, h1, h2, h3, h4]
+  simp [pRegion, dblk, rev_repH, List.append_assoc, List.cons_append]
 
 
 
@@ -683,8 +683,7 @@ theorem readRegion_stay (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 �
     patchSymFrom.run (W + g' + q' + 5)
         ⟨PS.rW 0, L, hw, regionRight W g' q' Dir.stay rest⟩
       = ⟨PS.back W g' Dir.stay,
-          ho :: (ho :: (ho :: (List.replicate q' hw
-            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))))), hz, rest⟩ := by
+          (pRegion W g' q' Dir.stay).reverse ++ L, hz, rest⟩ := by
   have h1 : patchSymFrom.run (W + 1)
       ⟨PS.rW 0, L, hw,
         List.replicate (W - 1) hw
@@ -733,6 +732,7 @@ theorem readRegion_stay (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 �
   rw [show W + g' + q' + 5 = (W + 1) + ((g' + 1) + ((q' + 1) + 2)) from by omega,
     TM.run_add, TM.run_add, TM.run_add]
   simp only [regionRight, h1, h2, h3, h4]
+  simp [pRegion, dblk, rev_repH, List.append_assoc, List.cons_append]
 
 
 
@@ -1135,5 +1135,246 @@ theorem core_left (W g' v u w : ℕ) (vsL' vsR : List ℕ) (L1 rest : List ΓH)
   simp [headcell, cell, cbody, List.replicate_succ, List.append_assoc]
 
 
+
+/-! ## 6. 主规格：`patchSymFrom` 三向（`posIn` → 读参数区 → 写格体 → 摆头） -/
+
+/-! ### 6.1 格区里没有 `hm` / `hs` -/
+
+theorem hm_notMem_cbody (W v : ℕ) : hm ∉ cbody W v := by
+  simp only [cbody]
+  intro h
+  rcases List.mem_append.mp h with h1 | h1
+  · exact (by decide : (hm : ΓH) ≠ ho) (List.mem_replicate.mp h1).2
+  · exact (by decide : (hm : ΓH) ≠ hz) (List.mem_replicate.mp h1).2
+
+theorem hm_notMem_cell (W v : ℕ) : hm ∉ cell W v := by
+  simp only [cell]
+  intro h
+  rcases List.mem_cons.mp h with h1 | h1
+  · exact (by decide : (hm : ΓH) ≠ hz) h1
+  · exact hm_notMem_cbody W v h1
+
+theorem hm_notMem_headcell (W v : ℕ) : hm ∉ headcell W v := by
+  simp only [headcell]
+  intro h
+  rcases List.mem_cons.mp h with h1 | h1
+  · exact (by decide : (hm : ΓH) ≠ hhd) h1
+  · exact hm_notMem_cbody W v h1
+
+theorem hm_notMem_cellsOf (W : ℕ) : ∀ vs : List ℕ, hm ∉ cellsOf W vs
+  | [] => by simp [cellsOf]
+  | v :: vs => by
+    simp only [cellsOf, List.flatMap_cons]
+    intro h
+    rcases List.mem_append.mp h with h1 | h1
+    · exact hm_notMem_cell W v h1
+    · exact hm_notMem_cellsOf W vs h1
+
+theorem hs_notMem_headcell (W v : ℕ) : hs ∉ headcell W v := by
+  simp only [headcell]
+  intro h
+  rcases List.mem_cons.mp h with h1 | h1
+  · exact hs_ne_hhd h1
+  · exact hs_notMem_cbody W v h1
+
+theorem mem_cells_split (c : ΓH) (W v u : ℕ) (vsL vsR : List ℕ)
+    (h : c ∈ cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR) :
+    c ∈ cellsOf W vsL ∨ c ∈ headcell W v ∨ c ∈ cell W u ∨ c ∈ cellsOf W vsR := by
+  rcases List.mem_append.mp h with h1 | h1
+  · rcases List.mem_append.mp h1 with h2 | h2
+    · rcases List.mem_append.mp h2 with h3 | h3
+      · exact Or.inl h3
+      · exact Or.inr (Or.inl h3)
+    · exact Or.inr (Or.inr (Or.inl h2))
+  · exact Or.inr (Or.inr (Or.inr h1))
+
+theorem hs_notMem_cells (W v u : ℕ) (vsL vsR : List ℕ) :
+    hs ∉ cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR := by
+  intro h
+  rcases mem_cells_split hs W v u vsL vsR h with h1 | h1 | h1 | h1
+  · exact hs_notMem_cellsOf W vsL h1
+  · exact hs_notMem_headcell W v h1
+  · exact hs_notMem_cell W u h1
+  · exact hs_notMem_cellsOf W vsR h1
+
+theorem hm_notMem_cells (W v u : ℕ) (vsL vsR : List ℕ) :
+    hm ∉ cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR := by
+  intro h
+  rcases mem_cells_split hm W v u vsL vsR h with h1 | h1 | h1 | h1
+  · exact hm_notMem_cellsOf W vsL h1
+  · exact hm_notMem_headcell W v h1
+  · exact hm_notMem_cell W u h1
+  · exact hm_notMem_cellsOf W vsR h1
+
+/-- 参数区（只 ho/hw）+ `hm :: A` 里没有 `hs`。 -/
+theorem hs_notMem_regionRev (W g' q' : ℕ) (d : Dir) (A : List ΓH) (hA : hs ∉ A) :
+    hs ∉ (pRegion W g' q' d).reverse ++ (hm :: A) := by
+  intro h
+  rcases List.mem_append.mp h with h1 | h1
+  · exact hs_notMem_pRegion W g' q' d (List.mem_reverse.mp h1)
+  · rcases List.mem_cons.mp h1 with h2 | h2
+    · exact hs_ne_hm h2
+    · exact hA h2
+
+/-! ### 6.2 三向主定理 -/
+
+/-- **`d = right`**：写格体、头标摆到右邻格、回 `hs`；参数区原样留在 `hm` 之后。 -/
+theorem patchSymFrom_right (W g' q' v u : ℕ) (vsL vsR : List ℕ) (L1 rest : List ΓH)
+    (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hg1 : 1 ≤ g') (hq1 : 1 ≤ q') :
+    patchSymFrom.run
+        (2 * (cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR).length
+          + 2 * (W + g' + q' + 5) + 2 * (cellsOf W vsL).length + 2 * W + 10)
+      ⟨PS.pre, L1, hs,
+        cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR
+          ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩
+      = ⟨PS.halt, L1, hs,
+        cellsOf W vsL ++ cell W g' ++ headcell W u ++ cellsOf W vsR
+          ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩ := by
+  set A : List ΓH := cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR with hA
+  have hmem : hm ∉ A := hm_notMem_cells W v u vsL vsR
+  have hhs : hs ∉ A := hs_notMem_cells W v u vsL vsR
+  have h1 := walkHit patchSymFrom hm PS.pre (PS.rW 0) hm Dir.right
+    (by intro h; cases h) (by intro h; cases h)
+    (fun g hg => dPre_other g hg) dPre_hit A hmem hs hs_ne_hm L1
+    (hw :: regionRight W g' q' Dir.right rest)
+  rw [mvRight] at h1
+  have h2 := readRegion_right W g' q' (show 1 ≤ W by omega) hg1 hq1
+    (hm :: (A.reverse ++ (hs :: L1))) rest
+  have h3 := walkHomeL patchSymFrom hs (PS.back W g' Dir.right) (PS.scan W g' Dir.right)
+    (by intro h; cases h) (by intro h; cases h)
+    (fun g hg => dBack_other W g' Dir.right g hg) (dBack_hs W g' Dir.right)
+    ((pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse))
+    (hs_notMem_regionRev W g' q' Dir.right A.reverse (fun h => hhs (List.mem_reverse.mp h)))
+    hz (fun h => hs_ne_hz h.symm) L1 rest
+  have h4 := core_right W g' v u vsL vsR L1 (hw :: regionRight W g' q' Dir.right rest) hW hWg hv
+  rw [show 2 * A.length + 2 * (W + g' + q' + 5) + 2 * (cellsOf W vsL).length + 2 * W + 10
+      = (A.length + 2) + ((W + g' + q' + 5)
+          + ((((pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse)).length + 2)
+            + (2 * (cellsOf W vsL).length + 2 * W + 5))) from by
+      simp [pRegion_length, List.length_append, List.length_cons]
+      omega,
+    TM.run_add, TM.run_add, TM.run_add, h1, h2,
+    show (pRegion W g' q' Dir.right).reverse ++ (hm :: (A.reverse ++ (hs :: L1)))
+        = ((pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse)) ++ (hs :: L1) from by
+      simp [List.append_assoc, List.cons_append],
+    h3,
+    show ((pRegion W g' q' Dir.right).reverse ++ (hm :: A.reverse)).reverse ++ (hz :: rest)
+        = A ++ hm :: hw :: regionRight W g' q' Dir.right rest from by
+      simp only [pRegion, dblk, regionRight]
+      rw [show W = (W - 1) + 1 from by omega, List.replicate_succ,
+        show g' = (g' - 1) + 1 from by omega, List.replicate_succ,
+        show q' = (q' - 1) + 1 from by omega, List.replicate_succ]
+      simp [List.reverse_append, List.reverse_reverse, rev_repH, List.append_assoc,
+        List.cons_append],
+    h4]
+
+/-- **`d = stay`**：写格体、占位改成头标（位置不动）、回 `hs`；参数区原样留在 `hm` 之后。 -/
+theorem patchSymFrom_stay (W g' q' v u : ℕ) (vsL vsR : List ℕ) (L1 rest : List ΓH)
+    (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hg1 : 1 ≤ g') (hq1 : 1 ≤ q') :
+    patchSymFrom.run
+        (2 * (cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR).length
+          + 2 * (W + g' + q' + 5) + 2 * (cellsOf W vsL).length + 2 * W + 9)
+      ⟨PS.pre, L1, hs,
+        cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR
+          ++ hm :: hw :: regionRight W g' q' Dir.stay rest⟩
+      = ⟨PS.halt, L1, hs,
+        cellsOf W vsL ++ headcell W g' ++ cell W u ++ cellsOf W vsR
+          ++ hm :: hw :: regionRight W g' q' Dir.stay rest⟩ := by
+  set A : List ΓH := cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR with hA
+  have hmem : hm ∉ A := hm_notMem_cells W v u vsL vsR
+  have hhs : hs ∉ A := hs_notMem_cells W v u vsL vsR
+  have h1 := walkHit patchSymFrom hm PS.pre (PS.rW 0) hm Dir.right
+    (by intro h; cases h) (by intro h; cases h)
+    (fun g hg => dPre_other g hg) dPre_hit A hmem hs hs_ne_hm L1
+    (hw :: regionRight W g' q' Dir.stay rest)
+  rw [mvRight] at h1
+  have h2 := readRegion_stay W g' q' (show 1 ≤ W by omega) hg1 hq1
+    (hm :: (A.reverse ++ (hs :: L1))) rest
+  have h3 := walkHomeL patchSymFrom hs (PS.back W g' Dir.stay) (PS.scan W g' Dir.stay)
+    (by intro h; cases h) (by intro h; cases h)
+    (fun g hg => dBack_other W g' Dir.stay g hg) (dBack_hs W g' Dir.stay)
+    ((pRegion W g' q' Dir.stay).reverse ++ (hm :: A.reverse))
+    (hs_notMem_regionRev W g' q' Dir.stay A.reverse (fun h => hhs (List.mem_reverse.mp h)))
+    hz (fun h => hs_ne_hz h.symm) L1 rest
+  have h4 := core_stay W g' v u vsL vsR L1 (hw :: regionRight W g' q' Dir.stay rest) hW hWg hv
+  rw [show 2 * A.length + 2 * (W + g' + q' + 5) + 2 * (cellsOf W vsL).length + 2 * W + 9
+      = (A.length + 2) + ((W + g' + q' + 5)
+          + ((((pRegion W g' q' Dir.stay).reverse ++ (hm :: A.reverse)).length + 2)
+            + (2 * (cellsOf W vsL).length + 2 * W + 4))) from by
+      simp [pRegion_length, List.length_append, List.length_cons]
+      omega,
+    TM.run_add, TM.run_add, TM.run_add, h1, h2,
+    show (pRegion W g' q' Dir.stay).reverse ++ (hm :: (A.reverse ++ (hs :: L1)))
+        = ((pRegion W g' q' Dir.stay).reverse ++ (hm :: A.reverse)) ++ (hs :: L1) from by
+      simp [List.append_assoc, List.cons_append],
+    h3,
+    show ((pRegion W g' q' Dir.stay).reverse ++ (hm :: A.reverse)).reverse ++ (hz :: rest)
+        = A ++ hm :: hw :: regionRight W g' q' Dir.stay rest from by
+      simp only [pRegion, dblk, regionRight]
+      rw [show W = (W - 1) + 1 from by omega, List.replicate_succ,
+        show g' = (g' - 1) + 1 from by omega, List.replicate_succ,
+        show q' = (q' - 1) + 1 from by omega, List.replicate_succ]
+      simp [List.reverse_append, List.reverse_reverse, rev_repH, List.append_assoc,
+        List.cons_append],
+    h4]
+
+
+/-- **`d = left`**：写格体、头标摆到左邻格（左移 `2W` 格）、回 `hs`；参数区原样留在 `hm` 之后。 -/
+theorem patchSymFrom_left (W g' q' v u w : ℕ) (vsL' vsR : List ℕ) (L1 rest : List ΓH)
+    (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hvw : w + 2 ≤ W) (hne0 : vsL' ≠ [])
+    (hg1 : 1 ≤ g') (hq1 : 1 ≤ q') :
+    patchSymFrom.run
+        (2 * (cellsOf W (vsL' ++ [w]) ++ headcell W v ++ cell W u ++ cellsOf W vsR).length
+          + 2 * (W + g' + q' + 5) + 2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 9)
+      ⟨PS.pre, L1, hs,
+        cellsOf W (vsL' ++ [w]) ++ headcell W v ++ cell W u ++ cellsOf W vsR
+          ++ hm :: hw :: regionRight W g' q' Dir.left rest⟩
+      = ⟨PS.halt, L1, hs,
+        cellsOf W vsL' ++ headcell W w ++ cell W g' ++ cell W u ++ cellsOf W vsR
+          ++ hm :: hw :: regionRight W g' q' Dir.left rest⟩ := by
+  set A : List ΓH := cellsOf W (vsL' ++ [w]) ++ headcell W v ++ cell W u ++ cellsOf W vsR with hA
+  have hmem : hm ∉ A := hm_notMem_cells W v u (vsL' ++ [w]) vsR
+  have hhs : hs ∉ A := hs_notMem_cells W v u (vsL' ++ [w]) vsR
+  have h1 := walkHit patchSymFrom hm PS.pre (PS.rW 0) hm Dir.right
+    (by intro h; cases h) (by intro h; cases h)
+    (fun g hg => dPre_other g hg) dPre_hit A hmem hs hs_ne_hm L1
+    (hw :: regionRight W g' q' Dir.left rest)
+  rw [mvRight] at h1
+  have h2 := readRegion_left W g' q' (show 1 ≤ W by omega) hg1 hq1
+    (hm :: (A.reverse ++ (hs :: L1))) rest
+  have h3 := walkHomeL patchSymFrom hs (PS.back W g' Dir.left) (PS.scan W g' Dir.left)
+    (by intro h; cases h) (by intro h; cases h)
+    (fun g hg => dBack_other W g' Dir.left g hg) (dBack_hs W g' Dir.left)
+    ((pRegion W g' q' Dir.left).reverse ++ (hm :: A.reverse))
+    (hs_notMem_regionRev W g' q' Dir.left A.reverse (fun h => hhs (List.mem_reverse.mp h)))
+    hz (fun h => hs_ne_hz h.symm) L1 rest
+  have h4 := core_left W g' v u w vsL' vsR L1 (hw :: regionRight W g' q' Dir.left rest) hW hWg hv hvw hne0
+  rw [show 2 * A.length + 2 * (W + g' + q' + 5) + 2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 9
+      = (A.length + 2) + ((W + g' + q' + 5)
+          + ((((pRegion W g' q' Dir.left).reverse ++ (hm :: A.reverse)).length + 2)
+            + (2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4))) from by
+      simp [pRegion_length, List.length_append, List.length_cons]
+      omega,
+    TM.run_add, TM.run_add, TM.run_add, h1, h2,
+    show (pRegion W g' q' Dir.left).reverse ++ (hm :: (A.reverse ++ (hs :: L1)))
+        = ((pRegion W g' q' Dir.left).reverse ++ (hm :: A.reverse)) ++ (hs :: L1) from by
+      simp [List.append_assoc, List.cons_append],
+    h3,
+    show ((pRegion W g' q' Dir.left).reverse ++ (hm :: A.reverse)).reverse ++ (hz :: rest)
+        = A ++ hm :: hw :: regionRight W g' q' Dir.left rest from by
+      simp only [pRegion, dblk, regionRight]
+      rw [show W = (W - 1) + 1 from by omega, List.replicate_succ,
+        show g' = (g' - 1) + 1 from by omega, List.replicate_succ,
+        show q' = (q' - 1) + 1 from by omega, List.replicate_succ]
+      simp [List.reverse_append, List.reverse_reverse, rev_repH, List.append_assoc,
+        List.cons_append],
+    h4]
+
 end UniformStep
 end PvsNP
+
+#print axioms PvsNP.UniformStep.patchSymFrom_right
+#print axioms PvsNP.UniformStep.patchSymFrom_stay
+#print axioms PvsNP.UniformStep.patchSymFrom_left
+#print axioms PvsNP.UniformStep.readRegion_left
+#print axioms PvsNP.UniformStep.core_right
