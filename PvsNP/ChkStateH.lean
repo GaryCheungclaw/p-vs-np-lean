@@ -251,6 +251,13 @@ theorem step_dye1 (L : List ΓH) (b : ΓH) (r₁ : List ΓH) :
   rw [step_of _ (not_halted_p1 ⟨0, by omega⟩ L ho (b :: r₁)) _ _ _ (δ_p1_dye ho)]
   simp [TM.move]
 
+/-- 第 2 趟染色入口。 -/
+theorem step_dye2 (L : List ΓH) (b : ΓH) (r₁ : List ΓH) :
+    (chkStateTM a r).step ⟨QCS.p2 ⟨0, by omega⟩, L, ho, b :: r₁⟩
+      = ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, b, r₁⟩ := by
+  rw [step_of _ (not_halted_p2 ⟨0, by omega⟩ L ho (b :: r₁)) _ _ _ (δ_p2_dye ho)]
+  simp [TM.move]
+
 /-- 第 1 趟走一格：`ho` 写回、右移、计数器 +1（到顶则饱和）。 -/
 theorem step_walk1 (k : ℕ) (hk1 : 1 ≤ k) (hk : k < a + 3) (L : List ΓH) (b : ΓH)
     (r₁ : List ΓH) :
@@ -420,6 +427,236 @@ theorem back (src dst : QCS a r)
           ⟨src, ho :: (List.replicate j ho ++ hx :: L), hz, t⟩) = _
     rw [step_back_left src hnh hz hz_ne_hx hhz (List.replicate j ho ++ hx :: L) ho t]
     rw [backw src dst hnh hho hhx j L (hz :: t)]
+
+/-! ## 7. 单趟分解：2q+4 步（染色 1 + 扫描 q + 判定 1 + 回扫 q+2） -/
+
+/-- 第 1 趟命中 `a`（`q = a`）：`2q+4` 步 → 接受出口 `ex 2`，带子原样。 -/
+theorem chkState_run_accept (q : ℕ) (L t : List ΓH) (hqa : q = a) :
+    (chkStateTM a r).run (2 * q + 4)
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.ex 2, L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  rcases q with _ | q
+  · obtain rfl : a = 0 := hqa.symm
+    have h1 : (chkStateTM 0 r).run 1
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate 0 ho ++ hz :: t⟩
+        = ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, hz, t⟩ := step_dye1 L hz t
+    have h2 : (chkStateTM 0 r).run 1 ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, hz, t⟩
+        = ⟨QCS.b1a, hx :: L, hz, t⟩ := step_v1_match 1 (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM 0 r).run 2 ⟨QCS.b1a, hx :: L, hz, t⟩
+        = ⟨QCS.ex 2, L, ho, hz :: t⟩ :=
+      back QCS.b1a (QCS.ex 2) (not_halted_b1a) δ_b1a_ho δ_b1a_hz δ_b1a_hx 0 L t
+    rw [show 2 * 0 + 4 = 1 + (1 + 2) from by ring]
+    rw [TM.run_add (m := 1) (n := 1 + 2), TM.run_add (m := 1) (n := 2), h1, h2, h3]
+    rfl
+  · obtain rfl : a = q + 1 := hqa.symm
+    have h1 : (chkStateTM (q + 1) r).run 1
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+        = ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩ :=
+      step_dye1 L ho (List.replicate q ho ++ hz :: t)
+    have h2 : (chkStateTM (q + 1) r).run (q + 1)
+        ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩
+        = ⟨QCS.p1 ⟨min (1 + q + 1) (q + 1 + 2), by omega⟩,
+            List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      scan1 1 q (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM (q + 1) r).run 1
+        ⟨QCS.p1 ⟨min (1 + q + 1) (q + 1 + 2), by omega⟩,
+          List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.b1a, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      step_v1_match (min (1 + q + 1) (q + 1 + 2)) (by omega) (by omega)
+        (List.replicate (q + 1) ho ++ hx :: L) t
+    have h4 : (chkStateTM (q + 1) r).run (q + 1 + 2)
+        ⟨QCS.b1a, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.ex 2, L, ho, List.replicate (q + 1) ho ++ hz :: t⟩ :=
+      back QCS.b1a (QCS.ex 2) (not_halted_b1a) δ_b1a_ho δ_b1a_hz δ_b1a_hx (q + 1) L t
+    show (chkStateTM (q + 1) r).run (2 * (q + 1) + 4)
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩ = _
+    show (chkStateTM (q + 1) r).run (2 * (q + 1) + 4)
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+      = ⟨QCS.ex 2, L, ho, List.replicate (q + 1) ho ++ hz :: t⟩
+    rw [show 2 * (q + 1) + 4 = 1 + ((q + 1) + (1 + (q + 1 + 2))) from by ring]
+    rw [TM.run_add (m := 1) (n := (q + 1) + (1 + (q + 1 + 2))),
+      TM.run_add (m := q + 1) (n := 1 + (q + 1 + 2)),
+      TM.run_add (m := 1) (n := q + 1 + 2), h1, h2, h3, h4]
+
+/-- 第 1 趟不命中 `a`：`2q+4` 步 → 回到入口几何、控制态 `p2 0`（带子原样）。 -/
+theorem phase1_nomatch (q : ℕ) (L t : List ΓH) (hne : q ≠ a) :
+    (chkStateTM a r).run (2 * q + 4)
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.p2 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  rcases q with _ | q
+  · have ha0 : a ≠ 0 := fun h => hne h.symm
+    have h1 : (chkStateTM a r).run 1
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate 0 ho ++ hz :: t⟩
+        = ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, hz, t⟩ := step_dye1 L hz t
+    have h2 : (chkStateTM a r).run 1 ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, hz, t⟩
+        = ⟨QCS.b1p, hx :: L, hz, t⟩ :=
+      step_v1_nomatch 1 (by omega) (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM a r).run 2 ⟨QCS.b1p, hx :: L, hz, t⟩
+        = ⟨QCS.p2 ⟨0, by omega⟩, L, ho, hz :: t⟩ :=
+      back QCS.b1p (QCS.p2 ⟨0, by omega⟩) (not_halted_b1p) δ_b1p_ho δ_b1p_hz δ_b1p_hx
+        0 L t
+    rw [show 2 * 0 + 4 = 1 + (1 + 2) from by ring]
+    rw [TM.run_add (m := 1) (n := 1 + 2), TM.run_add (m := 1) (n := 2), h1, h2, h3]
+    rfl
+  · have hane : a ≠ q + 1 := fun h => hne h.symm
+    have h1 : (chkStateTM a r).run 1
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+        = ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩ :=
+      step_dye1 L ho (List.replicate q ho ++ hz :: t)
+    have h2 : (chkStateTM a r).run (q + 1)
+        ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩
+        = ⟨QCS.p1 ⟨min (1 + q + 1) (a + 2), by omega⟩,
+            List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      scan1 1 q (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM a r).run 1
+        ⟨QCS.p1 ⟨min (1 + q + 1) (a + 2), by omega⟩,
+          List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.b1p, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      step_v1_nomatch (min (1 + q + 1) (a + 2)) (by omega) (by omega) (by omega)
+        (List.replicate (q + 1) ho ++ hx :: L) t
+    have h4 : (chkStateTM a r).run (q + 1 + 2)
+        ⟨QCS.b1p, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.p2 ⟨0, by omega⟩, L, ho, List.replicate (q + 1) ho ++ hz :: t⟩ :=
+      back QCS.b1p (QCS.p2 ⟨0, by omega⟩) (not_halted_b1p) δ_b1p_ho δ_b1p_hz δ_b1p_hx
+        (q + 1) L t
+    show (chkStateTM a r).run (2 * (q + 1) + 4)
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+      = ⟨QCS.p2 ⟨0, by omega⟩, L, ho, List.replicate (q + 1) ho ++ hz :: t⟩
+    rw [show 2 * (q + 1) + 4 = 1 + ((q + 1) + (1 + (q + 1 + 2))) from by ring]
+    rw [TM.run_add (m := 1) (n := (q + 1) + (1 + (q + 1 + 2))),
+      TM.run_add (m := q + 1) (n := 1 + (q + 1 + 2)),
+      TM.run_add (m := 1) (n := q + 1 + 2), h1, h2, h3, h4]
+
+/-- 第 2 趟命中 `r`（`q = r`）：`2q+4` 步 → 拒绝出口 `ex 3`。 -/
+theorem phase2_match (q : ℕ) (L t : List ΓH) (hqr : q = r) :
+    (chkStateTM a r).run (2 * q + 4)
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.ex 3, L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  rcases q with _ | q
+  · obtain rfl : r = 0 := hqr.symm
+    have h1 : (chkStateTM a 0).run 1
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, List.replicate 0 ho ++ hz :: t⟩
+        = ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, hz, t⟩ := step_dye2 L hz t
+    have h2 : (chkStateTM a 0).run 1 ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, hz, t⟩
+        = ⟨QCS.b2r, hx :: L, hz, t⟩ := step_v2_match 1 (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM a 0).run 2 ⟨QCS.b2r, hx :: L, hz, t⟩
+        = ⟨QCS.ex 3, L, ho, hz :: t⟩ :=
+      back QCS.b2r (QCS.ex 3) (not_halted_b2r) δ_b2r_ho δ_b2r_hz δ_b2r_hx 0 L t
+    rw [show 2 * 0 + 4 = 1 + (1 + 2) from by ring]
+    rw [TM.run_add (m := 1) (n := 1 + 2), TM.run_add (m := 1) (n := 2), h1, h2, h3]
+    rfl
+  · obtain rfl : r = q + 1 := hqr.symm
+    have h1 : (chkStateTM a (q + 1)).run 1
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+        = ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩ :=
+      step_dye2 L ho (List.replicate q ho ++ hz :: t)
+    have h2 : (chkStateTM a (q + 1)).run (q + 1)
+        ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩
+        = ⟨QCS.p2 ⟨min (1 + q + 1) (q + 1 + 2), by omega⟩,
+            List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      scan2 1 q (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM a (q + 1)).run 1
+        ⟨QCS.p2 ⟨min (1 + q + 1) (q + 1 + 2), by omega⟩,
+          List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.b2r, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      step_v2_match (min (1 + q + 1) (q + 1 + 2)) (by omega) (by omega)
+        (List.replicate (q + 1) ho ++ hx :: L) t
+    have h4 : (chkStateTM a (q + 1)).run (q + 1 + 2)
+        ⟨QCS.b2r, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.ex 3, L, ho, List.replicate (q + 1) ho ++ hz :: t⟩ :=
+      back QCS.b2r (QCS.ex 3) (not_halted_b2r) δ_b2r_ho δ_b2r_hz δ_b2r_hx (q + 1) L t
+    show (chkStateTM a (q + 1)).run (2 * (q + 1) + 4)
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩ = _
+    show (chkStateTM a (q + 1)).run (2 * (q + 1) + 4)
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+      = ⟨QCS.ex 3, L, ho, List.replicate (q + 1) ho ++ hz :: t⟩
+    rw [show 2 * (q + 1) + 4 = 1 + ((q + 1) + (1 + (q + 1 + 2))) from by ring]
+    rw [TM.run_add (m := 1) (n := (q + 1) + (1 + (q + 1 + 2))),
+      TM.run_add (m := q + 1) (n := 1 + (q + 1 + 2)),
+      TM.run_add (m := 1) (n := q + 1 + 2), h1, h2, h3, h4]
+
+/-- 第 2 趟不命中 `r`：`2q+4` 步 → 继续出口 `ex 1`。 -/
+theorem phase2_nomatch (q : ℕ) (L t : List ΓH) (hqr : q ≠ r) :
+    (chkStateTM a r).run (2 * q + 4)
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.ex 1, L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  rcases q with _ | q
+  · have hr0 : r ≠ 0 := fun h => hqr h.symm
+    have h1 : (chkStateTM a r).run 1
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, List.replicate 0 ho ++ hz :: t⟩
+        = ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, hz, t⟩ := step_dye2 L hz t
+    have h2 : (chkStateTM a r).run 1 ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, hz, t⟩
+        = ⟨QCS.b2c, hx :: L, hz, t⟩ :=
+      step_v2_nomatch 1 (by omega) (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM a r).run 2 ⟨QCS.b2c, hx :: L, hz, t⟩
+        = ⟨QCS.ex 1, L, ho, hz :: t⟩ :=
+      back QCS.b2c (QCS.ex 1) (not_halted_b2c) δ_b2c_ho δ_b2c_hz δ_b2c_hx 0 L t
+    rw [show 2 * 0 + 4 = 1 + (1 + 2) from by ring]
+    rw [TM.run_add (m := 1) (n := 1 + 2), TM.run_add (m := 1) (n := 2), h1, h2, h3]
+    rfl
+  · have hrne : r ≠ q + 1 := fun h => hqr h.symm
+    have h1 : (chkStateTM a r).run 1
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+        = ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩ :=
+      step_dye2 L ho (List.replicate q ho ++ hz :: t)
+    have h2 : (chkStateTM a r).run (q + 1)
+        ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩
+        = ⟨QCS.p2 ⟨min (1 + q + 1) (r + 2), by omega⟩,
+            List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      scan2 1 q (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM a r).run 1
+        ⟨QCS.p2 ⟨min (1 + q + 1) (r + 2), by omega⟩,
+          List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.b2c, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      step_v2_nomatch (min (1 + q + 1) (r + 2)) (by omega) (by omega) (by omega)
+        (List.replicate (q + 1) ho ++ hx :: L) t
+    have h4 : (chkStateTM a r).run (q + 1 + 2)
+        ⟨QCS.b2c, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.ex 1, L, ho, List.replicate (q + 1) ho ++ hz :: t⟩ :=
+      back QCS.b2c (QCS.ex 1) (not_halted_b2c) δ_b2c_ho δ_b2c_hz δ_b2c_hx (q + 1) L t
+    show (chkStateTM a r).run (2 * (q + 1) + 4)
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+      = ⟨QCS.ex 1, L, ho, List.replicate (q + 1) ho ++ hz :: t⟩
+    rw [show 2 * (q + 1) + 4 = 1 + ((q + 1) + (1 + (q + 1 + 2))) from by ring]
+    rw [TM.run_add (m := 1) (n := (q + 1) + (1 + (q + 1 + 2))),
+      TM.run_add (m := q + 1) (n := 1 + (q + 1 + 2)),
+      TM.run_add (m := 1) (n := q + 1 + 2), h1, h2, h3, h4]
+
+/-! ## 8. 主定理：三条出口 -/
+
+/-- **命中拒绝**：`q ≠ a` 且 `q = r` ⇒ `4q+8` 步 → `ex 3`。 -/
+theorem chkState_run_reject (q : ℕ) (L t : List ΓH) (hne : q ≠ a) (hqr : q = r) :
+    (chkStateTM a r).run (4 * q + 8)
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.ex 3, L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  rw [show 4 * q + 8 = (2 * q + 4) + (2 * q + 4) from by ring, TM.run_add,
+    phase1_nomatch q L t hne, phase2_match q L t hqr]
+
+/-- **都不命中**：`q ≠ a` 且 `q ≠ r` ⇒ `4q+8` 步 → `ex 1`（继续）。 -/
+theorem chkState_run_cont (q : ℕ) (L t : List ΓH) (hne : q ≠ a) (hne2 : q ≠ r) :
+    (chkStateTM a r).run (4 * q + 8)
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.ex 1, L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  rw [show 4 * q + 8 = (2 * q + 4) + (2 * q + 4) from by ring, TM.run_add,
+    phase1_nomatch q L t hne, phase2_nomatch q L t hne2]
+
+/-- **`chkState_steps`**：步数闭式 + 出口配置（三条并排）。 -/
+theorem chkState_steps (q : ℕ) (L t : List ΓH) :
+    (q = a →
+        (chkStateTM a r).run (2 * q + 4)
+          ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+        = ⟨QCS.ex 2, L, ho, List.replicate q ho ++ hz :: t⟩)
+    ∧ (q ≠ a → q = r →
+        (chkStateTM a r).run (4 * q + 8)
+          ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+        = ⟨QCS.ex 3, L, ho, List.replicate q ho ++ hz :: t⟩)
+    ∧ (q ≠ a → q ≠ r →
+        (chkStateTM a r).run (4 * q + 8)
+          ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+        = ⟨QCS.ex 1, L, ho, List.replicate q ho ++ hz :: t⟩) :=
+  ⟨fun h => chkState_run_accept q L t h,
+   fun h h2 => chkState_run_reject q L t h h2,
+   fun h h2 => chkState_run_cont q L t h h2⟩
 
 end ChkStateH
 end PvsNP
