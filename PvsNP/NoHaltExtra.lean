@@ -1042,6 +1042,111 @@ theorem step_R_hz2_run (s j : ℕ) (x x' : ΓH) (L : List ΓH) (R : List ΓH)
   rw [moveBlk_run_one, rep_cons j hz (hz :: R), rep_cons (j + 1) hz R]
   exact step_R_hz (s + 2) s (by omega) x x' L (j + 1) R hδ
 
+/-- **`moveBlk_noHalt`**：`moveBlk` 跑满 `moveBlkSteps` 步之前一步都没进停机态。 -/
+theorem moveBlk_noHalt (p q m g : ℕ) (hp : 1 ≤ p) (hq : 1 ≤ q) (hm : 1 ≤ m) (hg : 1 ≤ g)
+    (L0 T : List ΓH) :
+    ∃ N, moveBlk.run N (⟨1, L0, hw, List.replicate (p - 1) hw ++ (hx :: hw :: List.replicate (q - 1) hw ++ (ho :: hw :: List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T))))⟩ : Cfg ℕ ΓH)
+        = (⟨0, List.replicate (p + g) hw ++ L0, hz, List.replicate (q + m + 2) hz ++ (ho :: T)⟩ : Cfg ℕ ΓH) ∧
+      NoHalt moveBlk (⟨1, L0, hw, List.replicate (p - 1) hw ++ (hx :: hw :: List.replicate (q - 1) hw ++ (ho :: hw :: List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T))))⟩ : Cfg ℕ ΓH) N := by
+  have p1 := walkHW_nh 1 (by decide) d1_hw (p - 1) L0 hx (hw :: List.replicate (q - 1) hw ++ (ho :: hw :: List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T))))
+  have r1 := walkHW 1 (by decide) d1_hw (p - 1) L0 hx (hw :: List.replicate (q - 1) hw ++ (ho :: hw :: List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T))))
+  have p2 := nh_step (q := 1) (by decide) (List.replicate (p - 1 + 1) hw ++ L0) hx (hw :: List.replicate (q - 1) hw ++ (ho :: hw :: List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T))))
+  have r2 := step_R 1 2 (by decide) hx hx (List.replicate (p - 1 + 1) hw ++ L0) hw (List.replicate (q - 1) hw ++ (ho :: hw :: List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T)))) (d1_other hx (by decide))
+  have p3 := walkHW_nh 2 (by decide) d2_hw (q - 1) (hx :: (List.replicate (p - 1 + 1) hw ++ L0)) ho (hw :: List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T)))
+  have r3 := walkHW 2 (by decide) d2_hw (q - 1) (hx :: (List.replicate (p - 1 + 1) hw ++ L0)) ho (hw :: List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T)))
+  have p4 := nh_step (q := 2) (by decide) (List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0)) ho (hw :: List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T)))
+  have r4 := step_R 2 3 (by decide) ho ho (List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0)) hw (List.replicate (m - 1) hw ++ (ho :: hw :: List.replicate (g - 1) hw ++ (ho :: T))) (d2_other ho (by decide))
+  have p5 := walkHW_nh 3 (by decide) d3_hw (m - 1) (ho :: (List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) ho (hw :: List.replicate (g - 1) hw ++ (ho :: T))
+  have r5 := walkHW 3 (by decide) d3_hw (m - 1) (ho :: (List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) ho (hw :: List.replicate (g - 1) hw ++ (ho :: T))
+  have p6 := nh_step (q := 3) (by decide) (List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) ho (hw :: List.replicate (g - 1) hw ++ (ho :: T))
+  have r6 := step_R 3 4 (by decide) ho ho (List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) hw (List.replicate (g - 1) hw ++ (ho :: T)) (d3_other ho (by decide))
+  have p7 := markHW_nh (g - 1) (ho :: List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) ho T
+  have r7 := markHW (g - 1) (ho :: List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) ho T
+  have p8 := nh_step (q := 4) (by decide) (List.replicate (g - 1 + 1) hs ++ (ho :: List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0)))) ho T
+  have r8 := step_L_hs_run 4 5 (by decide) ho ho (g - 1) (ho :: List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) T (d4_other ho (by decide))
+  have p9 := eraseHS_nh 5 (by decide) (g - 1) (ho :: List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) (ho :: T)
+  have r9 := eraseHS 5 (by decide) (g - 1) (ho :: List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) (ho :: T)
+  have p10 := nh_step (q := 5 + 2 * (g - 1)) (by omega) (ho :: List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) hs (List.replicate (g - 1) hz ++ (ho :: T))
+  have r10 := step_L (5 + 2 * (g - 1)) (5 + 2 * (g - 1) + 2) (by omega) hs hz ho (List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) (List.replicate (g - 1) hz ++ (ho :: T))
+    (dst_hs (5 + 2 * (g - 1)) (by omega))
+  have p11 := nh_step (q := 5 + 2 * (g - 1) + 2) (by omega) (List.replicate (m - 1 + 1) hw ++ (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0))) ho (hz :: (List.replicate (g - 1) hz ++ (ho :: T)))
+  have r11 := step_L_hw_run (5 + 2 * (g - 1) + 2) (5 + 2 * (g - 1) + 2) (by omega) ho hz
+    (m - 1) (ho :: List.replicate (q - 1 + 1) hw ++ (hx :: List.replicate (p - 1 + 1) hw ++ L0)) (hz :: (List.replicate (g - 1) hz ++ (ho :: T))) (dst_ho (5 + 2 * (g - 1) + 2) (by omega))
+  have p12 := eraseMix3_nh (5 + 2 * (g - 1) + 2) (by omega)
+    (List.replicate (m - 1) hw) (List.replicate (q - 1 + 1) hw)
+    (fun z hz' => by rw [List.mem_replicate] at hz'; obtain ⟨-, rfl⟩ := hz'; exact Or.inl rfl)
+    (fun z hz' => by rw [List.mem_replicate] at hz'; obtain ⟨-, rfl⟩ := hz'; exact Or.inl rfl)
+    hw (Or.inl rfl) (List.replicate (p - 1 + 1) hw ++ L0) (hz :: (hz :: (List.replicate (g - 1) hz ++ (ho :: T))))
+  have r12 := eraseMix3 (5 + 2 * (g - 1) + 2) (by omega)
+    (List.replicate (m - 1) hw) (List.replicate (q - 1 + 1) hw)
+    (fun z hz' => by rw [List.mem_replicate] at hz'; obtain ⟨-, rfl⟩ := hz'; exact Or.inl rfl)
+    (fun z hz' => by rw [List.mem_replicate] at hz'; obtain ⟨-, rfl⟩ := hz'; exact Or.inl rfl)
+    hw (Or.inl rfl) (List.replicate (p - 1 + 1) hw ++ L0) (hz :: (hz :: (List.replicate (g - 1) hz ++ (ho :: T))))
+  have p13 := nh_step (q := 5 + 2 * (g - 1) + 2) (by omega) (List.replicate (p - 1 + 1) hw ++ L0) hx (List.replicate ((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2) hz ++ (hz :: (hz :: (List.replicate (g - 1) hz ++ (ho :: T)))))
+  have r13 := step_R_hz2_run (5 + 2 * (g - 1)) ((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2) hx hw (List.replicate (p - 1 + 1) hw ++ L0) (List.replicate (g - 1) hz ++ (ho :: T))
+    (by
+      have h := dst_hx (5 + 2 * (g - 1) + 2) (by omega)
+      rw [show 5 + 2 * (g - 1) + 2 - 2 = 5 + 2 * (g - 1) from by omega] at h
+      exact h)
+  -- ⑭ 写 `g-1` 格 `hw`（状态降到 `5`）：先把两块 `hz` 换序（同一条带子的两种写法）
+  have hswap := rep_hz_comm (((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2) + 1) (g - 1) (ho :: T)
+  -- `hswap` 是 `List` 等式，`NoHalt.congr` 要的是 `Cfg` 等式：用 `congrArg` 只换带子这一格
+  have p14 := (writeHW_nh 5 (by decide) (g - 1) (hw :: (List.replicate (p - 1 + 1) hw ++ L0))
+    (List.replicate (((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2) + 1) hz ++ (ho :: T))).congr
+    (congrArg (fun rr : List ΓH =>
+      (⟨5 + 2 * (g - 1), hw :: (List.replicate (p - 1 + 1) hw ++ L0), hz, rr⟩ : Cfg ℕ ΓH)) hswap.symm)
+  have r14 : moveBlk.run (g - 1)
+      (⟨5 + 2 * (g - 1), hw :: (List.replicate (p - 1 + 1) hw ++ L0), hz,
+        List.replicate (((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2) + 1) hz
+          ++ (List.replicate (g - 1) hz ++ (ho :: T))⟩ : Cfg ℕ ΓH)
+      = (⟨5, List.replicate (g - 1) hw ++ (hw :: (List.replicate (p - 1 + 1) hw ++ L0)), hz,
+        List.replicate (((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2) + 1) hz ++ (ho :: T)⟩ : Cfg ℕ ΓH) := by
+    rw [hswap]
+    exact writeHW 5 (by decide) (g - 1) (hw :: (List.replicate (p - 1 + 1) hw ++ L0))
+      (List.replicate (((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2) + 1) hz ++ (ho :: T))
+  have p15 := nh_step (q := 5) (by decide) (List.replicate (g - 1) hw ++ (hw :: (List.replicate (p - 1 + 1) hw ++ L0))) hz (List.replicate (((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2) + 1) hz ++ (ho :: T))
+  have r15 := step_S 5 0 (by decide) hz hz (List.replicate (g - 1) hw ++ (hw :: (List.replicate (p - 1 + 1) hw ++ L0)))
+    (List.replicate (((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2) + 1) hz ++ (ho :: T)) dst_hz5
+  obtain ⟨h1, e1⟩ := p1.chain r1 p2 r2
+  obtain ⟨h2, e2⟩ := h1.chain e1 p3 r3
+  obtain ⟨h3, e3⟩ := h2.chain e2 p4 r4
+  obtain ⟨h4, e4⟩ := h3.chain e3 p5 r5
+  obtain ⟨h5, e5⟩ := h4.chain e4 p6 r6
+  obtain ⟨h6, e6⟩ := h5.chain e5 p7 r7
+  obtain ⟨h7, e7⟩ := h6.chain e6 p8 r8
+  obtain ⟨h8, e8⟩ := h7.chain e7 p9 r9
+  obtain ⟨h9, e9⟩ := h8.chain e8 p10 r10
+  obtain ⟨h10, e10⟩ := h9.chain e9 p11 r11
+  obtain ⟨h11, e11⟩ := h10.chain e10 p12 r12
+  obtain ⟨h12, e12⟩ := h11.chain e11 p13 r13
+  obtain ⟨h13, e13⟩ := h12.chain e12 p14 r14
+  obtain ⟨h14, e14⟩ := h13.chain e13 p15 r15
+  refine ⟨_, ?_, h14⟩
+  refine e14.trans ?_
+  show (⟨0, List.replicate (g - 1) hw ++ (hw :: (List.replicate (p - 1 + 1) hw ++ L0)), hz,
+      List.replicate ((List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2 + 1) hz
+        ++ (ho :: T)⟩ : Cfg ℕ ΓH)
+    = (⟨0, List.replicate (p + g) hw ++ L0, hz,
+      List.replicate (q + m + 2) hz ++ (ho :: T)⟩ : Cfg ℕ ΓH)
+  have hx1 : List.replicate (g - 1) hw ++ (hw :: (List.replicate (p - 1 + 1) hw ++ L0))
+      = List.replicate (p + g) hw ++ L0 := by
+    show List.replicate (g - 1) hw
+        ++ (List.replicate 1 hw ++ (List.replicate (p - 1 + 1) hw ++ L0))
+      = List.replicate (p + g) hw ++ L0
+    rw [← List.append_assoc, ← List.replicate_add, ← List.append_assoc, ← List.replicate_add]
+    congr 1
+    have h1 : g - 1 + 1 = g := Nat.sub_add_cancel hg
+    have h2 : p - 1 + 1 = p := Nat.sub_add_cancel hp
+    rw [h1, h2, Nat.add_comm g p]
+  have hx2 : List.replicate ((List.replicate (m - 1) hw).length
+        + (List.replicate (q - 1 + 1) hw).length + 2 + 1) hz ++ (ho :: T)
+      = List.replicate (q + m + 2) hz ++ (ho :: T) := by
+    rw [show (List.replicate (m - 1) hw).length + (List.replicate (q - 1 + 1) hw).length + 2 + 1
+        = q + m + 2 from by
+      simp only [List.length_replicate]
+      omega]
+  rw [hx1, hx2]
+
 end MoveBlkH
 
 end PvsNP
