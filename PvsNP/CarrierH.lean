@@ -203,6 +203,219 @@ theorem skipTrace_demo_two :
     (skipTraceTM 3).run 3 (cfH 6 [hy] (hm :: (List.reverse [ho, hx] ++ hs :: [ho])))
       = cfH 0 [hz, hz, hz, hy] (hs :: [ho]) := by decide
 
+/-! ## 6. 机器 B：状态格前移机 `hoForwardTM`
+
+**逐字入口**（读头压状态块分界 `ho`，左侧是 `c` 格 `hz` 垫片 + 再远一格的块头 `ho`）：
+
+    ⟨1, hz^c ++ ho :: rest, ho, S⟩
+
+**逐字出口**（块头那颗 `ho` 被吃成 `hz`、零块涨一格，读头回到分界 `ho` 上）：
+
+    ⟨0, hz^(c+1) ++ rest, ho, S⟩                   （2c+3 步）
+
+物理读法：带上 `rest | ho | hz^c | ho(读头) | S` → `rest | hz^(c+1) | ho(读头) | S`
+（块头一格变零、零块前移一格；`TM.move` 不删格，格数不变）。
+
+手法与 `PvsNP.BudgetLoopH3.blh3_round_walk` 同构（`hw` 换成 `ho`）：左行 `c+1` 格到块头 →
+吃掉块头（写 `hz`、右移）→ 右行 `c+1` 格回分界。分段见 `hoForward_walk_to_ho` /
+`hoForward_back_walk`；主定理 `hoForward_run`；步数闭式 `hoForwardSteps`。
+-/
+
+/-- 转移：`1` 起转左行；`4` 左行扫 `hz`、撞块头就吃掉；`5` 右行扫 `hz`、撞分界停。 -/
+def hoForwardδ (q : ℕ) (g : ΓH) : ℕ × ΓH × Dir :=
+  if q = 0 then (0, g, Dir.stay)
+  else if q = 1 then (4, g, Dir.left)
+  else if q = 4 then (if g = hz then (4, hz, Dir.left) else (5, hz, Dir.right))
+  else if q = 5 then (if g = hz then (5, hz, Dir.right) else (0, g, Dir.stay))
+  else (0, g, Dir.stay)
+
+/-- 状态格前移机。 -/
+def hoForwardTM : TM ℕ ΓH where
+  start := 1
+  accept := 0
+  reject := 0
+  blank := hz
+  inp := inpB
+  δ := hoForwardδ
+
+theorem hoForward_not_halted (q : ℕ) (hq : q ≠ 0) (l : List ΓH) (a : ΓH) (r : List ΓH) :
+    ¬ hoForwardTM.halted ⟨q, l, a, r⟩ := by
+  simp [TM.halted, hoForwardTM, hq]
+
+theorem hoForward_stay_halted (l : List ΓH) (a : ΓH) (r : List ΓH) :
+    hoForwardTM.halted (⟨0, l, a, r⟩ : Cfg ℕ ΓH) := by
+  simp [TM.halted, hoForwardTM]
+
+theorem hoForward_δ_1 (g : ΓH) : hoForwardTM.δ 1 g = (4, g, Dir.left) := by
+  simp [hoForwardTM, hoForwardδ]
+
+theorem hoForward_δ_4_hz : hoForwardTM.δ 4 hz = (4, hz, Dir.left) := by
+  simp [hoForwardTM, hoForwardδ]
+
+theorem hoForward_δ_4_ho : hoForwardTM.δ 4 ho = (5, hz, Dir.right) := by
+  simp [hoForwardTM, hoForwardδ, Ne.symm hz_ne_ho]
+
+theorem hoForward_δ_5_hz : hoForwardTM.δ 5 hz = (5, hz, Dir.right) := by
+  simp [hoForwardTM, hoForwardδ]
+
+theorem hoForward_δ_5_ho : hoForwardTM.δ 5 ho = (0, ho, Dir.stay) := by
+  simp [hoForwardTM, hoForwardδ, Ne.symm hz_ne_ho]
+
+/-! ### 6.1 单步（五个相） -/
+
+theorem hoForward_step_restart (b : ΓH) (l' : List ΓH) (x : ΓH) (rr : List ΓH) :
+    hoForwardTM.run 1 ⟨1, b :: l', x, rr⟩ = ⟨4, l', b, x :: rr⟩ := by
+  have hnh : ¬ hoForwardTM.halted (⟨1, b :: l', x, rr⟩ : Cfg ℕ ΓH) :=
+    hoForward_not_halted 1 (by decide) _ _ _
+  show hoForwardTM.step (⟨1, b :: l', x, rr⟩ : Cfg ℕ ΓH) = ⟨4, l', b, x :: rr⟩
+  unfold TM.step
+  rw [if_neg hnh, hoForward_δ_1]
+  rfl
+
+theorem hoForward_step_seek_hz (b : ΓH) (l' : List ΓH) (rr : List ΓH) :
+    hoForwardTM.run 1 ⟨4, b :: l', hz, rr⟩ = ⟨4, l', b, hz :: rr⟩ := by
+  have hnh : ¬ hoForwardTM.halted (⟨4, b :: l', hz, rr⟩ : Cfg ℕ ΓH) :=
+    hoForward_not_halted 4 (by decide) _ _ _
+  show hoForwardTM.step (⟨4, b :: l', hz, rr⟩ : Cfg ℕ ΓH) = ⟨4, l', b, hz :: rr⟩
+  unfold TM.step
+  rw [if_neg hnh, hoForward_δ_4_hz]
+  rfl
+
+theorem hoForward_step_seek_ho (l : List ΓH) (b : ΓH) (rr : List ΓH) :
+    hoForwardTM.run 1 ⟨4, l, ho, b :: rr⟩ = ⟨5, hz :: l, b, rr⟩ := by
+  have hnh : ¬ hoForwardTM.halted (⟨4, l, ho, b :: rr⟩ : Cfg ℕ ΓH) :=
+    hoForward_not_halted 4 (by decide) _ _ _
+  show hoForwardTM.step (⟨4, l, ho, b :: rr⟩ : Cfg ℕ ΓH) = ⟨5, hz :: l, b, rr⟩
+  unfold TM.step
+  rw [if_neg hnh, hoForward_δ_4_ho]
+  rfl
+
+theorem hoForward_step_back_hz (l : List ΓH) (x : ΓH) (rr : List ΓH) :
+    hoForwardTM.run 1 ⟨5, l, hz, x :: rr⟩ = ⟨5, hz :: l, x, rr⟩ := by
+  have hnh : ¬ hoForwardTM.halted (⟨5, l, hz, x :: rr⟩ : Cfg ℕ ΓH) :=
+    hoForward_not_halted 5 (by decide) _ _ _
+  show hoForwardTM.step (⟨5, l, hz, x :: rr⟩ : Cfg ℕ ΓH) = ⟨5, hz :: l, x, rr⟩
+  unfold TM.step
+  rw [if_neg hnh, hoForward_δ_5_hz]
+  rfl
+
+theorem hoForward_step_back_ho (l : List ΓH) (rr : List ΓH) :
+    hoForwardTM.run 1 ⟨5, l, ho, rr⟩ = ⟨0, l, ho, rr⟩ := by
+  have hnh : ¬ hoForwardTM.halted (⟨5, l, ho, rr⟩ : Cfg ℕ ΓH) :=
+    hoForward_not_halted 5 (by decide) _ _ _
+  show hoForwardTM.step (⟨5, l, ho, rr⟩ : Cfg ℕ ΓH) = ⟨0, l, ho, rr⟩
+  unfold TM.step
+  rw [if_neg hnh, hoForward_δ_5_ho]
+  rfl
+
+/-! ### 6.2 拼装用恒等式 -/
+
+theorem hoForward_rep_succ (k : ℕ) (l : List ΓH) :
+    List.replicate (k + 1) hz ++ l = hz :: (List.replicate k hz ++ l) := by
+  rw [List.replicate_succ, List.cons_append]
+
+theorem hoForward_rep_snoc (k : ℕ) (rr : List ΓH) :
+    List.replicate k hz ++ hz :: rr = List.replicate (k + 1) hz ++ rr := by
+  rw [show hz :: rr = [hz] ++ rr from rfl, ← List.append_assoc,
+    show List.replicate k hz ++ [hz] = List.replicate (k + 1) hz from by
+      rw [← List.replicate_append_replicate]
+      simp]
+
+/-! ### 6.3 左行 / 右行 -/
+
+/-- **左行**（`c+1` 步）：读头在 `hz` 上，左行过 `c` 格 `hz`，停在 `x` 上；
+扫过的格子在右带按 `hz` 记下。 -/
+theorem hoForward_seek_walk (x : ΓH) :
+    ∀ (c : ℕ) (rest rr : List ΓH),
+      hoForwardTM.run (c + 1) ⟨4, List.replicate c hz ++ x :: rest, hz, rr⟩
+        = ⟨4, rest, x, List.replicate (c + 1) hz ++ rr⟩ := by
+  intro c
+  induction c with
+  | zero =>
+    intro rest rr
+    simpa using hoForward_step_seek_hz x rest rr
+  | succ c ih =>
+    intro rest rr
+    rw [show c + 1 + 1 = 1 + (c + 1) from by ring, TM.run_add (m := 1) (n := c + 1),
+      hoForward_rep_succ c (x :: rest), hoForward_step_seek_hz, ih rest (hz :: rr),
+      show 1 + (c + 1) = (c + 1) + 1 from by ring, hoForward_rep_snoc (c + 1) rr]
+
+/-- **右行**（`k` 步）：读头在 `hz` 上，右行过 `k` 格 `hz`，停在 `x` 上；
+扫过的格子在左带按 `hz` 记下。 -/
+theorem hoForward_back_walk (x : ΓH) :
+    ∀ (k : ℕ) (l rr : List ΓH),
+      hoForwardTM.run k ⟨5, l, hz, List.replicate k hz ++ x :: rr⟩
+        = ⟨5, List.replicate k hz ++ l, hz, x :: rr⟩ := by
+  intro k
+  induction k with
+  | zero => intro l rr; rfl
+  | succ k ih =>
+    intro l rr
+    rw [show k + 1 = 1 + k from by ring, TM.run_add (m := 1) (n := k),
+      show 1 + k = k + 1 from by ring, hoForward_rep_succ k (x :: rr),
+      hoForward_step_back_hz, ih (hz :: l) rr, hoForward_rep_snoc k l]
+
+/-- **起转 + 左行**（`c+1` 步）：入口读头在分界 `ho` 上，出口停在块头 `ho` 上。 -/
+theorem hoForward_walk_to_ho (c : ℕ) (rest rr : List ΓH) :
+    hoForwardTM.run (c + 1) ⟨1, List.replicate c hz ++ ho :: rest, ho, rr⟩
+      = ⟨4, rest, ho, List.replicate c hz ++ ho :: rr⟩ := by
+  cases c with
+  | zero =>
+    simpa using hoForward_step_restart ho rest ho rr
+  | succ c =>
+    rw [show c + 1 + 1 = 1 + (c + 1) from by ring, TM.run_add (m := 1) (n := c + 1),
+      hoForward_rep_succ c (ho :: rest), hoForward_step_restart,
+      hoForward_seek_walk ho c rest (ho :: rr)]
+
+/-- **吃掉块头 + 右走回位**（`c+2` 步）：从块头 `ho` 上扣掉一格、右走跳过 `c` 个 `hz`、
+撞回分界停机。 -/
+theorem hoForward_back_to_start (c : ℕ) (rest rr : List ΓH) :
+    hoForwardTM.run (c + 2) ⟨4, rest, ho, List.replicate c hz ++ ho :: rr⟩
+      = ⟨0, List.replicate (c + 1) hz ++ rest, ho, rr⟩ := by
+  cases c with
+  | zero =>
+    show hoForwardTM.run 2 ⟨4, rest, ho, ho :: rr⟩ = ⟨0, List.replicate (0 + 1) hz ++ rest, ho, rr⟩
+    rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add (m := 1) (n := 1),
+      hoForward_step_seek_ho rest ho rr, hoForward_step_back_ho]
+    rfl
+  | succ c =>
+    show hoForwardTM.run (c + 2)
+        (hoForwardTM.run 1 ⟨4, rest, ho, hz :: (List.replicate c hz ++ ho :: rr)⟩)
+      = ⟨0, List.replicate (c + 1 + 1) hz ++ rest, ho, rr⟩
+    rw [hoForward_step_seek_ho, TM.run_add (m := c) (n := 2),
+      hoForward_back_walk ho c (hz :: rest) rr]
+    show hoForwardTM.run 2 ⟨5, List.replicate c hz ++ (hz :: rest), hz, ho :: rr⟩
+      = ⟨0, List.replicate (c + 1 + 1) hz ++ rest, ho, rr⟩
+    rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add (m := 1) (n := 1),
+      hoForward_step_back_hz, hoForward_step_back_ho]
+    exact congrArg (fun l => (⟨0, l, ho, rr⟩ : Cfg ℕ ΓH))
+      (by
+        rw [show hz :: (List.replicate c hz ++ hz :: rest)
+            = List.replicate (c + 1) hz ++ hz :: rest from
+          (hoForward_rep_succ c (hz :: rest)).symm,
+          hoForward_rep_snoc (c + 1) rest])
+
+/-! ### 6.4 主定理 -/
+
+/-- 步数闭式：左行 `c+1` + 吃块头/右行回位 `c+2`。 -/
+def hoForwardSteps (c : ℕ) : ℕ := 2 * c + 3
+
+/-- **`hoForward_run`（逐字）**：块头那颗 `ho` 被吃成 `hz`、零块涨一格（前移一格），
+读头回到分界 `ho` 上；`rest`、`S` 一字不动，格数不变。 -/
+theorem hoForward_run (c : ℕ) (rest S : List ΓH) :
+    hoForwardTM.run (hoForwardSteps c)
+      ⟨1, List.replicate c hz ++ ho :: rest, ho, S⟩
+      = ⟨0, List.replicate (c + 1) hz ++ rest, ho, S⟩ := by
+  rw [hoForwardSteps, show 2 * c + 3 = (c + 1) + (c + 2) from by ring,
+    TM.run_add (m := c + 1) (n := c + 2),
+    hoForward_walk_to_ho c rest S, hoForward_back_to_start c rest S]
+
+/-! ### 6.5 `decide` 实例（`c = 1`） -/
+
+theorem hoForward_demo :
+    hoForwardTM.run (hoForwardSteps 1) ⟨1, [hz, ho, hy], ho, [hs]⟩
+      = ⟨0, [hz, hz, hy], ho, [hs]⟩ := by decide
+
 end CarrierH
 end PvsNP
 
@@ -219,3 +432,14 @@ end PvsNP
 #print axioms PvsNP.CarrierH.skipTrace_space
 #print axioms PvsNP.CarrierH.skipTrace_demo_nil
 #print axioms PvsNP.CarrierH.skipTrace_demo_two
+#print axioms PvsNP.CarrierH.hoForward_not_halted
+#print axioms PvsNP.CarrierH.hoForward_step_restart
+#print axioms PvsNP.CarrierH.hoForward_step_seek_hz
+#print axioms PvsNP.CarrierH.hoForward_step_seek_ho
+#print axioms PvsNP.CarrierH.hoForward_step_back_hz
+#print axioms PvsNP.CarrierH.hoForward_step_back_ho
+#print axioms PvsNP.CarrierH.hoForward_seek_walk
+#print axioms PvsNP.CarrierH.hoForward_back_walk
+#print axioms PvsNP.CarrierH.hoForward_walk_to_ho
+#print axioms PvsNP.CarrierH.hoForward_run
+#print axioms PvsNP.CarrierH.hoForward_demo
