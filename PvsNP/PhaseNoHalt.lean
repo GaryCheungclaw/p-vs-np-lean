@@ -666,10 +666,57 @@ theorem patchSymFrom_noHalt (W g' q' v u : ℕ) (vsL vsR : List ℕ) (L1 rest : 
 
 end PatchSeg
 
+/-! ## 4. 交接卡：`realR_round` 的 `h1nh` / `h2nh` 的**成品替换形**
+
+`h1nh`（`patchSymFrom`）**上界不用改**：`N` 步之内（含第 `N-1` 步、不含最后一格
+`home → halt`）状态一直 `≠ PS.halt`。
+
+`h2nh`（`setStateFrom`）**上界必须改**：`2q'+2q+12` 里最后两格是 `donePad`，
+`done` 在 `2q'+2q+10` 步就落地，所以真命题是 `i < 2q'+2q+10`
+（原 `i < 2q'+2q+12` 不可满足 ⇒ `realR_round` 现在是空真）。 -/
+
+namespace Handoff
+
+open PvsNP.UniformStep
+
+/-- **`h1nh` 的成品形**（与 `realR_round` 的 `h1nh` 逐字一致）。 -/
+theorem patchSymFrom_noHalt_deploy (W g' q q' v u : ℕ) (vsL vsR : List ℕ) (n : ℕ)
+    (rest : List ΓH) (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hg1 : 1 ≤ g')
+    (hq1 : 1 ≤ q') (_hn : 1 ≤ n) (_hc : q' ≤ n + q) :
+    ∀ i < (2 * (cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR).length
+          + 2 * (W + g' + q' + 5) + 2 * (cellsOf W vsL).length + 2 * W + 10),
+      (PvsNP.UniformStep.patchSymFrom.run i
+        ⟨PvsNP.UniformStep.PS.pre, PvsNP.RoundDrv.stateIn n q q', hs,
+          cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR
+            ++ hm :: (PvsNP.UniformStep.pRegion W g' q' Dir.right ++ hz :: rest)⟩).state
+        ≠ PvsNP.UniformStep.PS.halt := by
+  have nh := PvsNP.PhaseNoHalt.PatchSeg.patchSymFrom_noHalt W g' q' v u vsL vsR
+    (PvsNP.RoundDrv.stateIn n q q') rest hW hWg hv hg1 hq1
+  intro i hi h
+  exact nh i hi (Or.inl h)
+
+/-- **`h2nh` 的成品形（上界已改正：`2q'+2q+10`）**。 -/
+theorem setStateFrom_noHalt_deploy (W g' q q' v u : ℕ) (vsL vsR : List ℕ) (n : ℕ)
+    (rest : List ΓH) (_hW : 2 ≤ W) (_hWg : g' + 3 ≤ W) (_hv : v + 2 ≤ W) (_hg1 : 1 ≤ g')
+    (hq1 : 1 ≤ q') (hn : 1 ≤ n) (_hc : q' ≤ n + q) :
+    ∀ i < (2*q' + 2*q + 10),
+      (PvsNP.UniformState.SetStateFrom.setStateFrom.run i
+        ⟨PvsNP.UniformState.SetStateFrom.SSt.s0, PvsNP.RoundDrv.stateIn n q q', hs,
+          cellsOf W vsL ++ cell W g' ++ headcell W u ++ cellsOf W vsR
+            ++ hm :: (PvsNP.UniformStep.pRegion W g' q' Dir.right ++ hz :: rest)⟩).state
+        ≠ PvsNP.UniformState.SetStateFrom.SSt.done := by
+  have nh := PvsNP.PhaseNoHalt.StateSeg.setStateFrom_noHalt n q q' hn hq1
+    (cellsOf W vsL ++ cell W g' ++ headcell W u ++ cellsOf W vsR
+      ++ hm :: (PvsNP.UniformStep.pRegion W g' q' Dir.right ++ hz :: rest))
+  intro i hi h
+  exact nh i hi (Or.inl h)
+
+end Handoff
 end PhaseNoHalt
 end PvsNP
 
-/-! ## 4. 审计 -/
+
+/-! ## 5. 审计 -/
 
 #print axioms PvsNP.PhaseNoHalt.noHaltG_of_not_halted_at
 #print axioms PvsNP.PhaseNoHalt.StateSeg.setStateFrom_noHalt
@@ -678,3 +725,5 @@ end PvsNP
 #print axioms PvsNP.PhaseNoHalt.Realm.rearmLoop_exit_noHalt
 #print axioms PvsNP.PhaseNoHalt.Realm.rearmLoop_exit_state_ne_halt
 #print axioms PvsNP.PhaseNoHalt.PatchSeg.patchSymFrom_noHalt
+#print axioms PvsNP.PhaseNoHalt.Handoff.patchSymFrom_noHalt_deploy
+#print axioms PvsNP.PhaseNoHalt.Handoff.setStateFrom_noHalt_deploy
