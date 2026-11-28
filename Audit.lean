@@ -1,3 +1,4 @@
+import PvsNP.RoundLoop
 import PvsNP.SpaceLedger
 import PvsNP.StepUniformH
 import PvsNP.TabFromH
@@ -1389,3 +1390,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SpaceLedger.Layout.append_overflows_budget
 #print axioms PvsNP.SpaceLedger.Layout.exponent_must_exceed
 #print axioms PvsNP.SpaceLedger.Layout.append_layout_fits
+
+-- P30（2026-11-29，第九棒 B）：出口分流机 exitSplitTM（一步决定：ho ⇒ 接受、其余 ⇒ 拒绝）
+#print axioms PvsNP.RoundLoop.exitSplit_drain
+#print axioms PvsNP.RoundLoop.exitSplit_dichotomy
+#print axioms PvsNP.RoundLoop.exitSplit_halts_one
+#print axioms PvsNP.RoundLoop.exitSplit_accepts_iff
+#print axioms PvsNP.RoundLoop.exitSplit_rejects_iff
+#print axioms PvsNP.RoundLoop.exitSplit_cellCount
+#print axioms PvsNP.RoundLoop.exitSplit_demo_ho
+#print axioms PvsNP.RoundLoop.exitSplit_demo_hz
