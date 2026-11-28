@@ -25,7 +25,7 @@ import PvsNP.MulOnTapeH
 ## 交付（零 sorry）
 
 * `srTM` / `sr_run`：右移一格（把 `mulTape` 落在乘积块左侧 `hz` 上的头请进块内）；
-* `lwTM` / `lw_run` / `lw_steps` / `lw_space` / `lw_space_one`：左走清场。
+* `lwTM` / `lw_run` / `lw_space` / `lw_space_one`：左走清场。
   `lw_run` 同时吃两种底：左带 `hw^n` 与 `hw^n ++ [hz]`（后者正是 `moveBlk` 出口，
   因为右移一格会在左带留一格 `hz`）；
 * `addG_run`：①（`moveBlk` 把 `hw^Q` 与 `hw^g` 相加）+ 清场，出口是冲压机吃的形；
@@ -33,7 +33,7 @@ import PvsNP.MulOnTapeH
 * 若干 `decide` 实例。
 
 ⚠️ 为什么不是「一台机器」：`TM.seq` 的 `seq_run_accept_from'` 要求前段**沿途一步不停机**。
-`mulTape` / `moveBlk` 都还没有 `_noHalt`，所以本文件写成**格局级**串接。
+`mulTape` / `moveBlk` 都还没有配套的不停机引理，所以本文件写成**格局级**串接。
 `moveBlk_noHalt` 是把 `seq` 复合体拼起来之前的**唯一阻塞点**（见 `NOTES_P16_PREP.md` 续）。
 -/
 

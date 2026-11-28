@@ -9,12 +9,12 @@ import PvsNP.StepHSafe
 ## 为什么要它
 
 `prep` 链（`skipTraceTM ▸ revTM ▸ … ▸ cntRefill2 ▸ phaseTM`）要用 `TM.seq` 串接；
-`seq_noHalt` / `seq_run_accept_from'` 都要求**前段在自己的步数内一步没停**，
+`seq_noHalt` 与串接引理都要求**前段在自己的步数内一步没停**，
 而 `stepHTM` 的这条事实原来只内嵌在 `stepHTM_run` 的证明里（`n0 … nP`、`hMB`、`hMA`、`hMD`）。
 
 ## 手法
 
-证明体逐字沿用 `stepHTM_run` 的证明（各段「跑到接受」等式 + 各段 `_noHalt` + 三层 `seq_noHalt`），
+证明体逐字沿用 `stepHTM_run` 的证明（各段「跑到接受」等式 + 每段自己的不停机引理 + 三层 `seq_noHalt`），
 只是末尾把「主定理的 `run` 等式」换成 `seq_noHalt` 的倒数第二层收尾。
 零 sorry、零 admit。
 -/

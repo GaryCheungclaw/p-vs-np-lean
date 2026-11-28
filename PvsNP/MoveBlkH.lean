@@ -346,7 +346,7 @@ theorem writeHW (s : ℕ) (h5 : 5 ≤ s) (k : ℕ) (L : List ΓH) (R : List ΓH)
 15 段（比旧账多 1 段：`hs` 擦完还要一步 `dst_ho` 才落进 `eraseMix` 的入口形状）。
 -/
 
-/-- 两块 `hz` 串互换（都是 `hz`，用 `replicate_shift` + `Nat.add_comm` 走账）。 -/
+/-- 两块 `hz` 串互换（都是 `hz`，用 `replicate_shift` 与加法交换走账）。 -/
 theorem rep_hz_comm (a b : ℕ) (X : List ΓH) :
     List.replicate a hz ++ (List.replicate b hz ++ X)
       = List.replicate b hz ++ (List.replicate a hz ++ X) := by

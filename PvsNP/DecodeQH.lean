@@ -1,17 +1,17 @@
 import PvsNP.UniformCell
 
 /-!
-# `DecodeQH`：解查询串的第一块砖 —— 切下一元前缀块（`takeUnaryTM`）
+# `DecodeQH`：解查询串的第一块砖 —— 切下一元前缀块（`tuTM`）
 
 ## 为什么（`NOTES_DECODEQ_PLAN.md` §1）
 
 `CodeOracleRoute.codeQuery s z S = unary |z| ++ z ++ unary S ++ codeTail s`
 （`CodeBits.unary n` 在带上就是 `ho^n hz`，因为 `HeadTM3.inpB true = ho`、`inpB false = hz`）。
-`LayoutInputTM` 要把它解成「被仿真机的初始格局」，第一步永远是**从串首切下一段一元块**：
+后面那台「把查询串解成初始格局」的机器要把它解成「被仿真机的初始格局」，第一步永远是**从串首切下一段一元块**：
 `|z|` 得变成一个独立的、可被计数器机（`UniformCell.cellScan` 之类）读的块，
 剩下的串（`z ++ unary S ++ codeTail s`）一格不能动。
 
-本文件就造这一台机：**`takeUnaryTM`** —— 读头压块首的左隔墙，向右扫过 `ho` 串，
+本文件就造这一台机：**`tuTM`** —— 读头压块首的左隔墙，向右扫过 `ho` 串，
 撞到一元终止符 `hz` 就把它改写成「块尾标」`hk2`，停机。
 
 ## 带子布局（物理左→右，读头起于左隔墙 `hx`）
@@ -32,7 +32,7 @@ import PvsNP.UniformCell
 ## 交付（零 sorry、零 admit）
 
 * `tuTM` / `tuIn` / `tuOut` / `tuBlock` / `tuRest` / `countHo`；
-* 单步查表 `tu_step_wall` / `_bad` / `_body` / `_end`，走段 `tu_walk`；
+* 单步查表 `tu_step_wall`、`tu_step_wall_bad`、`tu_step_body`、`tu_step_end`，走段 `tu_walk`；
 * `takeUnary_run`（主定理，`n + 2` 步）、`takeUnary_space`；
 * `tu_tape_in` / `tu_tape_out` / `takeUnary_regions`（两块分解）；
 * `tu_body_verbatim`（`map inpB (CodeBits.unary n) = ho^n ++ [hz]`）、`takeUnary_value`（块区读回 `n`）；

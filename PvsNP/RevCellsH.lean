@@ -39,7 +39,7 @@ import PvsNP.ApplyTM
   `≤ C·(格数+总宽)` 形状的推论；
 * 两例 `decide`：`W=3,vs=[0]`（12 步）与 `W=2,vs=[0,1,0]`（24 步）。
 
-零 sorry、零 admit。`_noHalt` 本轮不证，配方见 §7。
+零 sorry、零 admit。不停机引理本轮不证，配方见 §7。
 -/
 
 set_option autoImplicit false
@@ -243,7 +243,7 @@ theorem revCells_space_le (W : ℕ) (vs : List ℕ) (L T : List ΓH) :
         + 4 * (vs.length + W * vs.length) := by
   rw [revCells_space]; omega
 
-/-! ## 7. `_noHalt` 配方（本轮不证，下一棒照抄）
+/-! ## 7. 不停机引理的配方（本轮不证，下一棒照抄）
 
 ```
 theorem walk_swap_noHalt (S L T) :
@@ -253,7 +253,7 @@ theorem walk_swap_noHalt (S L T) :
 分别给出中间配置，状态分别是 `some (0,·) / some (1,·) / some (2,b) / some (3,b)`，都 `≠ none`；
 `j ≥ 4` 走 `TM.run_add` 归约到 `ih`。关键：**四个相位的状态永远不是 `none`**（`by simp`），
 只有「`(0,·)` 相位读到非 `hs`」才进 `none`，而 `S` 不含 `hs`（`ApplyTM.hs_notMem_cell`）
-且末尾是 `hm ≠ hs`。P12 的经验：给 `swap4` 和 `walk_swap` 各配一条 `_nh` 伴生引理再拼。
+且末尾是 `hm ≠ hs`。P12 的经验：给 `swap4` 和 `walk_swap` 各配一条 不停机伴生引理 伴生引理再拼。
 -/
 
 /-! ## 8. `decide` 实例 -/
