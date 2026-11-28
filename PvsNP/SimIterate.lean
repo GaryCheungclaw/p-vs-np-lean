@@ -215,5 +215,41 @@ theorem sim_round (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W P : ℕ)
     · simpa [hPn, hrun] using hrep'
     · simpa [costOf_eq_stay W P M c q' g' hd, hrun] using heq
 
+/-! ## 5. `n` 轮迭代 -/
+
+/-- **`n` 轮迭代**：本机跑 `Σ_{i<n} costOf(M.run i c)` 步后，`entry` 态是 `M.run n c`，
+带子仍是它的编码（`Rep` 保持）。
+
+几何前提 `hok` 沿轨迹逐点供给（每一轮自己的非停机/宽度/长度条件）。 -/
+theorem sim_iterate (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W P : ℕ)
+    (c : Cfg (Fin k) (Fin K)) (L1 T : List ΓH) :
+    ∀ n : ℕ, Rep W (P - c.state.val) c L1 T → 2 ≤ W →
+      (∀ i < n, StepOk M W P (M.run i c)) →
+      ∃ T' : List ΓH,
+        Rep W (P - (M.run n c).state.val) (M.run n c) L1 T' ∧
+        (stepDynTM M dflt W (P - c.state.val)).run
+          (∑ i ∈ Finset.range n, costOf W P M (M.run i c))
+          ⟨StR.entry c.state c.head, L1, hs, T⟩
+        = ⟨StR.entry (M.run n c).state (M.run n c).head, L1, hs, T'⟩ := by
+  intro n
+  induction n with
+  | zero =>
+      intro hrep hW hok
+      exact ⟨T, hrep, by simp [TM.run]⟩
+  | succ n ih =>
+      intro hrep hW hok
+      obtain ⟨Tn, hrepn, heqn⟩ := ih hrep hW (fun i hi => hok i (by omega))
+      obtain ⟨T', hrep', heq'⟩ :=
+        sim_round M dflt W P (M.run n c) L1 Tn hrepn hW (hok n (by omega))
+      refine ⟨T', ?_, ?_⟩
+      · rw [show M.run (n + 1) c = M.run 1 (M.run n c) from TM.run_add M n 1 c]
+        exact hrep'
+      · rw [Finset.sum_range_succ,
+          TM.run_add (M := stepDynTM M dflt W (P - c.state.val))]
+        rw [heqn]
+        rw [show M.run (n + 1) c = M.run 1 (M.run n c) from TM.run_add M n 1 c]
+        rw [stepDynTM_run_nirrel M dflt W (P - c.state.val) (P - (M.run n c).state.val)]
+        exact heq'
+
 end SimIterate
 end PvsNP
