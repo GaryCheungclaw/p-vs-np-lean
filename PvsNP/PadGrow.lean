@@ -496,22 +496,31 @@ example : (padRTM M1p 5 1).run 69 ⟨.start, [], hs, TOut M1p 5 0 [1]⟩
 
 把左边距从 `cellP · cellP`（2 格）补到 `j` 格（`3 ≤ j`；`j = 2` 是恒等，见 `TOutPadL_two`）。
 
-思路：TOut 的左侧两个格 `cellP cellP` 之后是头格 `hhd · cbody`。把**头格首符号 `hhd` 改写成临时尾墙 `hs`**，
-则内墙与临时墙之间正好是 `cellP · cellP`（`2W` 个符号，不含 `hs`），跑一次
-`shiftRTM ((j−2)·W)` 就在内墙与这两个格之间插进 `(j−2)W` 个空白（且不碰临时墙以外的任何东西）；
-再把 `cellsBlank M W j`（`j` 格，长度 `jW`）从第一个空白起就地写下去——它正好覆盖
-「`(j−2)W` 空白 + 原来的两格」，最后一位写 `hhd` **盖掉**临时墙。于是带子变成
-`… 内墙 · j 格 · 头格 …`，临时墙自动消失，`hm` 全程没被碰过。
+思路：TOut 是 `preCell · hs(内墙) · cellP · cellP · hhd · cbody · cellsOf · hm`。
+`shiftRTM` 要在「内墙与格区之间」插空白，所以右侧得先有墙：
 
-相：
-1. `start`/`rk`：从最外 `hs` 右行 `2k+2W+5` 格，落在头格首符号 `hhd` 上；
-2. `mkTail`：把它改写成 `hs`（临时尾墙）；
-3. `lkBack (2W+1)`：左行 `2W+1` 格回到内墙；
-4. `sh`：模拟 `shiftRTM ((j−2)·W)`（一次插 `(j−2)W` 个空白）；
-5. `bw`/`wr`/`wrhhd`：右移一格，就地写 `cellsBlank M W j`，最后写 `hhd` 盖掉临时墙；
-6. `homeL`：左行撞内墙；`lk (2k+4)`：再左行 `2k+4` 格回最外 `hs`，`done`。
+1. 右行到最右的 `hm`，**就地把它改写成临时尾墙 `hs`**（于是 `hm` 已被移除，后面全程不碰它）；
+2. 左行回内墙，跑一次 `shiftRTM (lw W j)`（`lw = (j−2)W`）——右侧哨兵是刚立的临时墙，
+   于是 `(j−2)W` 个空白正好插在内墙与 `cellP · cellP` 之间；
+3. 从第一个空白起就地写 `cellsBlank M W j`（`j` 格，长度 `jW`），它正好覆盖
+   「`(j−2)W` 个空白 + 原来的两个 `cellP`」，停在 `hhd` 上，再把 `hhd` 原地写回；
+4. 右行扫过 `cbody · cellsOf` 到临时墙，把 `hs` 写回 `hm`，再左行回内墙、回最外墙停机。
 
-步数：`padLSteps = 4k + 12W + 2(j−2)W + 4(j−2)W² + 21`。
+于是带子变成 `… 内墙 · j 格 · 头格 · 格区 · hm`，临时墙还原成 `hm`。
+
+相（`|cellRegion| = 3W + W|vs|`，`|cbody| = W−1`）：
+1. `walk`：右行 `2k+3W+W|vs|+6` 步到 `hm`，写临时墙 `hs` 并左移一格；
+2. `homeSh`：左行 `|cellRegion|+1` 步回内墙；
+3. `sh`：模拟 `shiftRTM (lw W j)`（`shiftSteps (lw W j) cellRegion` 步），再 1 步退出；
+4. `bw`：右移一格；
+5. `wr`/`wrhhd`：就地写 `cellsBlank M W j`（`jW+2` 步），末位后把 `hhd` 原地写回；
+6. `findTail`：右行 `|cbody|+W|vs|+2` 步撞临时墙，把 `hs` 写回 `hm`；
+7. `homeLk`：左行 `jW+|cbody|+W|vs|+3` 步回内墙；
+8. `lk (2k+4)`：左行 `2k+4` 格回最外 `hs`，1 步停机。
+
+步数：`padLSteps = 4k + 11W + 2jW + 5W|vs| + (3W+W|vs|+1)·(2·lw W j+1) + 22`；
+`vs = []` 时化简为 `4k + 2jW + 6(j−2)W² + 2(j−2)W + 14W + 23`
+（`k=K=1, W=5, j=3, vs=[]` → 287，见文末 `decide` 实测）。
 -/
 
 /-- 左侧补过 `j` 格空白的 `TOut`（`j ≥ 2`）。 -/
