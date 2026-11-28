@@ -1311,6 +1311,26 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RoundMachine.roundFull_closed
 #print axioms PvsNP.RoundMachine.roundFull_closed_length
 
+-- P23c（2026-11-29，第十一棒 A）：往返计数机 cntTripTM（一趟往返 + 每圈同一形 + 收尾 + 相位隔离）
+#print axioms PvsNP.RearmCountLoop.pRegionC_zero
+#print axioms PvsNP.RearmCountLoop.pRegionC_length
+#print axioms PvsNP.RearmCountLoop.demo_trip
+#print axioms PvsNP.RearmCountLoop.demo_trip_empty
+#print axioms PvsNP.RearmCountLoop.rep_cons_swap
+#print axioms PvsNP.RearmCountLoop.walkScan
+#print axioms PvsNP.RearmCountLoop.repHW
+#print axioms PvsNP.RearmCountLoop.repHJ
+#print axioms PvsNP.RearmCountLoop.backWalk
+#print axioms PvsNP.RearmCountLoop.cntTrip_run
+#print axioms PvsNP.RearmCountLoop.cntTrip_empty_run
+#print axioms PvsNP.RearmCountLoop.cntLoop_round
+#print axioms PvsNP.RearmCountLoop.cntLoop_exit
+#print axioms PvsNP.RearmCountLoop.cntRearm_δ_hand
+#print axioms PvsNP.RearmCountLoop.cntRearm_δ_back
+#print axioms PvsNP.RearmCountLoop.cntRearm_δ_inl
+#print axioms PvsNP.RearmCountLoop.cntRearm_δ_inr
+#print axioms PvsNP.RearmCountLoop.cntTrip_seq_hand
+
 -- P23b（2026-11-29，第十棒）：闭环重排机 RearmLoop（单门自复位、一台机连跑 k 程）
 #print axioms PvsNP.RearmLoop.rearmerTM_step_halt
 #print axioms PvsNP.RearmLoop.rearmerTM_run_eq

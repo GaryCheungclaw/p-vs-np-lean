@@ -290,6 +290,7 @@ import PvsNP.RearmCount
 import PvsNP.RoundFull
 import PvsNP.RoundMachine
 import PvsNP.RearmLoop
+import PvsNP.RearmCountLoop
 
 import PvsNP.TabFromH
 import PvsNP.LayoutSegH
