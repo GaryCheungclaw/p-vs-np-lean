@@ -1,7 +1,7 @@
 import PvsNP.ArithTM
 
 /-!
-# G3 前端之一（WIP）：多项式求值机 `polyEvalTM`
+# G3 前端之一（WIP）：多项式求值（Horner 语义 `polyEval`）
 
 ## 我打算用的结构（开工前写给自己的）
 

@@ -8,7 +8,7 @@ import PvsNP.RunSafe
 P5 的 `StepH.stepH_run` 是「分段 `run` 串接」口径：`cbTM.run (… ) (read3.run (skipMul.run …))`。
 真正的单机 `stepHTM.run` 需要每台被串机器在**跑完之前不进停机态**（否则 `TM.seq` 会把
 停机格局当成交接点，或者在停机格局上原地冻结）。仓库里只有 `applyTM` / `setStateTM` 有
-这套 `_safe`；本文件补上 `skipMul` / `read3` / `s1cTail` / `cbTM` 四台。
+这套 safe 收尾的引理；本文件补上 `skipMul` / `read3` / `s1cTail` / `cbTM` 四台。
 
 ## 手法（照抄 S7a/S7b：只证「停机前一步」）
 
