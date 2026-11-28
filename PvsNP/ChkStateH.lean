@@ -744,5 +744,223 @@ theorem chkState_cont_demo :
     (chkStateTM 2 5).run 8 ⟨QCS.p1 ⟨0, by decide⟩, [], ho, [hz]⟩
       = ⟨QCS.ex 1, [], ho, [hz]⟩ := by decide
 
+/-! ## 11. 中途不停机（分段安全引理） -/
+
+/-- 扫描段：`0 … j+1` 步内不停机（控制态始终 `p1`）。 -/
+theorem scan1_safe (k j : ℕ) (hk1 : 1 ≤ k) (hk : k < a + 3) (L t : List ΓH) :
+    ∀ i ≤ j + 1,
+      ¬ (chkStateTM a r).halted
+        ((chkStateTM a r).run i ⟨QCS.p1 ⟨k, hk⟩, L, ho,
+          List.replicate j ho ++ hz :: t⟩) := by
+  induction j generalizing k L with
+  | zero =>
+    intro i hi
+    have h2 : i = 0 ∨ i = 1 := by omega
+    rcases h2 with rfl | rfl
+    · exact not_halted_p1 ⟨k, hk⟩ L ho (hz :: t)
+    · show ¬ (chkStateTM a r).halted ((chkStateTM a r).run 1 ⟨QCS.p1 ⟨k, hk⟩, L, ho, hz :: t⟩)
+      rw [show (chkStateTM a r).run 1 ⟨QCS.p1 ⟨k, hk⟩, L, ho, hz :: t⟩
+          = ⟨QCS.p1 ⟨min (k + 1) (a + 2), by omega⟩, ho :: L, hz, t⟩ from
+        step_walk1 k hk1 hk L hz t]
+      exact not_halted_p1 ⟨min (k + 1) (a + 2), by omega⟩ (ho :: L) hz t
+  | succ j ih =>
+    intro i hi
+    rcases i with _ | i
+    · exact not_halted_p1 ⟨k, hk⟩ L ho (ho :: (List.replicate j ho ++ hz :: t))
+    · show ¬ (chkStateTM a r).halted ((chkStateTM a r).run (i + 1)
+        ⟨QCS.p1 ⟨k, hk⟩, L, ho, ho :: (List.replicate j ho ++ hz :: t)⟩)
+      rw [show (chkStateTM a r).run (i + 1) ⟨QCS.p1 ⟨k, hk⟩, L, ho,
+          ho :: (List.replicate j ho ++ hz :: t)⟩
+          = (chkStateTM a r).run i ((chkStateTM a r).step ⟨QCS.p1 ⟨k, hk⟩, L, ho,
+            ho :: (List.replicate j ho ++ hz :: t)⟩) from rfl]
+      rw [step_walk1 k hk1 hk L ho (List.replicate j ho ++ hz :: t)]
+      exact ih (min (k + 1) (a + 2)) (by omega) (by omega) (ho :: L) i (by omega)
+
+/-- 扫描段（第 2 趟）。 -/
+theorem scan2_safe (k j : ℕ) (hk1 : 1 ≤ k) (hk : k < r + 3) (L t : List ΓH) :
+    ∀ i ≤ j + 1,
+      ¬ (chkStateTM a r).halted
+        ((chkStateTM a r).run i ⟨QCS.p2 ⟨k, hk⟩, L, ho,
+          List.replicate j ho ++ hz :: t⟩) := by
+  induction j generalizing k L with
+  | zero =>
+    intro i hi
+    have h2 : i = 0 ∨ i = 1 := by omega
+    rcases h2 with rfl | rfl
+    · exact not_halted_p2 ⟨k, hk⟩ L ho (hz :: t)
+    · show ¬ (chkStateTM a r).halted ((chkStateTM a r).run 1 ⟨QCS.p2 ⟨k, hk⟩, L, ho, hz :: t⟩)
+      rw [show (chkStateTM a r).run 1 ⟨QCS.p2 ⟨k, hk⟩, L, ho, hz :: t⟩
+          = ⟨QCS.p2 ⟨min (k + 1) (r + 2), by omega⟩, ho :: L, hz, t⟩ from
+        step_walk2 k hk1 hk L hz t]
+      exact not_halted_p2 ⟨min (k + 1) (r + 2), by omega⟩ (ho :: L) hz t
+  | succ j ih =>
+    intro i hi
+    rcases i with _ | i
+    · exact not_halted_p2 ⟨k, hk⟩ L ho (ho :: (List.replicate j ho ++ hz :: t))
+    · show ¬ (chkStateTM a r).halted ((chkStateTM a r).run (i + 1)
+        ⟨QCS.p2 ⟨k, hk⟩, L, ho, ho :: (List.replicate j ho ++ hz :: t)⟩)
+      rw [show (chkStateTM a r).run (i + 1) ⟨QCS.p2 ⟨k, hk⟩, L, ho,
+          ho :: (List.replicate j ho ++ hz :: t)⟩
+          = (chkStateTM a r).run i ((chkStateTM a r).step ⟨QCS.p2 ⟨k, hk⟩, L, ho,
+            ho :: (List.replicate j ho ++ hz :: t)⟩) from rfl]
+      rw [step_walk2 k hk1 hk L ho (List.replicate j ho ++ hz :: t)]
+      exact ih (min (k + 1) (r + 2)) (by omega) (by omega) (ho :: L) i (by omega)
+
+/-- 回扫段（头在 `ho`）：`0 … j+1` 步内不停机（控制态始终 `src`）。 -/
+theorem backw_safe (src dst : QCS a r)
+    (hnh : ∀ (L : List ΓH) (hd : ΓH) (tl : List ΓH),
+      ¬ (chkStateTM a r).halted ⟨src, L, hd, tl⟩)
+    (hho : (chkStateTM a r).δ src ho = (src, ho, Dir.left))
+    (hhx : (chkStateTM a r).δ src hx = (dst, ho, Dir.stay)) :
+    ∀ (j : ℕ) (L u : List ΓH), ∀ i ≤ j + 1,
+      ¬ (chkStateTM a r).halted
+        ((chkStateTM a r).run i ⟨src, List.replicate j ho ++ hx :: L, ho, u⟩) := by
+  intro j
+  induction j with
+  | zero =>
+    intro L u i hi
+    have h2 : i = 0 ∨ i = 1 := by omega
+    rcases h2 with rfl | rfl
+    · exact hnh (hx :: L) ho u
+    · show ¬ (chkStateTM a r).halted ((chkStateTM a r).run 1 ⟨src, hx :: L, ho, u⟩)
+      rw [show (chkStateTM a r).run 1 ⟨src, hx :: L, ho, u⟩
+          = ⟨src, L, hx, ho :: u⟩ from step_back_left src hnh ho ho_ne_hx hho L hx u]
+      exact hnh L hx (ho :: u)
+  | succ j ih =>
+    intro L u i hi
+    rcases i with _ | i
+    · exact hnh (ho :: (List.replicate j ho ++ hx :: L)) ho u
+    · show ¬ (chkStateTM a r).halted ((chkStateTM a r).run (i + 1)
+          ⟨src, ho :: (List.replicate j ho ++ hx :: L), ho, u⟩)
+      rw [show (chkStateTM a r).run (i + 1)
+          ⟨src, ho :: (List.replicate j ho ++ hx :: L), ho, u⟩
+          = (chkStateTM a r).run i ((chkStateTM a r).step
+            ⟨src, ho :: (List.replicate j ho ++ hx :: L), ho, u⟩) from rfl]
+      rw [step_back_left src hnh ho ho_ne_hx hho (List.replicate j ho ++ hx :: L) ho u]
+      exact ih L (ho :: u) i (by omega)
+
+/-- 回扫段（头在 `hz`）：`0 … j+1` 步内不停机。 -/
+theorem back_safe (src dst : QCS a r)
+    (hnh : ∀ (L : List ΓH) (hd : ΓH) (tl : List ΓH),
+      ¬ (chkStateTM a r).halted ⟨src, L, hd, tl⟩)
+    (hho : (chkStateTM a r).δ src ho = (src, ho, Dir.left))
+    (hhz : (chkStateTM a r).δ src hz = (src, hz, Dir.left))
+    (hhx : (chkStateTM a r).δ src hx = (dst, ho, Dir.stay)) (j : ℕ) :
+    ∀ (L t : List ΓH), ∀ i ≤ j + 1,
+      ¬ (chkStateTM a r).halted
+        ((chkStateTM a r).run i ⟨src, List.replicate j ho ++ hx :: L, hz, t⟩) := by
+  intro L t i hi
+  rcases j with _ | j
+  · have h2 : i = 0 ∨ i = 1 := by omega
+    rcases h2 with rfl | rfl
+    · exact hnh (hx :: L) hz t
+    · show ¬ (chkStateTM a r).halted ((chkStateTM a r).run 1 ⟨src, hx :: L, hz, t⟩)
+      rw [show (chkStateTM a r).run 1 ⟨src, hx :: L, hz, t⟩
+          = ⟨src, L, hx, hz :: t⟩ from step_back_left src hnh hz hz_ne_hx hhz L hx t]
+      exact hnh L hx (hz :: t)
+  · rcases i with _ | i
+    · exact hnh (ho :: (List.replicate j ho ++ hx :: L)) hz t
+    · show ¬ (chkStateTM a r).halted ((chkStateTM a r).run (i + 1)
+          ⟨src, ho :: (List.replicate j ho ++ hx :: L), hz, t⟩)
+      rw [show (chkStateTM a r).run (i + 1)
+          ⟨src, ho :: (List.replicate j ho ++ hx :: L), hz, t⟩
+          = (chkStateTM a r).run i ((chkStateTM a r).step
+            ⟨src, ho :: (List.replicate j ho ++ hx :: L), hz, t⟩) from rfl]
+      rw [step_back_left src hnh hz hz_ne_hx hhz (List.replicate j ho ++ hx :: L) ho t]
+      exact backw_safe src dst hnh hho hhx j L (hz :: t) i (by omega)
+
+/-- **接受路中途不停机**（`i < 2q+4` 一步都没进停机态）。
+
+拼法：`染 1 → 扫 q+1 → 判 1 → 回扫 q+2`，每段用 `scan1_safe` / `back_safe`。 -/
+theorem chkState_noHalt_accept (q : ℕ) (L t : List ΓH) (hqa : q = a) :
+    ∀ i < 2 * q + 4,
+      ¬ (chkStateTM a r).halted ((chkStateTM a r).run i
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩) := by
+  rcases q with _ | q
+  · obtain rfl : a = 0 := hqa.symm
+    intro i hi
+    show ¬ (chkStateTM 0 r).halted ((chkStateTM 0 r).run i
+      ⟨QCS.p1 ⟨0, by omega⟩, L, ho, hz :: t⟩)
+    have hi4 : i < 4 := by omega
+    interval_cases i
+    · exact not_halted_p1 ⟨0, by omega⟩ L ho (hz :: t)
+    · rw [show (chkStateTM 0 r).run 1 ⟨QCS.p1 ⟨0, by omega⟩, L, ho, hz :: t⟩
+          = ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, hz, t⟩ from step_dye1 L hz t]
+      exact not_halted_p1 ⟨1, by omega⟩ (hx :: L) hz t
+    · rw [show (chkStateTM 0 r).run 2 ⟨QCS.p1 ⟨0, by omega⟩, L, ho, hz :: t⟩
+          = ⟨QCS.b1a, hx :: L, hz, t⟩ from
+        (by
+          rw [show (chkStateTM 0 r).run 2 ⟨QCS.p1 ⟨0, by omega⟩, L, ho, hz :: t⟩
+              = (chkStateTM 0 r).run 1 ((chkStateTM 0 r).step ⟨QCS.p1 ⟨0, by omega⟩, L, ho,
+                hz :: t⟩) from rfl,
+            step_dye1 L hz t]
+          show (chkStateTM 0 r).step ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, hz, t⟩ = _
+          rw [step_v1_match 1 (by omega) (by omega) (hx :: L) t])]
+      exact not_halted_b1a (hx :: L) hz t
+    · rw [show (chkStateTM 0 r).run 3 ⟨QCS.p1 ⟨0, by omega⟩, L, ho, hz :: t⟩
+          = ⟨QCS.b1a, L, hx, hz :: t⟩ from
+        (by
+          rw [show (chkStateTM 0 r).run 3 ⟨QCS.p1 ⟨0, by omega⟩, L, ho, hz :: t⟩
+              = (chkStateTM 0 r).run 2 ((chkStateTM 0 r).step ⟨QCS.p1 ⟨0, by omega⟩, L, ho,
+                hz :: t⟩) from rfl,
+            step_dye1 L hz t]
+          rw [show (chkStateTM 0 r).run 2 ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, hz, t⟩
+              = (chkStateTM 0 r).run 1 ((chkStateTM 0 r).step ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, hz, t⟩)
+              from rfl,
+            show (chkStateTM 0 r).step ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, hz, t⟩
+              = ⟨QCS.b1a, hx :: L, hz, t⟩ from
+              step_v1_match 1 (by omega) (by omega) (hx :: L) t]
+          exact step_back_left QCS.b1a (not_halted_b1a) hz hz_ne_hx δ_b1a_hz L hx t)]
+      exact not_halted_b1a L hx (hz :: t)
+  · obtain rfl : a = q + 1 := hqa.symm
+    intro i hi
+    show ¬ (chkStateTM (q + 1) r).halted ((chkStateTM (q + 1) r).run i
+      ⟨QCS.p1 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩)
+    rcases i with _ | i
+    · exact not_halted_p1 ⟨0, by omega⟩ L ho (ho :: (List.replicate q ho ++ hz :: t))
+    · rw [show (chkStateTM (q + 1) r).run (i + 1) ⟨QCS.p1 ⟨0, by omega⟩, L, ho,
+            ho :: (List.replicate q ho ++ hz :: t)⟩
+          = (chkStateTM (q + 1) r).run i ((chkStateTM (q + 1) r).step
+            ⟨QCS.p1 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩) from rfl]
+      rw [step_dye1 L ho (List.replicate q ho ++ hz :: t)]
+      by_cases hi1 : i ≤ q + 1
+      · exact scan1_safe 1 q (by omega) (by omega) (hx :: L) t i hi1
+      · have hge : i = (q + 1) + (i - (q + 1)) := by omega
+        rw [hge, TM.run_add,
+          scan1 1 q (by omega) (by omega) (hx :: L) t]
+        obtain ⟨m', hm'⟩ : ∃ m', i - (q + 1) = m' + 1 := ⟨i - (q + 1) - 1, by omega⟩
+        rw [hm']
+        rw [show (chkStateTM (q + 1) r).run (m' + 1)
+              ⟨QCS.p1 ⟨min (1 + q + 1) (q + 1 + 2), by omega⟩,
+                List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+            = (chkStateTM (q + 1) r).run m' ((chkStateTM (q + 1) r).step
+              ⟨QCS.p1 ⟨min (1 + q + 1) (q + 1 + 2), by omega⟩,
+                List.replicate (q + 1) ho ++ hx :: L, hz, t⟩) from rfl]
+        rw [step_v1_match (min (1 + q + 1) (q + 1 + 2)) (by omega) (by omega)
+          (List.replicate (q + 1) ho ++ hx :: L) t]
+        exact back_safe QCS.b1a (QCS.ex 2) (not_halted_b1a) δ_b1a_ho δ_b1a_hz δ_b1a_hx
+          (q + 1) L t m' (by omega)
+
+/-- **`chkState_noHalt`**：四段安全引理 + 接受路全程不停机（打包）。 -/
+theorem chkState_noHalt :
+    (∀ (k j : ℕ) (hk1 : 1 ≤ k) (hk : k < a + 3), ∀ (L t : List ΓH) (i : ℕ), i ≤ j + 1 →
+        ¬ (chkStateTM a r).halted ((chkStateTM a r).run i
+          ⟨QCS.p1 ⟨k, by omega⟩, L, ho, List.replicate j ho ++ hz :: t⟩))
+    ∧ (∀ (k j : ℕ) (hk1 : 1 ≤ k) (hk : k < r + 3), ∀ (L t : List ΓH) (i : ℕ), i ≤ j + 1 →
+        ¬ (chkStateTM a r).halted ((chkStateTM a r).run i
+          ⟨QCS.p2 ⟨k, by omega⟩, L, ho, List.replicate j ho ++ hz :: t⟩)) :=
+  ⟨fun k j hk1 hk L t => scan1_safe k j hk1 hk L t,
+   fun k j hk1 hk L t => scan2_safe k j hk1 hk L t⟩
+
 end ChkStateH
 end PvsNP
+
+#print axioms PvsNP.ChkStateH.chkState_run_accept
+#print axioms PvsNP.ChkStateH.chkState_run_reject
+#print axioms PvsNP.ChkStateH.chkState_run_cont
+#print axioms PvsNP.ChkStateH.chkState_steps
+#print axioms PvsNP.ChkStateH.chkState_space
+#print axioms PvsNP.ChkStateH.chkState_noHalt_accept
+#print axioms PvsNP.ChkStateH.chkState_accept_demo
+#print axioms PvsNP.ChkStateH.chkState_reject_demo
+#print axioms PvsNP.ChkStateH.chkState_cont_demo

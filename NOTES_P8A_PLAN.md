@@ -39,3 +39,32 @@ ex (Fin 4)      -- 出口：1=继续 2=接受 3=拒绝（与 shellTM 四出口�
 ## 4. 交付清单
 
 `chkState_run_{accept,reject,cont}` / `chkState_steps` / `chkState_space` / `chkState_noHalt` / 3 个 `decide`。
+
+## 5. 实际交付（`PvsNP/ChkStateH.lean`，全绿 / 零 sorry / 零 admit）
+
+* **`QCS a r`** 状态族（`p1/p2 : Fin (_+3)` 两趟计数器、`b1a/b1p/b2r/b2c` 回扫、`ex : Fin 4` 出口
+  `1=继续 2=接受 3=拒绝`，与 `shellTM` 四出口编号同构）+ **`chkStateTM a r`**。
+* 件：`step_dye1/2`、`step_walk1/2`（饱和 `min`）、`step_v1/v2_match·nomatch`（判定）、
+  `step_back_left/hx`、`scan1/scan2`（一趟数完到 `hz`）、`backw/back`（走回左端并把 `hx` 恢复成 `ho`）。
+* **三条出口**（几何统一 = 入口位置、带子原样）：
+  - `chkState_run_accept`：`q = a` ⇒ `2q+4` 步 → `ex 2`；
+  - `chkState_run_reject`：`q ≠ a ∧ q = r` ⇒ `4q+8` 步 → `ex 3`；
+  - `chkState_run_cont`：`q ≠ a ∧ q ≠ r` ⇒ `4q+8` 步 → `ex 1`；
+  - `chkState_steps`：三条并排（步数闭式 + 终点逐字）。
+* **空间**：`move_cellCount_le` / `step_cellCount_le` / `run_cellCount_le`
+  ⇒ `chkState_space`（`i ≤ 4q+8` 内 ≤ 初始带长 + `4q+8`）、`chkState_space_bound`（≤ `5q+|L|+|t|+10`）。
+  ⚠️ 这条用了 `Classical.choice`（`by_cases`/`simp` 带进来的），其余只有 `propext`/`Quot.sound`。
+  *（更尖的「带长恒定」还没证：需要「全程头不贴边」的不变量，本轮的界够用但要写清楚。）*
+* **不停机**：`scan1_safe` / `scan2_safe` / `backw_safe` / `back_safe`（每段之内不进停机态）
+  + **`chkState_noHalt_accept`**（接受路 `i < 2q+4` 全程不停）+ `chkState_noHalt`（两趟扫描段打包）。
+  ⚠️ **拒绝/继续两条路的全程不停机还没拼**（段件齐了，缺的是同样的 offset 拼接，见下）。
+* **`decide` 三例**（`a=2,r=5`）：`chkState_accept_demo`（q=2，8 步）、`chkState_reject_demo`（q=5，28 步）、
+  `chkState_cont_demo`（q=0，8 步）——**内核实算复验了步数闭式与出口几何**。
+
+## 6. 没做的 / 下一步入口
+
+1. `reject`/`cont` 两条路的 `noHalt` 拼接（`b1p→p2 0`、`b2r/b2c→出口` 的段件已有）。
+2. **接回 `BudgetLoopH`**：`shellTM` 只有两个出口（`R.accept→预算`、`R.reject→循环接受`），
+   `chkStateTM` 有三个 ⇒ 需要新外壳 `shellTM3`（把 `ex 1/2/3` 分别接到「继续预算 / 循环接受 / 循环拒绝」），
+   再给「预算 × 判决」联合定理。`ChkStateH` 的段件与 `BudgetLoopH` 的 `bgtTM` 可以直接拼。
+3. 空间界的「带长恒定」加强版。
