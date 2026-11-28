@@ -187,6 +187,52 @@ theorem stepUniform_space_left (W g' q' v u w : ℕ) (vsL' vsR : List ℕ) (L1 r
             + 2 * (W + g' + q' + 5) + 2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 9) :=
   run_cellCount_le patchSymFrom _ _
 
+/-! ## 3.5 状态段：读完参数区，机器的状态计数器**就是** `q'`
+
+三段一元块的步数是 `(W+1) + (g'+1) + (q'+1)`；读完落在 `PS.rD0 W g' q'` ——
+`q'` 这个「新状态号」是从带上数出来的，不是烧进 `δ` 的。 -/
+
+/-- 读区的状态账（步数 `(W+1)+(g'+1)+(q'+1)`，区尾任意 `y :: ys`）。 -/
+theorem read_state_WGQ (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
+    (L : List ΓH) (y : ΓH) (ys : List ΓH) :
+    (patchSymFrom.run ((W + 1) + ((g' + 1) + (q' + 1)))
+        ⟨PS.rW 0, L, hw,
+          List.replicate (W - 1) hw
+            ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+              ++ (ho :: (hw :: (List.replicate (q' - 1) hw ++ (ho :: (y :: ys))))))))⟩).state
+      = PS.rD0 W g' q' := by
+  have h1 := rWstep 0 (W - 1) L hw
+    (List.replicate (g' - 1) hw
+      ++ (ho :: (hw :: (List.replicate (q' - 1) hw ++ (ho :: (y :: ys))))))
+  rw [show W - 1 + 2 = W + 1 from by omega,
+    show 0 + (W - 1) + 1 = W from by omega,
+    show W - 1 + 1 = W from by omega] at h1
+  have h2 := rGstep W 0 (g' - 1) (ho :: (List.replicate W hw ++ L)) hw
+    (List.replicate (q' - 1) hw ++ (ho :: (y :: ys)))
+  rw [show g' - 1 + 2 = g' + 1 from by omega,
+    show 0 + (g' - 1) + 1 = g' from by omega,
+    show g' - 1 + 1 = g' from by omega] at h2
+  have h3 := rQstep W g' 0 (q' - 1)
+    (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))) y ys
+  rw [show q' - 1 + 2 = q' + 1 from by omega,
+    show 0 + (q' - 1) + 1 = q' from by omega] at h3
+  rw [TM.run_add, TM.run_add, h1, h2, h3]
+
+/-- **状态段 = `q'`**：整段区（`regionRight …`）读完，状态计数器是 `rD0 W g' q'` ——
+`q'` 是从带上数出来的新状态号，不是烧进 `δ` 的常量。 -/
+theorem stepUniform_state_is_q (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
+    (L rest : List ΓH) (d : Dir) :
+    (patchSymFrom.run ((W + 1) + ((g' + 1) + (q' + 1)))
+        ⟨PS.rW 0, L, hw, regionRight W g' q' d rest⟩).state
+      = PS.rD0 W g' q' := by
+  cases d
+  · simp only [regionRight]
+    exact read_state_WGQ W g' q' hW hg hq L ho (hw :: (hz :: rest))
+  · simp only [regionRight]
+    exact read_state_WGQ W g' q' hW hg hq L hw (ho :: (hz :: rest))
+  · simp only [regionRight]
+    exact read_state_WGQ W g' q' hW hg hq L ho (ho :: (hz :: rest))
+
 /-! ## 4. `decide` 小机实例（真跑） -/
 
 /-- 两格「跳表段」（`hhd :: hz`）放在左带：`.pre` 撞 `hm` 的两步一个符号都不碰。 -/
@@ -209,6 +255,8 @@ end PvsNP
 #print axioms PvsNP.StepUniformH.stepUniform_run_right
 #print axioms PvsNP.StepUniformH.stepUniform_run_stay
 #print axioms PvsNP.StepUniformH.stepUniform_run_left
+#print axioms PvsNP.StepUniformH.read_state_WGQ
+#print axioms PvsNP.StepUniformH.stepUniform_state_is_q
 #print axioms PvsNP.StepUniformH.run_cellCount_le
 #print axioms PvsNP.StepUniformH.stepUniform_space_right
 #print axioms PvsNP.StepUniformH.demo_table_untouched
