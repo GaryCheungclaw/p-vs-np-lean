@@ -540,6 +540,7 @@ theorem hopk (k : ℕ) (L : List ΓH) :
   | zero => rfl
   | succ i ih =>
     rw [List.replicate_succ, List.replicate_succ, List.cons_append, ih]
+    rfl
 
 theorem hzpk (k : ℕ) (L : List ΓH) :
     List.replicate k hz ++ (hz :: L) = List.replicate (k + 1) hz ++ L := by
@@ -547,6 +548,7 @@ theorem hzpk (k : ℕ) (L : List ΓH) :
   | zero => rfl
   | succ i ih =>
     rw [List.replicate_succ, List.replicate_succ, List.cons_append, ih]
+    rfl
 
 /-- **写段**：从 `⟨wr (|C1|+1) j, L, w, C1 ++ (y :: rest)⟩` 出发，`|C1|+1` 步写完
 这 `|C1|+1` 个位置，左带逆序累积 `ho^j ++ hz^(|C1|+1−j)`，落在 `y` 上。
@@ -587,6 +589,7 @@ theorem wrStep_go (j : ℕ) (L : List ΓH) (w : ΓH) (C1 : List ΓH) (y : ΓH) (
       rw [show 1 + (C1'.length + 1) - j = 0 from by omega, List.replicate_zero,
         show C1'.length + 1 - (j - 1) = 0 from by omega, List.replicate_zero,
         List.append_nil, hopk (j - 1) L, show (j - 1) + 1 = j from by omega]
+      simp
     · have hδ := dWr_any2 (1 + (C1'.length + 1)) j (by omega) (by omega) w
       rw [show 1 + (C1'.length + 1) - 1 = C1'.length + 1 from by omega] at hδ
       have hstep : wsymFrom.run 1
@@ -599,7 +602,8 @@ theorem wrStep_go (j : ℕ) (L : List ΓH) (w : ΓH) (C1 : List ΓH) (y : ΓH) (
         hstep, hih, Cfg.mk.injEq]
       refine ⟨by rw [WS.wr.injEq]; omega, ?_, rfl, rfl⟩
       rw [show 1 + (C1'.length + 1) - j = C1'.length + 1 - j + 1 from by omega,
-        hzpk (C1'.length + 1 - j) L]
+        List.append_assoc, hzpk (C1'.length + 1 - j) L]
+      simp
 
 /-! ### 7.4 主定理 -/
 
@@ -663,7 +667,7 @@ theorem wsymFrom_run (W g' : ℕ) (hW : 2 ≤ W) (hg : g' + 3 ≤ W) (hg1 : 1 �
             ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))),
           y, rest⟩ :=
     runOneS wsymFrom (WS.wr 0 (g' + 1 - (C1.length + 1))) WS.done y y (by intro h; cases h) (by intro h; cases h)
-      (dWrZero _ y) _ rest
+      (dWrZero (g' + 1 - (C1.length + 1)) y) _ rest
   rw [show 2 * W + g' + 2 = (W + 1) + ((g' + 1) + ((C1.length + 1) + 1)) from by omega,
     TM.run_add, TM.run_add, TM.run_add, show wsIn W g' L x C1 y rest
       = ⟨WS.scanW 0, L, hw,
@@ -672,7 +676,8 @@ theorem wsymFrom_run (W g' : ℕ) (hW : 2 ≤ W) (hg : g' + 3 ≤ W) (hg1 : 1 �
                 ++ (ho :: (x :: (C1 ++ (y :: rest)))))))⟩ from by
       rw [wsIn, htail]
       rfl,
-    h1, h2, h3, h4, hC1]
+    h1, h2, show W - 1 = C1.length + 1 from by omega, h3, h4, hC1,
+    show W - 2 + 1 = W - 1 from by omega, List.append_assoc]
 
 /-- **与 `ApplyTM.wsym` 逐字对齐**：出口左带的前缀正是 `(written (wsym W g') (W−1)).reverse`。 -/
 theorem wsymFrom_run_written (W g' : ℕ) (hW : 2 ≤ W) (hg : g' + 3 ≤ W) (hg1 : 1 ≤ g')
@@ -720,3 +725,10 @@ end PvsNP
 #print axioms PvsNP.UniformApply.cmpLe_gt
 #print axioms PvsNP.UniformApply.cmpLe_space_le_same
 #print axioms PvsNP.UniformApply.cmpLe_space_gt
+#print axioms PvsNP.UniformApply.wsymFrom_run
+#print axioms PvsNP.UniformApply.wsymFrom_run_written
+#print axioms PvsNP.UniformApply.wsymFrom_space
+#print axioms PvsNP.UniformApply.wrStep_go
+#print axioms PvsNP.UniformApply.wsymFrom_ex
+#print axioms PvsNP.UniformApply.cmpLe_ex_le
+#print axioms PvsNP.UniformApply.cmpLe_ex_gt
