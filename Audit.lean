@@ -65,6 +65,7 @@ import PvsNP.RestartTM
 import PvsNP.RoundSystemReal
 import PvsNP.Reemit2H
 import PvsNP.ReemitSegsH
+import PvsNP.ReemitOrderH
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1495,3 +1496,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RoundIterate.cell_ne_headcell
 #print axioms PvsNP.RoundIterate.headcell_length
 #print axioms PvsNP.RoundIterate.marker_swap_length
+
+-- P32（2026-11-29，第十二棒 C）：ReemitOrderH（读索引机 + 两趟恒等次序 + 两段任意次序）
+#print axioms PvsNP.ReemitOrderH.pickScan_run
+#print axioms PvsNP.ReemitOrderH.pickScan_tape
+#print axioms PvsNP.ReemitOrderH.reorderId_run
+#print axioms PvsNP.ReemitOrderH.reorderId_tape
+#print axioms PvsNP.ReemitOrderH.twoSegs_rev_tape
+#print axioms PvsNP.ReemitOrderH.twoSegs_id_tape
+#print axioms PvsNP.ReemitOrderH.nineSegs_order
+#print axioms PvsNP.ReemitOrderH.segsTape_append

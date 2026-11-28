@@ -165,3 +165,33 @@ hx  hz^(a+b+1) hz^k  |  ho^b hz ho^a hz  |  hx  D
 
 **未做**：带尾定界 `hz` 的源区（本机要求末段后直接 `hk1`）；§3 的 `hm` 等长标记 + 收尾扫
 （本轮沿用「吃成 `hm`」，收尾扫由 `finish` 一趟完成，`cleanSym` 把 `hm → hz`、`hy → ho`）。
+
+---
+
+## §6 第十二棒（2026-11-29）：`ReemitOrderH`——取段机路线（读索引机 + 两趟恒等次序）
+
+**结论先行（据实说）**：任意 π 的一趟重发**还没建**。本轮交的是取段机的第一块 + 两条真定理：
+
+| 件 | 内容 | 状态 |
+|---|---|---|
+| `pickTM` / `pickδ` | 读索引机：一元索引 `ho^i` 在带上，每读一格改 `hm` 右移，状态恒 40，见 `hy` 停 | 已绿 |
+| `pickScan_run` / `pickScan_out` | 读索引主定理：`run (i+2)` 后索引区变 `hm^(i+1)`，`src` 不动 | 已绿 |
+| `pickScan_tape` / `pickIn_tape` | 入口/出口逐字带串 | 已绿 |
+| decide 实例 ×3 | `i=0`（2 步）、`i=2`（4 步）、`i=2` 中间态仍是状态 40 | 已绿 |
+| `segsTape_append` | 段表切开：`L M` 都非空 ⇒ `segsTape (L++M) = segsTape L ++ hz :: segsTape M` | 已绿 |
+| `reorderId_run` / `reorderId_tape` | **两趟 = 原次序**（任意段表；第 2 趟跑 `ns.reverse`，出口目标区就是 `segsTape ns`） | 已绿 |
+| `twoSegs_rev_tape` / `twoSegs_id_tape` | 两段 `[a,b]`：`b a` 一趟出、`a b` 两趟出 ⇒ **k=2 任意 π 都覆盖** | 已绿 |
+| `nineSegs_order` / `twoSegs_order` | `nineSegs` 的次序就是全倒序（`segsTape_reverse` 的应用） | 已绿 |
+
+**为什么 pick 一趟做不出任意 π（本轮定位到的真障碍，不是猜）**：
+`round_ho`/`round_hz` 的不变式 `curC U g e W r D` 要求「游标与 `hk1` 之间**恰好**是已吃区 `hm^e`」，
+即被搬的段必须**紧贴 `hk1`**（= 段表最后一段）。要搬第 j 段，中间隔着的段既不能原地留（挡住
+`round` 的几何），也不能先搬走（源区不许动）。所以「取第 j 段」= 先把它**换到最右**（相邻换位
+`swapSeg` 那类），再走 `eatStack`——即 §5 的第 3 条路线，不是纯 pick。
+
+**下一步（没做）**：
+1. `swapAdjSeg`：相邻两段换位（`A B → B A`，段长变元、两段都在源区里），有了它 + `segsTape_append`
+   ⇒ 冒泡排序式的 `reemitPerm_run`（索引串 π 当 bubble 脚本，逐 swap 展开）；
+2. 或者把 `pickTM` 扩成「读索引 → 跳到第 i 段左界 → 整个段区左移一格」的滑动版（代价大，相位多）；
+3. 索引串的 λ 编码：`π : List (Fin k)` 用左端 `k` 个 `hy` 块 + `ho` 块的一元脚本区（§3 原方案），
+   本轮只落了「单个 i」的读法（`hm` 标记、状态不随 i 变）。
