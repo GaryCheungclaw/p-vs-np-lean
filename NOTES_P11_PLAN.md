@@ -41,3 +41,22 @@
 `cntRefillH q m g = stampTM (q*m+g+1)`（三段入口 → `hw^(q*m+g)` 块，填充形）+
 接口引理 `nH 块 = nH (cntRev q m g)`（替换合法性）+ 两例 decide。
 真·带驱动乘法（嵌套循环）留给下一轮，规格已写在本文件 Q3。
+
+## 实际交付（commit `3ebb93d` + `a038ff0`）
+
+* ✅ `stampTM N`：⟨N,[],a₀,T⟩ --N 步--> ⟨0,[],hz,hw^N ++ T⟩（逐字 + 步数 + 带长 `+N` + 不停机）；
+* ✅ `mulOnTape a b`（`mulOnTape_run`）：`hw^a ho hw^b ↦ hw^(a*b) ++ hw^a ho hw^b`（填充形，输入块不消耗）；
+* ✅ `cntRefillH q m g`：三段入口 → `hw^(q*m+g)` 块；`cntRefill_steps` / `cntRefill_space` / `cntRefill_noHalt`；两例 decide；
+* ✅ **替换合法性已证**：`stamp_countRun`（计数相吃冲压块：`N+1` 步、状态 `2*(3N)+1`、读头落墙）与
+  `cntRefill_count_matches`（冲压块 vs `cntRev q m g` 喂 `skipMulTM` 后**状态/左带/读头逐字相同**）。
+
+## 已知缺口（下一轮，写清不糊）
+
+1. **几何**：`cntRefillH` 的出口是「读头在冲压块左边」（物理 `hz | hw^N | 原带`），
+   而 `skipMulTM` 入口是「读头在计数器右边、左带 = 计数器 ++ hctr::L0」。两者是**镜像**；
+   zipper 只能「覆写 + 移动」、不能插格，所以把块摆到读数位需要一台「计数器定位/镜像机」
+   （同 P10 的 `skipTraceTM` / `hoForwardTM` 套路，`_run` 一页内可写）。本轮 40 min 内未做。
+2. **乘法不是带驱动**：`q*m+g` 走参数（= 状态预算），与 `skipTraceTM N` / `carryPatchTM q' W g'` 同款；
+   真从一元块现算 `q*m` 需要嵌套循环 + 途中把中间计数写回带子（规格见 Q3），未做。
+3. 卡片要求的 `C*(q*m*g+1)` 乘法口径在 `g = 0` 时无解（`q*m*0+1 = 1` 而增长是 `q*m`），
+   故只给**精确加性**形式 `Δ = q*m+g+1`（`cntRefill_space`）与 `≤ 3*(q*m+g+1)`（`cntRefill_steps_le`）。
