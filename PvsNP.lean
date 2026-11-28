@@ -286,3 +286,5 @@ import PvsNP.EvalPolyMachine
 import PvsNP.StepUniformH
 
 import PvsNP.TabFromH
+
+import PvsNP.NoHaltExtra
