@@ -239,3 +239,5 @@ import PvsNP.RoundTM2
 import PvsNP.RoundTM2Run
 import PvsNP.LoopInstantiate
 import PvsNP.DecodeState
+import PvsNP.DecodeSym
+import PvsNP.DecodeSymRun

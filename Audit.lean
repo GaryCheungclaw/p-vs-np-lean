@@ -917,3 +917,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.DecodeSt.decSt_run
 #print axioms PvsNP.DecodeSt.decSt_run_bl
 #print axioms PvsNP.DecodeSt.decSt_safe
+#print axioms PvsNP.DecodeSym.p12_run
+#print axioms PvsNP.DecodeSym.cntL
+#print axioms PvsNP.DecodeSym.sepToHs
+#print axioms PvsNP.DecodeSym.hsToWall
+#print axioms PvsNP.DecodeSym.decSym_run_nil
+#print axioms PvsNP.DecodeSym.decSym_run_snoc
+#print axioms PvsNP.DecodeSym.decSym_run
+#print axioms PvsNP.DecodeSym.decSym_run_cellsH
+#print axioms PvsNP.DecodeSym.decSym_safe
