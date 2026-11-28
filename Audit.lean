@@ -1470,3 +1470,24 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.WallRoundH.wallToWall_run
 #print axioms PvsNP.WallRoundH.wallToWall_stateOut_eq_rearmTape
 #print axioms PvsNP.WallRoundH.wallToWall_region
+
+-- P31（2026-11-29，第十六棒 A）：整圈迭代 RoundIterate（三元组滚动 realStep + k 圈闭式 + 接预算钟）
+#print axioms PvsNP.RoundIterate.realStep_key
+#print axioms PvsNP.RoundIterate.realStep_precond
+#print axioms PvsNP.RoundIterate.rollFun_idem
+#print axioms PvsNP.RoundIterate.roundIterate_closed
+#print axioms PvsNP.RoundIterate.roundIterate_closed_explicit
+#print axioms PvsNP.RoundIterate.roundIterate_canonical
+#print axioms PvsNP.RoundIterate.stateIn_roll_nf
+#print axioms PvsNP.RoundIterate.stateIn_roll_length
+#print axioms PvsNP.RoundIterate.stateOut_roll
+#print axioms PvsNP.RoundIterate.pRegion_roll
+#print axioms PvsNP.RoundIterate.roundIterate_run
+#print axioms PvsNP.RoundIterate.roundIterate_run_closed
+#print axioms PvsNP.RoundIterate.rounds_full_shape
+#print axioms PvsNP.RoundIterate.rounds_cost_eq_budget
+#print axioms PvsNP.RoundIterate.rounds_budget_joint_shape
+#print axioms PvsNP.RoundIterate.rounds_via_roundSystem
+#print axioms PvsNP.RoundIterate.cell_ne_headcell
+#print axioms PvsNP.RoundIterate.headcell_length
+#print axioms PvsNP.RoundIterate.marker_swap_length
