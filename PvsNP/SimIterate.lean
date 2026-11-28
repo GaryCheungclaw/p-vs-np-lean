@@ -251,5 +251,28 @@ theorem sim_iterate (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W P : ℕ)
         rw [stepDynTM_run_nirrel M dflt W (P - c.state.val) (P - (M.run n c).state.val)]
         exact heq'
 
+/-! ## 6. 终局：跑进 accept/reject 就停在 `.halt` -/
+
+/-- **最终定理（单步仿真到停机）**：被仿真机 `M` 从 `c` 跑 `n` 步进 accept 或 reject
+（前 `n` 步都没停），则本机 `stepDynTM` 跑 `Σ_{i<n} costOf(M.run i c) + 1` 步后停在
+`.halt`，带子仍是 `M.run n c` 的编码（就是 `sim_iterate` 给的那条 `T'`）。 -/
+theorem sim_halts (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W P : ℕ)
+    (c : Cfg (Fin k) (Fin K)) (L1 T : List ΓH) (n : ℕ)
+    (hrep : Rep W (P - c.state.val) c L1 T)
+    (hW : 2 ≤ W) (hok : ∀ i < n, StepOk M W P (M.run i c))
+    (hstop : (M.run n c).state = M.accept ∨ (M.run n c).state = M.reject) :
+    ∃ T_final : List ΓH,
+      (stepDynTM M dflt W (P - c.state.val)).run
+        ((∑ i ∈ Finset.range n, costOf W P M (M.run i c)) + 1)
+        ⟨StR.entry c.state c.head, L1, hs, T⟩
+      = ⟨StR.halt, L1, hs, T_final⟩ := by
+  obtain ⟨Tn, hrepn, heqn⟩ := sim_iterate M dflt W P c L1 T n hrep hW hok
+  refine ⟨Tn, ?_⟩
+  rw [TM.run_add (M := stepDynTM M dflt W (P - c.state.val))]
+  rw [heqn]
+  rw [stepDynTM_run_nirrel M dflt W (P - c.state.val) (P - (M.run n c).state.val)]
+  exact stepDyn_run_halt M dflt W (P - (M.run n c).state.val) (M.run n c).state
+    (M.run n c).head L1 Tn hstop
+
 end SimIterate
 end PvsNP

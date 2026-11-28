@@ -982,3 +982,10 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SimRel.rep_round_right
 #print axioms PvsNP.SimRel.rep_round_stay
 #print axioms PvsNP.SimRel.rep_round_left
+#print axioms PvsNP.SimIterate.costOf_eq_right
+#print axioms PvsNP.SimIterate.costOf_eq_stay
+#print axioms PvsNP.SimIterate.costOf_eq_left
+#print axioms PvsNP.SimIterate.stepDynTM_nirrel
+#print axioms PvsNP.SimIterate.sim_round
+#print axioms PvsNP.SimIterate.sim_iterate
+#print axioms PvsNP.SimIterate.sim_halts

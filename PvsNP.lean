@@ -250,3 +250,4 @@ import PvsNP.DecodeSym
 import PvsNP.DecodeSymRun
 import PvsNP.DecodeSymW
 import PvsNP.SimRel
+import PvsNP.SimIterate
