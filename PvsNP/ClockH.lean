@@ -25,8 +25,14 @@ import PvsNP.HeadTM3
 ## §2 `tickTM`：ΓH 上的二进制**减一**
 
 * `decTM`：`Option Bool` 上的减一（`1` 写零完成 / `0` 借位右走 / 空白下溢拒绝）；
-* `decTM_borrow`：`0^j 1` → `1^j 0`，`j+1` 步，带长不变（`incTM_carry` 的镜像骨架）；
-* `tickTM := decTM.mapSym (optBoolToFin _)` 抬到 `ΓH = Fin 10`，轨迹/空间逐位不变。
+* `decTM_borrow`：头下 `0` 再跟 `j` 个 `0` 和一个 `1`（共 `j+1` 个 0）→ 全清成 `1`、`1` 变 `0`，
+  `j+2` 步，带长不变（`incTM_carry` 的镜像骨架）；
+* `tickTM := decTM.mapSym (optBoolToFin _)` 抬到 `ΓH = Fin 10`，轨迹/空间逐位不变；
+* 初值：`padChainTM` 的出口块**全是非空白**，按「非空白 = 1」读就是全 1 峰值 ⇒ 全省掉置初值相。
+
+> 口径：§1 的块在 `Γ₅`（`c1` 非空白），§2 的走针在 `ΓH`；两者之间「非空白 ↦ `obH (some true)`」
+> 的字母表对齐是装配层的事（`Lookup.CfgH.embSH` 那条路，留给 G5 的 `AnsMachine` 时一并接），
+> 本文件不重复造它。
 
 ## §3 接线
 
@@ -37,6 +43,8 @@ import PvsNP.HeadTM3
 -/
 
 namespace PvsNP
+
+open HeadTM3
 
 /-! ## §1 宽度机 -/
 
@@ -53,11 +61,9 @@ def padCellsTM (k : ℕ) : TM ℕ Γ₅ where
 /-- 常数相的一步：`q < k`、左空、头在空白 ⇒ 写 `c1` 并把旧头格推到右边。 -/
 theorem padCells_step (k j : ℕ) (hj : j < k) (R : List Γ₅) :
     (padCellsTM k).step ⟨j, [], (0 : Γ₅), R⟩ = ⟨j + 1, [], (0 : Γ₅), c1 :: R⟩ := by
-  have hnh : ¬ (padCellsTM k).halted ⟨j, [], (0 : Γ₅), R⟩ := by
-    simp only [TM.halted, padCellsTM]
-    omega
-  simp only [TM.step, if_neg hnh]
-  simp [padCellsTM, TM.move, hj]
+  have hnk : j ≠ k := by omega
+  have hnk1 : j ≠ k + 1 := by omega
+  simp [TM.step, TM.halted, padCellsTM, TM.move, hj, hnk, hnk1]
 
 /-- 常数相：跑 `k` 步，在「左边空 + 头上空白」写出 `k` 格 `c1`，头部回到左边空白。 -/
 theorem padCells_run (k : ℕ) :
@@ -160,4 +166,170 @@ theorem clockWidth_run (n : ℕ) (hn : 1 ≤ n) :
       nlinarith
     omega
 
+
+/-! ## §2 `tickTM`：ΓH 上的二进制减一 -/
+
+/-- 减一：低位在头下。`1` 写 0 完成；`0` 写 1、借位右走；空白 = 借位下溢（拒绝）。 -/
+def decTM : TM (Fin 3) (Option Bool) where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := none
+  inp := some
+  δ := fun q g =>
+    if q = 0 then
+      match g with
+      | some true => (1, some false, Dir.stay)
+      | some false => (0, some true, Dir.right)
+      | none => (2, none, Dir.stay)
+    else (q, g, Dir.stay)
+
+/-- 头下是 1：写 0，完成。 -/
+theorem decTM_step_one (L R : List (Option Bool)) :
+    decTM.run 1 ⟨0, L, some true, R⟩ = ⟨1, L, some false, R⟩ := by
+  simp [TM.run, TM.step, TM.halted, decTM, TM.move]
+
+/-- 头下是 0：写 1，向右借位。 -/
+theorem decTM_step_zero (L : List (Option Bool)) (g : Option Bool) (R : List (Option Bool)) :
+    decTM.run 1 ⟨0, L, some false, g :: R⟩ = ⟨0, some true :: L, g, R⟩ := by
+  simp [TM.run, TM.step, TM.halted, decTM, TM.move]
+
+/-- 头下是空白：借位下溢，进拒绝态。 -/
+theorem decTM_step_none (L R : List (Option Bool)) :
+    decTM.run 1 ⟨0, L, none, R⟩ = ⟨2, L, none, R⟩ := by
+  simp [TM.run, TM.step, TM.halted, decTM, TM.move]
+
+/-- **借位主引理**：`0^(j+1) 1` → `1^(j+1) 0`，跑 `j+2` 步，带长不变（`incTM_carry` 的镜像）。 -/
+theorem decTM_borrow : ∀ (j : ℕ) (L : List (Option Bool)) (R : List (Option Bool)),
+    decTM.run (j + 2) ⟨0, L, some false, List.replicate j (some false) ++ some true :: R⟩ =
+      ⟨1, List.replicate (j + 1) (some true) ++ L, some false, R⟩
+  | 0, L, R => by
+      simp only [List.replicate_zero, List.nil_append]
+      rw [show 0 + 2 = 1 + 1 from rfl, TM.run_add, decTM_step_zero L (some true) R,
+        decTM_step_one (some true :: L) R]
+      simp
+  | j + 1, L, R => by
+      have hstep : decTM.run 1
+          ⟨0, L, some false, List.replicate (j + 1) (some false) ++ some true :: R⟩
+          = ⟨0, some true :: L, some false,
+              List.replicate j (some false) ++ some true :: R⟩ := by
+        rw [show List.replicate (j + 1) (some false) ++ some true :: R
+            = some false :: (List.replicate j (some false) ++ some true :: R) from by
+          rw [List.replicate_succ, List.cons_append]]
+        exact decTM_step_zero L (some false) _
+      rw [show j + 1 + 2 = 1 + (j + 2) from by omega, TM.run_add, hstep,
+        decTM_borrow j (some true :: L) R]
+      simp [replicate_append_cons, replicate_succ_append]
+
+/-- `Option Bool` 装进 `ΓH = Fin 10`（`none ↦ 0` 空白、`some false ↦ 1`、`some true ↦ 2`）。 -/
+def obH : Option Bool → ΓH := optBoolToFin (by decide : 3 ≤ 10)
+
+theorem obH_injective : Function.Injective obH := optBoolToFin_injective _
+
+/-- 钟的空白就是 `obH none = 0`。 -/
+theorem tickTM_blank : (decTM.mapSym obH).blank = (0 : ΓH) := rfl
+
+/-- 走针：ΓH 上的二进制减一（`decTM` 换字母表，轨迹/空间逐位不变）。 -/
+noncomputable def tickTM : TM (Fin 3) ΓH := decTM.mapSym obH
+
+/-- 走针单步（头下 1）：写 0，完成。 -/
+theorem tickTM_step_one (L R : List ΓH) :
+    tickTM.run 1 ⟨0, L, obH (some true), R⟩ = ⟨1, L, obH (some false), R⟩ := by
+  have hinv : ∀ o : Option Bool, Function.invFun obH (obH o) = o :=
+    fun o => Function.leftInverse_invFun obH_injective o
+  simp [tickTM, TM.mapSym, TM.run, TM.step, TM.halted, decTM, TM.move, hinv]
+
+/-- 走针单步（头下 0）：写 1，向右借位。 -/
+theorem tickTM_step_zero (L R : List ΓH) (g : ΓH) :
+    tickTM.run 1 ⟨0, L, obH (some false), g :: R⟩ =
+      ⟨0, obH (some true) :: L, g, R⟩ := by
+  have hinv : ∀ o : Option Bool, Function.invFun obH (obH o) = o :=
+    fun o => Function.leftInverse_invFun obH_injective o
+  simp [tickTM, TM.mapSym, TM.run, TM.step, TM.halted, decTM, TM.move, hinv]
+
+/-- 走针单步（头下空白）：借位下溢，进拒绝态。 -/
+theorem tickTM_step_none (L R : List ΓH) :
+    tickTM.run 1 ⟨0, L, obH none, R⟩ = ⟨2, L, obH none, R⟩ := by
+  have hinv : ∀ o : Option Bool, Function.invFun obH (obH o) = o :=
+    fun o => Function.leftInverse_invFun obH_injective o
+  simp [tickTM, TM.mapSym, TM.run, TM.step, TM.halted, decTM, TM.move, hinv]
+
+/-- **走针借位**（ΓH 版）：`0^(j+1) 1` → `1^(j+1) 0`，`j+2` 步。全 1 块上「减一」走的就是这条骨架。 -/
+theorem tickTM_borrow : ∀ (j : ℕ) (L : List ΓH) (R : List ΓH),
+    tickTM.run (j + 2)
+        ⟨0, L, obH (some false),
+          List.replicate j (obH (some false)) ++ obH (some true) :: R⟩ =
+      ⟨1, List.replicate (j + 1) (obH (some true)) ++ L, obH (some false), R⟩
+  | 0, L, R => by
+      simp only [List.replicate_zero, List.nil_append]
+      rw [show 0 + 2 = 1 + 1 from rfl, TM.run_add, tickTM_step_zero L R (obH (some true)),
+        tickTM_step_one (obH (some true) :: L) R]
+      simp
+  | j + 1, L, R => by
+      have hstep : tickTM.run 1
+          ⟨0, L, obH (some false),
+            List.replicate (j + 1) (obH (some false)) ++ obH (some true) :: R⟩
+          = ⟨0, obH (some true) :: L, obH (some false),
+              List.replicate j (obH (some false)) ++ obH (some true) :: R⟩ := by
+        rw [show List.replicate (j + 1) (obH (some false)) ++ obH (some true) :: R
+            = obH (some false) ::
+                (List.replicate j (obH (some false)) ++ obH (some true) :: R) from by
+          rw [List.replicate_succ, List.cons_append]]
+        exact tickTM_step_zero L _ (obH (some false))
+      rw [show j + 1 + 2 = 1 + (j + 2) from by omega, TM.run_add, hstep,
+        tickTM_borrow j (obH (some true) :: L) R]
+      simp [replicate_append_cons, replicate_succ_append]
+
+/-- 走针借位**不涨空间**（带长一格不差）。 -/
+theorem tickTM_borrow_space (j : ℕ) (L R : List ΓH) :
+    (⟨1, List.replicate (j + 1) (obH (some true)) ++ L, obH (some false), R⟩ :
+        Cfg (Fin 3) ΓH).space =
+      (⟨0, L, obH (some false),
+        List.replicate j (obH (some false)) ++ obH (some true) :: R⟩ : Cfg (Fin 3) ΓH).space := by
+  simp only [Cfg.space, List.length_append, List.length_cons, List.length_replicate]
+  omega
+
+/-! ## §3 接线：钟宽 ≥ 按位存 `configCount` 所需的位数 -/
+
+/-- `1 ≤ n` 时 `3(n+1)² ≤ n³+21`（因式分解：`n³+21-3(n+1)² = (n-3)(n²-6)`）。 -/
+theorem three_sq_le_clockBits (n : ℕ) (hn : 1 ≤ n) : 3 * (n + 1) ^ 2 ≤ clockBits n := by
+  unfold clockBits
+  match n with
+  | 0 => omega
+  | 1 => norm_num
+  | 2 => norm_num
+  | k + 3 =>
+      have hk : (0 : ℕ) ≤ k := Nat.zero_le k
+      nlinarith [Nat.zero_le k, sq_nonneg (k : ℕ)]
+
+/-- 钟宽本身是多项式级：`clockBits n ≤ 4(n+1)³`（钟不会把空间账撑爆）。 -/
+theorem clockBits_le_poly (n : ℕ) (hn : 1 ≤ n) : clockBits n ≤ 4 * (n + 1) ^ 3 := by
+  unfold clockBits
+  match n with
+  | 0 => omega
+  | 1 => norm_num
+  | 2 => norm_num
+  | k + 3 =>
+      nlinarith [Nat.zero_le k, sq_nonneg (k : ℕ), pow_nonneg (Nat.zero_le k) 3]
+
+/-- **接线条 1**：`configCount ≤ 2^{3(n+1)²}`（按位存的位数账）⇒ `≤ 2^{clockBits n}`（钟够宽）。 -/
+theorem clockBits_covers {c n : ℕ} (h : c ≤ 2 ^ (3 * (n + 1) ^ 2)) (hn : 1 ≤ n) :
+    c ≤ 2 ^ clockBits n :=
+  le_trans h (Nat.pow_le_pow_right (by decide : 1 ≤ 2) (three_sq_le_clockBits n hn))
+
+/-- **接线条 2**（查询直连）：长度 `n ≥ 1` 的查询，回答它所需的步数 `≤ 2^{n³+21}`。 -/
+theorem queryClock_covers {w : List Bool} {i S : ℕ} {z : List Bool}
+    (hp : parseQuery w = some (i, S, z)) (hw : 1 ≤ w.length) :
+    configCount (spaceDeciderOf i).k (spaceDeciderOf i).m S ≤ 2 ^ clockBits w.length :=
+  clockBits_covers (queryAnswer_configCount_le hp) hw
+
 end PvsNP
+
+#print axioms PvsNP.padCells_run
+#print axioms PvsNP.clockWidth_run
+#print axioms PvsNP.decTM_borrow
+#print axioms PvsNP.tickTM_borrow
+#print axioms PvsNP.tickTM_borrow_space
+#print axioms PvsNP.clockBits_le_poly
+#print axioms PvsNP.three_sq_le_clockBits
+#print axioms PvsNP.queryClock_covers
