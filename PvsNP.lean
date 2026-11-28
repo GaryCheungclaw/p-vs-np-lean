@@ -284,3 +284,5 @@ import PvsNP.ClockH
 import PvsNP.ExpandTM
 import PvsNP.EvalPolyMachine
 import PvsNP.StepUniformH
+
+import PvsNP.TabFromH

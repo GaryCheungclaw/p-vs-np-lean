@@ -1,4 +1,5 @@
 import PvsNP.StepUniformH
+import PvsNP.TabFromH
 import PvsNP.TuringMachine
 import PvsNP.WalkWall
 import PvsNP.RoundCopy
@@ -1260,3 +1261,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepUniformH.stepUniform_space_right
 #print axioms PvsNP.StepUniformH.demo_table_untouched
 #print axioms PvsNP.StepUniformH.demo_readRegion_left
+
+-- P17（2026-11-29）：值驱动表格展开机 TabFromH（段数从带上一元块读）
+#print axioms PvsNP.TabFromH.phase
+#print axioms PvsNP.TabFromH.sweep
+#print axioms PvsNP.TabFromH.loop_run
+#print axioms PvsNP.TabFromH.inCfg_step
+#print axioms PvsNP.TabFromH.tabFrom_run
+#print axioms PvsNP.TabFromH.loopSteps_le
+#print axioms PvsNP.TabFromH.tabFrom_steps
+#print axioms PvsNP.TabFromH.tabFrom_run_bound
+#print axioms PvsNP.TabFromH.pile_len
+#print axioms PvsNP.TabFromH.segs_len
+#print axioms PvsNP.TabFromH.tabFrom_space
+#print axioms PvsNP.TabFromH.tabFrom_demo2
+#print axioms PvsNP.TabFromH.tabFrom_demo01
