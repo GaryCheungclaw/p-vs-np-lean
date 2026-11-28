@@ -1497,6 +1497,20 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RoundIterate.headcell_length
 #print axioms PvsNP.RoundIterate.marker_swap_length
 
+-- P31（2026-11-29，第十七棒 A）：搬标记机 MarkerSwapH（cell a ++ headcell b ↦ headcell a ++ cell b）
+#print axioms PvsNP.MarkerSwapH.mswap_not_halted
+#print axioms PvsNP.MarkerSwapH.ms_scan_right_aux
+#print axioms PvsNP.MarkerSwapH.ms_scan_left_aux
+#print axioms PvsNP.MarkerSwapH.mswap_run_split
+#print axioms PvsNP.MarkerSwapH.mswap_run
+#print axioms PvsNP.MarkerSwapH.mswap_out_shape
+#print axioms PvsNP.MarkerSwapH.mswap_tapeStr
+#print axioms PvsNP.MarkerSwapH.mswap_demo
+#print axioms PvsNP.MarkerSwapH.mswap_space
+#print axioms PvsNP.MarkerSwapH.mswapTape_spec
+#print axioms PvsNP.MarkerSwapH.roundIterate_with_mswap
+#print axioms PvsNP.MarkerSwapH.roundIterate_with_mswap_chain
+
 -- P32（2026-11-29，第十二棒 C）：ReemitOrderH（读索引机 + 两趟恒等次序 + 两段任意次序）
 #print axioms PvsNP.ReemitOrderH.pickScan_run
 #print axioms PvsNP.ReemitOrderH.pickScan_tape
