@@ -1229,3 +1229,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.BudgetLoopH3.blh3_rejects_iff
 #print axioms PvsNP.BudgetLoopH3.blh3_consume_g3_demo
 #print axioms PvsNP.BudgetLoopH3.blh3_exhaust_g3_demo
+
+-- P8d+（2026-11-28）：G3c/G3e —— 一致膨胀机 + 步数钟宽度/走针
+#print axioms PvsNP.ExpandTM.expand_run
+#print axioms PvsNP.ExpandTM.expand_count_rep
+#print axioms PvsNP.ExpandTM.expand_noHalt
+#print axioms PvsNP.ClockH.clockWidth_run
+#print axioms PvsNP.ClockH.tickTM_borrow
+#print axioms PvsNP.ClockH.three_sq_le_clockBits
+#print axioms PvsNP.ClockH.queryClock_covers
+#print axioms PvsNP.ClockH.clockBits_le_poly
