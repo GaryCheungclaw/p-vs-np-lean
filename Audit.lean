@@ -63,6 +63,7 @@ import PvsNP.DecTM
 import PvsNP.ReemitH
 import PvsNP.RestartTM
 import PvsNP.RoundSystemReal
+import PvsNP.Reemit2H
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1457,3 +1458,6 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.WalkPosH.walkBack_run
 #print axioms PvsNP.WalkPosH.wallRoundTrip_run
 #print axioms PvsNP.WalkPosH.roundTrip_region
+#print axioms PvsNP.Reemit2H.reemitTwo_run
+#print axioms PvsNP.Reemit2H.reemitTwo_tape
+#print axioms PvsNP.Reemit2H.reemitTwo_space
