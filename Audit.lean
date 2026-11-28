@@ -52,6 +52,7 @@ import PvsNP.SetSegTMRun
 import PvsNP.ApplyDynTM
 import PvsNP.StepAccRun
 import PvsNP.ShiftTMRun
+import PvsNP.SetupTMRun
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1046,3 +1047,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ShiftTM.shiftRTM_run
 #print axioms PvsNP.ShiftTM.shiftRTM_run_prev
 #print axioms PvsNP.ShiftTM.shiftRTM_safe
+
+-- E3 摊开机（SetupTMRun）：分相规格 + 主定理 + 步数闭式（2026-11-28）
+#print axioms PvsNP.SetupTM.TOut_eq
+#print axioms PvsNP.SetupTM.margin_one_cons
+#print axioms PvsNP.SetupTM.margin_one
+#print axioms PvsNP.SetupTM.margin_run
+#print axioms PvsNP.SetupTM.exH_one
+#print axioms PvsNP.SetupTM.ex_one
+#print axioms PvsNP.SetupTM.exTail_run
+#print axioms PvsNP.SetupTM.phaseD
+#print axioms PvsNP.SetupTM.home_walk
+#print axioms PvsNP.SetupTM.phaseE
+#print axioms PvsNP.SetupTM.phaseF
+#print axioms PvsNP.SetupTM.setupTM_run_syms
+#print axioms PvsNP.SetupTM.setupTM_run

@@ -1,25 +1,21 @@
 import PvsNP.SetupTM
 
 /-!
-# E3 `setupTM` 的运行规格（部分：表有两处错，见 §10）
+# E3 `setupTM` 的运行规格（完整：分相规格 + 主定理 + 步数闭式）
 
-**已证（真的）**：单步/物理写法一族 `stepR`…`cfS`、计数右行 `rk_mid`/`rk_end`、
+**已证**：单步/物理写法一族 `stepR`…`cfS`、计数右行 `rk_mid`/`rk_end`、
 计数左行 `lk_run`/`lk_run_cf`/`lk_blank`、就地写串 `wr_run`、左行写串 `pw_run`、
 内嵌 `shiftRTM` 的对齐 `sh_step`/`sh_run`/`sh_phase_cf`、
 摊开机第一相 `phaseA`（外壁 + 状态段前缀 `preP` + 尾墙，回到内壁）、
-右行到首格 `phaseC`。
+右边距 `margin_one`/`margin_run`、右行到首格 `phaseC`、
+摊开相 `exH_one`/`ex_one`/`exTail_run`/`phaseD`、
+收尾 `home_walk`/`phaseE`/`phaseF`，以及主定理 `setupTM_run`（含步数闭式
+`setupSteps`；`m=1,W=5` 代入得 223、`m=2` 得 283，与实测一致）。
 
-**卡住（见 §10 与 `NOTES_E3_OBSTRUCTION.md`）**：`SetupTM.sδ` 有两处与设计不符，
-使「左边距」「摊开」「收尾」「主定理」按设计**不可证**：
+`SetupTM.sδ` 在 commit `c151691` 里修过两处（`mg` 多写一格、`sh` 缺宽度参数），
+本文件 §1–§9 的通用件与 `phaseA`/`phaseC` 不受影响，§11 是按**修好后的表**写的。
 
-1. `mg (j+1)` 里 `wr (cellP M W)` 写了两遍（每步两格，而 `lk (W+1)` 只按一格回退），
-   第二格把输入头和**尾墙 `hs` 一起吃拌**，`mg 0` 的 `shiftRTM` 找不到墙；
-2. `ex`/`exH` 用的是 `shδ W`，而设计要 `shiftRTM (W−1)`（每摊一格多留一格空白）。
-
-§10 用 `decide` 在这条**真实的表**上把它们钉死：
-`setupTM_never_halts` 证明 `W=5、m=1`、输入 `[true]` 时机器**永不停机**。
-
-零 sorry、零 admit（没有用 `sorry`/`admit` 假装成功）。
+零 sorry、零 admit。
 -/
 
 namespace PvsNP
@@ -585,8 +581,8 @@ theorem phaseA (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
 
 `phaseC`（右行 `2W+1` 格）只用到 `rk` 引理，与下面 §10 的两处表错无关，照样成立。
 
-`margin_one` / `phaseB` / `ex_*` / `expand_run` / `phaseE` 的「设计意图」规格
-**对本文件的 `sδ` 不成立**：见 §10 的实测反例与 `NOTES_E3_OBSTRUCTION.md`。
+（`SetupTM.sδ` 在 commit `c151691` 已修；§11 就在修好后的表上把
+「左边距」「摊开」「收尾」和主定理全部证完了。）
 -/
 
 /-- `hz^W = hz :: hz^(W−1)`（`W ≥ 1`）。 -/
@@ -611,31 +607,12 @@ theorem phaseC (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
   exact rk_mid M dflt W m (.exH m) (by simp) (2 * W + 1) h1
     (cellP M W ++ cellP M W) hlen b B P hs
 
-/-! ## 10. 阻塞：`sδ` 有两处与设计不符（实测反例）
+/-! ## 10. 旧设计遗留的小工具
 
-`SetupTM.lean` 的 `sδ`（按交接要求**只读、未改一字**）有两处使本文件的「摊开机运行规格」
-**不成立**：
-
-1. **`mg (j+1)` 多写一格**：表里是
-   `sh .go (.bR (cellP) (.wr (cellP) (.lk (W+1) (.mg j))))`。
-   `bR` 走一格、`wr` 写 `W` 格（正好吃掉 `shiftRTM W` 插进来的 `W` 格空白），
-   紧接着**第二个 `wr (cellP)` 又写 `W` 格**——于是每步 `mg` 写**两格** `cellP`，
-   而 `lk (W+1)` 只按**一格**回退。设计（`SetupTM` 头 ④、`NOTES_E2`）是一步一格。
-   后果：第二格把输入头 `W` 个符号**连同尾墙 `hs` 一起覆写**；下一步 `mg 0` 的
-   `shiftRTM` 再也找不到尾墙，`seek` 永远向右跑 → **机器永不停机**（见 `setupTM_never_halts`）。
-   修法：删掉那个多余的 `.wr (cellP M W)`，即 `mg (j+1)` 的下一态改为
-   `.lk (W + 1) (.mg j)`。
-
-2. **摊开相的位移宽了一格**：`ex`/`exH` 用 `sh .go`，而 `sh` 一律委托给 `shδ W`
-   （机器参数 `W`）；设计要 `shiftRTM (W−1)`（`SetupTM` 头 ⑥）。
-   插 `W` 格空白却只写 `W` 格（墙格 + `W−1` 格空白）⇒ 每摊一格多留一格空白，
-   下一轮读到的「输入符号」其实是空白。
-   修法：`StCtx.sh` 加宽度参数（`sh (w : ℕ) (s : StSh) (next)`），`mg` 用 `sh W`、`ex/exH` 用 `sh (W-1)`；
-   §6 的 `sh_*` 引理只多带一个 `w`，陈述形状不变。
-
-这两处都不改陈述就无法自圆：`margin_one` / `phaseB` / `expand_run` 的「意图规格」
-在现在的表上**假**，所以本文件不写它们（不硬凑）。`phaseC` 与 §1–§8 的通用件是真的，照留。
--/
+历史：修表前这里曾用 `decide` 在旧表上钉死两处设计错（`mg` 每步多写一格、
+`ex` 用了 `shδ W` 而非 `shiftRTM (W−1)`）。两处在 commit `c151691` 已修，
+对应的反例见证已删。下面只留两件与新旧表都无关的小工具：
+`M1`（见证机）与 `seek_state`（`seek` 在右带全空时永远右移）。 -/
 
 /-- 见证机：1 态 1 符、`inp _ = 0`、恒 `stay`。 -/
 def M1 : TM (Fin 1) (Fin 1) where
@@ -665,6 +642,509 @@ theorem seek_state (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m w : ℕ)
     exact (show ((setupTM M dflt W m).run n
         ((setupTM M dflt W m).step ⟨Sum.inl (StCtx.sh w StSh.seek next), L, hz, []⟩)).state
         = Sum.inl (StCtx.sh w StSh.seek next) from by rw [hstep]; exact ih (hz :: L))
+
+/-! ## 11. 输出编码与步数闭式 -/
+
+/-- 输出的整条带子（物理左→右；不含读头所停的那额外外墙 `hs`）。 -/
+def TOut (M : TM (Fin k) (Fin K)) (W v₀ : ℕ) (vs : List ℕ) : List ΓH :=
+  hz :: (List.replicate (M.start.val + 1) ho ++
+    (List.replicate (2 * k + 1 - M.start.val) hz ++
+      (hs :: (cellP M W ++ (cellP M W ++
+        (headcell W v₀ ++ (cellsOf W vs ++ [hm])))))))
+
+/-- 摊开一格的开销：`shiftSteps (W−1) |S| + W + 2`。 -/
+def cellSteps (W len : ℕ) : ℕ := (len + 3 + (len + 1) * (2 * (W - 1) + 1)) + W + 2
+
+/-- 摊开 `k` 格的总步数。 -/
+def expandSteps (W : ℕ) : ℕ → ℕ
+  | 0 => 0
+  | k + 1 => expandSteps W k + cellSteps W k
+
+/-- 左边距两轮 + 进 `rk` 一步。 -/
+def marginSteps (W m : ℕ) : ℕ :=
+  (m + 3 + (m + 1) * (2 * W + 1) + (2 * W + 5)) +
+    ((W + m) + 3 + (W + m + 1) * (2 * W + 1) + (2 * W + 5)) + 1
+
+/-- 整机步数闭式。 -/
+def setupSteps (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ) : ℕ :=
+  4 * k + 16 + 2 * m +
+    (marginSteps W m + (2 * W + 2 +
+      (expandSteps W m + (W * (m + 2) + 4 + (2 * k + 6)))))
+
+theorem TOut_eq (M : TM (Fin k) (Fin K)) (W v₀ : ℕ) (vs : List ℕ) :
+    TOut M W v₀ vs
+      = preCell M ++ (hs :: (cellP M W ++ (cellP M W ++
+          (headcell W v₀ ++ (cellsOf W vs ++ [hm]))))) := by
+  simp only [TOut, preCell_eq, List.cons_append, List.append_assoc]
+
+theorem shiftSteps_of_length {W : ℕ} {S : List ΓH} {m : ℕ} (h : S.length = m) :
+    shiftSteps W S = m + 3 + (m + 1) * (2 * W + 1) := by
+  rw [shiftSteps, h]
+
+theorem hs_notMem_headcell (W v : ℕ) : hs ∉ headcell W v := by
+  simp only [headcell]
+  intro h
+  rcases List.mem_cons.mp h with h1 | h1
+  · exact hs_ne_hhd h1
+  · exact hs_notMem_cbody W v h1
+
+/-! ### 11.1 左边距（`mg`） -/
+
+/-- 左边距一步（`mg (j+1) → mg j`）：插 `W` 格空白、写一格 `cellP`、左行回内墙。 -/
+theorem margin_one_cons (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
+    (hW : 2 ≤ W) (hK : K + 3 ≤ W) (j : ℕ) (P : List ΓH) (s : ΓH) (ss : List ΓH)
+    (hS : hs ∉ s :: ss) :
+    (setupTM M dflt W m).run (shiftSteps W (s :: ss) + (2 * W + 5))
+      (Cf (Sum.inl (.mg (j + 1))) P hs ((s :: ss) ++ [hs]))
+      = Cf (Sum.inl (.mg j)) P hs ((cellP M W ++ (s :: ss)) ++ [hs]) := by
+  have hcell : (cellP M W).length = W := cellP_length M hK
+  have hne : (cellP M W) ≠ [] := by simp [cellP, cell]
+  have s1 : (setupTM M dflt W m).run 1
+      (Cf (Sum.inl (.mg (j + 1))) P hs ((s :: ss) ++ [hs]))
+      = Cf (Sum.inl (.sh W .go (.bR (cellP M W) (.lk (W + 1) (.mg j))))) P hs
+          ((s :: ss) ++ [hs]) :=
+    cfS M dflt W m (ctx_ne_dead _ (by simp)) (ctx_ne_dead _ (by simp))
+      (dMg M dflt W m j hs) P
+  have s2 : (setupTM M dflt W m).run (shiftSteps W (s :: ss) + 1)
+      (Cf (Sum.inl (.sh W .go (.bR (cellP M W) (.lk (W + 1) (.mg j))))) P hs
+        ((s :: ss) ++ [hs]))
+      = Cf (Sum.inl (.bR (cellP M W) (.lk (W + 1) (.mg j)))) P hs
+          (List.replicate W hz ++ (s :: ss) ++ [hs]) :=
+    sh_phase_cf M dflt W m W (by omega) (.bR (cellP M W) (.lk (W + 1) (.mg j)))
+      (by simp) P (s :: ss) hS
+  have s3 : (setupTM M dflt W m).run 1
+      (Cf (Sum.inl (.bR (cellP M W) (.lk (W + 1) (.mg j)))) P hs
+        (List.replicate W hz ++ (s :: ss) ++ [hs]))
+      = Cf (Sum.inl (.wr (cellP M W) (.lk (W + 1) (.mg j)))) (P ++ [hs]) hz
+          (List.replicate (W - 1) hz ++ (s :: ss) ++ [hs]) := by
+    rw [show List.replicate W hz ++ (s :: ss) ++ [hs]
+        = hz :: (List.replicate (W - 1) hz ++ (s :: ss) ++ [hs]) from by
+      simp only [repW (show 1 ≤ W by omega), List.cons_append]]
+    exact cfR M dflt W m (ctx_ne_dead _ (by simp)) (ctx_ne_dead _ (by simp))
+      (dB M dflt W m (cellP M W) (.lk (W + 1) (.mg j)) hs) P
+  have s4 : (setupTM M dflt W m).run (cellP M W).length
+      (Cf (Sum.inl (.wr (cellP M W) (.lk (W + 1) (.mg j)))) (P ++ [hs]) hz
+        (List.replicate (W - 1) hz ++ (s :: ss) ++ [hs]))
+      = Cf (Sum.inl (.lk (W + 1) (.mg j))) ((P ++ [hs]) ++ cellP M W) s (ss ++ [hs]) := by
+    have h := wr_run M dflt W m (.lk (W + 1) (.mg j)) (by simp) (cellP M W)
+      (List.replicate (W - 1) hz) hne s (ss ++ [hs])
+      (by rw [List.length_replicate, hcell]; omega) (P ++ [hs]) hz
+    simpa only [List.cons_append, List.append_assoc] using h
+  have s5 : (setupTM M dflt W m).run ((W + 1) + 1)
+      (Cf (Sum.inl (.lk (W + 1) (.mg j))) ((P ++ [hs]) ++ cellP M W) s (ss ++ [hs]))
+      = Cf (Sum.inl (.mg j)) P hs ((cellP M W ++ (s :: ss)) ++ [hs]) := by
+    have h := lk_run_cf M dflt W m (.mg j) (by simp) (W + 1) (by omega)
+      (cellP M W).reverse (by rw [List.length_reverse, hcell]; omega) hs P.reverse s (ss ++ [hs])
+    rw [show ((cellP M W).reverse ++ hs :: P.reverse).reverse = (P ++ [hs]) ++ cellP M W from by
+        simp [List.reverse_append, List.reverse_cons, List.append_assoc]] at h
+    simpa only [List.cons_append, List.append_assoc, List.reverse_reverse] using h
+  have hT : shiftSteps W (s :: ss) + (2 * W + 5)
+      = 1 + ((shiftSteps W (s :: ss) + 1) + (1 + ((cellP M W).length + ((W + 1) + 1)))) := by
+    rw [hcell]; ring
+  rw [hT, TM.run_add, s1, TM.run_add, s2, TM.run_add, s3, TM.run_add, s4]
+  exact s5
+
+/-- 左边距一步（任意非空 `S`）。 -/
+theorem margin_one (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
+    (hW : 2 ≤ W) (hK : K + 3 ≤ W) (j : ℕ) (P S : List ΓH)
+    (hS : hs ∉ S) (hne : S ≠ []) :
+    (setupTM M dflt W m).run (shiftSteps W S + (2 * W + 5))
+      (Cf (Sum.inl (.mg (j + 1))) P hs (S ++ [hs]))
+      = Cf (Sum.inl (.mg j)) P hs ((cellP M W ++ S) ++ [hs]) := by
+  cases S with
+  | nil => exact absurd rfl hne
+  | cons s ss => exact margin_one_cons M dflt W m hW hK j P s ss hS
+
+/-- 两轮左边距 + 进 `rk` 一步。 -/
+theorem margin_run (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
+    (hW : 2 ≤ W) (hK : K + 3 ≤ W) (P : List ΓH) (s : ΓH) (ss : List ΓH)
+    (hS : hs ∉ s :: ss) (hmlen : (s :: ss).length = m) :
+    (setupTM M dflt W m).run (marginSteps W m)
+      (Cf (Sum.inl (.mg 2)) P hs ((s :: ss) ++ [hs]))
+      = Cf (Sum.inl (.rk (2 * W + 1) (.exH m))) P hs
+          ((cellP M W ++ (cellP M W ++ (s :: ss))) ++ [hs]) := by
+  have hcell : (cellP M W).length = W := cellP_length M hK
+  have hne2 : (cellP M W ++ (s :: ss)) ≠ [] := by simp [cellP, cell]
+  have hS2 : hs ∉ cellP M W ++ (s :: ss) := by
+    rw [List.mem_append]
+    intro h
+    rcases h with h | h
+    · exact cellP_notMem M W h
+    · exact hS h
+  have h1 : (setupTM M dflt W m).run (shiftSteps W (s :: ss) + (2 * W + 5))
+      (Cf (Sum.inl (.mg 2)) P hs ((s :: ss) ++ [hs]))
+      = Cf (Sum.inl (.mg 1)) P hs ((cellP M W ++ (s :: ss)) ++ [hs]) :=
+    margin_one M dflt W m hW hK 1 P (s :: ss) hS (by simp)
+  have h2 : (setupTM M dflt W m).run
+      (shiftSteps W (cellP M W ++ (s :: ss)) + (2 * W + 5))
+      (Cf (Sum.inl (.mg 1)) P hs ((cellP M W ++ (s :: ss)) ++ [hs]))
+      = Cf (Sum.inl (.mg 0)) P hs
+          ((cellP M W ++ (cellP M W ++ (s :: ss))) ++ [hs]) :=
+    margin_one M dflt W m hW hK 0 P (cellP M W ++ (s :: ss)) hS2 hne2
+  have h3 : (setupTM M dflt W m).run 1
+      (Cf (Sum.inl (.mg 0)) P hs
+        ((cellP M W ++ (cellP M W ++ (s :: ss))) ++ [hs]))
+      = Cf (Sum.inl (.rk (2 * W + 1) (.exH m))) P hs
+          ((cellP M W ++ (cellP M W ++ (s :: ss))) ++ [hs]) :=
+    cfS M dflt W m (ctx_ne_dead _ (by simp)) (ctx_ne_dead _ (by simp))
+      (dMgZero M dflt W m hs) P
+  have hm : marginSteps W m
+      = (shiftSteps W (s :: ss) + (2 * W + 5)) +
+        ((shiftSteps W (cellP M W ++ (s :: ss)) + (2 * W + 5)) + 1) := by
+    rw [marginSteps, shiftSteps_of_length hmlen,
+      shiftSteps_of_length (show (cellP M W ++ (s :: ss)).length = W + m from by
+        rw [List.length_append, hcell, hmlen])]
+    ring
+  rw [hm, TM.run_add, h1, TM.run_add, h2]
+  exact h3
+
+/-! ### 11.2 摊开相（`exH`/`ex`） -/
+
+/-- 摊开头格一格。 -/
+theorem exH_one (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ) (hW : 2 ≤ W)
+    (n : ℕ) (P : List ΓH) (g : ΓH) (S : List ΓH) (hS : hs ∉ S)
+    (hv : vOf M g + 2 ≤ W) :
+    (setupTM M dflt W m).run (shiftSteps (W - 1) S + (W + 2))
+      (Cf (Sum.inl (.exH (n + 1))) P g (S ++ [hs]))
+      = Cf (Sum.inl (.ex (vOf M g) n)) (P ++ headcell W (vOf M g))
+          ((S ++ [hs]).headD hz) ((S ++ [hs]).tail) := by
+  have hpat : (headcell W (vOf M g)).length = W := headcellLen hv
+  have hne : (headcell W (vOf M g)) ≠ [] := by simp [headcell]
+  have s1 : (setupTM M dflt W m).run 1
+      (Cf (Sum.inl (.exH (n + 1))) P g (S ++ [hs]))
+      = Cf (Sum.inl (.sh (W - 1) .go
+          (.wr (headcell W (vOf M g)) (.ex (vOf M g) n)))) P hs (S ++ [hs]) := by
+    have h := cfS (S := S ++ [hs]) M dflt W m (ctx_ne_dead _ (by simp))
+      (ctx_ne_dead _ (by simp)) (dExHSucc M dflt W m n g) P
+    simpa only [headcell] using h
+  have s2 : (setupTM M dflt W m).run (shiftSteps (W - 1) S + 1)
+      (Cf (Sum.inl (.sh (W - 1) .go
+        (.wr (headcell W (vOf M g)) (.ex (vOf M g) n)))) P hs (S ++ [hs]))
+      = Cf (Sum.inl (.wr (headcell W (vOf M g)) (.ex (vOf M g) n))) P hs
+          (List.replicate (W - 1) hz ++ S ++ [hs]) :=
+    sh_phase_cf M dflt W m (W - 1) (by omega)
+      (.wr (headcell W (vOf M g)) (.ex (vOf M g) n)) (by simp) P S hS
+  have s3 : (setupTM M dflt W m).run (headcell W (vOf M g)).length
+      (Cf (Sum.inl (.wr (headcell W (vOf M g)) (.ex (vOf M g) n))) P hs
+        (List.replicate (W - 1) hz ++ S ++ [hs]))
+      = Cf (Sum.inl (.ex (vOf M g) n)) (P ++ headcell W (vOf M g))
+          ((S ++ [hs]).headD hz) ((S ++ [hs]).tail) := by
+    have h := wr_run M dflt W m (.ex (vOf M g) n) (by simp) (headcell W (vOf M g))
+      (List.replicate (W - 1) hz) hne ((S ++ [hs]).headD hz) ((S ++ [hs]).tail)
+      (by rw [List.length_replicate, hpat]; omega) P hs
+    simpa only [List.append_assoc, headD_cons_tail (S ++ [hs]) hz (by simp)] using h
+  have hT : shiftSteps (W - 1) S + (W + 2)
+      = 1 + ((shiftSteps (W - 1) S + 1) + (headcell W (vOf M g)).length) := by
+    rw [hpat]; ring
+  rw [hT, TM.run_add, s1, TM.run_add, s2]
+  exact s3
+
+/-- 摊开普通格一格。 -/
+theorem ex_one (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ) (hW : 2 ≤ W)
+    (v₀ n : ℕ) (P : List ΓH) (g : ΓH) (S : List ΓH) (hS : hs ∉ S)
+    (hv : vOf M g + 2 ≤ W) :
+    (setupTM M dflt W m).run (shiftSteps (W - 1) S + (W + 2))
+      (Cf (Sum.inl (.ex v₀ (n + 1))) P g (S ++ [hs]))
+      = Cf (Sum.inl (.ex v₀ n)) (P ++ cell W (vOf M g))
+          ((S ++ [hs]).headD hz) ((S ++ [hs]).tail) := by
+  have hpat : (cell W (vOf M g)).length = W := by
+    simp only [cell, List.length_cons, cbody_length W (vOf M g) hv]; omega
+  have hne : (cell W (vOf M g)) ≠ [] := by simp [cell]
+  have s1 : (setupTM M dflt W m).run 1
+      (Cf (Sum.inl (.ex v₀ (n + 1))) P g (S ++ [hs]))
+      = Cf (Sum.inl (.sh (W - 1) .go
+          (.wr (cell W (vOf M g)) (.ex v₀ n)))) P hs (S ++ [hs]) := by
+    have h := cfS (S := S ++ [hs]) M dflt W m (ctx_ne_dead _ (by simp))
+      (ctx_ne_dead _ (by simp)) (dExSucc M dflt W m v₀ n g) P
+    simpa only [cell] using h
+  have s2 : (setupTM M dflt W m).run (shiftSteps (W - 1) S + 1)
+      (Cf (Sum.inl (.sh (W - 1) .go
+        (.wr (cell W (vOf M g)) (.ex v₀ n)))) P hs (S ++ [hs]))
+      = Cf (Sum.inl (.wr (cell W (vOf M g)) (.ex v₀ n))) P hs
+          (List.replicate (W - 1) hz ++ S ++ [hs]) :=
+    sh_phase_cf M dflt W m (W - 1) (by omega)
+      (.wr (cell W (vOf M g)) (.ex v₀ n)) (by simp) P S hS
+  have s3 : (setupTM M dflt W m).run (cell W (vOf M g)).length
+      (Cf (Sum.inl (.wr (cell W (vOf M g)) (.ex v₀ n))) P hs
+        (List.replicate (W - 1) hz ++ S ++ [hs]))
+      = Cf (Sum.inl (.ex v₀ n)) (P ++ cell W (vOf M g))
+          ((S ++ [hs]).headD hz) ((S ++ [hs]).tail) := by
+    have h := wr_run M dflt W m (.ex v₀ n) (by simp) (cell W (vOf M g))
+      (List.replicate (W - 1) hz) hne ((S ++ [hs]).headD hz) ((S ++ [hs]).tail)
+      (by rw [List.length_replicate, hpat]; omega) P hs
+    simpa only [List.append_assoc, headD_cons_tail (S ++ [hs]) hz (by simp)] using h
+  have hT : shiftSteps (W - 1) S + (W + 2)
+      = 1 + ((shiftSteps (W - 1) S + 1) + (cell W (vOf M g)).length) := by
+    rw [hpat]; ring
+  rw [hT, TM.run_add, s1, TM.run_add, s2]
+  exact s3
+
+/-- 摊开后续普通格：`ex v₀ (|syms|+1)` 把 `syms` 全摊完，停在 `ex v₀ 0`。 -/
+theorem exTail_run (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ) (hW : 2 ≤ W)
+    (v₀ : ℕ) :
+    ∀ (syms : List ΓH) (g : ΓH), (∀ x ∈ g :: syms, vOf M x + 2 ≤ W) →
+      hs ∉ syms → ∀ (P : List ΓH),
+      (setupTM M dflt W m).run (expandSteps W (syms.length + 1))
+        (Cf (Sum.inl (.ex v₀ (syms.length + 1))) P g (syms ++ [hs]))
+        = Cf (Sum.inl (.ex v₀ 0))
+            (P ++ cell W (vOf M g) ++ cellsOf W (syms.map (vOf M))) hs [] := by
+  intro syms
+  induction syms with
+  | nil =>
+    intro g hv hS P
+    have hstep : expandSteps W (0 + 1) = shiftSteps (W - 1) [] + (W + 2) := by
+      simp only [expandSteps, cellSteps, shiftSteps, List.length_nil]
+      ring
+    have h := ex_one M dflt W m hW v₀ 0 P g [] hS (hv g (by simp))
+    simp only [List.length_nil, List.nil_append]
+    rw [hstep]
+    simpa only [List.nil_append, Nat.zero_add, cellsOf, List.flatMap_nil, List.map_nil,
+      List.append_nil, List.headD_cons, List.tail_cons] using h
+  | cons s ss ih =>
+    intro g hv hS P
+    have hv' : ∀ x ∈ s :: ss, vOf M x + 2 ≤ W := fun x hx => hv x (by simp [hx])
+    have hS' : hs ∉ ss := fun h => hS (by simp [h])
+    have hround : (setupTM M dflt W m).run (shiftSteps (W - 1) (s :: ss) + (W + 2))
+        (Cf (Sum.inl (.ex v₀ (ss.length + 1 + 1))) P g ((s :: ss) ++ [hs]))
+        = Cf (Sum.inl (.ex v₀ (ss.length + 1))) (P ++ cell W (vOf M g)) s (ss ++ [hs]) := by
+      have h := ex_one M dflt W m hW v₀ (ss.length + 1) P g (s :: ss) hS (hv g (by simp))
+      simpa only [List.cons_append, List.headD_cons, List.tail_cons] using h
+    have hih := ih s hv' hS' (P ++ cell W (vOf M g))
+    have hsteps : expandSteps W (ss.length + 1 + 1)
+        = (shiftSteps (W - 1) (s :: ss) + (W + 2)) + expandSteps W (ss.length + 1) := by
+      simp only [expandSteps, cellSteps, shiftSteps, List.length_cons]
+      ring
+    rw [show (s :: ss).length + 1 = ss.length + 1 + 1 from rfl, hsteps, TM.run_add,
+      hround, hih]
+    simp only [List.map_cons, cellsOf, List.flatMap_cons]
+    rw [List.append_assoc]
+
+/-- 摊开相：`exH (|syms|+1)` 把 `syms` 全摊完（第一格是头格），停在 `ex v₀ 0`。 -/
+theorem phaseD (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ) (hW : 2 ≤ W) :
+    ∀ (syms : List ΓH) (g : ΓH), (∀ x ∈ g :: syms, vOf M x + 2 ≤ W) →
+      hs ∉ syms → ∀ (P : List ΓH),
+      (setupTM M dflt W m).run (expandSteps W (syms.length + 1))
+        (Cf (Sum.inl (.exH (syms.length + 1))) P g (syms ++ [hs]))
+        = Cf (Sum.inl (.ex (vOf M g) 0))
+            (P ++ headcell W (vOf M g) ++ cellsOf W (syms.map (vOf M))) hs [] := by
+  intro syms
+  induction syms with
+  | nil =>
+    intro g hv hS P
+    have hstep : expandSteps W (0 + 1) = shiftSteps (W - 1) [] + (W + 2) := by
+      simp only [expandSteps, cellSteps, shiftSteps, List.length_nil]
+      ring
+    have h := exH_one M dflt W m hW 0 P g [] hS (hv g (by simp))
+    simp only [List.length_nil, List.nil_append]
+    rw [hstep]
+    simpa only [List.nil_append, Nat.zero_add, cellsOf, List.flatMap_nil, List.map_nil,
+      List.append_nil, List.headD_cons, List.tail_cons] using h
+  | cons s ss ih =>
+    intro g hv hS P
+    have hv' : ∀ x ∈ s :: ss, vOf M x + 2 ≤ W := fun x hx => hv x (by simp [hx])
+    have hS' : hs ∉ ss := fun h => hS (by simp [h])
+    have hround : (setupTM M dflt W m).run (shiftSteps (W - 1) (s :: ss) + (W + 2))
+        (Cf (Sum.inl (.exH (ss.length + 1 + 1))) P g ((s :: ss) ++ [hs]))
+        = Cf (Sum.inl (.ex (vOf M g) (ss.length + 1)))
+            (P ++ headcell W (vOf M g)) s (ss ++ [hs]) := by
+      have h := exH_one M dflt W m hW (ss.length + 1) P g (s :: ss) hS (hv g (by simp))
+      simpa only [List.cons_append, List.headD_cons, List.tail_cons] using h
+    have hih := exTail_run M dflt W m hW (vOf M g) ss s hv' hS'
+      (P ++ headcell W (vOf M g))
+    have hsteps : expandSteps W (ss.length + 1 + 1)
+        = (shiftSteps (W - 1) (s :: ss) + (W + 2)) + expandSteps W (ss.length + 1) := by
+      simp only [expandSteps, cellSteps, shiftSteps, List.length_cons]
+      ring
+    rw [show (s :: ss).length + 1 = ss.length + 1 + 1 from rfl, hsteps, TM.run_add,
+      hround, hih]
+    simp only [List.map_cons, cellsOf, List.flatMap_cons]
+    rw [List.append_assoc]
+
+/-! ### 11.3 收尾（`home`/`lk`/`fin`） -/
+
+/-- `home` 左行穿过 `C`（不含 `hs`）到内墙，进 `lk (2k+4) (fin v₀)`。 -/
+theorem home_walk (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ) (v₀ : ℕ)
+    (C : List ΓH) :
+    ∀ (hC : hs ∉ C) (hd : ΓH), hd ≠ hs → ∀ (S : List ΓH),
+      (setupTM M dflt W m).run (C.length + 2)
+        (Cf (Sum.inl (.home v₀)) (preP M ++ hs :: C) hd S)
+        = Cf (Sum.inl (.lk (2 * k + 4) (StCtx.fin v₀))) (preP M) hs (C ++ (hd :: S)) := by
+  induction C using List.reverseRecOn with
+  | nil =>
+    intro hC hd hhd S
+    have h1 : (setupTM M dflt W m).run 1
+        (Cf (Sum.inl (.home v₀)) (preP M ++ [hs]) hd S)
+        = Cf (Sum.inl (.home v₀)) (preP M) hs (hd :: S) :=
+      cfL M dflt W m (ctx_ne_dead _ (by simp)) (ctx_ne_dead _ (by simp))
+        (dHomeOther M dflt W m v₀ hd hhd) (preP M)
+    have h2 : (setupTM M dflt W m).run 1
+        (Cf (Sum.inl (.home v₀)) (preP M) hs (hd :: S))
+        = Cf (Sum.inl (.lk (2 * k + 4) (StCtx.fin v₀))) (preP M) hs (hd :: S) :=
+      cfS M dflt W m (ctx_ne_dead _ (by simp)) (ctx_ne_dead _ (by simp))
+        (dHomeWall M dflt W m v₀) (preP M)
+    rw [show ([] : List ΓH).length + 2 = 1 + 1 from rfl, TM.run_add, h1, h2]
+    rfl
+  | append_singleton C' c ih =>
+    intro hC hd hhd S
+    have hc : c ≠ hs := fun h => hC (by simp [h])
+    have hC' : hs ∉ C' := fun h => hC (by simp [h])
+    have hstep : (setupTM M dflt W m).run 1
+        (Cf (Sum.inl (.home v₀)) (preP M ++ hs :: (C' ++ [c])) hd S)
+        = Cf (Sum.inl (.home v₀)) (preP M ++ hs :: C') c (hd :: S) := by
+      have h : (setupTM M dflt W m).run 1
+          (Cf (Sum.inl (.home v₀)) ((preP M ++ hs :: C') ++ [c]) hd S)
+          = Cf (Sum.inl (.home v₀)) (preP M ++ hs :: C') c (hd :: S) :=
+        cfL (a := hd) (S := S) M dflt W m (ctx_ne_dead _ (by simp))
+          (ctx_ne_dead _ (by simp)) (dHomeOther M dflt W m v₀ hd hhd) (preP M ++ hs :: C')
+      simpa only [List.cons_append, List.append_assoc] using h
+    have hlen : (C' ++ [c]).length + 2 = 1 + (C'.length + 2) := by
+      simp only [List.length_append, List.length_cons, List.length_nil]; omega
+    rw [hlen, TM.run_add, hstep, ih hC' c hc (hd :: S)]
+    simp only [List.cons_append, List.append_assoc, List.nil_append]
+
+/-- 收尾：尾墙改 `hm`，左行回内墙。 -/
+theorem phaseE (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ) (v₀ : ℕ)
+    (C : List ΓH) (hC : hs ∉ C) (hlen : C.length = W * (m + 2)) :
+    (setupTM M dflt W m).run (C.length + 4)
+      (Cf (Sum.inl (.ex v₀ 0)) (preP M ++ hs :: C) hs [])
+      = Cf (Sum.inl (.lk (2 * k + 4) (StCtx.fin v₀))) (preP M) hs (C ++ [hm]) := by
+  have s1 : (setupTM M dflt W m).run 1
+      (Cf (Sum.inl (.ex v₀ 0)) (preP M ++ hs :: C) hs [])
+      = Cf (Sum.inl (.hmw v₀)) (preP M ++ hs :: C) hm [] :=
+    cfS M dflt W m (ctx_ne_dead _ (by simp)) (ctx_ne_dead _ (by simp))
+      (dExZero M dflt W m v₀ hs) (preP M ++ hs :: C)
+  have s2 : (setupTM M dflt W m).run 1
+      (Cf (Sum.inl (.hmw v₀)) (preP M ++ hs :: C) hm [])
+      = Cf (Sum.inl (.home v₀)) (preP M ++ hs :: C) hm [] :=
+    cfS M dflt W m (ctx_ne_dead _ (by simp)) (ctx_ne_dead _ (by simp))
+      (dHmw M dflt W m v₀ hm) (preP M ++ hs :: C)
+  have s3 := home_walk M dflt W m v₀ C hC hm (by decide) []
+  have hT : C.length + 4 = 1 + (1 + (C.length + 2)) := by omega
+  rw [hT, TM.run_add, s1, TM.run_add, s2]
+  exact s3
+
+/-- 收尾：左行 `2k+4` 回外壁，`fin` 写 `hs` 交棒 `StA`。 -/
+theorem phaseF (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ) (v₀ : ℕ) (S : List ΓH) :
+    (setupTM M dflt W m).run (2 * k + 6)
+      (Cf (Sum.inl (.lk (2 * k + 4) (StCtx.fin v₀))) (preP M) hs S)
+      = Cf (Sum.inr (Sum.inl (StR.entry M.start (finOf dflt v₀)))) [] hs
+          (preCell M ++ (hs :: S)) := by
+  have h1 : (setupTM M dflt W m).run ((2 * k + 4) + 1)
+      (Cf (Sum.inl (.lk (2 * k + 4) (StCtx.fin v₀))) (preP M) hs S)
+      = Cf (Sum.inl (.fin v₀)) [] hs (preCell M ++ (hs :: S)) := by
+    have h := lk_run_cf M dflt W m (.fin v₀) (by simp) (2 * k + 4) (by omega)
+      (preCell M).reverse (by rw [List.length_reverse, preCell_length]; omega) hs [] hs S
+    rw [show ((preCell M).reverse ++ [hs]).reverse = preP M from by
+        rw [preP_eq]; simp [List.reverse_append]] at h
+    simpa only [List.reverse_reverse, List.reverse_nil] using h
+  have h2 : (setupTM M dflt W m).run 1
+      (Cf (Sum.inl (.fin v₀)) [] hs (preCell M ++ (hs :: S)))
+      = Cf (Sum.inr (Sum.inl (StR.entry M.start (finOf dflt v₀)))) [] hs
+          (preCell M ++ (hs :: S)) :=
+    cfS M dflt W m (ctx_ne_dead _ (by simp)) (ctx_ne_dead _ (by simp))
+      (dFin M dflt W m v₀ hs) []
+  rw [show 2 * k + 6 = ((2 * k + 4) + 1) + 1 from by ring, TM.run_add, h1]
+  exact h2
+
+/-! ### 11.4 主定理 -/
+
+/-- 摊开机主定理（符号版）：从任意非空输入串 `h₀ :: ss` 出发，`setupSteps` 步后交棒 `StA`。 -/
+theorem setupTM_run_syms (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
+    (h₀ : ΓH) (ss : List ΓH) (hmlen : (h₀ :: ss).length = m)
+    (hW : 2 ≤ W) (hK : K + 3 ≤ W) (hS : hs ∉ h₀ :: ss) :
+    (setupTM M dflt W m).run (setupSteps M dflt W m)
+      (Cf (Sum.inl .goL) [] h₀ ss)
+      = Cf (Sum.inr (Sum.inl (StR.entry M.start (finOf dflt (vOf M h₀))))) [] hs
+          (TOut M W (vOf M h₀) (ss.map (vOf M))) := by
+  have hv : ∀ x ∈ h₀ :: ss, vOf M x + 2 ≤ W := by
+    intro x _
+    have hx := vOf_lt M x
+    omega
+  set C : List ΓH := cellP M W ++ (cellP M W ++
+    (headcell W (vOf M h₀) ++ cellsOf W (ss.map (vOf M)))) with hCdef
+  have hClen : C.length = W * (m + 2) := by
+    have hm : m = ss.length + 1 := by have := hmlen; simp at this; omega
+    have h1 : (cellP M W).length = W := cellP_length M hK
+    have h2 : (headcell W (vOf M h₀)).length = W := headcellLen (hv h₀ (by simp))
+    have h3 : (cellsOf W (ss.map (vOf M))).length = W * ss.length := by
+      rw [cellsOfLen W (ss.map (vOf M)) (fun v hv' => by
+        obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hv'
+        exact hv x (by simp [hx])), List.length_map]
+    simp only [hCdef, hm, List.length_append, h1, h2, h3]
+    ring
+  have hCnotmem : hs ∉ C := by
+    rw [hCdef]
+    simp only [List.mem_append, not_or]
+    refine ⟨cellP_notMem M W, cellP_notMem M W, ?_, hs_notMem_cellsOf W _⟩
+    exact hs_notMem_headcell W (vOf M h₀)
+  -- 各相
+  have pA := phaseA M dflt W m h₀ ss hmlen
+  have pB := margin_run M dflt W m hW hK (preP M) h₀ ss hS hmlen
+  have pC : (setupTM M dflt W m).run (2 * W + 2)
+      (Cf (Sum.inl (.rk (2 * W + 1) (.exH m))) (preP M) hs
+        ((cellP M W ++ (cellP M W ++ (h₀ :: ss))) ++ [hs]))
+      = Cf (Sum.inl (.exH m)) (preP M ++ hs :: (cellP M W ++ cellP M W)) h₀ (ss ++ [hs]) := by
+    have h := phaseC M dflt W m hW hK (preP M) h₀ (ss ++ [hs])
+    simpa only [List.cons_append, List.append_assoc] using h
+  have pD : (setupTM M dflt W m).run (expandSteps W m)
+      (Cf (Sum.inl (.exH m)) (preP M ++ hs :: (cellP M W ++ cellP M W)) h₀ (ss ++ [hs]))
+      = Cf (Sum.inl (.ex (vOf M h₀) 0)) (preP M ++ hs :: C) hs [] := by
+    have h := phaseD M dflt W m hW ss h₀ (fun x hx => hv x (by simp [hx]))
+      (fun hh => hS (by simp [hh])) (preP M ++ hs :: (cellP M W ++ cellP M W))
+    rw [show ss.length + 1 = m from by have := hmlen; simp at this ⊢; omega] at h
+    rw [hCdef]
+    simpa only [List.cons_append, List.append_assoc] using h
+  have pE := phaseE M dflt W m (vOf M h₀) C hCnotmem hClen
+  have pF := phaseF M dflt W m (vOf M h₀) (C ++ [hm])
+  -- 步数
+  have htot : setupSteps M dflt W m
+      = (4 * k + 16 + 2 * m) + (marginSteps W m + ((2 * W + 2) +
+          (expandSteps W m + ((C.length + 4) + (2 * k + 6))))) := by
+    rw [setupSteps, hClen]
+    try ring
+  have hfin : preCell M ++ (hs :: (C ++ [hm])) = TOut M W (vOf M h₀) (ss.map (vOf M)) := by
+    rw [TOut_eq, hCdef]
+    simp only [List.cons_append, List.append_assoc]
+  rw [htot, TM.run_add, pA, TM.run_add, pB, TM.run_add, pC, TM.run_add, pD, TM.run_add, pE,
+    ← hfin]
+  exact pF
+
+/-- **摊开机主定理**：标准输入 `b :: bs`（长度 `m`）摊成定宽块编码，交棒 `StA`。 -/
+theorem setupTM_run (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
+    (b : Bool) (bs : List Bool) (hlen : (b :: bs).length = m)
+    (hW : 2 ≤ W) (hK : K + 3 ≤ W) :
+    (setupTM M dflt W m).run (setupSteps M dflt W m) ((setupTM M dflt W m).init (b :: bs))
+      = ⟨Sum.inr (Sum.inl (StR.entry M.start (finOf dflt (M.inp b).val))), [], hs,
+          TOut M W (M.inp b).val (bs.map fun c => (M.inp c).val)⟩ := by
+  have hS : hs ∉ (inpB b :: bs.map inpB) := by
+    intro h
+    rcases List.mem_cons.mp h with h | h
+    · cases b
+      · exact hs_ne_hz h
+      · exact hs_ne_ho h
+    · obtain ⟨d, _, hd⟩ := List.mem_map.mp h
+      cases d
+      · exact hs_ne_hz hd.symm
+      · exact hs_ne_ho hd.symm
+  have h := setupTM_run_syms M dflt W m (inpB b) (bs.map inpB) (by simpa using hlen) hW hK hS
+  have hv : vOf M (inpB b) = (M.inp b).val := vOf_inpB M b
+  have hmaps : (bs.map inpB).map (vOf M) = bs.map fun c => (M.inp c).val := by
+    simp [List.map_map, vOf_inpB]
+  simpa only [Cf, List.reverse_nil, TM.init, setupTM, hv, hmaps] using h
+
+/-! ### 11.5 实测对账（`decide`：闭式 vs 真表） -/
+
+/-- 见证机（与 §10 的 `M1` 同形，这里只为 `decide` 复算步数）。 -/
+def M1b : TM (Fin 1) (Fin 1) where
+  start := 0
+  accept := 0
+  reject := 0
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (0, 0, Dir.stay)
+
+example : setupSteps M1b 0 5 1 = 223 := by decide
+example : setupSteps M1b 0 5 2 = 283 := by decide
 
 end SetupTM
 end PvsNP
