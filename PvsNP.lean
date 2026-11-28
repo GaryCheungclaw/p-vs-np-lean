@@ -268,3 +268,4 @@ import PvsNP.DecSemNil
 import PvsNP.SpaceBound
 import PvsNP.CarryBackH
 import PvsNP.PatchSymTM
+import PvsNP.PatchStateTM

@@ -1186,3 +1186,14 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.PatchSym.patchSym_space_right
 #print axioms PvsNP.PatchSym.patchSym_space_stay
 #print axioms PvsNP.PatchSym.patchSym_space_left
+
+-- P4 定稿（PatchStateTM，2026-11-28）：S5 状态段改写 encU q' —— patchSym ▸ patchState 接线 + 合并闭式 + 空间界 + 两实例
+#print axioms PvsNP.PatchState.patchState_mid_right
+#print axioms PvsNP.PatchState.patchState_run
+#print axioms PvsNP.PatchState.patchState_run_stay
+#print axioms PvsNP.PatchState.patchState_run_left
+#print axioms PvsNP.PatchState.patchState_run_from_sym_exit
+#print axioms PvsNP.PatchState.patchState_space
+#print axioms PvsNP.PatchState.patchState_space_right
+#print axioms PvsNP.PatchState.patchState_ex_right_shrink
+#print axioms PvsNP.PatchState.patchState_ex_stay_grow
