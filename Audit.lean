@@ -867,6 +867,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ApplyTM.applyTM_left
 #print axioms PvsNP.SetStateTM.replicate_cons_append
 #print axioms PvsNP.SetStateTM.setState_run
+#print axioms PvsNP.ClosedSafe.move_state
+#print axioms PvsNP.ClosedSafe.closed_invariant
+#print axioms PvsNP.SetStateTM.walkPrefix
+#print axioms PvsNP.SetStateTM.setState_run_prev
+#print axioms PvsNP.SetStateTM.setState_safe
 #print axioms PvsNP.LoopWrap.run_round_continue
 #print axioms PvsNP.LoopWrap.run_round_stop
 #print axioms PvsNP.LoopWrap.run_iterate

@@ -227,5 +227,7 @@ import PvsNP.ApplyTM
 import PvsNP.ApplyCompose
 import PvsNP.SetStateTMWalk
 import PvsNP.SetStateTM
+import PvsNP.ClosedSafe
+import PvsNP.SetStateTMSafe
 import PvsNP.LoopWrap
 import PvsNP.StepLoop
