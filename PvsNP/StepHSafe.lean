@@ -417,5 +417,114 @@ theorem cbTM_noHalt (A : List ΓH) (hA : hm ∉ A) (a : ΓH) (ha : a ≠ hm)
   exact fun h => TM.not_halted_run_le PvsNP.CarryBack.cbTM (Nat.le_sub_one_of_lt hi) hprev
     (Or.inl h)
 
+
+/-! ## 6. 通用件：`M ▸ N` 在「`M` 跑到接受 + `N` 没停」时全程不停机 -/
+
+/-- **`TM.seq` 的全程不停机**：`M` 用 `t` 步到接受态（之前一步没停），交接一步进 `N.start`，
+`N` 在自己的 `s` 步里没停 ⇒ 复合机器在 `t + 1 + s` 步之内一步都没停。
+（`inl` 半边永远不停机：`seq_not_halted_inl`。） -/
+theorem seq_noHalt {Q₁ Q₂ Γ : Type} [DecidableEq Q₁] [DecidableEq Q₂] [DecidableEq Γ]
+    (M : TM Q₁ Γ) (N : TM Q₂ Γ) (hbl : M.blank = N.blank)
+    {c c' : Cfg Q₁ Γ} {t s : ℕ} (hrun : M.run t c = c')
+    (hacc : c'.state = M.accept) (hM : ∀ i < t, ¬ M.halted (M.run i c))
+    (hstart : N.start ≠ N.accept ∧ N.start ≠ N.reject)
+    (hN : ∀ i < s, ¬ N.halted (N.run i ⟨N.start, c'.left, c'.head, c'.right⟩)) :
+    ∀ i < t + 1 + s,
+      ¬ (M.seq N).halted ((M.seq N).run i ⟨Sum.inl c.state, c.left, c.head, c.right⟩) := by
+  have hM' : ∀ i < t, (M.run i c).state ≠ M.accept ∧ (M.run i c).state ≠ M.reject :=
+    fun i hi => ⟨fun h => hM i hi (Or.inl h), fun h => hM i hi (Or.inr h)⟩
+  have hN' : ∀ i < s,
+      (N.run i ⟨N.start, c'.left, c'.head, c'.right⟩).state ≠ N.accept
+        ∧ (N.run i ⟨N.start, c'.left, c'.head, c'.right⟩).state ≠ N.reject :=
+    fun i hi => ⟨fun h => hN i hi (Or.inl h), fun h => hN i hi (Or.inr h)⟩
+  have hmid : (M.seq N).run (t + 1) ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = ⟨Sum.inr N.start, c'.left, c'.head, c'.right⟩ := by
+    rw [TM.run_succ (M := M.seq N) t,
+      TM.seq_run_inl_from (M := M) (N := N) c t hM', hrun, hacc]
+    exact TM.seq_step_accept M N c'.left c'.head c'.right
+  intro i hi
+  rcases lt_or_ge i (t + 1) with hi1 | hi1
+  · have hr := TM.seq_run_inl_from (M := M) (N := N) c i (fun j hj => hM' j (by omega))
+    rw [hr]
+    exact TM.seq_not_halted_inl M N _ _ _ _
+  · obtain ⟨k, rfl⟩ : ∃ k, i = t + 1 + k := ⟨i - (t + 1), by omega⟩
+    rcases Nat.eq_zero_or_pos k with hk | hk
+    · subst hk
+      rw [hmid]
+      rintro (h | h)
+      · exact hstart.1 (Sum.inr.inj h)
+      · exact hstart.2 (Sum.inr.inj h)
+    · have hks : k < s := by omega
+      rw [TM.run_add (M := M.seq N) (t + 1) k, hmid]
+      have hr := TM.seq_run_inr (M := M) (N := N) hbl _ _ _ k
+        (fun j hj => hN' j (by omega))
+      rw [hr]
+      rintro (h | h)
+      · exact (hN' k hks).1 (Sum.inr.inj h)
+      · exact (hN' k hks).2 (Sum.inr.inj h)
+
+/-! ## 7. `patchState`：`applyTM ▸ setStateTM` 全程不停机 -/
+
+/-- **`patchStateTM` 全程不停机**：`patchStateSteps` 步之内一步都没进 `Sum.inr halt`。 -/
+theorem patchState_noHalt (q q' W g' v u : ℕ) (BL : List ΓH) (vsL vsR : List ℕ)
+    (rest : List ΓH) (hl : ∀ b ∈ BL, b = hz) (hlen : q' + 1 ≤ BL.length)
+    (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) :
+    ∀ i < PvsNP.PatchState.patchStateSteps W Dir.right
+        (PvsNP.ApplyTM.cellsOf W vsL).length q q',
+      ((PvsNP.PatchState.patchStateTM q' W g' Dir.right).run i
+        ⟨Sum.inl PvsNP.ApplyTM.St.scan,
+          List.reverse (BL ++ List.replicate (q + 1) ho ++ [hz]), hs,
+          PvsNP.ApplyTM.cellsOf W vsL ++ PvsNP.ApplyTM.headcell W v
+            ++ PvsNP.ApplyTM.cell W u ++ PvsNP.ApplyTM.cellsOf W vsR ++ hm :: rest⟩).state
+        ≠ Sum.inr PvsNP.SetStateTM.St.halt := by
+  have hrun := PvsNP.ApplyTM.applyTM_right W g' v u vsL vsR
+    (List.reverse (BL ++ List.replicate (q + 1) ho ++ [hz])) rest hW hWg hv
+  have hM : ∀ i < 2 * (PvsNP.ApplyTM.cellsOf W vsL).length + 2 * W + 5,
+      ¬ (PvsNP.ApplyTM.applyTM W g' Dir.right).halted
+        ((PvsNP.ApplyTM.applyTM W g' Dir.right).run i
+          ⟨PvsNP.ApplyTM.St.scan,
+            List.reverse (BL ++ List.replicate (q + 1) ho ++ [hz]), hs,
+            PvsNP.ApplyTM.cellsOf W vsL ++ PvsNP.ApplyTM.headcell W v
+              ++ PvsNP.ApplyTM.cell W u ++ PvsNP.ApplyTM.cellsOf W vsR ++ hm :: rest⟩) := by
+    intro i hi
+    have h := PvsNP.ApplyTM.applyTM_safe_right W g' v u vsL vsR
+      (List.reverse (BL ++ List.replicate (q + 1) ho ++ [hz])) rest hW hWg hv i hi
+    rintro (h' | h')
+    · exact h h'
+    · exact h h'
+  have hN : ∀ i < 2 * q + 2 * q' + 14,
+      ¬ (PvsNP.SetStateTM.setStateTM q').halted
+        ((PvsNP.SetStateTM.setStateTM q').run i
+          ⟨PvsNP.SetStateTM.St.s0,
+            List.reverse (BL ++ List.replicate (q + 1) ho ++ [hz]), hs,
+            PvsNP.ApplyTM.cellsOf W vsL ++ PvsNP.ApplyTM.cell W g'
+              ++ PvsNP.ApplyTM.headcell W u ++ PvsNP.ApplyTM.cellsOf W vsR
+              ++ hm :: rest⟩) := by
+    intro i hi
+    have h := PvsNP.SetStateTM.setState_safe q q' BL hl hlen
+      (PvsNP.ApplyTM.cellsOf W vsL ++ PvsNP.ApplyTM.cell W g'
+        ++ PvsNP.ApplyTM.headcell W u ++ PvsNP.ApplyTM.cellsOf W vsR ++ hm :: rest) i hi
+    rintro (h' | h')
+    · exact h h'
+    · exact h h'
+  have hstart : (PvsNP.SetStateTM.setStateTM q').start ≠ (PvsNP.SetStateTM.setStateTM q').accept
+      ∧ (PvsNP.SetStateTM.setStateTM q').start
+        ≠ (PvsNP.SetStateTM.setStateTM q').reject := by
+    refine ⟨?_, ?_⟩ <;> intro hc <;> cases hc
+  intro i hi
+  rw [PvsNP.PatchState.patchStateSteps_right] at hi
+  have h := seq_noHalt (M := PvsNP.ApplyTM.applyTM W g' Dir.right)
+    (N := PvsNP.SetStateTM.setStateTM q')
+    (c := ⟨PvsNP.ApplyTM.St.scan,
+      List.reverse (BL ++ List.replicate (q + 1) ho ++ [hz]), hs,
+      PvsNP.ApplyTM.cellsOf W vsL ++ PvsNP.ApplyTM.headcell W v
+        ++ PvsNP.ApplyTM.cell W u ++ PvsNP.ApplyTM.cellsOf W vsR ++ hm :: rest⟩)
+    (c' := ⟨PvsNP.ApplyTM.St.halt,
+      List.reverse (BL ++ List.replicate (q + 1) ho ++ [hz]), hs,
+      PvsNP.ApplyTM.cellsOf W vsL ++ PvsNP.ApplyTM.cell W g'
+        ++ PvsNP.ApplyTM.headcell W u ++ PvsNP.ApplyTM.cellsOf W vsR ++ hm :: rest⟩)
+    rfl hrun rfl hM hstart hN i hi
+  exact fun hh => h (Or.inl hh)
+
 end StepHSafe
 end PvsNP
