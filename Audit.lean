@@ -51,6 +51,7 @@ import PvsNP.VerifierSlot
 import PvsNP.SetSegTMRun
 import PvsNP.ApplyDynTM
 import PvsNP.StepAccRun
+import PvsNP.ShiftTMRun
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1041,3 +1042,7 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepAcc.sim_rej
 #print axioms PvsNP.StepAcc.sim_init_acc
 #print axioms PvsNP.StepAcc.sim_init_rej
+
+#print axioms PvsNP.ShiftTM.shiftRTM_run
+#print axioms PvsNP.ShiftTM.shiftRTM_run_prev
+#print axioms PvsNP.ShiftTM.shiftRTM_safe
