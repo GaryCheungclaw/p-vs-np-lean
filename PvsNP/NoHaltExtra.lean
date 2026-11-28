@@ -1018,6 +1018,30 @@ theorem writeHW_nh (s : ℕ) (h5 : 5 ≤ s) (k : ℕ) (L : List ΓH) (R : List �
     exact ((nh_step (q := s + 2 * (j + 1)) (by omega) L hz _).add hr
       (writeHW_nh s h5 j (hw :: L) R)).mono (by omega)
 
+/-- `step_L` 的 `run 1` 版（带上 `rep (j+1) hs` 的拆分）。 -/
+theorem step_L_hs_run (q q' : ℕ) (hq : q ≠ 0) (x x' : ΓH) (j : ℕ)
+    (L₀ R : List ΓH) (hδ : mvδ q x = (q', x', Dir.left)) :
+    moveBlk.run 1 ⟨q, List.replicate (j + 1) hs ++ L₀, x, R⟩
+      = ⟨q', List.replicate j hs ++ L₀, hs, x' :: R⟩ := by
+  rw [moveBlk_run_one, List.replicate_succ, List.cons_append]
+  exact step_L q q' hq x x' hs (List.replicate j hs ++ L₀) R hδ
+
+/-- `step_L` 的 `run 1` 版（带上 `rep (j+1) hw` 的拆分，写入 `hz`）。 -/
+theorem step_L_hw_run (q q' : ℕ) (hq : q ≠ 0) (x x' : ΓH) (j : ℕ)
+    (L₀ R : List ΓH) (hδ : mvδ q x = (q', x', Dir.left)) :
+    moveBlk.run 1 ⟨q, List.replicate (j + 1) hw ++ L₀, x, R⟩
+      = ⟨q', List.replicate j hw ++ L₀, hw, x' :: R⟩ := by
+  rw [moveBlk_run_one, List.replicate_succ, List.cons_append]
+  exact step_L q q' hq x x' hw (List.replicate j hw ++ L₀) R hδ
+
+/-- `step_R_hz` 的 `run 1` 版（右带上多两个 `hz`，状态降 2）。 -/
+theorem step_R_hz2_run (s j : ℕ) (x x' : ΓH) (L : List ΓH) (R : List ΓH)
+    (hδ : mvδ (s + 2) x = (s, x', Dir.right)) :
+    moveBlk.run 1 ⟨s + 2, L, x, List.replicate j hz ++ (hz :: (hz :: R))⟩
+      = ⟨s, x' :: L, hz, List.replicate (j + 1) hz ++ R⟩ := by
+  rw [moveBlk_run_one, rep_cons j hz (hz :: R), rep_cons (j + 1) hz R]
+  exact step_R_hz (s + 2) s (by omega) x x' L (j + 1) R hδ
+
 end MoveBlkH
 
 end PvsNP
