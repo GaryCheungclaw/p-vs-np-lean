@@ -878,3 +878,10 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepLoop.stepLoop_round_continue
 #print axioms PvsNP.StepLoop.stepLoop_round_stop
 #print axioms PvsNP.StepLoop.stepLoop_run
+#print axioms PvsNP.ApplyTM.walkHomeL_state
+#print axioms PvsNP.ApplyTM.applyTM_run_prev_right
+#print axioms PvsNP.ApplyTM.applyTM_safe_right
+#print axioms PvsNP.ApplyTM.applyTM_run_prev_stay
+#print axioms PvsNP.ApplyTM.applyTM_safe_stay
+#print axioms PvsNP.ApplyTM.applyTM_run_prev_left
+#print axioms PvsNP.ApplyTM.applyTM_safe_left
