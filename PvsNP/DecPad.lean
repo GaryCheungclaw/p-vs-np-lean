@@ -656,6 +656,14 @@ theorem padRGSteps_closed (k W j n : ℕ) :
     padRGSteps k W j n = 4 * k + 15 + 2 * j * W + 2 * n := by
   simp only [padRGSteps]; ring
 
+/-- `padRGSteps` 取 `C = cellRegion`（即 `padRTM` 直接吃 `TOut` 的几何）时正好是 `padRSteps`。 -/
+theorem padRGSteps_cellRegion (M : TM (Fin k) (Fin K)) (W j : ℕ) (v₀ : ℕ) (vs : List ℕ)
+    (hK : K + 3 ≤ W) (hv₀ : v₀ + 2 ≤ W) (hvs : ∀ v ∈ vs, v + 2 ≤ W) :
+    padRGSteps k W j (cellRegion M W v₀ vs).length = padRSteps M W j v₀ vs := by
+  rw [padRSteps_eq M W j v₀ vs hK hv₀ hvs, TOutPre_length M W v₀ vs hK hv₀ hvs]
+  simp only [padRGSteps, cellRegion_length M W v₀ vs hK hv₀ hvs, cellsBlank_length M W j hK]
+  ring
+
 /-- 右行到 `hm`（通用格区 `C`）。 -/
 theorem walk_to_hm_gen (M : TM (Fin k) (Fin K)) (W j : ℕ) (C : List ΓH)
     (hC : hm ∉ C) :

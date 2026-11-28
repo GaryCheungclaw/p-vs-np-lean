@@ -1092,3 +1092,4 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.DecPad.decP_run_split
 #print axioms PvsNP.DecPad.decP_acc
 #print axioms PvsNP.DecPad.decP_rej
+#print axioms PvsNP.DecPad.padRGSteps_cellRegion
