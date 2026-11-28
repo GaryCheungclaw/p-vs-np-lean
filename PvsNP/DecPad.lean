@@ -2,9 +2,9 @@ import PvsNP.DecTM
 import PvsNP.PadGrow
 
 /-!
-# E6 四合一判定器（组合机 `decPTM` 待建）：摊开机 + 左插垫 + 右插垫 + 回合机
+# E6 四合一判定器 `decPTM`：摊开机 + 左插垫 + 右插垫 + 回合机
 
-本文件把 E3/E4/E5 的部件接成一台机器（组合机 `decPTM` 待建）：
+本文件把 E3/E4/E5 的部件接成一台机器 `decPTM`：
 
 ```
 setup（`setupTM` 左半）→ padL（`padLTM`）→ padR（`padRTM`）→ sim（`stepAccTM` 右半）
@@ -38,6 +38,7 @@ open PvsNP.RoundDyn
 open PvsNP.StepAcc
 open PvsNP.DecTM
 open PvsNP.ShiftTM
+open PvsNP.SimIterate
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -949,6 +950,182 @@ theorem decP_run_padR (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j : ℕ) (v :
       (Sum.inl (Sum.inr (Sum.inl (StR.entry M.start v)))) hs hs Dir.stay
       (by simp [decPTM]) (by simp [decPTM])
       (by rw [decPTM_δ]; exact dP_lk0R M dflt W m j v hs) [] (TOutPadLR M W j v₀ vs)]
+  rfl
+
+
+/-! ## ③.7 sim 段（搬 `stepAccTM`）与应用面 -/
+
+/-- 把 `StA` 的配置嵌进 `StT` 的右半（`Sum.inl ∘ Sum.inr`）。 -/
+def upA (c : Cfg (StA k K) ΓH) : Cfg (StT k K) ΓH :=
+  ⟨Sum.inl (Sum.inr c.state), c.left, c.head, c.right⟩
+
+theorem upA_halted (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j n' : ℕ)
+    (c : Cfg (StA k K) ΓH) :
+    (decPTM M dflt W m j).halted (upA c) ↔ (stepAccTM M dflt W n').halted c := by
+  obtain ⟨s, l, a, r⟩ := c
+  cases s with
+  | inl s' => cases s' <;> simp [TM.halted, upA, decPTM, stepAccTM, StepAcc.stepAccTM]
+  | inr i =>
+      fin_cases i <;> simp [TM.halted, upA, decPTM, stepAccTM, StepAcc.stepAccTM]
+
+theorem upA_move (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j n' : ℕ)
+    (s : StA k K) (l : List ΓH) (a : ΓH) (r : List ΓH) (d : Dir) :
+    (decPTM M dflt W m j).move (Sum.inl (Sum.inr s)) l a r d
+      = upA ((stepAccTM M dflt W n').move s l a r d) := by
+  cases d <;> cases l <;> cases r <;> rfl
+
+theorem upA_step (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j n' : ℕ)
+    (c : Cfg (StA k K) ΓH) (h : ¬ (stepAccTM M dflt W n').halted c) :
+    (decPTM M dflt W m j).step (upA c) = upA ((stepAccTM M dflt W n').step c) := by
+  obtain ⟨s, l, a, r⟩ := c
+  have h' : ¬ (decPTM M dflt W m j).halted (upA (⟨s, l, a, r⟩ : Cfg (StA k K) ΓH)) := by
+    rw [upA_halted]; exact h
+  unfold TM.step
+  rw [if_neg h', if_neg h]
+  show (decPTM M dflt W m j).move (Sum.inl (Sum.inr (stepAccδ M dflt W s a).1)) l
+      (stepAccδ M dflt W s a).2.1 r (stepAccδ M dflt W s a).2.2
+    = upA ((stepAccTM M dflt W n').move (stepAccδ M dflt W s a).1 l
+      (stepAccδ M dflt W s a).2.1 r (stepAccδ M dflt W s a).2.2)
+  exact upA_move M dflt W m j n' (stepAccδ M dflt W s a).1 l (stepAccδ M dflt W s a).2.1 r
+    (stepAccδ M dflt W s a).2.2
+
+/-- sim 段搬运（无条件：两机的停机型一致）。 -/
+theorem upA_run (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j n' : ℕ) :
+    ∀ (t : ℕ) (c : Cfg (StA k K) ΓH),
+      (decPTM M dflt W m j).run t (upA c) = upA ((stepAccTM M dflt W n').run t c)
+  | 0, c => rfl
+  | t + 1, c => by
+      rw [TM.run_succ, TM.run_succ, upA_run M dflt W m j n' t c]
+      by_cases h : (stepAccTM M dflt W n').halted ((stepAccTM M dflt W n').run t c)
+      · rw [TM.step_of_halted _ ((upA_halted M dflt W m j n' _).mpr h), TM.step_of_halted _ h]
+      · exact upA_step M dflt W m j n' _ h
+
+/-- **`decP_run_sim`**：从补好垫的配置起，`decPTM` 与 `stepAccTM` 同步。 -/
+theorem decP_run_sim (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j n' : ℕ)
+    (t : ℕ) (c : Cfg (StA k K) ΓH) :
+    (decPTM M dflt W m j).run t (upA c) = upA ((stepAccTM M dflt W n').run t c) :=
+  upA_run M dflt W m j n' t c
+
+/-- `finOf dflt` 作用在 `M.inp b` 的值上回到 `M.inp b` 本身。 -/
+theorem finOf_inp (M : TM (Fin k) (Fin K)) (dflt : Fin K) (b : Bool) :
+    finOf dflt (M.inp b).val = M.inp b := by
+  rw [finOf_lt dflt (M.inp b).val (M.inp b).isLt]
+
+/-- `M.inp b` 的值放得进 `W`（`K + 3 ≤ W`）。 -/
+theorem inp_val_fit (M : TM (Fin k) (Fin K)) (b : Bool) {W : ℕ} (hK : K + 3 ≤ W) :
+    (M.inp b).val + 2 ≤ W := by
+  have := (M.inp b).isLt; omega
+
+theorem inp_vals_fit (M : TM (Fin k) (Fin K)) (bs : List Bool) {W : ℕ} (hK : K + 3 ≤ W) :
+    ∀ v ∈ bs.map (fun c => (M.inp c).val), v + 2 ≤ W := by
+  intro v hv
+  obtain ⟨c, _, rfl⟩ := List.mem_map.mp hv
+  exact inp_val_fit M c hK
+
+/-- **`decP_run_split`**：`setup → padL → padR → sim` 的整段分解（右结合括号）。 -/
+theorem decP_run_split (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j n' : ℕ)
+    (b : Bool) (bs : List Bool) (hlen : (b :: bs).length = m)
+    (hW : 3 ≤ W) (hK : K + 3 ≤ W) (hj : 3 ≤ j) (t : ℕ) :
+    (decPTM M dflt W m j).run
+        (setupSteps M dflt W m
+          + (padLSteps M W j (M.inp b).val (bs.map fun c => (M.inp c).val)
+            + (padRGSteps k W j
+                (cellRegionL M W j (M.inp b).val (bs.map fun c => (M.inp c).val)).length + t)))
+        ((decPTM M dflt W m j).init (b :: bs))
+      = upA ((stepAccTM M dflt W n').run t
+          ⟨Sum.inl (StR.entry M.start (M.inp b)), [], hs,
+            TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)⟩) := by
+  have h1 := decP_run_setup M dflt W m j b bs hlen (by omega) hK
+  have h2 := decP_run_padL M dflt W m j (finOf dflt (M.inp b).val) (M.inp b).val
+    (bs.map fun c => (M.inp c).val) hW hK (inp_val_fit M b hK) (inp_vals_fit M bs hK) hj
+  have h3 := decP_run_padR M dflt W m j (finOf dflt (M.inp b).val) (M.inp b).val
+    (bs.map fun c => (M.inp c).val) hW hK (inp_val_fit M b hK) (inp_vals_fit M bs hK)
+  conv_lhs => rw [TM.run_add]
+  rw [h1]
+  conv_lhs => rw [TM.run_add]
+  rw [h2]
+  conv_lhs => rw [TM.run_add]
+  rw [h3]
+  rw [show (⟨Sum.inl (Sum.inr (Sum.inl (StR.entry M.start (finOf dflt (M.inp b).val)))), [], hs,
+        TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)⟩ : Cfg (StT k K) ΓH)
+      = upA (⟨Sum.inl (StR.entry M.start (M.inp b)), [], hs,
+          TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)⟩
+            : Cfg (StA k K) ΓH) from by
+    rw [finOf_inp]; rfl]
+  rw [decP_run_sim M dflt W m j n' t]
+
+/-- **`decP_acc`**：接受面（`j` 任意，② 的参数化 `Rep` 让 `j = n+1` 不再是前提）。 -/
+theorem decP_acc (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j n : ℕ)
+    (b : Bool) (bs : List Bool) (hlen : (b :: bs).length = m)
+    (hW : 3 ≤ W) (hK : K + 3 ≤ W) (hj : 3 ≤ j)
+    (hok : ∀ i < n, StepOk M W (2 * k + 1) (M.run i (initPadR M j (b :: bs))))
+    (hstop : (M.run n (initPadR M j (b :: bs))).state = M.accept) :
+    ∃ T_final : List ΓH,
+      (decPTM M dflt W m j).run
+        (setupSteps M dflt W m
+          + (padLSteps M W j (M.inp b).val (bs.map fun c => (M.inp c).val)
+            + (padRGSteps k W j
+                (cellRegionL M W j (M.inp b).val (bs.map fun c => (M.inp c).val)).length
+              + ((∑ i ∈ Finset.range n, costOf W (2 * k + 1) M
+                  (M.run i (initPadR M j (b :: bs)))) + 1))))
+        ((decPTM M dflt W m j).init (b :: bs))
+      = ⟨Sum.inl (Sum.inr (Sum.inr 0)), [], hs, T_final⟩ := by
+  have hright : (M.init (b :: bs)).right.map Fin.val = bs.map (fun c => (M.inp c).val) := by
+    show (List.map M.inp bs).map Fin.val = bs.map (fun c => (M.inp c).val)
+    rw [List.map_map]
+    rfl
+  have hrep : Rep W (2 * k + 1 - (initPadR M j (b :: bs)).state.val) (initPadR M j (b :: bs)) []
+      (TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)) := by
+    have h := rep_after_pad M W j (b :: bs)
+    rw [hright, show (M.init (b :: bs)).head.val = (M.inp b).val from rfl] at h
+    exact h
+  obtain ⟨T_final, hrun⟩ := sim_acc M dflt W (2 * k + 1) (initPadR M j (b :: bs)) []
+    (TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)) n hrep (by omega) hok hstop
+  refine ⟨T_final, ?_⟩
+  rw [decP_run_split M dflt W m j (2 * k + 1 - (initPadR M j (b :: bs)).state.val) b bs hlen hW hK hj
+    ((∑ i ∈ Finset.range n, costOf W (2 * k + 1) M (M.run i (initPadR M j (b :: bs)))) + 1)]
+  rw [show (⟨Sum.inl (StR.entry M.start (M.inp b)), [], hs,
+        TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)⟩ : Cfg (StA k K) ΓH)
+      = ⟨Sum.inl (StR.entry (initPadR M j (b :: bs)).state (initPadR M j (b :: bs)).head), [], hs,
+          TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)⟩ from rfl]
+  rw [hrun]
+  rfl
+
+/-- **`decP_rej`**：拒绝面。 -/
+theorem decP_rej (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m j n : ℕ)
+    (b : Bool) (bs : List Bool) (hlen : (b :: bs).length = m)
+    (hW : 3 ≤ W) (hK : K + 3 ≤ W) (hj : 3 ≤ j) (hacc : M.accept ≠ M.reject)
+    (hok : ∀ i < n, StepOk M W (2 * k + 1) (M.run i (initPadR M j (b :: bs))))
+    (hstop : (M.run n (initPadR M j (b :: bs))).state = M.reject) :
+    ∃ T_final : List ΓH,
+      (decPTM M dflt W m j).run
+        (setupSteps M dflt W m
+          + (padLSteps M W j (M.inp b).val (bs.map fun c => (M.inp c).val)
+            + (padRGSteps k W j
+                (cellRegionL M W j (M.inp b).val (bs.map fun c => (M.inp c).val)).length
+              + ((∑ i ∈ Finset.range n, costOf W (2 * k + 1) M
+                  (M.run i (initPadR M j (b :: bs)))) + 1))))
+        ((decPTM M dflt W m j).init (b :: bs))
+      = ⟨Sum.inl (Sum.inr (Sum.inr 1)), [], hs, T_final⟩ := by
+  have hright : (M.init (b :: bs)).right.map Fin.val = bs.map (fun c => (M.inp c).val) := by
+    show (List.map M.inp bs).map Fin.val = bs.map (fun c => (M.inp c).val)
+    rw [List.map_map]
+    rfl
+  have hrep : Rep W (2 * k + 1 - (initPadR M j (b :: bs)).state.val) (initPadR M j (b :: bs)) []
+      (TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)) := by
+    have h := rep_after_pad M W j (b :: bs)
+    rw [hright, show (M.init (b :: bs)).head.val = (M.inp b).val from rfl] at h
+    exact h
+  obtain ⟨T_final, hrun⟩ := sim_rej M dflt W (2 * k + 1) (initPadR M j (b :: bs)) []
+    (TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)) n hrep (by omega) hok hacc hstop
+  refine ⟨T_final, ?_⟩
+  rw [decP_run_split M dflt W m j (2 * k + 1 - (initPadR M j (b :: bs)).state.val) b bs hlen hW hK hj
+    ((∑ i ∈ Finset.range n, costOf W (2 * k + 1) M (M.run i (initPadR M j (b :: bs)))) + 1)]
+  rw [show (⟨Sum.inl (StR.entry M.start (M.inp b)), [], hs,
+        TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)⟩ : Cfg (StA k K) ΓH)
+      = ⟨Sum.inl (StR.entry (initPadR M j (b :: bs)).state (initPadR M j (b :: bs)).head), [], hs,
+          TOutPadLR M W j (M.inp b).val (bs.map fun c => (M.inp c).val)⟩ from rfl]
+  rw [hrun]
   rfl
 
 

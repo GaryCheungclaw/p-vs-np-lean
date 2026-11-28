@@ -1084,3 +1084,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.DecPad.TOutPadLR_eq_initEncR
 #print axioms PvsNP.DecPad.initEncR_rep_j
 #print axioms PvsNP.DecPad.rep_after_pad
+
+-- E6 四合一判定器主体（DecPad，2026-11-28）
+#print axioms PvsNP.DecPad.decP_run_setup
+#print axioms PvsNP.DecPad.decP_run_padL
+#print axioms PvsNP.DecPad.decP_run_padR
+#print axioms PvsNP.DecPad.decP_run_split
+#print axioms PvsNP.DecPad.decP_acc
+#print axioms PvsNP.DecPad.decP_rej
