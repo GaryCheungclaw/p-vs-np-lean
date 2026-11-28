@@ -279,6 +279,45 @@ theorem cntRefill_nH (q m g : ℕ) :
     SkipMul.nH (List.replicate (q * m + g) hw) = SkipMul.nH (SkipMul.cntRev q m g) := by
   rw [SkipMul.nH_rep, SkipMul.nH_cntRev]
 
+
+/-! ## 6.5 替换合法性：`skipMulTM` 计数相吃冲压块与吃 `cntRev` 结果一致
+
+`SkipMul.countAux` 对任意「只含 `hw`/`hz` 的左侧列表」都成立，
+故把 `cntRev q m g` 换成 `hw^(q*m+g)` 后，计数相的**状态、左带、读头**逐字不变，
+只有 `hx` 擦痕长度（= 计数器格数 + 1）按各自的格子数变——那是步数账。 -/
+
+/-- 冲压块的计数相：`N+1` 步后状态 `2*(3*N)+1`、读头落墙 `hctr`。 -/
+theorem stamp_countRun (N : ℕ) (L0 t : List ΓH) :
+    SkipMul.skipMulTM.run (N + 1)
+      (⟨1, List.replicate N hw ++ (PvsNP.SkipDyn.hctr :: L0), hz, t⟩ : Cfg ℕ ΓH)
+      = ⟨2 * (3 * N) + 1, L0, PvsNP.SkipDyn.hctr, List.replicate (N + 1) hx ++ t⟩ := by
+  have hmem : ∀ g ∈ List.replicate N hw, g = hw ∨ g = hz := by
+    intro g hg
+    rw [List.mem_replicate] at hg
+    obtain ⟨-, rfl⟩ := hg
+    exact Or.inl rfl
+  have h := SkipMul.countAux 0 (List.replicate N hw) hmem hz (Or.inr rfl) L0 t
+  simpa [SkipMul.nH_cons_hz, SkipMul.nH_rep] using h
+
+/-- **`cntRefill_count_matches`**：冲压块与 `cntRev q m g` 喂进 `skipMulTM` 后，
+状态 / 左带 / 读头**三者相同**；`hx` 擦痕长度按各自格数（`q*m+g+1` 对 `|cntRev|+1`）。
+这就是「段码内容可省、只需 `hw` 个数」的形式化。 -/
+theorem cntRefill_count_matches (q m g : ℕ) (L0 t : List ΓH) :
+    (SkipMul.skipMulTM.run (q * m + g + 1)
+        (⟨1, List.replicate (q * m + g) hw ++ (PvsNP.SkipDyn.hctr :: L0), hz, t⟩ : Cfg ℕ ΓH)).state
+      = (SkipMul.skipMulTM.run ((SkipMul.cntRev q m g).length + 1)
+        (⟨1, SkipMul.cntRev q m g ++ (PvsNP.SkipDyn.hctr :: L0), hz, t⟩ : Cfg ℕ ΓH)).state
+    ∧ (SkipMul.skipMulTM.run (q * m + g + 1)
+        (⟨1, List.replicate (q * m + g) hw ++ (PvsNP.SkipDyn.hctr :: L0), hz, t⟩ : Cfg ℕ ΓH)).left
+      = (SkipMul.skipMulTM.run ((SkipMul.cntRev q m g).length + 1)
+        (⟨1, SkipMul.cntRev q m g ++ (PvsNP.SkipDyn.hctr :: L0), hz, t⟩ : Cfg ℕ ΓH)).left
+    ∧ (SkipMul.skipMulTM.run (q * m + g + 1)
+        (⟨1, List.replicate (q * m + g) hw ++ (PvsNP.SkipDyn.hctr :: L0), hz, t⟩ : Cfg ℕ ΓH)).head
+      = (SkipMul.skipMulTM.run ((SkipMul.cntRev q m g).length + 1)
+        (⟨1, SkipMul.cntRev q m g ++ (PvsNP.SkipDyn.hctr :: L0), hz, t⟩ : Cfg ℕ ΓH)).head := by
+  rw [stamp_countRun (q * m + g) L0 t, SkipMul.countRun q m g L0 t]
+  exact ⟨rfl, rfl, rfl⟩
+
 /-! ## 7. `decide` 实例 -/
 
 /-- `(q,m,g) = (1,1,1)`：3 步，冲压出 `hw^2`。 -/
