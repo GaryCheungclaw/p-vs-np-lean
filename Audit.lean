@@ -61,6 +61,7 @@ import PvsNP.ShiftTMRun
 import PvsNP.SetupTMRun
 import PvsNP.DecTM
 import PvsNP.ReemitH
+import PvsNP.RestartTM
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1410,3 +1411,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SegTransport.toLeft_blh3_entry
 #print axioms PvsNP.SegTransport.toRight_blh3_exit
 #print axioms PvsNP.SegTransport.toLeft_cells
+
+-- P30（2026-11-29，第十二棒 B）：类型稳定的重启件 RestartTM（闭环 TM）
+#print axioms PvsNP.RestartTM.LoopSystem.step_inl
+#print axioms PvsNP.RestartTM.LoopSystem.step_inr
+#print axioms PvsNP.RestartTM.LoopSystem.step_accept
+#print axioms PvsNP.RestartTM.LoopSystem.step_back
+#print axioms PvsNP.RestartTM.LoopSystem.run_inl
+#print axioms PvsNP.RestartTM.LoopSystem.run_inr
+#print axioms PvsNP.RestartTM.LoopSystem.run_clock
+#print axioms PvsNP.RestartTM.LoopSystem.loopTM_delta_round
+#print axioms PvsNP.RestartTM.LoopSystem.loopTM_iterate
+#print axioms PvsNP.RestartTM.LoopSystem.loopTM_iterate_noHalt
