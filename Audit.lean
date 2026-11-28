@@ -1280,6 +1280,8 @@ open PvsNP PvsNP.Natural
 -- P18（2026-11-29）：桥件 BridgeH（moveBlk 出口 → 计数相入口；hz→hm 左墙重写）
 #print axioms PvsNP.BridgeH.wall_run
 #print axioms PvsNP.BridgeH.wall_space
+#print axioms PvsNP.BridgeH.wall_mid
+#print axioms PvsNP.BridgeH.wall_noHalt
 #print axioms PvsNP.BridgeH.wall_from_mbOut
 #print axioms PvsNP.BridgeH.wall_tape
 #print axioms PvsNP.BridgeH.wall_countRun

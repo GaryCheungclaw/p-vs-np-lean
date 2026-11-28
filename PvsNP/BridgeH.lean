@@ -27,8 +27,8 @@ theorem wall_run (n) (L0 R) :
     = ⟨0, hw^n ++ (hm :: L0), hz, R⟩
 ```
 
-步数 `2n+3`，带长**一点不长**（`wall_space`）。沿途不停机（`wall_noHalt`）尚未证（配方见
-`NOTES_P18_PREPSEQ_BRIDGE.md` §4，四段全靠 `NoHaltExtra` 现成件），
+步数 `2n+3`，带长**一点不长**（`wall_space`），沿途不停机（`wall_noHalt` —— 四段全靠
+`NoHaltExtra` 的 `run_state_walkL/R`，`seq` 串接的前置条件已备）；
 出口逐字是 `countAux` 的入口形 ⇒ `wall_countRun` 直接给出计数相的结果。
 零 `sorry`、零 `admit`。
 -/
@@ -47,7 +47,8 @@ set_option maxHeartbeats 1000000
 
 /-- 状态 `1` 起步（左移一格离开 `hz`）；
 状态 `2` 在 `hw` 块内左移（读非 `hw` 即到末端：写 `hm`、转 `3`、右移）；
-状态 `3` 在 `hw` 块内右移（读非 `hw` 即回到原位，停机）；`0` 停机、`4` 只作 `reject`。 -/
+状态 `3` 在 `hw` 块内右移（读非 `hw` 即回到原位，停机）；`0` = 停机（= `accept` = `reject`，
+照 `skipMulTM` 的惯例，两台机都是「只有 `0` 是停机态」⇒ `halted ↔ state = 0`）。 -/
 def wallδ (s : ℕ) (g : ΓH) : ℕ × ΓH × Dir :=
   if s = 1 then (2, g, Dir.left)
   else if s = 2 then (if g = hw then (2, hw, Dir.left) else (3, hm, Dir.right))
@@ -58,7 +59,7 @@ def wallδ (s : ℕ) (g : ΓH) : ℕ × ΓH × Dir :=
 def wallTM : TM ℕ ΓH where
   start := 1
   accept := 0
-  reject := 4
+  reject := 0
   blank := hz
   inp := inpB
   δ := wallδ
@@ -67,7 +68,7 @@ theorem wallTM_blank : wallTM.blank = hz := rfl
 
 theorem wallTM_accept : wallTM.accept = 0 := rfl
 
-theorem wallTM_reject : wallTM.reject = 4 := rfl
+theorem wallTM_reject : wallTM.reject = 0 := rfl
 
 /-! ## 2. 四类单步 -/
 
@@ -174,6 +175,104 @@ theorem wall_run (n : ℕ) (L0 R : List ΓH) :
 def wallSteps (n : ℕ) : ℕ := 2 * n + 3
 
 theorem wallSteps_eq (n : ℕ) : wallSteps n = 2 * n + 3 := rfl
+
+/-- **中间格局**：`n+2` 步后（kick + 左走 + 写 `hm`），状态 `3`、头在 `hw` 上准备右走。 -/
+theorem wall_mid (n : ℕ) (hn : 1 ≤ n) (L0 R : List ΓH) :
+    wallTM.run (n + 2) (⟨1, List.replicate n hw ++ (hz :: L0), hz, R⟩ : Cfg ℕ ΓH)
+      = ⟨3, hm :: L0, hw, List.replicate (n - 1) hw ++ (hz :: R)⟩ := by
+  obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+  rw [show k + 1 + 2 = 1 + ((k + 1) + 1) from by omega, TM.run_add]
+  rw [show List.replicate (k + 1) hw ++ (hz :: L0)
+        = hw :: (List.replicate k hw ++ (hz :: L0)) from by
+    rw [List.replicate_succ (n := k) (a := hw)]; rfl]
+  rw [show wallTM.run 1 (⟨1, hw :: (List.replicate k hw ++ (hz :: L0)), hz, R⟩ : Cfg ℕ ΓH)
+        = ⟨2, List.replicate k hw ++ (hz :: L0), hw, hz :: R⟩ from
+    wall_kick hw (List.replicate k hw ++ (hz :: L0)) hz R]
+  rw [TM.run_add]
+  rw [wall_lwalk k L0 (hz :: R)]
+  rw [show List.replicate (k + 1) hw ++ (hz :: R)
+        = hw :: (List.replicate k hw ++ (hz :: R)) from by
+    rw [List.replicate_succ (n := k) (a := hw)]; rfl]
+  rw [show wallTM.run 1 (⟨2, L0, hz, hw :: (List.replicate k hw ++ (hz :: R))⟩ : Cfg ℕ ΓH)
+        = ⟨3, hm :: L0, hw, List.replicate k hw ++ (hz :: R)⟩ from
+    wall_write L0 hw (List.replicate k hw ++ (hz :: R))]
+  rw [show k + 1 - 1 = k from by omega]
+
+/-- **不停机**：`2n+3` 步之内一步不进停机态（`seq` 串接的前置条件）。
+四段：kick（状态 1）/ 左走（`run_state_walkL`，状态 2）/ 写 `hm`（状态 2）/ 右走
+（`run_state_walkR`，状态 3）；最后那一步（停机）不在 `NoHalt` 区间里。 -/
+theorem wall_noHalt (n : ℕ) (L0 R : List ΓH) :
+    NoHalt wallTM (⟨1, List.replicate n hw ++ (hz :: L0), hz, R⟩ : Cfg ℕ ΓH) (2 * n + 3) := by
+  intro j hj
+  rw [TM.halted_iff_state_zero wallTM_accept wallTM_reject]
+  rcases Nat.eq_zero_or_pos n with hn0 | hn
+  · subst hn0
+    rcases Nat.lt_or_ge j 1 with h | h
+    · have hj0 : j = 0 := by omega
+      subst hj0
+      show (1 : ℕ) ≠ 0
+      omega
+    rcases Nat.lt_or_ge j 2 with h2 | h2
+    · have hj1 : j = 1 := by omega
+      subst hj1
+      rw [show wallTM.run 1 (⟨1, List.replicate 0 hw ++ (hz :: L0), hz, R⟩ : Cfg ℕ ΓH)
+            = ⟨2, L0, hz, hz :: R⟩ from wall_kick hz L0 hz R]
+      show (2 : ℕ) ≠ 0
+      omega
+    · have hj2 : j = 2 := by omega
+      subst hj2
+      rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add]
+      rw [show wallTM.run 1 (⟨1, List.replicate 0 hw ++ (hz :: L0), hz, R⟩ : Cfg ℕ ΓH)
+            = ⟨2, L0, hz, hz :: R⟩ from wall_kick hz L0 hz R]
+      rw [show wallTM.run 1 (⟨2, L0, hz, hz :: R⟩ : Cfg ℕ ΓH) = ⟨3, hm :: L0, hz, R⟩ from
+        wall_write L0 hz R]
+      show (3 : ℕ) ≠ 0
+      omega
+  · have hkick : wallTM.run 1 (⟨1, List.replicate n hw ++ (hz :: L0), hz, R⟩ : Cfg ℕ ΓH)
+        = ⟨2, List.replicate (n - 1) hw ++ (hz :: L0), hw, hz :: R⟩ := by
+      rw [show n = (n - 1) + 1 from by omega, List.replicate_succ (n := n - 1) (a := hw)]
+      exact wall_kick hw (List.replicate (n - 1) hw ++ (hz :: L0)) hz R
+    rcases Nat.lt_or_ge j 1 with h | h
+    · have hj0 : j = 0 := by omega
+      subst hj0
+      show (1 : ℕ) ≠ 0
+      omega
+    rcases Nat.lt_or_ge j (n + 2) with h2 | h2
+    · rw [show j = 1 + (j - 1) from by omega, TM.run_add, hkick]
+      have hst : (wallTM.run (j - 1)
+          (⟨2, List.replicate (n - 1) hw ++ (hz :: L0), hw, hz :: R⟩ : Cfg ℕ ΓH)).state = 2 :=
+        run_state_walkL (M := wallTM) wallTM_accept wallTM_reject 2 (by decide) hz
+          (List.replicate (n - 1) hw) L0 (fun x => x)
+          (by
+            intro x hx
+            rw [List.eq_of_mem_replicate hx]
+            show wallδ 2 hw = (2, (fun y => y) hw, Dir.left)
+            simp [wallδ])
+          hw (hz :: R)
+          (by
+            show wallδ 2 hw = (2, (fun y => y) hw, Dir.left)
+            simp [wallδ]) (j - 1) (by simp only [List.length_replicate]; omega)
+      rw [hst]
+      show (2 : ℕ) ≠ 0
+      omega
+    · rw [show j = (n + 2) + (j - (n + 2)) from by omega, TM.run_add, wall_mid n hn L0 R]
+      have hst : (wallTM.run (j - (n + 2))
+          (⟨3, hm :: L0, hw, List.replicate (n - 1) hw ++ (hz :: R)⟩ : Cfg ℕ ΓH)).state = 3 :=
+        run_state_walkR (M := wallTM) wallTM_accept wallTM_reject 3 (by decide) hw
+          (List.replicate (n - 1) hw) hz R
+          (by
+            intro x hx
+            rw [List.mem_cons] at hx
+            rcases hx with rfl | hx
+            · show wallδ 3 hw = (3, hw, Dir.right)
+              simp [wallδ]
+            · rw [List.eq_of_mem_replicate hx]
+              show wallδ 3 hw = (3, hw, Dir.right)
+              simp [wallδ])
+          (hm :: L0) (j - (n + 2)) (by simp only [List.length_replicate]; omega)
+      rw [hst]
+      show (3 : ℕ) ≠ 0
+      omega
 
 /-- **空间**：带长一点不长（左带走一格、右带补一格，净 `+0`）。 -/
 theorem wall_space (n : ℕ) (L0 R : List ΓH) :

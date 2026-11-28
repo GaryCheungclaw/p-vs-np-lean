@@ -46,6 +46,8 @@ def wallTM : TM ℕ ΓH   -- start 1 / accept 0 / reject 4 / blank hz
 | 走段 | `wall_lwalk` | `j+1` 步从「右端 `hw`」落到末端 `hz`，右带多 `j+1` 格 `hw` |
 | 走段 | `wall_rwalk` | `j+1` 步从「写 `hm` 后的 `hw`」回到原位 `hz` |
 | **主** | `wall_run` | `run (2n+3) ⟨1, hw^n ++ (hz :: L0), hz, R⟩ = ⟨0, hw^n ++ (hm :: L0), hz, R⟩` |
+| 中间 | `wall_mid` | `run (n+2) c = ⟨3, hm :: L0, hw, hw^(n-1) ++ (hz :: R)⟩`（`n ≥ 1`，`wall_noHalt` 的分段点） |
+| **不停机** | `wall_noHalt` | `NoHalt wallTM c (2n+3)` —— 四段：`nohalt`（kick, 态 1）/ `run_state_walkL`（左走, 态 2）/ 写墙（态 2）/ `run_state_walkR`（右走, 态 3） |
 | 空间 | `wall_space` | 带长**净 `+0`**（左带走一格、右带补一格） |
 | **对接** | `wall_from_mbOut` | `run (2N+3) (wallIn q m g T) = wallOut q m g T`，`N = q*m+g`，逐字接 `CntRefill3H.c3MbOut` |
 | 缝 | `wall_tape` | `TapeEq (c3MbOut q m g T) (wallIn q m g T) := ⟨rfl, rfl, rfl⟩` |
@@ -68,12 +70,15 @@ def wallTM : TM ℕ ΓH   -- start 1 / accept 0 / reject 4 / blank hz
    `rw [show k+1+1 = 1+(k+1) from by omega]`。
 5. `hctr` 是 `SkipDyn.hctr`（`abbrev := hm`），`SkipMul` 里也是 `open … (hctr)`；
    在本文件 `open PvsNP.SkipDyn (hctr)` 后 `[hctr]` 与 `[hm]` 逐字相同（`wall_from_mbOut` 靠这条）。
+6. `reject` 设成 `0`（与 `skipMulTM` 同惯例）：`TM.halted_iff_state_zero` 才能直接用于 `wall_noHalt`；
+   否则 `halted ↔ state ∈ {0,4}`，得多带一条。
+7. `run_state_walkL/R` 的步数界是 `pre.length + 1`，`pre.length` 不会自动算：`(by omega)` 会挂，
+   要写 `(by simp only [List.length_replicate]; omega)`。
 
 ## 4. 还差什么（下一棒）
 
-1. **`wall_noHalt`**（本轮没做，配方已备）：`NoHalt wallTM c (2n+3)`，四段
-   `nohalt_step`（kick）/ `run_state_walkL 2`（左走，`pre = hw^(n-1)`）/ `nohalt_step`（写 `hm`）/
-   `run_state_walkR 3`（右走），全部用 `NoHaltExtra` 的现成件拼；最后那一步（停机）不在 `NoHalt` 区里。
+1. ~~`wall_noHalt`~~ **已补**（本轮第二次 commit）：`NoHalt wallTM c (2n+3)`，分段点用 `wall_mid`。
+   ⇒ 本机已具备 `seq` 串接的前置条件（只需再接上/下游的不停机引理）。
 2. **prep 出口 → `mulTape` 入口的 (c) 段**（P14 对账的第 2/3/5 条）：`S.reverse ++ hz^N ++ L0` 里的
    `q,m,g` 三块要搬回右带 `hw^q ho hw^m ho hw^g ho`、左带要清空 —— 这是**真正的大件**（跨块搬运 +
    `hs → c0` + 走到计数器位），需要一条按 `ho` 分块、状态里记块号的搬移机。本轮的 `wallTM`
@@ -86,4 +91,5 @@ def wallTM : TM ℕ ΓH   -- start 1 / accept 0 / reject 4 / blank hz
 ## 5. 状态
 
 * `lake build PvsNP.BridgeH` ✅ / `lake build PvsNP` ✅；`PvsNP.lean` 已挂 import（紧跟 `PrepSeqH`）。
+* `Audit.lean` 已加 P18 段（8 条定理）。
 * 未动任何已绿文件（除 `PvsNP.lean` 一行 import）。
