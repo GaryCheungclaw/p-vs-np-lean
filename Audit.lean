@@ -914,3 +914,6 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.LoopInst.Rgt_at
 #print axioms PvsNP.LoopInst.Rgt_succ
 #print axioms PvsNP.LoopInst.loop_run_fixed
+#print axioms PvsNP.DecodeSt.decSt_run
+#print axioms PvsNP.DecodeSt.decSt_run_bl
+#print axioms PvsNP.DecodeSt.decSt_safe
