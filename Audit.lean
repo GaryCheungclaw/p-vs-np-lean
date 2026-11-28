@@ -1341,3 +1341,16 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ReemitH.p0_eat
 #print axioms PvsNP.ReemitH.skip2
 #print axioms PvsNP.ReemitH.skip5
+
+-- P18（2026-11-29，第七棒）：revHaltTM 收尾停机变体 + mulTape 两格空白稳健性 + prepChain 真串接
+#print axioms PvsNP.PrepGlueH.hswap4
+#print axioms PvsNP.PrepGlueH.hwalk
+#print axioms PvsNP.PrepGlueH.revHalt_walk_run
+#print axioms PvsNP.PrepGlueH.revHalt_noHalt
+#print axioms PvsNP.PrepGlueH.revHalt_run
+#print axioms PvsNP.PrepGlueH.revHalt_tape_eq_revTM
+#print axioms PvsNP.PrepGlueH.padC2_run_two
+#print axioms PvsNP.PrepGlueH.mulTape_pad_left
+#print axioms PvsNP.PrepGlueH.padC2_demo
+#print axioms PvsNP.PrepGlueH.prepHalt_run
+#print axioms PvsNP.PrepGlueH.prepChain_run
