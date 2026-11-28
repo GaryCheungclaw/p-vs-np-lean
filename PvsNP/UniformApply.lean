@@ -12,7 +12,8 @@ import PvsNP.UniformPatch
 2. `wsymFrom`：右行写 `W−1` 位、写模式由 `g'` 块驱动。
 3. `patchSymFrom`：`posIn → patchAt → 按方向摆头`，出口逐字对齐 `applyTM`。
 
-本文件先交付 ①（②③ 见后续）。
+本文件交付 ① `cmpLe` 与 ② `wsymFrom`（③ `patchSymFrom` 的拆段配方见
+`NOTES_P17_UNIFORMAPPLY.md`）。
 
 ## `cmpLe` 的语义
 
