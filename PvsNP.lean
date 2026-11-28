@@ -242,6 +242,8 @@ import PvsNP.RoundTM2
 import PvsNP.RoundTM2Run
 import PvsNP.RoundDyn
 import PvsNP.RoundDynRun
+import PvsNP.StepDyn
+import PvsNP.StepDynRun
 import PvsNP.LoopInstantiate
 import PvsNP.DecodeState
 import PvsNP.DecodeSym

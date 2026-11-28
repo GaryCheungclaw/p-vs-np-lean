@@ -967,3 +967,14 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RoundDyn.phase5d
 #print axioms PvsNP.RoundDyn.roundDyn_run_stay
 #print axioms PvsNP.RoundDyn.roundDyn_run_left
+#print axioms PvsNP.StepDyn.stepδ_agree
+#print axioms PvsNP.StepDyn.step_eq_of_P
+#print axioms PvsNP.StepDyn.run_transfer
+#print axioms PvsNP.StepDyn.stepDyn_run_halt
+#print axioms PvsNP.StepDyn.inv1
+#print axioms PvsNP.StepDyn.inv2
+#print axioms PvsNP.StepDyn.inv5
+#print axioms PvsNP.StepDyn.noHaltEntry_round
+#print axioms PvsNP.StepDyn.stepDyn_run_right
+#print axioms PvsNP.StepDyn.stepDyn_run_stay
+#print axioms PvsNP.StepDyn.stepDyn_run_left
