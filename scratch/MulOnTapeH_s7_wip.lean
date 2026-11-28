@@ -739,7 +739,7 @@ theorem round_s2b (b jb : ℕ) (hjb : jb < b) (hjb1 : 1 ≤ jb) (LL : List ΓH) 
 
 /-- 一轮段 3：状态 `5` 左走（擦回 `hs`）回前沿 → `6`，落回内层起点。 -/
 theorem round_s3 (a b P jb : ℕ) (hjb : jb < b) (T : List ΓH) :
-    mulTape.run (jb + a + P + 3)
+    mulTape.run (jb + a + P + 4)
       ⟨5, (List.replicate jb hy
             ++ (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm)))) ++ [hz],
           hy, List.replicate (b - jb - 1) hw ++ (ho :: T)⟩
@@ -755,10 +755,10 @@ theorem round_s3 (a b P jb : ℕ) (hjb : jb < b) (T : List ΓH) :
     (List.replicate (b - jb - 1) hw ++ (ho :: T)) hpre
   have e : (List.replicate jb hy ++
       (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm)))).length + 1
-        = jb + a + P + 2 := by
+        = jb + a + P + 3 := by
     simp <;> omega
   have hB := Bblk_succ b jb hjb T
-  calc mulTape.run (jb + a + P + 3)
+  calc mulTape.run (jb + a + P + 4)
         ⟨5, (List.replicate jb hy
             ++ (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm)))) ++ [hz],
           hy, List.replicate (b - jb - 1) hw ++ (ho :: T)⟩
@@ -814,68 +814,70 @@ theorem round_step (a b P jb : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (hjb : jb < b)
         = ⟨5, ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))), hy,
             List.replicate (b - 1) hw ++ (ho :: T)⟩ :=
       ⟨2, le_refl 2, round_s2a b hb _ T⟩
-    have e3 : ∃ n, n ≤ a + P + 3 ∧
+    have e3 : ∃ n, n ≤ a + P + 4 ∧
         mulTape.run n ⟨5, ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))),
             hy, List.replicate (b - 1) hw ++ (ho :: T)⟩
         = inner P 0 a (Bblk b 1 T) := by
-      refine ⟨a + P + 3, by omega, ?_⟩
+      refine ⟨a + P + 4, by omega, ?_⟩
       have hconv : (List.replicate 0 hy ++ (ho :: (List.replicate a hs
             ++ (hx :: List.replicate P hm)))) ++ [hz]
           = ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))) := by
         simp [List.append_assoc, List.cons_append]
       rw [← hconv]
-      exact round_s3 a b P 0 (by omega) T
+      simpa using round_s3 a b P 0 (by omega) T
     have e4 : ∃ n, n ≤ a * (2 * (P + a) + 2 * (0 + a) + 6) ∧
         mulTape.run n (inner P 0 a (Bblk b 1 T)) = inner (P + a) a a (Bblk b 1 T) := by
       obtain ⟨n, hn, he⟩ := inner_loop_le P 0 a a (by omega) (Bblk b 1 T)
-      exact ⟨n, by omega, he⟩
+      exact ⟨n, by omega, by simpa using he⟩
     obtain ⟨n, hbn, he⟩ :=
       run_le_trans' (run_le_trans' (run_le_trans' e1 e2) e3) e4
     refine ⟨n, ?_, he⟩
-    have hprod : a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ 10 * X * X + 6 * X := by
+    have hprod : a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ 10 * X * X + 10 * X + 20 := by
       have h1 : 2 * (P + a) + 2 * (0 + a) + 6 ≤ 2 * (X + X) + 2 * X + 6 := by omega
       have h2 := Nat.mul_le_mul haX h1
       calc a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ X * (2 * (X + X) + 2 * X + 6) := h2
-        _ = 6 * X * X + 6 * X := by ring
-    exact quad_le hX (by omega)
+        _ ≤ 10 * X * X + 10 * X + 20 := by nlinarith
+    have hstep : n ≤ 10 * X * X + 10 * X + 20 := by nlinarith [hbn]
+    exact quad_le hX hstep
   · -- jb ≥ 1，写 jb = jb' + 1
     obtain ⟨jb', rfl⟩ : ∃ jb', jb = jb' + 1 := ⟨jb - 1, by omega⟩
-    have e2 : ∃ n, n ≤ jb' + 2 ∧
+    have e2 : ∃ n, n ≤ jb' + 1 + 2 ∧
         mulTape.run n ⟨6, List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])),
             ho, Bblk b (jb' + 1) T⟩
         = ⟨5, List.replicate (jb' + 1) hy ++ (ho :: (List.replicate a hs
             ++ (hx :: (List.replicate P hm ++ [hz])))), hy,
             List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)⟩ := by
-      refine ⟨jb' + 2, by omega, ?_⟩
+      refine ⟨jb' + 1 + 2, by omega, ?_⟩
       exact round_s2b b (jb' + 1) (by omega) (by omega)
         (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz]))) T
-    have e3 : ∃ n, n ≤ (jb' + 1) + a + P + 3 ∧
-        mulTape.run n ⟨5, (List.replicate (jb' + 1) hy ++
-            (ho :: (List.replicate a hs ++ (hx :: List.replicate P hm)))) ++ [hz], hy,
+    have e3 : ∃ n, n ≤ (jb' + 1) + a + P + 4 ∧
+        mulTape.run n ⟨5, List.replicate (jb' + 1) hy ++
+            (ho :: (List.replicate a hs ++ (hx :: (List.replicate P hm ++ [hz])))), hy,
             List.replicate (b - (jb' + 1) - 1) hw ++ (ho :: T)⟩
         = inner P 0 a (Bblk b (jb' + 1 + 1) T) := by
-      refine ⟨(jb' + 1) + a + P + 3, by omega, ?_⟩
+      refine ⟨(jb' + 1) + a + P + 4, by omega, ?_⟩
       have hconv : (List.replicate (jb' + 1) hy ++ (ho :: (List.replicate a hs
             ++ (hx :: List.replicate P hm)))) ++ [hz]
           = List.replicate (jb' + 1) hy ++ (ho :: (List.replicate a hs
             ++ (hx :: (List.replicate P hm ++ [hz])))) := by
-        rw [List.append_assoc, List.cons_append]
+        simp [List.append_assoc, List.cons_append]
       rw [← hconv]
       exact round_s3 a b P (jb' + 1) (by omega) T
     have e4 : ∃ n, n ≤ a * (2 * (P + a) + 2 * (0 + a) + 6) ∧
         mulTape.run n (inner P 0 a (Bblk b (jb' + 1 + 1) T))
         = inner (P + a) a a (Bblk b (jb' + 1 + 1) T) := by
       obtain ⟨n, hn, he⟩ := inner_loop_le P 0 a a (by omega) (Bblk b (jb' + 1 + 1) T)
-      exact ⟨n, by omega, he⟩
+      exact ⟨n, by omega, by simpa using he⟩
     obtain ⟨n, hbn, he⟩ :=
       run_le_trans' (run_le_trans' (run_le_trans' e1 e2) e3) e4
     refine ⟨n, ?_, he⟩
-    have hprod : a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ 10 * X * X + 6 * X := by
+    have hprod : a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ 10 * X * X + 10 * X + 20 := by
       have h1 : 2 * (P + a) + 2 * (0 + a) + 6 ≤ 2 * (X + X) + 2 * X + 6 := by omega
       have h2 := Nat.mul_le_mul haX h1
       calc a * (2 * (P + a) + 2 * (0 + a) + 6) ≤ X * (2 * (X + X) + 2 * X + 6) := h2
-        _ = 6 * X * X + 6 * X := by ring
-    exact quad_le hX (by omega)
+        _ ≤ 10 * X * X + 10 * X + 20 := by nlinarith
+    have hstep : n ≤ 10 * X * X + 10 * X + 20 := by nlinarith [hbn]
+    exact quad_le hX hstep
 
 /-! ### 7.4 终相：擦回 `b`/`a` 块、`hm ↦ hw`、留 `hx` -/
 
@@ -968,14 +970,14 @@ theorem final_phase (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
       (ho :: (List.replicate a hs ++ (hx :: List.replicate (a * b) hm)))) ho T hpre (by decide)
     have e : (List.replicate b hy ++
         (ho :: (List.replicate a hs ++ (hx :: List.replicate (a * b) hm)))).length + 1
-          = a * b + a + b + 2 := by
+          = a * b + a + b + 3 := by
       simp <;> omega
     refine ⟨a * b + a + b + 3 + 1, by omega, ?_⟩
     have hconv : (List.replicate b hy ++ (ho :: (List.replicate a hs
           ++ (hx :: List.replicate (a * b) hm)))) ++ [hz]
         = List.replicate b hy ++ (ho :: (List.replicate a hs
           ++ (hx :: (List.replicate (a * b) hm ++ [hz])))) := by
-      rw [List.append_assoc, List.cons_append]
+      simp [List.append_assoc, List.cons_append]
     rw [← hconv]
     calc mulTape.run (a * b + a + b + 3 + 1)
           ⟨8, (List.replicate b hy ++ (ho :: (List.replicate a hs
@@ -1026,18 +1028,16 @@ theorem chain (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
       have hX : 1 ≤ a * b + a + b + 2 := by omega
       have haX : a ≤ a * b + a + b + 2 := by omega
       refine ⟨n, ?_, by simpa [Nat.one_mul, Nat.zero_add] using he⟩
-      have hstep : n ≤ 4 * (a * b + a + b + 2) * (a * b + a + b + 2)
-          + 6 * (a * b + a + b + 2) := by
+      have hstep : n ≤ 10 * (a * b + a + b + 2) * (a * b + a + b + 2)
+          + 10 * (a * b + a + b + 2) + 20 := by
         have hn' : n ≤ a * (2 * (0 + a) + 2 * (0 + a) + 6) := hn
-        have h4 : 2 * (0 + a) + 2 * (0 + a) + 6 ≤ 4 * (a * b + a + b + 2) + 6 := by omega
-        calc n ≤ a * (2 * (0 + a) + 2 * (0 + a) + 6) := hn'
-          _ ≤ (a * b + a + b + 2) * (4 * (a * b + a + b + 2) + 6) := Nat.mul_le_mul haX h4
-          _ = 4 * (a * b + a + b + 2) * (a * b + a + b + 2)
-                + 6 * (a * b + a + b + 2) := by ring
-      exact quad_le hX (by omega)
-    · -- k ≥ 1：先跑 k 轮，再跑一轮
+        nlinarith
+      simpa [Nat.one_mul] using quad_le hX hstep
+    · -- k ≥ 1：先跑 k 轮，再跑一轮，再跑一轮
       obtain ⟨n1, hb1, e1⟩ := ih hkpos (by omega)
-      obtain ⟨n2, hb2, e2⟩ := round_step a b (k * a) k ha hb (by omega) (by omega) T
+      obtain ⟨n2, hb2, e2⟩ := round_step a b (k * a) k ha hb (by omega)
+        (by calc k * a ≤ b * a := Nat.mul_le_mul_right a (by omega)
+            _ = a * b := Nat.mul_comm b a) T
       refine ⟨n1 + n2, ?_, ?_⟩
       · calc n1 + n2 ≤ k * (100 * (a * b + a + b + 2) ^ 3)
               + 100 * (a * b + a + b + 2) ^ 3 := Nat.add_le_add hb1 hb2
@@ -1049,11 +1049,19 @@ theorem chain (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
 theorem mulTape_run (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
     ∃ N, mulTape.run N (entry a b T) = exit a b T := by
   obtain ⟨n1, _, e1⟩ := init_phase a b ha hb T
-  obtain ⟨n2, _, e2⟩ := chain a b ha hb T b le_rfl hb
+  obtain ⟨n2, _, e2⟩ := chain a b ha hb T b hb le_rfl
   obtain ⟨n3, _, e3⟩ := final_phase a b ha hb T
   have h2 : mulTape.run n2 (inner 0 0 a (Bblk b 1 T)) = inner (a * b) a a (Bblk b b T) := by
     rw [← Nat.mul_comm b a]; exact e2
-  exact ⟨n1 + (n2 + n3), by rw [TM.run_add, e1, TM.run_add, h2, e3]⟩
+  exact ⟨n1 + (n2 + n3), by
+    calc mulTape.run (n1 + (n2 + n3)) (entry a b T)
+        = mulTape.run (n2 + n3) (mulTape.run n1 (entry a b T)) :=
+          TM.run_add mulTape n1 (n2 + n3) (entry a b T)
+      _ = mulTape.run (n2 + n3) (inner 0 0 a (Bblk b 1 T)) := by rw [e1]
+      _ = mulTape.run n3 (mulTape.run n2 (inner 0 0 a (Bblk b 1 T))) :=
+          TM.run_add mulTape n2 n3 (inner 0 0 a (Bblk b 1 T))
+      _ = mulTape.run n3 (inner (a * b) a a (Bblk b b T)) := by rw [h2]
+      _ = exit a b T := by rw [e3]⟩
 
 /-- **`mulTape_steps`**：总步数 `≤ 100 * X^4`（`X = a*b+a+b+2`）。 -/
 theorem mulTape_steps (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
@@ -1062,14 +1070,22 @@ theorem mulTape_steps (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
   have hX : 1 ≤ X := by omega
   have hbX : b + 2 ≤ X := by omega
   obtain ⟨n1, hn1, e1⟩ := init_phase a b ha hb T
-  obtain ⟨n2, hn2, e2⟩ := chain a b ha hb T b le_rfl hb
+  obtain ⟨n2, hn2, e2⟩ := chain a b ha hb T b hb le_rfl
   obtain ⟨n3, hn3, e3⟩ := final_phase a b ha hb T
   have hn1' : n1 ≤ 100 * X ^ 3 := hn1
   have hn2' : n2 ≤ b * (100 * X ^ 3) := hn2
   have hn3' : n3 ≤ 100 * X ^ 3 := hn3
   have h2 : mulTape.run n2 (inner 0 0 a (Bblk b 1 T)) = inner (a * b) a a (Bblk b b T) := by
     rw [← Nat.mul_comm b a]; exact e2
-  refine ⟨n1 + (n2 + n3), ?_, by rw [TM.run_add, e1, TM.run_add, h2, e3]⟩
+  refine ⟨n1 + (n2 + n3), ?_, by
+    calc mulTape.run (n1 + (n2 + n3)) (entry a b T)
+        = mulTape.run (n2 + n3) (mulTape.run n1 (entry a b T)) :=
+          TM.run_add mulTape n1 (n2 + n3) (entry a b T)
+      _ = mulTape.run (n2 + n3) (inner 0 0 a (Bblk b 1 T)) := by rw [e1]
+      _ = mulTape.run n3 (mulTape.run n2 (inner 0 0 a (Bblk b 1 T))) :=
+          TM.run_add mulTape n2 n3 (inner 0 0 a (Bblk b 1 T))
+      _ = mulTape.run n3 (inner (a * b) a a (Bblk b b T)) := by rw [h2]
+      _ = exit a b T := by rw [e3]⟩
   calc n1 + (n2 + n3) ≤ 100 * X ^ 3 + (b * (100 * X ^ 3) + 100 * X ^ 3) := by omega
     _ = (b + 2) * (100 * X ^ 3) := by ring
     _ ≤ X * (100 * X ^ 3) := Nat.mul_le_mul_right _ hbX
