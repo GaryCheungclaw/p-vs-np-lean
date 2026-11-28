@@ -56,22 +56,32 @@ theorem run_one {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
     (c : Cfg (StR k K) ΓH) : (roundDynTM M dflt W n').run 1 c
       = (roundDynTM M dflt W n').step c := rfl
 
+/-- `entryOf` 在三个具体计划上的取值（`rfl`）。 -/
+theorem entryOf_mk_right {k : ℕ} (q' : Fin k) (g : ℕ) :
+    entryOf (⟨q', g, Dir.right⟩ : Plan k) = PvsNP.ApplyDyn.StD.scanR g := rfl
+
+theorem entryOf_mk_stay {k : ℕ} (q' : Fin k) (g : ℕ) :
+    entryOf (⟨q', g, Dir.stay⟩ : Plan k) = PvsNP.ApplyDyn.StD.scanS g := rfl
+
+theorem entryOf_mk_left {k : ℕ} (q' : Fin k) (g : ℕ) :
+    entryOf (⟨q', g, Dir.left⟩ : Plan k) = PvsNP.ApplyDyn.StD.scanL g := rfl
+
 /-! ## 2. 第一段：`entry` 派发 + 改状态段 -/
 
 theorem phase1 {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
-    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K) (d : Dir)
     (L1 : List ΓH) (vsL vsR : List ℕ) (rest : List ΓH) (u : ℕ)
-    (hd : M.δ q v = (q', g', Dir.right)) (he : q'.val + 1 ≤ n') :
+    (hd : M.δ q v = (q', g', d)) (he : q'.val + 1 ≤ n') :
     (roundDynTM M dflt W n').run (1 + (2*q.val + 2*q'.val + 14) + 1)
       ⟨StR.entry q v, L1, hs,
         hz :: (List.replicate (q.val+1) ho ++ (List.replicate n' hz
           ++ (hs :: (cellsOf W vsL ++ headcell W v.val ++ cell W u
             ++ cellsOf W vsR ++ hm :: rest))))⟩
-    = ⟨StR.wR ⟨q', g'.val, Dir.right⟩ WR.go, L1, hs,
+    = ⟨StR.wR ⟨q', g'.val, d⟩ WR.go, L1, hs,
         hz :: (List.replicate (q'.val+1) ho ++ (List.replicate (n' + q.val - q'.val) hz
           ++ (hs :: (cellsOf W vsL ++ headcell W v.val ++ cell W u
             ++ cellsOf W vsR ++ hm :: rest))))⟩ := by
-  set p : Plan k := ⟨q', g'.val, Dir.right⟩ with hp
+  set p : Plan k := ⟨q', g'.val, d⟩ with hp
   set table : List ΓH := cellsOf W vsL ++ headcell W v.val ++ cell W u
     ++ cellsOf W vsR ++ hm :: rest with ht
   have hδe : (roundDynTM M dflt W n').δ (StR.entry q v) hs
@@ -139,18 +149,18 @@ theorem phase1 {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
 /-! ## 3. 第二段：走到分隔墙 -/
 
 theorem phase2 {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
-    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K) (d : Dir)
     (L1 : List ΓH) (vsL vsR : List ℕ) (rest : List ΓH) (u : ℕ)
     (he : q'.val + 1 ≤ n') :
     (roundDynTM M dflt W n').run ((n' + q.val + 4) + 1)
-      ⟨StR.wR ⟨q', g'.val, Dir.right⟩ WR.go, L1, hs,
+      ⟨StR.wR ⟨q', g'.val, d⟩ WR.go, L1, hs,
         hz :: (List.replicate (q'.val+1) ho ++ (List.replicate (n' + q.val - q'.val) hz
           ++ (hs :: (cellsOf W vsL ++ headcell W v.val ++ cell W u
             ++ cellsOf W vsR ++ hm :: rest))))⟩
-    = ⟨StR.ap ⟨q', g'.val, Dir.right⟩ (PvsNP.ApplyDyn.StD.scanR g'.val),
+    = ⟨StR.ap ⟨q', g'.val, d⟩ (entryOf ⟨q', g'.val, d⟩),
         (segA q'.val (n' + q.val - q'.val)).reverse ++ (hs :: L1), hs,
         cellsOf W vsL ++ headcell W v.val ++ cell W u ++ cellsOf W vsR ++ hm :: rest⟩ := by
-  set p : Plan k := ⟨q', g'.val, Dir.right⟩ with hp
+  set p : Plan k := ⟨q', g'.val, d⟩ with hp
   set table : List ΓH := cellsOf W vsL ++ headcell W v.val ++ cell W u
     ++ cellsOf W vsR ++ hm :: rest with ht
   set A : List ΓH := segA q'.val (n' + q.val - q'.val) with hA
@@ -179,10 +189,9 @@ theorem phase2 {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
   rw [hwr] at hm
   have hlast : (roundDynTM M dflt W n').run 1
       ⟨StR.wR p WR.halt, A.reverse ++ (hs :: L1), hs, table⟩
-      = ⟨StR.ap p (PvsNP.ApplyDyn.StD.scanR g'.val), A.reverse ++ (hs :: L1), hs, table⟩ := by
+      = ⟨StR.ap p (entryOf p), A.reverse ++ (hs :: L1), hs, table⟩ := by
     rw [run_one]
-    have : entryOf p = PvsNP.ApplyDyn.StD.scanR g'.val := rfl
-    exact stepStay M dflt W n' (StR.wR p WR.halt) (StR.ap p (PvsNP.ApplyDyn.StD.scanR g'.val))
+    exact stepStay M dflt W n' (StR.wR p WR.halt) (StR.ap p (entryOf p))
       hs hs (A.reverse ++ (hs :: L1)) _ (by intro h; cases h)
       (dWRHalt M dflt W n' p hs)
   rw [hT]
@@ -249,20 +258,15 @@ theorem phase3 {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
 /-! ## 5. 第四段：走回墙 -/
 
 theorem phase4 {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
-    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K)
-    (L1 : List ΓH) (vsL vsR : List ℕ) (rest : List ΓH) (u : ℕ)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K) (d : Dir)
+    (L1 : List ΓH) (vsL vsR : List ℕ) (rest : List ΓH) (u : ℕ) (tableR : List ΓH)
     (he : q'.val + 1 ≤ n') :
     (roundDynTM M dflt W n').run ((n' + q.val + 4) + 1)
-      ⟨StR.wL ⟨q', g'.val, Dir.right⟩ WL.go,
-        (segA q'.val (n' + q.val - q'.val)).reverse ++ (hs :: L1), hs,
-        cellsOf W vsL ++ cell W g'.val ++ headcell W u ++ cellsOf W vsR ++ hm :: rest⟩
-    = ⟨StR.dc ⟨q', g'.val, Dir.right⟩ (Sum.inl PvsNP.DecodeSymW.StW.s0), L1, hs,
-        segA q'.val (n' + q.val - q'.val)
-          ++ (hs :: (cellsOf W vsL ++ cell W g'.val ++ headcell W u
-            ++ cellsOf W vsR ++ hm :: rest))⟩ := by
-  set p : Plan k := ⟨q', g'.val, Dir.right⟩ with hp
-  set tableR : List ΓH := cellsOf W vsL ++ cell W g'.val ++ headcell W u
-    ++ cellsOf W vsR ++ hm :: rest with htR
+      ⟨StR.wL ⟨q', g'.val, d⟩ WL.go,
+        (segA q'.val (n' + q.val - q'.val)).reverse ++ (hs :: L1), hs, tableR⟩
+    = ⟨StR.dc ⟨q', g'.val, d⟩ (Sum.inl PvsNP.DecodeSymW.StW.s0), L1, hs,
+        segA q'.val (n' + q.val - q'.val) ++ (hs :: tableR)⟩ := by
+  set p : Plan k := ⟨q', g'.val, d⟩ with hp
   set A : List ΓH := segA q'.val (n' + q.val - q'.val) with hA
   have hAlen : A.length = n' + q.val + 2 := by
     rw [hA, segA_length]
@@ -797,19 +801,21 @@ theorem roundDyn_run {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' :
         (((n' + q.val + 4) + 1) + (((2 * (cellsOf W vsL).length + 2 * W + 5) + 1)
           + (((n' + q.val + 4) + 1) + (2 * (n' + q.val + 2)
             + 2 * (cellsOf W (vsL ++ [g'.val])).length + 2 * u + 10 + 1)))),
-      phase1 M dflt W n' q v q' g' L1 vsL vsR rest u hd he,
+      phase1 M dflt W n' q v q' g' Dir.right L1 vsL vsR rest u hd he,
       TM.run_add (M := roundDynTM M dflt W n') ((n' + q.val + 4) + 1)
         (((2 * (cellsOf W vsL).length + 2 * W + 5) + 1) + (((n' + q.val + 4) + 1)
           + (2 * (n' + q.val + 2) + 2 * (cellsOf W (vsL ++ [g'.val])).length
             + 2 * u + 10 + 1))),
-      phase2 M dflt W n' q v q' g' L1 vsL vsR rest u he,
+      phase2 M dflt W n' q v q' g' Dir.right L1 vsL vsR rest u he,
+      entryOf_mk_right q' g'.val,
       TM.run_add (M := roundDynTM M dflt W n') ((2 * (cellsOf W vsL).length + 2 * W + 5) + 1)
         (((n' + q.val + 4) + 1) + (2 * (n' + q.val + 2)
           + 2 * (cellsOf W (vsL ++ [g'.val])).length + 2 * u + 10 + 1)),
       phase3 M dflt W n' q v q' g' L1 vsL vsR rest u hd hW hWg hv,
       TM.run_add (M := roundDynTM M dflt W n') ((n' + q.val + 4) + 1)
         (2 * (n' + q.val + 2) + 2 * (cellsOf W (vsL ++ [g'.val])).length + 2 * u + 10 + 1),
-      phase4 M dflt W n' q v q' g' L1 vsL vsR rest u he,
+      phase4 M dflt W n' q v q' g' Dir.right L1 vsL vsR rest u
+        (cellsOf W vsL ++ cell W g'.val ++ headcell W u ++ cellsOf W vsR ++ hm :: rest) he,
       phase5 M dflt W n' q v q' g' L1 vsL vsR rest u he hu huK]
 
 /-! ## 8. 安全：这台机器永远不停机 -/
