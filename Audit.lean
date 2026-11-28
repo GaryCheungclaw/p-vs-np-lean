@@ -962,3 +962,8 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RoundDyn.roundDyn_run
 #print axioms PvsNP.RoundDyn.roundDyn_safe
 #print axioms PvsNP.RoundDyn.roundDyn_safe_run
+#print axioms PvsNP.RoundDyn.phase3_stay
+#print axioms PvsNP.RoundDyn.phase3_left
+#print axioms PvsNP.RoundDyn.phase5d
+#print axioms PvsNP.RoundDyn.roundDyn_run_stay
+#print axioms PvsNP.RoundDyn.roundDyn_run_left
