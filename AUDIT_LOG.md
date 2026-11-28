@@ -122,3 +122,16 @@ C 整表循环单机 `step1`；D 表区→格区导航（带 `q'/g'/dir`）。
 `m = 0` 时 `setupTM` 走另一条路（`mg 2` 时内墙与尾墙相邻、被搬段是空表，而 `margin_one*` 要求 `s :: ss`；
 `TOut` 的格区是 `3W` 而 `setupSteps` 的账按 `2W`），故 `setupSteps M dflt W 0` 不是空输入的实际步数，
 整条 `decP_run_split` 步数账需重算。补 ④ 需新的机器级开发（估 2–3 小时），见模块文档末尾。**未用 `x ≠ []` 之类的假前提糊过去。**
+
+## 2026-11-28 17:xx · E7b 空输入整条链（新模块 `SetupNil` + `DecSemNil`）：`decP_accept_iff_nil`
+
+| # | 检查 | 结果 |
+|---|---|---|
+| 1 陈述对照 | ✅ `setupTM_run_nil` 与 E3 `setupTM_run` 同型（同交棒态 `Sum.inr (Sum.inl (StR.entry M.start (finOf dflt …)))`、同 `TOut`），只是 `x = []`、`v₀ = M.blank.val`、`vs = []`、`m = 0`；`margin_nil` 与 `margin_one_cons` 同一个 `Cf` 谓词、同一步数式 `shiftSteps W S + (2W+5)`（`S = []`）；`decP_accept_iff_nil` 与 E7a `decP_accept_iff` 同型，`AcceptsWithin` 沿用 `DecSem` 定义未另立 |
+| 2 假设审查 | ✅ **没有** `x ≠ []` / `0 < x.length` 之类回避；`setupStepsNil` 是独立写死的闭式（不是 `if m = 0 then …`）；前提只有 `hW : 2 ≤ W`、`hK : K + 3 ≤ W`（真几何约束）与语义侧 `hok`/`hstop` |
+| 3 根因对账 | ✅ 两处都按诊断修：① `mg 2` 时被搬段是空表 ⇒ 新增 `margin_nil`（`sh_phase_cf` 全参数本来就能吃 `[]`，缺的只是空段 margin）；② `TOut` 格区是 `3W`（`cellP·cellP·headcell`）而旧账按 `W*(m+2)=2W` ⇒ 空输入用独立闭式（`home_walk` 段记 `3W+2`，写头格段记 `W` 而非 `W*(m+2)`） |
+| 4 数值核对（先量再写） | ✅ `#eval` 在真表上扫首个到达交棒态的步数：`k=K=1, W=5, m=0` ⇒ **N = 183**（`run 183` = 交棒态、`run 182` ≠；终点带 22 符 = `TOut M1b 5 0 []`）；旧闭式 `setupSteps M1b 0 5 0 = 173`，差 **10**（正是 `3W` vs `2W` 的账）；`setupStepsNil_eq_eval : setupStepsNil M1b 0 5 = 183` 由 `decide` 钉死；`DecSemNil` 末尾 `decide` 实例把真表 `decPTM` 跑 `setupStepsNil` 步的落点与 `decP_run_setup_nil` 右端逐字对上 |
+| 5 反作弊 | ✅ 零 `sorry`/`admit`/`axiom`/`native_decide`/`unsafe`；`#print axioms` 15 条新定理全在 `propext`/`Classical.choice`/`Quot.sound` |
+| 6 真跑 | ✅ `lake build` 绿（3425 jobs）；`bash tools/gate.sh` 三项全过（933 定理 / 4 条已知 sorryAx / 文档核对）；未改任何已绿文件的陈述（`SetupTM`/`SetupTMRun`/`DecTM`/`PadGrow`/`DecPad`/`DecSem` 一字未动） |
+
+**结论：④ 已补齐，E7 空/非空两支都闭。** 备注：`x = []` 的「输入在哪结束」仍是机器参数（`m = 0`），与 `DecSem` 的处理一致，没有用带上看不见的记号偷换语义。

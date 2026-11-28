@@ -262,3 +262,5 @@ import PvsNP.DecTM
 import PvsNP.PadGrow
 import PvsNP.DecPad
 import PvsNP.DecSem
+import PvsNP.SetupNil
+import PvsNP.DecSemNil

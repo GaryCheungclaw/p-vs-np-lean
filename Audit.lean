@@ -1104,3 +1104,20 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.DecSem.decP_accept_iff
 #print axioms PvsNP.DecSem.decP_accept_of_accepts_default
 #print axioms PvsNP.DecSem.decP_accept_iff_default
+
+-- E7b 空输入整条链（SetupNil + DecSemNil，2026-11-28）
+#print axioms PvsNP.SetupTM.margin_nil
+#print axioms PvsNP.SetupTM.wr_run_blank
+#print axioms PvsNP.SetupTM.setupNil_prefix
+#print axioms PvsNP.SetupTM.setupTM_run_pre_fin_nil
+#print axioms PvsNP.SetupTM.setupTM_run_nil
+#print axioms PvsNP.SetupTM.setupStepsNil_eq_eval
+#print axioms PvsNP.DecSemNil.setupNil_run_left
+#print axioms PvsNP.DecSemNil.decP_run_setup_nil
+#print axioms PvsNP.DecSemNil.decP_run_split_nil
+#print axioms PvsNP.DecSemNil.decP_acc_nil
+#print axioms PvsNP.DecSemNil.decP_rej_nil
+#print axioms PvsNP.DecSemNil.decP_accept_of_accepts_nil
+#print axioms PvsNP.DecSemNil.decP_accept_imp_nil
+#print axioms PvsNP.DecSemNil.decP_accept_iff_nil
+#print axioms PvsNP.DecSemNil.decP_accept_iff_nil_default
