@@ -229,11 +229,9 @@ theorem decOut_run_track (W : ℕ) (n : ℕ) (c : Cfg PvsNP.DecodeSymW.StW ΓH) 
 
 /-! ## 3. 回合机的转移表 -/
 
-/-- 解码段出口的像：`inl s` 还是解码段，`inr v` 直接变成 `entry q' (finOf dflt v)`。 -/
-def φDc {k K : ℕ} (dflt : Fin K) (p : Plan k) (s : PvsNP.DecodeSymW.StW ⊕ ℕ) : StR k K :=
-  match s with
-  | Sum.inl s => .dc p (Sum.inl s)
-  | Sum.inr v => .entry p.q' (finOf dflt v)
+/-- 解码段的像（恒等嵌入）：子机状态 `s` 就摆在 `dc p s`。 -/
+def φDc {k K : ℕ} (_dflt : Fin K) (p : Plan k) (s : PvsNP.DecodeSymW.StW ⊕ ℕ) : StR k K :=
+  .dc p s
 
 /-- 回合机的转移表：`entry` 上现算 `M.δ q v` 派发到 `setSegTM`；段间交接都是 `stay`。 -/
 def rdδ {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W : ℕ) :
@@ -263,8 +261,11 @@ def rdδ {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W : ℕ) :
         let t := walkLTM.δ s γ
         (.wL p t.1, t.2.1, t.2.2)
   | .dc p s, γ =>
-      match doδ W s γ with
-      | (s', γ', m) => (φDc dflt p s', γ', m)
+      match s with
+      | Sum.inr v => (.entry p.q' (finOf dflt v), γ, Dir.stay)
+      | Sum.inl s' =>
+          match doδ W (Sum.inl s') γ with
+          | (s'', γ', m) => (.dc p s'', γ', m)
 
 /-- **回合机（动态版）**：控制态 `entry q v` 记着被仿真机的状态与当前头格符号。 -/
 def roundDynTM {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W _n' : ℕ) :
@@ -341,11 +342,16 @@ theorem dWLHalt {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
       = (.dc p (Sum.inl PvsNP.DecodeSymW.StW.s0), γ, Dir.stay) := by
   simp [roundDynTM, rdδ]
 
-theorem dDc {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
-    (p : Plan k) (s : PvsNP.DecodeSymW.StW ⊕ ℕ) (γ : ΓH) :
-    (roundDynTM M dflt W n').δ (.dc p s) γ
-      = (φDc dflt p ((decOutTM W).δ s γ).1, ((decOutTM W).δ s γ).2.1,
-          ((decOutTM W).δ s γ).2.2) := rfl
+theorem dDcInl {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (p : Plan k) (s : PvsNP.DecodeSymW.StW) (γ : ΓH) :
+    (roundDynTM M dflt W n').δ (.dc p (Sum.inl s)) γ
+      = (φDc dflt p ((decOutTM W).δ (Sum.inl s) γ).1,
+          ((decOutTM W).δ (Sum.inl s) γ).2.1, ((decOutTM W).δ (Sum.inl s) γ).2.2) := rfl
+
+theorem dDcInr {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (p : Plan k) (v : ℕ) (γ : ΓH) :
+    (roundDynTM M dflt W n').δ (.dc p (Sum.inr v)) γ
+      = (.entry p.q' (finOf dflt v), γ, Dir.stay) := rfl
 
 /-! ## 5. 整机永不停机（安全几乎是白送的） -/
 
@@ -383,8 +389,103 @@ theorem rdδ_ne_halt {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W : �
     · simp
     · simp
   | dc p s =>
-    show φDc dflt p ((decOutTM W).δ s γ).1 ≠ StR.halt
-    exact φDc_ne_halt dflt p _
+    cases s with
+    | inl s' =>
+      simp only [rdδ]
+      rcases hh : doδ W (Sum.inl s') γ with ⟨s'', γ', m⟩
+      cases s'' <;> simp
+    | inr v => simp only [rdδ]; simp
+
+/-- `decOut_run_track` 的显式格局版。 -/
+theorem decOut_run_track_cfg (W n : ℕ) (s : PvsNP.DecodeSymW.StW) (l : List ΓH)
+    (a : ΓH) (r : List ΓH) :
+    (decOutTM W).run n ⟨trackf s, l, a, r⟩
+      = ⟨trackf ((PvsNP.DecodeSymW.decSymWTM W).run n ⟨s, l, a, r⟩).state,
+          ((PvsNP.DecodeSymW.decSymWTM W).run n ⟨s, l, a, r⟩).left,
+          ((PvsNP.DecodeSymW.decSymWTM W).run n ⟨s, l, a, r⟩).head,
+          ((PvsNP.DecodeSymW.decSymWTM W).run n ⟨s, l, a, r⟩).right⟩ :=
+  decOut_run_track W n ⟨s, l, a, r⟩
+
+/-! ## 6. 阶段搬运：子机的一步 = 大机的一步 -/
+
+/-- `move` 对齐：两台机器的空白都是 `hz`，`move` 只换状态。 -/
+theorem move_transfer {Q : Type} [DecidableEq Q] {k K : ℕ}
+    (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (Ms : TM Q ΓH) (φ : Q → StR k K) (hbl : Ms.blank = hz)
+    (s : Q) (l : List ΓH) (a : ΓH) (r : List ΓH) (m : Dir) :
+    (roundDynTM M dflt W n').move (φ s) l a r m
+      = ⟨φ (Ms.move s l a r m).state, (Ms.move s l a r m).left, (Ms.move s l a r m).head,
+          (Ms.move s l a r m).right⟩ := by
+  cases m <;> cases l <;> cases r <;>
+    simp [TM.move, roundDynTM_blank, hbl]
+
+/-- **单步搬运**：`φ` 把子机状态映到大机状态、`δ` 逐点一致 ⇒ 一步也一致。 -/
+theorem step_transfer {Q : Type} [DecidableEq Q] {k K : ℕ}
+    (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (Ms : TM Q ΓH) (φ : Q → StR k K) (P : Q → Prop) (hbl : Ms.blank = hz)
+    (hne : ∀ s, φ s ≠ StR.halt)
+    (hδ : ∀ (s : Q) (γ : ΓH), P s → s ≠ Ms.accept → s ≠ Ms.reject →
+        (roundDynTM M dflt W n').δ (φ s) γ = (φ (Ms.δ s γ).1, (Ms.δ s γ).2.1, (Ms.δ s γ).2.2))
+    (s : Q) (hP : P s) (hs1 : s ≠ Ms.accept) (hs2 : s ≠ Ms.reject)
+    (l : List ΓH) (a : ΓH) (r : List ΓH) :
+    (roundDynTM M dflt W n').step ⟨φ s, l, a, r⟩
+      = ⟨φ (Ms.step ⟨s, l, a, r⟩).state, (Ms.step ⟨s, l, a, r⟩).left,
+          (Ms.step ⟨s, l, a, r⟩).head, (Ms.step ⟨s, l, a, r⟩).right⟩ := by
+  have hbnh : ¬ (roundDynTM M dflt W n').halted ⟨φ s, l, a, r⟩ := by
+    unfold TM.halted
+    rintro (h | h)
+    · exact hne s (by rwa [show (roundDynTM M dflt W n').accept = StR.halt from rfl] at h)
+    · exact hne s (by rwa [show (roundDynTM M dflt W n').reject = StR.halt from rfl] at h)
+  have hnh : ¬ Ms.halted ⟨s, l, a, r⟩ := by
+    unfold TM.halted
+    rintro (h | h)
+    · exact hs1 h
+    · exact hs2 h
+  have hL : (roundDynTM M dflt W n').step ⟨φ s, l, a, r⟩
+      = (roundDynTM M dflt W n').move (φ (Ms.δ s a).1) l (Ms.δ s a).2.1 r (Ms.δ s a).2.2 := by
+    unfold TM.step
+    rw [if_neg hbnh, hδ s a hP hs1 hs2]
+  have hR : Ms.step ⟨s, l, a, r⟩
+      = Ms.move (Ms.δ s a).1 l (Ms.δ s a).2.1 r (Ms.δ s a).2.2 := by
+    unfold TM.step
+    rw [if_neg hnh]
+  rw [hL, hR]
+  exact move_transfer M dflt W n' Ms φ hbl (Ms.δ s a).1 l (Ms.δ s a).2.1 r (Ms.δ s a).2.2
+
+/-- **运行搬运**：子机跑 `t` 步（期间不进接受/拒绝态）= 大机跑 `t` 步。 -/
+theorem transferP {Q : Type} [DecidableEq Q] {k K : ℕ}
+    (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (Ms : TM Q ΓH) (φ : Q → StR k K) (P : Q → Prop) (hbl : Ms.blank = hz)
+    (hne : ∀ s, φ s ≠ StR.halt)
+    (hδ : ∀ (s : Q) (γ : ΓH), P s → s ≠ Ms.accept → s ≠ Ms.reject →
+        (roundDynTM M dflt W n').δ (φ s) γ = (φ (Ms.δ s γ).1, (Ms.δ s γ).2.1, (Ms.δ s γ).2.2)) :
+    ∀ (t : ℕ) (c : Cfg Q ΓH),
+      (∀ i < t, P (Ms.run i c).state ∧ (Ms.run i c).state ≠ Ms.accept
+        ∧ (Ms.run i c).state ≠ Ms.reject) →
+      (roundDynTM M dflt W n').run t ⟨φ c.state, c.left, c.head, c.right⟩
+        = ⟨φ (Ms.run t c).state, (Ms.run t c).left, (Ms.run t c).head, (Ms.run t c).right⟩
+  | 0, c, _ => rfl
+  | t + 1, c, h => by
+    have hprev := transferP M dflt W n' Ms φ P hbl hne hδ t c (fun i hi => h i (by omega))
+    have ht := h t (by omega)
+    rw [TM.run_succ (M := roundDynTM M dflt W n') t, hprev,
+      step_transfer M dflt W n' Ms φ P hbl hne hδ (Ms.run t c).state ht.1 ht.2.1 ht.2.2]
+    rw [TM.run_succ Ms t]
+
+/-- 运行搬运（无谓词版）。 -/
+theorem transfer {Q : Type} [DecidableEq Q] {k K : ℕ}
+    (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (Ms : TM Q ΓH) (φ : Q → StR k K) (hbl : Ms.blank = hz)
+    (hne : ∀ s, φ s ≠ StR.halt)
+    (hδ : ∀ (s : Q) (γ : ΓH), s ≠ Ms.accept → s ≠ Ms.reject →
+        (roundDynTM M dflt W n').δ (φ s) γ = (φ (Ms.δ s γ).1, (Ms.δ s γ).2.1, (Ms.δ s γ).2.2)) :
+    ∀ (t : ℕ) (c : Cfg Q ΓH),
+      (∀ i < t, (Ms.run i c).state ≠ Ms.accept ∧ (Ms.run i c).state ≠ Ms.reject) →
+      (roundDynTM M dflt W n').run t ⟨φ c.state, c.left, c.head, c.right⟩
+        = ⟨φ (Ms.run t c).state, (Ms.run t c).left, (Ms.run t c).head, (Ms.run t c).right⟩ :=
+  fun t c h => transferP M dflt W n' Ms φ (fun _ => True) hbl hne
+    (fun s γ _ h1 h2 => hδ s γ h1 h2) t c
+    (fun i hi => ⟨trivial, h i hi⟩)
 
 end RoundDyn
 end PvsNP
