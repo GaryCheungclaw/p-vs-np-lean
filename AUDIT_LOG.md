@@ -106,3 +106,19 @@ C 整表循环单机 `step1`；D 表区→格区导航（带 `q'/g'/dir`）。
 
 搬运：`run_transfer_acc` = `run_transfer_round`（新证，`stepAcc_step_eq` 单步对齐）+ `StepDyn.run_transfer'`；
 五段不变式直接吃 `StepDynRun.noHaltEntry_round` / `inv3_*` / `phase3_*`，**未重抄**。
+
+## 2026-11-28 18:0x · E7a 判定语义（新模块 `DecSem`，非空输入）：`decPTM` 落 accept ⟺ `M` 在 `n` 步内接受
+
+| # | 检查 | 结果 |
+|---|---|---|
+| 1 语义定义 | ✅ `AcceptsWithin M c n := ∃ i ≤ n, (M.run i c).state = M.accept`（真实「n 步内」语义）；`acceptsWithin_iff_run` 证它 ⟺「第 n 步在 accept」，用的是 `TM.run_of_halted`（停机吸收），**不是**把「n 步内」偷换成「第 n 步」 |
+| 2 前提打包 | ✅ `stepOk_geom`：`j ≥ n+1`、`c_i = M.run i (initPadR M j x)`、`P = 2k+1`、前 n 步没停机 ⇒ `∀ i<n, StepOk`。`jl' ≥ j-i ≥ 2`、`jr' ≥ j-i ≥ 1` 由 `pad2_run_info` 的垫宽单调性给出；其余几何由 `stepOk_pad2` 从 `Pad2` 拆出（注释逐条写了理由） |
+| 3 接受方向 | ✅ `decP_accept_of_accepts`：首次接受时刻 `i₀`（`Nat.find`）+ `decP_acc(i₀)` + 接受态吸收（`Σ_{i<i₀} ≤ Σ_{i<n}`），终点步数与 `Σ_{i<n}` 对齐 |
+| 4 排他方向 | ✅ `decP_accept_imp`（逆否）：前 n 步都不接受 ⇒ 落点 ≠ accept。分两支：(a) n 步内停过机 ⇒ 首个停机点必是 reject（`sim_rej` 进 `Sum.inr 1`，`Fin 2` 里 `1 ≠ 0` 与接受出口成对排斥）；(b) 没停过机 ⇒ `sim_iterate_acc` 给镜像态 `Sum.inl (entry q v)`、`q ≠ accept`，`stepAcc_step_not_acc` 说再走一步也进不了 `Sum.inr 0` |
+| 5 反作弊 | ✅ 零 `sorry`/`admit`；无新公理（审计 918 条全在 `propext`/`Classical.choice`/`Quot.sound`） |
+| 6 真跑 | ✅ `lake build PvsNP.DecSem` 绿；`bash tools/gate.sh` 三项全过（3423 jobs / 918 定理 / 文档核对） |
+
+**未交付：④ 空输入 `x = []`。** 不是「加个 `cases x`」能补的：`SetupTMRun` 的 `setupTM_run_syms`/`phaseA` 前提是输入非空，
+`m = 0` 时 `setupTM` 走另一条路（`mg 2` 时内墙与尾墙相邻、被搬段是空表，而 `margin_one*` 要求 `s :: ss`；
+`TOut` 的格区是 `3W` 而 `setupSteps` 的账按 `2W`），故 `setupSteps M dflt W 0` 不是空输入的实际步数，
+整条 `decP_run_split` 步数账需重算。补 ④ 需新的机器级开发（估 2–3 小时），见模块文档末尾。**未用 `x ≠ []` 之类的假前提糊过去。**

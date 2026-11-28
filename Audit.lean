@@ -1093,3 +1093,14 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.DecPad.decP_acc
 #print axioms PvsNP.DecPad.decP_rej
 #print axioms PvsNP.DecPad.padRGSteps_cellRegion
+
+-- E7 判定语义（DecSem）：AcceptWithin + 前提打包 + accept⟺语义（非空输入）
+#print axioms PvsNP.DecSem.acceptsWithin_iff_run
+#print axioms PvsNP.DecSem.acceptsWithin_pad_iff
+#print axioms PvsNP.DecSem.stepOk_geom
+#print axioms PvsNP.DecSem.stepAcc_step_not_acc
+#print axioms PvsNP.DecSem.decP_accept_of_accepts
+#print axioms PvsNP.DecSem.decP_accept_imp
+#print axioms PvsNP.DecSem.decP_accept_iff
+#print axioms PvsNP.DecSem.decP_accept_of_accepts_default
+#print axioms PvsNP.DecSem.decP_accept_iff_default
