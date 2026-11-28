@@ -952,3 +952,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SetSeg.setSeg_run
 #print axioms PvsNP.SetSeg.setSeg_run_prev
 #print axioms PvsNP.SetSeg.setSeg_safe
+#print axioms PvsNP.RoundDyn.decSymW_noSymsel
+#print axioms PvsNP.RoundDyn.decSymW_safe_cells
+#print axioms PvsNP.RoundDyn.phase1
+#print axioms PvsNP.RoundDyn.phase2
+#print axioms PvsNP.RoundDyn.phase3
+#print axioms PvsNP.RoundDyn.phase4
+#print axioms PvsNP.RoundDyn.phase5
+#print axioms PvsNP.RoundDyn.roundDyn_run
+#print axioms PvsNP.RoundDyn.roundDyn_safe

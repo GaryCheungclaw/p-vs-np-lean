@@ -761,3 +761,93 @@ theorem phase5 {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
     exact stepStay M dflt W n' (StR.dc p (Sum.inr u)) (StR.entry q' ⟨u, huK⟩) hs hs L1 _
       (by intro h; cases h) hδe
   rw [TM.run_add (M := roundDynTM M dflt W n') t5 1, hmid, hexit]
+
+/-! ## 7. 主规格（`right` 一支）：五段串起来 -/
+
+theorem roundDyn_run {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K)
+    (L1 : List ΓH) (vsL vsR : List ℕ) (rest : List ΓH) (u : ℕ)
+    (hd : M.δ q v = (q', g', Dir.right)) (huK : u < K)
+    (hW : 2 ≤ W) (hWg : g'.val + 3 ≤ W) (hv : v.val + 2 ≤ W)
+    (hu : u + 2 ≤ W) (he : q'.val + 1 ≤ n') :
+    (roundDynTM M dflt W n').run
+      ((1 + (2*q.val + 2*q'.val + 14) + 1)
+        + (((n' + q.val + 4) + 1)
+          + (((2 * (cellsOf W vsL).length + 2 * W + 5) + 1)
+            + (((n' + q.val + 4) + 1)
+              + (2 * (n' + q.val + 2) + 2 * (cellsOf W (vsL ++ [g'.val])).length
+                + 2 * u + 10 + 1)))))
+      ⟨StR.entry q v, L1, hs,
+        hz :: (List.replicate (q.val+1) ho ++ (List.replicate n' hz
+          ++ (hs :: (cellsOf W vsL ++ headcell W v.val ++ cell W u
+            ++ cellsOf W vsR ++ hm :: rest))))⟩
+    = ⟨StR.entry q' ⟨u, huK⟩, L1, hs,
+        hz :: (List.replicate (q'.val+1) ho ++ (List.replicate (n' + q.val - q'.val) hz
+          ++ (hs :: (cellsOf W vsL ++ cell W g'.val ++ headcell W u
+            ++ cellsOf W vsR ++ hm :: rest))))⟩ := by
+  have hR : segA q' (n' + q.val - q'.val)
+      ++ (hs :: (cellsOf W vsL ++ cell W g'.val ++ headcell W u
+        ++ cellsOf W vsR ++ hm :: rest))
+      = hz :: (List.replicate (q'.val+1) ho ++ (List.replicate (n' + q.val - q'.val) hz
+        ++ (hs :: (cellsOf W vsL ++ cell W g'.val ++ headcell W u
+          ++ cellsOf W vsR ++ hm :: rest)))) := by
+    rw [segA, List.cons_append, List.append_assoc]
+  conv_rhs => rw [← hR]
+  rw [TM.run_add (M := roundDynTM M dflt W n') (1 + (2*q.val + 2*q'.val + 14) + 1)
+        (((n' + q.val + 4) + 1) + (((2 * (cellsOf W vsL).length + 2 * W + 5) + 1)
+          + (((n' + q.val + 4) + 1) + (2 * (n' + q.val + 2)
+            + 2 * (cellsOf W (vsL ++ [g'.val])).length + 2 * u + 10 + 1)))),
+      phase1 M dflt W n' q v q' g' L1 vsL vsR rest u hd he,
+      TM.run_add (M := roundDynTM M dflt W n') ((n' + q.val + 4) + 1)
+        (((2 * (cellsOf W vsL).length + 2 * W + 5) + 1) + (((n' + q.val + 4) + 1)
+          + (2 * (n' + q.val + 2) + 2 * (cellsOf W (vsL ++ [g'.val])).length
+            + 2 * u + 10 + 1))),
+      phase2 M dflt W n' q v q' g' L1 vsL vsR rest u he,
+      TM.run_add (M := roundDynTM M dflt W n') ((2 * (cellsOf W vsL).length + 2 * W + 5) + 1)
+        (((n' + q.val + 4) + 1) + (2 * (n' + q.val + 2)
+          + 2 * (cellsOf W (vsL ++ [g'.val])).length + 2 * u + 10 + 1)),
+      phase3 M dflt W n' q v q' g' L1 vsL vsR rest u hd hW hWg hv,
+      TM.run_add (M := roundDynTM M dflt W n') ((n' + q.val + 4) + 1)
+        (2 * (n' + q.val + 2) + 2 * (cellsOf W (vsL ++ [g'.val])).length + 2 * u + 10 + 1),
+      phase4 M dflt W n' q v q' g' L1 vsL vsR rest u he,
+      phase5 M dflt W n' q v q' g' L1 vsL vsR rest u he hu huK]
+
+/-! ## 8. 安全：这台机器永远不停机 -/
+
+/-- **永不停机**：从非 `halt` 态出发，任意步数后状态都不是 `halt`。 -/
+theorem roundDyn_safe {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ) :
+    ∀ (j : ℕ) (c : Cfg (StR k K) ΓH), c.state ≠ StR.halt →
+      ((roundDynTM M dflt W n').run j c).state ≠ StR.halt := by
+  intro j c hc
+  exact PvsNP.ClosedSafe.closed_invariant (roundDynTM M dflt W n')
+    (fun s => s ≠ StR.halt) (fun s g hs => rdδ_ne_halt M dflt W s hs g)
+    (fun s hs => hs) (fun s hs => hs) j c hc
+
+/-! ## 9. 实测：`k = K = 2`、`W = 4`、`n' = 2` 跑一轮 `right` -/
+
+/-- 玩具被仿真机：读什么都做 `(1, 0, right)`。 -/
+def demoM : TM (Fin 2) (Fin 2) where
+  start := 0
+  accept := 1
+  reject := 1
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (1, 0, Dir.right)
+
+/-- `decide` 实测：一轮跑完，控制态从 `entry 0 0` 变成 `entry 1 0`（`u = 0`），带子按规格改写。 -/
+example :
+    (roundDynTM demoM 0 4 2).run
+      ((1 + (2*0 + 2*1 + 14) + 1)
+        + (((2 + 0 + 4) + 1)
+          + (((2 * (cellsOf 4 ([] : List ℕ)).length + 2 * 4 + 5) + 1)
+            + (((2 + 0 + 4) + 1)
+              + (2 * (2 + 0 + 2) + 2 * (cellsOf 4 (([] : List ℕ) ++ [0])).length
+                + 2 * 0 + 10 + 1)))))
+      ⟨StR.entry 0 0, [], hs,
+        hz :: (List.replicate 1 ho ++ (List.replicate 2 hz
+          ++ (hs :: ([] ++ headcell 4 0 ++ cell 4 0 ++ [] ++ hm :: []))))⟩
+    = ⟨StR.entry 1 0, [], hs,
+        hz :: (List.replicate 2 ho ++ (List.replicate (2 + 0 - 1) hz
+          ++ (hs :: ([] ++ cell 4 0 ++ headcell 4 0 ++ [] ++ hm :: []))))⟩ := by
+  set_option maxRecDepth 100000 in
+  decide
