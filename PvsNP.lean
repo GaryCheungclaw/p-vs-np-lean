@@ -289,6 +289,7 @@ import PvsNP.RearmH
 import PvsNP.RearmCount
 
 import PvsNP.TabFromH
+import PvsNP.LayoutSegH
 
 import PvsNP.NoHaltExtra
 import PvsNP.PrepSeqH
