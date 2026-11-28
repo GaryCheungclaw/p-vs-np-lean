@@ -42,21 +42,39 @@ import PvsNP.ChkStateH
 * `budgetLoopH_run_reject_now`（`q = r`）：`4q+9` 步拒绝；
 * `decide` 实例（`a=2, r=5, g=2`）：`q=2` 接受（9 步）、`q=5` 拒绝（29 步）真跑。
 
-## 4. 未做（卡点，下轮入口）
+## 4. P8c 补齐（路线 1：把回扫拆成「前缀 + 最后一脚」）
 
-预算耗尽拒绝路（`q ≠ a ∧ q ≠ r`，`g` 个续回合后 `inr 3`）+ 两条双向 `iff` 还没拼，
-卡在一个引理上（与陈述无关，纯路问题）：
+`shell3_run_inl` 要「`R` 的 trace 不进 `cont`（= `ex 1`）」。接受/拒绝路白拿得到
+（终点 `ex 2`/`ex 3` ≠ `cont`，`ex 1` 是固定点 ⇒ `chk_trace_ne_ex1`）；
+**继续路的终点就是 `ex 1`**，于是把 `back`/`backw` 各拆一份前缀版：
 
-`shell3_run_inl` 需要「`R` 的 trace 不进 `cont`」这个假设。接受/拒绝路能白拿：
-终点 `ex 2`/`ex 3` ≠ `cont`，而 `ex 1` 是固定点 ⇒ 一旦提前到达，终点也会是 `ex 1`，矛盾
-（`chk_fix_run` / `chk_trace_ne_ex1`）。**继续路的终点就是 `ex 1`，白拿不到。**
+* `backw_pre` / `back_pre`：`j+1` 步只走到 `hx` 上（控制态还是 `src`），最后一脚才进 `dst`；
+* `phase2_nomatch_pre`（`2q+3` 步，终点 `b2c` 读 `hx`）、`chkState_run_cont_pre`
+  （`4q+7` 步，同样终点）⇒ 前缀终点 `b2c ≠ ex 1`，`chk_trace_ne_ex1` 就够用了；
+* `blh_run_chk_cont_pre` / `blh_run_chk_cont`（`4q+7` / `4q+8` 步过外壳）。
 
-两条可行路线：
-1. 把 `back`/`backw` 分拆成「终点非 `ex 1` 的前缀 + 最后一脚」：需要 `run (4q+7)` 的端点，
-   可由 `chkState_run_cont` + 对 `step` 反演（唯一指向 `ex 1` 的转移是 `b2c` 读 `hx`）拿到
-   `⟨b2c, L, hx, ho^q ++ hz :: t⟩`，再接一步到 `ex 1`（~50 行）。
-2. 照 `chkState_noHalt_cont` 的 offset 拼法再写一份「trace 不进 `ex 1`」版本
-   （phase1/phase2 两个副本，~180 行机械改）。
+## 5. 一个继续回合（`4q+12`）与预算耗尽拒绝（`8q+23`）
+
+* `blh_round_cont`：`inl p1 0`（预算 `hw^g`，`g ≥ 1`）→ 判一趟 `4q+8` + 出口/退格/扣格/交接 4
+  = `4q+12` 步，回到入口几何、预算块近端变 `hz`；
+* `blh_run_reject_exhaust`：`q ≠ a ∧ q ≠ r` ⇒ 一个继续回合 + 第二趟判（`4q+8`）+ 退格撞到
+  已消耗的 `hz` ⇒ `inr 3`，合计 `8q+23` 步。
+
+⚠️ **几何事实（照实写）**：扣格是「涂 `hz` + 右移」，所以一个回合后预算块近端就是 `hz`，
+重启退一格必撞它 ⇒ 这个外壳对任意 `g ≥ 1` 都是「1 个继续回合后耗尽」。预算块再往左的
+`hw^(g-1)` 够不着（要走回去得加走位状态，`Fin 4` 里没有空位）。要真正的 `g` 回合预算罐，
+得把 `inr` 段扩到 `Fin 6`（左走 `hz` 态 / 右回态）；本轮不做，只把「真行为」证死。
+
+## 6. 双向 `iff`（不弱化）
+
+* `budgetLoopH_accepts_iff`：`(∃ n, 跑到接受) ↔ q = a`；
+* `budgetLoopH_rejects_iff`：`(∃ n, 跑到拒绝) ↔ q ≠ a`；
+* 关键：`blh_run_halted_const`（停机态是固定点）+ `blh_state_ne_accept_of_run_reject` /
+  `blh_state_ne_reject_of_run_accept`（bootstrap：最终停在 `inr 3`/`inr 2` ⇔ 全程不经过另一个）。
+
+## 7. `decide` 实例（`a = 2, r = 5, g = 3`）
+
+`blh_accept_g3_demo`（9）、`blh_reject_now_g3_demo`（29）、`blh_exhaust_g3_demo`（47）真跑。
 
 零 sorry / 零 admit。
 -/
@@ -710,6 +728,359 @@ theorem blh_reject_demo :
         [ho, ho, ho, ho, ho, hz]⟩
       = ⟨Sum.inr 3, [hw, hw], ho, [ho, ho, ho, ho, ho, hz]⟩ := by decide
 
+/-! ## 4. 路线 1：`back` / `backw` 的前缀版（终点非 `ex 1`）
+
+`shell3_run_inl` 要求「`R` 的 trace 不进 `cont`（= `ex 1`）」。继续路的终点就是 `ex 1`，
+白拿不到；于是把 `back` / `backw` 拆成「`j+1` 步走到 `hx` 上（控制态仍是 `src`）」+「最后一脚
+进 `ex 1`」。前缀终点是 `b2c`（≠ `ex 1`），正好让 `chk_trace_ne_ex1` 派上用场。 -/
+
+theorem qcs_b2c_ne_ex1 : (QCS.b2c : QCS a r) ≠ QCS.ex 1 := by intro h; cases h
+theorem qcs_b2c_ne_ex2 : (QCS.b2c : QCS a r) ≠ QCS.ex 2 := by intro h; cases h
+theorem qcs_b2c_ne_ex3 : (QCS.b2c : QCS a r) ≠ QCS.ex 3 := by intro h; cases h
+
+/-- 回扫前缀（头在 `ho` 一侧）：`j+1` 步走到 `hx` 上，**还没**交出去。 -/
+theorem backw_pre (src dst : QCS a r)
+    (hnh : ∀ (L : List ΓH) (hd : ΓH) (tl : List ΓH),
+      ¬ (chkStateTM a r).halted ⟨src, L, hd, tl⟩)
+    (hho : (chkStateTM a r).δ src ho = (src, ho, Dir.left))
+    (_hhx : (chkStateTM a r).δ src hx = (dst, ho, Dir.stay)) :
+    ∀ (j : ℕ) (L u : List ΓH),
+      (chkStateTM a r).run (j + 1) ⟨src, List.replicate j ho ++ hx :: L, ho, u⟩
+        = ⟨src, L, hx, List.replicate (j + 1) ho ++ u⟩ := by
+  intro j
+  induction j with
+  | zero =>
+    intro L u
+    simp only [List.replicate_zero, List.nil_append, List.replicate_succ, List.cons_append]
+    exact step_back_left src hnh ho ho_ne_hx hho L hx u
+  | succ j ih =>
+    intro L u
+    have hstep : (chkStateTM a r).step ⟨src, ho :: (List.replicate j ho ++ hx :: L), ho, u⟩
+        = ⟨src, List.replicate j ho ++ hx :: L, ho, ho :: u⟩ :=
+      step_back_left src hnh ho ho_ne_hx hho (List.replicate j ho ++ hx :: L) ho u
+    rw [show List.replicate (j + 1) ho ++ hx :: L
+        = ho :: (List.replicate j ho ++ hx :: L) from by rw [List.replicate_succ]; rfl]
+    show (chkStateTM a r).run (j + 1) ((chkStateTM a r).step
+      ⟨src, ho :: (List.replicate j ho ++ hx :: L), ho, u⟩) = _
+    rw [hstep, ih L (ho :: u), rep_cons_gen ho (j + 1) u]
+
+/-- 回扫前缀（头在 `hz` 一侧）：`j+1` 步走到 `hx` 上，**还没**交出去。 -/
+theorem back_pre (src dst : QCS a r)
+    (hnh : ∀ (L : List ΓH) (hd : ΓH) (tl : List ΓH),
+      ¬ (chkStateTM a r).halted ⟨src, L, hd, tl⟩)
+    (hho : (chkStateTM a r).δ src ho = (src, ho, Dir.left))
+    (hhz : (chkStateTM a r).δ src hz = (src, hz, Dir.left))
+    (hhx : (chkStateTM a r).δ src hx = (dst, ho, Dir.stay)) (j : ℕ) (L t : List ΓH) :
+    (chkStateTM a r).run (j + 1) ⟨src, List.replicate j ho ++ hx :: L, hz, t⟩
+      = ⟨src, L, hx, List.replicate j ho ++ hz :: t⟩ := by
+  rcases j with _ | j
+  · simp only [List.replicate_zero, List.nil_append]
+    exact step_back_left src hnh hz hz_ne_hx hhz L hx t
+  · have hstep : (chkStateTM a r).step ⟨src, ho :: (List.replicate j ho ++ hx :: L), hz, t⟩
+        = ⟨src, List.replicate j ho ++ hx :: L, ho, hz :: t⟩ :=
+      step_back_left src hnh hz hz_ne_hx hhz (List.replicate j ho ++ hx :: L) ho t
+    rw [show List.replicate (j + 1) ho ++ hx :: L
+        = ho :: (List.replicate j ho ++ hx :: L) from by rw [List.replicate_succ]; rfl]
+    show (chkStateTM a r).run (j + 1) ((chkStateTM a r).step
+      ⟨src, ho :: (List.replicate j ho ++ hx :: L), hz, t⟩) = _
+    rw [hstep, backw_pre src dst hnh hho hhx j L (hz :: t)]
+
+/-- 第 2 趟不命中 `r` 的**前缀**：`2q+3` 步走到 `b2c` 读 `hx`（差最后一脚进 `ex 1`）。 -/
+theorem phase2_nomatch_pre (q : ℕ) (L t : List ΓH) (hqr : q ≠ r) :
+    (chkStateTM a r).run (2 * q + 3)
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩ := by
+  rcases q with _ | q
+  · have hr0 : r ≠ 0 := fun h => hqr h.symm
+    have h1 : (chkStateTM a r).run 1
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, List.replicate 0 ho ++ hz :: t⟩
+        = ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, hz, t⟩ := step_dye2 L hz t
+    have h2 : (chkStateTM a r).run 1 ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, hz, t⟩
+        = ⟨QCS.b2c, hx :: L, hz, t⟩ :=
+      step_v2_nomatch 1 (by omega) (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM a r).run 1 ⟨QCS.b2c, hx :: L, hz, t⟩
+        = ⟨QCS.b2c, L, hx, hz :: t⟩ :=
+      step_back_left QCS.b2c not_halted_b2c hz hz_ne_hx δ_b2c_hz L hx t
+    rw [show 2 * 0 + 3 = 1 + (1 + 1) from by ring]
+    rw [TM.run_add (m := 1) (n := 1 + 1), TM.run_add (m := 1) (n := 1), h1, h2, h3]
+    rfl
+  · have hrne : r ≠ q + 1 := fun h => hqr h.symm
+    have h1 : (chkStateTM a r).run 1
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+        = ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩ :=
+      step_dye2 L ho (List.replicate q ho ++ hz :: t)
+    have h2 : (chkStateTM a r).run (q + 1)
+        ⟨QCS.p2 ⟨1, by omega⟩, hx :: L, ho, List.replicate q ho ++ hz :: t⟩
+        = ⟨QCS.p2 ⟨min (1 + q + 1) (r + 2), by omega⟩,
+            List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      scan2 1 q (by omega) (by omega) (hx :: L) t
+    have h3 : (chkStateTM a r).run 1
+        ⟨QCS.p2 ⟨min (1 + q + 1) (r + 2), by omega⟩,
+          List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.b2c, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩ :=
+      step_v2_nomatch (min (1 + q + 1) (r + 2)) (by omega) (by omega) (by omega)
+        (List.replicate (q + 1) ho ++ hx :: L) t
+    have h4 : (chkStateTM a r).run (q + 1 + 1)
+        ⟨QCS.b2c, List.replicate (q + 1) ho ++ hx :: L, hz, t⟩
+        = ⟨QCS.b2c, L, hx, List.replicate (q + 1) ho ++ hz :: t⟩ :=
+      back_pre QCS.b2c (QCS.ex 1) not_halted_b2c δ_b2c_ho δ_b2c_hz δ_b2c_hx (q + 1) L t
+    show (chkStateTM a r).run (2 * (q + 1) + 3)
+        ⟨QCS.p2 ⟨0, by omega⟩, L, ho, ho :: (List.replicate q ho ++ hz :: t)⟩
+      = ⟨QCS.b2c, L, hx, List.replicate (q + 1) ho ++ hz :: t⟩
+    rw [show 2 * (q + 1) + 3 = 1 + ((q + 1) + (1 + (q + 1 + 1))) from by ring]
+    rw [TM.run_add (m := 1) (n := (q + 1) + (1 + (q + 1 + 1))),
+      TM.run_add (m := q + 1) (n := 1 + (q + 1 + 1)),
+      TM.run_add (m := 1) (n := q + 1 + 1), h1, h2, h3, h4]
+
+/-- **继续路前缀**：`4q+7` 步走到 `b2c` 读 `hx`（终点非 `ex 1`）。 -/
+theorem chkState_run_cont_pre (q : ℕ) (L t : List ΓH) (hne : q ≠ a) (hne2 : q ≠ r) :
+    (chkStateTM a r).run (4 * q + 7)
+        ⟨QCS.p1 ⟨0, by omega⟩, L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩ := by
+  rw [show 4 * q + 7 = (2 * q + 4) + (2 * q + 3) from by ring, TM.run_add,
+    phase1_nomatch q L t hne, phase2_nomatch_pre q L t hne2]
+
+/-- **判决机一趟过外壳**（继续路前缀，`4q+7` 步；trace 不进 `ex 1` 白拿得到）。 -/
+theorem blh_run_chk_cont_pre (q : ℕ) (L t : List ΓH) (hne : q ≠ a) (hne2 : q ≠ r) :
+    (budgetLoopH a r).run (4 * q + 7)
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩ := by
+  have hfin := chkState_run_cont_pre (a := a) (r := r) q L t hne hne2
+  have htr : ∀ i < 4 * q + 7,
+      ((chkStateTM a r).run i ⟨QCS.p1 ⟨0, by omega⟩, L, ho,
+        List.replicate q ho ++ hz :: t⟩).state ≠ QCS.ex 1 :=
+    chk_trace_ne_ex1 hfin (qcs_b2c_ne_ex1)
+  show (shellTM3 (chkStateTM a r) (QCS.ex 1)).run (4 * q + 7)
+      ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩ = _
+  rw [shell3_run_inl (chkStateTM a r) (QCS.ex 1) (4 * q + 7) _
+    (fun i hi => ⟨chkState_noHalt_cont q L t hne hne2 i (by omega), htr i hi⟩), hfin]
+
+/-- **判决机一趟过外壳**（继续路，`4q+8` 步，终点 `inl ex 1`）。 -/
+theorem blh_run_chk_cont (q : ℕ) (L t : List ΓH) (hne : q ≠ a) (hne2 : q ≠ r) :
+    (budgetLoopH a r).run (4 * q + 8)
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L, ho, List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl (QCS.ex 1), L, ho, List.replicate q ho ++ hz :: t⟩ := by
+  have hpre := blh_run_chk_cont_pre (a := a) (r := r) q L t hne hne2
+  have hstep : (chkStateTM a r).step ⟨QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩
+      = ⟨QCS.ex 1, L, ho, List.replicate q ho ++ hz :: t⟩ :=
+    step_back_hx QCS.b2c (QCS.ex 1) not_halted_b2c δ_b2c_hx L
+      (List.replicate q ho ++ hz :: t)
+  rw [show 4 * q + 8 = (4 * q + 7) + 1 from by ring, TM.run_add, hpre]
+  show (shellTM3 (chkStateTM a r) (QCS.ex 1)).step
+      ⟨Sum.inl QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩
+    = ⟨Sum.inl (QCS.ex 1), L, ho, List.replicate q ho ++ hz :: t⟩
+  rw [shell3_step_inl (chkStateTM a r) (QCS.ex 1)
+      ⟨QCS.b2c, L, hx, List.replicate q ho ++ hz :: t⟩
+      (fun h => qcs_b2c_ne_ex2 h) (fun h => qcs_b2c_ne_ex3 h)
+      (fun h => qcs_b2c_ne_ex1 h), hstep]
+
+/-! ## 5. 外壳的 бюджет 单步件（都写成 `budgetLoopH` 的形） -/
+
+/-- 继续出口 → 回合重启 `inr 1`。 -/
+theorem blh_step_ex1_cont (l : List ΓH) (x : ΓH) (rr : List ΓH) :
+    (budgetLoopH a r).step ⟨Sum.inl (QCS.ex 1), l, x, rr⟩ = ⟨Sum.inr 1, l, x, rr⟩ :=
+  shell3_step_cont (chkStateTM a r) (QCS.ex 1) (qcs_ex_ne (by decide)) (qcs_ex_ne (by decide))
+    l x rr
+
+/-- 重启退格撞 `hw`：扣一格的前半（头落到 `hw` 上）。 -/
+theorem blh_step_restart_hw (L' : List ΓH) (x : ΓH) (rr : List ΓH) :
+    (budgetLoopH a r).step ⟨Sum.inr 1, hw :: L', x, rr⟩ = ⟨Sum.inr 0, L', hw, x :: rr⟩ :=
+  shell3_step_restart_cons (chkStateTM a r) (QCS.ex 1) hw L' x rr
+
+/-- 重启退格撞 `hz`（已消耗格）。 -/
+theorem blh_step_restart_hz (L' : List ΓH) (x : ΓH) (rr : List ΓH) :
+    (budgetLoopH a r).step ⟨Sum.inr 1, hz :: L', x, rr⟩ = ⟨Sum.inr 0, L', hz, x :: rr⟩ :=
+  shell3_step_restart_cons (chkStateTM a r) (QCS.ex 1) hz L' x rr
+
+/-- 扣一格：涂 `hz`、右移。 -/
+theorem blh_step_consume_hw (L' : List ΓH) (x : ΓH) (rr : List ΓH) :
+    (budgetLoopH a r).step ⟨Sum.inr 0, L', hw, x :: rr⟩ = ⟨Sum.inr 0, hz :: L', x, rr⟩ :=
+  shell3_step_budget_hw (chkStateTM a r) (QCS.ex 1) L' x rr
+
+/-- 交回判决机入口。 -/
+theorem blh_step_handoff (L' : List ΓH) (rr : List ΓH) :
+    (budgetLoopH a r).step ⟨Sum.inr 0, L', ho, rr⟩
+      = ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), L', ho, rr⟩ :=
+  shell3_step_budget_ho (chkStateTM a r) (QCS.ex 1) L' rr
+
+/-- 预算耗尽：预算格见 `hz`（既非 `hw` 也非 `ho`）⇒ 循环拒绝（停机）。 -/
+theorem blh_step_exhaust_hz (L' : List ΓH) (rr : List ΓH) :
+    (budgetLoopH a r).step ⟨Sum.inr 0, L', hz, rr⟩ = ⟨Sum.inr 3, L', hz, rr⟩ :=
+  shell3_step_budget_other (chkStateTM a r) (QCS.ex 1) L' hz rr
+    (by decide) (by decide)
+
+/-! ## 6. 继续回合（`4q+12` 步）与预算耗尽拒绝（`8q+23` 步） -/
+
+/-- **一个继续回合**：`inl p1 0`（预算 `hw^g`）→ 判一趟（`4q+8`）+ 出口/退格/扣格/交接（4）
+= `4q+12` 步，回到同样的入口几何，预算块近端变 `hz`。 -/
+theorem blh_round_cont (g q : ℕ) (hg : 1 ≤ g) (hne : q ≠ a) (hne2 : q ≠ r)
+    (L0 t : List ΓH) :
+    (budgetLoopH a r).run (4 * q + 12)
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ L0, ho,
+          List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), hz :: (List.replicate (g - 1) hw ++ L0), ho,
+          List.replicate q ho ++ hz :: t⟩ := by
+  obtain ⟨n, rfl⟩ : ∃ n, g = n + 1 := ⟨g - 1, by omega⟩
+  have hsplit : List.replicate (n + 1) hw ++ L0 = hw :: (List.replicate n hw ++ L0) := by
+    rw [List.replicate_succ]; rfl
+  have h1 := blh_run_chk_cont (a := a) (r := r) q (List.replicate (n + 1) hw ++ L0) t hne hne2
+  rw [show 4 * q + 12 = (4 * q + 8) + (1 + (1 + (1 + 1))) from by ring,
+    TM.run_add (m := 4 * q + 8) (n := 1 + (1 + (1 + 1))),
+    TM.run_add (m := 1) (n := 1 + (1 + 1)),
+    TM.run_add (m := 1) (n := 1 + 1),
+    TM.run_add (m := 1) (n := 1), h1]
+  show (budgetLoopH a r).step ((budgetLoopH a r).step ((budgetLoopH a r).step
+      ((budgetLoopH a r).step ⟨Sum.inl (QCS.ex 1), List.replicate (n + 1) hw ++ L0, ho,
+        List.replicate q ho ++ hz :: t⟩))) = _
+  rw [blh_step_ex1_cont, hsplit, blh_step_restart_hw, blh_step_consume_hw, blh_step_handoff]
+  rfl
+
+/-- **预算耗尽拒绝路**：`q ≠ a` 且 `q ≠ r` ⇒ 一个继续回合（`4q+12`）后再判一趟
+（`4q+8`）、退格撞到已消耗的 `hz` ⇒ 拒绝；合计 `8q+23` 步。 -/
+theorem blh_run_reject_exhaust (g q : ℕ) (hg : 1 ≤ g) (hne : q ≠ a) (hne2 : q ≠ r)
+    (L0 t : List ΓH) :
+    (budgetLoopH a r).run (8 * q + 23)
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ L0, ho,
+          List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inr 3, List.replicate (g - 1) hw ++ L0, hz,
+          ho :: (List.replicate q ho ++ hz :: t)⟩ := by
+  have h1 := blh_round_cont (a := a) (r := r) g q hg hne hne2 L0 t
+  have h2 := blh_run_chk_cont (a := a) (r := r) q
+    (hz :: (List.replicate (g - 1) hw ++ L0)) t hne hne2
+  rw [show 8 * q + 23 = (4 * q + 12) + (4 * q + 11) from by ring, TM.run_add, h1,
+    show 4 * q + 11 = (4 * q + 8) + (1 + (1 + 1)) from by ring,
+    TM.run_add (m := 4 * q + 8) (n := 1 + (1 + 1)),
+    TM.run_add (m := 1) (n := 1 + 1),
+    TM.run_add (m := 1) (n := 1), h2]
+  show (budgetLoopH a r).step ((budgetLoopH a r).step ((budgetLoopH a r).step
+      ⟨Sum.inl (QCS.ex 1), hz :: (List.replicate (g - 1) hw ++ L0), ho,
+        List.replicate q ho ++ hz :: t⟩)) = _
+  rw [blh_step_ex1_cont, blh_step_restart_hz, blh_step_exhaust_hz]
+
+/-! ## 7. 双向 `iff`
+
+停机态是固定点 ⇒ 「跑到过接受」与「最终会停在拒绝」互斥（bootstrap 论证）。 -/
+
+/-- `inr 2` 与 `inr 3`（`Fin 4`）不等。 -/
+theorem inr_two_ne_inr_three : (Sum.inr 2 : QCS a r ⊕ Fin 4) ≠ Sum.inr 3 := by
+  intro h
+  exact absurd (Sum.inr.inj h) (by decide)
+
+/-- `inr 3` 与 `inr 2` 不等。 -/
+theorem inr_three_ne_inr_two : (Sum.inr 3 : QCS a r ⊕ Fin 4) ≠ Sum.inr 2 := by
+  intro h
+  exact absurd (Sum.inr.inj h) (by decide)
+
+/-- 停机配置是固定点：之后任意步都不变。 -/
+theorem blh_run_halted_const {c : Cfg (QCS a r ⊕ Fin 4) ΓH}
+    (h : (budgetLoopH a r).halted c) : ∀ k : ℕ, (budgetLoopH a r).run k c = c := by
+  intro k
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    show (budgetLoopH a r).run k ((budgetLoopH a r).step c) = c
+    rw [TM.step_of_halted (budgetLoopH a r) h]
+    exact ih
+
+/-- 最终停在 `inr 3` ⇒ 全程从不经过 `inr 2`（循环接受）。 -/
+theorem blh_state_ne_accept_of_run_reject {c : Cfg (QCS a r ⊕ Fin 4) ΓH} {t0 : ℕ}
+    {l₀ : List ΓH} {x₀ : ΓH} {rr₀ : List ΓH}
+    (hfin : (budgetLoopH a r).run t0 c = ⟨Sum.inr 3, l₀, x₀, rr₀⟩) :
+    ∀ n, ((budgetLoopH a r).run n c).state ≠ (Sum.inr 2 : QCS a r ⊕ Fin 4) := by
+  intro n hn
+  have hfinhalt : (budgetLoopH a r).halted ((budgetLoopH a r).run t0 c) := by
+    rw [hfin]; exact Or.inr rfl
+  by_cases hle : n ≤ t0
+  · have hh : (budgetLoopH a r).halted ((budgetLoopH a r).run n c) := Or.inl hn
+    have heq : (budgetLoopH a r).run t0 c = (budgetLoopH a r).run n c := by
+      rw [show t0 = n + (t0 - n) from by omega, TM.run_add]
+      exact blh_run_halted_const hh (t0 - n)
+    have h3 : ((budgetLoopH a r).run n c).state = (Sum.inr 3 : QCS a r ⊕ Fin 4) := by
+      rw [← heq, hfin]
+    exact inr_two_ne_inr_three (hn.symm.trans h3)
+  · have heq : (budgetLoopH a r).run n c = (budgetLoopH a r).run t0 c := by
+      rw [show n = t0 + (n - t0) from by omega, TM.run_add]
+      exact blh_run_halted_const hfinhalt (n - t0)
+    have h3 : ((budgetLoopH a r).run n c).state = (Sum.inr 3 : QCS a r ⊕ Fin 4) := by
+      rw [heq, hfin]
+    exact inr_two_ne_inr_three (hn.symm.trans h3)
+
+/-- 最终停在 `inr 2` ⇒ 全程从不经过 `inr 3`（循环拒绝）。 -/
+theorem blh_state_ne_reject_of_run_accept {c : Cfg (QCS a r ⊕ Fin 4) ΓH} {t0 : ℕ}
+    {l₀ : List ΓH} {x₀ : ΓH} {rr₀ : List ΓH}
+    (hfin : (budgetLoopH a r).run t0 c = ⟨Sum.inr 2, l₀, x₀, rr₀⟩) :
+    ∀ n, ((budgetLoopH a r).run n c).state ≠ (Sum.inr 3 : QCS a r ⊕ Fin 4) := by
+  intro n hn
+  have hfinhalt : (budgetLoopH a r).halted ((budgetLoopH a r).run t0 c) := by
+    rw [hfin]; exact Or.inl rfl
+  by_cases hle : n ≤ t0
+  · have hh : (budgetLoopH a r).halted ((budgetLoopH a r).run n c) := Or.inr hn
+    have heq : (budgetLoopH a r).run t0 c = (budgetLoopH a r).run n c := by
+      rw [show t0 = n + (t0 - n) from by omega, TM.run_add]
+      exact blh_run_halted_const hh (t0 - n)
+    have h3 : ((budgetLoopH a r).run n c).state = (Sum.inr 2 : QCS a r ⊕ Fin 4) := by
+      rw [← heq, hfin]
+    exact inr_three_ne_inr_two (hn.symm.trans h3)
+  · have heq : (budgetLoopH a r).run n c = (budgetLoopH a r).run t0 c := by
+      rw [show n = t0 + (n - t0) from by omega, TM.run_add]
+      exact blh_run_halted_const hfinhalt (n - t0)
+    have h3 : ((budgetLoopH a r).run n c).state = (Sum.inr 2 : QCS a r ⊕ Fin 4) := by
+      rw [heq, hfin]
+    exact inr_three_ne_inr_two (hn.symm.trans h3)
+
+/-- **接受 ⟺ 状态段 = `a`**（双向，不弱化）。 -/
+theorem budgetLoopH_accepts_iff (g q : ℕ) (hg : 1 ≤ g) (L0 t : List ΓH) :
+    (∃ n, ((budgetLoopH a r).run n
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ L0, ho,
+          List.replicate q ho ++ hz :: t⟩).state = (Sum.inr 2 : QCS a r ⊕ Fin 4))
+      ↔ q = a := by
+  constructor
+  · rintro ⟨n, hn⟩
+    by_contra hne
+    by_cases hqr : q = r
+    · exact blh_state_ne_accept_of_run_reject
+        (budgetLoopH_run_reject_now g q hne hqr L0 t) n hn
+    · exact blh_state_ne_accept_of_run_reject
+        (blh_run_reject_exhaust g q hg hne hqr L0 t) n hn
+  · intro hqa
+    exact ⟨2 * q + 5, by rw [budgetLoopH_run_accept g q hg hqa L0 t]⟩
+
+/-- **拒绝 ⟺ 状态段 ≠ `a`**（双向，不弱化）。 -/
+theorem budgetLoopH_rejects_iff (g q : ℕ) (hg : 1 ≤ g) (L0 t : List ΓH) :
+    (∃ n, ((budgetLoopH a r).run n
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ L0, ho,
+          List.replicate q ho ++ hz :: t⟩).state = (Sum.inr 3 : QCS a r ⊕ Fin 4))
+      ↔ q ≠ a := by
+  constructor
+  · rintro ⟨n, hn⟩ hqa
+    exact blh_state_ne_reject_of_run_accept
+      (budgetLoopH_run_accept g q hg hqa L0 t) n hn
+  · intro hne
+    by_cases hqr : q = r
+    · exact ⟨4 * q + 9, by rw [budgetLoopH_run_reject_now g q hne hqr L0 t]⟩
+    · exact ⟨8 * q + 23, by rw [blh_run_reject_exhaust g q hg hne hqr L0 t]⟩
+
+/-! ### `decide` 实例（`a = 2, r = 5, g = 3`）：接受 / 首趟拒绝 / 预算耗尽拒绝 -/
+
+/-- 接受（`g = 3`，`q = 2 = a`）：9 步 → `inr 2`。 -/
+theorem blh_accept_g3_demo :
+    (budgetLoopH 2 5).run 9
+      ⟨Sum.inl (QCS.p1 ⟨0, by decide⟩), [hw, hw, hw], ho, [ho, ho, hz]⟩
+      = ⟨Sum.inr 2, [hw, hw, hw], ho, [ho, ho, hz]⟩ := by decide
+
+/-- 首趟拒绝（`g = 3`，`q = 5 = r`）：29 步 → `inr 3`。 -/
+theorem blh_reject_now_g3_demo :
+    (budgetLoopH 2 5).run 29
+      ⟨Sum.inl (QCS.p1 ⟨0, by decide⟩), [hw, hw, hw], ho,
+        [ho, ho, ho, ho, ho, hz]⟩
+      = ⟨Sum.inr 3, [hw, hw, hw], ho, [ho, ho, ho, ho, ho, hz]⟩ := by decide
+
+/-- **预算耗尽拒绝**（`g = 3`，`q = 3 ≠ a, ≠ r`）：`8·3+23 = 47` 步 → `inr 3`。 -/
+theorem blh_exhaust_g3_demo :
+    (budgetLoopH 2 5).run 47
+      ⟨Sum.inl (QCS.p1 ⟨0, by decide⟩), [hw, hw, hw], ho, [ho, ho, ho, hz]⟩
+      = ⟨Sum.inr 3, [hw, hw], hz, ho :: [ho, ho, ho, hz]⟩ := by decide
+
 end BudgetLoopH2
 end PvsNP
 
@@ -720,3 +1091,13 @@ end PvsNP
 #print axioms PvsNP.BudgetLoopH2.chkState_noHalt_reject
 #print axioms PvsNP.BudgetLoopH2.chkState_noHalt_cont
 #print axioms PvsNP.BudgetLoopH2.chkState_noHalt3
+#print axioms PvsNP.BudgetLoopH2.back_pre
+#print axioms PvsNP.BudgetLoopH2.chkState_run_cont_pre
+#print axioms PvsNP.BudgetLoopH2.blh_run_chk_cont
+#print axioms PvsNP.BudgetLoopH2.blh_round_cont
+#print axioms PvsNP.BudgetLoopH2.blh_run_reject_exhaust
+#print axioms PvsNP.BudgetLoopH2.budgetLoopH_accepts_iff
+#print axioms PvsNP.BudgetLoopH2.budgetLoopH_rejects_iff
+#print axioms PvsNP.BudgetLoopH2.blh_accept_g3_demo
+#print axioms PvsNP.BudgetLoopH2.blh_reject_now_g3_demo
+#print axioms PvsNP.BudgetLoopH2.blh_exhaust_g3_demo

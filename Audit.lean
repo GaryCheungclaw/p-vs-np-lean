@@ -1212,3 +1212,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.StepHSafe.stepHTM_run_demo
 #print axioms PvsNP.StepHSafe.seq_noHalt
 #print axioms PvsNP.StepHSafe.patchState_noHalt
+
+-- P8c（2026-11-28）：预算耗尽拒绝路 + 双向 iff（路线 1：回扫拆前缀）
+#print axioms PvsNP.BudgetLoopH2.chkState_run_cont_pre
+#print axioms PvsNP.BudgetLoopH2.blh_round_cont
+#print axioms PvsNP.BudgetLoopH2.blh_run_reject_exhaust
+#print axioms PvsNP.BudgetLoopH2.budgetLoopH_accepts_iff
+#print axioms PvsNP.BudgetLoopH2.budgetLoopH_rejects_iff
+#print axioms PvsNP.BudgetLoopH2.blh_exhaust_g3_demo
