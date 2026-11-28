@@ -1171,3 +1171,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.CarryBackH.demo_s1cTail_carry
 #print axioms PvsNP.CarryBackH.demo_s1cTail_carry_spec
 #print axioms PvsNP.CarryBackH.demo_read3_then_carryCfg
+
+-- P3 定稿（PatchSymTM，2026-11-28）：S4 哨兵口径 —— 主规格三向 + decide 三实例 + 空间界
+#print axioms PvsNP.PatchSym.hhd_ne_all
+#print axioms PvsNP.PatchSym.hhd_ne_copy
+#print axioms PvsNP.PatchSym.hhd_ne_head
+#print axioms PvsNP.PatchSym.patchSym_run_right
+#print axioms PvsNP.PatchSym.patchSym_run_stay
+#print axioms PvsNP.PatchSym.patchSym_run_left
+#print axioms PvsNP.PatchSym.patchSym_ex_right
+#print axioms PvsNP.PatchSym.patchSym_ex_stay
+#print axioms PvsNP.PatchSym.patchSym_ex_left
+#print axioms PvsNP.PatchSym.patchSym_space
+#print axioms PvsNP.PatchSym.patchSym_space_right
+#print axioms PvsNP.PatchSym.patchSym_space_stay
+#print axioms PvsNP.PatchSym.patchSym_space_left
