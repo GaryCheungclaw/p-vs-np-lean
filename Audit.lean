@@ -1288,3 +1288,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.BridgeH.wall_then_count
 #print axioms PvsNP.BridgeH.demo_run
 #print axioms PvsNP.BridgeH.demo_run_zero
+
+-- P18（2026-11-29，第五棒）：段搬移 cMoveTM（prep 出口左带三块 → 右带；hs→c0）
+#print axioms PvsNP.SegCMoveH.blkRev_eq
+#print axioms PvsNP.SegCMoveH.cMove1_run
+#print axioms PvsNP.SegCMoveH.cMove1_space
+#print axioms PvsNP.SegCMoveH.cMove3_run
+#print axioms PvsNP.SegCMoveH.cMove3_final
+#print axioms PvsNP.SegCMoveH.cMove3_skeleton
+#print axioms PvsNP.SegCMoveH.cMove3_right_vs_c3In
+#print axioms PvsNP.SegCMoveH.cMove3_space
+#print axioms PvsNP.SegCMoveH.demo1
+#print axioms PvsNP.SegCMoveH.demo3
