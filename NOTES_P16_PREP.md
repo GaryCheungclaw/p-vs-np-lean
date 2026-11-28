@@ -85,6 +85,11 @@ moveBlk_run (p q m g) (1≤p) (1≤q) (1≤m) (1≤g) (L0 T) :
   `head = hs` 且右带 `S ++ hm :: T`（`S` = 格区、`hm` = 端标记）——**下一个卡点就在这**，
   先 `#check` 两边出口/入口，再决定要不要一段「落位」小段。
 
+## ⚠️ 命名坑
+
+`prepTM` **已被占**：`PvsNP/PrepTM.lean:27` 的 `prepTM : TM (Fin 4) Γ₅`（老链 Chain2 在用）。
+新回合链请另起名（建议 `roundPrepTM` / `interp2PrepTM`），别覆盖。
+
 ## 状态
 
 * `lake build PvsNP.MoveBlkH` ✅（3302 jobs；零 sorry；`PvsNP.lean` 无需改，已挂）
