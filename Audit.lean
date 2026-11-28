@@ -58,6 +58,7 @@ import PvsNP.StepAccRun
 import PvsNP.ShiftTMRun
 import PvsNP.SetupTMRun
 import PvsNP.DecTM
+import PvsNP.ReemitH
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1334,3 +1335,9 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.PrepFullH.kickMulSrMbWall_run
 #print axioms PvsNP.PrepFullH.full_run
 #print axioms PvsNP.PrepFullH.prepFull_run
+
+-- P25（2026-11-29，第七棒 C）：重发机 ReemitH（相位机 + 一格重发）
+#print axioms PvsNP.ReemitH.round_ge
+#print axioms PvsNP.ReemitH.p0_eat
+#print axioms PvsNP.ReemitH.skip2
+#print axioms PvsNP.ReemitH.skip5

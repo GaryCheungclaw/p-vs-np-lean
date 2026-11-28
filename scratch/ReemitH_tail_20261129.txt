@@ -1,0 +1,207 @@
+/-- **最后一格（`v = 1`）**：`atSrc 1 j ↦ atDone (j+1)`。 -/
+theorem round_last (j : ℕ) (D : List ΓH) :
+    reemitTM.run (roundCost 1 j) (atSrc 1 j D) = atDone (j + 1) D := by
+  cases j with
+  | zero =>
+    have hc : roundCost 1 0 = 1 + (1 + (0 + (1 + (1 + (0 + (1 + (0 + 1))))))) := by
+      unfold roundCost; omega
+    have hs : atSrc 1 0 D
+        = ⟨0, [hx], ho, hz :: List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ := by
+      unfold atSrc; simp
+    have ht : atDone 1 D = ⟨0, hz :: [hx], hz, ho :: hz :: hx :: D⟩ := by
+      unfold atDone; simp
+    rw [hc, hs, ht]
+    have e1 : reemitTM.run 1 (⟨0, [hx], ho, hz :: List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨1, [hx], hz, hz :: List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ := by
+      rw [run_one]
+      exact p0_eat [hx] (hz :: List.replicate (0 + 1 + 1) hz ++ hx :: D)
+    have e2 : reemitTM.run 1 (⟨1, [hx], hz, hz :: List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨2, hz :: [hx], hz, List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ := by
+      rw [run_one]
+      exact p1_right hz [hx] hz (List.replicate (0 + 1 + 1) hz ++ hx :: D)
+    have e3 : reemitTM.run 1 (⟨2, hz :: [hx], hz, List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨3, hz :: hz :: [hx], hz, List.replicate (0 + 1) hz ++ hx :: D⟩ := by
+      rw [List.replicate_succ]
+      exact 
+        p2_hz (hz :: [hx]) hz (List.replicate (0 + 1) hz ++ hx :: D)
+    have e4 : reemitTM.run 1 (⟨3, hz :: hz :: [hx], hz, List.replicate (0 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨4, hz :: [hx], hz, ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ := by
+      rw [run_one]
+      exact p3_write hz (hz :: [hx]) (List.replicate (0 + 1) hz ++ hx :: D)
+    have e5 : reemitTM.run 1 (⟨4, hz :: [hx], hz, ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨5, [hx], hz, hz :: ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ := by
+      rw [run_one]
+      exact p4_hz hz [hx] (ho :: List.replicate (0 + 1) hz ++ hx :: D)
+    have e6 : reemitTM.run 1 (⟨5, [hx], hz, hz :: ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨0, hz :: [hx], hz, ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ := by
+      rw [run_one]
+      exact p5_hz [hx] hz (ho :: List.replicate (0 + 1) hz ++ hx :: D)
+    repeat' first
+      | rw [TM.run_add]
+      | rw [run_zero]
+      | rw [e1] | rw [e2] | rw [e3] | rw [e4] | rw [e5] | rw [e6]
+    simp
+  | succ j' =>
+    have hc : roundCost 1 (j' + 1)
+        = 1 + (1 + (1 + (j' + (1 + (1 + ((j' + 1) + (1 + 1))))))) := by
+      unfold roundCost; omega
+    have hs : atSrc 1 (j' + 1) D
+        = ⟨0, List.replicate (j' + 1) hz ++ [hx], ho,
+            hz :: List.replicate (j' + 1) ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ := by
+      unfold atSrc; simp
+    have ht : atDone (j' + 1 + 1) D
+        = ⟨0, List.replicate (j' + 1 + 1) hz ++ [hx], hz,
+            List.replicate (j' + 1 + 1) ho ++ hz :: hx :: D⟩ := by
+      unfold atDone; simp
+    rw [hc, hs, ht]
+    have e1 : reemitTM.run 1 (⟨0, List.replicate (j' + 1) hz ++ [hx], ho,
+        hz :: List.replicate (j' + 1) ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨1, List.replicate (j' + 1) hz ++ [hx], hz,
+          hz :: List.replicate (j' + 1) ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ := by
+      rw [run_one]
+      exact p0_eat (List.replicate (j' + 1) hz ++ [hx])
+        (hz :: List.replicate (j' + 1) ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D)
+    have e2 : reemitTM.run 1 (⟨1, List.replicate (j' + 1) hz ++ [hx], hz,
+        hz :: List.replicate (j' + 1) ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨2, hz :: List.replicate (j' + 1) hz ++ [hx], hz,
+          List.replicate (j' + 1) ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ := by
+      rw [run_one]
+      exact p1_right hz (List.replicate (j' + 1) hz ++ [hx]) hz
+        (List.replicate (j' + 1) ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D)
+    have e3 : reemitTM.run 1 (⟨2, hz :: List.replicate (j' + 1) hz ++ [hx], hz,
+        List.replicate (j' + 1) ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨3, hz :: List.replicate (j' + 1) hz ++ [hx], ho,
+          List.replicate j' ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ := by
+      rw [List.replicate_succ, List.cons_append]
+      exact 
+        p2_hz (hz :: List.replicate (j' + 1) hz ++ [hx]) ho
+          (List.replicate j' ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D)
+    have e4 : reemitTM.run j' (⟨3, hz :: List.replicate (j' + 1) hz ++ [hx], ho,
+        List.replicate j' ho ++ List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨3, List.replicate j' ho ++ hz :: List.replicate (j' + 1) hz ++ [hx], ho,
+          List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ := by
+      have hstep := skip3 j' (hz :: hz :: List.replicate (j' + 1) hz ++ [hx]) hz (List.replicate (0 + 1) hz ++ hx :: D)
+      try simp only [List.append_assoc, List.cons_append] at hstep
+      repeat rw [List.append_assoc]
+      repeat rw [List.cons_append]
+      exact hstep
+    have e5 : reemitTM.run 1 (⟨3, List.replicate j' ho ++ hz :: List.replicate (j' + 1) hz ++ [hx], ho,
+        List.replicate (0 + 1 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨3, ho :: (List.replicate j' ho ++ hz :: List.replicate (j' + 1) hz ++ [hx]), hz,
+          List.replicate (0 + 1) hz ++ hx :: D⟩ := by
+      rw [List.replicate_succ]
+      exact 
+        p3_right (List.replicate j' ho ++ hz :: List.replicate (j' + 1) hz ++ [hx]) hz
+          (List.replicate (0 + 1) hz ++ hx :: D)
+    have e6 : reemitTM.run 1 (⟨3, ho :: (List.replicate j' ho ++ hz :: List.replicate (j' + 1) hz ++ [hx]), hz,
+        List.replicate (0 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨4, List.replicate j' ho ++ hz :: List.replicate (j' + 1) hz ++ [hx], ho,
+          ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ := by
+      rw [run_one]
+      exact 
+        p3_write ho (List.replicate j' ho ++ hz :: List.replicate (j' + 1) hz ++ [hx])
+          (List.replicate (0 + 1) hz ++ hx :: D)
+    have e7 : reemitTM.run (j' + 1) (⟨4, List.replicate j' ho ++ hz :: List.replicate (j' + 1) hz ++ [hx], ho,
+        ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨4, hz :: List.replicate (j' + 1) hz ++ [hx], hz,
+          List.replicate (j' + 1) ho ++ ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ := by
+      have hstep := skip4 j' (hz :: List.replicate (j' + 1) hz ++ [hx]) (ho :: List.replicate (0 + 1) hz ++ hx :: D)
+      try simp only [List.append_assoc, List.cons_append] at hstep
+      repeat rw [List.append_assoc]
+      repeat rw [List.cons_append]
+      exact hstep
+    have e8 : reemitTM.run 1 (⟨4, hz :: List.replicate (j' + 1) hz ++ [hx], hz,
+        List.replicate (j' + 1) ho ++ ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+        = ⟨5, hz :: List.replicate (j' + 1) hz ++ [hx], hz,
+          hz :: (List.replicate (j' + 1) ho ++ ho :: List.replicate (0 + 1) hz ++ hx :: D)⟩ := by
+      rw [run_one]
+      exact 
+        p4_hz hz (hz :: List.replicate (j' + 1) hz ++ [hx])
+          (List.replicate (j' + 1) ho ++ ho :: List.replicate (0 + 1) hz ++ hx :: D)
+    have e9 : reemitTM.run 1 (⟨5, hz :: List.replicate (j' + 1) hz ++ [hx], hz,
+        hz :: (List.replicate (j' + 1) ho ++ ho :: List.replicate (0 + 1) hz ++ hx :: D)⟩ : Cfg ℕ ΓH)
+        = ⟨0, hz :: (hz :: List.replicate (j' + 1) hz ++ [hx]), hz,
+          List.replicate (j' + 1) ho ++ ho :: List.replicate (0 + 1) hz ++ hx :: D⟩ := by
+      rw [run_one]
+      exact 
+        p5_hz (hz :: List.replicate (j' + 1) hz ++ [hx]) hz
+          (List.replicate (j' + 1) ho ++ ho :: List.replicate (0 + 1) hz ++ hx :: D)
+    repeat' first
+      | rw [TM.run_add]
+      | rw [run_zero]
+      | rw [e1] | rw [e2] | rw [e3] | rw [e4] | rw [e5] | rw [e6] | rw [e7] | rw [e8] | rw [e9]
+    simp [List.replicate_succ, List.replicate_succ', List.cons_append, List.append_assoc, rh_rep_cons']
+
+/-! ## 6. 整段重发 -/
+
+/-- 从 `atSrc (v+1) j` 一路跑到 accept 的步数（每格 `roundCost`，最后 `+1` 收尾）。 -/
+def allSteps : ℕ → ℕ → ℕ
+  | 0, j => roundCost 1 j + 1
+  | v + 1, j => roundCost (v + 2) j + allSteps v (j + 1)
+
+/-- 对数入口：源区 `ho^n`（`n ≥ 1`）。 -/
+def reemitIn (n : ℕ) (D : List ΓH) : Cfg ℕ ΓH := atSrc n 0 D
+
+/-- accept 出口：源区吃光、目标区是 `ho^n hz`。 -/
+def reemitOut (n : ℕ) (D : List ΓH) : Cfg ℕ ΓH := doneCfg n D
+
+/-- 从 `atSrc (v+1) j` 跑到 accept 时的带子格局。 -/
+def doneCfg (e : ℕ) (D : List ΓH) : Cfg ℕ ΓH :=
+  ⟨9, List.replicate e hz ++ [hx], hz, List.replicate e ho ++ hz :: hx :: D⟩
+
+/-- **整段重发（游标口径）**：从 `atSrc (v+1) j` 跑到 accept 出口。 -/
+theorem copyAll_run (v j : ℕ) (D : List ΓH) :
+    reemitTM.run (allSteps v j) (atSrc (v + 1) j D) = doneCfg (j + 1 + v) D := by
+  induction v generalizing j with
+  | zero =>
+    have h0 : (0 + 1 : ℕ) = 1 := rfl
+    simp only [allSteps, h0]
+    rw [TM.run_add, round_last, TM.run_add, run_one, p0_done]
+    simp [doneCfg]
+  | succ v ih =>
+    have hs2 : v + 1 + 1 = v + 2 := rfl
+    simp only [allSteps, hs2]
+    rw [TM.run_add, round_ge (v + 2) j D (by omega)]
+    rw [show v + 2 - 1 = v + 1 by omega, ih (j + 1)]
+    congr 1
+    omega
+
+/-- **`copy_run`**：`n ≥ 1` 时，源区 `ho^n` 一段被整段重发到目标区。 -/
+theorem copy_run (n : ℕ) (D : List ΓH) (hn : 1 ≤ n) :
+    reemitTM.run (allSteps (n - 1) 0) (reemitIn n D) = reemitOut n D := by
+  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
+  have h1 : n' + 1 - 1 = n' := by omega
+  have := copyAll_run n' 0 D
+  simp only [Nat.zero_add] at this
+  simpa [reemitIn, reemitOut, h1] using this
+
+/-- **出口带串**：`hx hz^(n+1) ho^n hz hx D`（源区吃光、目标区成段）。 -/
+theorem copy_tape_out (n : ℕ) (D : List ΓH) :
+    tapeStr (reemitOut n D)
+      = hx :: (List.replicate (n + 1) hz ++ List.replicate n ho ++ hz :: hx :: D) := by
+  unfold reemitOut tapeStr UniformCell.tapeStr
+  simp [List.cons_append, List.append_assoc, rh_rep_cons, rh_rep_cons']
+
+/-! ## 7. 实例（`decide` 直算） -/
+
+/-- 两个 `decide` 实例：`n = 2` 与 `n = 1` 的整段重发。 -/
+theorem copy_demo2 : reemitTM.run (allSteps 1 0) (reemitIn 2 []) = reemitOut 2 [] := by
+  decide
+
+theorem copy_demo1 : reemitTM.run (allSteps 0 0) (reemitIn 1 []) = reemitOut 1 [] := by
+  decide
+
+
+example (v' : ℕ) (D : List ΓH) :
+    reemitTM.run 1 (⟨1, [hx], hz,
+      List.replicate (v' + 1) ho ++ hz :: List.replicate (v' + 2 + 1) hz ++ hx :: D⟩ : Cfg ℕ ΓH)
+      = ⟨2, hz :: [hx], ho,
+        List.replicate v' ho ++ hz :: List.replicate (v' + 2 + 1) hz ++ hx :: D⟩ := by
+  rw [run_one]
+  exact p1_right hz [hx] ho
+    (List.replicate v' ho ++ hz :: List.replicate (v' + 2 + 1) hz ++ hx :: D)
+
+
+
+end ReemitH
+end PvsNP
