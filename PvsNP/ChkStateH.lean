@@ -77,8 +77,8 @@ def δCS (a r : ℕ) : QCS a r → ΓH → QCS a r × ΓH × Dir
       else if g = hz then
         (if i.val = a + 1 then (.b1a, hz, Dir.stay) else (.b1p, hz, Dir.stay))
       else (.b1p, g, Dir.stay)
-  | .b1a, g => if g = ho then (.b1a, ho, Dir.left) else (.ex 2, ho, Dir.stay)
-  | .b1p, g => if g = ho then (.b1p, ho, Dir.left) else (.p2 ⟨0, by omega⟩, ho, Dir.stay)
+  | .b1a, g => if g = hx then (.ex 2, ho, Dir.stay) else (.b1a, g, Dir.left)
+  | .b1p, g => if g = hx then (.p2 ⟨0, by omega⟩, ho, Dir.stay) else (.b1p, g, Dir.left)
   | .p2 i, g =>
       if i.val = 0 then (.p2 ⟨1, by omega⟩, hx, Dir.right)
       else if g = ho then
@@ -87,8 +87,8 @@ def δCS (a r : ℕ) : QCS a r → ΓH → QCS a r × ΓH × Dir
       else if g = hz then
         (if i.val = r + 1 then (.b2r, hz, Dir.stay) else (.b2c, hz, Dir.stay))
       else (.b2c, g, Dir.stay)
-  | .b2r, g => if g = ho then (.b2r, ho, Dir.left) else (.ex 3, ho, Dir.stay)
-  | .b2c, g => if g = ho then (.b2c, ho, Dir.left) else (.ex 1, ho, Dir.stay)
+  | .b2r, g => if g = hx then (.ex 3, ho, Dir.stay) else (.b2r, g, Dir.left)
+  | .b2c, g => if g = hx then (.ex 1, ho, Dir.stay) else (.b2c, g, Dir.left)
   | .ex e, g => (.ex e, g, Dir.stay)
 
 /-- **判决机**：读一元状态段，判 `q = a`（接受）/ `q = r`（拒绝）/ 其它（继续）。 -/
@@ -200,28 +200,226 @@ theorem δ_p2_hz_nomatch (i : Fin (r + 3)) (hi1 : 1 ≤ i.val) (hi2 : i.val ≠ 
   simp [chkStateTM, δCS, h0, hi2, Ne.symm ho_ne_hz]
 
 theorem δ_b1a_ho : (chkStateTM a r).δ QCS.b1a ho = (QCS.b1a, ho, Dir.left) := by
-  simp [chkStateTM, δCS]
+  simp [chkStateTM, δCS, Ne.symm hx_ne_ho]
+
+theorem δ_b1a_hz : (chkStateTM a r).δ QCS.b1a hz = (QCS.b1a, hz, Dir.left) := by
+  simp [chkStateTM, δCS, Ne.symm hx_ne_hz]
 
 theorem δ_b1a_hx : (chkStateTM a r).δ QCS.b1a hx = (QCS.ex 2, ho, Dir.stay) := by
   simp [chkStateTM, δCS]
 
 theorem δ_b1p_ho : (chkStateTM a r).δ QCS.b1p ho = (QCS.b1p, ho, Dir.left) := by
-  simp [chkStateTM, δCS]
+  simp [chkStateTM, δCS, Ne.symm hx_ne_ho]
+
+theorem δ_b1p_hz : (chkStateTM a r).δ QCS.b1p hz = (QCS.b1p, hz, Dir.left) := by
+  simp [chkStateTM, δCS, Ne.symm hx_ne_hz]
 
 theorem δ_b1p_hx : (chkStateTM a r).δ QCS.b1p hx = (QCS.p2 ⟨0, by omega⟩, ho, Dir.stay) := by
   simp [chkStateTM, δCS]
 
 theorem δ_b2r_ho : (chkStateTM a r).δ QCS.b2r ho = (QCS.b2r, ho, Dir.left) := by
-  simp [chkStateTM, δCS]
+  simp [chkStateTM, δCS, Ne.symm hx_ne_ho]
+
+theorem δ_b2r_hz : (chkStateTM a r).δ QCS.b2r hz = (QCS.b2r, hz, Dir.left) := by
+  simp [chkStateTM, δCS, Ne.symm hx_ne_hz]
 
 theorem δ_b2r_hx : (chkStateTM a r).δ QCS.b2r hx = (QCS.ex 3, ho, Dir.stay) := by
   simp [chkStateTM, δCS]
 
 theorem δ_b2c_ho : (chkStateTM a r).δ QCS.b2c ho = (QCS.b2c, ho, Dir.left) := by
-  simp [chkStateTM, δCS]
+  simp [chkStateTM, δCS, Ne.symm hx_ne_ho]
+
+theorem δ_b2c_hz : (chkStateTM a r).δ QCS.b2c hz = (QCS.b2c, hz, Dir.left) := by
+  simp [chkStateTM, δCS, Ne.symm hx_ne_hz]
 
 theorem δ_b2c_hx : (chkStateTM a r).δ QCS.b2c hx = (QCS.ex 1, ho, Dir.stay) := by
   simp [chkStateTM, δCS]
+
+/-! ## 4. 单步引理 -/
+
+theorem step_of (c : Cfg (QCS a r) ΓH) (hnh : ¬ (chkStateTM a r).halted c)
+    (q' : QCS a r) (g' : ΓH) (d : Dir)
+    (hd : (chkStateTM a r).δ c.state c.head = (q', g', d)) :
+    (chkStateTM a r).step c = (chkStateTM a r).move q' c.left g' c.right d := by
+  unfold TM.step
+  rw [if_neg hnh, hd]
+
+/-- 染色入口：`ho ⇝ hx`、右移。 -/
+theorem step_dye1 (L : List ΓH) (b : ΓH) (r₁ : List ΓH) :
+    (chkStateTM a r).step ⟨QCS.p1 ⟨0, by omega⟩, L, ho, b :: r₁⟩
+      = ⟨QCS.p1 ⟨1, by omega⟩, hx :: L, b, r₁⟩ := by
+  rw [step_of _ (not_halted_p1 ⟨0, by omega⟩ L ho (b :: r₁)) _ _ _ (δ_p1_dye ho)]
+  simp [TM.move]
+
+/-- 第 1 趟走一格：`ho` 写回、右移、计数器 +1（到顶则饱和）。 -/
+theorem step_walk1 (k : ℕ) (hk1 : 1 ≤ k) (hk : k < a + 3) (L : List ΓH) (b : ΓH)
+    (r₁ : List ΓH) :
+    (chkStateTM a r).step ⟨QCS.p1 ⟨k, hk⟩, L, ho, b :: r₁⟩
+      = ⟨QCS.p1 ⟨min (k + 1) (a + 2), by omega⟩, ho :: L, b, r₁⟩ := by
+  by_cases h : k < a + 2
+  · rw [step_of _ (not_halted_p1 ⟨k, hk⟩ L ho (b :: r₁)) _ _ _ (δ_p1_ho ⟨k, hk⟩ hk1 h)]
+    have hidx : (⟨min (k + 1) (a + 2), by omega⟩ : Fin (a + 3)) = ⟨k + 1, by omega⟩ := by
+      apply Fin.ext; show min (k + 1) (a + 2) = k + 1; omega
+    rw [hidx]; simp [TM.move]
+  · rw [step_of _ (not_halted_p1 ⟨k, hk⟩ L ho (b :: r₁)) _ _ _ (δ_p1_ho_sat ⟨k, hk⟩ hk1 h)]
+    have hidx : (⟨min (k + 1) (a + 2), by omega⟩ : Fin (a + 3)) = ⟨k, hk⟩ := by
+      apply Fin.ext; show min (k + 1) (a + 2) = k; omega
+    rw [hidx]; simp [TM.move]
+
+/-- 第 2 趟走一格。 -/
+theorem step_walk2 (k : ℕ) (hk1 : 1 ≤ k) (hk : k < r + 3) (L : List ΓH) (b : ΓH)
+    (r₁ : List ΓH) :
+    (chkStateTM a r).step ⟨QCS.p2 ⟨k, hk⟩, L, ho, b :: r₁⟩
+      = ⟨QCS.p2 ⟨min (k + 1) (r + 2), by omega⟩, ho :: L, b, r₁⟩ := by
+  by_cases h : k < r + 2
+  · rw [step_of _ (not_halted_p2 ⟨k, hk⟩ L ho (b :: r₁)) _ _ _ (δ_p2_ho ⟨k, hk⟩ hk1 h)]
+    have hidx : (⟨min (k + 1) (r + 2), by omega⟩ : Fin (r + 3)) = ⟨k + 1, by omega⟩ := by
+      apply Fin.ext; show min (k + 1) (r + 2) = k + 1; omega
+    rw [hidx]; simp [TM.move]
+  · rw [step_of _ (not_halted_p2 ⟨k, hk⟩ L ho (b :: r₁)) _ _ _ (δ_p2_ho_sat ⟨k, hk⟩ hk1 h)]
+    have hidx : (⟨min (k + 1) (r + 2), by omega⟩ : Fin (r + 3)) = ⟨k, hk⟩ := by
+      apply Fin.ext; show min (k + 1) (r + 2) = k; omega
+    rw [hidx]; simp [TM.move]
+
+/-- 数到 `hz`：命中 `a`（`k = a+1`）⇒ 回扫去接受。 -/
+theorem step_v1_match (k : ℕ) (hk3 : k < a + 3) (hk : k = a + 1) (L t : List ΓH) :
+    (chkStateTM a r).step ⟨QCS.p1 ⟨k, hk3⟩, L, hz, t⟩ = ⟨QCS.b1a, L, hz, t⟩ := by
+  have hk1 : 1 ≤ k := by omega
+  rw [step_of _ (not_halted_p1 ⟨k, hk3⟩ L hz t) _ _ _ (δ_p1_hz_match ⟨k, hk3⟩ hk1 hk)]
+  simp [TM.move]
+
+/-- 数到 `hz` 但不命中 `a` ⇒ 回扫去第 2 趟。 -/
+theorem step_v1_nomatch (k : ℕ) (hk3 : k < a + 3) (hk1 : 1 ≤ k) (hk : k ≠ a + 1)
+    (L t : List ΓH) :
+    (chkStateTM a r).step ⟨QCS.p1 ⟨k, hk3⟩, L, hz, t⟩ = ⟨QCS.b1p, L, hz, t⟩ := by
+  rw [step_of _ (not_halted_p1 ⟨k, hk3⟩ L hz t) _ _ _ (δ_p1_hz_nomatch ⟨k, hk3⟩ hk1 hk)]
+  simp [TM.move]
+
+theorem step_v2_match (k : ℕ) (hk3 : k < r + 3) (hk : k = r + 1) (L t : List ΓH) :
+    (chkStateTM a r).step ⟨QCS.p2 ⟨k, hk3⟩, L, hz, t⟩ = ⟨QCS.b2r, L, hz, t⟩ := by
+  have hk1 : 1 ≤ k := by omega
+  rw [step_of _ (not_halted_p2 ⟨k, hk3⟩ L hz t) _ _ _ (δ_p2_hz_match ⟨k, hk3⟩ hk1 hk)]
+  simp [TM.move]
+
+theorem step_v2_nomatch (k : ℕ) (hk3 : k < r + 3) (hk1 : 1 ≤ k) (hk : k ≠ r + 1)
+    (L t : List ΓH) :
+    (chkStateTM a r).step ⟨QCS.p2 ⟨k, hk3⟩, L, hz, t⟩ = ⟨QCS.b2c, L, hz, t⟩ := by
+  rw [step_of _ (not_halted_p2 ⟨k, hk3⟩ L hz t) _ _ _ (δ_p2_hz_nomatch ⟨k, hk3⟩ hk1 hk)]
+  simp [TM.move]
+
+/-- 回扫一格（读到 `ho` / `hz` 都左移）。 -/
+theorem step_back_left (src : QCS a r)
+    (hnh : ∀ (L : List ΓH) (hd : ΓH) (tl : List ΓH),
+      ¬ (chkStateTM a r).halted ⟨src, L, hd, tl⟩)
+    (g : ΓH) (hg : g ≠ hx) (h : (chkStateTM a r).δ src g = (src, g, Dir.left))
+    (L₁ : List ΓH) (x : ΓH) (r₁ : List ΓH) :
+    (chkStateTM a r).step ⟨src, x :: L₁, g, r₁⟩ = ⟨src, L₁, x, g :: r₁⟩ := by
+  rw [step_of _ (hnh (x :: L₁) g r₁) _ _ _ h]
+  simp [TM.move]
+
+/-- 回扫撞边界标记 `hx`：恢复 `ho`、交给去路。 -/
+theorem step_back_hx (src dst : QCS a r)
+    (hnh : ∀ (L : List ΓH) (hd : ΓH) (tl : List ΓH),
+      ¬ (chkStateTM a r).halted ⟨src, L, hd, tl⟩)
+    (h : (chkStateTM a r).δ src hx = (dst, ho, Dir.stay))
+    (L₁ : List ΓH) (r₁ : List ΓH) :
+    (chkStateTM a r).step ⟨src, L₁, hx, r₁⟩ = ⟨dst, L₁, ho, r₁⟩ := by
+  rw [step_of _ (hnh L₁ hx r₁) _ _ _ h]
+  simp [TM.move]
+
+/-! ## 5. 一趟扫描（`j` 个 `ho` 走完到 `hz`） -/
+
+theorem scan1 (k j : ℕ) (hk1 : 1 ≤ k) (hk : k < a + 3) (L t : List ΓH) :
+    (chkStateTM a r).run (j + 1) ⟨QCS.p1 ⟨k, hk⟩, L, ho, List.replicate j ho ++ hz :: t⟩
+      = ⟨QCS.p1 ⟨min (k + j + 1) (a + 2), by omega⟩,
+          List.replicate (j + 1) ho ++ L, hz, t⟩ := by
+  induction j generalizing k L with
+  | zero =>
+    show (chkStateTM a r).step ⟨QCS.p1 ⟨k, hk⟩, L, ho, hz :: t⟩ = _
+    rw [step_walk1 k hk1 hk L hz t]
+    rfl
+  | succ j ih =>
+    show (chkStateTM a r).run (j + 1)
+        ((chkStateTM a r).step ⟨QCS.p1 ⟨k, hk⟩, L, ho,
+          ho :: (List.replicate j ho ++ hz :: t)⟩) = _
+    rw [step_walk1 k hk1 hk L ho (List.replicate j ho ++ hz :: t)]
+    rw [ih (min (k + 1) (a + 2)) (by omega) (by omega) (ho :: L)]
+    have hidx : (⟨min (min (k + 1) (a + 2) + j + 1) (a + 2), by omega⟩ : Fin (a + 3))
+        = ⟨min (k + (j + 1) + 1) (a + 2), by omega⟩ := by
+      apply Fin.ext
+      show min (min (k + 1) (a + 2) + j + 1) (a + 2) = min (k + (j + 1) + 1) (a + 2)
+      omega
+    rw [hidx, rep_cons_gen ho (j + 1) L]
+
+theorem scan2 (k j : ℕ) (hk1 : 1 ≤ k) (hk : k < r + 3) (L t : List ΓH) :
+    (chkStateTM a r).run (j + 1) ⟨QCS.p2 ⟨k, hk⟩, L, ho, List.replicate j ho ++ hz :: t⟩
+      = ⟨QCS.p2 ⟨min (k + j + 1) (r + 2), by omega⟩,
+          List.replicate (j + 1) ho ++ L, hz, t⟩ := by
+  induction j generalizing k L with
+  | zero =>
+    show (chkStateTM a r).step ⟨QCS.p2 ⟨k, hk⟩, L, ho, hz :: t⟩ = _
+    rw [step_walk2 k hk1 hk L hz t]
+    rfl
+  | succ j ih =>
+    show (chkStateTM a r).run (j + 1)
+        ((chkStateTM a r).step ⟨QCS.p2 ⟨k, hk⟩, L, ho,
+          ho :: (List.replicate j ho ++ hz :: t)⟩) = _
+    rw [step_walk2 k hk1 hk L ho (List.replicate j ho ++ hz :: t)]
+    rw [ih (min (k + 1) (r + 2)) (by omega) (by omega) (ho :: L)]
+    have hidx : (⟨min (min (k + 1) (r + 2) + j + 1) (r + 2), by omega⟩ : Fin (r + 3))
+        = ⟨min (k + (j + 1) + 1) (r + 2), by omega⟩ := by
+      apply Fin.ext
+      show min (min (k + 1) (r + 2) + j + 1) (r + 2) = min (k + (j + 1) + 1) (r + 2)
+      omega
+    rw [hidx, rep_cons_gen ho (j + 1) L]
+
+/-! ## 6. 回扫（从 `hz` 走回左端、恢复 `ho`、交给去路） -/
+
+/-- 回扫辅助：头在 `ho`、左边还有 `j` 个 `ho`、右边任意 `u`。 -/
+theorem backw (src dst : QCS a r)
+    (hnh : ∀ (L : List ΓH) (hd : ΓH) (tl : List ΓH),
+      ¬ (chkStateTM a r).halted ⟨src, L, hd, tl⟩)
+    (hho : (chkStateTM a r).δ src ho = (src, ho, Dir.left))
+    (hhx : (chkStateTM a r).δ src hx = (dst, ho, Dir.stay)) :
+    ∀ (j : ℕ) (L u : List ΓH),
+      (chkStateTM a r).run (j + 2) ⟨src, List.replicate j ho ++ hx :: L, ho, u⟩
+        = ⟨dst, L, ho, List.replicate (j + 1) ho ++ u⟩ := by
+  intro j
+  induction j with
+  | zero =>
+    intro L u
+    show (chkStateTM a r).step ((chkStateTM a r).step ⟨src, hx :: L, ho, u⟩) = _
+    rw [step_back_left src hnh ho ho_ne_hx hho L hx u]
+    rw [step_back_hx src dst hnh hhx L (ho :: u)]
+    rfl
+  | succ j ih =>
+    intro L u
+    show (chkStateTM a r).run (j + 2)
+        ((chkStateTM a r).step
+          ⟨src, ho :: (List.replicate j ho ++ hx :: L), ho, u⟩) = _
+    rw [step_back_left src hnh ho ho_ne_hx hho (List.replicate j ho ++ hx :: L) ho u]
+    rw [ih L (ho :: u)]
+    rw [rep_cons_gen ho (j + 1) u]
+
+/-- **回扫**：头在 `hz`、左边 `j` 个 `ho` + 边界标记 ⇒ `j+2` 步回到左端。 -/
+theorem back (src dst : QCS a r)
+    (hnh : ∀ (L : List ΓH) (hd : ΓH) (tl : List ΓH),
+      ¬ (chkStateTM a r).halted ⟨src, L, hd, tl⟩)
+    (hho : (chkStateTM a r).δ src ho = (src, ho, Dir.left))
+    (hhz : (chkStateTM a r).δ src hz = (src, hz, Dir.left))
+    (hhx : (chkStateTM a r).δ src hx = (dst, ho, Dir.stay)) (j : ℕ) (L t : List ΓH) :
+    (chkStateTM a r).run (j + 2) ⟨src, List.replicate j ho ++ hx :: L, hz, t⟩
+      = ⟨dst, L, ho, List.replicate j ho ++ hz :: t⟩ := by
+  rcases j with _ | j
+  · show (chkStateTM a r).step ((chkStateTM a r).step ⟨src, hx :: L, hz, t⟩) = _
+    rw [step_back_left src hnh hz hz_ne_hx hhz L hx t]
+    rw [step_back_hx src dst hnh hhx L (hz :: t)]
+    rfl
+  · show (chkStateTM a r).run (j + 2)
+        ((chkStateTM a r).step
+          ⟨src, ho :: (List.replicate j ho ++ hx :: L), hz, t⟩) = _
+    rw [step_back_left src hnh hz hz_ne_hx hhz (List.replicate j ho ++ hx :: L) ho t]
+    rw [backw src dst hnh hho hhx j L (hz :: t)]
 
 end ChkStateH
 end PvsNP
