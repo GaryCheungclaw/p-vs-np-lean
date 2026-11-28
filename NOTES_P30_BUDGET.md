@@ -68,3 +68,35 @@ toRightTM:  ⟨ho^(q+1) ++ L, hz, t⟩    --(q+2)-->  ⟨L, ho, ho^q ++ hz :: t�
 语义位：`toLeftTM` 出口读头正好停在 `hz` 上 —— 那是 `stateIn` 最靠近读头的一格
 （`stateIn_nf : stateIn n q q' = hz :: …`）；`toRightTM` 走完又把 `ho^q hz t` 原样摆回
 右带，`blh3` 可直接接下一回合。**仍是两台机**，收成一台归 C（循环外壳）。
+
+## 5. 第十一棒 B 交付（`PvsNP/StepLoopH.lean`，零 sorry）
+
+补 §2 表里的 **C 块**（循环外壳），做成抽象版：外壳只认「一圈机 + 交接机」的槽位，
+具体机器（`blh3`、`SegTransport`、`exitSplitTM`）各自接入。
+
+```lean
+structure RoundSystem (Q) where
+  R T : TM Q ΓH                -- 一圈机 / 交接机
+  steps hsteps : ℕ             -- 每圈步数 / 每次交接步数
+  entry exit : ℕ → Cfg Q ΓH    -- 同族入口 / 出口带形
+  blank_eq entry_start round_run round_accept round_noHalt hand_run hand_noHalt
+```
+
+* ① `gRounds_run`：对 `g` 归纳，入口 = 第 `g` 圈入口、出口 = 第 `g` 圈出口带形，
+  总步数见 `totalSteps`（圈数 × 每圈步数 + 交接次数 × 每次交接步数）；`totalSteps_succ`
+  是归纳步的算术。机器级拼装 `roundSeq_run`（`TM.seq`，一台复合机 = 一圈 + 一次交接 +
+  交接那一步），把 `entry_start` 的要求用在了「下一圈可重入」上；`gRounds_iterate`
+  把整圈循环认成单圈推进子 `oneRound` 的 `g` 次迭代。**缺口（归 C）**：`TM.seq` 每叠
+  一次状态类型变一次，把 `roundSeq_run` 叠 `g` 次要一台类型稳定的「重启件」，本文件不做。
+* ② 预算钟接入：`varCfg` / `costSum` / `varRounds_run` 给变成本循环；`budgetCost` 是
+  `blh3_round_cont` 的成本序列，`budgetCostSum` 给闭式；`blh3_budget_joint` 是
+  「预算格递减 + 一圈推进」的联合归纳（已消耗 `c0 + g`、预算剩 `n0 - g`），
+  `blh3_budget_done` 把它走到预算尽，正好接 `blh3_exhaust` 的入口形状。
+* ③ 出口：`exitSplit_halt_run`（一步停机、left/head/right 三条逐字、接受 ⟺ 格是 `ho`、
+  拒绝 ⟺ 不是）；`blh3_exhaust_then_exit` 把 `blh3_reject_exhaust` 的出口带子原样
+  交给分流机（一步停、三条逐字、落在两个出口之一）。换手只是同带子换状态（`handoff` /
+  `exitEntry`）。
+
+`SegTransport` 的搬段机就是这个框架里交接机 T 的候选实现（`segTransport_roundtrip`），
+本文件只认槽位、不选实现；把 ① 里的 `R`/`T` 换成真机器（`roundFull3TM` + 搬段环）就是
+最终那台「整圈机」，仍归 C。
