@@ -870,3 +870,6 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.LoopWrap.run_round_continue
 #print axioms PvsNP.LoopWrap.run_round_stop
 #print axioms PvsNP.LoopWrap.run_iterate
+#print axioms PvsNP.StepLoop.stepLoop_round_continue
+#print axioms PvsNP.StepLoop.stepLoop_round_stop
+#print axioms PvsNP.StepLoop.stepLoop_run

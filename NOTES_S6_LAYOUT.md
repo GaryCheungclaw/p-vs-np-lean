@@ -32,3 +32,26 @@
 
 * 本文件**不**碰具体几何：步钟在哪一段、回合机几台串起来，都是实例化文件的事。
 * `loopWrap` 没有重入保护：如果回合机自己跑回 `R.accept` 而不经过 `C`，那是 `R` 的责任（`run_upL` 的 `hsafe` 前提会拦）。
+
+## 5. S6b：`PvsNP/StepLoop.lean`（真 `decCtr` 实例）
+
+`stepLoopTM R = loopWrap R decCtr`，带子布局沿用 `DecCtr`：
+
+```
+CL n q i = hw^n ++ (hs :: ctxA^i ++ hw^(q-i))       -- 第 i 轮开始时头在第二道墙上的左带
+```
+
+| 定理 | 内容 | 步数 |
+|---|---|---|
+| `stepLoop_round_continue` | 第 `i` 轮（`i+1 < q`） | `m + 1 + (2i+2n+8) + 1` |
+| `stepLoop_round_stop` | 第 `q-1` 轮，停在 `decCtr.reject` | `m + 1 + (2(q-1)+2n+8)` |
+| `stepLoop_run` | 全 `q` 轮，停机，闭式 `stepSum (roundCost) (q-1) + 最后一段` | 见签名 |
+
+前提（都是回合机自己的规格，不是循环机的负担）：
+1. `R.blank = hz`；
+2. `R` 每轮从第二道墙出发、回到第二道墙，**不碰左带**（`hR : R.run m ⟨R.start, CL n q i, hs, Rgt i⟩ = ⟨R.accept, CL n q i, hs, Rgt (i+1)⟩`）；
+3. `R` 单轮不中途停机（`hsafeR`）。
+
+端到端实测（`n=1, q=2`，真 `decCtr`）：第 0 轮 13 步回起点；第 1 轮 14 步停机。两条 `decide`。
+
+公理：`propext` / `Quot.sound`。gate：3389 jobs / 710 定理 / 256 文件。
