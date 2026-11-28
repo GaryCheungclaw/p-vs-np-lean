@@ -258,3 +258,4 @@ import PvsNP.StepAccRun
 import PvsNP.ShiftTMRun
 import PvsNP.SetupTM
 import PvsNP.SetupTMRun
+import PvsNP.DecTM

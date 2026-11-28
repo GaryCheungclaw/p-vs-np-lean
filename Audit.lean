@@ -53,6 +53,7 @@ import PvsNP.ApplyDynTM
 import PvsNP.StepAccRun
 import PvsNP.ShiftTMRun
 import PvsNP.SetupTMRun
+import PvsNP.DecTM
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1062,3 +1063,10 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SetupTM.phaseF
 #print axioms PvsNP.SetupTM.setupTM_run_syms
 #print axioms PvsNP.SetupTM.setupTM_run
+
+-- E4 判定器（DecTM）：衔接两条 + 应用两条（2026-11-28）
+#print axioms PvsNP.DecTM.decTM_run_setup
+#print axioms PvsNP.DecTM.decTM_run_sim
+#print axioms PvsNP.DecTM.decTM_run_split
+#print axioms PvsNP.DecTM.dec_acc
+#print axioms PvsNP.DecTM.dec_rej
