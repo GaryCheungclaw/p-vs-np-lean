@@ -926,3 +926,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.DecodeSym.decSym_run
 #print axioms PvsNP.DecodeSym.decSym_run_cellsH
 #print axioms PvsNP.DecodeSym.decSym_safe
+#print axioms PvsNP.DecodeSymW.scanHhd
+#print axioms PvsNP.DecodeSymW.cntR
+#print axioms PvsNP.DecodeSymW.backToSep
+#print axioms PvsNP.DecodeSymW.hsToWall
+#print axioms PvsNP.DecodeSymW.decSymW_core
+#print axioms PvsNP.DecodeSymW.pad_decomp
+#print axioms PvsNP.DecodeSymW.decSymW_run
+#print axioms PvsNP.DecodeSymW.decSymW_safe
