@@ -729,3 +729,168 @@ theorem blh3_run_reject_now (g q : ℕ) (hne : q ≠ a) (hqr : q = r) (L0 t : Li
 
 end BudgetLoopH3
 end PvsNP
+
+namespace PvsNP
+namespace BudgetLoopH3
+
+open PvsNP
+open PvsNP.HeadTM3 (ΓH hz ho hx hw hs)
+open PvsNP.ChkStateH
+open PvsNP.BudgetLoopH2
+
+variable {a r : ℕ}
+
+/-! ## 6. 双向 `iff`（不弱化）+ `decide` 实例 -/
+
+theorem blh3_inr_two_ne_inr_three : (Sum.inr 2 : QCS a r ⊕ Fin 6) ≠ Sum.inr 3 := by
+  intro h
+  exact absurd (Sum.inr.inj h) (by decide)
+
+theorem blh3_inr_three_ne_inr_two : (Sum.inr 3 : QCS a r ⊕ Fin 6) ≠ Sum.inr 2 := by
+  intro h
+  exact absurd (Sum.inr.inj h) (by decide)
+
+/-- 停机配置是固定点。 -/
+theorem blh3_run_halted_const {c : Cfg (QCS a r ⊕ Fin 6) ΓH}
+    (h : (budgetLoopH3 a r).halted c) : ∀ k : ℕ, (budgetLoopH3 a r).run k c = c := by
+  intro k
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    show (budgetLoopH3 a r).run k ((budgetLoopH3 a r).step c) = c
+    rw [TM.step_of_halted (budgetLoopH3 a r) h]
+    exact ih
+
+/-- 最终停在 `inr 3` ⇒ 全程从不经过 `inr 2`。 -/
+theorem blh3_state_ne_accept_of_run_reject {c : Cfg (QCS a r ⊕ Fin 6) ΓH} {t0 : ℕ}
+    {l₀ : List ΓH} {x₀ : ΓH} {rr₀ : List ΓH}
+    (hfin : (budgetLoopH3 a r).run t0 c = ⟨Sum.inr 3, l₀, x₀, rr₀⟩) :
+    ∀ n, ((budgetLoopH3 a r).run n c).state ≠ (Sum.inr 2 : QCS a r ⊕ Fin 6) := by
+  intro n hn
+  have hfinhalt : (budgetLoopH3 a r).halted ((budgetLoopH3 a r).run t0 c) := by
+    rw [hfin]; exact Or.inr rfl
+  by_cases hle : n ≤ t0
+  · have hh : (budgetLoopH3 a r).halted ((budgetLoopH3 a r).run n c) := Or.inl hn
+    have heq : (budgetLoopH3 a r).run t0 c = (budgetLoopH3 a r).run n c := by
+      rw [show t0 = n + (t0 - n) from by omega, TM.run_add]
+      exact blh3_run_halted_const hh (t0 - n)
+    have h3 : ((budgetLoopH3 a r).run n c).state = (Sum.inr 3 : QCS a r ⊕ Fin 6) := by
+      rw [← heq, hfin]
+    exact blh3_inr_two_ne_inr_three (hn.symm.trans h3)
+  · have heq : (budgetLoopH3 a r).run n c = (budgetLoopH3 a r).run t0 c := by
+      rw [show n = t0 + (n - t0) from by omega, TM.run_add]
+      exact blh3_run_halted_const hfinhalt (n - t0)
+    have h3 : ((budgetLoopH3 a r).run n c).state = (Sum.inr 3 : QCS a r ⊕ Fin 6) := by
+      rw [heq, hfin]
+    exact blh3_inr_two_ne_inr_three (hn.symm.trans h3)
+
+/-- 最终停在 `inr 2` ⇒ 全程从不经过 `inr 3`。 -/
+theorem blh3_state_ne_reject_of_run_accept {c : Cfg (QCS a r ⊕ Fin 6) ΓH} {t0 : ℕ}
+    {l₀ : List ΓH} {x₀ : ΓH} {rr₀ : List ΓH}
+    (hfin : (budgetLoopH3 a r).run t0 c = ⟨Sum.inr 2, l₀, x₀, rr₀⟩) :
+    ∀ n, ((budgetLoopH3 a r).run n c).state ≠ (Sum.inr 3 : QCS a r ⊕ Fin 6) := by
+  intro n hn
+  have hfinhalt : (budgetLoopH3 a r).halted ((budgetLoopH3 a r).run t0 c) := by
+    rw [hfin]; exact Or.inl rfl
+  by_cases hle : n ≤ t0
+  · have hh : (budgetLoopH3 a r).halted ((budgetLoopH3 a r).run n c) := Or.inr hn
+    have heq : (budgetLoopH3 a r).run t0 c = (budgetLoopH3 a r).run n c := by
+      rw [show t0 = n + (t0 - n) from by omega, TM.run_add]
+      exact blh3_run_halted_const hh (t0 - n)
+    have h3 : ((budgetLoopH3 a r).run n c).state = (Sum.inr 2 : QCS a r ⊕ Fin 6) := by
+      rw [← heq, hfin]
+    exact blh3_inr_three_ne_inr_two (hn.symm.trans h3)
+  · have heq : (budgetLoopH3 a r).run n c = (budgetLoopH3 a r).run t0 c := by
+      rw [show n = t0 + (n - t0) from by omega, TM.run_add]
+      exact blh3_run_halted_const hfinhalt (n - t0)
+    have h3 : ((budgetLoopH3 a r).run n c).state = (Sum.inr 2 : QCS a r ⊕ Fin 6) := by
+      rw [heq, hfin]
+    exact blh3_inr_three_ne_inr_two (hn.symm.trans h3)
+
+/-- **接受 ⟺ 状态段 = `a`**（双向，不弱化；与预算 `g` 无关：第一个回合就判）。 -/
+theorem blh3_accepts_iff (g q : ℕ) (L0 t : List ΓH) :
+    (∃ n, ((budgetLoopH3 a r).run n
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩).state = (Sum.inr 2 : QCS a r ⊕ Fin 6))
+      ↔ q = a := by
+  constructor
+  · rintro ⟨n, hn⟩
+    by_contra hne
+    by_cases hqr : q = r
+    · exact blh3_state_ne_accept_of_run_reject
+        (blh3_run_reject_now g q hne hqr L0 t) n hn
+    · exact blh3_state_ne_accept_of_run_reject
+        (blh3_reject_exhaust g q hne hqr L0 t) n hn
+  · intro hqa
+    exact ⟨2 * q + 5, by rw [blh3_run_accept g q hqa L0 t]⟩
+
+/-- **接受 ⟺ 存在 `i ≤ g` 的状态段 = `a`**（本节的状态段是只读的、每回合重判同一段，
+于是「∃ i ≤ g」等价于「该段 = `a`」；这条写成卡片要求的原样）。 -/
+theorem blh3_accepts_iff_exists (g q : ℕ) (L0 t : List ΓH) :
+    (∃ n, ((budgetLoopH3 a r).run n
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩).state = (Sum.inr 2 : QCS a r ⊕ Fin 6))
+      ↔ ∃ i, i ≤ g ∧ q = a := by
+  rw [blh3_accepts_iff]
+  constructor
+  · intro h; exact ⟨0, by omega, h⟩
+  · rintro ⟨i, -, h⟩; exact h
+
+/-- **拒绝 ⟺ 状态段 ≠ `a`**（双向，不弱化）。
+
+`q ≠ a` 时：`q = r` 首趟就判死；否则走满 `g` 个回合（预算真的被扣光）后撞左墙。 -/
+theorem blh3_rejects_iff (g q : ℕ) (L0 t : List ΓH) :
+    (∃ n, ((budgetLoopH3 a r).run n
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩).state = (Sum.inr 3 : QCS a r ⊕ Fin 6))
+      ↔ q ≠ a := by
+  constructor
+  · rintro ⟨n, hn⟩ hqa
+    exact blh3_state_ne_reject_of_run_accept
+      (blh3_run_accept g q hqa L0 t) n hn
+  · intro hne
+    by_cases hqr : q = r
+    · exact ⟨4 * q + 9, by rw [blh3_run_reject_now g q hne hqr L0 t]⟩
+    · exact ⟨g * (4 * q + 12) + g * (g - 1) + (4 * q + g + 11),
+        by rw [blh3_reject_exhaust g q hne hqr L0 t]⟩
+
+/-! ### `decide` 实例（`a = 2, r = 5, g = 3`） -/
+
+/-- 接受（`g = 3`，`q = 2 = a`）：9 步 → `inr 2`（预算原封不动）。 -/
+theorem blh3_accept_g3_demo :
+    (budgetLoopH3 2 5).run 9
+      ⟨Sum.inl (QCS.p1 ⟨0, by decide⟩), [hw, hw, hw, ho], ho, [ho, ho, hz]⟩
+      = ⟨Sum.inr 2, [hw, hw, hw, ho], ho, [ho, ho, hz]⟩ := by decide
+
+/-- **`g = 3` 个回合真的扣掉 3 格**（`q = 3 ≠ a, ≠ r`）：`3·24 + 3·2 = 78` 步，
+预算块 `hw hw hw` 变 `hz hz hz`，头回到分隔符、交回判决机入口。 -/
+theorem blh3_consume_g3_demo :
+    (budgetLoopH3 2 5).run 78
+      ⟨Sum.inl (QCS.p1 ⟨0, by decide⟩), [hw, hw, hw, ho], ho, [ho, ho, ho, hz]⟩
+      = ⟨Sum.inl (QCS.p1 ⟨0, by decide⟩), [hz, hz, hz, ho], ho, [ho, ho, ho, hz]⟩ := by
+  decide
+
+/-- 预算耗尽拒绝（`g = 3`，`q = 3`）：`78 + (4·3+3+11) = 104` 步 → `inr 3`。 -/
+theorem blh3_exhaust_g3_demo :
+    (budgetLoopH3 2 5).run 104
+      ⟨Sum.inl (QCS.p1 ⟨0, by decide⟩), [hw, hw, hw, ho], ho, [ho, ho, ho, hz]⟩
+      = ⟨Sum.inr 3, [], ho, [hz, hz, hz, ho, ho, ho, ho, hz]⟩ := by decide
+
+/-- 首趟判死（`g = 3`，`q = 5 = r`）：29 步 → `inr 3`。 -/
+theorem blh3_reject_now_g3_demo :
+    (budgetLoopH3 2 5).run 29
+      ⟨Sum.inl (QCS.p1 ⟨0, by decide⟩), [hw, hw, hw, ho], ho,
+        [ho, ho, ho, ho, ho, hz]⟩
+      = ⟨Sum.inr 3, [hw, hw, hw, ho], ho, [ho, ho, ho, ho, ho, hz]⟩ := by decide
+
+#print axioms PvsNP.BudgetLoopH3.blh3_round_cont
+#print axioms PvsNP.BudgetLoopH3.blh3_consume_g
+#print axioms PvsNP.BudgetLoopH3.blh3_reject_exhaust
+#print axioms PvsNP.BudgetLoopH3.blh3_accepts_iff
+#print axioms PvsNP.BudgetLoopH3.blh3_rejects_iff
+#print axioms PvsNP.BudgetLoopH3.blh3_accept_g3_demo
+#print axioms PvsNP.BudgetLoopH3.blh3_consume_g3_demo
+#print axioms PvsNP.BudgetLoopH3.blh3_exhaust_g3_demo
+
+end BudgetLoopH3
+end PvsNP
