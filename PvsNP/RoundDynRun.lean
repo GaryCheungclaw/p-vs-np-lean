@@ -823,6 +823,27 @@ theorem roundDyn_safe {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' 
     (fun s => s ≠ StR.halt) (fun s g hs => rdδ_ne_halt M dflt W s hs g)
     (fun s hs => hs) (fun s hs => hs) j c hc
 
+/-- 一轮的**安全**（卡片口径）：跑完一整轮之前的每一步，状态都不在 `halt` 上。 -/
+theorem roundDyn_safe_run {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K)
+    (L1 : List ΓH) (vsL vsR : List ℕ) (rest : List ΓH) (u : ℕ)
+    (hd : M.δ q v = (q', g', Dir.right)) (huK : u < K)
+    (hW : 2 ≤ W) (hWg : g'.val + 3 ≤ W) (hv : v.val + 2 ≤ W)
+    (hu : u + 2 ≤ W) (he : q'.val + 1 ≤ n') :
+    ∀ j < ((1 + (2*q.val + 2*q'.val + 14) + 1)
+        + (((n' + q.val + 4) + 1)
+          + (((2 * (cellsOf W vsL).length + 2 * W + 5) + 1)
+            + (((n' + q.val + 4) + 1)
+              + (2 * (n' + q.val + 2) + 2 * (cellsOf W (vsL ++ [g'.val])).length
+                + 2 * u + 10 + 1))))),
+      ((roundDynTM M dflt W n').run j
+        ⟨StR.entry q v, L1, hs,
+          hz :: (List.replicate (q.val+1) ho ++ (List.replicate n' hz
+            ++ (hs :: (cellsOf W vsL ++ headcell W v.val ++ cell W u
+              ++ cellsOf W vsR ++ hm :: rest))))⟩).state ≠ StR.halt := by
+  intro j _
+  exact roundDyn_safe M dflt W n' j _ (fun h => by cases h)
+
 /-! ## 9. 实测：`k = K = 2`、`W = 4`、`n' = 2` 跑一轮 `right` -/
 
 /-- 玩具被仿真机：读什么都做 `(1, 0, right)`。 -/
