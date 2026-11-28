@@ -92,3 +92,17 @@ C 整表循环单机 `step1`；D 表区→格区导航（带 `q'/g'/dir`）。
 接到 `restore` 一步进接受态且带子一字未改；接到 `cmpU` 一步进拒绝态（`12`）。
 
 门：`bash tools/gate.sh` 三项全过（3315 jobs / 299 定理公理干净 / 190 文件无假声称）。
+
+## 2026-11-28 12:xx · E1 质检：接受/拒绝两出口 `stepAccTM`（新模块 `StepAcc` + `StepAccRun`）
+
+| # | 检查 | 结果 |
+|---|---|---|
+| 1 陈述对照 | ✅ `stepAcc_run_right/stay/left` 与 `stepDyn_run_*` **逐 token 比对**：只差定理名、机器名、`Sum.inl` 嵌入三项，步数表达式/前提/带形一字未改；`acc_rep_round_*` vs `rep_round_*`、`sim_round_acc`/`sim_iterate_acc` 同样只差这两项 |
+| 2 假设审查 | ✅ 无「结论本身」式假设；`sim_rej` 多一条 `M.accept ≠ M.reject`（真前提：闸门先查接受，两态重合时拒绝出口不可达，陈述无它则假） |
+| 3 反作弊 | ✅ 无 `axiom`/`native_decide`/`unsafe`/`sorry`；`#print axioms` 全部在 `propext`/`Classical.choice`/`Quot.sound` |
+| 4 数值核对 | ✅ `sim_acc` 步数与 `sim_halts` 逐字相同（`sim_acc` 直接抄 `sim_halts` 陈述，仅换出口），手算：一轮 = `costOf`（沿用 `costOf_eq_*`），终局 +1 |
+| 5 真跑 | ✅ 两条 `decide`：`demoA`（`accept=0 ≠ reject=1`）`entry 0 0` ⇒ `Sum.inr 0`、`entry 1 0` ⇒ `Sum.inr 1` |
+| 6 文档 | ✅ `gate.sh` 三项全过（3415 jobs / 874 定理公理干净 / 282 文件无假声称） |
+
+搬运：`run_transfer_acc` = `run_transfer_round`（新证，`stepAcc_step_eq` 单步对齐）+ `StepDyn.run_transfer'`；
+五段不变式直接吃 `StepDynRun.noHaltEntry_round` / `inv3_*` / `phase3_*`，**未重抄**。
