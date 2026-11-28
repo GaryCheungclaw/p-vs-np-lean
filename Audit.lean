@@ -50,6 +50,7 @@ import PvsNP.OracleAsk
 import PvsNP.VerifierSlot
 import PvsNP.SetSegTMRun
 import PvsNP.ApplyDynTM
+import PvsNP.StepAccRun
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1022,3 +1023,21 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SimBound.stepOk_initPadR
 #print axioms PvsNP.SimBound.sim_steps_bound
 #print axioms PvsNP.SimBound.sim_init_steps_poly
+#print axioms PvsNP.StepAcc.stepAccδ_agree
+#print axioms PvsNP.StepAcc.stepAcc_step_eq
+#print axioms PvsNP.StepAcc.run_transfer_round
+#print axioms PvsNP.StepAcc.run_transfer_acc
+#print axioms PvsNP.StepAcc.stepAcc_run_acc
+#print axioms PvsNP.StepAcc.stepAcc_run_rej
+#print axioms PvsNP.StepAcc.stepAcc_run_right
+#print axioms PvsNP.StepAcc.stepAcc_run_stay
+#print axioms PvsNP.StepAcc.stepAcc_run_left
+#print axioms PvsNP.StepAcc.acc_rep_round_right
+#print axioms PvsNP.StepAcc.acc_rep_round_stay
+#print axioms PvsNP.StepAcc.acc_rep_round_left
+#print axioms PvsNP.StepAcc.sim_round_acc
+#print axioms PvsNP.StepAcc.sim_iterate_acc
+#print axioms PvsNP.StepAcc.sim_acc
+#print axioms PvsNP.StepAcc.sim_rej
+#print axioms PvsNP.StepAcc.sim_init_acc
+#print axioms PvsNP.StepAcc.sim_init_rej
