@@ -1461,3 +1461,12 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Reemit2H.reemitTwo_run
 #print axioms PvsNP.Reemit2H.reemitTwo_tape
 #print axioms PvsNP.Reemit2H.reemitTwo_space
+
+-- P31（2026-11-29，第十五棒 A）：从墙到墙的完整一圈 WallRoundH（回合 ▸ 标块 ▸ 空手回墙 ▸ 收数）
+#print axioms PvsNP.WallRoundH.retWalk
+#print axioms PvsNP.WallRoundH.markTrip_run
+#print axioms PvsNP.WallRoundH.retRun
+#print axioms PvsNP.WallRoundH.rearmTrip_run
+#print axioms PvsNP.WallRoundH.wallToWall_run
+#print axioms PvsNP.WallRoundH.wallToWall_stateOut_eq_rearmTape
+#print axioms PvsNP.WallRoundH.wallToWall_region
