@@ -906,3 +906,11 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Round2.round2_run_prev
 #print axioms PvsNP.Round2.round2_safe
 #print axioms PvsNP.Round2.round2_not_halted
+#print axioms PvsNP.LoopInst.tabFrom_cons
+#print axioms PvsNP.LoopInst.Rgt_zero
+#print axioms PvsNP.LoopInst.cellsOf_replicate_length
+#print axioms PvsNP.LoopInst.costR_eq
+#print axioms PvsNP.LoopInst.drop_two
+#print axioms PvsNP.LoopInst.Rgt_at
+#print axioms PvsNP.LoopInst.Rgt_succ
+#print axioms PvsNP.LoopInst.loop_run_fixed
