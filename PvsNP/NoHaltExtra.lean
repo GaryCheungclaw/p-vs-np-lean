@@ -266,5 +266,139 @@ theorem init_nh (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (T : List ΓH) :
   obtain ⟨s6, _⟩ := s5.chain e5 h6 (init_s6 a b T)
   exact s6.mono (by omega)
 
+/-! ## 3. 内层：一次迭代 + 整段 -/
+
+theorem inner_step_full (P j a : ℕ) (hj : j < a) (B : List ΓH) :
+    NoHalt mulTape (inner P j a B) (2 * P + 2 * j + 6) ∧
+      mulTape.run (2 * P + 2 * j + 6) (inner P j a B) = inner (P + 1) (j + 1) a B := by
+  have h1 : List.replicate (a - j) hw = hw :: List.replicate (a - j - 1) hw := by
+    have e : a - j = a - j - 1 + 1 := by omega
+    conv_lhs => rw [e]
+    rw [List.replicate_succ]
+  have h2 : a - (j + 1) = a - j - 1 := by omega
+  have hall6 : ∀ x ∈ hz :: (List.replicate P hm ++ hx :: List.replicate j hs),
+      mulδ 6 x = (6, x, Dir.right) := by
+    intro x hxm
+    have h : x = hz ∨ x = hm ∨ x = hx ∨ x = hs := by
+      simp only [List.mem_cons, List.mem_append, List.mem_replicate] at hxm; tauto
+    rcases h with rfl | rfl | rfl | rfl <;> decide
+  have hall7 : ∀ x ∈ (List.replicate j hs ++ hx :: List.replicate P hm),
+      mulδ 7 x = (7, x, Dir.left) := by
+    intro x hxm
+    have h : x = hs ∨ x = hx ∨ x = hm := by
+      simp only [List.mem_append, List.mem_cons, List.mem_replicate] at hxm; tauto
+    rcases h with rfl | rfl | rfl <;> decide
+  -- 段 1：右扫到票（状态 6）
+  have s1 : NoHalt mulTape (inner P j a B)
+      ((List.replicate P hm ++ hx :: List.replicate j hs).length + 1) := by
+    have hwalk := nh_walkR 6 (by decide) hz
+      (List.replicate P hm ++ hx :: List.replicate j hs) hw
+      (List.replicate (a - j - 1) hw ++ ho :: B) hall6 []
+    refine hwalk.congr ?_
+    unfold inner fr
+    rw [h1]
+    simp [List.append_assoc, List.cons_append]
+  have e1 : mulTape.run ((List.replicate P hm ++ hx :: List.replicate j hs).length + 1)
+      (inner P j a B)
+      = ⟨6, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+          hw, List.replicate (a - j - 1) hw ++ ho :: B⟩ := by
+    have hw1 := walkR 6 (by decide) hz (List.replicate P hm ++ hx :: List.replicate j hs) hw
+      (List.replicate (a - j - 1) hw ++ ho :: B) hall6 []
+    simpa [inner, fr, h1, List.cons_append, List.append_assoc, List.reverse_append,
+      List.reverse_replicate, List.reverse_cons] using hw1
+  -- 段 2：吃票（写 `hs`，6 → 7）
+  have s2 : NoHalt mulTape ⟨6, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+      hw, List.replicate (a - j - 1) hw ++ ho :: B⟩ 1 :=
+    nh_step (by decide) _ _ _
+  have e2 : mulTape.run 1
+      ⟨6, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+        hw, List.replicate (a - j - 1) hw ++ ho :: B⟩
+      = ⟨7, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+          hs, List.replicate (a - j - 1) hw ++ ho :: B⟩ := by
+    simp only [TM.run]
+    rw [step_S 6 7 (by decide) hw hs
+      ((List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz])
+      (List.replicate (a - j - 1) hw ++ ho :: B) mδ6_hw]
+  -- 段 3：左走回前沿（状态 7）
+  have s3 : NoHalt mulTape ⟨7, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+      hs, List.replicate (a - j - 1) hw ++ ho :: B⟩
+      ((List.replicate j hs ++ hx :: List.replicate P hm).length + 1) := by
+    have hwalk := nh_walkL 7 (by decide) hz
+      (List.replicate j hs ++ hx :: List.replicate P hm) [] (fun x => x) hall7 hs
+      (List.replicate (a - j - 1) hw ++ ho :: B) (mδ7_skip hs (by decide))
+    exact hwalk.congr (by simp)
+  have e3 : mulTape.run ((List.replicate j hs ++ hx :: List.replicate P hm).length + 1)
+      ⟨7, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+        hs, List.replicate (a - j - 1) hw ++ ho :: B⟩
+      = ⟨7, [], hz, List.replicate P hm ++ hx :: List.replicate j hs
+          ++ hs :: (List.replicate (a - j - 1) hw ++ ho :: B)⟩ := by
+    have hw3 := walkL 7 (by decide) hz (List.replicate j hs ++ hx :: List.replicate P hm) []
+      (fun x => x) hall7 hs (List.replicate (a - j - 1) hw ++ ho :: B)
+      (mδ7_skip hs (by decide))
+    simpa [List.map_id, List.reverse_append, List.reverse_replicate, List.reverse_cons,
+      List.append_assoc] using hw3
+  -- 段 4：冲压一格 `hm`（7 → 6）
+  have s4 : NoHalt mulTape ⟨7, [], hz, List.replicate P hm ++ hx :: List.replicate j hs
+      ++ hs :: (List.replicate (a - j - 1) hw ++ ho :: B)⟩ 1 :=
+    nh_step (by decide) _ _ _
+  have e4 : mulTape.run 1 ⟨7, [], hz, List.replicate P hm ++ hx :: List.replicate j hs
+        ++ hs :: (List.replicate (a - j - 1) hw ++ ho :: B)⟩ = inner (P + 1) (j + 1) a B := by
+    simp only [TM.run]
+    rw [step_L_nil 7 6 (by decide) hz hm
+      (List.replicate P hm ++ hx :: List.replicate j hs
+        ++ hs :: (List.replicate (a - j - 1) hw ++ ho :: B)) mδ7_hz]
+    have key : (hm :: (List.replicate P hm ++ (hx :: (List.replicate j hs
+          ++ (hs :: (List.replicate (a - j - 1) hw ++ (ho :: B)))))))
+        = List.replicate (P + 1) hm ++ (hx :: (List.replicate (j + 1) hs
+            ++ (List.replicate (a - j - 1) hw ++ (ho :: B)))) := by
+      rw [rep_cons_rep j hs (List.replicate (a - j - 1) hw ++ (ho :: B)),
+        rep_succ_append P hm (hx :: (List.replicate (j + 1) hs
+          ++ (List.replicate (a - j - 1) hw ++ (ho :: B))))]
+    rw [inner, fr, h2]
+    simp only [List.append_assoc]
+    exact congrArg (fun C : List ΓH => (⟨6, [], hz, C⟩ : Cfg ℕ ΓH)) key
+  obtain ⟨h12, e12⟩ := s1.chain e1 s2 e2
+  obtain ⟨h123, e123⟩ := h12.chain e12 s3 e3
+  obtain ⟨h1234, e1234⟩ := h123.chain e123 s4 e4
+  have hsum : (2 * P + 2 * j + 6)
+      = ((((List.replicate P hm ++ hx :: List.replicate j hs).length + 1) + 1)
+        + ((List.replicate j hs ++ hx :: List.replicate P hm).length + 1)) + 1 := by
+    simp only [List.length_append, List.length_cons, List.length_replicate]; omega
+  refine ⟨?_, ?_⟩
+  · exact h1234.mono (by rw [hsum])
+  · rw [hsum]; exact e1234
+
+/-- 一次内层迭代（不停机）。 -/
+theorem inner_step_nh (P j a : ℕ) (hj : j < a) (B : List ΓH) :
+    NoHalt mulTape (inner P j a B) (2 * P + 2 * j + 6) :=
+  (inner_step_full P j a hj B).1
+
+/-- 内层整段（带步数界 + 不停机）。 -/
+theorem inner_loop_le_nh (P j k a : ℕ) (ha : a = j + k) (B : List ΓH) :
+    ∃ N, N ≤ k * (2 * (P + k) + 2 * (j + k) + 6) ∧
+      mulTape.run N (inner P j a B) = inner (P + k) (j + k) a B ∧
+      NoHalt mulTape (inner P j a B) N := by
+  induction k generalizing P j with
+  | zero =>
+    exact ⟨0, by omega, by rw [ha]; rfl, NoHalt.zero _ _⟩
+  | succ k ih =>
+    have ha' : a = j + 1 + k := by omega
+    obtain ⟨n2, hb2, e2, hN2⟩ := ih (P + 1) (j + 1) ha'
+    have hP : P + 1 + k = P + (k + 1) := by omega
+    have hj : j + 1 + k = j + (k + 1) := by omega
+    obtain ⟨hN1, e1⟩ := inner_step_full P j a (by omega) B
+    obtain ⟨hN, eN⟩ := hN1.chain e1 hN2 e2
+    refine ⟨2 * P + 2 * j + 6 + n2, ?_, ?_, hN⟩
+    · have hn1 : 2 * P + 2 * j + 6 ≤ 2 * (P + (k + 1)) + 2 * (j + (k + 1)) + 6 := by omega
+      have hn2 : n2 ≤ k * (2 * (P + (k + 1)) + 2 * (j + (k + 1)) + 6) := by
+        rw [← hP, ← hj]
+        exact hb2
+      calc 2 * P + 2 * j + 6 + n2
+          ≤ (2 * (P + (k + 1)) + 2 * (j + (k + 1)) + 6)
+            + k * (2 * (P + (k + 1)) + 2 * (j + (k + 1)) + 6) := Nat.add_le_add hn1 hn2
+        _ = (k + 1) * (2 * (P + (k + 1)) + 2 * (j + (k + 1)) + 6) := by ring
+    · rw [eN]
+      simp only [hP, hj]
+
 end MulOnTapeH
 end PvsNP
