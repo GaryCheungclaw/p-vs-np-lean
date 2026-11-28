@@ -1,3 +1,4 @@
+import PvsNP.StepUniformH
 import PvsNP.TuringMachine
 import PvsNP.WalkWall
 import PvsNP.RoundCopy
@@ -1247,3 +1248,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.MulOnTapeH.mulTape_run
 #print axioms PvsNP.MulOnTapeH.mulTape_steps
 #print axioms PvsNP.MulOnTapeH.mulTape_space
+
+-- P18（2026-11-29，第四棒）：一次完整仿真步的一致版（物理带形态）
+#print axioms PvsNP.StepUniformH.pRegion_phys
+#print axioms PvsNP.StepUniformH.stepUniform_run_right
+#print axioms PvsNP.StepUniformH.stepUniform_run_stay
+#print axioms PvsNP.StepUniformH.stepUniform_run_left
+#print axioms PvsNP.StepUniformH.read_state_WGQ
+#print axioms PvsNP.StepUniformH.stepUniform_state_is_q
+#print axioms PvsNP.StepUniformH.run_cellCount_le
+#print axioms PvsNP.StepUniformH.stepUniform_space_right
+#print axioms PvsNP.StepUniformH.demo_table_untouched
+#print axioms PvsNP.StepUniformH.demo_readRegion_left

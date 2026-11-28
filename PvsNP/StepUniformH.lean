@@ -136,7 +136,7 @@ theorem run_cellCount_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (t : ℕ) (
   have h := PvsNP.run_space_le_add M t c
   simpa only [cellCount, PvsNP.Cfg.space] using h
 
-/-- `stepUniform_space`（`right`）：一次完整步之后格数 `≤ 初值 + 步数`。 -/
+/-- **`stepUniform_space_right`**：一次完整步之后格数 `≤ 初值 + 步数`。 -/
 theorem stepUniform_space_right (W g' q' v u : ℕ) (vsL vsR : List ℕ) (L1 rest : List ΓH) :
     cellCount
         (patchSymFrom.run
@@ -153,7 +153,7 @@ theorem stepUniform_space_right (W g' q' v u : ℕ) (vsL vsR : List ℕ) (L1 res
             + 2 * (W + g' + q' + 5) + 2 * (cellsOf W vsL).length + 2 * W + 10) :=
   run_cellCount_le patchSymFrom _ _
 
-/-- `stepUniform_space`（`stay`）。 -/
+/-- **`stepUniform_space_stay`**：同上（`stay`）。 -/
 theorem stepUniform_space_stay (W g' q' v u : ℕ) (vsL vsR : List ℕ) (L1 rest : List ΓH) :
     cellCount
         (patchSymFrom.run
@@ -170,7 +170,7 @@ theorem stepUniform_space_stay (W g' q' v u : ℕ) (vsL vsR : List ℕ) (L1 rest
             + 2 * (W + g' + q' + 5) + 2 * (cellsOf W vsL).length + 2 * W + 9) :=
   run_cellCount_le patchSymFrom _ _
 
-/-- `stepUniform_space`（`left`）。 -/
+/-- **`stepUniform_space_left`**：同上（`left`）。 -/
 theorem stepUniform_space_left (W g' q' v u w : ℕ) (vsL' vsR : List ℕ) (L1 rest : List ΓH) :
     cellCount
         (patchSymFrom.run

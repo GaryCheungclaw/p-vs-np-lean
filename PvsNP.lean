@@ -283,3 +283,4 @@ import PvsNP.CarrierH
 import PvsNP.ClockH
 import PvsNP.ExpandTM
 import PvsNP.EvalPolyMachine
+import PvsNP.StepUniformH
