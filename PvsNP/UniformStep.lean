@@ -368,6 +368,257 @@ theorem wsymFrom_run_zero_written (W : ℕ) (hW : 2 ≤ W) (hg : 3 ≤ W) (L : L
     show W - 2 = W - 1 - 1 from by omega, List.replicate_zero, List.nil_append,
     List.append_assoc]
 
+
+/-! ## 4. ① 参数区的读机（只读、不写，区原样） -/
+
+theorem rev_repH (n : ℕ) (c : ΓH) : (List.replicate n c).reverse = List.replicate n c := by
+  induction n with
+  | zero => rfl
+  | succ m ih =>
+    rw [List.replicate_succ, List.reverse_cons, ih, ← List.replicate_succ']
+    exact List.replicate_succ
+
+/-- **数 `W` 块**（`m + 1` 个 `hw`）：`m+2` 步后落在分隔 `ho` 之后，状态 `rG (k+m+1) 0`。 -/
+theorem rWstep (k m : ℕ) (L : List ΓH) (x : ΓH) (rest : List ΓH) :
+    patchSymFrom.run (m + 2)
+        ⟨PS.rW k, L, hw, List.replicate m hw ++ (ho :: (x :: rest))⟩
+      = ⟨PS.rG (k + m + 1) 0, ho :: (List.replicate (m + 1) hw ++ L), x, rest⟩ := by
+  induction m generalizing k L with
+  | zero =>
+    show patchSymFrom.run 2 ⟨PS.rW k, L, hw, ho :: (x :: rest)⟩
+      = ⟨PS.rG (k + 0 + 1) 0, ho :: (List.replicate 1 hw ++ L), x, rest⟩
+    rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add,
+      runOneR patchSymFrom (PS.rW k) (PS.rW (k + 1)) hw hw (by intro h; cases h)
+        (by intro h; cases h) (dRW_hw k) L ho (x :: rest),
+      runOneR patchSymFrom (PS.rW (k + 1)) (PS.rG (k + 1) 0) ho ho (by intro h; cases h)
+        (by intro h; cases h) (dRW_ho (k + 1)) (hw :: L) x rest]
+    rfl
+  | succ i ih =>
+    have hstep : patchSymFrom.run 1
+        ⟨PS.rW k, L, hw, List.replicate (i + 1) hw ++ (ho :: (x :: rest))⟩
+        = ⟨PS.rW (k + 1), hw :: L, hw, List.replicate i hw ++ (ho :: (x :: rest))⟩ := by
+      rw [List.replicate_succ]
+      exact runOneR patchSymFrom (PS.rW k) (PS.rW (k + 1)) hw hw (by intro h; cases h)
+        (by intro h; cases h) (dRW_hw k) L hw (List.replicate i hw ++ (ho :: (x :: rest)))
+    rw [show i + 1 + 2 = 1 + (i + 2) from by omega, TM.run_add, hstep,
+      ih (k + 1) (hw :: L), repc,
+      show k + 1 + i + 1 = k + (i + 1) + 1 from by omega]
+
+/-- **数 `g'` 块**：`m+2` 步后状态 `rQ W (j+m+1) 0`。 -/
+theorem rGstep (W0 j m : ℕ) (L : List ΓH) (x : ΓH) (rest : List ΓH) :
+    patchSymFrom.run (m + 2)
+        ⟨PS.rG W0 j, L, hw, List.replicate m hw ++ (ho :: (x :: rest))⟩
+      = ⟨PS.rQ W0 (j + m + 1) 0, ho :: (List.replicate (m + 1) hw ++ L), x, rest⟩ := by
+  induction m generalizing j L with
+  | zero =>
+    show patchSymFrom.run 2 ⟨PS.rG W0 j, L, hw, ho :: (x :: rest)⟩
+      = ⟨PS.rQ W0 (j + 0 + 1) 0, ho :: (List.replicate (0 + 1) hw ++ L), x, rest⟩
+    rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add,
+      runOneR patchSymFrom (PS.rG W0 j) (PS.rG W0 (j + 1)) hw hw (by intro h; cases h)
+        (by intro h; cases h) (dRG_hw W0 j) L ho (x :: rest),
+      runOneR patchSymFrom (PS.rG W0 (j + 1)) (PS.rQ W0 (j + 1 + 0) 0) ho ho (by intro h; cases h)
+        (by intro h; cases h) (dRG_ho W0 (j + 1)) (hw :: L) x rest]
+    rfl
+  | succ i ih =>
+    have hstep : patchSymFrom.run 1
+        ⟨PS.rG W0 j, L, hw, List.replicate (i + 1) hw ++ (ho :: (x :: rest))⟩
+        = ⟨PS.rG W0 (j + 1), hw :: L, hw, List.replicate i hw ++ (ho :: (x :: rest))⟩ := by
+      rw [List.replicate_succ]
+      exact runOneR patchSymFrom (PS.rG W0 j) (PS.rG W0 (j + 1)) hw hw (by intro h; cases h)
+        (by intro h; cases h) (dRG_hw W0 j) L hw (List.replicate i hw ++ (ho :: (x :: rest)))
+    rw [show i + 1 + 2 = 1 + (i + 2) from by omega, TM.run_add, hstep,
+      ih (j + 1) (hw :: L), repc,
+      show j + 1 + i + 1 = j + (i + 1) + 1 from by omega]
+
+/-- **数 `q'` 块**：`m+2` 步后状态 `rD0 W g' (j+m+1)`。 -/
+theorem rQstep (W0 g'0 j m : ℕ) (L : List ΓH) (x : ΓH) (rest : List ΓH) :
+    patchSymFrom.run (m + 2)
+        ⟨PS.rQ W0 g'0 j, L, hw, List.replicate m hw ++ (ho :: (x :: rest))⟩
+      = ⟨PS.rD0 W0 g'0 (j + m + 1), ho :: (List.replicate (m + 1) hw ++ L), x, rest⟩ := by
+  induction m generalizing j L with
+  | zero =>
+    show patchSymFrom.run 2 ⟨PS.rQ W0 g'0 j, L, hw, ho :: (x :: rest)⟩
+      = ⟨PS.rD0 W0 g'0 (j + 0 + 1), ho :: (List.replicate (0 + 1) hw ++ L), x, rest⟩
+    rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add,
+      runOneR patchSymFrom (PS.rQ W0 g'0 j) (PS.rQ W0 g'0 (j + 1)) hw hw (by intro h; cases h)
+        (by intro h; cases h) (dRQ_hw W0 g'0 j) L ho (x :: rest),
+      runOneR patchSymFrom (PS.rQ W0 g'0 (j + 1)) (PS.rD0 W0 g'0 (j + 1)) ho ho
+        (by intro h; cases h) (by intro h; cases h) (dRQ_ho W0 g'0 (j + 1)) (hw :: L) x rest]
+    rfl
+  | succ i ih =>
+    have hstep : patchSymFrom.run 1
+        ⟨PS.rQ W0 g'0 j, L, hw, List.replicate (i + 1) hw ++ (ho :: (x :: rest))⟩
+        = ⟨PS.rQ W0 g'0 (j + 1), hw :: L, hw, List.replicate i hw ++ (ho :: (x :: rest))⟩ := by
+      rw [List.replicate_succ]
+      exact runOneR patchSymFrom (PS.rQ W0 g'0 j) (PS.rQ W0 g'0 (j + 1)) hw hw
+        (by intro h; cases h) (by intro h; cases h) (dRQ_hw W0 g'0 j) L hw
+        (List.replicate i hw ++ (ho :: (x :: rest)))
+    rw [show i + 1 + 2 = 1 + (i + 2) from by omega, TM.run_add, hstep,
+      ih (j + 1) (hw :: L), repc,
+      show j + 1 + i + 1 = j + (i + 1) + 1 from by omega]
+
+/-- **空块**（`g' = 0` 或 `q' = 0`）：读头落在分隔 `ho` 上，1 步跨过去。 -/
+theorem rGzero (W0 j : ℕ) (L : List ΓH) (x : ΓH) (rest : List ΓH) :
+    patchSymFrom.run 1 ⟨PS.rG W0 j, L, ho, x :: rest⟩
+      = ⟨PS.rQ W0 j 0, ho :: L, x, rest⟩ :=
+  runOneR patchSymFrom (PS.rG W0 j) (PS.rQ W0 j 0) ho ho (by intro h; cases h)
+    (by intro h; cases h) (dRG_ho W0 j) L x rest
+
+theorem rQzero (W0 g'0 j : ℕ) (L : List ΓH) (x : ΓH) (rest : List ΓH) :
+    patchSymFrom.run 1 ⟨PS.rQ W0 g'0 j, L, ho, x :: rest⟩
+      = ⟨PS.rD0 W0 g'0 j, ho :: L, x, rest⟩ :=
+  runOneR patchSymFrom (PS.rQ W0 g'0 j) (PS.rD0 W0 g'0 j) ho ho (by intro h; cases h)
+    (by intro h; cases h) (dRQ_ho W0 g'0 j) L x rest
+
+/-! ### 4.1 方向块两步（`back` + 已解出的 `d`） -/
+
+theorem rD_left (W g' q' : ℕ) (L : List ΓH) (rest : List ΓH) :
+    patchSymFrom.run 2 ⟨PS.rD0 W g' q', L, ho, hw :: (hz :: rest)⟩
+      = ⟨PS.back W g' Dir.left, hw :: (ho :: L), hz, rest⟩ := by
+  rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add,
+    runOneR patchSymFrom (PS.rD0 W g' q') (PS.rD1 W g' q' ho) ho ho (by intro h; cases h)
+      (by intro h; cases h) (dRD0 W g' q' ho) L hw (hz :: rest),
+    runOneR patchSymFrom (PS.rD1 W g' q' ho) (PS.back W g' Dir.left) hw hw (by intro h; cases h)
+      (by intro h; cases h)
+      (show patchSymFrom.δ (PS.rD1 W g' q' ho) hw = (PS.back W g' Dir.left, hw, Dir.right) from
+        by unfold patchSymFrom pδ; simp [(show ¬ (ho : ΓH) = hw from by decide)])
+      (ho :: L) hz rest]
+
+theorem rD_right (W g' q' : ℕ) (L : List ΓH) (rest : List ΓH) :
+    patchSymFrom.run 2 ⟨PS.rD0 W g' q', L, hw, ho :: (hz :: rest)⟩
+      = ⟨PS.back W g' Dir.right, ho :: (hw :: L), hz, rest⟩ := by
+  rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add,
+    runOneR patchSymFrom (PS.rD0 W g' q') (PS.rD1 W g' q' hw) hw hw (by intro h; cases h)
+      (by intro h; cases h) (dRD0 W g' q' hw) L ho (hz :: rest),
+    runOneR patchSymFrom (PS.rD1 W g' q' hw) (PS.back W g' Dir.right) ho ho (by intro h; cases h)
+      (by intro h; cases h)
+      (show patchSymFrom.δ (PS.rD1 W g' q' hw) ho = (PS.back W g' Dir.right, ho, Dir.right) from
+        by unfold patchSymFrom pδ; simp [(show ¬ (hw : ΓH) = ho from by decide)])
+      (hw :: L) hz rest]
+
+theorem rD_stay (W g' q' : ℕ) (L : List ΓH) (rest : List ΓH) :
+    patchSymFrom.run 2 ⟨PS.rD0 W g' q', L, ho, ho :: (hz :: rest)⟩
+      = ⟨PS.back W g' Dir.stay, ho :: (ho :: L), hz, rest⟩ := by
+  rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add,
+    runOneR patchSymFrom (PS.rD0 W g' q') (PS.rD1 W g' q' ho) ho ho (by intro h; cases h)
+      (by intro h; cases h) (dRD0 W g' q' ho) L ho (hz :: rest),
+    runOneR patchSymFrom (PS.rD1 W g' q' ho) (PS.back W g' Dir.stay) ho ho (by intro h; cases h)
+      (by intro h; cases h)
+      (show patchSymFrom.δ (PS.rD1 W g' q' ho) ho = (PS.back W g' Dir.stay, ho, Dir.right) from
+        by unfold patchSymFrom pδ; simp [(show ¬ (ho : ΓH) = hw from by decide)])
+      (ho :: L) hz rest]
+
+
+/-! ### 4.2 参数区的规范形（首符号当读头，各块首符号提出） -/
+
+theorem pRegion_left_form (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
+    (rest : List ΓH) :
+    pRegion W g' q' Dir.left ++ hz :: rest
+      = hw :: (List.replicate (W - 1) hw
+          ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (ho :: (hw :: (hz :: rest))))))))))) := by
+  simp only [pRegion, dblk, List.cons_append, List.nil_append, List.singleton_append]
+  rw [show W = (W - 1) + 1 from by omega, List.replicate_succ,
+    show g' = (g' - 1) + 1 from by omega, List.replicate_succ,
+    show q' = (q' - 1) + 1 from by omega, List.replicate_succ]
+  simp [List.append_assoc]
+
+theorem pRegion_right_form (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
+    (rest : List ΓH) :
+    pRegion W g' q' Dir.right ++ hz :: rest
+      = hw :: (List.replicate (W - 1) hw
+          ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (hw :: (ho :: (hz :: rest))))))))))) := by
+  simp only [pRegion, dblk, List.cons_append, List.nil_append, List.singleton_append]
+  rw [show W = (W - 1) + 1 from by omega, List.replicate_succ,
+    show g' = (g' - 1) + 1 from by omega, List.replicate_succ,
+    show q' = (q' - 1) + 1 from by omega, List.replicate_succ]
+  simp [List.append_assoc]
+
+theorem pRegion_stay_form (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
+    (rest : List ΓH) :
+    pRegion W g' q' Dir.stay ++ hz :: rest
+      = hw :: (List.replicate (W - 1) hw
+          ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (ho :: (ho :: (hz :: rest))))))))))) := by
+  simp only [pRegion, dblk, List.cons_append, List.nil_append, List.singleton_append]
+  rw [show W = (W - 1) + 1 from by omega, List.replicate_succ,
+    show g' = (g' - 1) + 1 from by omega, List.replicate_succ,
+    show q' = (q' - 1) + 1 from by omega, List.replicate_succ]
+  simp [List.append_assoc]
+
+/-! ### 4.3 整段读（`W+g'+q'+5` 步，区原样、左带 = 区逆序） -/
+
+/-- **入口**（读头在参数区首 `hw`；物理带 = `pRegion W g' q' d ++ hz :: rest`，
+桥见 `pRegion_*_form`）。这是三向共用的入口带（方向只差最后一块）。 -/
+def regionRight (W g' q' : ℕ) (d : Dir) (rest : List ΓH) : List ΓH :=
+  List.replicate (W - 1) hw
+    ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+      ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+        ++ (ho :: (match d with
+                   | Dir.left => ho :: (hw :: (hz :: rest))
+                   | Dir.right => hw :: (ho :: (hz :: rest))
+                   | Dir.stay => ho :: (ho :: (hz :: rest))))))))))
+
+theorem readRegion_left (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
+    (L rest : List ΓH) :
+    patchSymFrom.run (W + g' + q' + 5)
+        ⟨PS.rW 0, L, hw, regionRight W g' q' Dir.left rest⟩
+      = ⟨PS.back W g' Dir.left,
+          hw :: (ho :: (ho :: (List.replicate q' hw
+            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))))), hz, rest⟩ := by
+  have h1 : patchSymFrom.run (W + 1)
+      ⟨PS.rW 0, L, hw,
+        List.replicate (W - 1) hw
+          ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (ho :: (hw :: (hz :: rest))))))))))⟩
+      = ⟨PS.rG W 0, ho :: (List.replicate W hw ++ L), hw,
+          List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (ho :: (hw :: (hz :: rest)))))))⟩ := by
+    have h := rWstep 0 (W - 1) L hw
+      (List.replicate (g' - 1) hw
+        ++ (ho :: (hw :: (List.replicate (q' - 1) hw ++ (ho :: (ho :: (hw :: (hz :: rest))))))))
+    rw [show W - 1 + 2 = W + 1 from by omega, show W - 1 + 1 = W from by omega,
+      show 0 + (W - 1) + 1 = W from by omega] at h
+    exact h
+  have h2 : patchSymFrom.run (g' + 1)
+      ⟨PS.rG W 0, ho :: (List.replicate W hw ++ L), hw,
+        List.replicate (g' - 1) hw
+          ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+            ++ (ho :: (ho :: (hw :: (hz :: rest)))))))⟩
+      = ⟨PS.rQ W g' 0,
+          ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))), hw,
+          List.replicate (q' - 1) hw ++ (ho :: (ho :: (hw :: (hz :: rest))))⟩ := by
+    have h := rGstep W 0 (g' - 1) (ho :: (List.replicate W hw ++ L)) hw
+      (List.replicate (q' - 1) hw ++ (ho :: (ho :: (hw :: (hz :: rest)))))
+    rw [show g' - 1 + 2 = g' + 1 from by omega, show g' - 1 + 1 = g' from by omega,
+      show 0 + (g' - 1) + 1 = g' from by omega] at h
+    exact h
+  have h3 : patchSymFrom.run (q' + 1)
+      ⟨PS.rQ W g' 0,
+          ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))), hw,
+          List.replicate (q' - 1) hw ++ (ho :: (ho :: (hw :: (hz :: rest))))⟩
+      = ⟨PS.rD0 W g' q',
+          ho :: (List.replicate q' hw
+            ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L))))), ho,
+          hw :: (hz :: rest)⟩ := by
+    have h := rQstep W g' 0 (q' - 1)
+      (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))) ho (hw :: (hz :: rest))
+    rw [show q' - 1 + 2 = q' + 1 from by omega, show q' - 1 + 1 = q' from by omega,
+      show 0 + (q' - 1) + 1 = q' from by omega] at h
+    exact h
+  have h4 := rD_left W g' q'
+    (ho :: (List.replicate q' hw
+      ++ (ho :: (List.replicate g' hw ++ (ho :: (List.replicate W hw ++ L)))))) rest
+  rw [show W + g' + q' + 5 = (W + 1) + ((g' + 1) + ((q' + 1) + 2)) from by omega,
+    TM.run_add, TM.run_add, TM.run_add]
+  simp only [regionRight, h1, h2, h3, h4]
+
 end UniformStep
 end PvsNP
 
