@@ -244,9 +244,9 @@ theorem tf_step_4_consume (b : ΓH) (L R : List ΓH) :
   rfl
 
 /-- 状态 `4` 撞左端哨兵 `hy`：计数器见底，原地转 `5`。 -/
-theorem tf_step_4_end (b : ΓH) (L R : List ΓH) :
-    tfTM.run 1 (⟨4, L, hy, b :: R⟩ : Cfg ℕ ΓH) = ⟨5, L, hy, b :: R⟩ := by
-  show tfTM.step (⟨4, L, hy, b :: R⟩ : Cfg ℕ ΓH) = ⟨5, L, hy, b :: R⟩
+theorem tf_step_4_end (L R : List ΓH) :
+    tfTM.run 1 (⟨4, L, hy, R⟩ : Cfg ℕ ΓH) = ⟨5, L, hy, R⟩ := by
+  show tfTM.step (⟨4, L, hy, R⟩ : Cfg ℕ ΓH) = ⟨5, L, hy, R⟩
   unfold TM.step
   rw [if_neg (by simp [TM.halted, tfTM]), tfTM_δ_4_hy]
   rfl
@@ -292,6 +292,14 @@ theorem tf_step_3_hz (c : ΓH) (b : ΓH) (L R : List ΓH) :
   rw [if_neg (by simp [TM.halted, tfTM]), tfTM_δ_3_hz]
   rfl
 
+/-- 状态 `3` 见段尾 `hz`（右带为空时）：写 `hk1`、左行转 `4`。 -/
+theorem tf_step_3_hz_nil (c : ΓH) (L : List ΓH) :
+    tfTM.run 1 (⟨3, c :: L, hz, []⟩ : Cfg ℕ ΓH) = ⟨4, L, c, [hk1]⟩ := by
+  show tfTM.step (⟨3, c :: L, hz, []⟩ : Cfg ℕ ΓH) = ⟨4, L, c, [hk1]⟩
+  unfold TM.step
+  rw [if_neg (by simp [TM.halted, tfTM]), tfTM_δ_3_hz]
+  rfl
+
 /-- 状态 `5` 跨一个「非 `hk2`」符号（`hk1` 就地还原成 `hz`，其余原样）。 -/
 theorem tf_step_5_pass (a : ΓH) (ha : a ≠ hk2) (b : ΓH) (L R : List ΓH) :
     tfTM.run 1 (⟨5, L, a, b :: R⟩ : Cfg ℕ ΓH) = ⟨5, unmark a :: L, b, R⟩ := by
@@ -304,6 +312,14 @@ theorem tf_step_5_pass (a : ΓH) (ha : a ≠ hk2) (b : ΓH) (L R : List ΓH) :
 theorem tf_step_5_hk2 (L : List ΓH) (b : ΓH) (R : List ΓH) :
     tfTM.run 1 (⟨5, L, hk2, b :: R⟩ : Cfg ℕ ΓH) = ⟨0, hk2 :: L, b, R⟩ := by
   show tfTM.step (⟨5, L, hk2, b :: R⟩ : Cfg ℕ ΓH) = ⟨0, hk2 :: L, b, R⟩
+  unfold TM.step
+  rw [if_neg (by simp [TM.halted, tfTM]), tfTM_δ_5_hk2]
+  rfl
+
+/-- 状态 `5` 撞隔墙 `hk2`（右带为空时）：跨过去停机。 -/
+theorem tf_step_5_hk2_nil (L : List ΓH) :
+    tfTM.run 1 (⟨5, L, hk2, []⟩ : Cfg ℕ ΓH) = cfH 0 (hk2 :: L) [] := by
+  show tfTM.step (⟨5, L, hk2, []⟩ : Cfg ℕ ΓH) = ⟨0, hk2 :: L, hz, []⟩
   unfold TM.step
   rw [if_neg (by simp [TM.halted, tfTM]), tfTM_δ_5_hk2]
   rfl
@@ -403,32 +419,44 @@ theorem tf_walk4_hz (k : ℕ) (a t : ΓH) (ha : a ≠ ho ∧ a ≠ hy) (L R : Li
 （下一格计数 `ho`，或见底的 `hy`）。 -/
 theorem tf_seek (z0 : ΓH) (X' : List ΓH)
     (hX : ∀ g ∈ z0 :: X', g ≠ ho ∧ g ≠ hy)
-    (t : ΓH) (L : List ΓH) (b : ΓH) (R : List ΓH) :
+    (t : ΓH) (L : List ΓH) (R : List ΓH) :
     tfTM.run ((z0 :: X').length + 1)
-        (⟨3, (z0 :: X') ++ t :: L, hz, b :: R⟩ : Cfg ℕ ΓH)
-      = ⟨4, L, t, (z0 :: X').reverse ++ hk1 :: b :: R⟩ := by
+        (⟨3, (z0 :: X') ++ t :: L, hz, R⟩ : Cfg ℕ ΓH)
+      = ⟨4, L, t, (z0 :: X').reverse ++ hk1 :: R⟩ := by
   have hz0 : z0 ≠ ho ∧ z0 ≠ hy := hX z0 (by simp)
   have hX' : ∀ g ∈ X', g ≠ ho ∧ g ≠ hy := fun g hg => hX g (by simp [hg])
-  have h1 : tfTM.run 1
-      (⟨3, (z0 :: X') ++ (t :: L), hz, b :: R⟩ : Cfg ℕ ΓH)
-      = ⟨4, X' ++ t :: L, z0, hk1 :: b :: R⟩ := by
-    rw [List.cons_append]
-    exact tf_step_3_hz z0 b (X' ++ t :: L) R
-  rw [show (z0 :: X').length + 1 = 1 + (X'.length + 1) from by
-        simp [List.length_cons]; omega,
-    TM.run_add, h1, tf_walk4 X' hX' z0 t L (hk1 :: b :: R) hz0]
-  simp [List.reverse_cons]
+  cases R with
+  | nil =>
+    have h1 : tfTM.run 1
+        (⟨3, (z0 :: X') ++ (t :: L), hz, []⟩ : Cfg ℕ ΓH)
+        = ⟨4, X' ++ t :: L, z0, [hk1]⟩ := by
+      rw [List.cons_append]
+      exact tf_step_3_hz_nil z0 (X' ++ t :: L)
+    rw [show (z0 :: X').length + 1 = 1 + (X'.length + 1) from by
+          simp [List.length_cons]; omega,
+      TM.run_add, h1, tf_walk4 X' hX' z0 t L [hk1] hz0]
+    simp [List.reverse_cons]
+  | cons b R' =>
+    have h1 : tfTM.run 1
+        (⟨3, (z0 :: X') ++ (t :: L), hz, b :: R'⟩ : Cfg ℕ ΓH)
+        = ⟨4, X' ++ t :: L, z0, hk1 :: b :: R'⟩ := by
+      rw [List.cons_append]
+      exact tf_step_3_hz z0 b (X' ++ t :: L) R'
+    rw [show (z0 :: X').length + 1 = 1 + (X'.length + 1) from by
+          simp [List.length_cons]; omega,
+      TM.run_add, h1, tf_walk4 X' hX' z0 t L (hk1 :: b :: R') hz0]
+    simp [List.reverse_cons]
 
 /-- 非空版收尾（不需要点名首元素）。 -/
 theorem tf_seek_ne (X : List ΓH) (hne : X ≠ [])
     (hX : ∀ g ∈ X, g ≠ ho ∧ g ≠ hy)
-    (t : ΓH) (L : List ΓH) (b : ΓH) (R : List ΓH) :
+    (t : ΓH) (L : List ΓH) (R : List ΓH) :
     tfTM.run (X.length + 1)
-        (⟨3, X ++ t :: L, hz, b :: R⟩ : Cfg ℕ ΓH)
-      = ⟨4, L, t, X.reverse ++ hk1 :: b :: R⟩ := by
+        (⟨3, X ++ t :: L, hz, R⟩ : Cfg ℕ ΓH)
+      = ⟨4, L, t, X.reverse ++ hk1 :: R⟩ := by
   cases X with
   | nil => exact absurd rfl hne
-  | cons z0 X' => exact tf_seek z0 X' hX t L b R
+  | cons z0 X' => exact tf_seek z0 X' hX t L R
 
 /-- 段体：状态 `3` 连续把 `ho^k` 改写成 `hw^k`，落在段尾前（头仍在 `ho`）。 -/
 theorem tf_body : ∀ (k : ℕ) (L : List ΓH) (b : ΓH) (R : List ΓH),
@@ -447,29 +475,37 @@ theorem tf_body : ∀ (k : ℕ) (L : List ΓH) (b : ΓH) (R : List ΓH),
 
 /-- 状态 `5` 右行清扫一整段 `X`（元素都 ≠ `hk2`），`hk1 ↦ hz` 就地还原，跨 `hk2` 停机。 -/
 theorem tf_walk5 (X : List ΓH) (hX : ∀ g ∈ X, g ≠ hk2) :
-    ∀ (a : ΓH) (ha : a ≠ hk2) (L : List ΓH) (b : ΓH) (R : List ΓH),
+    ∀ (a : ΓH) (ha : a ≠ hk2) (L : List ΓH) (R0 : List ΓH),
       tfTM.run (X.length + 2)
-          (⟨5, L, a, X ++ hk2 :: b :: R⟩ : Cfg ℕ ΓH)
-        = ⟨0, hk2 :: (X.map unmark).reverse ++ unmark a :: L, b, R⟩
-  | a, ha, L, b, R => by
+          (⟨5, L, a, X ++ hk2 :: R0⟩ : Cfg ℕ ΓH)
+        = cfH 0 (hk2 :: (X.map unmark).reverse ++ unmark a :: L) R0
+  | a, ha, L, R0 => by
     cases X with
     | nil =>
-      have h2 : tfTM.run 2 (⟨5, L, a, hk2 :: b :: R⟩ : Cfg ℕ ΓH)
-          = ⟨0, hk2 :: unmark a :: L, b, R⟩ := by
-        rw [show 2 = 1 + 1 from rfl, TM.run_add, tf_step_5_pass a ha hk2 L (b :: R),
-          tf_step_5_hk2 (unmark a :: L) b R]
-      simpa using h2
+      cases R0 with
+      | nil =>
+        have h2 : tfTM.run 2 (⟨5, L, a, hk2 :: ([] : List ΓH)⟩ : Cfg ℕ ΓH)
+            = cfH 0 (hk2 :: unmark a :: L) [] := by
+          rw [show 2 = 1 + 1 from rfl, TM.run_add,
+            tf_step_5_pass a ha hk2 L [], tf_step_5_hk2_nil (unmark a :: L)]
+        simpa using h2
+      | cons b R' =>
+        have h2 : tfTM.run 2 (⟨5, L, a, hk2 :: b :: R'⟩ : Cfg ℕ ΓH)
+            = ⟨0, hk2 :: unmark a :: L, b, R'⟩ := by
+          rw [show 2 = 1 + 1 from rfl, TM.run_add,
+            tf_step_5_pass a ha hk2 L (b :: R'), tf_step_5_hk2 (unmark a :: L) b R']
+        simpa [cfH_cons] using h2
     | cons g X' =>
       have hg : g ≠ hk2 := hX g (by simp)
       have hX' : ∀ c ∈ X', c ≠ hk2 := fun c hc => hX c (by simp [hc])
       have h1 : tfTM.run 1
-          (⟨5, L, a, (g :: X') ++ (hk2 :: b :: R)⟩ : Cfg ℕ ΓH)
-          = ⟨5, unmark a :: L, g, X' ++ hk2 :: b :: R⟩ := by
+          (⟨5, L, a, (g :: X') ++ (hk2 :: R0)⟩ : Cfg ℕ ΓH)
+          = ⟨5, unmark a :: L, g, X' ++ hk2 :: R0⟩ := by
         rw [List.cons_append]
-        exact tf_step_5_pass a ha g L (X' ++ hk2 :: b :: R)
+        exact tf_step_5_pass a ha g L (X' ++ hk2 :: R0)
       rw [show (g :: X').length + 2 = 1 + (X'.length + 2) from by
             simp [List.length_cons]; omega,
-        TM.run_add, h1, tf_walk5 X' hX' g hg (unmark a :: L) b R]
+        TM.run_add, h1, tf_walk5 X' hX' g hg (unmark a :: L) R0]
       simp [List.reverse_cons, List.append_assoc, List.map_cons]
 
 end TabFromH
