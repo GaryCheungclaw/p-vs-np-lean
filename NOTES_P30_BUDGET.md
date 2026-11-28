@@ -44,3 +44,27 @@
 
 它接的语义位：预算耗尽（或仿真停手）后，格体里 `ho` 记「是」、`hz` 记「否」，
 这台机就是「读一格 ⇒ 二分出口」的那一步——`blh3` 现在是**重判状态段**，两者互为备份。
+
+## 4. 第十棒 B 交付（`PvsNP/SegTransport.lean`，零 sorry）
+
+补 §1 第二行的「跨口径搬段」缺口，**只做搬段**（整圈读数环仍归 A 线 `RearmLoopFull`，未碰）。
+
+单带机不能「推」左带 ⇒ 搬段在物理上只能是「读头跨过整段」：带子的**字**一格不变、
+只有读头换边。两台机因此**精确互逆**：
+
+```
+toLeftTM :  ⟨L, ho, ho^q ++ hz :: t⟩  --(q+2)-->  ⟨ho^(q+1) ++ L, hz, t⟩     [walkHit, 撞 hz]
+toRightTM:  ⟨ho^(q+1) ++ L, hz, t⟩    --(q+2)-->  ⟨L, ho, ho^q ++ hz :: t⟩   [writeL, 数 q+1 步左行]
+```
+
+* `toLeft_run` / `toRight_run`：两条主规格，步数显式 `q+2`（`q` 任意，含 `q=0`）；
+* `toLeft_drain` / `toRight_drain`：left/head/right 三条逐字；
+* `segTransport_roundtrip`（+ `_tape`）：两机相接 = 原配置（三条全等），总步 `2q+4`；
+  桥只改状态字段（`rearmR`，同 `RoundDrv.resetTM`）；
+* `toLeft_blh3_entry` / `toRight_blh3_exit`：与 `blh3` 继续回合的接口 —— 左带
+  `hz^c ++ hw^n ++ ho :: L0`（预算块 + 分隔符）一格不动，只吃右带 `ho^q hz t`；
+* `toLeft_cells`：格数守恒；§5 四个 `decide` 转移表实例 + 两个 `q=3` 小算例。
+
+语义位：`toLeftTM` 出口读头正好停在 `hz` 上 —— 那是 `stateIn` 最靠近读头的一格
+（`stateIn_nf : stateIn n q q' = hz :: …`）；`toRightTM` 走完又把 `ho^q hz t` 原样摆回
+右带，`blh3` 可直接接下一回合。**仍是两台机**，收成一台归 C（循环外壳）。

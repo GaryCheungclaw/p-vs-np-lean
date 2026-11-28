@@ -1400,3 +1400,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RoundLoop.exitSplit_cellCount
 #print axioms PvsNP.RoundLoop.exitSplit_demo_ho
 #print axioms PvsNP.RoundLoop.exitSplit_demo_hz
+
+#print axioms PvsNP.SegTransport.toLeft_run
+#print axioms PvsNP.SegTransport.toRight_run
+#print axioms PvsNP.SegTransport.toLeft_drain
+#print axioms PvsNP.SegTransport.toRight_drain
+#print axioms PvsNP.SegTransport.segTransport_roundtrip
+#print axioms PvsNP.SegTransport.segTransport_roundtrip_tape
+#print axioms PvsNP.SegTransport.toLeft_blh3_entry
+#print axioms PvsNP.SegTransport.toRight_blh3_exit
+#print axioms PvsNP.SegTransport.toLeft_cells
