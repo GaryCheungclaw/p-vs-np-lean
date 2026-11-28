@@ -263,8 +263,82 @@ theorem addTM_demo_23_run :
       = ⟨0, List.replicate (2 + 3) hw ++ [], hz, ho :: []⟩ :=
   addTM_run 2 3 (by omega) (by omega) [] []
 
+
+/-! ## 9. 缺口 1：相位改名（出口 `inr(inr(inr halt))` → 入口 `inl(inl(inl 1))`，1 步）
+
+对账更正：出口与入口**状态类型相同**（都是 `stepHTM` 的
+`((ℕ⊕ℕ)⊕ℕ) ⊕ (ℕ⊕(ApplyTM.St⊕SetStateTM.St))`），所以「相位改名」真是一台
+1 步机（不是类型重索引）；它把出口状态改写成入口状态，带子一字不动、
+停在**接受态 = 入口状态**上（正好给 `seq` 交接用）。 -/
+
+/-- 回合的状态类型（= `stepHTM` 的状态类型）。 -/
+abbrev QT : Type := ((ℕ ⊕ ℕ) ⊕ ℕ) ⊕ (ℕ ⊕ (PvsNP.ApplyTM.St ⊕ PvsNP.SetStateTM.St))
+
+/-- `stepHTM` 出口状态：`inr(inr(inr halt))`。 -/
+def stExit : QT := Sum.inr (Sum.inr (Sum.inr PvsNP.SetStateTM.St.halt))
+
+/-- `stepHTM` 入口状态：`inl(inl(inl 1))`（`fetch3H` 入口 / `cfgIn` 之「前」）。 -/
+def stEntry : QT := Sum.inl (Sum.inl (Sum.inl 1))
+
+theorem stExit_ne_entry : stExit ≠ stEntry := by decide
+
+/-- 相位转移：出口状态 → 入口状态（带子不动）；其它一律不动。 -/
+def phaseδ (q : QT) (g : ΓH) : QT × ΓH × Dir :=
+  if q = stExit then (stEntry, g, Dir.stay) else (q, g, Dir.stay)
+
+/-- 相位机：`start = 出口状态`、`accept = 入口状态`（跑到入口就「接受」= 可交接）。 -/
+def phaseTM : TM QT ΓH where
+  start := stExit
+  accept := stEntry
+  reject := Sum.inl (Sum.inl (Sum.inl 2))
+  blank := hz
+  inp := inpB
+  δ := phaseδ
+
+theorem phaseTM_not_halted_start (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    ¬ phaseTM.halted (⟨stExit, L, g, R⟩ : Cfg QT ΓH) := by
+  simp [TM.halted, phaseTM, stExit, stEntry]
+
+/-- **`phaseTM_run`：1 步改名**，带子逐字不动，停在接受态（= 入口状态）。 -/
+theorem phaseTM_run (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    phaseTM.run 1 (⟨stExit, L, g, R⟩ : Cfg QT ΓH) = ⟨stEntry, L, g, R⟩ := by
+  have h : ¬ phaseTM.halted (⟨stExit, L, g, R⟩ : Cfg QT ΓH) :=
+    phaseTM_not_halted_start L g R
+  show phaseTM.step (⟨stExit, L, g, R⟩ : Cfg QT ΓH) = _
+  unfold TM.step
+  rw [if_neg h]
+  show TM.move (M := phaseTM) stEntry L g R Dir.stay = _
+  rfl
+
+/-- 交接就绪：相位机停在入口状态时是 halted（`seq` 的接受条件）。 -/
+theorem phaseTM_halted_entry (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    phaseTM.halted (⟨stEntry, L, g, R⟩ : Cfg QT ΓH) := by
+  exact Or.inl rfl
+
+/-- 实例：`stepHTM` 出口的带子形状（`interpRound_run` 右端）过相位机 1 步
+就变成 `cfgIn` 的入口态（状态改写、带子逐字保留）。 -/
+theorem phaseTM_exit_to_entry (BL : List ΓH) (q q' W g' u : ℕ) (vsL vsR : List ℕ)
+    (trace : List ΓH) (hd : ΓH) (rest : List ΓH) :
+    phaseTM.run 1
+        (⟨stExit,
+          List.reverse (List.replicate (BL.length + q - q') hz
+            ++ List.replicate (q' + 1) ho ++ [hz]), hs,
+          PvsNP.ApplyTM.cellsOf W vsL ++ PvsNP.ApplyTM.cell W g'
+            ++ PvsNP.ApplyTM.headcell W u ++ PvsNP.ApplyTM.cellsOf W vsR
+            ++ hm :: (trace ++ hd :: rest)⟩ : Cfg QT ΓH)
+      = ⟨stEntry,
+          List.reverse (List.replicate (BL.length + q - q') hz
+            ++ List.replicate (q' + 1) ho ++ [hz]), hs,
+          PvsNP.ApplyTM.cellsOf W vsL ++ PvsNP.ApplyTM.cell W g'
+            ++ PvsNP.ApplyTM.headcell W u ++ PvsNP.ApplyTM.cellsOf W vsR
+            ++ hm :: (trace ++ hd :: rest)⟩ :=
+  phaseTM_run _ _ _
+
 end RoundH
 end PvsNP
+
+#print axioms PvsNP.RoundH.phaseTM_run
+#print axioms PvsNP.RoundH.phaseTM_exit_to_entry
 
 #print axioms PvsNP.RoundH.addTM_run
 #print axioms PvsNP.RoundH.addTM_space
