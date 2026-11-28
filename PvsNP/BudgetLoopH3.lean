@@ -574,3 +574,158 @@ theorem blh3_round_cont (c n q : ℕ) (hn : 1 ≤ n) (hne : q ≠ a) (hne2 : q �
 
 end BudgetLoopH3
 end PvsNP
+
+namespace PvsNP
+namespace BudgetLoopH3
+
+open PvsNP
+open PvsNP.HeadTM3 (ΓH hz ho hx hw hs)
+open PvsNP.ChkStateH
+open PvsNP.BudgetLoopH2
+
+variable {a r : ℕ}
+
+/-! ## 5. 两个定式主件：`g` 个回合扣 `g` 格 / 预算耗尽拒绝 -/
+
+/-- 回合成本的归纳步算术：`(g+1)` 个回合 = 第 `g` 格一回合 + `g` 个回合。 -/
+theorem blh3_cost_succ (g q c : ℕ) :
+    (g + 1) * (4 * q + 12) + 2 * c * (g + 1) + (g + 1) * g
+      = (4 * q + 2 * c + 12) + (g * (4 * q + 12) + 2 * (c + 1) * g + g * (g - 1)) := by
+  have key2 : g * (g - 1) + 2 * g = (g + 1) * g := by
+    cases g with
+    | zero => simp
+    | succ k => show (k + 1) * k + 2 * (k + 1) = (k + 2) * (k + 1); ring
+  rw [← key2]
+  ring
+
+/-- **`g` 个只读回合**（从第 `c` 格起）：`hw^g ↦ hz^g`，每个回合只走
+「退格 + 跳过已消耗 `c+i` 格 + 扣一格 + 右走回位」，**不重扫整带**。
+
+`Σ_{i<g}(4q+2(c+i)+12) = g(4q+12) + 2cg + g(g−1)` 步。 -/
+theorem blh3_consume_from (c g q : ℕ) (hne : q ≠ a) (hne2 : q ≠ r) (L0 t : List ΓH) :
+    (budgetLoopH3 a r).run (g * (4 * q + 12) + 2 * c * g + g * (g - 1))
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩),
+          List.replicate c hz ++ List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩),
+          List.replicate (c + g) hz ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩ := by
+  induction g generalizing c with
+  | zero =>
+    have h0 : 0 * (4 * q + 12) + 2 * c * 0 + 0 * (0 - 1) = 0 := by
+      rw [Nat.zero_mul, Nat.mul_zero, Nat.mul_zero, Nat.add_zero]
+    rw [h0]
+    simp only [List.replicate_zero, List.append_nil, Nat.add_zero]
+    rfl
+  | succ g ih =>
+    have hg1 : g + 1 - 1 = g := by omega
+    have hstep := blh3_round_cont (a := a) (r := r) c (g + 1) q (by omega) hne hne2 L0 t
+    rw [hg1] at hstep
+    rw [hg1]
+    rw [blh3_cost_succ g q c, TM.run_add, hstep, ih (c + 1)]
+    rw [show c + 1 + g = c + (g + 1) from by omega]
+
+/-- **`g` 个回合把 `hw^g` 全打成 `hz^g`**（从入口格局出发）。 -/
+theorem blh3_consume_g (g q : ℕ) (hne : q ≠ a) (hne2 : q ≠ r) (L0 t : List ΓH) :
+    (budgetLoopH3 a r).run (g * (4 * q + 12) + g * (g - 1))
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩),
+          List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩),
+          List.replicate g hz ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩ := by
+  have h := blh3_consume_from (a := a) (r := r) 0 g q hne hne2 L0 t
+  simp only [Nat.zero_mul, Nat.add_zero] at h
+  simpa using h
+
+/-- **退格 + 左走穿已消耗段 + 撞左墙**：`inr 1`（预算全 `hz`）→ `inr 3`，`c+2` 步。 -/
+theorem blh3_exhaust_walk :
+    ∀ (c : ℕ) (rest S : List ΓH),
+      (budgetLoopH3 a r).run (c + 2)
+          ⟨Sum.inr 1, List.replicate c hz ++ ho :: rest, ho, S⟩
+        = ⟨Sum.inr 3, rest, ho, List.replicate c hz ++ ho :: S⟩ := by
+  intro c
+  cases c with
+  | zero =>
+    intro rest S
+    show (budgetLoopH3 a r).step ((budgetLoopH3 a r).step ⟨Sum.inr 1, ho :: rest, ho, S⟩) = _
+    rw [blh3_step_restart_cons, blh3_step_seek_wall]
+    simp only [List.replicate_zero, List.nil_append]
+  | succ c =>
+    intro rest S
+    show (budgetLoopH3 a r).run ((c + 1) + 1)
+      ((budgetLoopH3 a r).step
+        ⟨Sum.inr 1, hz :: (List.replicate c hz ++ ho :: rest), ho, S⟩) = _
+    rw [blh3_step_restart_cons, TM.run_add (m := c + 1) (n := 1),
+      blh3_seek_walk ho c rest (ho :: S)]
+    show (budgetLoopH3 a r).step
+      ⟨Sum.inr 4, rest, ho, List.replicate (c + 1) hz ++ (ho :: S)⟩ = _
+    rw [blh3_step_seek_wall]
+
+/-- **预算耗尽拒绝**：预算块已全 `hz`（`g` 格）⇒ 再判一趟、退格穿过 `hz^g` 撞左墙 `ho`
+⇒ `inr 3`；`4q + g + 11` 步。 -/
+theorem blh3_exhaust (c q : ℕ) (hne : q ≠ a) (hne2 : q ≠ r) (L0 t : List ΓH) :
+    (budgetLoopH3 a r).run (4 * q + c + 11)
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate c hz ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inr 3, L0, ho, List.replicate c hz ++ ho :: (List.replicate q ho ++ hz :: t)⟩ := by
+  have h1 := blh3_run_chk_cont (a := a) (r := r) q
+    (List.replicate c hz ++ ho :: L0) t hne hne2
+  rw [show 4 * q + c + 11 = (4 * q + 8) + (1 + (c + 2)) from by ring,
+    TM.run_add (m := 4 * q + 8) (n := 1 + (c + 2)), h1,
+    TM.run_add (m := 1) (n := c + 2)]
+  rw [show (budgetLoopH3 a r).run 1
+      ⟨Sum.inl (QCS.ex 1), List.replicate c hz ++ ho :: L0, ho,
+        List.replicate q ho ++ hz :: t⟩
+    = ⟨Sum.inr 1, List.replicate c hz ++ ho :: L0, ho, List.replicate q ho ++ hz :: t⟩
+    from blh3_step_ex1_cont _ ho _]
+  exact blh3_exhaust_walk c L0 _
+
+/-- **完整拒绝路**（`q ≠ a`、`q ≠ r`）：`g` 个回合 + 判一趟 + 撞墙。
+
+`g(4q+12) + g(g−1) + 4q + g + 11` 步。 -/
+theorem blh3_reject_exhaust (g q : ℕ) (hne : q ≠ a) (hne2 : q ≠ r) (L0 t : List ΓH) :
+    (budgetLoopH3 a r).run (g * (4 * q + 12) + g * (g - 1) + (4 * q + g + 11))
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩),
+          List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inr 3, L0, ho,
+          List.replicate g hz ++ ho :: (List.replicate q ho ++ hz :: t)⟩ := by
+  have h1 := blh3_consume_g (a := a) (r := r) g q hne hne2 L0 t
+  have h2 := blh3_exhaust (a := a) (r := r) g q hne hne2 L0 t
+  rw [TM.run_add, h1, h2]
+
+/-- **接受路**：第 1 趟就命中（`q = a`）⇒ `2q+5` 步接受，预算不动、与 `g` 无关。 -/
+theorem blh3_run_accept (g q : ℕ) (hqa : q = a) (L0 t : List ΓH) :
+    (budgetLoopH3 a r).run (2 * q + 5)
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inr 2, List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩ := by
+  have h1 := blh3_run_chk_accept (a := a) (r := r) q (List.replicate g hw ++ ho :: L0) t hqa
+  rw [show 2 * q + 5 = (2 * q + 4) + 1 from by ring, TM.run_add, h1]
+  show (budgetLoopH3 a r).step ⟨Sum.inl (QCS.ex 2), List.replicate g hw ++ ho :: L0, ho,
+    List.replicate q ho ++ hz :: t⟩ = _
+  rw [show (budgetLoopH3 a r).step ⟨Sum.inl (QCS.ex 2), List.replicate g hw ++ ho :: L0, ho,
+      List.replicate q ho ++ hz :: t⟩ = ⟨Sum.inr 2, List.replicate g hw ++ ho :: L0, ho,
+      List.replicate q ho ++ hz :: t⟩ from
+    shell6_step_accept (chkStateTM a r) (QCS.ex 1) chk_accept_ne_reject (qcs_ex_ne (by decide)) _ _ _]
+
+/-- **首趟判死**（`q = r`、`q ≠ a`）：`4q+9` 步拒绝。 -/
+theorem blh3_run_reject_now (g q : ℕ) (hne : q ≠ a) (hqr : q = r) (L0 t : List ΓH) :
+    (budgetLoopH3 a r).run (4 * q + 9)
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inr 3, List.replicate g hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩ := by
+  have h1 := blh3_run_chk_reject (a := a) (r := r) q (List.replicate g hw ++ ho :: L0) t hne hqr
+  rw [show 4 * q + 9 = (4 * q + 8) + 1 from by ring, TM.run_add, h1]
+  show (budgetLoopH3 a r).step ⟨Sum.inl (QCS.ex 3), List.replicate g hw ++ ho :: L0, ho,
+    List.replicate q ho ++ hz :: t⟩ = _
+  rw [show (budgetLoopH3 a r).step ⟨Sum.inl (QCS.ex 3), List.replicate g hw ++ ho :: L0, ho,
+      List.replicate q ho ++ hz :: t⟩ = ⟨Sum.inr 3, List.replicate g hw ++ ho :: L0, ho,
+      List.replicate q ho ++ hz :: t⟩ from
+    shell6_step_reject (chkStateTM a r) (QCS.ex 1) (qcs_ex_ne (by decide)) (qcs_ex_ne (by decide)) _ _ _]
+
+end BudgetLoopH3
+end PvsNP
