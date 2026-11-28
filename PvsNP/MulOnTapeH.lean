@@ -50,19 +50,18 @@ def mulδ (q : ℕ) (g : ΓH) : ℕ × ΓH × Dir :=
   | 2 => (3, hx, Dir.left)
   | 3 => if g = ho then (4, ho, Dir.right) else (3, g, Dir.right)
   | 4 => if g = hy then (4, hy, Dir.right)
-         else if g = hw then (5, hy, Dir.left)
-         else (8, ho, Dir.left)
+         else if g = hw then (5, hy, Dir.stay)
+         else (8, ho, Dir.stay)
   | 5 => if g = hz then (6, hz, Dir.stay)
          else if g = hs then (5, hw, Dir.left)
          else (5, g, Dir.left)
   | 6 => if g = ho then (4, ho, Dir.right)
-         else if g = hw then (7, hs, Dir.left)
+         else if g = hw then (7, hs, Dir.stay)
          else (6, g, Dir.right)
   | 7 => if g = hz then (6, hm, Dir.left) else (7, g, Dir.left)
-  | 8 => if g = hy then (8, hw, Dir.left) else (10, ho, Dir.left)
-  | 10 => if g = hz then (0, hz, Dir.stay)
-          else if g = hx then (10, hx, Dir.left)
-          else (10, hw, Dir.left)
+  | 8 => if g = hz then (0, hz, Dir.stay)
+         else if g = hy ∨ g = hs ∨ g = hm then (8, hw, Dir.left)
+         else (8, g, Dir.left)
   | _ => (0, g, Dir.stay)
 
 /-- 无参数一元乘法机。`accept = reject = 0`。 -/
@@ -96,31 +95,31 @@ theorem step_go (q q' : ℕ) (hq : q ≠ 0) (g g' : ΓH) (d : Dir) (L R : List �
 theorem mδ1 (g : ΓH) : mulδ 1 g = (2, g, Dir.left) := rfl
 theorem mδ2 (g : ΓH) : mulδ 2 g = (3, hx, Dir.left) := rfl
 theorem mδ3_ho : mulδ 3 ho = (4, ho, Dir.right) := by decide
-theorem mδ3_skip (g : ΓH) (h : g ≠ ho) : mulδ 3 g = (3, g, Dir.right) := by
-  simp [mulδ, h]
+theorem mδ3_skip (g : ΓH) (h : g ≠ ho) : mulδ 3 g = (3, g, Dir.right) := by simp [mulδ, h]
 theorem mδ4_hy : mulδ 4 hy = (4, hy, Dir.right) := by decide
-theorem mδ4_hw : mulδ 4 hw = (5, hy, Dir.left) := by decide
-theorem mδ4_ho : mulδ 4 ho = (8, ho, Dir.left) := by decide
-theorem mδ4_other (g : ΓH) (h1 : g ≠ hy) (h2 : g ≠ hw) : mulδ 4 g = (8, ho, Dir.left) := by
+theorem mδ4_hw : mulδ 4 hw = (5, hy, Dir.stay) := by decide
+theorem mδ4_other (g : ΓH) (h1 : g ≠ hy) (h2 : g ≠ hw) : mulδ 4 g = (8, ho, Dir.stay) := by
   simp [mulδ, h1, h2]
 theorem mδ5_hz : mulδ 5 hz = (6, hz, Dir.stay) := by decide
-theorem mδ5_hs : mulδ 5 hs = (5, hw, Dir.left) := by decide
-theorem mδ5_other (g : ΓH) (h1 : g ≠ hz) (h2 : g ≠ hs) : mulδ 5 g = (5, g, Dir.left) := by
-  simp [mulδ, h1, h2]
+/-- 状态 `5` 左走：`hs` 擦回 `hw`，其余原样左移。 -/
+theorem mδ5_f (x : ΓH) (hx : x ≠ hz) :
+    mulδ 5 x = (5, (if x = hs then hw else x), Dir.left) := by
+  by_cases h : x = hs
+  · subst h; decide
+  · simp [mulδ, hx, h]
 theorem mδ6_ho : mulδ 6 ho = (4, ho, Dir.right) := by decide
-theorem mδ6_hw : mulδ 6 hw = (7, hs, Dir.left) := by decide
-theorem mδ6_other (g : ΓH) (h1 : g ≠ ho) (h2 : g ≠ hw) : mulδ 6 g = (6, g, Dir.right) := by
+theorem mδ6_hw : mulδ 6 hw = (7, hs, Dir.stay) := by decide
+theorem mδ6_skip (g : ΓH) (h1 : g ≠ ho) (h2 : g ≠ hw) : mulδ 6 g = (6, g, Dir.right) := by
   simp [mulδ, h1, h2]
 theorem mδ7_hz : mulδ 7 hz = (6, hm, Dir.left) := by decide
-theorem mδ7_other (g : ΓH) (h : g ≠ hz) : mulδ 7 g = (7, g, Dir.left) := by
-  simp [mulδ, h]
-theorem mδ8_hy : mulδ 8 hy = (8, hw, Dir.left) := by decide
-theorem mδ8_other (g : ΓH) (h : g ≠ hy) : mulδ 8 g = (10, ho, Dir.left) := by
-  simp [mulδ, h]
-theorem mδ10_hz : mulδ 10 hz = (0, hz, Dir.stay) := by decide
-theorem mδ10_hx : mulδ 10 hx = (10, hx, Dir.left) := by decide
-theorem mδ10_other (g : ΓH) (h1 : g ≠ hz) (h2 : g ≠ hx) : mulδ 10 g = (10, hw, Dir.left) := by
-  simp [mulδ, h1, h2]
+theorem mδ7_skip (g : ΓH) (h : g ≠ hz) : mulδ 7 g = (7, g, Dir.left) := by simp [mulδ, h]
+theorem mδ8_hz : mulδ 8 hz = (0, hz, Dir.stay) := by decide
+/-- 状态 `8` 左走：`hy`/`hs`/`hm` 都擦回 `hw`（恢复 b 块、恢复 a 块、产物转 `hw`），其余原样。 -/
+theorem mδ8_f (x : ΓH) (hx : x ≠ hz) :
+    mulδ 8 x = (8, (if x = hy ∨ x = hs ∨ x = hm then hw else x), Dir.left) := by
+  by_cases h : x = hy ∨ x = hs ∨ x = hm
+  · rcases h with rfl | rfl | rfl <;> decide
+  · simp [mulδ, hx, h]
 
 theorem hz_ne_hx : hz ≠ hx := by decide
 theorem hw_ne_hx : hw ≠ hx := by decide
@@ -149,6 +148,194 @@ def exit (a b : ℕ) (T : List ΓH) : Cfg ℕ ΓH :=
   ⟨0, [], hz,
     List.replicate (a * b) hw ++ hx :: List.replicate a hw ++ ho ::
       List.replicate b hw ++ ho :: T⟩
+
+/-! ## 5. 单步与走段 -/
+
+theorem step_S (q q' : ℕ) (hq : q ≠ 0) (g g' : ΓH) (L R : List ΓH)
+    (hδ : mulδ q g = (q', g', Dir.stay)) :
+    mulTape.step (⟨q, L, g, R⟩ : Cfg ℕ ΓH) = ⟨q', L, g', R⟩ := by
+  rw [step_go q q' hq g g' Dir.stay L R hδ]; rfl
+
+theorem step_R (q q' : ℕ) (hq : q ≠ 0) (g g' : ΓH) (L : List ΓH) (p : ΓH) (R' : List ΓH)
+    (hδ : mulδ q g = (q', g', Dir.right)) :
+    mulTape.step (⟨q, L, g, p :: R'⟩ : Cfg ℕ ΓH) = ⟨q', g' :: L, p, R'⟩ := by
+  rw [step_go q q' hq g g' Dir.right L (p :: R') hδ]
+  simp [TM.move]
+
+theorem step_L (q q' : ℕ) (hq : q ≠ 0) (g g' : ΓH) (p : ΓH) (L : List ΓH) (R : List ΓH)
+    (hδ : mulδ q g = (q', g', Dir.left)) :
+    mulTape.step (⟨q, p :: L, g, R⟩ : Cfg ℕ ΓH) = ⟨q', L, p, g' :: R⟩ := by
+  rw [step_go q q' hq g g' Dir.left (p :: L) R hδ]
+  simp [TM.move]
+
+theorem step_L_nil (q q' : ℕ) (hq : q ≠ 0) (g g' : ΓH) (R : List ΓH)
+    (hδ : mulδ q g = (q', g', Dir.left)) :
+    mulTape.step (⟨q, [], g, R⟩ : Cfg ℕ ΓH) = ⟨q', [], hz, g' :: R⟩ := by
+  rw [step_go q q' hq g g' Dir.left [] R hδ]
+  simp [TM.move, mulTape]
+
+/-- `s^n ++ s :: X = s^(n+1) ++ X`。 -/
+theorem rep_cons_rep (n : ℕ) (s : ΓH) (X : List ΓH) :
+    List.replicate n s ++ s :: X = List.replicate (n + 1) s ++ X := by
+  induction n with
+  | zero => rfl
+  | succ k ih => simp [List.replicate_succ, List.cons_append, ih]
+
+/-- `s :: (s^n ++ Y) = s^(n+1) ++ Y`。 -/
+theorem rep_succ_append (n : ℕ) (s : ΓH) (Y : List ΓH) :
+    s :: (List.replicate n s ++ Y) = List.replicate (n + 1) s ++ Y := by
+  rw [List.replicate_succ, List.cons_append]
+
+/-- `s :: s^n = s^(n+1)`。 -/
+theorem rep_cons_self (n : ℕ) (s : ΓH) :
+    s :: List.replicate n s = List.replicate (n + 1) s :=
+  (List.replicate_succ ..).symm
+
+/-- 前沿配置：读头是左端空白 `hz`，左带空。 -/
+def fr (q : ℕ) (C : List ΓH) : Cfg ℕ ΓH := ⟨q, [], hz, C⟩
+
+/-- 右走：`h :: pre` 每格都「原样右移」，走完落在 `g` 上。 -/
+theorem walkR (q : ℕ) (hq : q ≠ 0) (h : ΓH) (pre : List ΓH) (g : ΓH) (post : List ΓH)
+    (hall : ∀ x ∈ h :: pre, mulδ q x = (q, x, Dir.right)) :
+    ∀ L : List ΓH,
+      mulTape.run (pre.length + 1) (⟨q, L, h, pre ++ g :: post⟩ : Cfg ℕ ΓH)
+        = ⟨q, pre.reverse ++ h :: L, g, post⟩ := by
+  induction pre generalizing h with
+  | nil =>
+    intro L
+    simp only [List.length_nil, List.nil_append, List.reverse_nil, Nat.zero_add]
+    show mulTape.step (⟨q, L, h, g :: post⟩ : Cfg ℕ ΓH) = ⟨q, h :: L, g, post⟩
+    rw [step_R q q hq h h L g post (hall h (by simp))]
+  | cons p ps ih =>
+    intro L
+    have hh : mulδ q h = (q, h, Dir.right) := hall h (by simp)
+    have hps : ∀ x ∈ p :: ps, mulδ q x = (q, x, Dir.right) :=
+      fun x hx => hall x (List.mem_cons_of_mem h hx)
+    have e : (p :: ps).length + 1 = 1 + (ps.length + 1) := by
+      simp [List.length_cons]; omega
+    rw [e, TM.run_add]
+    have hone : mulTape.run 1 (⟨q, L, h, p :: (ps ++ g :: post)⟩ : Cfg ℕ ΓH)
+        = ⟨q, h :: L, p, ps ++ g :: post⟩ := by
+      show mulTape.step (⟨q, L, h, p :: (ps ++ g :: post)⟩ : Cfg ℕ ΓH) = _
+      rw [step_R q q hq h h L p (ps ++ g :: post) hh]
+    simp only [List.cons_append]
+    rw [hone, ih p hps (h :: L)]
+    simp [List.reverse_cons, List.append_assoc]
+
+/-- 左走：左带 `pre ++ h :: L'` 每格按 `f` 重写后左移，走完落在 `h` 上。 -/
+theorem walkL (q : ℕ) (hq : q ≠ 0) (h : ΓH) (pre : List ΓH) (L' : List ΓH) (f : ΓH → ΓH)
+    (hall : ∀ x ∈ pre, mulδ q x = (q, f x, Dir.left)) :
+    ∀ (a : ΓH) (R : List ΓH), mulδ q a = (q, f a, Dir.left) →
+      mulTape.run (pre.length + 1) (⟨q, pre ++ h :: L', a, R⟩ : Cfg ℕ ΓH)
+        = ⟨q, L', h, (pre.map f).reverse ++ f a :: R⟩ := by
+  induction pre with
+  | nil =>
+    intro a R ha
+    simp only [List.nil_append, List.map_nil, List.reverse_nil]
+    show mulTape.step (⟨q, h :: L', a, R⟩ : Cfg ℕ ΓH) = ⟨q, L', h, f a :: R⟩
+    rw [step_L q q hq a (f a) h L' R ha]
+  | cons x xs ih =>
+    intro a R ha
+    have e : (x :: xs).length + 1 = 1 + (xs.length + 1) := by
+      simp [List.length_cons]; omega
+    rw [e, TM.run_add]
+    simp only [List.cons_append]
+    have hone : mulTape.run 1 (⟨q, x :: (xs ++ h :: L'), a, R⟩ : Cfg ℕ ΓH)
+        = ⟨q, xs ++ h :: L', x, f a :: R⟩ := by
+      show mulTape.step (⟨q, x :: (xs ++ h :: L'), a, R⟩ : Cfg ℕ ΓH) = _
+      rw [step_L q q hq a (f a) x (xs ++ h :: L') R ha]
+    have hxs : ∀ y ∈ xs, mulδ q y = (q, f y, Dir.left) :=
+      fun y hy => hall y (List.mem_cons_of_mem x hy)
+    rw [hone, ih hxs x (f a :: R) (hall x (by simp))]
+    simp [List.map_cons, List.reverse_cons, List.append_assoc]
+
+/-- 两段跑拼起来。 -/
+theorem run_trans {c1 c2 c3 : Cfg ℕ ΓH}
+    (h1 : ∃ n, mulTape.run n c1 = c2) (h2 : ∃ n, mulTape.run n c2 = c3) :
+    ∃ n, mulTape.run n c1 = c3 := by
+  obtain ⟨n1, e1⟩ := h1
+  obtain ⟨n2, e2⟩ := h2
+  exact ⟨n1 + n2, by rw [TM.run_add, e1, e2]⟩
+
+/-! ## 6. 内层循环：一枚 a 票一次冲压 -/
+
+/-- 内层状态：P 格产物、a 块用掉 j 格（`hs^j`）、还没吃的票 `hw^(a-j)`，`ho` 之后是 `B`。 -/
+def inner (P j a : ℕ) (B : List ΓH) : Cfg ℕ ΓH :=
+  fr 6 (List.replicate P hm ++ hx :: List.replicate j hs
+    ++ List.replicate (a - j) hw ++ ho :: B)
+
+/-- **一次内层迭代**：右扫到票 → 吃票 → 左走回前沿 → 冲压一格 `hm`。 -/
+theorem inner_step (P j a : ℕ) (hj : j < a) (B : List ΓH) :
+    ∃ N, mulTape.run N (inner P j a B) = inner (P + 1) (j + 1) a B := by
+  have h1 : List.replicate (a - j) hw = hw :: List.replicate (a - j - 1) hw := by
+    have e : a - j = a - j - 1 + 1 := by omega
+    conv_lhs => rw [e]
+    rw [List.replicate_succ]
+  have h2 : a - (j + 1) = a - j - 1 := by omega
+  have hall6 : ∀ x ∈ hz :: (List.replicate P hm ++ hx :: List.replicate j hs),
+      mulδ 6 x = (6, x, Dir.right) := by
+    intro x hxm
+    have h : x = hz ∨ x = hm ∨ x = hx ∨ x = hs := by
+      simp only [List.mem_cons, List.mem_append, List.mem_replicate] at hxm; tauto
+    rcases h with rfl | rfl | rfl | rfl <;> decide
+  have hall7 : ∀ x ∈ (List.replicate j hs ++ hx :: List.replicate P hm),
+      mulδ 7 x = (7, x, Dir.left) := by
+    intro x hxm
+    have h : x = hs ∨ x = hx ∨ x = hm := by
+      simp only [List.mem_append, List.mem_cons, List.mem_replicate] at hxm; tauto
+    rcases h with rfl | rfl | rfl <;> decide
+  -- 段 1：右扫到票
+  have s1 : ∃ n, mulTape.run n (inner P j a B)
+      = ⟨6, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+          hw, List.replicate (a - j - 1) hw ++ ho :: B⟩ := by
+    refine ⟨(List.replicate P hm ++ hx :: List.replicate j hs).length + 1, ?_⟩
+    have hw1 := walkR 6 (by decide) hz (List.replicate P hm ++ hx :: List.replicate j hs) hw
+      (List.replicate (a - j - 1) hw ++ ho :: B) hall6 []
+    simpa [inner, fr, h1, List.cons_append, List.append_assoc, List.reverse_append,
+      List.reverse_replicate, List.reverse_cons] using hw1
+  -- 段 2：吃票（写 `hs`、留在原地）
+  have s2 : ∃ n, mulTape.run n
+      ⟨6, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+        hw, List.replicate (a - j - 1) hw ++ ho :: B⟩
+      = ⟨7, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+          hs, List.replicate (a - j - 1) hw ++ ho :: B⟩ := by
+    refine ⟨1, ?_⟩
+    simp only [TM.run]
+    rw [step_S 6 7 (by decide) hw hs
+      ((List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz])
+      (List.replicate (a - j - 1) hw ++ ho :: B) mδ6_hw]
+  -- 段 3：左走回前沿
+  have s3 : ∃ n, mulTape.run n
+      ⟨7, (List.replicate j hs ++ hx :: List.replicate P hm) ++ [hz],
+        hs, List.replicate (a - j - 1) hw ++ ho :: B⟩
+      = ⟨7, [], hz, List.replicate P hm ++ hx :: List.replicate j hs
+          ++ hs :: (List.replicate (a - j - 1) hw ++ ho :: B)⟩ := by
+    refine ⟨(List.replicate j hs ++ hx :: List.replicate P hm).length + 1, ?_⟩
+    have hw3 := walkL 7 (by decide) hz (List.replicate j hs ++ hx :: List.replicate P hm) []
+      (fun x => x) hall7 hs (List.replicate (a - j - 1) hw ++ ho :: B) (mδ7_skip hs (by decide))
+    simpa [List.map_id, List.reverse_append, List.reverse_replicate, List.reverse_cons,
+      List.append_assoc] using hw3
+  -- 段 4：冲压一格 `hm`
+  have s4 : ∃ n, mulTape.run n
+      ⟨7, [], hz, List.replicate P hm ++ hx :: List.replicate j hs
+          ++ hs :: (List.replicate (a - j - 1) hw ++ ho :: B)⟩
+      = inner (P + 1) (j + 1) a B := by
+    refine ⟨1, ?_⟩
+    simp only [TM.run]
+    rw [step_L_nil 7 6 (by decide) hz hm
+      (List.replicate P hm ++ hx :: List.replicate j hs
+        ++ hs :: (List.replicate (a - j - 1) hw ++ ho :: B)) mδ7_hz]
+    have key : (hm :: (List.replicate P hm ++ (hx :: (List.replicate j hs
+          ++ (hs :: (List.replicate (a - j - 1) hw ++ (ho :: B)))))))
+        = List.replicate (P + 1) hm ++ (hx :: (List.replicate (j + 1) hs
+            ++ (List.replicate (a - j - 1) hw ++ (ho :: B)))) := by
+      rw [rep_cons_rep j hs (List.replicate (a - j - 1) hw ++ (ho :: B)),
+        rep_succ_append P hm (hx :: (List.replicate (j + 1) hs
+          ++ (List.replicate (a - j - 1) hw ++ (ho :: B))))]
+    rw [inner, fr, h2]
+    simp only [List.append_assoc]
+    exact congrArg (fun C : List ΓH => (⟨6, [], hz, C⟩ : Cfg ℕ ΓH)) key
+  exact run_trans (run_trans (run_trans s1 s2) s3) s4
 
 /-! ## 4. 语义实例（`decide`，先把机器跑对） -/
 
