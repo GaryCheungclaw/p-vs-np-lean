@@ -382,3 +382,195 @@ theorem blh3_run_chk_cont (q : ℕ) (L t : List ΓH) (hne : q ≠ a) (hne2 : q �
 
 end BudgetLoopH3
 end PvsNP
+
+namespace PvsNP
+namespace BudgetLoopH3
+
+open PvsNP
+open PvsNP.HeadTM3 (ΓH hz ho hx hw hs)
+open PvsNP.ChkStateH
+open PvsNP.BudgetLoopH2
+
+variable {a r : ℕ}
+
+/-! ## 3. 走位单步 + 走位闭式（`budgetLoopH3` 的具体实例） -/
+
+/-- `replicate m hz ++ hz :: rr = replicate (m+1) hz ++ rr`（补一格）。 -/
+theorem replicate_append_hz (m : ℕ) (rr : List ΓH) :
+    List.replicate m hz ++ hz :: rr = List.replicate (m + 1) hz ++ rr := by
+  induction m with
+  | zero => rfl
+  | succ m ih =>
+    show hz :: (List.replicate m hz ++ hz :: rr) = hz :: (List.replicate (m + 1) hz ++ rr)
+    rw [ih]
+
+/-- 继续出口 → 回合重启 `inr 1`。 -/
+theorem blh3_step_ex1_cont (l : List ΓH) (x : ΓH) (rr : List ΓH) :
+    (budgetLoopH3 a r).step ⟨Sum.inl (QCS.ex 1), l, x, rr⟩ = ⟨Sum.inr 1, l, x, rr⟩ :=
+  shell6_step_cont (chkStateTM a r) (QCS.ex 1) (qcs_ex_ne (by decide)) (qcs_ex_ne (by decide))
+    l x rr
+
+/-- 重启：盲左退一格。 -/
+theorem blh3_step_restart_cons (b : ΓH) (l' : List ΓH) (x : ΓH) (rr : List ΓH) :
+    (budgetLoopH3 a r).step ⟨Sum.inr 1, b :: l', x, rr⟩ = ⟨Sum.inr 4, l', b, x :: rr⟩ :=
+  shell6_step_restart_cons (chkStateTM a r) (QCS.ex 1) b l' x rr
+
+/-- 左走跳过 `hz`。 -/
+theorem blh3_step_seek_hz (b : ΓH) (l' : List ΓH) (rr : List ΓH) :
+    (budgetLoopH3 a r).step ⟨Sum.inr 4, b :: l', hz, rr⟩ = ⟨Sum.inr 4, l', b, hz :: rr⟩ :=
+  shell6_step_seek_hz_cons (chkStateTM a r) (QCS.ex 1) b l' hz rr
+
+/-- 扣一格：`hw ↦ hz`、右移、转 5。 -/
+theorem blh3_step_seek_hw (l : List ΓH) (b : ΓH) (rr : List ΓH) :
+    (budgetLoopH3 a r).step ⟨Sum.inr 4, l, hw, b :: rr⟩ = ⟨Sum.inr 5, hz :: l, b, rr⟩ :=
+  shell6_step_seek_hw_cons (chkStateTM a r) (QCS.ex 1) l b rr
+
+/-- 右走跳过 `hz`（左表任意，可空）。 -/
+theorem blh3_step_back_hz (l : List ΓH) (x : ΓH) (rr : List ΓH) :
+    (budgetLoopH3 a r).step ⟨Sum.inr 5, l, hz, x :: rr⟩ = ⟨Sum.inr 5, hz :: l, x, rr⟩ := by
+  show (shellTM6 (chkStateTM a r) (QCS.ex 1)).step ⟨Sum.inr 5, l, hz, x :: rr⟩ = _
+  unfold TM.step
+  rw [if_neg (shell6_not_halted_inr (chkStateTM a r) (QCS.ex 1) 5 l hz (x :: rr)
+      (by decide) (by decide)), shell6_δ_back_hz]
+  rfl
+
+/-- 撞左墙 `ho`：预算耗尽 ⇒ 拒绝（停机）。 -/
+theorem blh3_step_seek_wall (l : List ΓH) (rr : List ΓH) :
+    (budgetLoopH3 a r).step ⟨Sum.inr 4, l, ho, rr⟩ = ⟨Sum.inr 3, l, ho, rr⟩ :=
+  shell6_step_seek_other (chkStateTM a r) (QCS.ex 1) l ho rr (by decide) (by decide)
+
+/-- 回到分隔符：交回判决机入口。 -/
+theorem blh3_step_back_ho (l : List ΓH) (rr : List ΓH) :
+    (budgetLoopH3 a r).step ⟨Sum.inr 5, l, ho, rr⟩
+      = ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), l, ho, rr⟩ :=
+  shell6_step_back_ho (chkStateTM a r) (QCS.ex 1) l rr
+
+/-- **左走跳过 `c` 个 `hz`**：头从 `hz` 落到前一个非 `hz` 格上（`c+1` 步）。 -/
+theorem blh3_seek_walk (x : ΓH) :
+    ∀ (c : ℕ) (rest : List ΓH) (rr : List ΓH),
+      (budgetLoopH3 a r).run (c + 1)
+          ⟨Sum.inr 4, List.replicate c hz ++ x :: rest, hz, rr⟩
+        = ⟨Sum.inr 4, rest, x, List.replicate (c + 1) hz ++ rr⟩ := by
+  intro c
+  induction c with
+  | zero =>
+    intro rest rr
+    show (budgetLoopH3 a r).step ⟨Sum.inr 4, x :: rest, hz, rr⟩ = _
+    rw [blh3_step_seek_hz]
+    rfl
+  | succ c ih =>
+    intro rest rr
+    show (budgetLoopH3 a r).run (c + 1)
+      ((budgetLoopH3 a r).step ⟨Sum.inr 4, hz :: (List.replicate c hz ++ x :: rest), hz, rr⟩) = _
+    rw [blh3_step_seek_hz, ih rest (hz :: rr)]
+    exact congrArg (fun l => (⟨Sum.inr 4, rest, x, l⟩ : Cfg (QCS a r ⊕ Fin 6) ΓH))
+      (replicate_append_hz (c + 1) rr)
+
+/-- **退格 + 左走**：从 `inr 1`（头在分隔符 `ho`）退一格、左走跳过 `c` 个 `hz`，
+落到 `hw` 上（`c+1` 步）。 -/
+theorem blh3_walk_to_hw :
+    ∀ (c : ℕ) (rest : List ΓH) (rr : List ΓH),
+      (budgetLoopH3 a r).run (c + 1)
+          ⟨Sum.inr 1, List.replicate c hz ++ hw :: rest, ho, rr⟩
+        = ⟨Sum.inr 4, rest, hw, List.replicate c hz ++ ho :: rr⟩ := by
+  intro c
+  induction c with
+  | zero =>
+    intro rest rr
+    show (budgetLoopH3 a r).step ⟨Sum.inr 1, hw :: rest, ho, rr⟩ = _
+    rw [blh3_step_restart_cons]
+    rfl
+  | succ c ih =>
+    intro rest rr
+    show (budgetLoopH3 a r).run (c + 1)
+      ((budgetLoopH3 a r).step
+        ⟨Sum.inr 1, hz :: (List.replicate c hz ++ hw :: rest), ho, rr⟩) = _
+    rw [blh3_step_restart_cons, blh3_seek_walk hw c rest (ho :: rr)]
+
+/-- **右走跳过 `k` 个 `hz`**（头始终在 `hz` 上，左表增长）。 -/
+theorem blh3_back_walk (x : ΓH) :
+    ∀ (k : ℕ) (l : List ΓH) (rr : List ΓH),
+      (budgetLoopH3 a r).run k ⟨Sum.inr 5, l, hz, List.replicate k hz ++ x :: rr⟩
+        = ⟨Sum.inr 5, List.replicate k hz ++ l, hz, x :: rr⟩ := by
+  intro k
+  induction k with
+  | zero => intro l rr; rfl
+  | succ k ih =>
+    intro l rr
+    show (budgetLoopH3 a r).run k
+      ((budgetLoopH3 a r).step ⟨Sum.inr 5, l, hz, hz :: (List.replicate k hz ++ x :: rr)⟩) = _
+    rw [blh3_step_back_hz, ih (hz :: l) rr]
+    exact congrArg (fun l' => (⟨Sum.inr 5, l', hz, x :: rr⟩ : Cfg (QCS a r ⊕ Fin 6) ΓH))
+      (replicate_append_hz k l)
+
+/-- **扣一格 + 右走回位**：从 `hw` 上扣掉一格、右走跳过 `c` 个已消耗 `hz`、
+回到分隔符、交回 `R.start`（`c+2` 步）。 -/
+theorem blh3_walk_back_to_start :
+    ∀ (c : ℕ) (rest : List ΓH) (rr : List ΓH),
+      (budgetLoopH3 a r).run (c + 2)
+          ⟨Sum.inr 4, rest, hw, List.replicate c hz ++ ho :: rr⟩
+        = ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate (c + 1) hz ++ rest, ho, rr⟩ := by
+  intro c
+  induction c with
+  | zero =>
+    intro rest rr
+    show (budgetLoopH3 a r).step ((budgetLoopH3 a r).step ⟨Sum.inr 4, rest, hw, ho :: rr⟩) = _
+    rw [blh3_step_seek_hw, blh3_step_back_ho]
+    rfl
+  | succ c ih =>
+    intro rest rr
+    show (budgetLoopH3 a r).run (c + 2)
+      ((budgetLoopH3 a r).step
+        ⟨Sum.inr 4, rest, hw, hz :: (List.replicate c hz ++ ho :: rr)⟩) = _
+    rw [blh3_step_seek_hw, TM.run_add (m := c) (n := 2),
+      blh3_back_walk ho c (hz :: rest) rr]
+    show (budgetLoopH3 a r).step ((budgetLoopH3 a r).step
+      ⟨Sum.inr 5, List.replicate c hz ++ (hz :: rest), hz, ho :: rr⟩) = _
+    rw [blh3_step_back_hz, blh3_step_back_ho]
+    exact congrArg (fun l => (⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), l, ho, rr⟩ :
+        Cfg (QCS a r ⊕ Fin 6) ΓH))
+      (by
+        show List.replicate (c + 1) hz ++ hz :: rest = List.replicate (c + 1 + 1) hz ++ rest
+        exact replicate_append_hz (c + 1) rest)
+
+/-! ## 4. 外壳内的一段走位（`2c+3` 步）与一个继续回合（`4q+2c+12` 步） -/
+
+/-- **回合重启段**：`inr 1`（带 `c` 个已消耗格）→ 扣一格、右走回位、交回 `R.start`。
+`(c+1) + (c+2) = 2c+3` 步。 -/
+theorem blh3_round_walk (c : ℕ) (rest S : List ΓH) :
+    (budgetLoopH3 a r).run (2 * c + 3)
+        ⟨Sum.inr 1, List.replicate c hz ++ hw :: rest, ho, S⟩
+      = ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩), List.replicate (c + 1) hz ++ rest, ho, S⟩ := by
+  rw [show 2 * c + 3 = (c + 1) + (c + 2) from by ring, TM.run_add (m := c + 1) (n := c + 2),
+    blh3_walk_to_hw c rest S, blh3_walk_back_to_start c rest S]
+
+/-- **第 `c` 格上的继续回合**：`E(c,n) → E(c+1,n−1)`，`n ≥ 1`。
+
+判 `4q+8` + 出口 1 + 走位段 `2c+3` = `4q+2c+12`。 -/
+theorem blh3_round_cont (c n q : ℕ) (hn : 1 ≤ n) (hne : q ≠ a) (hne2 : q ≠ r)
+    (L0 t : List ΓH) :
+    (budgetLoopH3 a r).run (4 * q + 2 * c + 12)
+        ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩),
+          List.replicate c hz ++ List.replicate n hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩
+      = ⟨Sum.inl (QCS.p1 ⟨0, by omega⟩),
+          List.replicate (c + 1) hz ++ List.replicate (n - 1) hw ++ ho :: L0, ho,
+          List.replicate q ho ++ hz :: t⟩ := by
+  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
+  have h1 := blh3_run_chk_cont (a := a) (r := r) q
+    (List.replicate c hz ++ List.replicate (n' + 1) hw ++ ho :: L0) t hne hne2
+  rw [show 4 * q + 2 * c + 12 = (4 * q + 8) + (1 + (2 * c + 3)) from by ring,
+    TM.run_add (m := 4 * q + 8) (n := 1 + (2 * c + 3)), h1,
+    TM.run_add (m := 1) (n := 2 * c + 3)]
+  rw [show (budgetLoopH3 a r).run 1 ⟨Sum.inl (QCS.ex 1),
+      List.replicate c hz ++ List.replicate (n' + 1) hw ++ ho :: L0, ho,
+      List.replicate q ho ++ hz :: t⟩
+    = ⟨Sum.inr 1, List.replicate c hz ++ List.replicate (n' + 1) hw ++ ho :: L0, ho,
+      List.replicate q ho ++ hz :: t⟩ from blh3_step_ex1_cont _ ho _]
+  rw [show List.replicate (n' + 1) hw = hw :: List.replicate n' hw from List.replicate_succ]
+  simp only [List.append_assoc, List.cons_append]
+  rw [blh3_round_walk]
+  rfl
+
+end BudgetLoopH3
+end PvsNP
