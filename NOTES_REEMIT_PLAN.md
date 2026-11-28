@@ -102,3 +102,34 @@ hx  hz^(a+b+1) hz^k  |  ho^b hz ho^a hz  |  hx  D
 **最小可用形（下一棒）**：`reemitTwo_run`（两段换序，`a, b` 任意）+ 1 个 `decide` 实例
 （`a = 1, b = 2` 手算对得上）。9 段版直接用 §3 的「状态链 + `hm` 等长标记」，不再需要 `hk1` 起点标记
 （因为读次序由 π 指定，可以按 π 从左往右读）。
+
+## §5 本轮结果：两段交换已交，多段推广的配方
+
+**已交（`PvsNP/Reemit2H.lean`，进 `PvsNP.lean` / `Audit.lean`，gate 三项全过）**
+
+| 定理 | 陈述 |
+|---|---|
+| `reemitTwo_run` | `run (reemitTwoCost a b) (reemitTwoIn a b D) = doneCfg (a+b+1) 1 (hy^b ++ [hm] ++ hy^a) D` |
+| `reemitTwo_tape` | 带串 `= hx :: hz^(a+b+2) ++ ho^b ++ hz :: ho^a ++ hz :: hx :: D`（真换序：`B A`） |
+| `reemitTwo_space` | `cellCount ≤ 2a + 2b + 6 + |D|`（其实是等号） |
+
+成本：`reemitTwoCost a b = (a+b+3) + sumCost 0 b + roundCost b + sumCost (b+1) a + finishCost (a+b+1) 1`，
+`roundCost e = 4e+8`、`finishCost e r = 2e+r+3`。`a=1,b=2` 共 74 步（`decide` 已验）。
+
+**多段推广 `reemitSegs_run`：配方（照抄两段版的骨架，只把「段」换成「段表」）**
+
+1. **输入形状**：源区 `ho^(n_0) hz ho^(n_1) hz … hz ho^(n_{k-1}) hz`（`k` 段 + 尾定界），
+   右边隔 `hk1` 是空白目标区。段长 `n : List ℕ`，**必须全部在带上（一元计数）**，且 `n.length = k`。
+2. **次序编码**：把索引序列 `π : List (Fin k)` 的**当前位置**放状态里（`p ∈ 0..k-1` 链），
+   `π` 本身用「左端 `k` 个 `hy` 块 + `ho` 块」的一元脚本区编码，或者干脆把 `π` 做成**定理的显式参数**、
+   用 `Sum`/`Fin` 的状态枚举展开（`k ≤ 4` 时最省事：`reemitTwo` 已经是 `k=2` 的特例）。
+3. **一轮 = 读一段 + 写一段**：把本轮的 `roundCost`/`sumCost`/`finishCost` 三分法照搬，
+   只把 `round_ho` / `round_hz` 换成「读第 `i` 段（`ho^(n_i)`）→ 到目标区写 `hy^(n_i)` + `hm`」，
+   段的边界由 `hz` 触发转相位。
+4. **成本**：`segsCost n π = (Σ n + 2k + 1) + Σ_i (4·m_i + 8) + finishCost (Σm) 1`，
+   其中 `m_i = n_{π_i}`（第 `i` 轮读的段长），`Σm = Σ n`（总和守恒 ⇒ 项数不变）。
+5. **逐字结论**：出口带串 `hx :: hz^(Σn+2) ++ hy-区按 π 重排 ++ hx :: D`；重排的证明靠
+   「每轮往目标区尾部 append 一段」的 `List.append_assoc` 归一，不需要新的几何引理。
+6. **落点**：`reemitTwo` 只要把 `π = [1,0]` 代进去就是 `k=2` 情形；先证 `k=3` 的
+   `reemitThree_run`（`π = [2,0,1]`）再归纳到 `List (Fin k)` 更省力——两段版的状态机已经
+   把「右读左写」的几何打通了，剩下的只是相位表的机械扩张。
