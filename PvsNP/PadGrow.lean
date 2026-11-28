@@ -47,6 +47,7 @@ namespace PadGrow
 open PvsNP.HeadTM3
 open PvsNP.ApplyTM
 open PvsNP.SetupTM
+open PvsNP.ShiftTM
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
@@ -489,6 +490,666 @@ example : (padRTM M1p 5 1).run 59 ⟨.start, [], hs, TOut M1p 5 0 []⟩
 /-- 真表实测：`vs=[1]`，69 步。 -/
 example : (padRTM M1p 5 1).run 69 ⟨.start, [], hs, TOut M1p 5 0 [1]⟩
     = ⟨.done, [], hs, TOutPadR M1p 5 1 0 [1]⟩ := by decide
+
+
+/-! # 交付 B：左侧插垫机 `padLTM`
+
+把左边距从 `cellP · cellP`（2 格）补到 `j` 格（`3 ≤ j`；`j = 2` 是恒等，见 `TOutPadL_two`）。
+
+思路：TOut 的左侧两个格 `cellP cellP` 之后是头格 `hhd · cbody`。把**头格首符号 `hhd` 改写成临时尾墙 `hs`**，
+则内墙与临时墙之间正好是 `cellP · cellP`（`2W` 个符号，不含 `hs`），跑一次
+`shiftRTM ((j−2)·W)` 就在内墙与这两个格之间插进 `(j−2)W` 个空白（且不碰临时墙以外的任何东西）；
+再把 `cellsBlank M W j`（`j` 格，长度 `jW`）从第一个空白起就地写下去——它正好覆盖
+「`(j−2)W` 空白 + 原来的两格」，最后一位写 `hhd` **盖掉**临时墙。于是带子变成
+`… 内墙 · j 格 · 头格 …`，临时墙自动消失，`hm` 全程没被碰过。
+
+相：
+1. `start`/`rk`：从最外 `hs` 右行 `2k+2W+5` 格，落在头格首符号 `hhd` 上；
+2. `mkTail`：把它改写成 `hs`（临时尾墙）；
+3. `lkBack (2W+1)`：左行 `2W+1` 格回到内墙；
+4. `sh`：模拟 `shiftRTM ((j−2)·W)`（一次插 `(j−2)W` 个空白）；
+5. `bw`/`wr`/`wrhhd`：右移一格，就地写 `cellsBlank M W j`，最后写 `hhd` 盖掉临时墙；
+6. `homeL`：左行撞内墙；`lk (2k+4)`：再左行 `2k+4` 格回最外 `hs`，`done`。
+
+步数：`padLSteps = 4k + 12W + 2(j−2)W + 4(j−2)W² + 21`。
+-/
+
+/-- 左侧补过 `j` 格空白的 `TOut`（`j ≥ 2`）。 -/
+def TOutPadL (M : TM (Fin k) (Fin K)) (W j v₀ : ℕ) (vs : List ℕ) : List ΓH :=
+  hz :: (List.replicate (M.start.val + 1) ho ++
+    (List.replicate (2 * k + 1 - M.start.val) hz ++
+      (hs :: (cellsBlank M W j ++ (headcell W v₀ ++ (cellsOf W vs ++ [hm]))))))
+
+theorem TOutPadL_eq_region (M : TM (Fin k) (Fin K)) (W j v₀ : ℕ) (vs : List ℕ) :
+    TOutPadL M W j v₀ vs = preCell M ++
+      (hs :: (cellsBlank M W j ++ (headcell W v₀ ++ (cellsOf W vs ++ [hm])))) := by
+  simp [TOutPadL, preCell_eq, List.append_assoc]
+
+theorem TOutPadL_two (M : TM (Fin k) (Fin K)) (W v₀ : ℕ) (vs : List ℕ) :
+    TOutPadL M W 2 v₀ vs = TOut M W v₀ vs := by
+  simp [TOutPadL, TOut, cellsBlank, cellP, List.replicate_succ, cellsOf, List.flatMap_cons,
+    List.append_assoc]
+
+/-- 左侧机器状态。 -/
+inductive StQ (k : ℕ) : Type where
+  | walk
+  | homeSh
+  | sh (s : StSh)
+  | bw
+  | wr (pat : List ΓH)
+  | wrhhd
+  | findTail
+  | homeLk
+  | lk (c : ℕ)
+  | done
+  deriving DecidableEq
+
+/-- 左移宽度：`(j−2)·W`。 -/
+def lw (W j : ℕ) : ℕ := (j - 2) * W
+
+def padLδ (M : TM (Fin k) (Fin K)) (W j : ℕ) : StQ k → ΓH → StQ k × ΓH × Dir
+  | .walk, g =>
+      if g = hm then (.homeSh, hs, Dir.left) else (.walk, g, Dir.right)
+  | .homeSh, g =>
+      if g = hs then (.sh StSh.go, g, Dir.stay) else (.homeSh, g, Dir.left)
+  | .sh .halt, g => (.bw, g, Dir.stay)
+  | .sh s, g =>
+      let r := shδ (lw W j) s g
+      (.sh r.1, r.2.1, r.2.2)
+  | .bw, g => (.wr (cellsBlank M W j), g, Dir.right)
+  | .wr [], g => (.wrhhd, g, Dir.stay)
+  | .wr (x :: xs), g => (.wr xs, x, Dir.right)
+  | .wrhhd, g => (.findTail, hhd, Dir.stay)
+  | .findTail, g =>
+      if g = hs then (.homeLk, hm, Dir.stay) else (.findTail, g, Dir.right)
+  | .homeLk, g =>
+      if g = hs then (.lk (2 * k + 4), g, Dir.stay) else (.homeLk, g, Dir.left)
+  | .lk 0, g => (.done, g, Dir.stay)
+  | .lk (c + 1), g => (.lk c, g, Dir.left)
+  | .done, g => (.done, g, Dir.stay)
+
+/-- **左侧插垫机**。 -/
+def padLTM (M : TM (Fin k) (Fin K)) (W j : ℕ) : TM (StQ k) ΓH where
+  start := .walk
+  accept := .done
+  reject := .done
+  blank := hz
+  inp := inpB
+  δ := padLδ M W j
+
+theorem padLTM_accept (M : TM (Fin k) (Fin K)) (W j : ℕ) :
+    (padLTM M W j).accept = .done := rfl
+
+theorem padLTM_reject (M : TM (Fin k) (Fin K)) (W j : ℕ) :
+    (padLTM M W j).reject = .done := rfl
+
+/-! ## B.2 转移表逐条 -/
+
+theorem dqWalkHm (M : TM (Fin k) (Fin K)) (W j : ℕ) :
+    (padLTM M W j).δ .walk hm = (.homeSh, hs, Dir.left) := by
+  simp [padLTM, padLδ]
+
+theorem dqWalkOther (M : TM (Fin k) (Fin K)) (W j : ℕ) (g : ΓH) (h : g ≠ hm) :
+    (padLTM M W j).δ .walk g = (.walk, g, Dir.right) := by
+  simp [padLTM, padLδ, h]
+
+theorem dqHomeShWall (M : TM (Fin k) (Fin K)) (W j : ℕ) :
+    (padLTM M W j).δ .homeSh hs = (.sh StSh.go, hs, Dir.stay) := by
+  simp [padLTM, padLδ]
+
+theorem dqHomeShOther (M : TM (Fin k) (Fin K)) (W j : ℕ) (g : ΓH) (h : g ≠ hs) :
+    (padLTM M W j).δ .homeSh g = (.homeSh, g, Dir.left) := by
+  simp [padLTM, padLδ, h]
+
+theorem dqFindWall (M : TM (Fin k) (Fin K)) (W j : ℕ) :
+    (padLTM M W j).δ .findTail hs = (.homeLk, hm, Dir.stay) := by
+  simp [padLTM, padLδ]
+
+theorem dqFindOther (M : TM (Fin k) (Fin K)) (W j : ℕ) (g : ΓH) (h : g ≠ hs) :
+    (padLTM M W j).δ .findTail g = (.findTail, g, Dir.right) := by
+  simp [padLTM, padLδ, h]
+
+theorem dqShHalt (M : TM (Fin k) (Fin K)) (W j : ℕ) (g : ΓH) :
+    (padLTM M W j).δ (.sh StSh.halt) g = (.bw, g, Dir.stay) := rfl
+
+theorem dqShOther (M : TM (Fin k) (Fin K)) (W j : ℕ) (s : StSh)
+    (h : s ≠ StSh.halt) (g : ΓH) :
+    (padLTM M W j).δ (.sh s) g
+      = (.sh (shδ (lw W j) s g).1, (shδ (lw W j) s g).2.1, (shδ (lw W j) s g).2.2) := by
+  match s, h with
+  | .go, _ => rfl
+  | .seek, _ => rfl
+  | .procH, _ => rfl
+  | .proc, _ => rfl
+  | .carr c kk, _ => rfl
+  | .ret kk, _ => rfl
+
+theorem dqBw (M : TM (Fin k) (Fin K)) (W j : ℕ) (g : ΓH) :
+    (padLTM M W j).δ .bw g = (.wr (cellsBlank M W j), g, Dir.right) := by
+  simp [padLTM, padLδ]
+
+theorem dqWrNil (M : TM (Fin k) (Fin K)) (W j : ℕ) (g : ΓH) :
+    (padLTM M W j).δ (.wr []) g = (.wrhhd, g, Dir.stay) := by
+  simp [padLTM, padLδ]
+
+theorem dqWrCons (M : TM (Fin k) (Fin K)) (W j : ℕ) (x : ΓH) (xs : List ΓH) (g : ΓH) :
+    (padLTM M W j).δ (.wr (x :: xs)) g = (.wr xs, x, Dir.right) := by
+  simp [padLTM, padLδ]
+
+theorem dqWrhhd (M : TM (Fin k) (Fin K)) (W j : ℕ) (g : ΓH) :
+    (padLTM M W j).δ .wrhhd g = (.findTail, hhd, Dir.stay) := by
+  simp [padLTM, padLδ]
+
+theorem dqHomeLkWall (M : TM (Fin k) (Fin K)) (W j : ℕ) :
+    (padLTM M W j).δ .homeLk hs = (.lk (2 * k + 4), hs, Dir.stay) := by
+  simp [padLTM, padLδ]
+
+theorem dqHomeLkOther (M : TM (Fin k) (Fin K)) (W j : ℕ) (g : ΓH) (h : g ≠ hs) :
+    (padLTM M W j).δ .homeLk g = (.homeLk, g, Dir.left) := by
+  simp [padLTM, padLδ, h]
+
+theorem dqLkZero (M : TM (Fin k) (Fin K)) (W j : ℕ) (g : ΓH) :
+    (padLTM M W j).δ (.lk 0) g = (.done, g, Dir.stay) := by
+  simp [padLTM, padLδ]
+
+theorem dqLkSucc (M : TM (Fin k) (Fin K)) (W j : ℕ) (c : ℕ) (g : ΓH) :
+    (padLTM M W j).δ (.lk (c + 1)) g = (.lk c, g, Dir.left) := by
+  simp [padLTM, padLδ]
+
+/-- 物理写法。 -/
+def CfQ (q : StQ k) (P : List ΓH) (a : ΓH) (S : List ΓH) : Cfg (StQ k) ΓH :=
+  ⟨q, P.reverse, a, S⟩
+
+theorem qStepR (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    {q q' : StQ k} {a a' b : ΓH} {S : List ΓH}
+    (hq : q ≠ (padLTM M W j).accept) (hr : q ≠ (padLTM M W j).reject)
+    (h : (padLTM M W j).δ q a = (q', a', Dir.right)) (L : List ΓH) :
+    (padLTM M W j).run 1 ⟨q, L, a, b :: S⟩ = ⟨q', a' :: L, b, S⟩ := by
+  rw [stepOf (padLTM M W j) q q' a a' Dir.right hq hr h L (b :: S), mvRight]
+
+theorem qStepL (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    {q q' : StQ k} {a a' b : ΓH} {S : List ΓH}
+    (hq : q ≠ (padLTM M W j).accept) (hr : q ≠ (padLTM M W j).reject)
+    (h : (padLTM M W j).δ q a = (q', a', Dir.left)) (L : List ΓH) :
+    (padLTM M W j).run 1 ⟨q, b :: L, a, S⟩ = ⟨q', L, b, a' :: S⟩ := by
+  rw [stepOf (padLTM M W j) q q' a a' Dir.left hq hr h (b :: L) S, mvLeft]
+
+theorem qStepS (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    {q q' : StQ k} {a a' : ΓH} {S : List ΓH}
+    (hq : q ≠ (padLTM M W j).accept) (hr : q ≠ (padLTM M W j).reject)
+    (h : (padLTM M W j).δ q a = (q', a', Dir.stay)) (L : List ΓH) :
+    (padLTM M W j).run 1 (⟨q, L, a, S⟩ : Cfg (StQ k) ΓH) = ⟨q', L, a', S⟩ := by
+  rw [stepOf (padLTM M W j) q q' a a' Dir.stay hq hr h L S, mvStay]
+
+/-- 右一步（物理写法）。 -/
+theorem qCfR (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    {q q' : StQ k} {a a' b : ΓH} {S : List ΓH}
+    (hq : q ≠ (padLTM M W j).accept) (hr : q ≠ (padLTM M W j).reject)
+    (h : (padLTM M W j).δ q a = (q', a', Dir.right)) (P : List ΓH) :
+    (padLTM M W j).run 1 (CfQ q P a (b :: S)) = CfQ q' (P ++ [a']) b S := by
+  have h1 := qStepR M W j (a := a) (a' := a') (b := b) (S := S) hq hr h P.reverse
+  rw [show CfQ q P a (b :: S) = (⟨q, P.reverse, a, b :: S⟩ : Cfg (StQ k) ΓH) from rfl,
+    h1]
+  simp [CfQ, List.reverse_append]
+
+/-- 左一步（物理写法，左边有格）。 -/
+theorem qCfL (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    {q q' : StQ k} {a a' c : ΓH} {S : List ΓH}
+    (hq : q ≠ (padLTM M W j).accept) (hr : q ≠ (padLTM M W j).reject)
+    (h : (padLTM M W j).δ q a = (q', a', Dir.left)) (P : List ΓH) :
+    (padLTM M W j).run 1 (CfQ q (P ++ [c]) a S) = CfQ q' P c (a' :: S) := by
+  have h1 : (padLTM M W j).run 1 (CfQ q (P ++ [c]) a S) = ⟨q', P.reverse, c, a' :: S⟩ := by
+    rw [show CfQ q (P ++ [c]) a S = (⟨q, (P ++ [c]).reverse, a, S⟩ : Cfg (StQ k) ΓH) from rfl,
+      show (P ++ [c]).reverse = c :: P.reverse from by simp]
+    exact qStepL M W j (a := a) (a' := a') (b := c) (S := S) hq hr h P.reverse
+  rw [h1]; rfl
+
+/-- 左一步（物理写法，左边全空白）。 -/
+theorem qCfLnil (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    {q q' : StQ k} {a a' : ΓH} {S : List ΓH}
+    (hq : q ≠ (padLTM M W j).accept) (hr : q ≠ (padLTM M W j).reject)
+    (h : (padLTM M W j).δ q a = (q', a', Dir.left)) :
+    (padLTM M W j).run 1 (CfQ q [] a S) = CfQ q' [] hz (a' :: S) := by
+  show (padLTM M W j).run 1 (⟨q, [], a, S⟩ : Cfg (StQ k) ΓH) = ⟨q', [], hz, a' :: S⟩
+  rw [stepOf (padLTM M W j) q q' a a' Dir.left hq hr h [] S]
+  rfl
+
+/-- 不动（物理写法）。 -/
+theorem qCfS (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    {q q' : StQ k} {a a' : ΓH} {S : List ΓH}
+    (hq : q ≠ (padLTM M W j).accept) (hr : q ≠ (padLTM M W j).reject)
+    (h : (padLTM M W j).δ q a = (q', a', Dir.stay)) (P : List ΓH) :
+    (padLTM M W j).run 1 (CfQ q P a S) = CfQ q' P a' S := by
+  show (padLTM M W j).run 1 (⟨q, P.reverse, a, S⟩ : Cfg (StQ k) ΓH)
+    = (⟨q', P.reverse, a', S⟩ : Cfg (StQ k) ΓH)
+  rw [stepOf (padLTM M W j) q q' a a' Dir.stay hq hr h P.reverse S, mvStay]
+
+
+/-! ## B.3 相规格 -/
+
+theorem TOut_eq_region_hm (M : TM (Fin k) (Fin K)) (W v₀ : ℕ) (vs : List ℕ) :
+    TOut M W v₀ vs = preCell M ++ (hs :: cellRegion M W v₀ vs) ++ [hm] := by
+  simp [TOut, cellRegion, preCell_eq, List.append_assoc]
+
+theorem cellRegion_ne_nil (M : TM (Fin k) (Fin K)) (W v₀ : ℕ) (vs : List ℕ) :
+    cellRegion M W v₀ vs ≠ [] := by
+  simp [cellRegion, cellP, cell]
+
+/-- `hm` 不在格区。 -/
+theorem hm_notMem_cellRegion (M : TM (Fin k) (Fin K)) (W v₀ : ℕ) (vs : List ℕ) :
+    hm ∉ cellRegion M W v₀ vs := by
+  simp only [cellRegion, List.mem_append, not_or]
+  exact ⟨hm_notMem_cellP M W, hm_notMem_cellP M W, hm_notMem_headcell W v₀,
+    hm_notMem_cellsOf W vs⟩
+
+theorem hm_notMem_dropLast_cellRegion (M : TM (Fin k) (Fin K)) (W v₀ : ℕ) (vs : List ℕ) :
+    hm ∉ (cellRegion M W v₀ vs).dropLast := by
+  intro h
+  exact hm_notMem_cellRegion M W v₀ vs (List.mem_of_mem_dropLast h)
+
+/-- 内墙 `hs` 左边那串（不含内墙本身）。 -/
+def wallLeft (M : TM (Fin k) (Fin K)) : List ΓH := (preCell M).reverse ++ [hs]
+
+/-- 相 A：右行到 `hm`，就地写 `hs`（临时尾墙）并左移一格（通用串 `A ++ S ++ [hm]`）。 -/
+theorem walk_hm_gen (M : TM (Fin k) (Fin K)) (W j : ℕ) (A S : List ΓH)
+    (hSne : S ≠ []) (hA : hm ∉ A) (hS : hm ∉ S) :
+    (padLTM M W j).run ((A ++ S).length + 2) ⟨.walk, [], hs, A ++ S ++ [hm]⟩
+      = ⟨.homeSh, (A ++ S.dropLast).reverse ++ [hs], S.getLast hSne, [hs]⟩ := by
+  have hne : (.walk : StQ k) ≠ (padLTM M W j).accept := by
+    rw [padLTM_accept]; intro h; cases h
+  have hne' : (.walk : StQ k) ≠ (padLTM M W j).reject := by
+    rw [padLTM_reject]; intro h; cases h
+  have hsplit : S = S.dropLast ++ [S.getLast hSne] :=
+    (List.dropLast_append_getLast hSne).symm
+  have hA' : (A ++ S.dropLast) ++ [S.getLast hSne] = A ++ S := by
+    rw [List.append_assoc, List.dropLast_append_getLast hSne]
+  have hA_nm : hm ∉ (A ++ S.dropLast) ++ [S.getLast hSne] := by
+    rw [hA']
+    exact fun h => (List.mem_append.mp h).elim hA hS
+  rw [← hA']
+  rw [walkHit (padLTM M W j) hm .walk .homeSh hs Dir.left hne hne'
+    (fun g hg => dqWalkOther M W j g hg) (dqWalkHm M W j)
+    ((A ++ S.dropLast) ++ [S.getLast hSne]) hA_nm hs hs_ne_hm [] []]
+  simp only [List.reverse_append, List.append_assoc]
+  rfl
+
+/-- 相 C：左行撞内墙（`L` = 内墙左边的那串）。 -/
+theorem homeSh_run (M : TM (Fin k) (Fin K)) (W j : ℕ) (S L : List ΓH)
+    (hS : hs ∉ S) (hSne : S ≠ []) :
+    (padLTM M W j).run (S.length + 1)
+      ⟨.homeSh, S.dropLast.reverse ++ (hs :: L), S.getLast hSne, [hs]⟩
+      = ⟨.sh StSh.go, L, hs, S ++ [hs]⟩ := by
+  have hne : (.homeSh : StQ k) ≠ (padLTM M W j).accept := by
+    rw [padLTM_accept]; intro h; cases h
+  have hne' : (.homeSh : StQ k) ≠ (padLTM M W j).reject := by
+    rw [padLTM_reject]; intro h; cases h
+  have hnot : hs ∉ S.dropLast := fun h => hS (List.mem_of_mem_dropLast h)
+  have hx : S.getLast hSne ≠ hs := fun h => hS (h ▸ List.getLast_mem hSne)
+  have h := walkHomeL (padLTM M W j) hs .homeSh (.sh StSh.go) hne hne'
+    (fun g hg => dqHomeShOther M W j g hg) (dqHomeShWall M W j)
+    S.dropLast.reverse (by simpa using hnot) (S.getLast hSne) hx L [hs]
+  have hsteps : S.length + 1 = S.dropLast.reverse.length + 2 := by
+    rw [List.length_reverse, List.length_dropLast]
+    cases S with
+    | nil => exact absurd rfl hSne
+    | cons a as => simp
+  have hfin : S.dropLast ++ (S.getLast hSne :: [hs]) = S ++ [hs] := by
+    rw [show (S.getLast hSne :: [hs]) = [S.getLast hSne] ++ [hs] from rfl, ← List.append_assoc,
+      List.dropLast_append_getLast hSne]
+  rw [hsteps, h]
+  simp only [List.reverse_reverse]
+  rw [hfin]
+
+/-! ### 模拟 `shiftRTM` -/
+
+theorem qMoveSh (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    (q : StSh) (L : List ΓH) (a : ΓH) (R : List ΓH) (d : Dir) :
+    (padLTM M W j).move (.sh q) L a R d
+      = ⟨.sh q, ((shiftRTM (lw W j)).move q L a R d).left,
+          ((shiftRTM (lw W j)).move q L a R d).head,
+          ((shiftRTM (lw W j)).move q L a R d).right⟩ := by
+  cases d with
+  | stay => rfl
+  | left => cases L <;> rfl
+  | right => cases R <;> rfl
+
+theorem qShStep (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    (s : StSh) (h : s ≠ StSh.halt)
+    (L : List ΓH) (a : ΓH) (R : List ΓH) :
+    (padLTM M W j).step ⟨.sh s, L, a, R⟩
+      = ⟨.sh ((shiftRTM (lw W j)).step ⟨s, L, a, R⟩).state,
+          ((shiftRTM (lw W j)).step ⟨s, L, a, R⟩).left,
+          ((shiftRTM (lw W j)).step ⟨s, L, a, R⟩).head,
+          ((shiftRTM (lw W j)).step ⟨s, L, a, R⟩).right⟩ := by
+  have hne : (.sh s : StQ k) ≠ (padLTM M W j).accept := by
+    rw [padLTM_accept]; intro hh; cases hh
+  have hne' : (.sh s : StQ k) ≠ (padLTM M W j).reject := by
+    rw [padLTM_reject]; intro hh; cases hh
+  have h1 : (padLTM M W j).step ⟨.sh s, L, a, R⟩
+      = (padLTM M W j).move (.sh (shδ (lw W j) s a).1) L (shδ (lw W j) s a).2.1 R
+          (shδ (lw W j) s a).2.2 :=
+    stepAt _ _ _ _ _ _ hne hne' (dqShOther M W j s h a) L R
+  have h2 : (shiftRTM (lw W j)).step ⟨s, L, a, R⟩
+      = (shiftRTM (lw W j)).move (shδ (lw W j) s a).1 L (shδ (lw W j) s a).2.1 R
+          (shδ (lw W j) s a).2.2 :=
+    stepAt (shiftRTM (lw W j)) s _ a _ _ h h rfl L R
+  rw [h1, h2]
+  cases hd : shδ (lw W j) s a with
+  | mk s' ad =>
+    cases ad with
+    | mk a' d =>
+      cases d <;> (cases L <;> cases R <;> rfl)
+
+theorem qShRun (M : TM (Fin k) (Fin K)) (W j : ℕ)
+    (jj : ℕ) (s : StSh) (L : List ΓH) (a : ΓH) (R : List ΓH)
+    (hh : ∀ i < jj, ((shiftRTM (lw W j)).run i ⟨s, L, a, R⟩).state ≠ StSh.halt) :
+    (padLTM M W j).run jj ⟨.sh s, L, a, R⟩
+      = ⟨.sh ((shiftRTM (lw W j)).run jj ⟨s, L, a, R⟩).state,
+          ((shiftRTM (lw W j)).run jj ⟨s, L, a, R⟩).left,
+          ((shiftRTM (lw W j)).run jj ⟨s, L, a, R⟩).head,
+          ((shiftRTM (lw W j)).run jj ⟨s, L, a, R⟩).right⟩ := by
+  induction jj generalizing s L a R with
+  | zero => rfl
+  | succ jj ih =>
+    have hs : s ≠ StSh.halt := hh 0 (by omega)
+    have hstep : ∀ i < jj,
+        ((shiftRTM (lw W j)).run i ((shiftRTM (lw W j)).step ⟨s, L, a, R⟩)).state ≠ StSh.halt := by
+      intro i hi
+      have h2 := hh (i + 1) (by omega)
+      rw [show (shiftRTM (lw W j)).run (i + 1) ⟨s, L, a, R⟩
+        = (shiftRTM (lw W j)).run i ((shiftRTM (lw W j)).step ⟨s, L, a, R⟩) from rfl] at h2
+      exact h2
+    rw [show (padLTM M W j).run (jj + 1) ⟨.sh s, L, a, R⟩
+        = (padLTM M W j).run jj ((padLTM M W j).step ⟨.sh s, L, a, R⟩) from rfl,
+      show (shiftRTM (lw W j)).run (jj + 1) ⟨s, L, a, R⟩
+        = (shiftRTM (lw W j)).run jj ((shiftRTM (lw W j)).step ⟨s, L, a, R⟩) from rfl,
+      qShStep M W j s hs L a R]
+    exact ih _ _ _ _ hstep
+
+/-- 相 D：一段 `shiftRTM (lw W j)` + 退出。 -/
+theorem qShPhase (M : TM (Fin k) (Fin K)) (W j : ℕ) (hw : 1 ≤ lw W j)
+    (L S : List ΓH) (hS : hs ∉ S) :
+    (padLTM M W j).run (shiftSteps (lw W j) S + 1)
+      ⟨.sh StSh.go, L, hs, S ++ [hs]⟩
+      = ⟨.bw, L, hs, List.replicate (lw W j) hz ++ S ++ [hs]⟩ := by
+  have hne : (.sh StSh.halt : StQ k) ≠ (padLTM M W j).accept := by
+    rw [padLTM_accept]; intro h; cases h
+  have hne' : (.sh StSh.halt : StQ k) ≠ (padLTM M W j).reject := by
+    rw [padLTM_reject]; intro h; cases h
+  have h1 : (padLTM M W j).run (shiftSteps (lw W j) S)
+      (⟨.sh StSh.go, L, hs, S ++ [hs]⟩ : Cfg (StQ k) ΓH)
+      = (⟨.sh StSh.halt, L, hs, List.replicate (lw W j) hz ++ S ++ [hs]⟩
+          : Cfg (StQ k) ΓH) := by
+    have h := qShRun M W j (shiftSteps (lw W j) S) StSh.go L hs (S ++ [hs])
+      (shiftRTM_safe (lw W j) hw S L hS)
+    simpa only [shiftRTM_run (lw W j) hw S L hS] using h
+  rw [TM.run_add, h1]
+  exact qStepS M W j (S := List.replicate (lw W j) hz ++ S ++ [hs]) hne hne'
+    (dqShHalt M W j hs) L
+
+/-- 相 E：把 `pat` 就地写进「空白区 + 原来两格」，末尾 `hhd` 盖掉临时墙。 -/
+theorem qWr_run (M : TM (Fin k) (Fin K)) (W j : ℕ) :
+    ∀ (pat : List ΓH), pat ≠ [] → ∀ (B : List ΓH), B.length + 1 = pat.length →
+      ∀ (L : List ΓH) (x z : ΓH) (t : List ΓH),
+      (padLTM M W j).run (pat.length + 2)
+        ⟨.wr pat, L, x, B ++ z :: t⟩ = ⟨.findTail, pat.reverse ++ L, hhd, t⟩
+  | [], hne, B, hB, L, x, z, t => absurd rfl hne
+  | [y], hne, B, hB, L, x, z, t => by
+    have hB0 : B = [] := List.eq_nil_of_length_eq_zero (by
+      simp only [List.length_cons, List.length_nil] at hB; omega)
+    subst hB0
+    have hne1 : (.wr [y] : StQ k) ≠ (padLTM M W j).accept := by
+      rw [padLTM_accept]; intro h; cases h
+    have hne1' : (.wr [y] : StQ k) ≠ (padLTM M W j).reject := by
+      rw [padLTM_reject]; intro h; cases h
+    have hne2 : (.wr [] : StQ k) ≠ (padLTM M W j).accept := by
+      rw [padLTM_accept]; intro h; cases h
+    have hne2' : (.wr [] : StQ k) ≠ (padLTM M W j).reject := by
+      rw [padLTM_reject]; intro h; cases h
+    have hne3 : (.wrhhd : StQ k) ≠ (padLTM M W j).accept := by
+      rw [padLTM_accept]; intro h; cases h
+    have hne3' : (.wrhhd : StQ k) ≠ (padLTM M W j).reject := by
+      rw [padLTM_reject]; intro h; cases h
+    have e1 := qStepR M W j (a := x) (a' := y) (b := z) (S := t) hne1 hne1'
+      (dqWrCons M W j y [] x) L
+    have e2 := qStepS M W j (S := t) hne2 hne2' (dqWrNil M W j z) (y :: L)
+    have e3 := qStepS M W j (S := t) hne3 hne3' (dqWrhhd M W j z) (y :: L)
+    rw [show ([y] : List ΓH).length + 2 = 1 + (1 + 1) from rfl, TM.run_add, TM.run_add,
+      show ([] ++ (z :: t) : List ΓH) = z :: t from rfl, e1, e2, e3]
+    simp
+  | y :: z0 :: zs, hne0, B, hB, L, x, z, t => by
+    obtain ⟨b0, b1, rfl⟩ : ∃ b0 b1, B = b0 :: b1 := by
+      cases B with
+      | nil => simp at hB
+      | cons a t' => exact ⟨a, t', rfl⟩
+    have hB' : b1.length + 1 = (z0 :: zs).length := by
+      simp only [List.length_cons] at hB ⊢; omega
+    have hne1 : (.wr (y :: z0 :: zs) : StQ k) ≠ (padLTM M W j).accept := by
+      rw [padLTM_accept]; intro h; cases h
+    have hne1' : (.wr (y :: z0 :: zs) : StQ k) ≠ (padLTM M W j).reject := by
+      rw [padLTM_reject]; intro h; cases h
+    rw [show (y :: z0 :: zs : List ΓH).length + 2 = 1 + ((z0 :: zs).length + 2) from by
+        simp only [List.length_cons]; omega,
+      TM.run_add,
+      show ((b0 :: b1) ++ (z :: t) : List ΓH) = b0 :: (b1 ++ (z :: t)) from rfl,
+      qStepR M W j (a := x) (a' := y) (b := b0) (S := b1 ++ z :: t) hne1 hne1'
+        (dqWrCons M W j y (z0 :: zs) x) L,
+      qWr_run M W j (z0 :: zs) (by simp) b1 hB' (y :: L) b0 z t]
+    simp
+
+/-- 相 F：右行找临时尾墙 `hs`，写回 `hm`。 -/
+theorem findTail_run (M : TM (Fin k) (Fin K)) (W j : ℕ) (L : List ΓH)
+    (A2 : List ΓH) (hA2 : hs ∉ A2) :
+    (padLTM M W j).run (A2.length + 2) ⟨.findTail, L, hhd, A2 ++ [hs]⟩
+      = ⟨.homeLk, A2.reverse ++ (hhd :: L), hm, []⟩ := by
+  have hne : (.findTail : StQ k) ≠ (padLTM M W j).accept := by
+    rw [padLTM_accept]; intro h; cases h
+  have hne' : (.findTail : StQ k) ≠ (padLTM M W j).reject := by
+    rw [padLTM_reject]; intro h; cases h
+  rw [walkHit (padLTM M W j) hs .findTail .homeLk hm Dir.stay hne hne'
+    (fun g hg => dqFindOther M W j g hg) (dqFindWall M W j)
+    A2 hA2 hhd hhd_ne_hs L []]
+  rfl
+
+/-- 相 G：左行撞内墙。 -/
+theorem homeLk_run (M : TM (Fin k) (Fin K)) (W j : ℕ) (L C : List ΓH)
+    (hC : hs ∉ C) :
+    (padLTM M W j).run (C.length + 2) ⟨.homeLk, C.reverse ++ (hs :: L), hm, []⟩
+      = ⟨.lk (2 * k + 4), L, hs, C ++ [hm]⟩ := by
+  have hne : (.homeLk : StQ k) ≠ (padLTM M W j).accept := by
+    rw [padLTM_accept]; intro h; cases h
+  have hne' : (.homeLk : StQ k) ≠ (padLTM M W j).reject := by
+    rw [padLTM_reject]; intro h; cases h
+  have hx : hm ≠ hs := fun h => hs_ne_hm h.symm
+  simpa only [List.length_reverse, List.reverse_reverse] using
+    walkHomeL (padLTM M W j) hs .homeLk (.lk (2 * k + 4)) hne hne'
+      (fun g hg => dqHomeLkOther M W j g hg) (dqHomeLkWall M W j)
+      C.reverse (by simpa using hC) hm hx L []
+
+/-- 相 H：左行 `2k+4` 回最外 `hs` 并停机。 -/
+theorem lk_home_q (M : TM (Fin k) (Fin K)) (W j : ℕ) (R : List ΓH) :
+    (padLTM M W j).run (2 * k + 4 + 1)
+      ⟨.lk (2 * k + 4), wallLeft M, hs, R⟩
+      = ⟨.done, [], hs, preCell M ++ (hs :: R)⟩ := by
+  have hne : ∀ c, 1 ≤ c → ((.lk c : StQ k) ≠ (padLTM M W j).accept) := by
+    intro c _ h; rw [padLTM_accept] at h; cases h
+  have hne' : ∀ c, 1 ≤ c → ((.lk c : StQ k) ≠ (padLTM M W j).reject) := by
+    intro c _ h; rw [padLTM_reject] at h; cases h
+  have hδ : ∀ (c : ℕ) (g : ΓH), 1 ≤ c →
+      (padLTM M W j).δ (.lk c) g = (.lk (c - 1), g, Dir.left) := by
+    intro c g hc
+    rw [show c = (c - 1) + 1 from by omega]
+    exact dqLkSucc M W j (c - 1) g
+  have hne0 : (.lk 0 : StQ k) ≠ (padLTM M W j).accept := by
+    rw [padLTM_accept]; intro h; cases h
+  have hne0' : (.lk 0 : StQ k) ≠ (padLTM M W j).reject := by
+    rw [padLTM_reject]; intro h; cases h
+  rw [show 2 * k + 4 + 1 = (2 * k + 4) + 1 from rfl, TM.run_add,
+    show wallLeft M = (preCell M).reverse ++ (hs :: ([] : List ΓH)) from by
+      simp [wallLeft],
+    writeL (padLTM M W j) (fun c => (.lk c : StQ k)) hne hne' hδ (2 * k + 4) (by omega)
+      (preCell M).reverse (by rw [List.length_reverse, preCell_length]; omega) hs [] R hs]
+  simp only [List.reverse_reverse]
+  exact qStepS M W j (S := preCell M ++ (hs :: R)) hne0 hne0' (dqLkZero M W j hs) []
+
+/-! ## B.4 步数闭式与主定理 -/
+
+theorem lw_add (W j : ℕ) (hj : 3 ≤ j) : lw W j + 2 * W = j * W := by
+  show (j - 2) * W + 2 * W = j * W
+  rw [← Nat.add_mul]
+  congr 1
+  omega
+
+/-- 左侧插垫机总步数。 -/
+def padLSteps (M : TM (Fin k) (Fin K)) (W j v₀ : ℕ) (vs : List ℕ) : ℕ :=
+  4 * k + 11 * W + 2 * j * W + 5 * W * vs.length
+    + (3 * W + W * vs.length + 1) * (2 * lw W j + 1) + 22
+
+/-- **左侧插垫机主定理**（`3 ≤ j`；`j = 2` 见 `TOutPadL_two`）。 -/
+theorem padL_run (M : TM (Fin k) (Fin K)) (W j : ℕ) (v₀ : ℕ) (vs : List ℕ)
+    (hW : 3 ≤ W) (hK : K + 3 ≤ W) (hv₀ : v₀ + 2 ≤ W)
+    (hvs : ∀ v ∈ vs, v + 2 ≤ W) (hj : 3 ≤ j) :
+    (padLTM M W j).run (padLSteps M W j v₀ vs) ⟨.walk, [], hs, TOut M W v₀ vs⟩
+      = ⟨.done, [], hs, TOutPadL M W j v₀ vs⟩ := by
+  set S := cellRegion M W v₀ vs with hSdef
+  set pat := cellsBlank M W j with hpatdef
+  set A2 := cbody W v₀ ++ cellsOf W vs with hA2def
+  have hSne : S ≠ [] := cellRegion_ne_nil M W v₀ vs
+  have hS_nm : hs ∉ S := hs_notMem_cellRegion M W v₀ vs
+  have hSlen : S.length = 3 * W + W * vs.length := cellRegion_length M W v₀ vs hK hv₀ hvs
+  have hpatlen : pat.length = j * W := cellsBlank_length M W j hK
+  have hpat_nm : hs ∉ pat := hs_notMem_cellsBlank M W j
+  have hA2_nm : hs ∉ A2 := by
+    rw [hA2def]; simp only [List.mem_append, not_or]
+    exact ⟨hs_notMem_cbody W v₀, hs_notMem_cellsOf W vs⟩
+  have hcblen : (cbody W v₀).length = W - 1 := cbody_length W v₀ (by omega)
+  have hA2len : A2.length = W - 1 + W * vs.length := by
+    rw [hA2def, List.length_append, hcblen, cellsOfLen W vs hvs]
+  have hlw1 : 1 ≤ lw W j := by
+    show 1 ≤ (j - 2) * W
+    have h1 : 1 ≤ j - 2 := by omega
+    calc 1 = 1 * 1 := by ring
+      _ ≤ (j - 2) * W := Nat.mul_le_mul h1 (by omega)
+  have hHead : S = cellP M W ++ cellP M W ++ hhd :: A2 := by
+    rw [hSdef, hA2def]; simp [cellRegion, headcell, List.append_assoc]
+  have hsteps : padLSteps M W j v₀ vs
+      = ((preCell M ++ hs :: S).length + 2) + ((S.length + 1)
+        + ((shiftSteps (lw W j) S + 1) + (1 + ((pat.length + 2)
+        + ((A2.length + 2) + ((pat.length + (A2.length + 1) + 2) + (2 * k + 4 + 1))))))) := by
+    simp only [padLSteps, shiftSteps, List.length_append, List.length_cons,
+      preCell_length, hSlen, hpatlen, hA2len]
+    ring_nf
+    omega
+  -- 各相
+  have s1 : (padLTM M W j).run ((preCell M ++ hs :: S).length + 2)
+      ⟨.walk, [], hs, preCell M ++ hs :: S ++ [hm]⟩
+      = ⟨.homeSh, S.dropLast.reverse ++ (hs :: ((preCell M).reverse ++ [hs])),
+          S.getLast hSne, [hs]⟩ := by
+    have h := walk_hm_gen M W j (preCell M ++ [hs]) S hSne
+      (by
+        simp only [List.mem_append, List.mem_cons, List.mem_nil_iff, or_false, not_or]
+        exact ⟨hm_notMem_preCell M, fun h => hs_ne_hm h.symm⟩)
+      (hm_notMem_cellRegion M W v₀ vs)
+    have hind : preCell M ++ hs :: S = (preCell M ++ [hs]) ++ S := by simp
+    have hout : ((preCell M ++ [hs]) ++ S.dropLast).reverse ++ [hs]
+        = S.dropLast.reverse ++ (hs :: ((preCell M).reverse ++ [hs])) := by simp
+    rw [hind, h, hout]
+  have s2 := homeSh_run M W j S (wallLeft M) hS_nm hSne
+  have s3 := qShPhase M W j hlw1 (wallLeft M) S hS_nm
+  have s4a : (padLTM M W j).run 1
+      ⟨.bw, wallLeft M, hs, List.replicate (lw W j) hz ++ S ++ [hs]⟩
+      = ⟨.wr pat, hs :: wallLeft M, hz,
+          List.replicate (lw W j - 1) hz ++ cellP M W ++ cellP M W ++ hhd :: (A2 ++ [hs])⟩ := by
+    have hne : (.bw : StQ k) ≠ (padLTM M W j).accept := by
+      rw [padLTM_accept]; intro h; cases h
+    have hne' : (.bw : StQ k) ≠ (padLTM M W j).reject := by
+      rw [padLTM_reject]; intro h; cases h
+    have hrep : List.replicate (lw W j) hz = hz :: List.replicate (lw W j - 1) hz :=
+      repW hlw1
+    have hsplit : S = cellP M W ++ cellP M W ++ hhd :: A2 := hHead
+    have hin : (⟨.bw, wallLeft M, hs, List.replicate (lw W j) hz ++ S ++ [hs]⟩
+        : Cfg (StQ k) ΓH)
+        = ⟨.bw, wallLeft M, hs,
+            hz :: (List.replicate (lw W j - 1) hz ++ (cellP M W ++ cellP M W ++ hhd :: A2)
+              ++ [hs])⟩ := by
+      rw [hrep, hsplit]
+      simp only [List.cons_append, List.append_assoc]
+    rw [hin]
+    rw [qStepR M W j (a := hs) (a' := hs) (b := hz)
+      (S := List.replicate (lw W j - 1) hz ++ (cellP M W ++ cellP M W ++ hhd :: A2) ++ [hs])
+      hne hne' (dqBw M W j hs) (wallLeft M)]
+    simp only [List.cons_append, List.append_assoc, hpatdef]
+  have s4b : (padLTM M W j).run (pat.length + 2)
+      ⟨.wr pat, hs :: wallLeft M, hz,
+        List.replicate (lw W j - 1) hz ++ (cellP M W ++ cellP M W ++ hhd :: A2) ++ [hs]⟩
+      = ⟨.findTail, pat.reverse ++ (hs :: wallLeft M), hhd, A2 ++ [hs]⟩ := by
+    have hB : (List.replicate (lw W j - 1) hz ++ cellP M W ++ cellP M W).length + 1
+        = pat.length := by
+      simp only [List.length_append, List.length_replicate, cellP_length M hK, hpatlen]
+      have := lw_add W j hj
+      omega
+    have h := qWr_run M W j pat (by
+        intro hcon
+        have : pat.length = 0 := by rw [hcon]; rfl
+        rw [hpatlen] at this; omega)
+      (List.replicate (lw W j - 1) hz ++ cellP M W ++ cellP M W) hB
+      (hs :: wallLeft M) hz hhd (A2 ++ [hs])
+    simpa only [List.append_assoc, List.cons_append] using h
+  have s4b' : (padLTM M W j).run (pat.length + 2)
+      ⟨.wr pat, hs :: wallLeft M, hz,
+        List.replicate (lw W j - 1) hz ++ cellP M W ++ cellP M W ++ hhd :: (A2 ++ [hs])⟩
+      = ⟨.findTail, pat.reverse ++ hs :: wallLeft M, hhd, A2 ++ [hs]⟩ := by
+    simpa only [List.append_assoc, List.cons_append] using s4b
+  have s5 := findTail_run M W j (pat.reverse ++ (hs :: wallLeft M)) A2 hA2_nm
+  have s6 := homeLk_run M W j (wallLeft M) (pat ++ (hhd :: A2))
+    (by
+      simp only [List.mem_append, List.mem_cons, not_or]
+      exact ⟨hpat_nm, hs_ne_hhd, hA2_nm⟩)
+  have s6' : (padLTM M W j).run (pat.length + (A2.length + 1) + 2)
+      ⟨.homeLk, A2.reverse ++ hhd :: (pat.reverse ++ hs :: wallLeft M), hm, []⟩
+      = ⟨.lk (2 * k + 4), wallLeft M, hs, pat ++ hhd :: A2 ++ [hm]⟩ := by
+    have h := s6
+    rw [show (pat ++ (hhd :: A2)).length = pat.length + (A2.length + 1) from by
+      simp only [List.length_append, List.length_cons]] at h
+    simpa only [List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
+      List.singleton_append, List.cons_append, List.append_assoc] using h
+  have s7 := lk_home_q M W j (pat ++ hhd :: A2 ++ [hm])
+  have key : (padLTM M W j).run (padLSteps M W j v₀ vs)
+      ⟨.walk, [], hs, TOut M W v₀ vs⟩
+      = ⟨.done, [], hs, TOutPadL M W j v₀ vs⟩ := by
+    have hin : TOut M W v₀ vs = preCell M ++ hs :: S ++ [hm] := by
+      rw [TOut_eq_region_hm, hSdef]
+    rw [hin, hsteps]
+    conv_lhs => rw [TM.run_add]
+    rw [s1]
+    rw [show (preCell M).reverse ++ [hs] = wallLeft M from rfl]
+    conv_lhs => rw [TM.run_add]
+    rw [s2]
+    conv_lhs => rw [TM.run_add]
+    rw [s3]
+    conv_lhs => rw [TM.run_add]
+    rw [s4a]
+    conv_lhs => rw [TM.run_add]
+    rw [s4b']
+    conv_lhs => rw [TM.run_add]
+    rw [s5]
+    conv_lhs => rw [TM.run_add]
+    rw [s6']
+    rw [s7]
+    rw [TOutPadL_eq_region, hpatdef, hA2def]
+    simp only [headcell, List.cons_append, List.append_assoc]
+  exact key
+
+/-- 左侧插垫机步数实测：`k=K=1, W=5, j=3, vs=[]` → 287。 -/
+example : padLSteps M1p 5 3 0 [] = 287 := by decide
+
+/-- 真表实测：`k=K=1, W=5, j=3, vs=[]`，287 步整条跑到终点（左补 3 格空白）。 -/
+example : (padLTM M1p 5 3).run 287 ⟨.walk, [], hs, TOut M1p 5 0 []⟩
+    = ⟨.done, [], hs, TOutPadL M1p 5 3 0 []⟩ := by decide
+
+/-- 真表实测：`vs=[1]`，`j=3` → 进 `TOutPadL` 收尾。 -/
+example : (padLTM M1p 5 3).run (padLSteps M1p 5 3 0 [1]) ⟨.walk, [], hs, TOut M1p 5 0 [1]⟩
+    = ⟨.done, [], hs, TOutPadL M1p 5 3 0 [1]⟩ := by decide
 
 end PadGrow
 end PvsNP

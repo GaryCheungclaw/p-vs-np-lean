@@ -1074,3 +1074,8 @@ open PvsNP PvsNP.Natural
 -- E5 插垫机（PadGrow）：右侧插垫 padRTM（2026-11-28）
 #print axioms PvsNP.PadGrow.padRSteps_eq
 #print axioms PvsNP.PadGrow.padR_run
+
+-- E5 插垫机（PadGrow）：左侧插垫 padLTM（2026-11-28）
+#print axioms PvsNP.PadGrow.lw_add
+#print axioms PvsNP.PadGrow.padLSteps
+#print axioms PvsNP.PadGrow.padL_run
