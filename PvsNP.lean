@@ -236,6 +236,7 @@ import PvsNP.SetSegTMRun
 import PvsNP.LoopWrap
 import PvsNP.StepLoop
 import PvsNP.ApplyTMSafe
+import PvsNP.ApplyDynTM
 import PvsNP.RoundTM
 import PvsNP.RoundTM2
 import PvsNP.RoundTM2Run

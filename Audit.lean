@@ -49,6 +49,7 @@ import PvsNP.T9Loop10
 import PvsNP.OracleAsk
 import PvsNP.VerifierSlot
 import PvsNP.SetSegTMRun
+import PvsNP.ApplyDynTM
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -893,6 +894,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ApplyTM.applyTM_safe_stay
 #print axioms PvsNP.ApplyTM.applyTM_run_prev_left
 #print axioms PvsNP.ApplyTM.applyTM_safe_left
+#print axioms PvsNP.ApplyDyn.bδ_emb
+#print axioms PvsNP.ApplyDyn.step_emb
+#print axioms PvsNP.ApplyDyn.run_emb
+#print axioms PvsNP.ApplyDyn.applyDyn_right
+#print axioms PvsNP.ApplyDyn.applyDyn_stay
+#print axioms PvsNP.ApplyDyn.applyDyn_left
+#print axioms PvsNP.ApplyDyn.applyDyn_safe_right
+#print axioms PvsNP.ApplyDyn.applyDyn_safe_stay
+#print axioms PvsNP.ApplyDyn.applyDyn_safe_left
+#print axioms PvsNP.ApplyDyn.applyDyn_ex_right
+#print axioms PvsNP.ApplyDyn.applyDyn_ex_stay
+#print axioms PvsNP.ApplyDyn.applyDyn_ex_left
 #print axioms PvsNP.roundTM
 #print axioms PvsNP.round_run
 #print axioms PvsNP.round_run_stay
