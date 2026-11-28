@@ -1308,3 +1308,14 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RoundMachine.rearmSegment_stateOut
 #print axioms PvsNP.RoundMachine.roundFull_closed
 #print axioms PvsNP.RoundMachine.roundFull_closed_length
+
+-- P23b（2026-11-29，第十棒）：闭环重排机 RearmLoop（单门自复位、一台机连跑 k 程）
+#print axioms PvsNP.RearmLoop.rearmerTM_step_halt
+#print axioms PvsNP.RearmLoop.rearmerTM_run_eq
+#print axioms PvsNP.RearmLoop.rearmerTM_nh
+#print axioms PvsNP.RearmLoop.rearmer_pass_run
+#print axioms PvsNP.RearmLoop.rearmer_pass_tape
+#print axioms PvsNP.RearmLoop.rearmer_k_run
+#print axioms PvsNP.RearmLoop.rearmer_stateOut
+#print axioms PvsNP.RearmLoop.rearmer_close_pass
+#print axioms PvsNP.RearmLoop.rearmer_full_run
