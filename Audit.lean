@@ -44,6 +44,7 @@ import PvsNP.CollapseFinal
 import PvsNP.HoldCfgH
 import PvsNP.SkipMulTM
 import PvsNP.Fetch3H
+import PvsNP.S1cTailTM
 import PvsNP.T9Loop9
 import PvsNP.T9Loop10
 import PvsNP.OracleAsk
@@ -788,6 +789,15 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.Fetch3H.fetch3H_run
 #print axioms PvsNP.Fetch3H.fetch3H_tape
 #print axioms PvsNP.Fetch3H.demo_fetch3H
+
+#print axioms PvsNP.S1cTail.s1cTail_run
+#print axioms PvsNP.S1cTail.s1cTail_halt
+#print axioms PvsNP.S1cTail.s1cTail_tape
+#print axioms PvsNP.S1cTail.s1cTail_tape_nil
+#print axioms PvsNP.S1cTail.s1cTail_after_fetch3H
+#print axioms PvsNP.S1cTail.s1cTail_totalLen
+#print axioms PvsNP.S1cTail.s1cTail_space_le
+#print axioms PvsNP.S1cTail.demo_s1cTail
 
 #print axioms PvsNP.HoldCfgH.holdCfgH_spec
 
