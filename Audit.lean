@@ -896,3 +896,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.round_run
 #print axioms PvsNP.round_run_stay
 #print axioms PvsNP.round_run_left
+#print axioms PvsNP.Round2.walkR_run
+#print axioms PvsNP.Round2.walkL_run
+#print axioms PvsNP.Round2.phase12
+#print axioms PvsNP.Round2.phase12_safe
+#print axioms PvsNP.Round2.phase123
+#print axioms PvsNP.Round2.phase123_safe
+#print axioms PvsNP.Round2.round2_run
+#print axioms PvsNP.Round2.round2_run_prev
+#print axioms PvsNP.Round2.round2_safe
+#print axioms PvsNP.Round2.round2_not_halted
