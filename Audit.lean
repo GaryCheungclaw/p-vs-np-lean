@@ -872,6 +872,13 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.SetStateTM.walkPrefix
 #print axioms PvsNP.SetStateTM.setState_run_prev
 #print axioms PvsNP.SetStateTM.setState_safe
+#print axioms PvsNP.SetStateR.walkHomeLDir
+#print axioms PvsNP.SetStateR.walkPrefixL
+#print axioms PvsNP.SetStateR.eraseRight
+#print axioms PvsNP.SetStateR.setStateR_segments
+#print axioms PvsNP.SetStateR.setStateR_run
+#print axioms PvsNP.SetStateR.setStateR_run_prev
+#print axioms PvsNP.SetStateR.setStateR_safe
 #print axioms PvsNP.LoopWrap.run_round_continue
 #print axioms PvsNP.LoopWrap.run_round_stop
 #print axioms PvsNP.LoopWrap.run_iterate
