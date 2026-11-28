@@ -231,6 +231,8 @@ import PvsNP.ClosedSafe
 import PvsNP.SetStateTMSafe
 import PvsNP.SetStateTMR
 import PvsNP.SetStateTMRRun
+import PvsNP.SetSegTM
+import PvsNP.SetSegTMRun
 import PvsNP.LoopWrap
 import PvsNP.StepLoop
 import PvsNP.ApplyTMSafe

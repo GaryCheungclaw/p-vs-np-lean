@@ -48,6 +48,7 @@ import PvsNP.T9Loop9
 import PvsNP.T9Loop10
 import PvsNP.OracleAsk
 import PvsNP.VerifierSlot
+import PvsNP.SetSegTMRun
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -934,3 +935,7 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.DecodeSymW.pad_decomp
 #print axioms PvsNP.DecodeSymW.decSymW_run
 #print axioms PvsNP.DecodeSymW.decSymW_safe
+#print axioms PvsNP.SetSeg.setSeg_segments
+#print axioms PvsNP.SetSeg.setSeg_run
+#print axioms PvsNP.SetSeg.setSeg_run_prev
+#print axioms PvsNP.SetSeg.setSeg_safe
