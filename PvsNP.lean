@@ -95,6 +95,7 @@ import PvsNP.StepBackLemmas
 import PvsNP.BackSafe
 import PvsNP.FindAndBack
 import PvsNP.MarkTwo
+import PvsNP.MulOnTapeH
 import PvsNP.StepWrite
 import PvsNP.SplitTable
 import PvsNP.StepCopy
