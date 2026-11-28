@@ -66,6 +66,10 @@ theorem entryOf_mk_stay {k : ℕ} (q' : Fin k) (g : ℕ) :
 theorem entryOf_mk_left {k : ℕ} (q' : Fin k) (g : ℕ) :
     entryOf (⟨q', g, Dir.left⟩ : Plan k) = PvsNP.ApplyDyn.StD.scanL g := rfl
 
+/-- `cellsOf` 在 `cons` 上拆开。 -/
+theorem cellsOf_cons (W a : ℕ) (t : List ℕ) :
+    cellsOf W (a :: t) = cell W a ++ cellsOf W t := rfl
+
 /-! ## 2. 第一段：`entry` 派发 + 改状态段 -/
 
 theorem phase1 {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
@@ -876,5 +880,405 @@ example :
     = ⟨StR.entry 1 0, [], hs,
         hz :: (List.replicate 2 ho ++ (List.replicate (2 + 0 - 1) hz
           ++ (hs :: ([] ++ cell 4 0 ++ headcell 4 0 ++ [] ++ hm :: []))))⟩ := by
+  set_option maxRecDepth 100000 in
+  decide
+
+/-! ## 4b. 第三段的 `stay` / `left` 两支 -/
+
+/-- `dir = stay`：写新值到当前格、占位改成头标（位置不动）。步数 `2·|cellsL| + 2W + 4`。 -/
+theorem phase3_stay {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K)
+    (L1 : List ΓH) (vsL vsR : List ℕ) (rest : List ΓH) (u : ℕ)
+    (hd : M.δ q v = (q', g', Dir.stay))
+    (hW : 2 ≤ W) (hWg : g'.val + 3 ≤ W) (hv : v.val + 2 ≤ W) :
+    (roundDynTM M dflt W n').run ((2 * (cellsOf W vsL).length + 2 * W + 4) + 1)
+      ⟨StR.ap ⟨q', g'.val, Dir.stay⟩ (PvsNP.ApplyDyn.StD.scanS g'.val),
+        (segA q'.val (n' + q.val - q'.val)).reverse ++ (hs :: L1), hs,
+        cellsOf W vsL ++ headcell W v.val ++ cell W u ++ cellsOf W vsR ++ hm :: rest⟩
+    = ⟨StR.wL ⟨q', g'.val, Dir.stay⟩ WL.go,
+        (segA q'.val (n' + q.val - q'.val)).reverse ++ (hs :: L1), hs,
+        cellsOf W vsL ++ headcell W g'.val ++ cell W u ++ cellsOf W vsR ++ hm :: rest⟩ := by
+  set p : Plan k := ⟨q', g'.val, Dir.stay⟩ with hp
+  set table : List ΓH := cellsOf W vsL ++ headcell W v.val ++ cell W u
+    ++ cellsOf W vsR ++ hm :: rest with ht
+  set tableR : List ΓH := cellsOf W vsL ++ headcell W g'.val ++ cell W u
+    ++ cellsOf W vsR ++ hm :: rest with htR
+  set L2 : List ΓH := (segA q'.val (n' + q.val - q'.val)).reverse ++ (hs :: L1) with hL2
+  have hne : ∀ s, (StR.ap p s : StR k K) ≠ StR.halt := by intro s h; cases h
+  have hδt : ∀ (s : PvsNP.ApplyDyn.StD) (γ : ΓH),
+      s ≠ (PvsNP.ApplyDyn.applyDynTM W).accept → s ≠ (PvsNP.ApplyDyn.applyDynTM W).reject →
+      (roundDynTM M dflt W n').δ (StR.ap p s) γ
+        = (StR.ap p ((PvsNP.ApplyDyn.applyDynTM W).δ s γ).1,
+            ((PvsNP.ApplyDyn.applyDynTM W).δ s γ).2.1,
+            ((PvsNP.ApplyDyn.applyDynTM W).δ s γ).2.2) := by
+    intro s γ ha _
+    exact dAp M dflt W n' p s γ (fun hh => ha hh)
+  have hsafe : ∀ i < 2 * (cellsOf W vsL).length + 2 * W + 4,
+      ((PvsNP.ApplyDyn.applyDynTM W).run i
+        ⟨PvsNP.ApplyDyn.StD.scanS g'.val, L2, hs, table⟩).state
+          ≠ (PvsNP.ApplyDyn.applyDynTM W).accept
+      ∧ ((PvsNP.ApplyDyn.applyDynTM W).run i
+        ⟨PvsNP.ApplyDyn.StD.scanS g'.val, L2, hs, table⟩).state
+          ≠ (PvsNP.ApplyDyn.applyDynTM W).reject :=
+    fun i hi => ⟨PvsNP.ApplyDyn.applyDyn_safe_stay W g'.val v.val u vsL vsR L2 rest
+        hW hWg hv i hi,
+      PvsNP.ApplyDyn.applyDyn_safe_stay W g'.val v.val u vsL vsR L2 rest hW hWg hv i hi⟩
+  have hap : (PvsNP.ApplyDyn.applyDynTM W).run (2 * (cellsOf W vsL).length + 2 * W + 4)
+      ⟨PvsNP.ApplyDyn.StD.scanS g'.val, L2, hs, table⟩
+      = ⟨PvsNP.ApplyDyn.StD.halt, L2, hs, tableR⟩ :=
+    PvsNP.ApplyDyn.applyDyn_stay W g'.val v.val u vsL vsR L2 rest hW hWg hv
+  have hm := transfer M dflt W n' (PvsNP.ApplyDyn.applyDynTM W) (fun s => StR.ap p s) rfl
+    hne hδt (2 * (cellsOf W vsL).length + 2 * W + 4)
+    ⟨PvsNP.ApplyDyn.StD.scanS g'.val, L2, hs, table⟩ hsafe
+  rw [hap] at hm
+  have hlast : (roundDynTM M dflt W n').run 1
+      ⟨StR.ap p PvsNP.ApplyDyn.StD.halt, L2, hs, tableR⟩ = ⟨StR.wL p WL.go, L2, hs, tableR⟩ := by
+    rw [run_one]
+    exact stepStay M dflt W n' (StR.ap p PvsNP.ApplyDyn.StD.halt) (StR.wL p WL.go)
+      hs hs L2 _ (by intro h; cases h) (dApHalt M dflt W n' p hs)
+  rw [TM.run_add (M := roundDynTM M dflt W n') (2 * (cellsOf W vsL).length + 2 * W + 4) 1,
+    hm, hlast]
+
+/-- `dir = left`：写新值到当前格、头标左移一格。步数 `2·|cellsL| + 2W + 4`。 -/
+theorem phase3_left {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K)
+    (L1 : List ΓH) (vsL' vsR : List ℕ) (rest : List ΓH) (u w : ℕ)
+    (hd : M.δ q v = (q', g', Dir.left))
+    (hW : 2 ≤ W) (hWg : g'.val + 3 ≤ W) (hv : v.val + 2 ≤ W)
+    (hw : w + 2 ≤ W) (hne0 : vsL' ≠ []) :
+    (roundDynTM M dflt W n').run ((2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4) + 1)
+      ⟨StR.ap ⟨q', g'.val, Dir.left⟩ (PvsNP.ApplyDyn.StD.scanL g'.val),
+        (segA q'.val (n' + q.val - q'.val)).reverse ++ (hs :: L1), hs,
+        cellsOf W (vsL' ++ [w]) ++ headcell W v.val ++ cell W u
+          ++ cellsOf W vsR ++ hm :: rest⟩
+    = ⟨StR.wL ⟨q', g'.val, Dir.left⟩ WL.go,
+        (segA q'.val (n' + q.val - q'.val)).reverse ++ (hs :: L1), hs,
+        cellsOf W vsL' ++ headcell W w ++ cell W g'.val ++ cell W u
+          ++ cellsOf W vsR ++ hm :: rest⟩ := by
+  set p : Plan k := ⟨q', g'.val, Dir.left⟩ with hp
+  set table : List ΓH := cellsOf W (vsL' ++ [w]) ++ headcell W v.val ++ cell W u
+    ++ cellsOf W vsR ++ hm :: rest with ht
+  set tableR : List ΓH := cellsOf W vsL' ++ headcell W w ++ cell W g'.val ++ cell W u
+    ++ cellsOf W vsR ++ hm :: rest with htR
+  set L2 : List ΓH := (segA q'.val (n' + q.val - q'.val)).reverse ++ (hs :: L1) with hL2
+  have hne : ∀ s, (StR.ap p s : StR k K) ≠ StR.halt := by intro s h; cases h
+  have hδt : ∀ (s : PvsNP.ApplyDyn.StD) (γ : ΓH),
+      s ≠ (PvsNP.ApplyDyn.applyDynTM W).accept → s ≠ (PvsNP.ApplyDyn.applyDynTM W).reject →
+      (roundDynTM M dflt W n').δ (StR.ap p s) γ
+        = (StR.ap p ((PvsNP.ApplyDyn.applyDynTM W).δ s γ).1,
+            ((PvsNP.ApplyDyn.applyDynTM W).δ s γ).2.1,
+            ((PvsNP.ApplyDyn.applyDynTM W).δ s γ).2.2) := by
+    intro s γ ha _
+    exact dAp M dflt W n' p s γ (fun hh => ha hh)
+  have hsafe : ∀ i < 2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4,
+      ((PvsNP.ApplyDyn.applyDynTM W).run i
+        ⟨PvsNP.ApplyDyn.StD.scanL g'.val, L2, hs, table⟩).state
+          ≠ (PvsNP.ApplyDyn.applyDynTM W).accept
+      ∧ ((PvsNP.ApplyDyn.applyDynTM W).run i
+        ⟨PvsNP.ApplyDyn.StD.scanL g'.val, L2, hs, table⟩).state
+          ≠ (PvsNP.ApplyDyn.applyDynTM W).reject :=
+    fun i hi => ⟨PvsNP.ApplyDyn.applyDyn_safe_left W g'.val v.val u w vsL' vsR L2 rest
+        hW hWg hv hw hne0 i hi,
+      PvsNP.ApplyDyn.applyDyn_safe_left W g'.val v.val u w vsL' vsR L2 rest
+        hW hWg hv hw hne0 i hi⟩
+  have hap : (PvsNP.ApplyDyn.applyDynTM W).run
+        (2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4)
+      ⟨PvsNP.ApplyDyn.StD.scanL g'.val, L2, hs, table⟩
+      = ⟨PvsNP.ApplyDyn.StD.halt, L2, hs, tableR⟩ :=
+    PvsNP.ApplyDyn.applyDyn_left W g'.val v.val u w vsL' vsR L2 rest
+      hW hWg hv hw hne0
+  have hm := transfer M dflt W n' (PvsNP.ApplyDyn.applyDynTM W) (fun s => StR.ap p s) rfl
+    hne hδt (2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4)
+    ⟨PvsNP.ApplyDyn.StD.scanL g'.val, L2, hs, table⟩ hsafe
+  rw [hap] at hm
+  have hlast : (roundDynTM M dflt W n').run 1
+      ⟨StR.ap p PvsNP.ApplyDyn.StD.halt, L2, hs, tableR⟩ = ⟨StR.wL p WL.go, L2, hs, tableR⟩ := by
+    rw [run_one]
+    exact stepStay M dflt W n' (StR.ap p PvsNP.ApplyDyn.StD.halt) (StR.wL p WL.go)
+      hs hs L2 _ (by intro h; cases h) (dApHalt M dflt W n' p hs)
+  rw [TM.run_add (M := roundDynTM M dflt W n')
+      (2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4) 1, hm, hlast]
+
+/-! ## 6b. 第五段的泛化版：出口表任意（解码值 `vV`、左段任意 `vL`） -/
+
+open PvsNP.DecodeSymW in
+theorem phase5d {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K) (d : Dir)
+    (L1 : List ΓH) (vL vsR : List ℕ) (rest : List ΓH) (vV : ℕ)
+    (he : q'.val + 1 ≤ n') (hV : vV + 2 ≤ W) (hVK : vV < K) :
+    (roundDynTM M dflt W n').run
+      (2 * (n' + q.val + 2) + 2 * (cellsOf W vL).length + 2 * vV + 10 + 1)
+      ⟨StR.dc ⟨q', g'.val, d⟩ (Sum.inl PvsNP.DecodeSymW.StW.s0), L1, hs,
+        segA q'.val (n' + q.val - q'.val)
+          ++ (hs :: (cellsOf W vL ++ headcell W vV ++ cellsOf W vsR ++ hm :: rest))⟩
+    = ⟨StR.entry q' ⟨vV, hVK⟩, L1, hs,
+        segA q'.val (n' + q.val - q'.val)
+          ++ (hs :: (cellsOf W vL ++ headcell W vV ++ cellsOf W vsR ++ hm :: rest))⟩ := by
+  set p : Plan k := ⟨q', g'.val, d⟩ with hp
+  set tableR : List ΓH := cellsOf W vL ++ headcell W vV ++ cellsOf W vsR ++ hm :: rest with htR
+  set A : List ΓH := segA q'.val (n' + q.val - q'.val) with hA
+  set t5 : ℕ := 2 * (n' + q.val + 2) + 2 * (cellsOf W vL).length + 2 * vV + 10 with ht5
+  have hlen : t5 = 2 * ((n' + q.val - q'.val) + q'.val + 2)
+      + 2 * (cellsOf W vL).length + 2 * vV + 10 := by
+    rw [ht5]; omega
+  have hnosym : ∀ j < 2 * ((n' + q.val - q'.val) + q'.val + 2)
+      + 2 * (cellsOf W vL).length + 2 * vV + 10, ∀ w,
+      ((PvsNP.DecodeSymW.decSymWTM W).run j
+        ⟨PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).state
+        ≠ PvsNP.DecodeSymW.StW.symsel w := by
+    intro j hj w
+    rw [hA, htR]
+    simp only [List.append_assoc]
+    exact decSymW_noSymsel W q'.val (n' + q.val - q'.val) vV L1 vL vsR rest hV j hj w
+  have hsafe : ∀ j < 2 * ((n' + q.val - q'.val) + q'.val + 2)
+      + 2 * (cellsOf W vL).length + 2 * vV + 10,
+      ((PvsNP.DecodeSymW.decSymWTM W).run j
+        ⟨PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).state
+          ≠ PvsNP.DecodeSymW.StW.halt
+      ∧ ((PvsNP.DecodeSymW.decSymWTM W).run j
+        ⟨PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).state
+          ≠ PvsNP.DecodeSymW.StW.fail := by
+    intro j hj
+    rw [hA, htR]
+    simp only [List.append_assoc]
+    exact decSymW_safe_cells W q'.val (n' + q.val - q'.val) vV L1 vL vsR rest hV j hj
+  have hstep : ∀ i < t5,
+      (∃ s' : PvsNP.DecodeSymW.StW,
+        ((decOutTM W).run i
+          ⟨trackf PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).state
+          = Sum.inl s')
+      ∧ ((decOutTM W).run i
+          ⟨trackf PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).state
+          ≠ (decOutTM W).accept
+      ∧ ((decOutTM W).run i
+          ⟨trackf PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).state
+          ≠ (decOutTM W).reject := by
+    intro i hit
+    have hi : i < 2 * ((n' + q.val - q'.val) + q'.val + 2)
+        + 2 * (cellsOf W vL).length + 2 * vV + 10 := by
+      rw [← hlen]; exact hit
+    rw [decOut_run_track_cfg]
+    have hnh : ((PvsNP.DecodeSymW.decSymWTM W).run i
+        ⟨PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).state
+        ≠ PvsNP.DecodeSymW.StW.halt := (hsafe i hi).1
+    refine ⟨⟨_, trackf_inl _ (hnosym i hi)⟩, ?_, ?_⟩
+    · intro hh; exact hnh (trackf_inl_inj hh)
+    · intro hh; exact hnh (trackf_inl_inj hh)
+  have hsmall : (PvsNP.DecodeSymW.decSymWTM W).run t5
+      ⟨PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩
+      = ⟨PvsNP.DecodeSymW.StW.symsel vV, L1, hs, A ++ (hs :: tableR)⟩ := by
+    rw [hlen, hA, htR]
+    simp only [List.append_assoc]
+    exact PvsNP.DecodeSymW.decSymW_run W q'.val (n' + q.val - q'.val) vV L1 vL vsR rest hV
+  have hout : (decOutTM W).run t5
+      ⟨trackf PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩
+      = ⟨Sum.inr vV, L1, hs, A ++ (hs :: tableR)⟩ := by
+    rw [decOut_run_track_cfg, hsmall]
+    rfl
+  have hδdc : ∀ (s : PvsNP.DecodeSymW.StW ⊕ ℕ) (γ : ΓH),
+      (∃ s' : PvsNP.DecodeSymW.StW, s = Sum.inl s') →
+      s ≠ (decOutTM W).accept → s ≠ (decOutTM W).reject →
+      (roundDynTM M dflt W n').δ (φDc dflt p s) γ
+        = (φDc dflt p ((decOutTM W).δ s γ).1, ((decOutTM W).δ s γ).2.1,
+            ((decOutTM W).δ s γ).2.2) := by
+    rintro s γ ⟨s', rfl⟩ _ _
+    exact dDcInl M dflt W n' p s' γ
+  have htr := transferP M dflt W n' (decOutTM W) (φDc dflt p)
+    (fun s : PvsNP.DecodeSymW.StW ⊕ ℕ => ∃ s' : PvsNP.DecodeSymW.StW, s = Sum.inl s')
+    rfl (fun s => φDc_ne_halt dflt p s) hδdc t5
+    ⟨trackf PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩ hstep
+  have hmid : (roundDynTM M dflt W n').run t5
+      ⟨StR.dc p (Sum.inl PvsNP.DecodeSymW.StW.s0), L1, hs, A ++ (hs :: tableR)⟩
+      = ⟨StR.dc p (Sum.inr vV), L1, hs, A ++ (hs :: tableR)⟩ := by
+    have h1 : (roundDynTM M dflt W n').run t5
+        ⟨StR.dc p (Sum.inl PvsNP.DecodeSymW.StW.s0), L1, hs, A ++ (hs :: tableR)⟩
+        = ⟨φDc dflt p ((decOutTM W).run t5
+            ⟨trackf PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).state,
+          ((decOutTM W).run t5
+            ⟨trackf PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).left,
+          ((decOutTM W).run t5
+            ⟨trackf PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).head,
+          ((decOutTM W).run t5
+            ⟨trackf PvsNP.DecodeSymW.StW.s0, L1, hs, A ++ (hs :: tableR)⟩).right⟩ := htr
+    rw [h1, hout]
+    rfl
+  have hexit : (roundDynTM M dflt W n').run 1
+      ⟨StR.dc p (Sum.inr vV), L1, hs, A ++ (hs :: tableR)⟩
+      = ⟨StR.entry q' ⟨vV, hVK⟩, L1, hs, A ++ (hs :: tableR)⟩ := by
+    rw [run_one]
+    have hδe : (roundDynTM M dflt W n').δ (StR.dc p (Sum.inr vV)) hs
+        = (StR.entry p.q' (finOf dflt vV), hs, Dir.stay) := dDcInr M dflt W n' p vV hs
+    rw [finOf_lt dflt vV hVK] at hδe
+    exact stepStay M dflt W n' (StR.dc p (Sum.inr vV)) (StR.entry q' ⟨vV, hVK⟩) hs hs L1 _
+      (by intro h; cases h) hδe
+  rw [TM.run_add (M := roundDynTM M dflt W n') t5 1, hmid, hexit]
+
+/-! ## 7b. 主规格（`stay` / `left` 两支） -/
+
+/-- **主规格（`stay` 支）**：五段串起来，第三段原地写 `g'`，解码出的新头格符号就是 `g'`。 -/
+theorem roundDyn_run_stay {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K)
+    (L1 : List ΓH) (vsL vsR : List ℕ) (rest : List ΓH) (u : ℕ)
+    (hd : M.δ q v = (q', g', Dir.stay)) (huK : u < K)
+    (hW : 2 ≤ W) (hWg : g'.val + 3 ≤ W) (hv : v.val + 2 ≤ W)
+    (hu : u + 2 ≤ W) (he : q'.val + 1 ≤ n') :
+    (roundDynTM M dflt W n').run
+      ((1 + (2*q.val + 2*q'.val + 14) + 1)
+        + (((n' + q.val + 4) + 1)
+          + (((2 * (cellsOf W vsL).length + 2 * W + 4) + 1)
+            + (((n' + q.val + 4) + 1)
+              + (2 * (n' + q.val + 2) + 2 * (cellsOf W vsL).length
+                + 2 * g'.val + 10 + 1)))))
+      ⟨StR.entry q v, L1, hs,
+        hz :: (List.replicate (q.val+1) ho ++ (List.replicate n' hz
+          ++ (hs :: (cellsOf W vsL ++ headcell W v.val ++ cell W u
+            ++ cellsOf W vsR ++ hm :: rest))))⟩
+    = ⟨StR.entry q' g', L1, hs,
+        hz :: (List.replicate (q'.val+1) ho ++ (List.replicate (n' + q.val - q'.val) hz
+          ++ (hs :: (cellsOf W vsL ++ headcell W g'.val ++ cell W u
+            ++ cellsOf W vsR ++ hm :: rest))))⟩ := by
+  have hR : segA q' (n' + q.val - q'.val)
+      ++ (hs :: (cellsOf W vsL ++ headcell W g'.val ++ cell W u
+        ++ cellsOf W vsR ++ hm :: rest))
+      = hz :: (List.replicate (q'.val+1) ho ++ (List.replicate (n' + q.val - q'.val) hz
+        ++ (hs :: (cellsOf W vsL ++ headcell W g'.val ++ cell W u
+          ++ cellsOf W vsR ++ hm :: rest)))) := by
+    rw [segA, List.cons_append, List.append_assoc]
+  conv_rhs => rw [← hR]
+  rw [TM.run_add (M := roundDynTM M dflt W n') (1 + (2*q.val + 2*q'.val + 14) + 1)
+        (((n' + q.val + 4) + 1) + (((2 * (cellsOf W vsL).length + 2 * W + 4) + 1)
+          + (((n' + q.val + 4) + 1) + (2 * (n' + q.val + 2)
+            + 2 * (cellsOf W vsL).length + 2 * g'.val + 10 + 1)))),
+      phase1 M dflt W n' q v q' g' Dir.stay L1 vsL vsR rest u hd he,
+      TM.run_add (M := roundDynTM M dflt W n') ((n' + q.val + 4) + 1)
+        (((2 * (cellsOf W vsL).length + 2 * W + 4) + 1) + (((n' + q.val + 4) + 1)
+          + (2 * (n' + q.val + 2) + 2 * (cellsOf W vsL).length
+            + 2 * g'.val + 10 + 1))),
+      phase2 M dflt W n' q v q' g' Dir.stay L1 vsL vsR rest u he,
+      entryOf_mk_stay q' g'.val,
+      TM.run_add (M := roundDynTM M dflt W n') ((2 * (cellsOf W vsL).length + 2 * W + 4) + 1)
+        (((n' + q.val + 4) + 1) + (2 * (n' + q.val + 2)
+          + 2 * (cellsOf W vsL).length + 2 * g'.val + 10 + 1)),
+      phase3_stay M dflt W n' q v q' g' L1 vsL vsR rest u hd hW hWg hv,
+      TM.run_add (M := roundDynTM M dflt W n') ((n' + q.val + 4) + 1)
+        (2 * (n' + q.val + 2) + 2 * (cellsOf W vsL).length + 2 * g'.val + 10 + 1),
+      phase4 M dflt W n' q v q' g' Dir.stay L1 vsL vsR rest u
+        (cellsOf W vsL ++ headcell W g'.val ++ cell W u ++ cellsOf W vsR ++ hm :: rest) he,
+      (show cellsOf W vsL ++ headcell W g'.val ++ cell W u ++ cellsOf W vsR
+          = cellsOf W vsL ++ headcell W g'.val ++ cellsOf W (u :: vsR) from by
+        simp only [cellsOf_cons, List.append_assoc]),
+      phase5d M dflt W n' q v q' g' Dir.stay L1 vsL (u :: vsR) rest g'.val he (by omega) g'.isLt]
+
+/-- **主规格（`left` 支）**：头标左移一格，解码出的新头格符号是左邻格的值 `w`。 -/
+theorem roundDyn_run_left {k K : ℕ} (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W n' : ℕ)
+    (q : Fin k) (v : Fin K) (q' : Fin k) (g' : Fin K)
+    (L1 : List ΓH) (vsL' vsR : List ℕ) (rest : List ΓH) (u w : ℕ)
+    (hd : M.δ q v = (q', g', Dir.left)) (huK : u < K) (hwK : w < K)
+    (hW : 2 ≤ W) (hWg : g'.val + 3 ≤ W) (hv : v.val + 2 ≤ W)
+    (hu : u + 2 ≤ W) (hw : w + 2 ≤ W) (hne0 : vsL' ≠ []) (he : q'.val + 1 ≤ n') :
+    (roundDynTM M dflt W n').run
+      ((1 + (2*q.val + 2*q'.val + 14) + 1)
+        + (((n' + q.val + 4) + 1)
+          + (((2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4) + 1)
+            + (((n' + q.val + 4) + 1)
+              + (2 * (n' + q.val + 2) + 2 * (cellsOf W vsL').length
+                + 2 * w + 10 + 1)))))
+      ⟨StR.entry q v, L1, hs,
+        hz :: (List.replicate (q.val+1) ho ++ (List.replicate n' hz
+          ++ (hs :: (cellsOf W (vsL' ++ [w]) ++ headcell W v.val ++ cell W u
+            ++ cellsOf W vsR ++ hm :: rest))))⟩
+    = ⟨StR.entry q' ⟨w, hwK⟩, L1, hs,
+        hz :: (List.replicate (q'.val+1) ho ++ (List.replicate (n' + q.val - q'.val) hz
+          ++ (hs :: (cellsOf W vsL' ++ headcell W w ++ cell W g'.val ++ cell W u
+            ++ cellsOf W vsR ++ hm :: rest))))⟩ := by
+  have hR : segA q' (n' + q.val - q'.val)
+      ++ (hs :: (cellsOf W vsL' ++ headcell W w ++ cell W g'.val ++ cell W u
+        ++ cellsOf W vsR ++ hm :: rest))
+      = hz :: (List.replicate (q'.val+1) ho ++ (List.replicate (n' + q.val - q'.val) hz
+        ++ (hs :: (cellsOf W vsL' ++ headcell W w ++ cell W g'.val ++ cell W u
+          ++ cellsOf W vsR ++ hm :: rest)))) := by
+    rw [segA, List.cons_append, List.append_assoc]
+  conv_rhs => rw [← hR]
+  rw [TM.run_add (M := roundDynTM M dflt W n') (1 + (2*q.val + 2*q'.val + 14) + 1)
+        (((n' + q.val + 4) + 1) + (((2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4) + 1)
+          + (((n' + q.val + 4) + 1) + (2 * (n' + q.val + 2)
+            + 2 * (cellsOf W vsL').length + 2 * w + 10 + 1)))),
+      phase1 M dflt W n' q v q' g' Dir.left L1 (vsL' ++ [w]) vsR rest u hd he,
+      TM.run_add (M := roundDynTM M dflt W n') ((n' + q.val + 4) + 1)
+        (((2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4) + 1) + (((n' + q.val + 4) + 1)
+          + (2 * (n' + q.val + 2) + 2 * (cellsOf W vsL').length
+            + 2 * w + 10 + 1))),
+      phase2 M dflt W n' q v q' g' Dir.left L1 (vsL' ++ [w]) vsR rest u he,
+      entryOf_mk_left q' g'.val,
+      TM.run_add (M := roundDynTM M dflt W n')
+        ((2 * (cellsOf W (vsL' ++ [w])).length + 2 * W + 4) + 1)
+        (((n' + q.val + 4) + 1) + (2 * (n' + q.val + 2)
+          + 2 * (cellsOf W vsL').length + 2 * w + 10 + 1)),
+      phase3_left M dflt W n' q v q' g' L1 vsL' vsR rest u w hd hW hWg hv hw hne0,
+      TM.run_add (M := roundDynTM M dflt W n') ((n' + q.val + 4) + 1)
+        (2 * (n' + q.val + 2) + 2 * (cellsOf W vsL').length + 2 * w + 10 + 1),
+      phase4 M dflt W n' q v q' g' Dir.left L1 vsL' vsR rest u
+        (cellsOf W vsL' ++ headcell W w ++ cell W g'.val ++ cell W u
+          ++ cellsOf W vsR ++ hm :: rest) he,
+      (show cellsOf W vsL' ++ headcell W w ++ cell W g'.val ++ cell W u ++ cellsOf W vsR
+          = cellsOf W vsL' ++ headcell W w ++ cellsOf W (g'.val :: u :: vsR) from by
+        simp only [cellsOf_cons, List.append_assoc]),
+      phase5d M dflt W n' q v q' g' Dir.left L1 vsL' (g'.val :: u :: vsR) rest w he hw hwK]
+
+/-! ## 9b. 实测：`stay` / `left` 各一条（`k = K = 2`、`W = 4`、`n' = 2`） -/
+
+/-- 玩具被仿真机（`stay`）：读什么都做 `(1, 0, stay)`。 -/
+def demoMS : TM (Fin 2) (Fin 2) where
+  start := 0
+  accept := 1
+  reject := 1
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (1, 1, Dir.stay)
+
+/-- 玩具被仿真机（`left`）：读什么都做 `(1, 0, left)`。 -/
+def demoML : TM (Fin 2) (Fin 2) where
+  start := 0
+  accept := 1
+  reject := 1
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (1, 1, Dir.left)
+
+/-- `decide` 实测（`stay`）：控制态 `entry 0 0 → entry 1 1`，头格 `headcell 4 0` 原地变 `headcell 4 1`。 -/
+example :
+    (roundDynTM demoMS 0 4 2).run
+      ((1 + (2*0 + 2*1 + 14) + 1)
+        + (((2 + 0 + 4) + 1)
+          + (((2 * (cellsOf 4 ([] : List ℕ)).length + 2 * 4 + 4) + 1)
+            + (((2 + 0 + 4) + 1)
+              + (2 * (2 + 0 + 2) + 2 * (cellsOf 4 ([] : List ℕ)).length
+                + 2 * 1 + 10 + 1)))))
+      ⟨StR.entry 0 0, [], hs,
+        hz :: (List.replicate 1 ho ++ (List.replicate 2 hz
+          ++ (hs :: ([] ++ headcell 4 0 ++ cell 4 0 ++ [] ++ hm :: []))))⟩
+    = ⟨StR.entry 1 1, [], hs,
+        hz :: (List.replicate 2 ho ++ (List.replicate (2 + 0 - 1) hz
+          ++ (hs :: ([] ++ headcell 4 1 ++ cell 4 0 ++ [] ++ hm :: []))))⟩ := by
+  set_option maxRecDepth 100000 in
+  decide
+
+/-- `decide` 实测（`left`）：控制态 `entry 0 0 → entry 1 0`，`headcell 4 0` 左移一格。 -/
+example :
+    (roundDynTM demoML 0 4 2).run
+      ((1 + (2*0 + 2*1 + 14) + 1)
+        + (((2 + 0 + 4) + 1)
+          + (((2 * (cellsOf 4 ([2] ++ [0])).length + 2 * 4 + 4) + 1)
+            + (((2 + 0 + 4) + 1)
+              + (2 * (2 + 0 + 2) + 2 * (cellsOf 4 [2]).length
+                + 2 * 0 + 10 + 1)))))
+      ⟨StR.entry 0 0, [], hs,
+        hz :: (List.replicate 1 ho ++ (List.replicate 2 hz
+          ++ (hs :: (cellsOf 4 ([2] ++ [0]) ++ headcell 4 0 ++ cell 4 0
+            ++ [] ++ hm :: []))))⟩
+    = ⟨StR.entry 1 0, [], hs,
+        hz :: (List.replicate 2 ho ++ (List.replicate (2 + 0 - 1) hz
+          ++ (hs :: (cellsOf 4 [2] ++ headcell 4 0 ++ cell 4 1 ++ cell 4 0
+            ++ [] ++ hm :: []))))⟩ := by
   set_option maxRecDepth 100000 in
   decide
