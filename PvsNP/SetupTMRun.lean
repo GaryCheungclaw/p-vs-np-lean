@@ -351,99 +351,99 @@ theorem stepAt {Q : Type} [DecidableEq Q] (M : TM Q ΓH) (s s' : Q) (a a' : ΓH)
   unfold TM.step
   rw [if_neg hh, hδ]
 
-theorem move_sh (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
+theorem move_sh (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m w : ℕ)
     (q : StSh) (next : StCtx k K) (L : List ΓH) (a : ΓH) (R : List ΓH) (d : Dir) :
-    (setupTM M dflt W m).move (Sum.inl (.sh q next)) L a R d
-      = ⟨Sum.inl (.sh q next), ((shiftRTM W).move q L a R d).left,
-          ((shiftRTM W).move q L a R d).head, ((shiftRTM W).move q L a R d).right⟩ := by
+    (setupTM M dflt W m).move (Sum.inl (.sh w q next)) L a R d
+      = ⟨Sum.inl (.sh w q next), ((shiftRTM w).move q L a R d).left,
+          ((shiftRTM w).move q L a R d).head, ((shiftRTM w).move q L a R d).right⟩ := by
   cases d with
   | stay => rfl
   | left => cases L <;> rfl
   | right => cases R <;> rfl
 
 /-- 模拟一步 = `shiftRTM` 的一步（状态套上 `next`）。 -/
-theorem sh_step (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
+theorem sh_step (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m w : ℕ)
     (s : StSh) (h : s ≠ StSh.halt) (next : StCtx k K)
     (L : List ΓH) (a : ΓH) (R : List ΓH) :
-    (setupTM M dflt W m).step ⟨Sum.inl (.sh s next), L, a, R⟩
-      = ⟨Sum.inl (.sh ((shiftRTM W).step ⟨s, L, a, R⟩).state next),
-          ((shiftRTM W).step ⟨s, L, a, R⟩).left,
-          ((shiftRTM W).step ⟨s, L, a, R⟩).head,
-          ((shiftRTM W).step ⟨s, L, a, R⟩).right⟩ := by
-  have hne : (Sum.inl (StCtx.sh s next) : StS k K) ≠ (setupTM M dflt W m).accept :=
+    (setupTM M dflt W m).step ⟨Sum.inl (.sh w s next), L, a, R⟩
+      = ⟨Sum.inl (.sh w ((shiftRTM w).step ⟨s, L, a, R⟩).state next),
+          ((shiftRTM w).step ⟨s, L, a, R⟩).left,
+          ((shiftRTM w).step ⟨s, L, a, R⟩).head,
+          ((shiftRTM w).step ⟨s, L, a, R⟩).right⟩ := by
+  have hne : (Sum.inl (StCtx.sh w s next) : StS k K) ≠ (setupTM M dflt W m).accept :=
     ctx_ne_dead _ (by simp)
-  have hne' : (Sum.inl (StCtx.sh s next) : StS k K) ≠ (setupTM M dflt W m).reject :=
+  have hne' : (Sum.inl (StCtx.sh w s next) : StS k K) ≠ (setupTM M dflt W m).reject :=
     ctx_ne_dead _ (by simp)
-  have h1 : (setupTM M dflt W m).step ⟨Sum.inl (.sh s next), L, a, R⟩
-      = (setupTM M dflt W m).move (Sum.inl (.sh (shδ W s a).1 next)) L (shδ W s a).2.1 R
-          (shδ W s a).2.2 :=
-    stepAt _ _ _ _ _ _ hne hne' (dShOther M dflt W m s h next a) L R
-  have h2 : (shiftRTM W).step ⟨s, L, a, R⟩
-      = (shiftRTM W).move (shδ W s a).1 L (shδ W s a).2.1 R (shδ W s a).2.2 :=
-    stepAt (shiftRTM W) s _ a _ _ h h rfl L R
+  have h1 : (setupTM M dflt W m).step ⟨Sum.inl (.sh w s next), L, a, R⟩
+      = (setupTM M dflt W m).move (Sum.inl (.sh w (shδ w s a).1 next)) L (shδ w s a).2.1 R
+          (shδ w s a).2.2 :=
+    stepAt _ _ _ _ _ _ hne hne' (dShOther M dflt W m w s h next a) L R
+  have h2 : (shiftRTM w).step ⟨s, L, a, R⟩
+      = (shiftRTM w).move (shδ w s a).1 L (shδ w s a).2.1 R (shδ w s a).2.2 :=
+    stepAt (shiftRTM w) s _ a _ _ h h rfl L R
   rw [h1, h2]
-  cases hd : shδ W s a with
+  cases hd : shδ w s a with
   | mk s' ad =>
     cases hd2 : ad with
     | mk a' d =>
       cases d <;> (cases L <;> cases R <;> rfl)
 
 /-- 跑 `j` 步 = `shiftRTM` 跑 `j` 步（前提：中间不碰 `halt`）。 -/
-theorem sh_run (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
+theorem sh_run (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m w : ℕ)
     (next : StCtx k K) (j : ℕ) (s : StSh) (L : List ΓH) (a : ΓH) (R : List ΓH)
-    (hh : ∀ i < j, ((shiftRTM W).run i ⟨s, L, a, R⟩).state ≠ StSh.halt) :
-    (setupTM M dflt W m).run j ⟨Sum.inl (.sh s next), L, a, R⟩
-      = ⟨Sum.inl (.sh ((shiftRTM W).run j ⟨s, L, a, R⟩).state next),
-          ((shiftRTM W).run j ⟨s, L, a, R⟩).left,
-          ((shiftRTM W).run j ⟨s, L, a, R⟩).head,
-          ((shiftRTM W).run j ⟨s, L, a, R⟩).right⟩ := by
+    (hh : ∀ i < j, ((shiftRTM w).run i ⟨s, L, a, R⟩).state ≠ StSh.halt) :
+    (setupTM M dflt W m).run j ⟨Sum.inl (.sh w s next), L, a, R⟩
+      = ⟨Sum.inl (.sh w ((shiftRTM w).run j ⟨s, L, a, R⟩).state next),
+          ((shiftRTM w).run j ⟨s, L, a, R⟩).left,
+          ((shiftRTM w).run j ⟨s, L, a, R⟩).head,
+          ((shiftRTM w).run j ⟨s, L, a, R⟩).right⟩ := by
   induction j generalizing s L a R with
   | zero => rfl
   | succ j ih =>
     have hs : s ≠ StSh.halt := hh 0 (by omega)
-    have hstep : ∀ i < j, ((shiftRTM W).run i ((shiftRTM W).step ⟨s, L, a, R⟩)).state ≠ StSh.halt := by
+    have hstep : ∀ i < j, ((shiftRTM w).run i ((shiftRTM w).step ⟨s, L, a, R⟩)).state ≠ StSh.halt := by
       intro i hi
       have h2 := hh (i + 1) (by omega)
-      rw [show (shiftRTM W).run (i + 1) ⟨s, L, a, R⟩
-        = (shiftRTM W).run i ((shiftRTM W).step ⟨s, L, a, R⟩) from rfl] at h2
+      rw [show (shiftRTM w).run (i + 1) ⟨s, L, a, R⟩
+        = (shiftRTM w).run i ((shiftRTM w).step ⟨s, L, a, R⟩) from rfl] at h2
       exact h2
-    rw [show (setupTM M dflt W m).run (j + 1) ⟨Sum.inl (.sh s next), L, a, R⟩
+    rw [show (setupTM M dflt W m).run (j + 1) ⟨Sum.inl (.sh w s next), L, a, R⟩
         = (setupTM M dflt W m).run j
-          ((setupTM M dflt W m).step ⟨Sum.inl (.sh s next), L, a, R⟩) from rfl,
-      show (shiftRTM W).run (j + 1) ⟨s, L, a, R⟩
-        = (shiftRTM W).run j ((shiftRTM W).step ⟨s, L, a, R⟩) from rfl,
-      sh_step M dflt W m s hs next L a R]
+          ((setupTM M dflt W m).step ⟨Sum.inl (.sh w s next), L, a, R⟩) from rfl,
+      show (shiftRTM w).run (j + 1) ⟨s, L, a, R⟩
+        = (shiftRTM w).run j ((shiftRTM w).step ⟨s, L, a, R⟩) from rfl,
+      sh_step M dflt W m w s hs next L a R]
     exact ih _ _ _ _ hstep
 
-/-- 一段 `shiftRTM W` + 退出：`S` 右移 `W` 格（贴墙插 `W` 个 `hz`）。 -/
-theorem sh_phase_cf (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
-    (hW : 1 ≤ W) (next : StCtx k K) (hn : next ≠ StCtx.dead) (P : List ΓH) (S : List ΓH)
+/-- 一段 `shiftRTM w` + 退出：`S` 右移 `W` 格（贴墙插 `W` 个 `hz`）。 -/
+theorem sh_phase_cf (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m w : ℕ)
+    (hW : 1 ≤ w) (next : StCtx k K) (hn : next ≠ StCtx.dead) (P : List ΓH) (S : List ΓH)
     (hS : hs ∉ S) :
-    (setupTM M dflt W m).run (shiftSteps W S + 1)
-      (Cf (Sum.inl (.sh StSh.go next)) P hs (S ++ [hs]))
-      = Cf (Sum.inl next) P hs (List.replicate W hz ++ S ++ [hs]) := by
-  have h1 : (setupTM M dflt W m).run (shiftSteps W S)
-      (⟨Sum.inl (StCtx.sh StSh.go next), P.reverse, hs, S ++ [hs]⟩ : Cfg (StS k K) ΓH)
-      = (⟨Sum.inl (StCtx.sh StSh.halt next), P.reverse, hs,
-          List.replicate W hz ++ S ++ [hs]⟩ : Cfg (StS k K) ΓH) := by
-    have h := sh_run M dflt W m next (shiftSteps W S) StSh.go P.reverse hs (S ++ [hs])
-      (shiftRTM_safe W hW S P.reverse hS)
-    simp only [shiftRTM_run W hW S P.reverse hS] at h
+    (setupTM M dflt W m).run (shiftSteps w S + 1)
+      (Cf (Sum.inl (.sh w StSh.go next)) P hs (S ++ [hs]))
+      = Cf (Sum.inl next) P hs (List.replicate w hz ++ S ++ [hs]) := by
+  have h1 : (setupTM M dflt W m).run (shiftSteps w S)
+      (⟨Sum.inl (StCtx.sh w StSh.go next), P.reverse, hs, S ++ [hs]⟩ : Cfg (StS k K) ΓH)
+      = (⟨Sum.inl (StCtx.sh w StSh.halt next), P.reverse, hs,
+          List.replicate w hz ++ S ++ [hs]⟩ : Cfg (StS k K) ΓH) := by
+    have h := sh_run M dflt W m w next (shiftSteps w S) StSh.go P.reverse hs (S ++ [hs])
+      (shiftRTM_safe w hW S P.reverse hS)
+    simp only [shiftRTM_run w hW S P.reverse hS] at h
     exact h
-  calc (setupTM M dflt W m).run (shiftSteps W S + 1)
-        (Cf (Sum.inl (.sh StSh.go next)) P hs (S ++ [hs]))
-      = (setupTM M dflt W m).run 1 ((setupTM M dflt W m).run (shiftSteps W S)
-          (⟨Sum.inl (StCtx.sh StSh.go next), P.reverse, hs, S ++ [hs]⟩ : Cfg (StS k K) ΓH)) := by
-        rw [show Cf (Sum.inl (StCtx.sh StSh.go next)) P hs (S ++ [hs])
-          = (⟨Sum.inl (StCtx.sh StSh.go next), P.reverse, hs, S ++ [hs]⟩ :
+  calc (setupTM M dflt W m).run (shiftSteps w S + 1)
+        (Cf (Sum.inl (.sh w StSh.go next)) P hs (S ++ [hs]))
+      = (setupTM M dflt W m).run 1 ((setupTM M dflt W m).run (shiftSteps w S)
+          (⟨Sum.inl (StCtx.sh w StSh.go next), P.reverse, hs, S ++ [hs]⟩ : Cfg (StS k K) ΓH)) := by
+        rw [show Cf (Sum.inl (StCtx.sh w StSh.go next)) P hs (S ++ [hs])
+          = (⟨Sum.inl (StCtx.sh w StSh.go next), P.reverse, hs, S ++ [hs]⟩ :
               Cfg (StS k K) ΓH) from rfl, TM.run_add]
     _ = (setupTM M dflt W m).run 1
-          ⟨Sum.inl (StCtx.sh StSh.halt next), P.reverse, hs,
-            List.replicate W hz ++ S ++ [hs]⟩ := by rw [h1]
-    _ = Cf (Sum.inl next) P hs (List.replicate W hz ++ S ++ [hs]) :=
-        stepS M dflt W m (ctx_ne_dead (StCtx.sh StSh.halt next) (by simp))
-          (ctx_ne_dead (StCtx.sh StSh.halt next) (by simp))
-          (dShHalt M dflt W m next hs) P.reverse
+          ⟨Sum.inl (StCtx.sh w StSh.halt next), P.reverse, hs,
+            List.replicate w hz ++ S ++ [hs]⟩ := by rw [h1]
+    _ = Cf (Sum.inl next) P hs (List.replicate w hz ++ S ++ [hs]) :=
+        stepS M dflt W m (ctx_ne_dead (StCtx.sh w StSh.halt next) (by simp))
+          (ctx_ne_dead (StCtx.sh w StSh.halt next) (by simp))
+          (dShHalt M dflt W m w next hs) P.reverse
 
 /-! ## 7. 小件 -/
 
@@ -646,68 +646,25 @@ def M1 : TM (Fin 1) (Fin 1) where
   inp := fun _ => 0
   δ := fun _ _ => (0, 0, Dir.stay)
 
-/-- `mg 0` 的位移相「下一态」（`W=5、k=1`）。 -/
-def NXT : StCtx 1 1 := StCtx.bR (cellP M1 5) (StCtx.wr (cellP M1 5) (StCtx.lk 6 (StCtx.mg 0)))
-
-/-- `sh .seek` 在「右带全空、读头是空白」上：每步右移一格，状态永远是 `.seek`。 -/
-theorem seek_state (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m : ℕ)
+/-- `sh w .seek` 在「右带全空、读头是空白」上：每步右移一格，状态永远是 `.seek`。 -/
+theorem seek_state (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W m w : ℕ)
     (next : StCtx k K) (n : ℕ) (L : List ΓH) :
-    ((setupTM M dflt W m).run n ⟨Sum.inl (StCtx.sh StSh.seek next), L, hz, []⟩).state
-      = Sum.inl (StCtx.sh StSh.seek next) := by
+    ((setupTM M dflt W m).run n ⟨Sum.inl (StCtx.sh w StSh.seek next), L, hz, []⟩).state
+      = Sum.inl (StCtx.sh w StSh.seek next) := by
   induction n generalizing L with
   | zero => rfl
   | succ n ih =>
-    have hstep : (setupTM M dflt W m).step ⟨Sum.inl (StCtx.sh StSh.seek next), L, hz, []⟩
-        = ⟨Sum.inl (StCtx.sh StSh.seek next), hz :: L, hz, []⟩ := by
-      rw [sh_step M dflt W m StSh.seek (by simp) next L hz [],
-        stepAt (shiftRTM W) StSh.seek StSh.seek hz hz Dir.right
-          (by rw [shiftRTM_accept W]; intro h; cases h)
-          (by rw [shiftRTM_reject W]; intro h; cases h)
-          (dSeekOther W hz hs_ne_hz.symm) L []]
+    have hstep : (setupTM M dflt W m).step ⟨Sum.inl (StCtx.sh w StSh.seek next), L, hz, []⟩
+        = ⟨Sum.inl (StCtx.sh w StSh.seek next), hz :: L, hz, []⟩ := by
+      rw [sh_step M dflt W m w StSh.seek (by simp) next L hz [],
+        stepAt (shiftRTM w) StSh.seek StSh.seek hz hz Dir.right
+          (by rw [shiftRTM_accept w]; intro h; cases h)
+          (by rw [shiftRTM_reject w]; intro h; cases h)
+          (dSeekOther w hz hs_ne_hz.symm) L []]
       rfl
     exact (show ((setupTM M dflt W m).run n
-        ((setupTM M dflt W m).step ⟨Sum.inl (StCtx.sh StSh.seek next), L, hz, []⟩)).state
-        = Sum.inl (StCtx.sh StSh.seek next) from by rw [hstep]; exact ih (hz :: L))
-
-/-- 实测①：`W=5、m=1`（`k=K=1`）**一个** `mg` 步之后：左边已有 `2·W` 格
-（`preP` 5 + 内壁 1 + 两格 `cellP` = 16 格），回退却在 `lk 5`（只按一格算）。 -/
-example :
-    ((setupTM M1 0 5 1).run 62 ((setupTM M1 0 5 1).init [true])).state
-      = Sum.inl (StCtx.lk 5 (StCtx.mg 1))
-    ∧ ((setupTM M1 0 5 1).run 62 ((setupTM M1 0 5 1).init [true])).left.length = 16
-    ∧ ((setupTM M1 0 5 1).run 62 ((setupTM M1 0 5 1).init [true])).right = [hz] := by
-  decide
-
-/-- **实测②（反例）**：`W=5、m=1`、输入 `[true]`：`300` 步后仍卡在 `mg 0` 的 `sh .seek`
-（尾墙 `hs` 已被第二个 `wr (cellP)` 吃掉），此后每步只右移一格 ⇒ **永不停机**。 -/
-theorem setupTM_never_halts (t : ℕ) (ht : 300 ≤ t) :
-    ((setupTM M1 0 5 1).run t ((setupTM M1 0 5 1).init [true])).state ≠ Sum.inl StCtx.dead := by
-  have hstate : ((setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])).state
-      = Sum.inl (StCtx.sh StSh.seek NXT) := by decide
-  have hright : ((setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])).right = [] := by
-    decide
-  have hhead : ((setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])).head = hz := by
-    decide
-  have hcfg : (setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])
-      = ⟨Sum.inl (StCtx.sh StSh.seek NXT),
-          ((setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])).left, hz, []⟩ := by
-    conv_lhs =>
-      rw [show (setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])
-          = ⟨((setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])).state,
-             ((setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])).left,
-             ((setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])).head,
-             ((setupTM M1 0 5 1).run 300 ((setupTM M1 0 5 1).init [true])).right⟩ from rfl]
-    rw [hstate, hhead, hright]
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le ht
-  cases k with
-  | zero =>
-    rw [hstate]
-    intro h
-    exact absurd h (by simp)
-  | succ j =>
-    rw [TM.run_add, hcfg, seek_state M1 0 5 1 _ (j + 1) _]
-    intro h
-    exact absurd h (by simp)
+        ((setupTM M dflt W m).step ⟨Sum.inl (StCtx.sh w StSh.seek next), L, hz, []⟩)).state
+        = Sum.inl (StCtx.sh w StSh.seek next) from by rw [hstep]; exact ih (hz :: L))
 
 end SetupTM
 end PvsNP
