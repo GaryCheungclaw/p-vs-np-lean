@@ -1319,3 +1319,18 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.RearmLoop.rearmer_stateOut
 #print axioms PvsNP.RearmLoop.rearmer_close_pass
 #print axioms PvsNP.RearmLoop.rearmer_full_run
+
+-- P18（2026-11-29，第六棒）：整条 prep 链焊死（kick / cMove_noHalt / mulTape 空白填充 / 六台真串）
+#print axioms PvsNP.PrepFullH.blk_cons
+#print axioms PvsNP.PrepFullH.srOutTape_eq_mbEntry
+#print axioms PvsNP.PrepFullH.kick_run
+#print axioms PvsNP.PrepFullH.kick_noHalt
+#print axioms PvsNP.PrepFullH.cMove_walk_state
+#print axioms PvsNP.PrepFullH.cMove_noHalt
+#print axioms PvsNP.PrepFullH.mulTape_pad_run
+#print axioms PvsNP.PrepFullH.mbWall_run
+#print axioms PvsNP.PrepFullH.srMbWall_run
+#print axioms PvsNP.PrepFullH.mulSrMbWall_run
+#print axioms PvsNP.PrepFullH.kickMulSrMbWall_run
+#print axioms PvsNP.PrepFullH.full_run
+#print axioms PvsNP.PrepFullH.prepFull_run
