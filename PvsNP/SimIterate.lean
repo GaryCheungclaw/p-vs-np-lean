@@ -135,5 +135,85 @@ theorem stepDynTM_run_nirrel (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W a b : �
     (t : ℕ) (cfg : Cfg (StR k K) ΓH) :
     (stepDynTM M dflt W a).run t cfg = (stepDynTM M dflt W b).run t cfg := rfl
 
+/-! ## 3. 一轮的几何前提 -/
+
+/-- 一轮跑得通的几何前提（迭代时对轨迹逐点供给）。
+
+* `hq1`/`hq2`：被仿真机未停机（闸门不开，才会跑整轮）；
+* `hWg`：写回的新符号塞得进一格（`+3` 是格内头部/尾部的余量）；
+* `hv`：当前头格符号塞得下；
+* `he`：状态段够长 —— 编码里 `n' = P - c.state.val`，新状态段要放得下 `q'.val + 1` 个 `ho`；
+* `hr`/`hl`：右带、左带都至少有一格（`move` 的 `right`/`left` 分支要用），
+  且这两格的值塞得下；`left` 还要左带**再往里**至少有一格（`Rep` 的左格区不能空）。 -/
+structure StepOk (M : TM (Fin k) (Fin K)) (W P : ℕ) (c : Cfg (Fin k) (Fin K)) : Prop where
+  hq1 : c.state ≠ M.accept
+  hq2 : c.state ≠ M.reject
+  hWg : (M.δ c.state c.head).2.1.val + 3 ≤ W
+  hv : c.head.val + 2 ≤ W
+  he : (M.δ c.state c.head).1.val + 1 ≤ P - c.state.val
+  hr : ∃ (u : Fin K) (rs : List (Fin K)), c.right = u :: rs ∧ u.val + 2 ≤ W
+  hl : ∃ (w : Fin K) (ls : List (Fin K)), c.left = w :: ls ∧ w.val + 2 ≤ W
+        ∧ (ls.map Fin.val).reverse ≠ []
+
+/-! ## 4. 一轮推进 = `costOf` 步 -/
+
+/-- **一轮推进**：`costOf` 步后 `entry` 态按 `M.run 1` 前进、`Rep` 保持（`n'` 用 `P - q`）。 -/
+theorem sim_round (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W P : ℕ)
+    (c : Cfg (Fin k) (Fin K)) (L1 T : List ΓH)
+    (hrep : Rep W (P - c.state.val) c L1 T)
+    (hW : 2 ≤ W) (hok : StepOk M W P c) :
+    ∃ T' : List ΓH,
+      Rep W (P - (M.run 1 c).state.val) (M.run 1 c) L1 T' ∧
+      (stepDynTM M dflt W (P - c.state.val)).run (costOf W P M c)
+        ⟨StR.entry c.state c.head, L1, hs, T⟩
+      = ⟨StR.entry (M.run 1 c).state (M.run 1 c).head, L1, hs, T'⟩ := by
+  rcases hd : M.δ c.state c.head with ⟨q', g', d⟩
+  have hWg : g'.val + 3 ≤ W := by
+    have h := hok.hWg
+    rw [hd] at h
+    exact h
+  have he : q'.val + 1 ≤ P - c.state.val := by
+    have h := hok.he
+    rw [hd] at h
+    exact h
+  have hnh : ¬ M.halted c := by
+    unfold TM.halted
+    rintro (h | h)
+    · exact hok.hq1 h
+    · exact hok.hq2 h
+  have hPn : (P - c.state.val) + c.state.val = P := by have := hok.he; omega
+  cases d
+  · -- `left`
+    obtain ⟨u, rs, hr, hu⟩ := hok.hr
+    obtain ⟨w, ls, hl, hw, hne0⟩ := hok.hl
+    have hrun : M.run 1 c = ⟨q', ls, w, g' :: c.right⟩ :=
+      run_one_left M c hnh q' g' w ls hd hl
+    obtain ⟨T', hrep', heq⟩ :=
+      rep_round_left M dflt W (P - c.state.val) c L1 T hrep hok.hq1 hok.hq2 q' g' u w rs ls
+        hd hr hl hW hWg hok.hv hu hw hne0 he
+    refine ⟨T', ?_, ?_⟩
+    · simpa [hPn, hrun] using hrep'
+    · simpa [costOf_eq_left W P M c q' g' w ls hd hl, hrun] using heq
+  · -- `right`
+    obtain ⟨u, rs, hr, hu⟩ := hok.hr
+    have hrun : M.run 1 c = ⟨q', g' :: c.left, u, rs⟩ :=
+      run_one_right M c hnh q' g' u rs hd hr
+    obtain ⟨T', hrep', heq⟩ :=
+      rep_round_right M dflt W (P - c.state.val) c L1 T hrep hok.hq1 hok.hq2 q' g' u rs
+        hd hr hW hWg hok.hv hu he
+    refine ⟨T', ?_, ?_⟩
+    · simpa [hPn, hrun] using hrep'
+    · simpa [costOf_eq_right W P M c q' g' hd, hrun, rightHead, hr] using heq
+  · -- `stay`
+    obtain ⟨u, rs, hr, hu⟩ := hok.hr
+    have hrun : M.run 1 c = ⟨q', c.left, g', c.right⟩ :=
+      run_one_stay M c hnh q' g' hd
+    obtain ⟨T', hrep', heq⟩ :=
+      rep_round_stay M dflt W (P - c.state.val) c L1 T hrep hok.hq1 hok.hq2 q' g' u rs
+        hd hr hW hWg hok.hv hu he
+    refine ⟨T', ?_, ?_⟩
+    · simpa [hPn, hrun] using hrep'
+    · simpa [costOf_eq_stay W P M c q' g' hd, hrun] using heq
+
 end SimIterate
 end PvsNP
