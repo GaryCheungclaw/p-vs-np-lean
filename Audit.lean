@@ -1121,3 +1121,22 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.DecSemNil.decP_accept_imp_nil
 #print axioms PvsNP.DecSemNil.decP_accept_iff_nil
 #print axioms PvsNP.DecSemNil.decP_accept_iff_nil_default
+
+-- E8a 空间账（SpaceBound，2026-11-28）：通用带长增长 + 非空白格多项式界
+#print axioms PvsNP.SpaceBound.step_totalLen_le
+#print axioms PvsNP.SpaceBound.run_totalLen_le
+#print axioms PvsNP.SpaceBound.totalLen_init_le
+#print axioms PvsNP.SpaceBound.nbnd_le_totalLen
+#print axioms PvsNP.SpaceBound.run_nbnd_le
+#print axioms PvsNP.SpaceBound.costOf_le_40
+#print axioms PvsNP.SpaceBound.sum_costOf_le
+#print axioms PvsNP.SpaceBound.expandSteps_le
+#print axioms PvsNP.SpaceBound.setupSteps_le
+#print axioms PvsNP.SpaceBound.setupStepsNil_le
+#print axioms PvsNP.SpaceBound.padLSteps_le
+#print axioms PvsNP.SpaceBound.padRGSteps_le
+#print axioms PvsNP.SpaceBound.pad_run_len_le
+#print axioms PvsNP.SpaceBound.decPSteps_le
+#print axioms PvsNP.SpaceBound.decPStepsNil_le
+#print axioms PvsNP.SpaceBound.decP_space_bound
+#print axioms PvsNP.SpaceBound.decP_space_bound_nil
