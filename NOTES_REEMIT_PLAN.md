@@ -32,7 +32,7 @@ hx  hz^j   ho^v   hz   ho^j   hz^(v+1)   hx   D
 
 * `round_last`（`v = 1` 最后一格）→ `allSteps` / `copyAll_run` / `copy_run` / `copy_tape_out` / 2 个 `decide`（= ① `reemitCopy_run`）。
   设计已定、代码已写，卡在 `round_last` 中间格局手抄差一格 `hz` 的**配平**（不是设计问题）。
-  尾巴逐字存在 `scratch/ReemitH_tail_20261129.txt`，下一棒对齐即可。
+  尾巴存在 `scratch/ReemitH_tail_20261129.txt`（**注意：这份尾巴里 `round_last` 的中间格局被一次批量替换弄脏了，`hz ::` 的数量要按 `atSrc`/`atDone` 的几何重新数一遍**，别直接信）。
 * `reemitTwo_run`（`A B ↦ B A`，= ②）。见 §4。
 
 ## §3 推广到 9 段：段索引序列怎么编码在带上
