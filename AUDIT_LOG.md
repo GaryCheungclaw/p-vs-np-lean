@@ -1,5 +1,18 @@
 # 质检记录（WORKFLOW.md 六项协议）
 
+## 2026-11-28 12:0x — D6（`3b93410` 右垫 + `SimBound` 步数界）
+
+| 项 | 结果 |
+|---|---|
+| 1 陈述对照 | ✅ `sim_init_halts2` 的入口 = `sim_init_halts` 的入口把 `initPad`/`initEnc` 换成 `initPadR`/`initEncR`（两侧各垫 `n+1`）；出口的 `Rep W (P - state.val) (M.run n 垫过配置) [] T_final` 与 `SimIterate.sim_iterate` 出口逐字一致；新增 `Pad2` 余量 (`1 ≤ jl ≤ n+1`, `1 ≤ jr ≤ n+1`)。`sim_init_halts2_enc` 去垫后两项由 `lc_pad2`（左格区前 `jl` 格）与 `rc_pad2`（右格区后 `jr` 格）钉死。`sim_steps_bound` 的常数 `6P+4W(n+1+|x|+n)+4W+2k+2K+47` 与 `costOf_le` 逐项对上（`4W·|left|` 换成 `4W·(n+1+|x|+n)`） |
+| 2 假设审查 | ✅ `hW`/`hK`/`hP` 是宽度/状态段长度前置；`hnh`/`hstop` 是真的停机前提。**`hrt`（右带全程非空）已删**：`grep '≠ []' PvsNP/SimBound.lean` 无命中，`sim_init_halts2` 签名只有 6 条前提。右垫 `jr ≥ 1` 由 `pad2_run_info` 的 `jr - i ≤ jr'` 兜住 `StepOk.hr` |
+| 3 反作弊 | ✅ 无 `axiom`/`admit`/`native_decide`/`unsafe`/`implemented_by`/`extern`/`sorry`；`Audit.lean` 856 条定理公理全在白名单（含新增 20 条 SimBound） |
+| 4 数值核对 | ✅ 手算 `x=[false,true]`、`n=2`、`W=P=5`：上界 `2*(6·5+4·5·7+4·5+2·2+2·2+47)+1 = 2*245+1 = 491`；`decide` 实测 `ΣcostOf+1 = 279`，两条 `example` 各自编译期验证 |
+| 5 真跑 | ✅ 全量 build 3413 jobs 绿；`sim_init_steps_poly` 的 `demoInp` 实例把全部前提 `decide` 掉、并跑通结论 |
+| 6 文档 | ✅ `gate.sh` 三项全过（280 文件无假声称） |
+
+**结论：合格，已合并。** 备注：右垫是「对称 PadL」，`PadL` 要求 `right` 逐字相等、`PadR` 要求 `left` 逐字相等，两边同时垫时不能拆成两个 `PadL`/`PadR` 叠加，故另立 `Pad2`（两边各带一个余量），未改动 `SimInit.lean` 任何定义。
+
 ## 2026-11-26 22:5x — `oracle_261126`（OracleAsk：缺口 #3 判定）
 
 | 项 | 结果 |

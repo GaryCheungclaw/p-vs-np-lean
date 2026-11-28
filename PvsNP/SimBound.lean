@@ -451,5 +451,151 @@ theorem sim_init_halts2_enc (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W P n : ℕ
   refine ⟨T, jl, jr, rest, hjl1, hjl2, hjr1, hjr2, hrun, ?_⟩
   rw [hT, hvsL, hvsR, lc_pad2 M hpad, rc_pad2 M hpad, hpad.1, hpad.2.1]
 
+/-! ## 7. 左带长度的线性增长 -/
+
+/-- 一步后左带至多多一格。 -/
+theorem left_len_step (M : TM (Fin k) (Fin K)) (c : Cfg (Fin k) (Fin K)) :
+    (M.step c).left.length ≤ c.left.length + 1 := by
+  by_cases h : M.halted c
+  · rw [TM.step_of_halted M h]; omega
+  · rcases hd : M.δ c.state c.head with ⟨q', g', d⟩
+    simp only [TM.step, h, ↓reduceIte, hd]
+    cases d with
+    | stay => rw [mv_stay]; simp
+    | right =>
+        cases c.right with
+        | nil => rw [mv_right_nil]; simp
+        | cons u rs => rw [mv_right_cons]; simp
+    | left =>
+        cases c.left with
+        | nil => rw [mv_left_nil]; simp
+        | cons w ls => rw [mv_left_cons]; simp only [List.length_cons]; omega
+
+/-- 跑 `t` 步后左带至多长 `t` 格。 -/
+theorem left_len_run (M : TM (Fin k) (Fin K)) :
+    ∀ (t : ℕ) (c : Cfg (Fin k) (Fin K)), (M.run t c).left.length ≤ c.left.length + t
+  | 0, c => by simp [TM.run]
+  | t + 1, c => by
+      have h := left_len_run M t (M.step c)
+      have h1 := left_len_step M c
+      rw [show M.run (t + 1) c = M.run t (M.step c) from rfl]
+      omega
+
+/-- 垫过配置（两侧各垫 `n+1`）跑 `i ≤ n` 步后左带长度不超过 `n+1+|x|+n`。 -/
+theorem padded_left_len (M : TM (Fin k) (Fin K)) (n i : ℕ) (x : List Bool) (hi : i ≤ n) :
+    (M.run i (initPadR M (n + 1) x)).left.length ≤ n + 1 + x.length + n := by
+  obtain ⟨-, -, jl', jr', -, hjb', -, -, hlf, -⟩ :=
+    pad2_run_info M (pad2_initPadR M (n + 1) x) i
+  have h1 := left_len_run M i (M.init x)
+  rw [init_left, List.length_nil] at h1
+  rw [hlf, List.length_append, List.length_replicate]
+  omega
+
+/-- 任何配置的左格区每格都塞得进 `W`（`K + 3 ≤ W`）。 -/
+theorem lc_width (W : ℕ) (hK : K + 3 ≤ W) (c : Cfg (Fin k) (Fin K)) :
+    ∀ v ∈ lc c, v + 2 ≤ W := by
+  intro v hv
+  rw [lc, List.mem_reverse] at hv
+  obtain ⟨w, -, hw⟩ := List.mem_map.mp hv
+  subst hw
+  have := w.isLt
+  omega
+
+/-- 垫过轨迹上逐点的 `StepOk`（`i < n` 时两侧垫宽各还剩 `≥ 2` / `≥ 1`）。 -/
+theorem stepOk_initPadR (M : TM (Fin k) (Fin K)) (W P n : ℕ) (x : List Bool)
+    (hW : 2 ≤ W) (hK : K + 3 ≤ W) (hP : 2 * k ≤ P)
+    (hnh : ∀ i < n, ¬ M.halted (M.run i (M.init x))) :
+    ∀ i < n, StepOk M W P (M.run i (initPadR M (n + 1) x)) := by
+  intro i hi
+  obtain ⟨hst, hhd, jl', jr', hjb, hjb', hjr, hjr', hlf, hrt⟩ :=
+    pad2_run_info M (pad2_initPadR M (n + 1) x) i
+  have hpad : Pad2 M jl' jr' (M.run i (initPadR M (n + 1) x)) (M.run i (M.init x)) :=
+    ⟨hst, hhd, hlf, hrt⟩
+  exact stepOk_pad2 M W P hpad (by omega) (by omega) hW hK hP (hnh i hi)
+
+/-! ## 8. `n` 轮总步数的显式上界 -/
+
+/-- **`n` 轮总步数的多项式上界**（显式常数，无 Big-O）：
+
+`Σ_{i<n} costOf + 1 ≤ n * (6P + 4W(n+1+|x|+n) + 4W + 2k + 2K + 47) + 1`。 -/
+theorem sim_steps_bound (M : TM (Fin k) (Fin K)) (W P n : ℕ) (x : List Bool)
+    (hW : 2 ≤ W) (hK : K + 3 ≤ W) (hP : 2 * k ≤ P)
+    (hok : ∀ i < n, StepOk M W P (M.run i (initPadR M (n + 1) x))) :
+    (∑ i ∈ Finset.range n, costOf W P M (M.run i (initPadR M (n + 1) x))) + 1
+      ≤ n * (6 * P + 4 * (W * (n + 1 + x.length + n)) + 4 * W + 2 * k + 2 * K + 47) + 1 := by
+  have hterm : ∀ i ∈ Finset.range n,
+      costOf W P M (M.run i (initPadR M (n + 1) x))
+        ≤ 6 * P + 4 * (W * (n + 1 + x.length + n)) + 4 * W + 2 * k + 2 * K + 47 := by
+    intro i hi
+    have hi' : i < n := Finset.mem_range.mp hi
+    have hs := hok i hi'
+    have hL := padded_left_len M n i x (le_of_lt hi')
+    have hqP : (M.run i (initPadR M (n + 1) x)).state.val ≤ P := by
+      have := hs.he
+      omega
+    have hWg : (M.δ (M.run i (initPadR M (n + 1) x)).state
+        (M.run i (initPadR M (n + 1) x)).head).2.1.val + 2 ≤ W := by
+      have := hs.hWg
+      omega
+    have hlc := lc_width (k := k) (K := K) W hK (M.run i (initPadR M (n + 1) x))
+    have hbound := costOf_le M W P _ hW hqP hlc hWg
+    have hmul : W * (M.run i (initPadR M (n + 1) x)).left.length
+        ≤ W * (n + 1 + x.length + n) := Nat.mul_le_mul_left W hL
+    omega
+  have hsum := Finset.sum_le_sum hterm
+  rw [Finset.sum_const, Finset.card_range, smul_eq_mul] at hsum
+  omega
+
+/-- **P vs NP 的载荷**：`M` 从 `M.init x` 跑 `n` 步进 accept/reject（前 `n` 步未停）⇒
+本机从两侧垫过的初始编码出发，跑 `Σ costOf + 1` 步停在 `.halt`，且该步数
+`≤ n * (6P + 4W(n+1+|x|+n) + 4W + 2k + 2K + 47) + 1`。 -/
+theorem sim_init_steps_poly (M : TM (Fin k) (Fin K)) (dflt : Fin K) (W P n : ℕ)
+    (x : List Bool)
+    (hW : 2 ≤ W) (hK : K + 3 ≤ W) (hP : 2 * k ≤ P)
+    (hnh : ∀ i < n, ¬ M.halted (M.run i (M.init x)))
+    (hstop : (M.run n (M.init x)).state = M.accept ∨
+      (M.run n (M.init x)).state = M.reject) :
+    ∃ (T_final : List ΓH) (jl jr : ℕ),
+      1 ≤ jl ∧ jl ≤ n + 1 ∧ 1 ≤ jr ∧ jr ≤ n + 1 ∧
+      Pad2 M jl jr (M.run n (initPadR M (n + 1) x)) (M.run n (M.init x)) ∧
+      ((stepDynTM M dflt W (P - M.start.val)).run
+        ((∑ i ∈ Finset.range n, costOf W P M (M.run i (initPadR M (n + 1) x))) + 1)
+        ⟨StR.entry M.start (M.init x).head, [], hs,
+          initEncR M W (P - M.start.val) (n + 1) x⟩
+        = ⟨StR.halt, [], hs, T_final⟩) ∧
+      ((∑ i ∈ Finset.range n, costOf W P M (M.run i (initPadR M (n + 1) x))) + 1
+        ≤ n * (6 * P + 4 * (W * (n + 1 + x.length + n)) + 4 * W + 2 * k + 2 * K + 47) + 1) := by
+  obtain ⟨T, hrun, -, jl, jr, hjl1, hjl2, hjr1, hjr2, hpad⟩ :=
+    sim_init_halts2 M dflt W P n x hW hK hP hnh hstop
+  have hbound := sim_steps_bound M W P n x hW hK hP (stepOk_initPadR M W P n x hW hK hP hnh)
+  exact ⟨T, jl, jr, hjl1, hjl2, hjr1, hjr2, hpad, hrun, hbound⟩
+
+/-! ## 9. 实测（`demoInp`、`x = [false, true]`、`n = 2`、`W = P = 5`） -/
+
+open PvsNP.SimInit in
+/-- 同一台玩具机/输入/参数满足 `sim_init_steps_poly` 的**全部**前提（垫宽 1..n+1）。 -/
+example : ∃ (T : List ΓH) (jl jr : ℕ), 1 ≤ jl ∧ jl ≤ 2 + 1 ∧ 1 ≤ jr ∧ jr ≤ 2 + 1 := by
+  obtain ⟨T, jl, jr, h1, h2, h3, h4, -⟩ :=
+    sim_init_steps_poly demoInp 0 5 5 2 [false, true] (by decide) (by decide) (by decide)
+      (by intro i hi; interval_cases i <;> decide) (by decide)
+  exact ⟨T, jl, jr, h1, h2, h3, h4⟩
+
+open PvsNP.SimInit in
+/-- 数值：`Σ costOf + 1` 就是 279。 -/
+example :
+    (∑ i ∈ Finset.range 2, costOf 5 5 demoInp
+      (demoInp.run i (initPadR demoInp 3 [false, true]))) + 1 = 279 := by
+  set_option maxRecDepth 1000000 in
+  decide
+
+open PvsNP.SimInit in
+/-- 数值：279 落在 `sim_steps_bound` 给的 491 以内。 -/
+example :
+    (∑ i ∈ Finset.range 2, costOf 5 5 demoInp
+      (demoInp.run i (initPadR demoInp 3 [false, true]))) + 1
+      ≤ 2 * (6 * 5 + 4 * (5 * (2 + 1 + 2 + 2)) + 4 * 5 + 2 * 2 + 2 * 2 + 47) + 1 := by
+  set_option maxRecDepth 1000000 in
+  decide
+
 end SimBound
 end PvsNP
