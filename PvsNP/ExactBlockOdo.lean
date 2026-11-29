@@ -2065,4 +2065,192 @@ theorem odoInc_val {n : ℕ} :
           omega
         simp only [odoVal, Nat.zero_add, hih, hmul]
 
+/-! ## §13 里程表算术（二）：保长 · 值界 · `none` 判据 · 迭代值
+
+`§12.3` 的 `odoInc_bound` / `odoInc_val` 只说「成功时值 +1」。要给出
+「总 tick 数 `n^d`」还差三件事：`odoInc` 保长（位数不变 ⇒ 模数 `n^d` 不变）、
+值有界（`odoVal < n^d`）、以及 `none` 判据（各位全 `n-1`）。补齐后可迭代：
+从全 `0` 出发走 `t < n^d` 步，值恰为 `t` 且始终不溢出。 -/
+
+/-- `odoInc` 保长。 -/
+theorem odoInc_length {n : ℕ} :
+    ∀ {bs : List ℕ}, ∀ bs', odoInc n bs = some bs' → bs'.length = bs.length := by
+  intro bs
+  induction bs with
+  | nil =>
+    intro bs' h
+    simp only [odoInc] at h
+    exact absurd h (by simp)
+  | cons a as ih =>
+    intro bs' h
+    simp only [odoInc] at h
+    by_cases hc : a + 1 < n
+    · rw [if_pos hc] at h
+      simp only [Option.some.injEq] at h
+      subst h
+      simp only [List.length_cons]
+    · rw [if_neg hc] at h
+      rcases he : odoInc n as with _ | t
+      · rw [he] at h
+        exact absurd h (by simp)
+      · rw [he] at h
+        simp only [Option.map_some, Option.some.injEq] at h
+        subst h
+        have hih := ih t he
+        simp only [List.length_cons]
+        omega
+
+/-- 每位都是 `n-1` 时值 `+1` 恰为 `n^k`（不用减法，后面更好用）。 -/
+theorem odoVal_all_last {n : ℕ} (hn : 1 ≤ n) :
+    ∀ (bs : List ℕ), (∀ b ∈ bs, b = n - 1) → odoVal n bs + 1 = n ^ bs.length := by
+  intro bs
+  induction bs with
+  | nil =>
+    intro _
+    simp only [odoVal, List.length_nil, Nat.pow_zero]
+  | cons a as ih =>
+    intro h
+    have ha : a = n - 1 := h a (List.mem_cons_self ..)
+    have has : ∀ b ∈ as, b = n - 1 := fun b hb => h b (List.mem_cons_of_mem a hb)
+    have hih := ih has
+    have h2 : ((n - 1) + n * odoVal n as) + 1 = n * (odoVal n as + 1) := by
+      rw [Nat.mul_add, Nat.mul_one]
+      omega
+    have h3 : n * (odoVal n as + 1) = n ^ (as.length + 1) := by
+      rw [hih, Nat.pow_succ']
+    simp only [odoVal, List.length_cons]
+    rw [ha, h2, h3]
+
+/-- 每位都 `< n` 时值 `< n^k`（`k` = 位数）。 -/
+theorem odoVal_lt {n : ℕ} (hn : 1 ≤ n) :
+    ∀ (bs : List ℕ), (∀ b ∈ bs, b < n) → odoVal n bs < n ^ bs.length := by
+  intro bs
+  induction bs with
+  | nil =>
+    intro _
+    simp only [odoVal, List.length_nil, Nat.pow_zero]
+    omega
+  | cons a as ih =>
+    intro hb
+    have ha : a < n := hb a (List.mem_cons_self ..)
+    have has : ∀ y ∈ as, y < n := fun y hy => hb y (List.mem_cons_of_mem a hy)
+    have hv := ih has
+    simp only [odoVal, List.length_cons, Nat.pow_succ']
+    have h1 : a + n * odoVal n as < n * (odoVal n as + 1) := by
+      have h2 : n * (odoVal n as + 1) = n + n * odoVal n as := by
+        rw [Nat.mul_add, Nat.mul_one, Nat.add_comm]
+      omega
+    have h3 : n * (odoVal n as + 1) ≤ n * n ^ as.length :=
+      Nat.mul_le_mul_left n (by omega)
+    omega
+
+/-- `odoInc` 溢出 ⇔ 每位都是 `n-1`。 -/
+theorem odoInc_none {n : ℕ} :
+    ∀ {bs : List ℕ}, (∀ b ∈ bs, b < n) → (odoInc n bs = none ↔ ∀ b ∈ bs, b = n - 1) := by
+  intro bs
+  induction bs with
+  | nil =>
+    intro _
+    simp only [odoInc]
+    simp
+  | cons a as ih =>
+    intro hb
+    have ha : a < n := hb a (List.mem_cons_self ..)
+    have has : ∀ y ∈ as, y < n := fun y hy => hb y (List.mem_cons_of_mem a hy)
+    have hmem : (∀ b ∈ a :: as, b = n - 1) ↔ a = n - 1 ∧ ∀ b ∈ as, b = n - 1 := by
+      constructor
+      · intro h
+        exact ⟨h a (List.mem_cons_self ..), fun b hbm => h b (List.mem_cons_of_mem a hbm)⟩
+      · rintro ⟨h1, h2⟩ b hb
+        rcases List.mem_cons.mp hb with hba | hbm
+        · rw [hba]; exact h1
+        · exact h2 b hbm
+    rw [hmem]
+    simp only [odoInc]
+    by_cases hc : a + 1 < n
+    · rw [if_pos hc]
+      constructor
+      · intro h; exact absurd h (by simp)
+      · rintro ⟨h1, _⟩; omega
+    · rw [if_neg hc]
+      constructor
+      · intro h
+        rcases he : odoInc n as with _ | t
+        · rw [he] at h
+          exact ⟨by omega, (ih has).mp he⟩
+        · rw [he] at h
+          exact absurd h (by simp)
+      · rintro ⟨h1, h2⟩
+        rw [(ih has).mpr h2]
+        rfl
+
+/-- 迭代加一 `t` 次（`odoInc` 溢出则停在原地）。 -/
+def odoIter (n : ℕ) : ℕ → List ℕ → List ℕ
+  | 0, bs => bs
+  | t + 1, bs => odoIter n t ((odoInc n bs).getD bs)
+
+/-- 迭代保长。 -/
+theorem odoIter_length {n : ℕ} (hn : 1 ≤ n) :
+    ∀ (t : ℕ) (bs : List ℕ), (∀ b ∈ bs, b < n) → (odoIter n t bs).length = bs.length := by
+  intro t
+  induction t with
+  | zero => intro bs _; rfl
+  | succ k ih =>
+    intro bs hb
+    rcases he : odoInc n bs with _ | bs'
+    · rw [odoIter, he, Option.getD_none]
+      exact ih bs hb
+    · rw [odoIter, he, Option.getD_some]
+      rw [ih bs' (odoInc_bound hb bs' he)]
+      exact odoInc_length bs' he
+
+/-- **迭代值**：位数 `k`、各位 `< n`、`值 + t < n^k` ⇒ 走 `t` 步后值恰 `值 + t`。
+这是「总 tick 数 `n^d`」的归纳核心。 -/
+theorem odoIter_val {n : ℕ} (hn : 1 ≤ n) :
+    ∀ (t : ℕ) (bs : List ℕ), (∀ b ∈ bs, b < n) → odoVal n bs + t < n ^ bs.length →
+      odoVal n (odoIter n t bs) = odoVal n bs + t := by
+  intro t
+  induction t with
+  | zero =>
+    intro bs _ _
+    rfl
+  | succ k ih =>
+    intro bs hb hlt
+    have hne : odoInc n bs ≠ none := by
+      intro h
+      have hall := (odoInc_none hb).mp h
+      have hv := odoVal_all_last hn bs hall
+      omega
+    rcases he : odoInc n bs with _ | bs'
+    · exact absurd he hne
+    · rw [odoIter, he, Option.getD_some]
+      have hval : odoVal n bs' = odoVal n bs + 1 := odoInc_val hb bs' he
+      have hb' : ∀ b ∈ bs', b < n := odoInc_bound hb bs' he
+      have hlen : bs'.length = bs.length := odoInc_length bs' he
+      have hlt' : odoVal n bs' + k < n ^ bs'.length := by
+        rw [hlen, hval]
+        omega
+      rw [ih bs' hb' hlt', hval]
+      omega
+
+/-- 全 `0` 块的值为 `0`。 -/
+theorem odoVal_zeros (n : ℕ) : ∀ (d : ℕ), odoVal n (List.replicate d 0) = 0 := by
+  intro d
+  induction d with
+  | zero => rfl
+  | succ k ih =>
+    rw [List.replicate_succ, odoVal, ih, Nat.mul_zero, Nat.add_zero]
+
+/-- **总 tick 数 `n^d`**（算术版）：从全 `0`（`d` 位）出发，`t < n^d` 时走 `t` 步的值恰为 `t`。 -/
+theorem odoIter_zeros {n d : ℕ} (hn : 1 ≤ n) (t : ℕ) (ht : t < n ^ d) :
+    odoVal n (odoIter n t (List.replicate d 0)) = t := by
+  have hz := odoVal_zeros n d
+  have hb : ∀ b ∈ List.replicate d 0, b < n := by
+    intro b hb
+    rw [List.eq_of_mem_replicate hb]
+    omega
+  have hlen : (List.replicate d 0).length = d := List.length_replicate
+  have h := odoIter_val hn t (List.replicate d 0) hb (by rw [hz, hlen]; omega)
+  rw [h, hz, Nat.zero_add]
+
 end PvsNP
