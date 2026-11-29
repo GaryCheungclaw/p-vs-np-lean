@@ -21,16 +21,21 @@ import PvsNP.SpaceSim
 
 ## 机器（三段）
 
-1. **相 0**（`ps`, `ph i`, `hq`）：右行过一元块 `1^m` 到远端空白，
-   写占位块 `0^L`（`L = |tab|`），再左行回左端、右移一格停在标记上。
-2. **主循环**（`rw`, `l0`, `l1`, `gs2`, `gl2`）：从「标记在位置 `k`」出发：
-   右行到远端空白写一个 `0`（这就是一个计数器格），左行回标记，
-   然后把标记右挪一格（`0 1 → 1 0`）。`m` 轮后标记在位置 `m`，
-   带子 = `1^m 0 0^L 0^m`。
-3. **末相**（`fl i`, `hk`）：用 `tab` 覆盖占位块，左行归位到左端、右移一格，
-   停机在**接受态**、头在内容第一个符号上。
+记 `L = |tab| > 0`、带子（`1^k` = `replicate k (some true)`、`0^j` = `replicate j (some false)`）：
 
-步数：`3m² + 2mL + 8m + 4L + 6`；状态数 `2L + 9`（只依赖 `tab`，与 `m` 无关）。
+1. **相 0**（`ps`, `ph i`, `hq`）：右行过一元块 `1^m` 到远端空白，
+   写占位块 `0^L`，再左行回左端、右移一格停在标记 `0` 上（状态 `rw`）。
+   此时带子 = `1^m 0 0^L`。
+2. **主循环**（第 `k` 轮，`k < m`，带子 = `1^k 0 1^{m-k} 0^L 0^k`，头在标记上）：
+   ① `rw`/`ck` 测试标记右邻是否 `1`（否则进末相）；
+   ② `rw2` 右行到远端空白、写一个 `0`（第 `k+1` 个计数格）；
+   ③ `l0`/`l1` 左行过 `0` 段与 `1` 段回到标记；
+   ④ `l1`/`gl` 把标记右挪一格（`0 1 → 1 0`）。
+3. **末相**（`fl i`, `hk`）：用 `tab` 逐格覆盖占位块，左行归位到左端、右移一格，
+   停机在**接受态**、头在内容第一个符号上。带子 = `1^m 0 tab 0^m`。
+
+步数：`2m² + 2mL + 8m + 4L + 6`（`L = |tab|`）；状态数 `2L + 11`（只依赖 `tab`，与 `m` 无关）。
+空间：`≤ |out| + 2`（`|out| = 2m + L + 1`）。
 
 判据：零 sorry / 零 admit。
 -/
@@ -89,39 +94,42 @@ theorem entryTape_content {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
   unfold entryTape ctContent tabOf PvsNP.EnumLoop.encInput
   rfl
 
-/-! ## 1. 状态集 -/
+/-! ## 1. 状态集（`2L + 11` 个：11 个单态 + `ph`/`fl` 各 `L` 个） -/
 
 /-- `CT` 机的状态。`L = |tab|` 只出现在 `ph`/`fl` 的指标里。 -/
 inductive CtSt (L : ℕ) where
   | ps                    -- 相 0：右行过一元块
-  | ph (i : Fin L)        -- 相 0：写占位块的格 `i`
-  | hq                    -- 相 0：左行到左端
-  | rw                    -- 主循环：右行到远端空白
+  | ph (i : Fin L)        -- 相 0：写占位块第 `i` 格
+  | hq                    -- 相 0：左行到左端空白
+  | rw                    -- 主循环：标记上的测试入口
+  | ck                    -- 主循环：看标记右邻（`1` 续，`0` 收）
+  | rw2                   -- 主循环：右行到远端空白、写计数格
   | l0                    -- 主循环：左行过 `0` 段
-  | l1                    -- 主循环：左行过 `1` 段（回标记）
-  | gs2                   -- 主循环：标记右挪（第一笔）
-  | gl2                   -- 主循环：标记右挪（第二笔）
+  | l1                    -- 主循环：左行过 `1` 段 / 遇标记后挪第一笔
+  | gl                    -- 主循环：标记右挪第二笔
   | fl (i : Fin L)        -- 末相：用 `tab[i]` 覆盖占位
-  | hk                    -- 末相：左行到左端
+  | hk                    -- 末相：左行到左端空白
   | acc
   | rej
   deriving DecidableEq
 
-/-! ### 状态编码：`CtSt L ↪ Fin (2L+11)` -/
+/-! ### 状态编码 -/
 
+/-- 状态码 `CtSt L ↪ Fin (2L+11)`（用的正好是 `0..2L+10` 全部）。 -/
 def ctToFin {L : ℕ} : CtSt L → Fin (2 * L + 11)
   | .ps => ⟨0, by omega⟩
   | .ph i => ⟨1 + i.val, by have := i.isLt; omega⟩
   | .hq => ⟨1 + L, by omega⟩
   | .rw => ⟨2 + L, by omega⟩
-  | .l0 => ⟨3 + L, by omega⟩
-  | .l1 => ⟨4 + L, by omega⟩
-  | .gs2 => ⟨5 + L, by omega⟩
-  | .gl2 => ⟨6 + L, by omega⟩
-  | .fl i => ⟨7 + L + i.val, by have := i.isLt; omega⟩
-  | .hk => ⟨7 + 2 * L, by omega⟩
-  | .acc => ⟨8 + 2 * L, by omega⟩
-  | .rej => ⟨9 + 2 * L, by omega⟩
+  | .ck => ⟨3 + L, by omega⟩
+  | .rw2 => ⟨4 + L, by omega⟩
+  | .l0 => ⟨5 + L, by omega⟩
+  | .l1 => ⟨6 + L, by omega⟩
+  | .gl => ⟨7 + L, by omega⟩
+  | .fl i => ⟨8 + L + i.val, by have := i.isLt; omega⟩
+  | .hk => ⟨8 + 2 * L, by omega⟩
+  | .acc => ⟨9 + 2 * L, by omega⟩
+  | .rej => ⟨10 + 2 * L, by omega⟩
 
 /-- 换状态集的机器搬运。 -/
 def mapEquivTM {Q Q' Γ : Type} (e : Q ≃ Q') (M : TM Q Γ) : TM Q' Γ where
@@ -132,10 +140,196 @@ def mapEquivTM {Q Q' Γ : Type} (e : Q ≃ Q') (M : TM Q Γ) : TM Q' Γ where
   inp := M.inp
   δ q g := let r := M.δ (e.symm q) g; (e r.1, r.2.1, r.2.2)
 
-/-! ### 状态数 -/
+/-- 格局的状态经 `e` 搬运（带子不动）。 -/
+def mapCfg {Q Q' Γ : Type} (e : Q ≃ Q') (c : Cfg Q Γ) : Cfg Q' Γ :=
+  ⟨e c.state, c.left, c.head, c.right⟩
 
-/-- `CtSt L` 的基数上界（`ctToFin` 的码段长度）：`2L + 11`。 -/
-theorem ctToFin_range (L : ℕ) : 2 * L + 11 = 2 * L + 11 := rfl
+/-- `move` 与状态搬运交换。 -/
+theorem mapEquivTM_move {Q Q' Γ : Type} (e : Q ≃ Q') (M : TM Q Γ) (s : Q) (l : List Γ)
+    (a : Γ) (r : List Γ) (d : Dir) :
+    mapCfg e (M.move s l a r d) = (mapEquivTM e M).move (e s) l a r d := by
+  cases d with
+  | stay => rfl
+  | left => cases l <;> rfl
+  | right => cases r <;> rfl
+
+/-- **一步交换**：搬家机的 `step` = 原机 `step` 再搬状态（停机判定经 `e` 保持）。 -/
+theorem mapEquivTM_step {Q Q' Γ : Type} [DecidableEq Q] [DecidableEq Q'] (e : Q ≃ Q')
+    (M : TM Q Γ) (c : Cfg Q Γ) :
+    (mapEquivTM e M).step (mapCfg e c) = mapCfg e (M.step c) := by
+  rw [TM.step, TM.step]
+  by_cases h : M.halted c
+  · have h' : (mapEquivTM e M).halted (mapCfg e c) := by
+      simp only [TM.halted] at h ⊢
+      exact h.imp (congrArg e) (congrArg e)
+    rw [if_pos h, if_pos h']
+  · have h' : ¬ (mapEquivTM e M).halted (mapCfg e c) := by
+      simp only [TM.halted] at h ⊢
+      rintro (hh | hh)
+      · exact h (Or.inl (e.injective hh))
+      · exact h (Or.inr (e.injective hh))
+    rw [if_neg h, if_neg h']
+    simp only [mapCfg, mapEquivTM, e.symm_apply_apply]
+    exact (mapEquivTM_move e M _ _ _ _ _).symm
+
+/-- **整段搬运**：搬家机从「搬过的格局」跑 `n` 步 = 原机跑 `n` 步再搬状态。 -/
+theorem mapEquivTM_run {Q Q' Γ : Type} [DecidableEq Q] [DecidableEq Q'] (e : Q ≃ Q')
+    (M : TM Q Γ) (n : ℕ) (c : Cfg Q Γ) :
+    (mapEquivTM e M).run n (mapCfg e c) = mapCfg e (M.run n c) := by
+  induction n generalizing c with
+  | zero => rfl
+  | succ n ih => rw [TM.run, TM.run, mapEquivTM_step, ih]
+
+/-! ## 2. 机器本体 -/
+
+/-- `CT` 机（`tab` 是表段、`hL : 0 < |tab|`）。 -/
+def ctStTM (tab : List Bool) (hL : 0 < tab.length) : TM (CtSt tab.length) (Option Bool) where
+  start := .ps
+  accept := .acc
+  reject := .rej
+  blank := none
+  inp := some
+  δ := fun q g =>
+    match q with
+    | .ps => match g with
+      | none => (.ph ⟨0, hL⟩, none, Dir.stay)
+      | some _ => (.ps, g, Dir.right)
+    | .ph i =>
+      if h : i.val + 1 < tab.length then (.ph ⟨i.val + 1, h⟩, some false, Dir.right)
+      else (.hq, some false, Dir.left)
+    | .hq => match g with
+      | none => (.rw, none, Dir.right)
+      | some _ => (.hq, g, Dir.left)
+    | .rw => (.ck, some false, Dir.right)
+    | .ck => match g with
+      | some true => (.rw2, some true, Dir.right)
+      | _ => (.fl ⟨0, hL⟩, some false, Dir.stay)
+    | .rw2 => match g with
+      | none => (.l0, some false, Dir.left)
+      | some _ => (.rw2, g, Dir.right)
+    | .l0 => match g with
+      | some true => (.l1, some true, Dir.left)
+      | some false => (.l0, some false, Dir.left)
+      | none => (.rej, g, Dir.stay)
+    | .l1 => match g with
+      | some true => (.l1, some true, Dir.left)
+      | some false => (.gl, some true, Dir.right)
+      | none => (.rej, g, Dir.stay)
+    | .gl => (.rw, some false, Dir.stay)
+    | .fl i =>
+      if h : i.val + 1 < tab.length then (.fl ⟨i.val + 1, h⟩, some (tab.get i), Dir.right)
+      else (.hk, some (tab.get i), Dir.left)
+    | .hk => match g with
+      | none => (.acc, none, Dir.right)
+      | some _ => (.hk, g, Dir.left)
+    | .acc => (q, g, Dir.stay)
+    | .rej => (q, g, Dir.stay)
+
+/-! ## 3. 状态编码是双射，机器搬到 `Fin (2L+11)` -/
+
+/-- `ctToFin` 单射（12×12 分支，`Fin` 算术）。 -/
+theorem ctToFin_injective {L : ℕ} : Function.Injective (ctToFin (L := L)) := by
+  intro a b h
+  cases a <;> cases b <;>
+    simp only [ctToFin, Fin.ext_iff, CtSt.ph.injEq, CtSt.fl.injEq] at h ⊢ <;>
+    omega
+
+/-- `ctToFin` 满射（按码值分区间，`omega` 收每段）。 -/
+theorem ctToFin_surjective {L : ℕ} : Function.Surjective (ctToFin (L := L)) := by
+  intro k
+  by_cases h0 : k.val = 0
+  · exact ⟨.ps, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  by_cases h1 : k.val ≤ L
+  · refine ⟨.ph ⟨k.val - 1, by omega⟩, ?_⟩
+    simp only [ctToFin, Fin.ext_iff]; omega
+  by_cases h2 : k.val = L + 1
+  · exact ⟨.hq, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  by_cases h3 : k.val = L + 2
+  · exact ⟨.rw, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  by_cases h4 : k.val = L + 3
+  · exact ⟨.ck, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  by_cases h5 : k.val = L + 4
+  · exact ⟨.rw2, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  by_cases h6 : k.val = L + 5
+  · exact ⟨.l0, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  by_cases h7 : k.val = L + 6
+  · exact ⟨.l1, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  by_cases h8 : k.val = L + 7
+  · exact ⟨.gl, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  by_cases h9 : k.val < L + 8 + L
+  · refine ⟨.fl ⟨k.val - (L + 8), by omega⟩, ?_⟩
+    simp only [ctToFin, Fin.ext_iff]; omega
+  by_cases h10 : k.val = 8 + 2 * L
+  · exact ⟨.hk, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  by_cases h11 : k.val = 9 + 2 * L
+  · exact ⟨.acc, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+  · exact ⟨.rej, by simp only [ctToFin, Fin.ext_iff]; omega⟩
+
+/-- 状态集等同 `Fin (2L+11)`。 -/
+noncomputable def ctEquiv (L : ℕ) : CtSt L ≃ Fin (2 * L + 11) :=
+  Equiv.ofBijective (ctToFin (L := L)) ⟨ctToFin_injective, ctToFin_surjective⟩
+
+/-- 状态数（只依赖 `tab`，与 `m` 无关）。 -/
+def KCT (l : List ℕ) : ℕ := 2 * (tabOf l).length + 11
+
+/-- **`CT` 站的真机（`Fin (2L+11)` 形态）**：`ctStTM` 经状态双射搬运。 -/
+noncomputable def ctTM (tab : List Bool) (hL : 0 < tab.length) :
+    TM (Fin (2 * tab.length + 11)) (Option Bool) :=
+  mapEquivTM (ctEquiv tab.length) (ctStTM tab hL)
+
+/-- `ctTM` 与 `ctStTM` 的轨迹同步（带子不动、状态搬）。 -/
+theorem ctTM_run_map (tab : List Bool) (hL : 0 < tab.length) (n : ℕ)
+    (c : Cfg (CtSt tab.length) (Option Bool)) :
+    (ctTM tab hL).run n (mapCfg (ctEquiv tab.length) c)
+      = mapCfg (ctEquiv tab.length) ((ctStTM tab hL).run n c) :=
+  mapEquivTM_run (ctEquiv tab.length) (ctStTM tab hL) n c
+
+/-! ## 4. 步数闭式 -/
+
+/-- 步数：`2m² + 2mL + 8m + 4L + 6`（`L = |tab|`）。 -/
+def ctSteps (L m : ℕ) : ℕ := 2 * m * m + 2 * m * L + 7 * m + 4 * L + 6
+
+/-- 出口内容（`Bool` 版）：`1^m ++ [0] ++ tab ++ 0^m`。 -/
+def contentOf (tab : List Bool) (m : ℕ) : List Bool :=
+  List.replicate m true ++ [false] ++ tab ++ List.replicate m false
+
+/-- 出口三元组：头在内容第一个符号上、左文空。 -/
+def outOf (tab : List Bool) (m : ℕ) : Triple :=
+  ⟨[], (contentOf tab m).head!, (contentOf tab m).tail.map some⟩
+
+/-- 入口格局。 -/
+def startCfg (tab : List Bool) (hL : 0 < tab.length) (m : ℕ) :
+    Cfg (CtSt tab.length) (Option Bool) :=
+  ⟨.ps, [], some false, Ones m ++ [none]⟩
+
+/-! ### 真机数值校验（`decide`） -/
+
+/-- 三元组比较（`Triple` 没有 `DecidableEq`）。 -/
+def tripleEq (a b : Triple) : Bool :=
+  decide (a.left = b.left) && decide (a.head = b.head) && decide (a.right = b.right)
+
+/-- 去掉两端空白（只用于数值校验）。 -/
+def normTape (l : List (Option Bool)) : List (Option Bool) :=
+  let a := l.dropWhile (fun x => x == none)
+  (a.reverse.dropWhile (fun x => x == none)).reverse
+
+def checkOut (tab : List Bool) (hL : 0 < tab.length) (m : ℕ) : Bool :=
+  let M := ctStTM tab hL
+  let c := M.run (ctSteps tab.length m) (startCfg tab hL m)
+  (c.state == CtSt.acc) &&
+    decide (normTape (c.left.reverse ++ c.head :: c.right) = normTape (up (contentOf tab m)))
+
+#eval checkOut [false] (by decide) 0
+#eval checkOut [false] (by decide) 1
+#eval checkOut [false] (by decide) 2
+#eval checkOut [false] (by decide) 5
+#eval checkOut [true, false] (by decide) 3
+#eval checkOut [true, true, false] (by decide) 1
+#eval checkOut [false, false] (by decide) 0
+#eval checkOut [false, false] (by decide) 2
+#eval checkOut [true, false, true, false] (by decide) 4
+#eval ((ctStTM [true, false] (by decide)).run (ctSteps 2 1)
+    (startCfg [true, false] (by decide) 1)).state
 
 end SliceFamilyCT
 end PvsNP
