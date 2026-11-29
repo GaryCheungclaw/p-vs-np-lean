@@ -99,3 +99,18 @@ polyEval_run         : runKs n coeffs.reverse 0 (roundIn 0 n L) = roundIn (polyE
 polyEval_run_demo    : coeffs=[1,2,3], n=2 -> hw^17 (decide 真跑)          [.., Classical.choice, ..]
 步数：iterStepsS 递归名义值；量级 O(d*(n^d)^2)（未证闭式）
 零 sorry/admit。已存在 .lean 未改。
+
+== D12 (PvsNP/CoeffStream.lean) ==
+带子分带：[工作区 hw^c0 hm hw^c1 hm …] |cursor| [流 o^c z o^c' z …]；读一格 = 块内 o→hw（入工作区）+ 块后 z→hm（已读标记）
+coeffTM_run          : run (c+1) (cfH 0 W (o^c ++ z :: rest)) = cfH 2 (hm :: hw^c ++ W) rest      [propext]
+coeffTM_run_steps    : 同上，步数展开 c+1                                                        [propext]
+coeffTM_run_slack    : run (c+1+k) 同结果（c+1 恰好够用，停机冻结）                               [propext]
+countHw_run          : 工作区数 hw = c + 旧值                                                    [propext, Quot.sound]
+countHw_run_pure     : 干净工作区上读回正是 c                                                    [propext, Quot.sound]
+iterStepWithStream_run : 取数出口形直接喂 iterStep a n c，前提只有流形                            [propext]
+iterStepWithStream_next: 第 2 拍入口形由第 1 拍产出（W' = hm :: hw^c ++ W）                       [propext]
+iterStepWithStream_two : 两拍复合（只依赖 W, S）                                                  [propext]
+步数：coeffTMSteps c = c+1（线性于游标位置，与 W / rest 无关——定理对二者全参数化）
+decide 小例 5 条：流长1(c=2) / 流长2读第0,1块 / 流长3读第2块 / 空块 c=0
+剩余：入口初始化（roundIn → cfH 0 流形桥）、整条流水线步数闭式、终点 accept
+零 sorry/admit。已存在 .lean 未改。
