@@ -393,5 +393,346 @@ theorem simStepTape4_machine {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a :
   exact ⟨Fin.ext rfl, rfl,
     decSym_fin3 ⟨(entryOf U q a).sym, by have := (entryOf_bounds U q a).2.1; omega⟩, rfl⟩
 
+/-! ## §5 `shiftLeft`：变长左移（**本段价值**）
+
+`NOTES_L22_S5b.md` §4.3 的硬边界：「把长度无界的区段整体移一格」。
+
+本节的机器 `shiftTM`（8 状态、4 符号）老老实实做这件事：
+
+1. **右扫**：从左端起，一路右走到块尾的标记 `mk4`（`scan_run`）；
+2. **回身**：踩上标记的那一步把游标送回块尾格；
+3. **左搬**：携带搬一格往左走，**在标记上停**（`carry_run`）。
+
+于是块 `b :: bs` 左移一格 = `bs ++ [␣]`，块的两端标记一字不动。两处终止判据都是标记
+（右扫停在右标记、左搬停在左标记）——这正是 3 符号做不到的（`none`/`some` 只能标一处边界，
+且不能「边移边认边界」）。 -/
+
+
+/-- 「携带」状态：`carry v` = 状态号 `2 + v`。 -/
+def carry (v : Sym4) : Fin 8 := ⟨2 + (v : ℕ), by have := v.isLt; omega⟩
+
+theorem carry_val (v : Sym4) : ((carry v : Fin 8) : ℕ) = 2 + (v : ℕ) := rfl
+
+
+/-- 变长左移机：8 状态（0 右扫、1 回身、2..5 携带 4 符号、6 接受、7 拒绝）。 -/
+def shiftTM : TM (Fin 8) Sym4 where
+  start := ⟨0, by omega⟩
+  accept := ⟨6, by omega⟩
+  reject := ⟨7, by omega⟩
+  blank := sym0
+  inp := fun _ => sym0
+  δ := fun q a =>
+    match (q : ℕ) with
+    | 0 => if a = mk4 then (⟨1, by omega⟩, mk4, Dir.left)
+           else (⟨0, by omega⟩, a, Dir.right)
+    | 1 => (carry a, sym0, Dir.left)
+    | 2 => if a = mk4 then (⟨6, by omega⟩, mk4, Dir.right)
+           else (carry a, ⟨0, by omega⟩, Dir.left)
+    | 3 => if a = mk4 then (⟨6, by omega⟩, mk4, Dir.right)
+           else (carry a, ⟨1, by omega⟩, Dir.left)
+    | 4 => if a = mk4 then (⟨6, by omega⟩, mk4, Dir.right)
+           else (carry a, ⟨2, by omega⟩, Dir.left)
+    | 5 => if a = mk4 then (⟨6, by omega⟩, mk4, Dir.right)
+           else (carry a, ⟨3, by omega⟩, Dir.left)
+    | _ => (⟨7, by omega⟩, a, Dir.stay)
+
+theorem carry_ne_accept (v : Sym4) : carry v ≠ shiftTM.accept := by
+  intro h
+  have h2 : ((carry v : Fin 8) : ℕ) = 6 := by
+    have h3 := congrArg Fin.val h
+    simpa [shiftTM] using h3
+  rw [carry_val] at h2
+  omega
+
+theorem carry_ne_reject (v : Sym4) : carry v ≠ shiftTM.reject := by
+  intro h
+  have h2 : ((carry v : Fin 8) : ℕ) = 7 := by
+    have h3 := congrArg Fin.val h
+    simpa [shiftTM] using h3
+  rw [carry_val] at h2
+  omega
+
+/-- 非停机态（状态号不是 `6`/`7`）。 -/
+theorem shiftTM_not_halted {q : Fin 8} (ha : q ≠ shiftTM.accept) (hr : q ≠ shiftTM.reject)
+    (l : List Sym4) (a : Sym4) (r : List Sym4) :
+    ¬ shiftTM.halted ⟨q, l, a, r⟩ := by
+  intro h
+  unfold TM.halted at h
+  rcases h with h | h
+  · exact ha h
+  · exact hr h
+
+/-- `shiftTM.δ (carry v) a` 的闭式（`v` 分 4 值）。 -/
+theorem shiftTM_delta_carry (v : Sym4) (a : Sym4) :
+    shiftTM.δ (carry v) a
+      = if a = mk4 then (⟨6, by omega⟩, mk4, Dir.right)
+        else (carry a, v, Dir.left) := by
+  fin_cases v <;> simp only [carry, shiftTM]
+
+theorem shiftTM_delta_zero (a : Sym4) :
+    shiftTM.δ ⟨0, by omega⟩ a
+      = if a = mk4 then (⟨1, by omega⟩, mk4, Dir.left)
+        else (⟨0, by omega⟩, a, Dir.right) := rfl
+
+theorem shiftTM_delta_one (a : Sym4) :
+    shiftTM.δ ⟨1, by omega⟩ a = (carry a, sym0, Dir.left) := rfl
+
+/-- 一步的通用展开。 -/
+theorem shiftTM_step_of {q q' : Fin 8} {l : List Sym4} {a a' : Sym4} {r : List Sym4} {d : Dir}
+    (hh : ¬ shiftTM.halted ⟨q, l, a, r⟩) (hd : shiftTM.δ q a = (q', a', d)) :
+    shiftTM.step ⟨q, l, a, r⟩ = TM.move (M := shiftTM) q' l a' r d := by
+  unfold TM.step
+  rw [if_neg hh, hd]
+
+/-- 状态 `0` 遇非标记：写下原符号、右移一格。 -/
+theorem shiftTM_step0_sym {l r : List Sym4} {a : Sym4} (ha : a ≠ mk4) :
+    shiftTM.step ⟨⟨0, by omega⟩, l, a, r⟩
+      = ⟨⟨0, by omega⟩, a :: l, r.headD sym0, r.tailD []⟩ := by
+  rw [shiftTM_step_of (shiftTM_not_halted (by decide) (by decide) l a r)
+    (by rw [shiftTM_delta_zero, if_neg ha])]
+  cases r with
+  | nil => simp [TM.move, shiftTM, List.headD, List.tailD]
+  | cons b r' => simp [TM.move, shiftTM, List.headD, List.tailD]
+
+/-- 状态 `0` 遇标记：进状态 `1`、左移一格（左端无界：`l = []` 时长出一格 ␣）。 -/
+theorem shiftTM_step0_mark {l : List Sym4} {r : List Sym4} :
+    shiftTM.step ⟨⟨0, by omega⟩, l, mk4, r⟩
+      = ⟨⟨1, by omega⟩, l.tailD [], l.headD sym0, mk4 :: r⟩ := by
+  rw [shiftTM_step_of (shiftTM_not_halted (by decide) (by decide) l mk4 r)
+    (by rw [shiftTM_delta_zero, if_pos rfl])]
+  cases l with
+  | nil => simp [TM.move, shiftTM, List.headD, List.tailD]
+  | cons b l' => simp [TM.move, shiftTM, List.headD, List.tailD]
+
+/-- 状态 `1`：把 ␣ 写到块尾格、携带原符号左移。 -/
+theorem shiftTM_step1 {l : List Sym4} {a : Sym4} {r : List Sym4} :
+    shiftTM.step ⟨⟨1, by omega⟩, l, a, r⟩
+      = ⟨carry a, l.tailD [], l.headD sym0, sym0 :: r⟩ := by
+  rw [shiftTM_step_of (shiftTM_not_halted (by decide) (by decide) l a r)
+    (shiftTM_delta_one a)]
+  cases l with
+  | nil => simp [TM.move, shiftTM, List.headD, List.tailD]
+  | cons b l' => simp [TM.move, shiftTM, List.headD, List.tailD]
+
+/-- 携带态遇非标记：写下携带值、改携带为新读到者、左移一格。 -/
+theorem shiftTM_step_carry_sym {v a : Sym4} {l r : List Sym4} (ha : a ≠ mk4) :
+    shiftTM.step ⟨carry v, l, a, r⟩
+      = ⟨carry a, l.tailD [], l.headD sym0, v :: r⟩ := by
+  rw [shiftTM_step_of
+    (shiftTM_not_halted (carry_ne_accept v) (carry_ne_reject v) l a r)
+    (by rw [shiftTM_delta_carry, if_neg ha])]
+  cases l with
+  | nil => simp [TM.move, shiftTM, List.headD, List.tailD]
+  | cons b l' => simp [TM.move, shiftTM, List.headD, List.tailD]
+
+/-- 携带态遇标记：**停**（进接受态），写回标记、右移一格。 -/
+theorem shiftTM_step_carry_mark {v : Sym4} {l : List Sym4} {r : List Sym4} :
+    shiftTM.step ⟨carry v, l, mk4, r⟩
+      = ⟨⟨6, by omega⟩, mk4 :: l, r.headD sym0, r.tailD []⟩ := by
+  rw [shiftTM_step_of
+    (shiftTM_not_halted (carry_ne_accept v) (carry_ne_reject v) l mk4 r)
+    (by rw [shiftTM_delta_carry, if_pos rfl])]
+  cases r with
+  | nil => simp [TM.move, shiftTM, List.headD, List.tailD]
+  | cons b r' => simp [TM.move, shiftTM, List.headD, List.tailD]
+
+/-- **右扫**：从某格起一路右走到块尾标记，`|xs|+1` 步（终止判据 = 标记）。 -/
+theorem scan_run (xs : List Sym4) (l : List Sym4) (a : Sym4) (rest : List Sym4)
+    (ha : a ≠ mk4) (hxs : ∀ x ∈ xs, x ≠ mk4) :
+    (shiftTM).run (xs.length + 1) ⟨⟨0, by omega⟩, l, a, xs ++ (mk4 :: rest)⟩
+      = ⟨⟨0, by omega⟩, xs.reverse ++ (a :: l), mk4, rest⟩ := by
+  induction xs generalizing l a with
+  | nil =>
+    show shiftTM.step ⟨⟨0, by omega⟩, l, a, mk4 :: rest⟩ = _
+    rw [shiftTM_step0_sym ha]
+    simp only [List.headD_cons, List.tailD_cons, List.reverse_nil, List.nil_append]
+  | cons x xs ih =>
+    have hx : x ≠ mk4 := hxs x (by simp)
+    have hxs' : ∀ y ∈ xs, y ≠ mk4 := fun y hy => hxs y (List.mem_cons_of_mem x hy)
+    have hstep : shiftTM.step ⟨⟨0, by omega⟩, l, a, x :: (xs ++ (mk4 :: rest))⟩
+        = ⟨⟨0, by omega⟩, a :: l, x, xs ++ (mk4 :: rest)⟩ := by
+      rw [shiftTM_step0_sym ha]
+      simp only [List.headD_cons, List.tailD_cons]
+    show (shiftTM).run (xs.length + 1)
+        (shiftTM.step ⟨⟨0, by omega⟩, l, a, x :: (xs ++ (mk4 :: rest))⟩) = _
+    rw [hstep, ih (a :: l) x hx hxs']
+    rw [List.reverse_cons]
+    simp only [List.append_assoc, List.singleton_append]
+
+/-- 一步 `tail`：`(u ++ [a]).tail = u.tail ++ [a]`（`u` 非空）。 -/
+theorem tail_append_one {α : Type} {u : List α} {a : α} (hu : u ≠ []) :
+    (u ++ [a]).tail = u.tail ++ [a] :=
+  List.tail_append_singleton_of_ne_nil hu
+
+/-- **左搬**（携带一格的左向遍历，**在标记上停**）：`cells.reverse ++ [a]` 段左移一格
+（最右格填 `v`），标记与 `l₀` 一字不动。 -/
+theorem carry_run (v a : Sym4) (cells l₀ X : List Sym4) (ha : a ≠ mk4)
+    (hc : ∀ x ∈ cells, x ≠ mk4) :
+    PvsNP.UnivFinS4.tapeOf ((shiftTM).run (cells.length + 2)
+        ⟨carry v, cells ++ (mk4 :: l₀), a, X⟩)
+      = l₀.reverse ++ mk4 :: (((cells.reverse ++ [a]).tail ++ [v]) ++ X) := by
+  induction cells generalizing a v X with
+  | nil =>
+    have hstep1 : shiftTM.step ⟨carry v, mk4 :: l₀, a, X⟩ = ⟨carry a, l₀, mk4, v :: X⟩ := by
+      rw [shiftTM_step_carry_sym ha]
+      simp only [List.tailD_cons, List.headD_cons]
+    have hstep2 : shiftTM.step ⟨carry a, l₀, mk4, v :: X⟩
+        = ⟨⟨6, by omega⟩, mk4 :: l₀, v, X⟩ := by
+      rw [shiftTM_step_carry_mark]
+      simp only [List.headD_cons, List.tailD_cons]
+    show PvsNP.UnivFinS4.tapeOf (shiftTM.step (shiftTM.step ⟨carry v, mk4 :: l₀, a, X⟩)) = _
+    rw [hstep1, hstep2]
+    simp only [PvsNP.UnivFinS4.tapeOf, List.reverse_cons, List.nil_append, List.cons_append,
+      List.tail_cons, List.reverse_nil, List.append_assoc, List.singleton_append]
+  | cons c cells ih =>
+    have hc' : ∀ y ∈ cells, y ≠ mk4 := fun y hy => hc y (List.mem_cons_of_mem c hy)
+    have hstep : shiftTM.step ⟨carry v, c :: (cells ++ (mk4 :: l₀)), a, X⟩
+        = ⟨carry a, cells ++ (mk4 :: l₀), c, v :: X⟩ := by
+      rw [shiftTM_step_carry_sym ha]
+      simp only [List.tailD_cons, List.headD_cons]
+    have hc_sym : c ≠ mk4 := hc c (by simp)
+    have hih := ih (v := a) (a := c) (X := v :: X) hc_sym hc' 
+    show PvsNP.UnivFinS4.tapeOf
+        ((shiftTM).run (cells.length + 2)
+          (shiftTM.step ⟨carry v, c :: (cells ++ (mk4 :: l₀)), a, X⟩)) = _
+    rw [hstep, hih, List.reverse_cons,
+      tail_append_one (u := cells.reverse ++ [c]) (by simp)]
+    simp only [List.append_assoc, List.cons_append, List.singleton_append, List.nil_append]
+
+/-- 左搬的内容账：`u = bs'.reverse ++ [b]` 时，块（左视）= `u`，左移一格后拆掉头即 `bs'`。 -/
+theorem shiftContent (b : Sym4) (bs' : List Sym4) :
+    (((bs'.reverse ++ [b]).tailD []).reverse ++ [(bs'.reverse ++ [b]).headD sym0]).tail = bs' := by
+  have hu : bs'.reverse ++ [b] ≠ [] := by simp
+  have h1 : ((bs'.reverse ++ [b]).tailD ([] : List Sym4)).reverse ++ [(bs'.reverse ++ [b]).headD sym0]
+      = (bs'.reverse ++ [b]).reverse := by
+    cases h : bs'.reverse ++ [b] with
+    | nil => exact absurd h hu
+    | cons x xs =>
+      simp only [List.tailD_cons, List.headD_cons, List.reverse_cons]
+  rw [h1, List.reverse_append, List.reverse_singleton, List.reverse_reverse]
+  rfl
+
+/-- 两步拆分：`run (n+2) c = run n (step (step c))`（定义式）。 -/
+theorem run_two {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (n : ℕ) (c : Cfg Q Γ) :
+    M.run (n + 2) c = M.run n (M.step (M.step c)) := rfl
+
+theorem tailD_append_one {α : Type} {u : List α} {a : α} (hu : u ≠ []) :
+    (u ++ [a]).tailD [] = u.tailD [] ++ [a] := by
+  cases u with
+  | nil => exact absurd rfl hu
+  | cons x xs => rfl
+
+theorem headD_append_one {α : Type} {u : List α} {a d : α} (hu : u ≠ []) :
+    (u ++ [a]).headD d = u.headD d := by
+  cases u with
+  | nil => exact absurd rfl hu
+  | cons x xs => rfl
+
+/-- **块尾定位 + 回身 + 左搬**：从 `⟨0, bs.reverse ++ (b :: [mk4]), mk4, rest⟩` 起，
+`|bs|+3` 步内把块 `b :: bs` 左移一格（终止判据：两处都是标记）。 -/
+theorem back_run (b : Sym4) (bs rest : List Sym4) (hb : b ≠ mk4)
+    (hbs : ∀ x ∈ bs, x ≠ mk4) :
+    PvsNP.UnivFinS4.tapeOf ((shiftTM).run (bs.length + 3)
+        ⟨⟨0, by omega⟩, bs.reverse ++ (b :: [mk4]), mk4, rest⟩)
+      = mk4 :: ((bs ++ [sym0]) ++ (mk4 :: rest)) := by
+  obtain rfl | ⟨bs', z, rfl⟩ := List.eq_nil_or_concat bs
+  · -- bs = []
+    have s1 : shiftTM.step ⟨⟨0, by omega⟩, [b, mk4], mk4, rest⟩
+        = ⟨⟨1, by omega⟩, [mk4], b, mk4 :: rest⟩ := by
+      rw [shiftTM_step0_mark]
+      simp only [List.tailD_cons, List.headD_cons]
+    have s2 : shiftTM.step ⟨⟨1, by omega⟩, [mk4], b, mk4 :: rest⟩
+        = ⟨carry b, [], mk4, sym0 :: mk4 :: rest⟩ := by
+      rw [shiftTM_step1]
+      simp only [List.tailD_cons, List.headD_cons]
+    have s3 : shiftTM.step ⟨carry b, [], mk4, sym0 :: mk4 :: rest⟩
+        = ⟨⟨6, by omega⟩, [mk4], sym0, mk4 :: rest⟩ := by
+      rw [shiftTM_step_carry_mark]
+      simp only [List.tailD_cons, List.headD_cons]
+    show PvsNP.UnivFinS4.tapeOf (shiftTM.step (shiftTM.step (shiftTM.step
+      ⟨⟨0, by omega⟩, [b, mk4], mk4, rest⟩))) = _
+    rw [s1, s2, s3]
+    simp only [PvsNP.UnivFinS4.tapeOf, List.reverse_cons, List.reverse_nil, List.nil_append,
+      List.cons_append, List.tail_cons, List.singleton_append, List.append_nil]
+  · -- bs = bs' ++ [z]
+    rw [List.concat_eq_append]
+    set u : List Sym4 := bs'.reverse ++ [b] with hu_def
+    have hu_ne : u ≠ [] := by simp [hu_def]
+    have hbs' : ∀ x ∈ bs', x ≠ mk4 := by
+      intro x hx
+      exact hbs x (by rw [List.concat_eq_append]; exact List.mem_append_left _ hx)
+    have hmem : ∀ x ∈ u, x ≠ mk4 := by
+      intro x hx
+      rw [hu_def] at hx
+      rcases List.mem_append.mp hx with h | h
+      · exact hbs' x (List.mem_reverse.mp h)
+      · simp only [List.mem_singleton] at h
+        subst h; exact hb
+    have hc_u : ∀ x ∈ u.tailD [], x ≠ mk4 := by
+      intro x hx
+      refine hmem x (List.mem_of_mem_tail ?_)
+      -- `tailD [] = tail`
+      cases h : u with
+      | nil => exact absurd h hu_ne
+      | cons y ys => rw [h] at hx; simpa [h] using hx
+    have ha_u : u.headD sym0 ≠ mk4 := by
+      cases hu' : u with
+      | nil => exact absurd hu' hu_ne
+      | cons x xs =>
+        simp only [List.headD_cons]
+        exact hmem x (by rw [hu']; simp)
+    have hcfg : (bs' ++ [z]).reverse ++ (b :: [mk4]) = z :: (u ++ [mk4]) := by
+      rw [List.reverse_append, List.reverse_singleton, hu_def]
+      simp only [List.append_assoc, List.cons_append, List.singleton_append, List.nil_append]
+    have s1 : shiftTM.step ⟨⟨0, by omega⟩, z :: (u ++ [mk4]), mk4, rest⟩
+        = ⟨⟨1, by omega⟩, u ++ [mk4], z, mk4 :: rest⟩ := by
+      rw [shiftTM_step0_mark]
+      simp only [List.tailD_cons, List.headD_cons]
+    have s2 : shiftTM.step ⟨⟨1, by omega⟩, u ++ [mk4], z, mk4 :: rest⟩
+        = ⟨carry z, u.tailD [] ++ [mk4], u.headD sym0, sym0 :: mk4 :: rest⟩ := by
+      rw [shiftTM_step1, tailD_append_one hu_ne, headD_append_one hu_ne (a := mk4) (d := sym0)]
+    have hcarry := carry_run z (u.headD sym0) (u.tailD []) [] (sym0 :: mk4 :: rest) ha_u hc_u
+    have h2s : shiftTM.step (shiftTM.step ⟨⟨0, by omega⟩, z :: (u ++ [mk4]), mk4, rest⟩)
+        = ⟨carry z, u.tailD [] ++ [mk4], u.headD sym0, sym0 :: mk4 :: rest⟩ := by
+      rw [s1, s2]
+    rw [hcfg]
+    have hlenu : (u.tailD ([] : List Sym4)).length = bs'.length := by
+      have htu : (u.tailD ([] : List Sym4)).length = u.length - 1 := by
+        obtain ⟨x, xs, hux⟩ : ∃ x xs, u = x :: xs := by
+          cases hh : u with
+          | nil => exact absurd hh hu_ne
+          | cons x xs => exact ⟨x, xs, rfl⟩
+        rw [hux]
+        rfl
+      have hu1 : u.length = bs'.length + 1 := by rw [hu_def]; simp
+      omega
+    rw [show (bs' ++ [z]).length + 3 = (u.tailD ([] : List Sym4)).length + 4 from by
+      rw [hlenu]; simp only [List.length_append, List.length_singleton]]
+    show PvsNP.UnivFinS4.tapeOf ((shiftTM).run (((u.tailD ([] : List Sym4)).length + 2) + 2)
+      ⟨⟨0, by omega⟩, z :: (u ++ [mk4]), mk4, rest⟩) = _
+    rw [run_two (M := shiftTM), h2s, hcarry, shiftContent b bs']
+    try simp only [List.reverse_nil, List.nil_append, List.append_assoc, List.cons_append,
+      List.singleton_append]
+
+/-- ★★★ **变长左移（本段价值）**：标记之间的块 `b :: bs` 左移一格 = `bs ++ [␣]`，
+`2|bs|+4` 步内完成；块两端标记一字不动。**两处终止判据都是标记**（右扫停在右标记、
+左搬停在左标记）——3 符号做不到（没有能同时标两处边界、又能边移边认的符号）。 -/
+theorem shiftLeft_run (b : Sym4) (bs rest : List Sym4) (hb : b ≠ mk4)
+    (hbs : ∀ x ∈ bs, x ≠ mk4) :
+    PvsNP.UnivFinS4.tapeOf ((shiftTM).run (2 * (bs.length + 1) + 2)
+        ⟨⟨0, by omega⟩, [mk4], b, bs ++ (mk4 :: rest)⟩)
+      = mk4 :: ((bs ++ [sym0]) ++ (mk4 :: rest)) := by
+  rw [show 2 * (bs.length + 1) + 2 = (bs.length + 1) + (bs.length + 3) from by omega,
+    shiftTM.run_add, scan_run bs [mk4] b rest hb hbs]
+  exact back_run b bs rest hb hbs
+
+/-- **第 3 条成品名**：`shiftLeft`（= `shiftLeft_run`，机器级 `run` 陈述）。 -/
+theorem shiftLeft (b : Sym4) (bs rest : List Sym4) (hb : b ≠ mk4)
+    (hbs : ∀ x ∈ bs, x ≠ mk4) :
+    PvsNP.UnivFinS4.tapeOf ((shiftTM).run (2 * (bs.length + 1) + 2)
+        ⟨⟨0, by omega⟩, [mk4], b, bs ++ (mk4 :: rest)⟩)
+      = mk4 :: ((bs ++ [sym0]) ++ (mk4 :: rest)) :=
+  shiftLeft_run b bs rest hb hbs
+
 end UnivFinS6
 end PvsNP
