@@ -563,3 +563,15 @@ singleδ4 = singleδ3，只改块 [65+c+n, 70+c+n) 两处：
 剩余：D44 那条唯一前提已清零，本范围无剩余。
 pitfall: rw 顺手 rfl 收掉目标后紧接 omega 会 "No goals" → 用 `; all_goals omega`；
           (cfH 0 L t).state 不能 exact Nat.zero_le（cfH 在非 cons 上 stuck）→ 先 cases t <;> rfl
+
+=== D47 (2026-11-29) K 拍 · 单机版步数账 ===
+绿：PvsNP/IterSingle.lean EXIT=0；零 sorry/admit；axioms ⊆ {propext, Quot.sound, Classical.choice}。
+- runKSingle / iterStepsSingle（每拍 roundSteps5，acc 逐拍 a↦a*n+c）
+- runKSingle_eq_runKP ★ 单机 K 拍 = IterPhysical.runKP（落点函数逐字相等）
+  （iterStep_single' 无条件 + iterStepP_run；注意 iterStep_single' 形参序 (n c a)）
+- iterStepsSingle_run ★ 单机 K 拍落点 = runK 终点（runK_run 等号）
+- iterStepsSingle_eq：iterStepsSingle = iterStepsKP + K
+- iterStepsSingle_le：roundSteps ≤ Cs ⟹ ≤ K*(Cs+1)（iterStepsKP_le_uniform + roundSteps5_eq）
+- iterStepsSingle_le'：roundSteps5 ≤ Cs ⟹ ≤ K*Cs（直接归纳）
+剩余：D 线（单机 step 账）清零。
+pitfall：iterStep_single' 的形参是 (n c a) 不是 (a n c) → 位置传参会报「ha 期望 1 ≤ c」→ 用命名参数。
