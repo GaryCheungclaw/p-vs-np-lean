@@ -623,3 +623,21 @@ pitfall：iterStep_single' 的形参是 (n c a) 不是 (a n c) → 位置传参�
   一路都带 hmb3 : mb+3 ≤ W ⇒ a = W-mb-2 ≥ 1，哨兵永不触发；W = mb+2 不在 E 侧域内
 - 坑：ha 与 hmb3 只差 omega 一格；blankW 展开后 hb 就是 n < n+1（别去归纳 List）
 - 剩：把 bridgeThenEval_run'''' 往前接到 whole2 整趟起点（run_add + 步数相加，纯簿记，D52）
+
+## D52（2026-11-29）全无条件桥接 whole2 整趟起点 —— D 线最后一格
+- Whole2Bridge.lean（新，~210 行）：EXIT=0；零 sorry/admit；axioms ⊆ {propext, Quot.sound, Classical.choice}
+  * 口径差 **零**：whole2 出口右文就是 eExitLeft/eExitRight（CrossSeam.eExit_shape 定义相等）；
+    桥入口 seamIn 只差状态（Sum.inr⁵ 2 → 0）= 格局映射 seamMap，不是机器步数
+  * seamMap {Q} c = ⟨0, (embList c.left).reverse, embSym c.head, embList c.right⟩
+  * seamIn_of_exit ✅（rfl）：seamIn … = seamMap ⟨PUnit.unit, eExitLeft, z, eExitRight⟩
+  * blankIn_of_exit ✅：blankIn = seamSh.run ((W-mb-3)+2mb+9)（接缝像起点）
+  * chL_run_merge ✅ / blankPhase_run_add ✅：抹白相两段 chL 用 TM.run_add 合并（真 run_add）
+  * chR_steps ✅：K = mb+4；blankPhase_steps_arith ✅：K+b+(b+K) = 2b+2mb+8
+  * whole2BridgeSteps = whole2Steps + ((t+2mb+9) + (2·blankW T+2mb+8) + (accFK (mb+1) cs 1+(mb+1)+3))
+  * whole2_then_bridge_run ✅（W = mb+3+t，四条合取：whole2 出口形 / seamIn=seamMap /
+    .state=9 / halted）；前提只剩 E 侧参数域，桥侧零前提
+  * bridgeTail + bridgeTail_len_row (…-mb-2-1 = t) / head_row (…-mb-2 = t+1)
+- 坑：blankPhase 两处 K 不同（外层 reverse.length+1、内层 chR length+1），照抄定义 unfold，
+  别用 show 自己统一（报 not definitionally equal）；TM.run_add 的 M 是显式参数（TM.run_add M m n c）；
+  中间夹着别的机器时 run_add 只能用在同一台机相邻两段
+- 剩：D 线语义层全绿，但无整机单次 run 的物理复合（仓库无复合算子）；接 PvsNP.lean 总装未做（按规矩不碰）
