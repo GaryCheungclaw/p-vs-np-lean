@@ -114,3 +114,28 @@ PvsNP.RoundRegionReset.swapRig_nh       -- ⑧ 自带副本（本 checkout 的 R
 #print axioms PvsNP.RoundRegionReset.loopK_trip2_run
 #print axioms PvsNP.RoundRegionReset.seqTrip_run
 #print axioms PvsNP.RoundRegionReset.reset_demo
+
+-- ============================================================================
+-- A6 线登记行（2026-11-29，P33）：族槽位塞进 RoundIterate + K 圈真机整段
+-- 文件：PvsNP/RoundIterateFit.lean（lake env lean 验过：零 error / 零 sorry / 零 admit）
+-- ============================================================================
+PvsNP.RoundIterateFit.costSum_const             -- 0 常成本：costSum (fun _ => c) K = K*c
+PvsNP.RoundIterateFit.roundIterate_family_run   -- 1 ★ 族槽位主定理（reg : ℕ → List ΓH 逐圈给，st 也逐圈给）
+PvsNP.RoundIterateFit.roundIterate_family_run_closed -- 1′ 族版闭式（K≥1 ⇒ 左带 stateIn (n+q-k) k k、右带 reg K）
+PvsNP.RoundIterateFit.roundIterate_family_run_fixed  -- 1″ 不动点版（p.2.1=p.2.2 ⇒ roundIterate r p = p）
+PvsNP.RoundIterateFit.roundIterate_run_of_family     -- 2 旧固定右带版 = 族版取常函数（接口对账：旧槽位容不下族）
+PvsNP.RoundIterateFit.loop2TM_family_step       -- 3 loop2TM 逐圈事实（吃 trip2_run，三元组 (n,k,k) 原样不动）
+PvsNP.RoundIterateFit.loop2TM_K_iterate         -- 3′ ★ K 圈真机整段主定理（costSum (fun _ => trip2Steps) K）
+PvsNP.RoundIterateFit.loop2TM_K_closed          -- 3″ 闭式：K≥1 圈带子逐字回入口形，步数 K*trip2Steps
+PvsNP.RoundIterateFit.loop2TM_K_closed_explicit -- 3‴ 步数显式 K*(4*nL+6*W+19)
+PvsNP.RoundIterateFit.loop2TM_K_shape           -- 3⁗ 接参数区（pRegionC ↦ pRegion，同 rounds_full_shape）
+PvsNP.RoundIterateFit.loop2TM_demo_two          -- 4 decide 小例 W=2,K=2：62 步真跑，带子 [hz,ho,hhd,ho] 回原样
+PvsNP.RoundIterateFit.loop2TM_demo_two_raw      -- 4′ 同一条从主定理出（不靠 62 步 decide）
+
+-- 可直接粘贴的 #print axioms 行
+#print axioms PvsNP.RoundIterateFit.roundIterate_family_run
+#print axioms PvsNP.RoundIterateFit.roundIterate_family_run_fixed
+#print axioms PvsNP.RoundIterateFit.loop2TM_K_iterate
+#print axioms PvsNP.RoundIterateFit.loop2TM_K_closed
+#print axioms PvsNP.RoundIterateFit.loop2TM_K_shape
+#print axioms PvsNP.RoundIterateFit.loop2TM_demo_two
