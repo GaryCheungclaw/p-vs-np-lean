@@ -50,3 +50,15 @@ PvsNP.MulU.finSteps_eq — finSteps a b = 2*a*b + 2*a + 2*b + 4
 PvsNP.MulU.reset_step — 归零相 E (a-1) → S (k+1)（含机器修订 δ7 hy = (7,hy,left)）
 PvsNP.MulU.mulU_run_{0,1,2,3}_{0,1,2,3} — 16 个 decide 真跑（含 a*b=0）
 PvsNP.MulU.walkL_gen' / d8_first / rev_cons_map / rep_append_single / walkR_rep_map — 新零件
+--- D8（addU + Horner 一轮）---
+PvsNP.AddU.addU_run — 主定理：hw^p ++ hx :: hw^q ++ [hz] → hz :: L | hw^{p+q} ++ [hz]，2*(p+q)+3 步（线性）
+PvsNP.AddU.addSteps — 2*(p+q) + 3
+PvsNP.AddU.phaseA_p1 / phaseA_p0 / phaseB / phaseB0 — 四段分相（p≥1 / p=0 / 转身回程 s≥1 / s=0）
+PvsNP.AddU.walkR_rep / walkL_hw / walkL_hz — 走路零件（左行「吃到接缝格」版）
+PvsNP.AddU.addU_run_{0,1,2}_{0,1,2} — 9 个 decide 真跑（含 p=0 / q=0 边角）
+PvsNP.HornerPoly.mulPhase_run — mulU.run (mulSteps a n) (roundIn a n L) = mulOut a n L
+PvsNP.HornerPoly.addPhase_run — addU.run (addSteps (a*n) c) (addIn a n c L) = roundOut a n c L
+PvsNP.HornerPoly.hornerRound_run — 一轮 acc := acc*n+c（搬运 htr 显式：tr.run K ... = addIn）
+PvsNP.HornerPoly.hornerRound_run_of_cfg — 搬运给成配置等式 T = addIn a n c L 的版本
+公理：addU_run ⊆ [propext, Quot.sound]；hornerRound_run ⊆ [propext, Quot.sound]；mulPhase_run 另含 Classical.choice
+剩余：搬运机的真构造（mulOut→addIn）、polyEval 迭代（左带 hz 前缀参数化）、步数闭式 O(d·(n^d)^2)
