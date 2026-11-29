@@ -189,6 +189,26 @@ theorem clean_exit_buf_before_nil {B : OTM Qb (Option Bool)} {A : List Bool → 
       simp only [ohomeAt_state_self] at hse
       exact hRn hse
 
+/-- `cleanWrap M` 形状的机器满足上面四个不等式（`accept/reject` 在右半边、`yes/no` 在左半边）。 -/
+theorem cleanWrap_verdict_ne {Qb : Type} [DecidableEq Qb] (M : OTM Qb (Option Bool)) :
+    (cleanWrap M).yes ≠ (cleanWrap M).accept ∧ (cleanWrap M).no ≠ (cleanWrap M).accept ∧
+      (cleanWrap M).yes ≠ (cleanWrap M).reject ∧ (cleanWrap M).no ≠ (cleanWrap M).reject := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> simp [cleanWrap]
+
+/-- **应用版**：任何 `cleanWrap M` 若干净，则停机前一格缓冲必空。
+`sloppyM` 恰好反过来（缓冲恒 `[true]`）⇒ L29 的 `not_cleanWrap_sloppy` 被这条一般定理解释。 -/
+theorem cleanWrap_buf_before_nil {Qb : Type} [DecidableEq Qb] {M : OTM Qb (Option Bool)}
+    {A : List Bool → Bool} {m b : ℕ} (hc : CleanHaltsB_O (cleanWrap M) A m b)
+    {bs : List Bool} (hlen : bs.length = m) :
+    ∃ t, t ≤ b ∧
+      ((cleanWrap M).orun A t (ohomeAt (cleanWrap M).start bs [])
+          = ohomeAt (cleanWrap M).accept bs [] ∨
+        (cleanWrap M).orun A t (ohomeAt (cleanWrap M).start bs [])
+          = ohomeAt (cleanWrap M).reject bs []) ∧
+      (1 ≤ t → ((cleanWrap M).orun A (t - 1) (ohomeAt (cleanWrap M).start bs [])).buf = []) := by
+  obtain ⟨h1, h2, h3, h4⟩ := cleanWrap_verdict_ne M
+  exact clean_exit_buf_before_nil hc hlen h1 h2 h3 h4
+
 end Pinned
 
 /-! ## 3. 空间饱和：接口自己就封死在 `m + 2` 格 ⇒ 受保护区方案不可能 -/

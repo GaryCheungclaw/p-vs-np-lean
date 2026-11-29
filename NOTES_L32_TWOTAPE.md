@@ -1,6 +1,6 @@
 # NOTES_L32 — 复带方案判定：单带 `CleanHaltsB_O` 覆盖不了 `P^A`；最小放宽 = 行为式缓冲 + 空间参数
 
-文件：`PvsNP/CleanVerifierTwoTape.lean`（545 行，`lake env lean` **EXIT=0**，零 sorry）。
+文件：`PvsNP/CleanVerifierTwoTape.lean`（565 行，`lake env lean` **EXIT=0**，零 sorry）。
 
 ## 0. 交付清单（逐条对表）
 
