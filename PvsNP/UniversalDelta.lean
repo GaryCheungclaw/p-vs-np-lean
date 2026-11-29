@@ -535,5 +535,19 @@ theorem wr_run {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
         bitsList_getElem U q a (j := j) (by rw [padEnt_length w _ he']; omega)]
     rw [hdrop, List.reverse_cons, List.append_assoc, List.singleton_append]
 
+
+/-- `back` 的「磁带序」版：`X` 为回头要经过的格（磁带序），左走 `|X|` 步。 -/
+theorem back_run2 {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (X : List (Option Bool)) (hX : X ≠ []) :
+    ∀ (l0 : List (Option Bool)) (h : Option Bool) (r : List (Option Bool)),
+    (deltaEngineTM U w).run X.length ⟨DSt.back q a X.length, X.reverse ++ l0, h, r⟩
+      = ⟨DSt.back q a 0, l0, X.headD none, X.tail ++ h :: r⟩ := by
+  intro l0 h r
+  have hne : X.reverse ≠ [] := by simpa using hX
+  have hh := back_run_gen (w := w) U q a X.reverse l0 h r hne
+  rw [List.length_reverse] at hh
+  rw [List.reverse_reverse, List.dropLast_reverse, List.reverse_reverse] at hh
+  exact hh
+
 end UnivDelta
 end PvsNP
