@@ -549,5 +549,70 @@ theorem back_run2 {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
   rw [List.reverse_reverse, List.dropLast_reverse, List.reverse_reverse] at hh
   exact hh
 
+
+/-- `go1` 撞见 `some false` 且 `c = q+1` 时退到 `skip1 q`。 -/
+theorem step_go1_false_q {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k)
+    (l r : List (Option Bool)) :
+    (deltaEngineTM U w).step ⟨DSt.go1 ((q:ℕ) + 1), l, some false, r⟩
+      = ⟨DSt.skip1 q, some false :: l, r.headD none, r.tailD []⟩ := by
+  have h2 : 1 ≤ (q:ℕ) + 1 ∧ (q:ℕ) + 1 - 1 < k := by omega
+  rw [step_go1_false U (c := (q:ℕ) + 1) h2]
+  rw [show (⟨(q:ℕ) + 1 - 1, h2.2⟩ : Fin k) = q from Fin.ext (by simp)]
+
+/-- 场 1（`dst` 段）：吃掉 `padEnt` 的第一个段 `w` 格，左栈得该段 reverse。 -/
+theorem field1_run {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k)
+    (hq : (q:ℕ) + 2 < w) (l R : List (Option Bool)) :
+    (deltaEngineTM U w).run w
+      ⟨DSt.go1 0, l, some true, ((padU w (q:ℕ)).map some).tail ++ R⟩
+    = ⟨DSt.skip1 q, ((padU w (q:ℕ)).map some).reverse ++ l, R.headD none, R.tailD []⟩ := by
+  have hmap : (padU w (q:ℕ)).map some
+      = List.replicate ((q:ℕ)+1) (some true) ++ List.replicate (w - ((q:ℕ)+1)) (some false) := by
+    simp only [padU, List.map_append, List.map_replicate]
+  have htail : ((padU w (q:ℕ)).map some).tail
+      = List.replicate (q:ℕ) (some true) ++ some false :: List.replicate (w - (q:ℕ) - 2) (some false) := by
+    rw [hmap, List.replicate_succ, List.cons_append, List.tail_cons]
+    rw [show w - ((q:ℕ)+1) = (w - (q:ℕ) - 2) + 1 from by omega, List.replicate_succ]
+  have hrev : ((padU w (q:ℕ)).map some).reverse
+      = List.replicate (w - (q:ℕ) - 2) (some false) ++ some false :: List.replicate ((q:ℕ)+1) (some true) := by
+    rw [hmap, List.reverse_append, List.reverse_replicate, List.reverse_replicate]
+    rw [show w - ((q:ℕ)+1) = (w - (q:ℕ) - 2) + 1 from by omega, ← replicate_cons_append]
+  have hB : List.replicate (w - (q:ℕ) - 2) (some false)
+      = some false :: List.replicate (w - (q:ℕ) - 3) (some false) := by
+    rw [show w - (q:ℕ) - 2 = (w - (q:ℕ) - 3) + 1 from by omega, List.replicate_succ]
+  rw [htail, List.append_assoc, List.cons_append, hrev]
+  rw [show (deltaEngineTM U w).run w
+          ⟨DSt.go1 0, l, some true,
+            List.replicate (q:ℕ) (some true) ++ some false ::
+              (List.replicate (w - (q:ℕ) - 2) (some false) ++ R)⟩
+        = (deltaEngineTM U w).run (((q:ℕ)+1) + 1 + (w - (q:ℕ) - 2))
+          ⟨DSt.go1 0, l, some true,
+            List.replicate (q:ℕ) (some true) ++ some false ::
+              (List.replicate (w - (q:ℕ) - 2) (some false) ++ R)⟩ from
+      congrArg (fun n => (deltaEngineTM U w).run n
+        ⟨DSt.go1 0, l, some true,
+          List.replicate (q:ℕ) (some true) ++ some false ::
+            (List.replicate (w - (q:ℕ) - 2) (some false) ++ R)⟩) (by omega)]
+  rw [TM.run_add]
+  rw [TM.run_add]
+  rw [go1_run_gen U (q:ℕ) 0 (by omega) l (some false)
+        (List.replicate (w - (q:ℕ) - 2) (some false) ++ R)]
+  simp only [Nat.zero_add]
+  rw [show (deltaEngineTM U w).run 1
+        ⟨DSt.go1 ((q:ℕ)+1), List.replicate ((q:ℕ)+1) (some true) ++ l, some false,
+          List.replicate (w - (q:ℕ) - 2) (some false) ++ R⟩
+      = ⟨DSt.skip1 q, some false :: (List.replicate ((q:ℕ)+1) (some true) ++ l),
+          (List.replicate (w - (q:ℕ) - 2) (some false) ++ R).headD none,
+          (List.replicate (w - (q:ℕ) - 2) (some false) ++ R).tailD []⟩ from by
+      rw [show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+      rw [step_go1_false_q U q _ _]]
+  rw [hB]
+  simp only [List.cons_append, List.headD_cons, List.tailD_cons]
+  rw [show w - (q:ℕ) - 2 = (w - (q:ℕ) - 3) + 1 from by omega]
+  rw [skip1_run_gen U q (w - (q:ℕ) - 3)
+        (some false :: (List.replicate ((q:ℕ)+1) (some true) ++ l)) R]
+  rw [show w - (q:ℕ) - 3 + 1 = w - (q:ℕ) - 2 from by omega]
+  rw [List.append_assoc, List.cons_append]
+  rw [hB, List.cons_append]
+
 end UnivDelta
 end PvsNP
