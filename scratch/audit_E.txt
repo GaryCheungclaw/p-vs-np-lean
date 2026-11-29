@@ -314,3 +314,18 @@ seamThenEval_blank_run：**未做**。卡点：seamSh 出口尾巴必为 hw :: r
   建议计数器版 (2k 步)，不动 seamSh。
 验证：lake env lean PvsNP/BlankContract.lean -> EXIT=0
 axioms: {propext, Quot.sound, Classical.choice}；零 sorry / 零 admit。
+
+== E23 (2026-11-29 16:2x) PvsNP/WalkTail.lean ==
+walkR/blankHere/walkL 三台机（ℕ 状态恒 0，停机态 7）：noHalt + step + 逐字 run 律 —— 绿
+walkR_run: run (p.length+1) <0,L,a,p++(b::rest)> = <0, p.reverse++(a::L), b, rest>
+walkL_run: run (q.length+1) <0,q++(a::L),h,rest> = <0, L, a, q.reverse++(h::rest)>
+walkToTail_run: 2*p.length+3 步 => p++(b::rest) -> p++(hz::rest)，左带/读头逐字复原
+walkToTail_blank_run: seamSh 出口 => roundInT 1 (mb+1) L' (replicate (kk+1) hz)，2*mb+8 步 —— 绿
+seamThenEval_blank_run: seamSh ▸ walkToTail ▸ polyEvalFull_run，零前提，∃ j<=kk+1,
+  state=9 ∧ halted ∧ 出口 = pad (hz^j) (evalOut (mb+1) cs 1 L') —— 绿
+decide 小例 ×2（walkToTail_decide / seamThenEval_blank_decide）—— 绿
+j = k 逐字版：未做。剩：四台机（mulU/roundMove/addU/tmplReemit）「跑程不越出右带末格」不变量
+  逐相归纳（SeamShift peel1/back4 风格），才能把 run_pad_rep 的 ∃j<=k 收紧成 j=k。
+验证：lake env lean PvsNP/WalkTail.lean -> EXIT=0
+axioms: walkToTail_blank_run {propext, Quot.sound}; seamThenEval_blank_run {propext, Quot.sound, Classical.choice}
+零 sorry / 零 admit；只补了缺失的 BlankContract.olean，未改任何已存在 .lean。
