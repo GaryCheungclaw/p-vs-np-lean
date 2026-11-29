@@ -289,3 +289,18 @@ F18 (2026-11-29): k 版整机 —— PvsNP/AskRoundK.lean（新，约 360 行，
      z 取 zOf（检测段闭式）后 hangHalt 跑 t+1+(2+2)+(1+b+1) 与 askRoundBK 跑 t+2+b+7 的终局带子逐格相等（差两步 Dir.stay + 状态层），hv: v 0 = 子机出口头格。
   验证：lake env lean PvsNP/RouteClose.lean → EXIT=0；零 sorry；公理 ⊆ {propext,Quot.sound}。
   剩余：k≥3 整机装配缺 hangHalt 侧 k 版检测/停机段闭式（AskSubSpec 只有具体 Fin 2 的 hangHalt_run_at）。
+
+# T3 · PvsNP/HangK.lean 审计（2026-11-29，基线 2f3f6b8）
+  ① hangHaltK_scan_run_exact / hangHaltK_pre_run_exact（{propext,Quot.sound}）：k 版检测段闭式，
+    薄壳 AskRoundKStart.scan_run_exact / pre_run（右带 l.reverse ++ g :: r）。
+  ② hangHaltK_run_at_zOf（{propext,Quot.sound}）：z := zOf M x t，t+1+(k+2)+(1+b+1) 步到 Ctl.out i，
+    带子 = S 在 c0 M S (zOf M x t) 上跑 b 步的带子；需要 HaltLabel S nout（run_sub 的 hnA/hnR）。
+    与 k=2 差别：出口 out i 不是本机停机态（k 版无 _halts 对应物）；标签可能漏标/重标。
+  ③ hangHaltK_askRoundBK_tape_agree（{propext,Quot.sound}）：hk:1<k，noutHaltK，i=⟨0,_⟩，i0 任意；
+    hangHaltK 跑 t+1+(k+2)+(1+b+1) 与 askRoundBK 跑 t+k+b+7 终局带子逐格相等（hv: v 0 = 子机出口头格）。
+    组合 ② + AskRoundKStart.askRoundBK_from_init；hnone 由 hb_at_z + noutHaltK_eq_none，hsome 由 noutHaltK_acc。
+  ④ decide 小例（k=3, toy:TM (Fin 3)(Fin 2)）：scan 3+2 步到 pending 右带 [1,1,1,1]；sub 1 ↦ out 0 一步；
+    noutHaltK 三例（1,2↦true / 0↦false）；⟨0,_⟩≠⟨1,_⟩。
+  验证：lake env lean PvsNP/HangK.lean → EXIT=0；零 sorry；#print axioms 四件全 {propext,Quot.sound}。
+  剩余：k 版 out-at-halt 无（设计上 out i 不停机，真停机在 askRoundBK 侧 askRoundBK_halted 已有）；
+        reject 支（noutHaltK_rej + hbaccR）同构未写；「逐 z 前提」版 run_at 未另开（zOf 是真值，用不上）。
