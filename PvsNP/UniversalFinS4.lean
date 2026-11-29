@@ -549,5 +549,142 @@ theorem copySpan_walkL (d : ℕ) :
         List.drop_succ_cons, List.cons_append]
       rw [headD_append_singleton _ c a hne, tail_append_singleton _ c a r hne]
 
+/-- 取整段：`(A ++ B).take |A| = A`。 -/
+theorem take_left_append {α : Type} (A B : List α) : (A ++ B).take A.length = A := by
+  rw [List.take_append_of_le_length (le_refl _), List.take_length]
+
+/-! ### §2.4 一个回合：读源一格 → 右走 `d` → 写目标一格 → 左走 `d` → 落位 -/
+
+/-- **一个回合（持 `false`）**：`mid` 是「头格到目标格之间」的 `d-1` 格，
+`after` 是目标格之后的带子。跑 `2d+1` 步后：源游标前进一格、
+目标格写了 `some false`、其余不动。 -/
+theorem copySpan_round_false (d : ℕ) (hd : 2 ≤ d) (l : List (Option Bool))
+    (mid : List (Option Bool)) (hm : mid.length = d - 1)
+    (after : List (Option Bool)) (ha : 1 ≤ after.length) :
+    (copySpanTM d).run (2 * d + 1) ⟨⟨0, by omega⟩, l, some false, mid ++ (none :: after)⟩
+      = ⟨⟨0, by omega⟩, some false :: l, mid.headD none, mid.tail ++ some false :: after⟩ := by
+  obtain ⟨m, ms, rfl⟩ : ∃ m ms, mid = m :: ms := by
+    cases mid with
+    | nil => simp at hm; omega
+    | cons m ms => exact ⟨m, ms, rfl⟩
+  have hms : ms.length + 1 = d - 1 := by simp at hm; omega
+  have hane : after = after.headD none :: after.tail :=
+    cons_headD_tail none (by intro h0; rw [h0] at ha; simp at ha)
+  -- ① 起步：读到 `some false`，右移一格
+  have s1 : (copySpanTM d).run 1 ⟨⟨0, by omega⟩, l, some false, m :: (ms ++ (none :: after))⟩
+      = ⟨⟨3, by omega⟩, some false :: l, m, ms ++ (none :: after)⟩ := by
+    rw [show (copySpanTM d).run 1 ⟨⟨0, by omega⟩, l, some false, m :: (ms ++ (none :: after))⟩
+          = (copySpanTM d).step ⟨⟨0, by omega⟩, l, some false, m :: (ms ++ (none :: after))⟩
+          from rfl]
+    rw [copySpan_step_start_false]
+    simp only [List.headD_cons, List.tail_cons]
+  -- ② 去程：右走 `ms.length+1` 格到目标格
+  have s2 : (copySpanTM d).run (ms.length + 1)
+      ⟨⟨3, by omega⟩, some false :: l, m, ms ++ (none :: after)⟩
+      = ⟨⟨2 + d, by omega⟩, (m :: ms).reverse ++ some false :: l, none, after⟩ := by
+    have h := copySpan_walk d (ms.length + 1) 3 (2 + d) (by omega) (by omega) (by omega)
+      (some false :: l) m (ms ++ (none :: after))
+      (by simp only [List.length_append, List.length_cons]; omega)
+    rw [h]
+    rw [show ((m :: (ms ++ (none :: after))).take (ms.length + 1)) = (m :: ms) from by
+      rw [List.take_succ_cons, take_left_append]]
+    rw [show ((m :: (ms ++ (none :: after))).drop (ms.length + 1)) = (none :: after) from by
+      rw [List.drop_succ_cons]
+      exact drop_seg ms (none :: after)]
+    simp only [List.reverse_cons, List.headD_cons, List.tail_cons]
+  -- ③ 写目标格：写 `some false` 并右移进回程
+  have s3 : (copySpanTM d).run 1
+      ⟨⟨2 + d, by omega⟩, (m :: ms).reverse ++ some false :: l, none, after⟩
+      = ⟨⟨3 + 2 * d, by omega⟩,
+          some false :: ((m :: ms).reverse ++ some false :: l), after.headD none, after.tail⟩ := by
+    conv_lhs => rw [hane]
+    rw [show (copySpanTM d).run 1
+          ⟨⟨2 + d, by omega⟩, (m :: ms).reverse ++ some false :: l, none,
+            after.headD none :: after.tail⟩
+          = (copySpanTM d).step
+              ⟨⟨2 + d, by omega⟩, (m :: ms).reverse ++ some false :: l, none,
+                after.headD none :: after.tail⟩ from rfl]
+    rw [copySpan_step_W_false (d := d) (i := 2 + d) (by omega) rfl]
+  -- ④ 回程：左走 `ms.length+1` 格
+  have s4 : (copySpanTM d).run (ms.length + 1)
+      ⟨⟨3 + 2 * d, by omega⟩, some false :: ((m :: ms).reverse ++ some false :: l),
+        after.headD none, after.tail⟩
+      = ⟨⟨2 + 3 * d, by omega⟩,
+          (some false :: ((m :: ms).reverse ++ some false :: l)).drop (ms.length + 1),
+          ((some false :: ((m :: ms).reverse ++ some false :: l)).take (ms.length + 1)).reverse.headD
+            (after.headD none),
+          ((some false :: ((m :: ms).reverse ++ some false :: l)).take (ms.length + 1)).reverse.tail
+            ++ after.headD none :: after.tail⟩ := by
+    exact copySpan_walkL d ms.length (3 + 2 * d) (2 + 3 * d) (by omega) (by omega) (by omega)
+      (some false :: ((m :: ms).reverse ++ some false :: l)) (after.headD none) (after.tail)
+      (by simp only [List.length_cons, List.length_append, List.length_reverse]; omega)
+  -- ⑤ 落位：最后一次左移回到 `S`
+  have s5 : (copySpanTM d).run 1
+      ⟨⟨2 + 3 * d, by omega⟩,
+        (some false :: ((m :: ms).reverse ++ some false :: l)).drop (ms.length + 1),
+        ((some false :: ((m :: ms).reverse ++ some false :: l)).take (ms.length + 1)).reverse.headD
+          (after.headD none),
+        ((some false :: ((m :: ms).reverse ++ some false :: l)).take (ms.length + 1)).reverse.tail
+          ++ after.headD none :: after.tail⟩
+      = ⟨⟨0, by omega⟩,
+          ((some false :: ((m :: ms).reverse ++ some false :: l)).drop (ms.length + 1)).tail,
+          ((some false :: ((m :: ms).reverse ++ some false :: l)).drop (ms.length + 1)).headD none,
+          ((some false :: ((m :: ms).reverse ++ some false :: l)).take (ms.length + 1)).reverse
+            ++ after.headD none :: after.tail⟩ := by
+    have hne : ((some false :: ((m :: ms).reverse ++ some false :: l)).take
+        (ms.length + 1)).reverse ≠ [] := by
+      intro h0
+      have h2 : ((some false :: ((m :: ms).reverse ++ some false :: l)).take
+          (ms.length + 1)).length = 0 := by
+        rw [← List.length_reverse, h0]; rfl
+      rw [List.length_take] at h2
+      simp only [List.length_cons, List.length_append, List.length_reverse] at h2
+      omega
+    have hsplit := cons_headD_tail (none : Option Bool) hne
+    rw [show (copySpanTM d).run 1
+          ⟨⟨2 + 3 * d, by omega⟩,
+            (some false :: ((m :: ms).reverse ++ some false :: l)).drop (ms.length + 1),
+            ((some false :: ((m :: ms).reverse ++ some false :: l)).take
+              (ms.length + 1)).reverse.headD (after.headD none),
+            ((some false :: ((m :: ms).reverse ++ some false :: l)).take
+              (ms.length + 1)).reverse.tail ++ after.headD none :: after.tail⟩
+          = (copySpanTM d).step
+              ⟨⟨2 + 3 * d, by omega⟩,
+                (some false :: ((m :: ms).reverse ++ some false :: l)).drop (ms.length + 1),
+                ((some false :: ((m :: ms).reverse ++ some false :: l)).take
+                  (ms.length + 1)).reverse.headD (after.headD none),
+                ((some false :: ((m :: ms).reverse ++ some false :: l)).take
+                  (ms.length + 1)).reverse.tail ++ after.headD none :: after.tail⟩ from rfl]
+    rw [show ((some false :: ((m :: ms).reverse ++ some false :: l)).take
+              (ms.length + 1)).reverse ++ after.headD none :: after.tail
+          = ((some false :: ((m :: ms).reverse ++ some false :: l)).take
+                (ms.length + 1)).reverse.headD (after.headD none)
+            :: (((some false :: ((m :: ms).reverse ++ some false :: l)).take
+                (ms.length + 1)).reverse.tail ++ after.headD none :: after.tail) from by
+      rw [hsplit]
+      simp]
+    rw [copySpan_step_L_last (d := d) (i := 2 + 3 * d) (by omega) rfl]
+  -- 拼接
+  rw [show (m :: ms) ++ (none :: after) = m :: (ms ++ (none :: after)) from by
+    rw [List.cons_append]]
+  rw [show 2 * d + 1 = 1 + (ms.length + 1 + (1 + (ms.length + 1 + 1))) from by omega]
+  rw [TM.run_add, TM.run_add, TM.run_add, TM.run_add, s1, s2, s3, s4, s5]
+  -- 收尾：把 `Ls` 的 take/drop 算清
+  have hLs1 : (m :: ms).reverse ++ (some false :: l)
+      = ms.reverse ++ (m :: some false :: l) := by
+    rw [List.reverse_cons, List.append_assoc, List.singleton_append]
+  have hlr : ms.length = ms.reverse.length := by simp
+  have hLs_drop : (some false :: ((m :: ms).reverse ++ some false :: l)).drop (ms.length + 1)
+      = m :: (some false :: l) := by
+    rw [hLs1, List.drop_succ_cons, hlr]
+    exact drop_seg ms.reverse (m :: (some false :: l))
+  have hLs_take : ((some false :: ((m :: ms).reverse ++ some false :: l)).take
+      (ms.length + 1)).reverse = ms ++ [some false] := by
+    rw [hLs1, List.take_succ_cons, hlr, take_left_append]
+    simp
+  rw [hLs_drop, hLs_take]
+  rw [← hane]
+  simp
+
 end UnivFinS4
 end PvsNP
