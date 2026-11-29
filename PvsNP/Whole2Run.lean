@@ -297,6 +297,20 @@ def whole2 (W mb mn kb kn nA a : ℕ) :
       ((Fin (W + 2 + 2) ⊕ Fin (W + 2 + 2)) ⊕ (Qbr W kn nA ⊕ ((Fin 4 ⊕ Fin 10) ⊕ Fin 4))))) ΓL :=
   navR.seq ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a)))
 
+/-! ## 7b. `navR` 那一整段的不停机（照 `leftBy_run_state_any` 的口径）
+
+`navR` 的状态**不随步数增长**（停在 `0` 直到撞 `s`），所以能给的只有「不撞两个出口」
+（`= i` 那一版是假的，NOTES §4b 的那条写法要按这个修）。 -/
+
+/-- **`navR_noHalt`**：`readHdr` 那 `|Xs|+2` 步里不撞两个出口。 -/
+theorem navR_noHalt (Xs : List ΓL) (hXs : ∀ c ∈ Xs, c ≠ s) (L : List ΓL) (a b : ΓL)
+    (ha : a ≠ s) (R : List ΓL) :
+    ∀ i < Xs.length + 2,
+      (navR.run i ⟨(0 : Fin 3), L, a, Xs ++ s :: (b :: R)⟩).state ≠ navR.accept
+      ∧ (navR.run i ⟨(0 : Fin 3), L, a, Xs ++ s :: (b :: R)⟩).state ≠ navR.reject :=
+  fun i hi => navR_run_state Xs hXs L a b ha R i hi
+
+#print axioms PvsNP.Whole2.navR_noHalt
 #print axioms PvsNP.Whole2.hdrRight_length
 #print axioms PvsNP.Whole2.leftBy_run_state_any
 #print axioms PvsNP.Whole2.relayR_noHalt
