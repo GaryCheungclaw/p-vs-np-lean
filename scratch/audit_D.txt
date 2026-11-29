@@ -447,3 +447,17 @@ CrossR.lean 全绿（EXIT=0；#print axioms: crossR_run / rm2_out_eq_crossR_in /
 修法：新建 singleδ3，在 31→43+c（及 53+c→65+c+n）补换相；或新造 roundMoveR 让出口进 accept=1（动既有引理，不推荐）。
 踩坑：cfH 投影不定义归约（omega/rfl 不认，先 rw [cfH_state]）；Cfg.right 不含读头（出口形别多写一格）；
   run_shift2_upto 的 j ≤ k 在 k=0 卡死（必须开区间版，且 hb' 只能用 hbd 不能用 hsafe 1）。
+
+=== D37 (2026-11-29) SingleFull2.lean ===
+修 D36 的「31 不动点」：新 singleδ3 = singleδ2 + 两条**过路换相**（31↦32、53+c↦54+c）。
+为什么不过路→43+c：run_shift2_lt 的 hδ 是 ∀q 含块首 q=0，块首换相在移位框架里不可证；
+过路（31↦31+1）只要子机在 0 上输出 1 就自动成立，不需要「提前出口」回避引理。
+成了：singleδ3 / singleTM3 / singleδ3_eq / step_agree / run_agree / phase1_shift / phase1_lt /
+      phase1_run3 / phase1_exit3 / switch9_3 / singleTM3_upto_40 / not_stuck_31 / 3 条 decide。
+拼到：第 2 相**入口**（cfH 40 …）。第 2 相内部未拼。
+剩余（精确）：① def rmR（rmδ 但在 0 上输出 1，accept=999）② rm_exit_avoid
+（roundMove 不提前落到状态 0；用 scan_phase/emit_gen/approach/back_hx_hz 四段拆 j）③ phase2_run3/phase4_run3
+（run_shift2_lt_cfH 套 rmR，hδ 的 q=0 用 switch_31_3）④ addU 用 run_agree（addUΔ_lt 现成）⑤ cross 段 ⑥ singleTM3_run 全趟步数。
+踩坑：TM.step simp 后 δ 是投影 (.6)，要 change 成 singleδ3 再 rw；split_ifs 后 move 两侧要显式 rfl；
+      rw[h, cfH_state] 改为 rw[h]; simp（状态已变 0+x）；手写 decide 的 tape 形状易错。
+验证：lake env lean PvsNP/SingleFull2.lean → EXIT=0（零 sorry，olexan 也已 -o 生成）。
