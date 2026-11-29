@@ -345,3 +345,77 @@ while True:
 
 下次接班建议顺序：`odoInc_length` → `odoVal_lt` → `odoInc_none` → 算术版
 `odoIter_val`（`t < n^d` ⇒ 值 = `t`）→ 再回头做 TM 级单 tick（先 `n ≥ 2, b = 0` 支）。
+
+---
+
+## G. 2026-11-29 L21f 进度（`ExactBlockOdo.lean`，`5c04fbb`，`EXIT=0`）
+
+### G.1 本轮入库（全绿、零 sorry）
+
+| 引理 | 形状 | 步数 |
+|---|---|---|
+| `tick_prefix` | `tickCfgJ d n j (b::bs) buf` → `⟨oQ24, [], cC, X^{d-1} ++ cH :: (tickP n j ++ (X^{b+1} ++ c1 :: r))⟩`，`r = X^{n-b-2} ++ odoSuf n bs` | `(b+1) + 1 + ((b+1) + \|tickW d n j\| + 2)` |
+| `tick_carry_step` | `tickCfgJ d n j ((n-1)::b₂::bs)` → `tickCfgJ d n (j+1) (b₂::bs)`（buf 不变，**不发 `true`**） | `3n+3` |
+| `tick_end_step` | `tickCfgJ d n j (b::bs) buf`，`b+1 < n` → `tickCfgJ d n 0 (0^j ++ (b+1)::bs) (buf ++ [true])` | `2b + j(n+1) + 2d + 6` |
+| `tick_walkback` | `⟨oQ25, X^{b+1} ++ tickW d n j ++ [cC], c1, r⟩` → `⟨oQ24, [], cC, X^{d-1} ++ cH :: (tickP n j ++ (X^{b+1} ++ c1 :: r))⟩` | `(b+1) + \|tickW d n j\| + 2` |
+
+**注意 `tick_end_step` 的 buf**：每 tick 发一个 `true`，所以出口 buf 是 `buf ++ [true]`
+（进位步不发）。tick 段总输出 = `n^d` 个 `true`。
+
+### G.2 本轮踩到的语法坑（下一棒直接抄，别重踩）
+
+1. **`rw [OTM.orun_add]` 会同时拆内层**：目标 `orun (a+b) c` 拆完后出现 `orun (b+1) c`
+   这类**内层也可拆**的子项，`rw` 会把它们一起拆掉，导致步数形状跑偏
+   （曾出现 `orun 2 (orun |tickW| (orun (b+1) …))`）。要一步一拆就用
+   **`conv_lhs => rw [OTM.orun_add]`**（只拆最外层）。本轮 `tick_prefix`/`tick_end_step`
+   全部改用这个写法才过。
+2. **`replicate` 的 `↑1` 形状**：`c1 :: (X^m ++ l)` 转成 `X^{m+1} ++ l` 必须
+   `rw [cons_replicate_shift, replicate_c1_cons_append, show m + 1 = m' by omega]`；
+   反向（`X^{b+1}` → `cX :: (X^b ++ l)`）用 **`← replicate_cX_succ_cons b L`**。
+   直接拿 `replicate_c1_cons_append` 在「`c1 :: …` 在左」的目标上会 Type mismatch。
+3. **`odoBlk` 与 `odoHead/odoTail` 的桥**用 `odoBlk_eq`，但**必须先把块写成
+   `X^{b+1} ++ (X^{n-b-1} ++ R)` 形状**（先 `hc1`、`← replicate_cX_succ_cons`、
+   再 `hblk`），否则 `odoBlk_eq` 的模式 `odoHead :: odoTail` 匹配不上
+   （目标里是 `odoHead :: (odoTail ++ suf)`，括号结构不同）。
+4. **`run_O5` 的步数是 `k+2`**：传 `k := d-1` 时目标里常是 `d+1`，
+   先 `rw [show d + 1 = (d - 1) + 2 from by omega]`。
+5. `tickCfgJ` 是 `def`，**参数里的 `replicate 0 0 ++ …` 不归约**：先
+   `simp only [List.replicate_zero, List.nil_append]`（simp 能进参数里），
+   再 `simp only [tickCfgJ]`；`rw [show …]` 在未展开的 `def` 参数上是找不到的。
+6. 结尾 `[] ++ W` 要 `List.nil_append`。
+
+### G.3 剩余缺口（精确下一棒）
+
+**(a) 进位链**（机械，induction on `k`，两个 `cases` 拆 `k` 的 0/succ
+判断第二格是 `n-1` 还是 `b`）：
+
+```
+theorem tick_carry_k (hn : 2 ≤ n) (O) (j k b₂) (hb₂ : b₂ < n) (bs) (buf) :
+  orun (k * (3n+3)) (tickCfgJ d n j (replicate k (n-1) ++ b₂ :: bs) buf)
+    = tickCfgJ d n (j+k) (b₂ :: bs) buf
+```
+
+**(b) 合起来 = 一整 tick**：`tick_carry_k` 后接 `tick_end_step`（`j := j+k`）：
+
+```
+orun (k*(3n+3) + (2b + (j+k)(n+1) + 2d + 6))
+     (tickCfgJ d n j (replicate k (n-1) ++ b :: bs) buf)          -- b < n-1
+   = tickCfgJ d n 0 (replicate (j+k) 0 ++ (b+1) :: bs) (buf ++ [true])
+```
+
+**(c) tick 主循环 `tick_run`**：对 `n^d - odoVal n ds` 做**强归纳**（`Nat.strong_induction_on`），
+每一步用 (b)（`b < n-1` 支）或「全 `n-1` 且 `bs = []` ⇒ 溢出」支（`odo_wrap_run`）。
+单 tick 步数上界 `≤ 8(d+1)(n+1)`，故 `n^d` 个 tick 的总界
+`8(d+1)(n+1)·n^d`（比要求的 `4d(n+1)^{d+1}+2` 弱，最终界要靠 `d·(n+1)^{d+1}`
+归纳重算；先把**正确性**（走到溢出状态）拿下来，界最后再收紧）。
+`odoVal` 侧现成可用：`odoInc_val` + `odoVal_lt` + `odoInc_none`（§13 全绿）。
+
+**(d) 仍缺的算术**：`odoVal n bs = n^len - 1 ⇒ 每位 = n-1`（进位计数 `(n^d-n)/(n-1)`
+要用；`omega` 做不了，得用模/整除或对 `odoVal_all_last` 做逆向归纳——
+`odoVal_all_last : odoVal n bs + 1 = n^bs.length` 只在全 `n-1` 时成立，
+所以该引理应当**先证方向「全 `n-1` ⇒ 值 = n^len-1」**（对 `length` 归纳，用
+`odoVal` 的 cons 公式），再证逆向（逐位：若某位 `< n-1` 则值 `< n^len - 1`）。
+
+**(e) `odo_run`/`odo_space`/`odoTM`/`printsExactQueryAt_odo`**：仍按 §C.1 口径，
+尾段 `oseq` 拼 `codeEmitOTM (codeTail s)`，**本机不发尾段**（不许写假陈述）。
+入口 `tickCfgJ d n 0 (replicate d 0)` 与设置段出口的对位要另做一次带形换算。
