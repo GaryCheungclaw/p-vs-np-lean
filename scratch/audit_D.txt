@@ -406,3 +406,12 @@ CrossR.lean 全绿（EXIT=0；#print axioms: crossR_run / rm2_out_eq_crossR_in /
 - 差: addU_hsafe 退化 p=0/q=0 (~70行体力活); mulU_hsafe (需带子形状伴随不变量,
       因 δ 有"意外符号->9"兜底); roundMove hsafe (rm1/rm2 同台一次); singleTM2_run
       (注意 run_shift2_upto 的 hsafe 含末态 -> 用 k=N-1 + 补最后一步)
+
+=== D34 (rm_hsafe 绿) ===
+- 关键发现: rmδ 的**所有分支**（含兜底 (0,g,stay)）输出状态 ∈ {9,10..10+c,11+c,0}，
+  永不产 accept=1 / reject=2 ⇒ roundMove 的 hsafe **不需要带子形状**，机器无关引理就够。
+- 成: move_state, step_state_of_not_halted, run_state_ne, run_not_halted_of_δ, rm_hsafe（任意步数）
+- 新发现（对 mulU 有用）: mulU δ 同样**永不输出 99** ⇒ mulU 的 reject 半边免费;
+  只剩 "状态≠9" 半边，仍需带子形状（兜底 (9,g,stay)）。
+- 差: mulU_hsafe（需 walkX_state 泛化 + 各相形状不变量，数小时级）; addU 退化 p=0/q=0;
+      singleTM2_run（被 mulU_hsafe 阻塞）
