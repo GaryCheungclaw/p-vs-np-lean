@@ -210,3 +210,16 @@ PvsNP.Whole2.hrest_false_q0 — ★ 证死：第二格 (0,false) 时 hrest 必�
 PvsNP.Whole2.relayR_entry_irrel — ★ 入口口径：前 2W 内容无关（relayR 无条件覆写），整趟只依赖 (b,R) 与 |Lg|
 PvsNP.Whole2.whole2_run_data — ★ hsplit 消去，只剩具体对齐下的 hrest
 decide 对账（W=4, v=1, t=[(2,false),(0,false)]）：hdrRight = o z w o o o z o z w w；take 8 = o z w o o o z o；drop 8 = z w w = (encCellW 4 0).tail
+
+=== E15 · 布局垫片（PvsNP/Whole2Shim.lean）===
+PvsNP.Whole2.padHead — 垫片：head 格 tail ++ [o]（长 W）
+PvsNP.Whole2.hdrRightP — 垫片后出口右文 = padHead ++ encCellsW W t（长 W + W|t|）
+PvsNP.Whole2.padHead_length — |padHead| = W
+PvsNP.Whole2.pad_align — ★ |padHead| + W + 1 = 2W+1（relayR 窗口与格边界对齐）
+PvsNP.Whole2.hdrRightP_length — |hdrRightP| = W + W|t|
+PvsNP.Whole2.hdrRightP_drop_twoW — ★ drop (2W) = encCellsW W (q::t2)（整格，不再落在 tail 里）
+PvsNP.Whole2.hdrRightP_drop_headD — ★ 2W 后数据侧头 = o（E14 的 z 障碍消失）
+PvsNP.Whole2.hdrRightP_split_twoW — ★ hsplit 垫片版：Lg 长 2W，b = o，b::R = encCellsW W (q::t2)
+PvsNP.Whole2.hrest_padded_iff — ★ hrest 垫片版 ⇔ 纯格子表等式（reemitStr 可约掉）
+PvsNP.Whole2.hrest_padded_of_cells — ★ hrest 可证版（数据即桥串时 rfl）
+decide 对账（W=4, v=1, t=[(2,false),(0,false)]）：hdrRightP = o z w o o o o z o z w w；drop 8 = o z w w = encCellsW 4 [(0,false)]（头 o）
