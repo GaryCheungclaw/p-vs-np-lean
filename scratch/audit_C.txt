@@ -28,3 +28,24 @@ PvsNP.UniformStepDL.stepRTM_noHalt_stay —— stay 全程不停机（stepsPSD+1
 PvsNP.UniformStepDL.stepRTM_noHalt_left —— left 全程不停机（stepsPSL+1+2q'+2q+10）
 PvsNP.UniformStepDL.agree_patchState_stay —— 与旧 patchStateTM stay 逐字一致（右带同一表达式）
 PvsNP.UniformStepDL.agree_patchState_left —— 与旧 patchStateTM left 逐字一致（出口 headcell W w ++ cell W g'）
+PvsNP.UniformStepFetch.stepFetchTM —— 整步机（含读表）：fetch3H ▸ 一步换相 ▸ stepRTM，一台机一个 δ，状态 (ℕ⊕ℕ)⊕(PS⊕SSt)
+PvsNP.UniformStepFetch.step_inl —— 读表相位单步运输（前提 s ≠ fetchHalt=inr 3）
+PvsNP.UniformStepFetch.step_switch —— fetchHalt 处一步 stay 换相到 stepRTM.start（带子一字不动）
+PvsNP.UniformStepFetch.halted_inr_iff —— 复合机在 inr s 上停机 ⇔ stepRTM 在 s 上停机
+PvsNP.UniformStepFetch.step_inr —— 执行相位单步运输（无条件：停机态两边一致）
+PvsNP.UniformStepFetch.run_inl_fetch —— 读表相位整段运输（显式闸门：n 步内不进 fetchHalt）
+PvsNP.UniformStepFetch.run_inr_step —— 执行相位整段运输（无条件）
+PvsNP.UniformStepFetch.stepFetch_run_glue —— 接线主引理：读表端点+闸门+换相 1 步+执行端点 ⇒ 整步端点（步数 N₁+1+N₂）
+PvsNP.UniformStepFetch.stepFetch_run_right —— 整步（right）：入口带形→出口带形逐字，步数 = N₁+1+(stepsPS+1+2q'+2q+12)
+PvsNP.UniformStepFetch.stepFetch_run_stay —— 整步（stay）：出口载荷 rtPayloadStay，步数 N₁+1+(stepsPSD+1+…)
+PvsNP.UniformStepFetch.stepFetch_run_left —— 整步（left）：出口载荷 rtPayloadLeft，步数 N₁+1+(stepsPSL+1+…)
+PvsNP.UniformStepFetch.fetch3H_reads —— 读表内容面：fetch3H 出口左带 out3 q' g' dcode（三元组读成 o 块）
+PvsNP.UniformStepFetch.fetch3H_reads_tape —— 读表带串面：整条带上三元组 = entry q' g' dcode，跳过的项原封不动
+PvsNP.UniformStepFetch.demo_switch —— decide 实例：换相一步（fetchHalt → inl PS.pre），带子不动
+PvsNP.UniformStepFetch.demo_stable —— decide 实例：接受态上再跑 3 步不动
+PvsNP.UniformStepFetch.demo_stepFetch_right —— 主规格 N₁=0 / W=4 实例（换相 + 执行半边一条链）
+PvsNP.UniformStepAlign.exitL_align —— 左带逐字对齐：BL.length = n+q'+1 ⇒ exitL n q q' = 旧机出口左带
+PvsNP.UniformStepAlign.payload_align —— 右带载荷逐字对齐（right）：rtPayload = cellsOf++cell W g'++headcell W u++cellsOf（rfl）
+PvsNP.UniformStepAlign.payload_stay_align —— 同上（stay，头标留在本格）
+PvsNP.UniformStepAlign.payload_left_align —— 同上（left，头标在左邻格 w）
+PvsNP.UniformStepAlign.align_exit_tape —— 出口带串逐字一致：新 stepFetch 出口 = 旧 stepHTM 出口（前提 BL.length=n+q'+1 与尾巴 hw::regionRight = trace++hd::rest）
