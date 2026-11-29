@@ -394,7 +394,101 @@ theorem step_eq_stepByEntry {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a 
     M.step ⟨q, l, a, r⟩ = stepByEntry M q a l r :=
   (stepByEntry_eq M q a l r hnh).symm
 
-/-! ## §4 公理白名单核对 -/
+/-! ## §4 `walkTM D`：从当前位置**右走恰好 D 格**（常数偏移搬运的骨架）
+
+`copySpanTM`（NOTES_L22_S3 §4.2）每一步要「从 A 游标走常数 `d` 格到 B 游标」。
+这台机就是那个动作：状态 `3+k` = 「已走 k 格、还要走 `D-k` 格」，`D` 是常数（写在机器里）。
+状态数 `D+4`。 -/
+
+/-- 右走恰好 `D` 格后进接受态（`D` 是常数）。 -/
+def walkTM (D : ℕ) : TM (Fin (D + 4)) (Option Bool) where
+  start := ⟨3, by omega⟩
+  accept := ⟨1, by omega⟩
+  reject := ⟨2, by omega⟩
+  blank := none
+  inp := some
+  δ := fun q a =>
+    let i : ℕ := (q : ℕ)
+    if h : 3 ≤ i ∧ i < 3 + D then (⟨i + 1, by omega⟩, a, Dir.right)
+    else (⟨1, by omega⟩, a, Dir.stay)
+
+/-- 一步：还没走满就右移一格。 -/
+theorem walkTM_step {D k : ℕ} (hk : k < D) (l : List (Option Bool)) (a c' : Option Bool)
+    (r' : List (Option Bool)) :
+    (walkTM D).step ⟨⟨3 + k, by omega⟩, l, a, c' :: r'⟩
+      = ⟨⟨3 + k + 1, by omega⟩, a :: l, c', r'⟩ := by
+  have hh : ¬ (walkTM D).halted ⟨⟨3 + k, by omega⟩, l, a, c' :: r'⟩ := by
+    simp only [TM.halted, walkTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [if_neg hh]
+  rw [show (walkTM D).δ ⟨3 + k, by omega⟩ a
+        = (⟨3 + k + 1, by omega⟩, a, Dir.right) from by
+    simp only [walkTM]
+    rw [dite_eq_left (show 3 ≤ 3 + k ∧ 3 + k < 3 + D from ⟨by omega, by omega⟩)]]
+  simp only [TM.move]
+
+/-- 走满 `D` 格（状态 `3+k`，`k = D`）：就地进接受态。 -/
+theorem walkTM_accept {D k : ℕ} (hk : k = D) (l : List (Option Bool)) (a : Option Bool)
+    (r : List (Option Bool)) :
+    (walkTM D).step ⟨⟨3 + k, by omega⟩, l, a, r⟩ = ⟨⟨1, by omega⟩, l, a, r⟩ := by
+  have hh : ¬ (walkTM D).halted ⟨⟨3 + k, by omega⟩, l, a, r⟩ := by
+    simp only [TM.halted, walkTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [if_neg hh]
+  rw [show (walkTM D).δ ⟨3 + k, by omega⟩ a = (⟨1, by omega⟩, a, Dir.stay) from by
+    simp only [walkTM]
+    rw [dite_eq_right (show ¬ (3 ≤ 3 + k ∧ 3 + k < 3 + D) from by omega)]]
+  simp only [TM.move]
+
+/-- **`walkTM` 主引理**：从 `3+k` 出发走 `n+1` 步（`n` 格 + 收尾），右带要够长。
+（结果用 `drop n` 的 `headD`/`tail` 表述：免得在陈述里带长度证明。） -/
+theorem walkTM_go (D : ℕ) :
+    ∀ (n k : ℕ) (_hk : k + n = D), ∀ (l : List (Option Bool)) (a : Option Bool)
+      (cells : List (Option Bool)), n ≤ cells.length →
+    (walkTM D).run (n + 1) ⟨⟨3 + k, by omega⟩, l, a, cells⟩
+      = ⟨⟨1, by omega⟩, ((a :: cells).take n).reverse ++ l,
+          ((a :: cells).drop n).headD none, ((a :: cells).drop n).tail⟩ := by
+  intro n
+  induction n with
+  | zero =>
+      intro k hk l a cells _
+      have hkD : k = D := by omega
+      rw [show (0 + 1 : ℕ) = 1 from rfl]
+      rw [show (walkTM D).run 1 ⟨⟨3 + k, by omega⟩, l, a, cells⟩
+            = (walkTM D).step ⟨⟨3 + k, by omega⟩, l, a, cells⟩ from rfl,
+        walkTM_accept hkD]
+      simp
+  | succ n ih =>
+      intro k hk l a cells hlen
+      have hkD : k < D := by omega
+      obtain ⟨c, cs, rfl⟩ : ∃ c cs, cells = c :: cs := by
+        cases cells with
+        | nil => simp at hlen
+        | cons c cs => exact ⟨c, cs, rfl⟩
+      have hlen' : n ≤ cs.length := by simpa using hlen
+      rw [show (n + 1 + 1 : ℕ) = (n + 1) + 1 from rfl]
+      rw [show (walkTM D).run ((n + 1) + 1) ⟨⟨3 + k, by omega⟩, l, a, c :: cs⟩
+            = (walkTM D).run (n + 1)
+                ((walkTM D).step ⟨⟨3 + k, by omega⟩, l, a, c :: cs⟩) from rfl]
+      rw [walkTM_step hkD l a c cs]
+      rw [show ((⟨3 + k + 1, by omega⟩) : Fin (D + 4)) = ⟨3 + (k + 1), by omega⟩ from
+        Fin.ext rfl]
+      rw [ih (k + 1) (by omega) (a :: l) c cs hlen']
+      simp only [List.take_succ_cons, List.reverse_cons, List.append_assoc,
+        List.nil_append, List.drop_succ_cons, List.cons_append]
+
+/-- **`walkTM_run`**：从当前位置（起点状态 `3`）右走 `D` 格，共 `D+1` 步。 -/
+theorem walkTM_run (D : ℕ) (l : List (Option Bool)) (a : Option Bool)
+    (cells : List (Option Bool)) (hlen : D ≤ cells.length) :
+    (walkTM D).run (D + 1) ⟨⟨3, by omega⟩, l, a, cells⟩
+      = ⟨⟨1, by omega⟩, ((a :: cells).take D).reverse ++ l,
+          ((a :: cells).drop D).headD none, ((a :: cells).drop D).tail⟩ := by
+  have h := walkTM_go D D 0 (by omega) l a cells (by simpa using hlen)
+  simpa using h
+
+/-! ## §5 公理白名单核对 -/
 
 #print axioms PvsNP.UnivFinS3.writeBits_go
 #print axioms PvsNP.UnivFinS3.refixTM_run
@@ -403,6 +497,7 @@ theorem step_eq_stepByEntry {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a 
 #print axioms PvsNP.UnivFinS3.skipRows_run
 #print axioms PvsNP.UnivFinS3.codeWalk_entry
 #print axioms PvsNP.UnivFinS3.stepByEntry_eq
+#print axioms PvsNP.UnivFinS3.walkTM_go
 
 end UnivFinS3
 end PvsNP

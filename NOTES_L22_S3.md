@@ -18,6 +18,7 @@
 | 6 `simStepTM` + `simStep_run` + `simStep_space` | ❌ 未成（需要 3/4/5；`simStepTM` 未定义） | ❌ |
 | 7 `simStep_eq` 语义核心 | ✅ 按任务允许的「按 `entryOf` 的字段算」形式：`stepByEntry_eq`（**格局逐字相等**） | ✅* |
 | 8 本文件 | 状态总数 + 第 4 段所需（§3/§4） | ✅ |
+| **额外** | §4 `walkTM D`（**右走恰好 D 格**，`walkTM_go`/`walkTM_run` 已证）——`copySpanTM` 的骨架 | ✅ |
 
 \* 第 7 条拿到的是**最强的那一半**：`stepByEntry M q a l r = M.step ⟨q,l,a,r⟩`（同一个 `Cfg`，
 不是「模编码」）。缺的只是「带子机器实现 `stepByEntry`」这一层。
@@ -162,11 +163,24 @@ moveHeadTM  = 3 分支：left/right = 「R 区整体左移一格（copySpanTM �
 **关键的「回不去入口」问题**在 (B) 下自然消失：`copySpanTM` 是**一趟走完**的
 （源/目标同步推进，不回头），不需要第二次找入口。
 
+### 4.2' 已落地：`walkTM D`（`§4`，EXIT=0）
+
+```
+walkTM D           ：TM (Fin (D+4))，状态 3+k = 已走 k 格（右移、状态不变），走满进 1
+walkTM_go          ：run (n+1) ⟨3+k⟩ （k+n=D，n ≤ |右带|）
+                     = ⟨1, (take n (a::cells)).reverse ++ l, (drop n ..).headD none, (drop n ..).tail⟩
+walkTM_run         ：k=0 特例，D+1 步
+```
+
+这就是「常数偏移搬运」里 `walk d` 的那一半（`d` = 区间距离，机器内常数）。
+剩下的一半是 `copy_one`（`read@src → walk d → write@dst → walk d → 前进一格`）；
+它要一台**相位交替**的机，`δ` 与 `walkTM` 不同 ⇒ 需要一次 `Fin (a+b)` 分派（标准 glue）。
+
 ### 4.3 第 4 段估计
 
 | 块 | 内容 | 估计行数 |
 |---|---|---|
-| 1 | `copySpanTM` 定义 + `walk_n` + `copy_one` + `copy_go` | 150–180 |
+| 1 | `copySpanTM` 定义 + ~~`walk_n`~~（**已完成**）+ `copy_one` + `copy_go` + glue | 110–140 |
 | 2 | `moveHeadTM` 三分支（左右各一次区域平移 + 头格追加） | 80–100 |
 | 3 | `simStepTM` 组装（相位分派 `Fin` 区间，4 段 `run` 拼接） | 80–100 |
 | 4 | `simStep_run`（步数和）+ `simStep_space` | 40 |
