@@ -474,3 +474,22 @@ rm_exit_avoid 绿（scan_part / emit_part / approach_part / back_part 四段 + �
       singleTM3_upto_65 绿：k = (mulSteps+1)+(rmS(a*b,c)+1)+1+addSteps(a*b,c)+1+(rmS(a*b+c,n)+2)。
 🔴 只剩相五 crossTM：出口带（hd=hw、hw^(a*b+c) 在右带）与 crossAll_run 入口
       （hd∉{hk1,hz,hw}、hw^c 在左带、K 全 hz）**逐字不符** —— 必须先定顺序或补桥机。
+
+=== D39（2026-11-29）：相五改道 crossR —— 整趟闭合 ===
+决策 (b)：用现成 CrossR.crossR（右带走带）替 crossTM。理由（机器核对）：
+  crossR_run 入口 = ⟨0, hz::P', hw, hw^(an-1) ++ hx :: (hw^c ++ [hz])⟩，
+  取 P' := hz :: hz^(a+b) ++ L、an := a*b+c、c := n ⇒ 与 D38 出口**逐字命中**，
+  上游零改动；(a) 重排相序要重证相二/三/四，(c) 桥机要新建新证 —— 都更贵。
+singleδ4 = singleδ3，只改块 [65+c+n, 70+c+n) 两处：
+  65+c+n（= crossR 的 0）：读 hz → 69+c+n（块内 4）；否则右移一格、状态不动；
+  69+c+n（= 块内 4）：→ 70+c+n（停机）。
+新件（PvsNP/SingleFull4.lean，EXIT=0，零 sorry/admit）：
+  halted4_iff / step_agree42 / step_agree43 / run_agree42 / run1_agree43；
+  phase1_run4 / phase1_exit4 / switch9_4 / singleTM4_upto_40；
+  phase2_run4 / switch32_4 / phase3_run4 / switch52_4 / switch53_4 / step54_4 / phase4_run4；
+  step4_right / walk4_run / step4_hz / **cross4_run**（an+k+2 步，{0,4} 不误停）/ step69_4；
+  **singleTM4_upto_65** + **singleTM4_run**（整趟逐字 + 显式步数 + halted）+ decide 小例 4 条。
+步数：K + (a*b+c) + n + 2 + 1，K = (mulSteps a b + 1) + (rmSteps (a*b) c + 1) + 1
+      + addSteps (a*b) c + 1 + (rmSteps (a*b+c) n + 2)。
+公理 ⊆ {propext, Quot.sound, Classical.choice}（#print axioms 已核）。
+注意：定理名是 singleTM4_run（不是 singleTM3_run）——δ 表变了，机器是 singleTM4。
