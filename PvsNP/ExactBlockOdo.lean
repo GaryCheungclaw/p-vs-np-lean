@@ -4324,4 +4324,227 @@ theorem copy_exit {d n : ℕ} (hd : 2 ≤ d) (hn : 1 ≤ n) (O : List Bool → B
     simp only [List.append_assoc, List.singleton_append]]
   rw [tickL_zero]
 
+/-! ### 18.10 复制段：单轮（`copyEnt i → copyP7 i`） -/
+
+theorem c1_ne_c0 : (c1 : Γ₅) ≠ c0 := by decide
+theorem c1_ne_cC : (c1 : Γ₅) ≠ cC := by decide
+theorem cX_ne_c0 : (cX : Γ₅) ≠ c0 := by decide
+theorem cX_ne_cC : (cX : Γ₅) ≠ cC := by decide
+theorem cX_ne_cH : (cX : Γ₅) ≠ cH := by decide
+theorem cH_ne_c0 : (cH : Γ₅) ≠ c0 := by decide
+theorem cH_ne_cC : (cH : Γ₅) ≠ cC := by decide
+
+theorem mem_rep_c1 {k : ℕ} {y : Γ₅} (hy : y ∈ List.replicate k c1) : y = c1 :=
+  (List.mem_replicate.mp hy).2
+
+theorem mem_rep_cX {k : ℕ} {y : Γ₅} (hy : y ∈ List.replicate k cX) : y = cX :=
+  (List.mem_replicate.mp hy).2
+
+/-- `copyB` 的元素既不是空白也不是 `cC`。 -/
+theorem copyB_ne {n k : ℕ} {y : Γ₅} (hy : y ∈ copyB n k) : y ≠ c0 ∧ y ≠ cC := by
+  rcases mem_copyB hy with h | h
+  · rw [h]; exact ⟨c1_ne_c0, c1_ne_cC⟩
+  · rw [h]; exact ⟨cH_ne_c0, cH_ne_cC⟩
+
+/-- 复制段单轮（`1 ≤ i ≤ d-2`）：`copyEnt i` 跑 `copyCoreCost d n i` 步到 `copyP7 i`。 -/
+theorem copy_roundCore {d n i : ℕ} (hn : 2 ≤ n) (hi1 : 1 ≤ i) (hid : i ≤ d - 2)
+    (O : List Bool → Bool) (buf : List Bool) :
+    (odoTM d).orun O (copyCoreCost d n i) (copyEnt d n i buf) = copyP7 d n i buf := by
+  obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
+  have hj3 : j ≤ d - 3 := by omega
+  -- 列表缩写
+  set G : List Γ₅ := List.replicate (d - 2 - (j + 1)) c1 with hG
+  set U : List Γ₅ := copyB n (j + 1) with hU
+  set W : List Γ₅ := List.replicate j cX ++ cH :: (odoAll n ++ U) with hW
+  set B : List Γ₅ := [cX] ++ G ++ List.replicate (j + 1) cX with hB
+  -- 长度
+  have hGlen : G.length = d - 2 - (j + 1) := by rw [hG]; simp
+  have hUlen : U.length = (j + 1) * (n + 1) := by rw [hU]; exact copyB_length n (j + 1)
+  have hWlen : W.length = j + 1 + n + (j + 1) * (n + 1) := by
+    rw [hW, List.length_append, List.length_cons, List.length_append, List.length_replicate,
+      odoAll_length, hUlen]
+    ring
+  have hBlen : B.length = d - 1 := by
+    rw [hB, List.length_append, List.length_append, List.length_cons, List.length_nil,
+      hGlen, List.length_replicate]
+    omega
+  -- 侧条件
+  have hG1 : ∀ y ∈ G, y = c1 := by
+    intro y hy
+    rw [hG] at hy
+    exact (List.mem_replicate.mp hy).2
+  have hodo1 : ∀ y ∈ odoAll n, y = c1 := by
+    intro y hy
+    rw [odoAll] at hy
+    exact (List.mem_replicate.mp hy).2
+  have hA0 : ∀ y ∈ (G ++ [cX]), y ≠ c0 := by
+    intro y hy
+    rcases List.mem_append.mp hy with h | h
+    · rw [hG1 y h]; exact c1_ne_c0
+    · rw [List.mem_singleton.mp h]; exact cX_ne_c0
+  have hAc : ∀ y ∈ (G ++ [cX]), y ≠ cC := by
+    intro y hy
+    rcases List.mem_append.mp hy with h | h
+    · rw [hG1 y h]; exact c1_ne_cC
+    · rw [List.mem_singleton.mp h]; exact cX_ne_cC
+  have hW0 : ∀ y ∈ W, y ≠ c0 := by
+    intro y hy
+    rw [hW] at hy
+    rcases List.mem_append.mp hy with h | h
+    · rw [mem_rep_cX h]; exact cX_ne_c0
+    · rcases List.mem_cons.mp h with h2 | h2
+      · rw [h2]; exact cH_ne_c0
+      · rcases List.mem_append.mp h2 with h3 | h3
+        · rw [hodo1 y h3]; exact c1_ne_c0
+        · exact (copyB_ne h3).1
+  have hWc : ∀ y ∈ W, y ≠ cC := by
+    intro y hy
+    rw [hW] at hy
+    rcases List.mem_append.mp hy with h | h
+    · rw [mem_rep_cX h]; exact cX_ne_cC
+    · rcases List.mem_cons.mp h with h2 | h2
+      · rw [h2]; exact cH_ne_cC
+      · rcases List.mem_append.mp h2 with h3 | h3
+        · rw [hodo1 y h3]; exact c1_ne_cC
+        · exact (copyB_ne h3).2
+  have hWne : W ≠ [] := by
+    rw [hW]; intro hc; simp at hc
+  have hB0 : ∀ y ∈ B, y ≠ c0 := by
+    intro y hy
+    rw [hB] at hy
+    rcases List.mem_append.mp hy with h | h
+    · rcases List.mem_append.mp h with h1 | h1
+      · rw [List.mem_singleton.mp h1]; exact cX_ne_c0
+      · rw [hG1 y h1]; exact c1_ne_c0
+    · rw [mem_rep_cX h]; exact cX_ne_c0
+  have hBc : ∀ y ∈ B, y ≠ cC := by
+    intro y hy
+    rw [hB] at hy
+    rcases List.mem_append.mp hy with h | h
+    · rcases List.mem_append.mp h with h1 | h1
+      · rw [List.mem_singleton.mp h1]; exact cX_ne_cC
+      · rw [hG1 y h1]; exact c1_ne_cC
+    · rw [mem_rep_cX h]; exact cX_ne_cC
+  have hBH : ∀ y ∈ B, y ≠ cH := by
+    intro y hy
+    rw [hB] at hy
+    rcases List.mem_append.mp hy with h | h
+    · rcases List.mem_append.mp h with h1 | h1
+      · rw [List.mem_singleton.mp h1]; exact cX_ne_cH
+      · rw [hG1 y h1]; decide
+    · rw [mem_rep_cX h]; exact cX_ne_cH
+  have hU0 : ∀ y ∈ U, y ≠ c0 := fun y hy => (copyB_ne (by rw [hU] at hy; exact hy)).1
+  have hUc : ∀ y ∈ U, y ≠ cC := fun y hy => (copyB_ne (by rw [hU] at hy; exact hy)).2
+  have hUcH : True := trivial
+  have hcopyB0 : copyB n (j + 1) ≠ [] := by
+    rw [copyB_succ]; simp
+  have hAlen : (G ++ [cX]).length = d - 1 - (j + 1) := by
+    rw [List.length_append, List.length_singleton, hGlen]
+    omega
+  -- 入口形式
+  have hent : copyEnt d n (j + 1) buf
+      = ⟨⟨oQ17 d, (G ++ [cX]) ++ [cC], c1, W⟩, buf⟩ := by
+    rw [copyEnt, hG, hW, hU, show j + 1 - 1 = j by omega]
+    rw [show List.replicate (d - 2 - (j + 1)) c1 ++ [cX, cC]
+          = (List.replicate (d - 2 - (j + 1)) c1 ++ [cX]) ++ [cC] from by
+      rw [List.append_assoc]; rfl]
+  -- 出口形式（copyP7）
+  have hexit : copyP7 d n (j + 1) buf
+      = ⟨⟨oQ17 d, List.replicate j cX ++ G ++ [cX, cC], cX,
+          cH :: (odoAll n ++ copyB n (j + 1 + 1))⟩, buf⟩ := rfl
+  rw [hent, hexit]
+  -- 成本分相位
+  have hcost : copyCoreCost d n (j + 1)
+      = ((G ++ [cX]).length + 2 * W.length + 5)
+        + ((B.length + 2)
+          + ((2 * B.length + 2 * U.length + 2 * n + 8)
+            + (((n - 2) * (2 * B.length + 2 * U.length + 2 * n + 8) + (n - 2) * (n - 1))
+              + ((2 * B.length + 2 * U.length + 2 * n + 2 * (n - 1) + 8)
+                + ((n + 1) + (n + 1)))))) := by
+    rw [copyCoreCost, copyCellA, hAlen, hUlen, hBlen, hWlen]
+    rw [show d + 1 = (d - 1) + 2 by omega]
+    set k := n - 2 with hk
+    have hn1 : n - 1 = k + 1 := by omega
+    have hn2 : n = k + 2 := by omega
+    rw [hn1, hn2]
+    ring
+  rw [hcost]
+  -- 相位 1：`copy_sweep`
+  rw [OTM.orun_add]
+  rw [copy_sweep (d := d) O (G ++ [cX]) hA0 hAc W hW0 hWc hWne buf]
+  -- 相位 2：`run_oQ13_oQ15`
+  rw [OTM.orun_add]
+  have hGrev : G.reverse = G := by rw [hG, List.reverse_replicate]
+  have hrevA : (G ++ [cX]).reverse = [cX] ++ G := by
+    rw [List.reverse_append, List.reverse_singleton, hGrev]
+  have hstep1 : (G ++ [cX]).reverse ++ cX :: W ++ [cH]
+      = B ++ cH :: c1 :: (List.replicate (n - 1) c1 ++ U ++ [cH]) := by
+    rw [hrevA, hB, hW, hU, show odoAll n = c1 :: List.replicate (n - 1) c1 from by
+      rw [odoAll, show n = (n - 1) + 1 by omega, List.replicate_succ,
+        show n - 1 + 1 - 1 = n - 1 by omega]]
+    simp only [List.append_assoc, List.cons_append, List.singleton_append, List.nil_append,
+      List.replicate_succ, List.replicate_zero]
+  rw [show (G ++ [cX]).reverse ++ cX :: W ++ [cH]
+        = B ++ cH :: c1 :: (List.replicate (n - 1) c1 ++ U ++ [cH]) from hstep1]
+  rw [run_oQ13_oQ15 (d := d) O B c1 (List.replicate (n - 1) c1 ++ U ++ [cH]) buf hBH]
+  -- 相位 3：`copy_cell0`
+  rw [OTM.orun_add]
+  rw [copy_cell0 (d := d) O B U n buf hBc hBH hU0 hUc hn]
+  -- 相位 4：`copy_cells`
+  rw [OTM.orun_add]
+  rw [show ((List.replicate (n - 1) c1 ++ U ++ [cH]) ++ [c1])
+        = (List.replicate 0 cX ++ List.replicate (n - 1) c1 ++ U ++ [cH]
+            ++ List.replicate 1 c1) from by
+    simp only [List.replicate_zero, List.replicate_succ, List.nil_append, List.append_nil,
+      List.append_assoc]]
+  rw [show (n - 2) * (n - 1) = (n - 2) * (n - 2 + 1) from by
+    rw [show n - 2 + 1 = n - 1 by omega]]
+  rw [copy_cells (d := d) O B U n buf hBc hBH hU0 hUc (n - 2) (by omega)]
+  -- 相位 5：`copy_last`
+  rw [OTM.orun_add]
+  rw [show n - 1 - (n - 2) = n - (n - 1) by omega, show n - 2 = n - 1 - 1 by omega,
+    show n - 1 - 1 + 1 = n - 1 by omega]
+  rw [copy_last (d := d) O B U n buf hBc hBH hU0 hUc (Or.inr ⟨odoAll n ++ copyB n j, by
+    rw [hU, copyB_succ]⟩) hn]
+  -- 相位 6：`copy_scan`
+  rw [OTM.orun_add]
+  rw [show (List.replicate (n - 1) cX ++ List.replicate (n - (n - 1) - 1) c1 ++ U ++ [cH]
+          ++ List.replicate (n - 1 + 1) c1)
+        = List.replicate (n - 1) cX
+          ++ cH :: ((odoAll n ++ copyB n j) ++ [cH] ++ List.replicate n c1) from by
+    rw [show n - (n - 1) - 1 = 0 by omega, show n - 1 + 1 = n by omega]
+    rw [List.replicate_zero, List.append_nil, hU, copyB_succ]
+    simp only [List.append_assoc, List.cons_append]]
+  rw [show n + 1 = n - 1 + 2 by omega]
+  rw [copy_scan (d := d) O (n - 1) (cH :: (B.reverse ++ [cC]))
+    ((odoAll n ++ copyB n j) ++ [cH] ++ List.replicate n c1) buf]
+  -- 相位 7：`run_oQ16_restore`
+  have hBrev : B.reverse = List.replicate (j + 1) cX ++ G ++ [cX] := by
+    rw [hB, List.reverse_append, List.reverse_append, List.reverse_singleton,
+      List.reverse_replicate, hGrev]
+    simp only [List.append_assoc]
+  have hsplit3 : cH :: (B.reverse ++ [cC])
+      = cH :: cX :: (List.replicate (j + 1 - 1) cX ++ G ++ [cX, cC]) := by
+    rw [hBrev, show List.replicate (j + 1) cX = cX :: List.replicate (j + 1 - 1) cX from
+      rep_cons_last (j + 1) cX (by omega)]
+    simp only [List.append_assoc, List.cons_append, List.singleton_append, List.nil_append]
+  rw [hsplit3]
+  rw [run_oQ16_restore (d := d) O (n - 1) (List.replicate (j + 1 - 1) cX ++ G ++ [cX, cC]) cX
+    (cH :: ((odoAll n ++ copyB n j) ++ [cH] ++ List.replicate n c1)) buf]
+  -- 收尾：`copyB_shift`
+  rw [show n - 1 + 1 = n by omega, show j + 1 - 1 = j by omega]
+  have hsh : ((List.replicate n c1 ++ copyB n j) ++ [cH]) ++ List.replicate n c1
+      = List.replicate n c1 ++ (cH :: (List.replicate n c1 ++ copyB n j)) := by
+    rw [List.append_assoc]
+    rw [List.singleton_append]
+    rw [List.append_assoc]
+    rw [copyB_shift]
+  have hfin : cH :: (List.replicate n c1 ++ cH ::
+        ((odoAll n ++ copyB n j) ++ [cH] ++ List.replicate n c1))
+      = cH :: (odoAll n ++ copyB n (j + 1 + 1)) := by
+    rw [copyB_succ n (j + 1), copyB_succ n j]
+    simp only [odoAll]
+    rw [hsh]
+  rw [hfin]
+
 end PvsNP
