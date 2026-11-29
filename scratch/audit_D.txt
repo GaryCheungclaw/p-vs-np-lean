@@ -34,3 +34,11 @@ PvsNP.HornerUnary.polyEval_linear — polyEval [0,1] n = n
 PvsNP.HornerUnary.markTM_step — 标记格跳过机单步（some false 格留左带，读头进块首）
 PvsNP.HornerUnary.c2h_chain — Option Bool 链入口逐格搬到 ΓH
 PvsNP.HornerUnary.horner_run_three — decide 真跑：n=3 整条链
+[D5 2026-11-29] dblH (PvsNP/DblH.lean 559行) + HornerDouble (polyEval[0,2] n=2n)
+  - dblH_run: cfH 0 L (hw^n ++ [hz]) --(dblSteps n)--> cfH 9 L (hw^{2n} ++ [hz]); 左带L原样、读头回块首
+  - 步数: dblSteps n = 2n²+7n+3 (n≥1), n=0 时 1 步; O(n²) 如实, 非线性
+  - 引理: step_* / d0..d6 / walkR_to / walkR_blank / walkL_gen / rwR_const / rwR_self / phase0 / cyc(4k+2) / loop_aux / fin1,fin2,fin3,finalphase / dblH_run
+  - decide: dblH_run_zero/one/two (n=0,1,2)
+  - HornerDouble: horner_chain dblH ... 端到端 = hx :: 1^{2n}; polyEval_dbl; horner_double_one (decide)
+  - 边界: rest=[] 强制(块长大吃空白, 单带无哨兵不能右移任意后缀); 文档 NOTES_D5_DBLH
+  - 零 sorry; #print axioms: [propext, Quot.sound]
