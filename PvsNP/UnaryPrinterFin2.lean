@@ -102,6 +102,21 @@ theorem writeTMF_run_first (W : List Bool) (hpos : 0 < W.length) (x : List Bool)
     rw [mkTM_run_first_cons W hpos b bs]
     rfl
 
+/-- **出口只差远端空白**（`Fin K` 版，对应旧机的 `writeTM_padded`）。 -/
+theorem writeTMF_padded (W : List Bool) (hpos : 0 < W.length) (x : List Bool) :
+    PaddedTape (exitTape W)
+      (tap ((writeTMF W).run (2 * W.length + 2 * x.length + 5) ((writeTMF W).init x))) := by
+  have hex := writeTMF_run_first W hpos x
+  have hhalt : (writeTMF W).haltsWithin x (firstTime W x) := by
+    show (writeTMF W).halted ((writeTMF W).run (firstTime W x) ((writeTMF W).init x))
+    rw [hex]; exact Or.inl rfl
+  have hle : firstTime W x ≤ 2 * W.length + 2 * x.length + 5 := by
+    cases x with
+    | nil => simp only [firstTime]; omega
+    | cons b bs => simp only [firstTime]; omega
+  rw [TM.run_stable (M := writeTMF W) hhalt hle, hex]
+  exact ⟨rfl, 1, padQ W x, rfl, rfl⟩
+
 /-! ## 2. 空间界 -/
 
 /-- 出口格局的占格 `≤ |W| + |x| + 2`（用精确 `Q`）。 -/
