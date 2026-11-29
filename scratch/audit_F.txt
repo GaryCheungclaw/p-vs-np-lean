@@ -908,3 +908,14 @@ T33（RejectDecider.lean，lake env lean EXIT=0，0 error/0 sorryAx，公理 ⊆
 - 直通洞#8：finitize_computesBoolInSpace（ℕ 机器的 ∃ 停格局 ⇒ ComputesBoolInSpace (finitize) f S）。
 - 公理：finitize_halted_iff / finitize_step / ofClosed / toClosed 零公理；其余仅 propext；无 Classical.choice 进入定理项。
 - 剩余：洞#8 还缺 ②布局机同前缀、③模拟器自数符号；以及 oracle 内联引理（非本桥范围）。
+
+[G9] PvsNP/OSliceGlue.lean — 带 oracle 空间判定接 OracleP（第 4 条成，但口径降级）
+- 证否任务第 1 条：not_oconfigCount_poly（1≤k,1≤m,1≤d 时 configCount k m (n^d+d) 无多项式界；
+  用 PolyBound.poly_lt_two_pow_infinitely_often + Budget.two_pow_le_configCount）。
+- 无条件的桥（指数时间）：oAccepts_to_ODecidesInTime_self（前提 hAcc/hSpace/hHalt 三条，逐条写清）。
+- 条件式多项式桥：oAccepts_to_ODecidesInTime（另加 hTime，且 hTime 不可满足）。
+- 切片：slice_mem_oracleP_of_witness（显式 k m M d p + 四前提 ⇒ ∈ OracleP A）。
+- 装配：bgs_collapse_of_pspace_and_sliceO（hPS + hSliceP : ∀j q, 切片 ∈ P^A ⇒ ∃A', P=C NP）；
+  bgs_collapse_of_pspace_and_sliceO_of_time（把 hSliceP 展开成逐切片四前提）。未改 TqbfRoute.lean。
+- 公理：六条主定理逐个 #print axioms，只 propext / Classical.choice / Quot.sound。
+- 剩余：SliceGapStrictForO 只给指数时间见证；缺口 = 逐切片的多项式时间见证（hTime/hSpace/hHalt）。
