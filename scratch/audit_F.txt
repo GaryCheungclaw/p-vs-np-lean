@@ -59,3 +59,15 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
 缺口（诚实记账）：hang 把 accept/reject 都收敛到 after，未把那一比特带进状态 ⇒
 答案字母由调用方按 hst 选（accept ⇒ 1 字母，reject ⇒ 0 字母）。要「从状态读出比特」须改 F2 的 after，
 本棒不许改。没做：自指空间账定理、与 SliceGap/CollapseFinal 接线。
+
+=== F4 · 自指空间账（PvsNP/AskSpace.lean，2026-11-29）===
+- cells c = |left|+1+|right|。move_cells_le / step_cells_le（一步 ≤ +1）/ run_cells_le（n 步 ≤ +n）。
+- restores_cells：Restores ⇒ cells(S.run b ⟨S.start,[],blank,r'⟩) = 1+|r'|（精确相等，不叠加）。
+- restores_tail：Restores ⇒ left=[] ∧ right=r'（查询块逐字交还）。
+- writeAns_cells / writeAns_tail：写回只改头一格，格数不变、右带不动。
+- askAnswer_space：吃 askAnswer_run 全部前提，整段出口 cells=1+|z| ∧ right=z ∧ cells 不变。
+- pow_max / pow_pow_compose（(n^e)^D=n^(e·D)）；spaceDeg=max d (e·D)；spaceCoef=1+d+(e+1)^D+D。
+- space_bound：(n^d+d)+((n^e+e)^D+D) ≤ spaceCoef·n^spaceDeg（1≤D,1≤n）。
+- askSpace_poly：∃ d' c', ∀n≥1, … ≤ c'·n^d'，取 d'=max d (e·D), c'=1+d+(e+1)^D+D（显式）。
+- 公理实测 ⊆ {propext, Quot.sound, Classical.choice}；零 sorry / 零 admit。
+- 未做：具体子机（Restores 归位的构造义务）、D=0 退化界、Ctl.after 载荷（不许）、SliceGap 接线（不许）。
