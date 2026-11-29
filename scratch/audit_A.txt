@@ -21,12 +21,12 @@ PvsNP.WallHeadH.simRegion_to_wall_demo -- ② 的 decide 复验（retTM 2 步回
 
 -- ── PvsNP/RoundLoopFull.lean（一回合整机 + k 圈）────────────────────────────
 PvsNP.RoundLoopFull.retLeg        -- ③ 回墙腿：RT.turn 起步 = s_turn 1 步 + retWalk nL+2 步（复合体交接落点）
-PvsNP.RoundLoopFull.mswapRet_run  -- 内层 mswap ▸ ret 整段：2W+2 +1+ nL+3 步，只收 mswap/ret 各自不停机
+PvsNP.RoundLoopFull.mswapRet_run  -- 内层 mswap ▸ ret 整段（**无条件**）：2W+2 +1+ nL+3 步
 PvsNP.RoundLoopFull.swapRig_run   -- 整圈主定理：墙 → 墙，cell a ++ headcell b ↦ headcell a ++ cell b，2nL+4W+9 步
 PvsNP.RoundLoopFull.roundLoop_run -- k 圈迭代：吃 roundIterate_run 的 hR 槽位，K 圈后状态段滚到 stateIn (n+q-k) k k
 PvsNP.RoundLoopFull.rigSteps_eq   -- 整圈步数闭式：rigSteps W nL = 2·nL + 4W + 9
 PvsNP.RoundLoopFull.seq_noHalt_from -- 通用件：把两半的「沿途不停机」抬到 TM.seq 复合体上
-PvsNP.RoundLoopFull.swapRig_run_hnh -- 加固版整圈主定理：只要三台子机各自逐相位不停机（最省义务），出口用格语言写
+PvsNP.RoundLoopFull.swapRig_run_hnh -- 整圈主定理格语言版（**无条件**，2nL+4W+9 步）
 PvsNP.RoundLoopFull.swapRig_demo  -- 真机 decide 复验：W=2,a=b=0，真跑 17 步，[hz,ho,hhd,ho] → [hhd,ho,hz,ho]
 PvsNP.RoundLoopFull.swapRig_demo_cell -- 同上，格语言：cell 0 ++ headcell 0 ↦ headcell 0 ++ cell 0
 
@@ -46,3 +46,41 @@ PvsNP.RoundLoopFull.swapRig_demo_cell -- 同上，格语言：cell 0 ++ headcell
 #print axioms PvsNP.RoundLoopFull.seq_noHalt_from
 #print axioms PvsNP.RoundLoopFull.swapRig_demo
 #print axioms PvsNP.RoundLoopFull.swapRig_demo_cell
+
+-- ============================================================================
+-- A3 线登记行（2026-11-29，P33）：停表义务补完 + 标签回入口族
+-- ============================================================================
+
+-- ── PvsNP/WallHeadH.lean（逐相位不停机）──────────────────────────────────────
+PvsNP.WallHeadH.not_halted_run_le  -- 停机吸收：¬halted(run n) ⇒ ∀j≤n, ¬halted(run j)（一个端点够全程）
+PvsNP.WallHeadH.wh1_penult         -- wh1Steps-1 步后状态 = dec2（h1nh 的端点检查）
+PvsNP.WallHeadH.wh1_noHalt         -- **h1nh 成品**：i < wh1Steps ⇒ 状态 ≠ done ∧ ≠ bad
+PvsNP.WallHeadH.ms_penult          -- mswapSteps-1 步后状态 = 3（h2nh 的端点检查）
+PvsNP.WallHeadH.ms_noHalt          -- **h2nh 成品**：i < mswapSteps ⇒ 状态 ≠ 0 ∧ ≠ 4
+PvsNP.WallHeadH.retWalk_penult     -- walk 相位倒数一格：|A|+1 步后头到 hs、状态仍 walk
+PvsNP.WallHeadH.rt_penult          -- turn 起步 |A|+2 步后状态仍 walk（h3nh 的端点检查）
+PvsNP.WallHeadH.ret_noHalt         -- **h3nh 成品**：i < |A|+3 ⇒ 状态 ≠ done
+
+-- ── PvsNP/RoundLoopFull.lean（无条件化 + 标签回入口族）──────────────────────
+PvsNP.RoundLoopFull.mswapRet_noHalt -- 内层 mswap ▸ ret 全程 ≠ inr done（seq_noHalt_from 实例）
+PvsNP.RoundLoopFull.swapRig_noHalt  -- 整圈机全程 ≠ inr (inr done) 且 ≠ inl bad（给 loopTM 同步用）
+PvsNP.RoundLoopFull.swapRig_run_cell -- 整圈主定理（出口格语言 headcell a ++ cell b）
+PvsNP.RoundLoopFull.loopTM          -- 回合机：同表 + 1 条回标边（accept/reject 挪到不可达 inl bad）
+PvsNP.RoundLoopFull.loop_step_eq    -- 非接缝格局上 loopTM.step = swapRigTM.step
+PvsNP.RoundLoopFull.loop_eq_swapRig -- 接缝前 loopTM 与 swapRigTM 逐字同步
+PvsNP.RoundLoopFull.loopRound_swap  -- **一回合：标签回入口族**（入口 inr (inr done) → 同一标签，带子搬标记）
+PvsNP.RoundLoopFull.loopK_run       -- K 回合记账（costSum；每圈账由 loopRound_swap 供给）
+PvsNP.RoundLoopFull.loopRound_demo  -- decide 真机复验（W=2,a=b=0，18 步，入口标签=出口标签）
+
+#print axioms PvsNP.WallHeadH.not_halted_run_le
+#print axioms PvsNP.WallHeadH.wh1_noHalt
+#print axioms PvsNP.WallHeadH.ms_noHalt
+#print axioms PvsNP.WallHeadH.rt_penult
+#print axioms PvsNP.WallHeadH.ret_noHalt
+#print axioms PvsNP.RoundLoopFull.mswapRet_noHalt
+#print axioms PvsNP.RoundLoopFull.swapRig_run
+#print axioms PvsNP.RoundLoopFull.swapRig_run_cell
+#print axioms PvsNP.RoundLoopFull.swapRig_noHalt
+#print axioms PvsNP.RoundLoopFull.loopRound_swap
+#print axioms PvsNP.RoundLoopFull.loopK_run
+#print axioms PvsNP.RoundLoopFull.loopRound_demo

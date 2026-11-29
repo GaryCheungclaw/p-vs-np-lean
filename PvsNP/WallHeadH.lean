@@ -430,6 +430,214 @@ theorem simRegion_to_wall_demo :
       = ⟨WallRoundH.RT.done, [], hs, [hhd, ho, hz]⟩ := by
   decide
 
+/-! ## 8. 通用的「停机是吸收态」小件（P33 A3）
+
+停机后一步不动（`TM.step_of_halted`），所以「第 `n` 步没停」⇒「前 `n` 步全没停」。
+这条把逐相位不停机压成**一个端点检查**：只要跑到最后一步之前的状态不是停机态，
+整趟都没停。 -/
+
+/-- **停机吸收**：第 `n` 步没停机 ⇒ 前面 `j ≤ n` 步都没停机。 -/
+theorem not_halted_run_le {Q : Type} [DecidableEq Q] (M : TM Q ΓH) {c : Cfg Q ΓH} {n j : ℕ}
+    (h : ¬ M.halted (M.run n c)) (hj : j ≤ n) : ¬ M.halted (M.run j c) := by
+  intro hh
+  have e : M.run n c = M.run j c := by
+    rw [show n = j + (n - j) by omega, TM.run_add, TM.run_of_halted M hh]
+  exact h (e ▸ hh)
+
+/-! ## 9. `wh1TM` 的满义务不停机（末尾那步之前状态是 `dec2`） -/
+
+/-- **`wh1TM` 的倒数一格**：`wh1Steps - 1` 步后状态是 `dec2`（还没读块首 `hz` 落 `done`）。
+证明 = `wh1_run` 的相位账减掉最后一步（`stepOf`）。 -/
+theorem wh1_penult (W a u : ℕ) (vsL : List ℕ) (rest L : List ΓH) (ha : a + 2 ≤ W) :
+    (wh1TM.run (wh1Steps W (cellsOf W vsL).length - 1)
+      ⟨WH1.scan, L, hs, cellsOf W vsL ++ cell W a ++ headcell W u ++ rest⟩).state
+      = WH1.dec2 := by
+  set k := W - (a + 2) with hk
+  clear_value k
+  set P := cellsOf W vsL ++ cell W a with hP
+  have hPmem : hhd ∉ P := by rw [hP]; exact not_mem_of_region W a vsL
+  have hentry : cellsOf W vsL ++ cell W a ++ headcell W u ++ rest
+      = P ++ hhd :: (cbody W u ++ rest) := by
+    rw [hP, headcell, cell]; simp [List.append_assoc]
+  have hPlen : P.length = (cellsOf W vsL).length + W := by
+    rw [hP, List.length_append, PvsNP.ApplyTM.cell_length W a ha]
+  have hrev0 : P.reverse ++ hs :: L
+      = List.replicate k hz
+        ++ (List.replicate (a + 1) ho ++ hz :: ((cellsOf W vsL).reverse ++ hs :: L)) := by
+    rw [hP, List.reverse_append, wh1_cell_reverse W a]
+    simp only [List.reverse_append, List.reverse_reverse, List.singleton_append,
+      List.cons_append, List.nil_append, List.append_assoc]
+    rw [show W - (a + 2) = k from by omega]
+  by_cases hk0 : k = 0
+  · have hrev00 : P.reverse ++ hs :: L
+        = ho :: (List.replicate a ho ++ hz :: ((cellsOf W vsL).reverse ++ hs :: L)) := by
+      rw [hrev0, hk0, List.replicate_zero, List.nil_append, List.replicate_succ]
+      simp
+    obtain ⟨-, hdec⟩ := wh1_dec_ho_aux (List.replicate a ho)
+      (fun z hz => List.eq_of_mem_replicate hz) WH1.dec1 (Or.inl rfl)
+      ((cellsOf W vsL).reverse ++ hs :: L) (hhd :: (cbody W u ++ rest))
+    rw [List.length_replicate] at hdec
+    have hcnt : wh1Steps W (cellsOf W vsL).length - 1 = (P.length + 2) + (a + 1) := by
+      show (cellsOf W vsL).length + 2 * W + 2 - 1 = P.length + 2 + (a + 1)
+      rw [hPlen]
+      have hW : W = a + 2 := by omega
+      omega
+    rw [hentry, hcnt, TM.run_add, wh1_scan P hPmem (cbody W u ++ rest) L, hrev00, mvLeft]
+    rw [hdec]
+  · have hkpos : 1 ≤ k := by omega
+    have hrev1 : P.reverse ++ hs :: L
+        = hz :: ((List.replicate (k - 1) hz)
+            ++ (ho :: (List.replicate a ho ++ hz :: ((cellsOf W vsL).reverse ++ hs :: L)))) := by
+      rw [hrev0, show k = (k - 1) + 1 by omega, List.replicate_succ]
+      simp [List.cons_append, List.append_assoc, Nat.add_sub_cancel, List.replicate_succ]
+    obtain ⟨-, hdec1⟩ := wh1_dec_hz_aux (List.replicate (k - 1) hz)
+      (fun z hz => List.eq_of_mem_replicate hz) WH1.dec1 hz wh1δ_dec1_hz (Or.inr rfl)
+      (List.replicate a ho ++ hz :: ((cellsOf W vsL).reverse ++ hs :: L)) ho rfl
+      (hhd :: (cbody W u ++ rest))
+    rw [List.length_replicate] at hdec1
+    obtain ⟨-, hdec2⟩ := wh1_dec_ho_aux (List.replicate a ho)
+      (fun z hz => List.eq_of_mem_replicate hz) WH1.dec1 (Or.inl rfl)
+      ((cellsOf W vsL).reverse ++ hs :: L)
+      (List.replicate (k - 1) hz ++ hz :: (hhd :: (cbody W u ++ rest)))
+    rw [List.length_replicate] at hdec2
+    have hcnt : wh1Steps W (cellsOf W vsL).length - 1
+        = (P.length + 2) + ((k - 1) + 1 + (a + 1)) := by
+      show (cellsOf W vsL).length + 2 * W + 2 - 1
+          = (P.length + 2) + ((k - 1) + 1 + (a + 1))
+      rw [hPlen]
+      omega
+    rw [hentry, hcnt, TM.run_add, wh1_scan P hPmem (cbody W u ++ rest) L, hrev1, mvLeft]
+    rw [TM.run_add, hdec1, List.reverse_replicate, hdec2]
+
+/-- **`h1nh`（`wh1TM` 满义务）**：`wh1Steps` 步之内状态既不落 `done` 也不落 `bad`。 -/
+theorem wh1_noHalt (W a u : ℕ) (vsL : List ℕ) (rest L : List ΓH) (ha : a + 2 ≤ W) :
+    ∀ i < wh1Steps W (cellsOf W vsL).length,
+      (wh1TM.run i ⟨WH1.scan, L, hs, cellsOf W vsL ++ cell W a ++ headcell W u ++ rest⟩).state
+        ≠ WH1.done
+      ∧ (wh1TM.run i ⟨WH1.scan, L, hs,
+          cellsOf W vsL ++ cell W a ++ headcell W u ++ rest⟩).state ≠ WH1.bad := by
+  intro i hi
+  have hpen : ¬ wh1TM.halted
+      (wh1TM.run (wh1Steps W (cellsOf W vsL).length - 1)
+        ⟨WH1.scan, L, hs, cellsOf W vsL ++ cell W a ++ headcell W u ++ rest⟩) := by
+    unfold TM.halted
+    rw [wh1_penult W a u vsL rest L ha]
+    simp [wh1TM]
+  have hh := not_halted_run_le wh1TM hpen (j := i) (by omega)
+  unfold TM.halted at hh
+  exact ⟨fun h => hh (Or.inl h), fun h => hh (Or.inr h)⟩
+
+/-! ## 10. 搬标记机 `mswapTM` 的满义务不停机（末尾那步之前状态是 `3`）-/
+
+/-- **`mswapTM` 的倒数一格**：`mswapSteps - 1` 步后状态是 `3`（还没读 `a` 块首 `hhd` 落 `0`）。 -/
+theorem ms_penult (W a b : ℕ) (ha : a + 2 ≤ W) (hb : b + 2 ≤ W) (L R : List ΓH) :
+    (MarkerSwapH.mswapTM.run (MarkerSwapH.mswapSteps W - 1)
+      (MarkerSwapH.mswapIn W a b L R)).state = 3 := by
+  have hsplit := MarkerSwapH.cbody_split W a ha
+  set Z := List.replicate a ho ++ List.replicate (W - (a + 2)) hz with hZ
+  have hZmem : ∀ z ∈ Z, z = ho ∨ z = hz := by
+    intro z hz
+    rw [hZ] at hz
+    rcases List.mem_append.mp hz with h | h
+    · exact Or.inl (List.eq_of_mem_replicate h)
+    · exact Or.inr (List.eq_of_mem_replicate h)
+  have hZlen : Z.length = W - 2 := by
+    rw [hZ, List.length_append, List.length_replicate, List.length_replicate]
+    omega
+  have hVmem : ∀ z ∈ (ho :: Z).reverse, z = ho ∨ z = hz := by
+    intro z hz
+    rw [List.mem_reverse] at hz
+    rcases List.mem_cons.mp hz with rfl | h
+    · exact Or.inl rfl
+    · exact hZmem z h
+  unfold MarkerSwapH.mswapIn
+  rw [hsplit, List.cons_append]
+  rw [show MarkerSwapH.mswapSteps W - 1
+      = 1 + ((Z.length + 1) + (1 + (((ho :: Z).reverse).length + 1))) from by
+    rw [MarkerSwapH.mswapSteps, hZlen, List.length_reverse, List.length_cons]
+    omega]
+  rw [TM.run_add, MarkerSwapH.mswap_run_one,
+    MarkerSwapH.step_R 1 2 (by decide) (by decide) hz hhd L ho
+      (Z ++ hhd :: (cbody W b ++ R)) MarkerSwapH.msδ_1_hz]
+  rw [TM.run_add,
+    MarkerSwapH.ms_scan_right_aux Z hZmem ho (Or.inl rfl) (hhd :: L) hhd (cbody W b ++ R)]
+  rw [TM.run_add, MarkerSwapH.mswap_run_one,
+    MarkerSwapH.step_S 2 3 (by decide) (by decide) hhd hz
+      ((ho :: Z).reverse ++ (hhd :: L)) (cbody W b ++ R) MarkerSwapH.msδ_2_hhd]
+  rw [
+    MarkerSwapH.ms_scan_left_aux (ho :: Z).reverse hVmem hz (Or.inr rfl) hhd L
+      (cbody W b ++ R)]
+
+/-- **`h2nh`（`mswapTM` 满义务）**：`mswapSteps` 步之内状态既不落 `0` 也不落 `4`。 -/
+theorem ms_noHalt (W a b : ℕ) (ha : a + 2 ≤ W) (hb : b + 2 ≤ W) (L R : List ΓH) :
+    ∀ i < MarkerSwapH.mswapSteps W,
+      (MarkerSwapH.mswapTM.run i (MarkerSwapH.mswapIn W a b L R)).state ≠ 0
+      ∧ (MarkerSwapH.mswapTM.run i (MarkerSwapH.mswapIn W a b L R)).state ≠ 4 := by
+  intro i hi
+  have hpen : ¬ MarkerSwapH.mswapTM.halted
+      (MarkerSwapH.mswapTM.run (MarkerSwapH.mswapSteps W - 1)
+        (MarkerSwapH.mswapIn W a b L R)) := by
+    unfold TM.halted
+    rw [ms_penult W a b ha hb L R]
+    simp [MarkerSwapH.mswapTM]
+  have hh := not_halted_run_le MarkerSwapH.mswapTM hpen (j := i) (by omega)
+  unfold TM.halted at hh
+  simp only [MarkerSwapH.mswapTM] at hh
+  exact ⟨fun h => hh (Or.inl h), fun h => hh (Or.inr h)⟩
+
+/-! ## 11. 回墙机 `retTM` 的满义务不停机（末尾那步之前状态是 `walk`）-/
+
+/-- **`retTM` 的倒数一格（`walk` 相位版）**：头压 `a0`（左带 `A ++ hs :: L`），
+`|A| + 1` 步后头到墙上 `hs`、左带吃空成 `L`、状态仍是 `walk`。 -/
+theorem retWalk_penult (A : List ΓH) (hA : hs ∉ A) (a0 : ΓH) (ha0 : a0 ≠ hs)
+    (L t : List ΓH) :
+    WallRoundH.retTM.run (A.length + 1)
+        (WallRoundH.cfR WallRoundH.RT.walk (A ++ hs :: L) (a0 :: t))
+      = WallRoundH.cfR WallRoundH.RT.walk L (hs :: (A.reverse ++ a0 :: t)) := by
+  induction A generalizing a0 t with
+  | nil =>
+    rw [show ([] : List ΓH).length + 1 = 1 from rfl, List.nil_append,
+      WallRoundH.s_walk_other a0 ha0 hs L t, List.reverse_nil, List.nil_append]
+  | cons b A' ih =>
+    have hb : b ≠ hs := fun h => hA (by simp [h])
+    have hA' : hs ∉ A' := fun h => hA (by simp [h])
+    rw [show (b :: A').length + 1 = 1 + (A'.length + 1) from by
+        rw [List.length_cons]; omega,
+      TM.run_add, List.cons_append,
+      WallRoundH.s_walk_other a0 ha0 b (A' ++ hs :: L) t,
+      ih hA' b hb (a0 :: t)]
+    simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
+
+/-- **`retTM` 的倒数一格（`turn` 起步整条）**：`|A| + 2` 步后状态仍是 `walk`（读头已到 `hs`）。 -/
+theorem rt_penult (A : List ΓH) (hA : hs ∉ A) (a0 : ΓH) (ha0 : a0 ≠ hs)
+    (L t : List ΓH) :
+    (WallRoundH.retTM.run (A.length + 2)
+      (WallRoundH.cfR WallRoundH.RT.turn (A ++ hs :: L) (a0 :: t))).state
+      = WallRoundH.RT.walk := by
+  rw [show A.length + 2 = 1 + (A.length + 1) from by omega, TM.run_add,
+    WallRoundH.s_turn a0 (A ++ hs :: L) t, retWalk_penult A hA a0 ha0 L t]
+  rfl
+
+/-- **`h3nh`（`retTM` 满义务）**：`|A| + 3` 步之内状态不落 `done`（= 接受 = 拒绝）。 -/
+theorem ret_noHalt (A : List ΓH) (hA : hs ∉ A) (a0 : ΓH) (ha0 : a0 ≠ hs)
+    (L t : List ΓH) :
+    ∀ i < A.length + 3,
+      (WallRoundH.retTM.run i
+        (WallRoundH.cfR WallRoundH.RT.turn (A ++ hs :: L) (a0 :: t))).state
+        ≠ WallRoundH.RT.done := by
+  intro i hi
+  have hpen : ¬ WallRoundH.retTM.halted
+      (WallRoundH.retTM.run (A.length + 2)
+        (WallRoundH.cfR WallRoundH.RT.turn (A ++ hs :: L) (a0 :: t))) := by
+    unfold TM.halted
+    rw [rt_penult A hA a0 ha0 L t]
+    simp [WallRoundH.retTM]
+  have hh := not_halted_run_le WallRoundH.retTM hpen (j := i) (by omega)
+  unfold TM.halted at hh
+  simp only [WallRoundH.retTM] at hh
+  intro h
+  exact hh (Or.inl h)
+
 end WallHeadH
 end PvsNP
 
@@ -439,3 +647,11 @@ end PvsNP
 #print axioms PvsNP.WallHeadH.wh1_tapeStr
 #print axioms PvsNP.WallHeadH.simRegion_to_wall
 #print axioms PvsNP.WallHeadH.wh1_demo
+#print axioms PvsNP.WallHeadH.not_halted_run_le
+#print axioms PvsNP.WallHeadH.wh1_penult
+#print axioms PvsNP.WallHeadH.wh1_noHalt
+#print axioms PvsNP.WallHeadH.ms_penult
+#print axioms PvsNP.WallHeadH.ms_noHalt
+#print axioms PvsNP.WallHeadH.retWalk_penult
+#print axioms PvsNP.WallHeadH.rt_penult
+#print axioms PvsNP.WallHeadH.ret_noHalt
