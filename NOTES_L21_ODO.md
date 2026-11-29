@@ -733,3 +733,42 @@ def delta(d,q,g):
    否则会重演「手算差 ±1/±4」。
 3. `copy_round0` / `copy_bridge` / `copy_exit` / `copySeg_run` / `odo_run` / `odo_space` **均未开始**。
 4. `copy_cells` 只证到 `t ≤ n-2`，最后一格必须走 `copy_last`（`copy_cell` 的 `hsplit` 要求 `b :: R` 非空）。
+
+## H.8 2026-11-30 03:5x– L21l 进度（复制段收口：桥接/出口/单轮/总装全绿）
+
+> `PvsNP/ExactBlockOdo.lean` **EXIT=0**（~4775 行）。本轮新增全部绿：`rep_succ_append_gen`、`oQ17_walkL_cX`、`copy_bridge`、`copy_exit`、`copy_roundCore`、`copy_round0`、`copyMidCost`/`copy_mid`、`odoCopyCost`、`copySeg_run`（**3 ≤ d**）。
+
+### H.8.1 交付清单（本棒）
+- `copyEnt d n i` / `copyP7 d n i`（复制段入口/单轮收尾态，def）
+- `oQ17_walkL_cX`：`oQ17` 左行 j 格（右侧累积 `(cX)^j`）
+- `copy_bridge`：`copyP7 i → copyEnt (i+1)`，成本 `i`（`1 ≤ i ≤ d-3`）
+- `copy_exit`：`oQ17` 左扫 `(cX)^{d-2}` → `oQ14`（`|W|+2`）→ `s_C4b`（1）→ `walkR_cH`（`|W|+2`）= **`2d+1`**（NOTES 旧写 `2d+2` 是错的，实测 2d+1）
+- `copy_roundCore`（`1 ≤ i ≤ d-2`）：7 相位，成本 `copyCoreCost d n i`，出口 = `copyP7 d n i`
+- `copy_round0`（`2 ≤ d`，通用 a/l0）：`entry(0) → ⟨oQ17, l0, a, cH :: (1^n ++ cH :: 1^n)⟩`，成本 `2(d+n-1)+5+(d+1)+n·copyCellA d n 0+n(n-1)+2(n+1)`；`hsplit : (c1)^{d-2} ++ [cX,cC] = a :: l0`（`d≥3` 时 `a=c1,l0=(c1)^{d-3}++[cX,cC]`；`d=2` 时 `a=cX,l0=[cC]`）
+- `copyMidCost`/`copy_mid`：`copyEnt 1 → copyEnt (1+k)`，`k ≤ d-3`
+- `odoCopyCost`、`copySeg_run`：`entry(0) → ⟨oQ20, tickL d n 0, c1, 1^{n-1} ++ copyB n (d-1)⟩`（**3 ≤ d**）
+- 辅助：`c1_ne_c0` 等 7 个 `≠` 引理、`mem_rep_c1/cX`、`copyB_ne`
+
+### H.8.2 关键实测真值（d=5,n=2，成本/形状都对过模拟器）
+- entry(0) @20 → entry(1) @91（round0 = 71）→ entry(2) @178 → entry(3) @285 …
+- roundCore(i=1) @91→177 = `copyCoreCost 5 2 1 = 86`；相位切点 111/117/143/171/174
+- P7end(3) @409，出口 409→420 = **11 = 2d+1**
+- `copyB n k = (cH 1^n)^k`；`copyB n k ++ [c0] = odoSuf n (replicate k 0)`
+
+### H.8.3 Lean 踩坑（本棒新增，务必照抄）
+1. **`::` 比 `++` 紧**：`a ++ cX :: W ++ [cH]` 解析成 `(a ++ (cX :: W)) ++ [cH]`（不是 `a ++ (cX :: (W ++ [cH]))`）。砖块结论都得按这个括号写，否则 `rw` 找不到。
+2. 左结合链：`A ++ B ++ C` = `(A ++ B) ++ C`。所以 `[] ++ X` 往往不存在，而是 `(Y ++ []) ++ X` → 要用 `List.append_nil` 而不是 `List.nil_append`。
+3. `rw [show i = (i-1)+1]` 会把**所有** `i` 都重写（连 `replicate (i-1)`、`copyB n (i+1)` 一起），极易炸。改成 `obtain ⟨j, rfl⟩ : ∃ j, i = j+1`，让 `j+1-1` 定义等同 `j`（`Nat.sub` 是可归约的）。
+4. `set X := ...` 之后 `rw [hX]` 是 X→展开；要保留 X 就用 `← hX`。
+5. 成本匹配：`rw [brick]` 要求目标里的成本与砖块成本**语法同形**。用 `show` 把 `n*(n-1)` 改成 `n*(n-2+1)`、`n+1` 改成 `n-1+2`、`d+1` 改成 `(d-1)+2` 等；`(n-2)*A` 类多项式用 `set k := n-2` + `have n = k+2` + `ring`。
+6. 相位求和的成本恒等式用 `rw [copyCoreCost, copyCellA, hAlen, hUlen, hBlen, hWlen]; simp only [List.length_nil]; set k := n-2; ...; ring`。
+7. `simp only [List.append_assoc, List.cons_append, List.singleton_append]` 是收拾纯重结合目标的主力；`simp made no progress` 说明该引理不匹配（删掉即可）。
+8. `convert ... using 2` 不必用；`rw [show A = B from h]` 可以让模式写成和 `⊢` 打印一致的形式，绕开括号差异。
+
+### H.8.4 还缺（下一棒）
+1. **`copySeg_run_two`（d = 2）**：直接用 `copy_round0`（a=cX, l0=[]）+ `copy_exit`，总成本 `2(2+n-1)+5+3+n·copyCellA 2 n 0+n(n-1)+2(n+1) + (2·2+1)`。
+2. **`odo_run`**：setup（`odo_setup_run`）+ copy（`copySeg_run`/`_two`）+ tick。
+   ⚠️ 出口右带 = `1^{n-1} ++ copyB n (d-1)`，比 `tickCfgJ` **少尾 `c0`** ⇒ hcopy 不能写成严格等式：
+   用 `padRel`（`ocfgPad` 后正好等于 `tickCfgJ`，因 `copyB n k ++ [c0] = odoSuf n (replicate k 0)`），
+   再借 `orun_pad` 转回；`final.right = []` 可排除 `padRel` 的第二种情况。
+3. `odo_space`、`printsExactQueryAt_odo`，以及界 `≤ 4d(n+1)^{d+1}+2`（用 `tickSum_le`/`tickCost_le`）。
