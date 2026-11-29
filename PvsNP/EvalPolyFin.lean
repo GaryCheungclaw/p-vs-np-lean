@@ -29,6 +29,10 @@ namespace PvsNP
 namespace EvalPolyFin
 
 open PvsNP.HeadTM3
+open PvsNP.EvalPolyChain
+open PvsNP.EvalPolyTM (polyEval)
+open PvsNP.HornerPoly
+open PvsNP.HornerIter
 
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
@@ -494,6 +498,213 @@ theorem reemitTM_run (m n d : ℕ) (L₀ : List ΓH) :
         = Bcfg m n d 0 L₀ from by
       simp [Bcfg, Braw, pf, List.append_assoc, List.cons_append, List.nil_append]]
     rw [TM.run_add, hrun1, hrun2]
+
+
+/-! ## 8. 相位表（`n` 无关） -/
+
+/-- `reδ` 的值域避 `1`（`accept`）。 -/
+theorem reδ_fst_ne_one (q : ℕ) (g : ΓH) : (reδ q g).1 ≠ 1 := by
+  unfold reδ
+  split_ifs <;> simp
+
+/-- `reδ` 的值域避 `2`（`reject`）。 -/
+theorem reδ_fst_ne_two (q : ℕ) (g : ΓH) : (reδ q g).1 ≠ 2 := by
+  unfold reδ
+  split_ifs <;> simp
+
+/-- 重发相：`reemitTM`（8 态，无 `n` 参数），交接态 `0`。 -/
+def phReemitFin : Phase where
+  M := reemitTM
+  out := 0
+  hblank := rfl
+  idle := fun L g R => by
+    have hnh : ¬ reemitTM.halted ⟨0, L, g, R⟩ := by
+      simp only [TM.halted, reemitTM]
+      decide
+    rw [TM.step, if_neg hnh, d0]
+    show reemitTM.move 0 L g R Dir.stay = ⟨0, L, g, R⟩
+    simp [TM.move]
+
+/-- **相位表（第 2 条）**：与 `phasesOf n` 同序，但把 `phReemit n` 换成 `phReemitFin`。
+**没有 `n` 参数**：模板块是带上的数据。 -/
+def phasesOfFin : List ℕ → List Phase
+  | [] => []
+  | [c] => [phMul, phMove c, phAdd, phRehead, phDec]
+  | c :: c' :: rest => phMul :: phMove c :: phAdd :: phReemitFin :: phasesOfFin (c' :: rest)
+
+theorem phasesOfFin_ne_nil (cs : List ℕ) (h : cs ≠ []) : phasesOfFin cs ≠ [] := by
+  cases cs with
+  | nil => exact absurd rfl h
+  | cons c cs' => cases cs' <;> simp [phasesOfFin]
+
+/-! ## 9. 空白块的记账 -/
+
+/-- `hz :: (hz^k ++ (hz^D ++ T)) = hz^(k+1+D) ++ T`。 -/
+theorem hz_cons_hz (k D : ℕ) (T : List ΓH) :
+    hz :: (List.replicate k hz ++ (List.replicate D hz ++ T))
+      = List.replicate (k + 1 + D) hz ++ T := by
+  rw [show (hz :: (List.replicate k hz ++ (List.replicate D hz ++ T)))
+      = List.replicate (k + 1) hz ++ (List.replicate D hz ++ T) from by
+    rw [List.replicate_succ, List.cons_append]]
+  rw [← List.append_assoc, ← List.replicate_add]
+
+/-- 重发相在 `roundOut` 上是**真实**的 `reemitTM.run`：`n` 只在步数里，不在机器里。 -/
+theorem phaseRun_reemitFin (a n c D : ℕ) (L₀ : List ΓH) :
+    ∃ t ≤ reemitSteps (a * n + c) n (a + n + 2 + D),
+      PhaseRun phReemitFin
+        (roundOut a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀))))
+        (roundIn (a * n + c) n
+          (List.replicate (a + n + 2 + D) hz ++ (List.replicate n hm ++ (hy :: L₀)))) t := by
+  obtain ⟨t, ht, hrun⟩ := reemitTM_run (a * n + c) n (a + n + 2 + D) L₀
+  -- `roundOut` 的左带 = `hz :: (hz^(a+n+1) ++ TL)`，合并成 `hz^(a+n+2+D) ++ T0`
+  have hL := hz_cons_hz (a + n + 1) D (List.replicate n hm ++ (hy :: L₀))
+  rw [show a + n + 2 + D = (a + n + 1) + 1 + D from by omega] at hL
+  have hX : roundOut a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))
+      = cfH 9 (List.replicate (a + n + 2 + D) hz ++ (List.replicate n hm ++ (hy :: L₀)))
+          (List.replicate (a * n + c) hw ++ [hz]) := by
+    unfold roundOut
+    rw [hL]
+  have hY : roundIn (a * n + c) n
+        (List.replicate (a + n + 2 + D) hz ++ (List.replicate n hm ++ (hy :: L₀)))
+      = cfH 0 (List.replicate (a + n + 2 + D) hz ++ (List.replicate n hm ++ (hy :: L₀)))
+          (List.replicate (a * n + c) hw ++ (hx :: (List.replicate n hw ++ [hz]))) := rfl
+  rw [hX, hY]
+  obtain ⟨t', ht', hp'⟩ := phaseRun_of phReemitFin _ _ t hrun
+    (by rw [cfH_state]; rfl) (fun j hj _ => by
+      intro hh
+      rcases hh with hh | hh
+      · exact run_state_ne (M := reemitTM) (bad := 1)
+          (fun q g _ => reδ_fst_ne_one q g) j _ (by rw [cfH_state]; decide) hh
+      · exact run_state_ne (M := reemitTM) (bad := 2)
+          (fun q g _ => reδ_fst_ne_two q g) j _ (by rw [cfH_state]; decide) hh)
+  exact ⟨t', by omega, hp'⟩
+
+/-! ## 10. 相位链（`reemitTM` 版）与出口定理 -/
+
+/-- 步数预算（递归定义；每项都是多项式：`roundSteps`、`reemitSteps`、`decUSteps`）。 -/
+def chainFinBudget (n : ℕ) : List ℕ → ℕ → ℕ → ℕ
+  | [], _, _ => 0
+  | [c], a, _ => lastRoundSteps a n c + TranscodeU.decUSteps (hornerVal [c] n a) + 1
+  | c :: c' :: rest, a, D =>
+      roundSteps a n c + reemitSteps (a * n + c) n (a + n + 2 + D)
+        + chainFinBudget n (c' :: rest) (a * n + c) (a + n + 2 + D)
+
+/-- **相位链（`reemitTM` 版）**：与 `phases_chain` 同构，但 `L` 里带着模板块 `T0`，
+空白带宽度 `D` 逐轮累加。 -/
+theorem phases_chainFin (n D : ℕ) (L₀ : List ΓH) :
+    ∀ (cs : List ℕ) (a : ℕ), cs ≠ [] →
+      ∃ T ≤ chainFinBudget n cs a D + (phasesOfFin cs).length,
+        Chain (phasesOfFin cs)
+          (roundIn a n (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀))))
+          (finalCfg n cs a (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))) T
+  | [], a, h => absurd rfl h
+  | [c], a, _ => by
+      obtain ⟨t1, ht1, hp1⟩ := phaseRun_mul a n (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))
+      obtain ⟨t2, ht2, hp2⟩ := phaseRun_move a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))
+      obtain ⟨t3, ht3, hp3⟩ := phaseRun_add a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))
+      obtain ⟨t4, ht4, hp4⟩ := phaseRun_rehead a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))
+      obtain ⟨t5, ht5, hp5⟩ := phaseRun_dec (a * n + c)
+        (hz :: (List.replicate (a + n + 1) hz ++
+          (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))))
+      refine ⟨t1 + (t2 + (t3 + (t4 + t5))), ?_, ?_⟩
+      · simp only [chainFinBudget, lastRoundSteps, phasesOfFin, hornerVal,
+          List.foldl_cons, List.foldl_nil, List.length_cons, List.length_nil] at *
+        omega
+      · refine ⟨mulOut a n _, t1, t2 + (t3 + (t4 + t5)), hp1, ?_, by omega⟩
+        refine ⟨addIn a n c _, t2, t3 + (t4 + t5), hp2, ?_, by omega⟩
+        refine ⟨roundOut a n c _, t3, t4 + t5, hp3, ?_, by omega⟩
+        have hZeq : (⟨0, (roundOut a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))).left,
+            (roundOut a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))).head,
+            (roundOut a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))).right⟩ : Cfg ℕ ΓH)
+            = ⟨0, hz :: (List.replicate (a + n + 1) hz ++
+                (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))),
+              hdH (List.replicate (a * n + c) hw ++ [hz]),
+              (List.replicate (a * n + c) hw ++ [hz]).tail⟩ := by
+          rw [roundOut, cfH_left, cfH_head, cfH_tail]
+        rw [← hZeq] at hp5
+        exact ⟨_, t4, t5, hp4,
+          ⟨decOut (a * n + c) (hz :: (List.replicate (a + n + 1) hz ++
+              (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀))))),
+            t5, 0, hp5, ⟨rfl, rfl⟩, by omega⟩, by omega⟩
+  | c :: c' :: rest, a, h => by
+      obtain ⟨t1, ht1, hp1⟩ := phaseRun_mul a n (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))
+      obtain ⟨t2, ht2, hp2⟩ := phaseRun_move a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))
+      obtain ⟨t3, ht3, hp3⟩ := phaseRun_add a n c (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))
+      obtain ⟨t4, ht4, hp4⟩ := phaseRun_reemitFin a n c D L₀
+      obtain ⟨T5, hT5, hC5⟩ := phases_chainFin n (a + n + 2 + D) L₀ (c' :: rest) (a * n + c) (by simp)
+      have hcfg : List.replicate (a + n + 2 + D) hz ++ (List.replicate n hm ++ (hy :: L₀))
+          = hz :: (List.replicate (a + n + 1) hz ++
+              (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))) :=
+        (hz_cons_hz (a + n + 1) D (List.replicate n hm ++ (hy :: L₀))).symm
+      refine ⟨t1 + (t2 + (t3 + (t4 + T5))), ?_, ?_⟩
+      · simp only [chainFinBudget, roundSteps, iterStepSteps, phasesOfFin,
+          List.length_cons, List.length_nil] at *
+        omega
+      · refine ⟨mulOut a n _, t1, t2 + (t3 + (t4 + T5)), hp1, ?_, by omega⟩
+        refine ⟨addIn a n c _, t2, t3 + (t4 + T5), hp2, ?_, by omega⟩
+        refine ⟨roundOut a n c _, t3, t4 + T5, hp3, ?_, by omega⟩
+        rw [show finalCfg n (c :: c' :: rest) a
+              (List.replicate D hz ++ (List.replicate n hm ++ (hy :: L₀)))
+            = finalCfg n (c' :: rest) (a * n + c)
+              (List.replicate (a + n + 2 + D) hz ++ (List.replicate n hm ++ (hy :: L₀))) from by
+          rw [finalCfg, ← hcfg]]
+        exact ⟨roundIn (a * n + c) n (List.replicate (a + n + 2 + D) hz ++
+          (List.replicate n hm ++ (hy :: L₀))), t4, T5, hp4, hC5, by omega⟩
+
+/-- **`evalPolyFinTM` 的名义机**：相位表无 `n`。 -/
+def evalPolyFinM (coeffs : List ℕ) : TM (ℕ × ℕ) ΓH :=
+  serialTM (phasesOfFin coeffs.reverse)
+
+/-- **`evalPolyFin_run`（第 4 条）**：出口带形与 `evalPolyTM_run` **同一条**
+（唯一差别是左带里那段模板块 `hm^n ++ hy :: []`，它是死存储）。 -/
+theorem evalPolyFin_run (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (hne : coeffs ≠ []) :
+    ∃ T ≤ chainFinBudget n coeffs.reverse 0 0 + 2 * (phasesOfFin coeffs.reverse).length,
+      (evalPolyFinM coeffs).run T
+          (emb 0 (roundIn 0 n (List.replicate n hm ++ (hy :: L))))
+        = emb (phasesOfFin coeffs.reverse).length
+            ⟨0, exitLeft n coeffs.reverse 0 (List.replicate n hm ++ (hy :: L)),
+             hdH (List.replicate (polyEval coeffs n) ho ++ [hz]),
+             (List.replicate (polyEval coeffs n) ho ++ [hz]).tail⟩ := by
+  have hne' : coeffs.reverse ≠ [] := by simpa using hne
+  obtain ⟨T, hT, hCh⟩ := phases_chainFin n 0 (hy :: L).tail coeffs.reverse 0 hne'
+  -- `hy :: L` 的 tail 就是 `L`
+  rw [show (hy :: L).tail = L from rfl] at hCh
+  rw [finalCfg_eq n coeffs.reverse 0 _ hne', hornerVal_polyEval] at hCh
+  obtain ⟨T', hT', hrun⟩ :=
+    serialTM_run (phasesOfFin coeffs.reverse) (phasesOfFin coeffs.reverse)
+      (phasesOfFin_ne_nil _ hne') 0 rfl (Nat.zero_le _)
+      (roundIn 0 n (List.replicate n hm ++ (hy :: L)))
+      (cfH 4 (exitLeft n coeffs.reverse 0 (List.replicate n hm ++ (hy :: L)))
+        (List.replicate (polyEval coeffs n) ho ++ [hz])) T hCh
+  rw [cfH_left, cfH_head, cfH_tail] at hrun
+  exact ⟨T', by omega, hrun⟩
+
+/-- **`evalPolyFin_steps`（第 5 条）**：步数 = `chainFinBudget`（每项 `O(n·(a+n))` 的多项式）+
+相数。`a` 沿 Horner 增长到 `polyEval coeffs n`，故整体是 `n` 与系数个数的多项式。 -/
+theorem evalPolyFin_steps (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (hne : coeffs ≠ []) :
+    ∃ T ≤ chainFinBudget n coeffs.reverse 0 0 + 2 * (phasesOfFin coeffs.reverse).length,
+      (evalPolyFinM coeffs).run T
+          (emb 0 (roundIn 0 n (List.replicate n hm ++ (hy :: L))))
+        = emb (phasesOfFin coeffs.reverse).length
+            ⟨0, exitLeft n coeffs.reverse 0 (List.replicate n hm ++ (hy :: L)),
+             hdH (List.replicate (polyEval coeffs n) ho ++ [hz]),
+             (List.replicate (polyEval coeffs n) ho ++ [hz]).tail⟩ :=
+  evalPolyFin_run coeffs n L hne
+
+/-- `reemitSteps` 是显式闭式（对 `n`、`m`、`d` 都是低次多项式）。 -/
+theorem reemitSteps_eq (m n d : ℕ) :
+    reemitSteps m n d = 40 * (n + 1) * (m + n + d + 4) + 40 := by
+  unfold reemitSteps; ring
+
+/-- **`evalPolyFin_space`（第 5 条的空间面）**：`≤ 入口 space + 步数`。 -/
+theorem evalPolyFin_space (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (T : ℕ) :
+    ((evalPolyFinM coeffs).run T
+        (emb 0 (roundIn 0 n (List.replicate n hm ++ (hy :: L))))).space
+      ≤ (roundIn 0 n (List.replicate n hm ++ (hy :: L))).space + T := by
+  have h := serialTM_space (phasesOfFin coeffs.reverse) T
+    (emb 0 (roundIn 0 n (List.replicate n hm ++ (hy :: L))))
+  rw [emb_space] at h
+  exact h
 
 end EvalPolyFin
 end PvsNP
