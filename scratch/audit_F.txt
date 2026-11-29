@@ -754,3 +754,28 @@ PvsNP.HsemInit.hsem_of_device_via_hflip — hflip 路线复现
   性质：属「义务不可满足」（hflip 隐含 OtmAccept 前缀封闭，jWalk 违反），不是「设备不存在」。
   结论：hsem 该把 hflip 换成「按长度分级的内层机」或「只对前缀封闭 j 声明」；DeviceLayer 不动。
   公理 ⊆ {propext, Classical.choice, Quot.sound}。
+
+# T35 追加 · 内层机按长度分级（PvsNP/HsemGraded.lean）
+动机（T28 现场）：hsem 装配的假设集在 jWalk 上为空集 —— ¬(DeviceLayer M T B (X*X) bb ∧ HFlip B jWalk)，
+即 hflip 要「一台 B 管所有长度」，而装配只按 m = q.eval|x| 用 B。修法：内层机分级 B : ℕ → TM。
+定义（三条，等价）：
+  HFlipGraded   —— 分级 hS（状态层）：∀ m s, |s|=m → ((∃t, state (B m).reject) ↔ OtmAccept j s)
+  HFlipGradedW  —— 分级 hflip（词级）：∀ m s, |s|=m → ((∃t, run = homeAt (B m).reject s) ↔ OtmAccept j s)
+  FlipAcceptGraded —— 分级 FlipAccept（词级 accept，即 ¬ OtmAccept 写法）
+等价性（逐长度 InnerOK，全是 HFlipReal 的逐长度复制，零成本）：
+  hflipGradedW_of_flipAcceptGraded / flipAcceptGraded_of_hflipGradedW （词级双向）
+  hflipGraded_iff_word （状态层 ⟺ 词级：config_of_state_reject + 状态投影）
+  hflipGraded_iff_flipAcceptGraded （⇒ 用 ¬ OtmAccept 写没换题）
+  hflipGradedW_exists （分级 ⇒ ∀ m, ∃ B_m 逐长度写法；反向不成立也不需要）
+设备层：DeviceLayerGraded（与 DeviceLayer 同形，内层机换 B (q.eval|x|)；loopTM 接受态恒 Sum.inr 4）
+  deviceLayerGraded_of_deviceLayer : DeviceLayer M T B q bb 就是 DeviceLayerGraded M T (fun _ => B) q bb
+  hdev_of_device_layer_graded : 分级设备层 ⇒ 设备接受 ⟺ LoopSem (B (q.eval|x|)) (q.eval|x|)
+主定理：hsem_of_device_graded : DeviceLayerGraded → HFlipGraded → HSem j q M T
+  graded_of_hflip / graded_of_hflip_state : 旧整台 hflip ⇒ 分级版（hok 下状态层）
+  hsem_of_device_via_graded : DeviceLayer + HFlip ⇒ HSem（结论逐字不变 ⇒ 放宽不是换题）
+可满足：hflipGraded_satisfiable_jWalk —— ∃B bb, (∀m, InnerOK (B m) m (bb m)) ∧ HFlipGraded B jWalk
+  见证 jWalkInner m = if 2≤m then rejAllTM else accAllTM（3 状态，1 步干净停机，bb ≡ 1）
+  对照 T28 hsem_device_hflip_unsat：旧整台版空集，分级版非空。
+剩余缺口（精确）：DeviceLayerGraded 的 sim/Tp/LoopBudget 三件未证 —— 与老 DeviceLayer 同一缺口，
+  与分级正交；本条只修「义务空转」，不是「hsem 在具体 M 上证完」。
+公理 ⊆ {propext, Classical.choice, Quot.sound}；零 sorry/admit；未改任何已存在 .lean。
