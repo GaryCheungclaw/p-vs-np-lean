@@ -645,20 +645,149 @@ theorem phase_run (ph : List Phase) (i : ℕ) (hi : i < ph.length)
         have hh := h (j + 1) (Nat.succ_lt_succ hj)
         simpa [TM.run] using hh)
 
+/-- 列表越界时取默认相。 -/
+theorem phaseAt_dflt : ∀ (ph : List Phase) (i : ℕ), ph.length ≤ i → phaseAt ph i = Phase.dflt
+  | [], i, _ => rfl
+  | p :: ps, 0, h => by simp at h
+  | p :: ps, n + 1, h => phaseAt_dflt ps n (by simpa using h)
+
+/-- `phaseAt` 与 `drop` 相容。 -/
+theorem phaseAt_drop : ∀ (ph : List Phase) (i : ℕ), phaseAt ph i = phaseAt (ph.drop i) 0
+  | [], i => by simp [phaseAt]
+  | p :: ps, 0 => rfl
+  | p :: ps, n + 1 => by
+      show phaseAt ps n = phaseAt ((p :: ps).drop (n + 1)) 0
+      rw [List.drop_succ_cons]
+      exact phaseAt_drop ps n
+
 /-- 交接一步：在 `out` 上把状态换成下一相的起点（同格、不动头）。 -/
 theorem handoff (ph : List Phase) (i : ℕ) (c : Cfg ℕ ΓH)
-    (hi : i < ph.length) (hout : c.state = (phaseAt ph i).out)
-    (hnext : i + 1 < ph.length) :
+    (hi : i < ph.length) (hout : c.state = (phaseAt ph i).out) :
     (serialTM ph).step (emb i c)
-      = emb (i + 1) ⟨(phaseAt ph i.succ).M.start, c.left, c.head, c.right⟩ := by
+      = emb (i + 1) ⟨(phaseAt ph (i + 1)).M.start, c.left, c.head, c.right⟩ := by
   have hhalt : ¬ (serialTM ph).halted (emb i c) := by
     simp only [TM.halted, serialTM, emb]
     rintro (h | h) <;> (have := congrArg Prod.fst h; omega)
   rw [TM.step, if_neg hhalt]
   simp only [serialTM, emb]
   rw [if_pos hout]
-  rw [dif_pos hnext]
-  rfl
+  by_cases hnext : i + 1 < ph.length
+  · rw [dif_pos hnext]
+    rfl
+  · rw [dif_neg hnext]
+    have hlast : i + 1 = ph.length := by omega
+    rw [hlast, phaseAt_dflt ph ph.length (le_refl _)]
+    show (serialTM ph).move (ph.length, 0) c.left c.head c.right Dir.stay
+      = emb ph.length ⟨0, c.left, c.head, c.right⟩
+    simp [TM.move, emb]
+
+
+/-! ### 8.2 一相跑完的规格（首达交接态） -/
+
+/-- 一相跑完：正好 `t` 步到 `Y`，且 `t` 是首次到达交接态。 -/
+def PhaseRun (P : Phase) (X Y : Cfg ℕ ΓH) (t : ℕ) : Prop :=
+  P.M.run t X = Y ∧ Y.state = P.out ∧
+    ∀ j < t, ((P.M.run j X).state ≠ P.out ∧ ¬ P.M.halted (P.M.run j X))
+
+/-- `out` 上空转：跑多少步都不动。 -/
+theorem idle_run (P : Phase) : ∀ (k : ℕ) (c : Cfg ℕ ΓH), c.state = P.out → P.M.run k c = c
+  | 0, c, _ => rfl
+  | k + 1, c, hc => by
+      obtain ⟨s, L, g, R⟩ := c
+      simp only at hc
+      subst hc
+      show P.M.run k (P.M.step ⟨P.out, L, g, R⟩) = ⟨P.out, L, g, R⟩
+      rw [P.idle L g R]
+      exact idle_run P k ⟨P.out, L, g, R⟩ rfl
+
+/-- 从「`T` 步到这个形状」抽出**首达**时刻（靠 `idle`，无需逐机单独证「不早停」）。 -/
+theorem phaseRun_of (P : Phase) (X Y : Cfg ℕ ΓH) (T : ℕ)
+    (h : P.M.run T X = Y) (hout : Y.state = P.out)
+    (hnh : ∀ j, j ≤ T → (P.M.run j X).state ≠ P.out → ¬ P.M.halted (P.M.run j X)) :
+    ∃ t ≤ T, PhaseRun P X Y t := by
+  classical
+  have hpT : (P.M.run T X).state = P.out := by rw [h]; exact hout
+  have hex : ∃ n, (P.M.run n X).state = P.out := ⟨T, hpT⟩
+  have hle : Nat.find hex ≤ T := Nat.find_min' hex hpT
+  have hsplit : T = Nat.find hex + (T - Nat.find hex) := by omega
+  have h1 : P.M.run T X
+      = P.M.run (T - Nat.find hex) (P.M.run (Nat.find hex) X) := by
+    conv_lhs => rw [hsplit]
+    rw [TM.run_add]
+  have hrun : P.M.run (Nat.find hex) X = Y := by
+    rw [h1, idle_run P (T - Nat.find hex) (P.M.run (Nat.find hex) X)
+      (Nat.find_spec hex)] at h
+    exact h
+  refine ⟨Nat.find hex, hle, hrun, ?_, ?_⟩
+  · rw [← hrun]; exact Nat.find_spec hex
+  · intro j hj
+    exact ⟨Nat.find_min hex hj, hnh j (by omega) (Nat.find_min hex hj)⟩
+
+/-! ### 8.3 相位链与串联机的总定理 -/
+
+/-- 一串相跑完（递归规格）：交棒时下一相从自己的 `start` 态起步。 -/
+def Chain : List Phase → Cfg ℕ ΓH → Cfg ℕ ΓH → ℕ → Prop
+  | [], X, Y, T => X = Y ∧ T = 0
+  | [P], X, Y, T => PhaseRun P X Y T
+  | P :: P' :: Ps, X, Y, T => ∃ Z T1 T2, PhaseRun P X Z T1 ∧
+      Chain (P' :: Ps) ⟨P'.M.start, Z.left, Z.head, Z.right⟩ Y T2 ∧ T = T1 + T2
+
+/-- **`serialTM_run`（主定理）**：相位链跑完 ⇒ 串联机的真跑，
+步数 = 各相之和 + 相数（每交棒一次 `+1`）。 -/
+theorem serialTM_run (ph : List Phase) :
+    ∀ (ps : List Phase), ps ≠ [] → ∀ (i : ℕ), ph.drop i = ps → i ≤ ph.length →
+      ∀ (X Y : Cfg ℕ ΓH) (T : ℕ), Chain ps X Y T →
+        ∃ T' ≤ T + ps.length,
+          (serialTM ph).run T' (emb i X) = emb ph.length ⟨0, Y.left, Y.head, Y.right⟩
+  | [], hne, i, hd, hi, X, Y, T, hc => absurd rfl hne
+  | [P], hne, i, hd, hi, X, Y, T, hc => by
+      have hP : phaseAt ph i = P := by rw [phaseAt_drop, hd]; rfl
+      have hdne : ph.drop i ≠ [] := by rw [hd]; exact List.cons_ne_nil _ _
+      have hil : i < ph.length := by
+        have h : ¬ (ph.length ≤ i) := fun hh => hdne (List.drop_eq_nil_iff.mpr hh)
+        omega
+      have hZ : (serialTM ph).run T (emb i X) = emb i Y := by
+        rw [phase_run ph i hil T X (fun j hj => by rw [hP]; exact hc.2.2 j hj)]
+        rw [hP, hc.1]
+      have hstep := handoff ph i Y hil (by rw [hP]; exact hc.2.1)
+      have hlen : ph.length = i + 1 := by
+        have h1 : (ph.drop i).length = 1 := by rw [hd]; rfl
+        have h2 : (ph.drop i).length = ph.length - i := List.length_drop (l := ph) (i := i)
+        omega
+      refine ⟨T + 1, by simp only [List.length_cons]; omega, ?_⟩
+      have h1 : (serialTM ph).run (T + 1) (emb i X) = (serialTM ph).step (emb i Y) := by
+        rw [TM.run_add, hZ]
+        rfl
+      rw [h1, hstep, hlen, phaseAt_dflt ph (i + 1) (by omega)]
+      rfl
+  | P :: P' :: Ps, hne, i, hd, hi, X, Y, T, hc => by
+      obtain ⟨Z, T1, T2, hPR, hC, hT⟩ := hc
+      have hP : phaseAt ph i = P := by rw [phaseAt_drop, hd]; rfl
+      have hdne : ph.drop i ≠ [] := by rw [hd]; exact List.cons_ne_nil _ _
+      have hil : i < ph.length := by
+        have h : ¬ (ph.length ≤ i) := fun hh => hdne (List.drop_eq_nil_iff.mpr hh)
+        omega
+      have hZ : (serialTM ph).run T1 (emb i X) = emb i Z := by
+        rw [phase_run ph i hil T1 X (fun j hj => by rw [hP]; exact hPR.2.2 j hj)]
+        rw [hP, hPR.1]
+      have hstep := handoff ph i Z hil (by rw [hP]; exact hPR.2.1)
+      have hd2 : ph.drop (i + 1) = P' :: Ps := by
+        rw [show ph.drop (i + 1) = (ph.drop i).drop 1 from by rw [List.drop_drop], hd]
+        rfl
+      obtain ⟨T'', hT'', hrun⟩ :=
+        serialTM_run ph (P' :: Ps) (List.cons_ne_nil _ _) (i + 1) hd2 (by omega)
+          ⟨P'.M.start, Z.left, Z.head, Z.right⟩ Y T2 hC
+      have hP' : phaseAt ph (i + 1) = P' := by rw [phaseAt_drop, hd2]; rfl
+      rw [hP'] at hstep
+      have hlen2 : (P :: P' :: Ps).length = (P' :: Ps).length + 1 := rfl
+      subst hT
+      refine ⟨T1 + 1 + T'', by omega, ?_⟩
+      have h1 : (serialTM ph).run (T1 + (1 + T'')) (emb i X)
+          = (serialTM ph).run T''
+              (emb (i + 1) ⟨P'.M.start, Z.left, Z.head, Z.right⟩) := by
+        rw [TM.run_add, hZ, TM.run_add,
+          show (serialTM ph).run 1 (emb i Z) = (serialTM ph).step (emb i Z) from rfl, hstep]
+      rw [show T1 + 1 + T'' = T1 + (1 + T'') by omega, h1, hrun]
 
 end EvalPolyChain
 end PvsNP
