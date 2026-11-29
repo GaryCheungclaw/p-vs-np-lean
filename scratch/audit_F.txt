@@ -692,3 +692,19 @@ PvsNP.FinalStatement.InitToHomeAtBridge (def) + initToHomeAtBridge_iff — **唯
   剩余义务不是"再想不出机器"，而是表示层：homeAt 逐字返回；jWalk 类目标上根本不存在（T26）。
   UniversalSpaceSimFin（有限状态真 UTM）仍缺。
 零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
+
+# T29 · PvsNP/ThreePack.lean 审计（2026-11-29）
+# 格式：名字 — 说明
+
+PvsNP.DevThreePack.packM — 候选宽度 |x| + 2(t+1)（与 threeTM 的 loop 段宽度一致）
+PvsNP.DevThreePack.packSteps — 整趟步数 3S1 x + 3S2 t |x| + n₃ + 2（显式）
+PvsNP.DevThreePack.LoopWitness — loop_decides 左手边见证（loop 整趟落 inr 4）
+PvsNP.DevThreePack.RejWitness — loop_decides 右手边见证（存在被拒候选）
+PvsNP.DevThreePack.three_run_exists_of_loop — loop 级见证 ⇒ 整趟落 encR(homeAt (inr 4) s)（不需 InnerOK）
+PvsNP.DevThreePack.three_run_exists — InnerOK + RejWitness ⇒ ∃ n₃ s, 整趟落 accept（见证自动）
+PvsNP.DevThreePack.three_run_accept — 同上 + 停机 + 落点状态 = threeTM.accept
+PvsNP.DevThreePack.three_run_accept_of_loop — loop 级见证版（落点 + 停机）
+判断：T24 剩的第 1 件（n₃/s 由调用方给）已收官——见证从 loop_decides 自动转出，形状直接对齐
+  （loopTM.start 定义上 = Sum.inl B.start；threeTM.accept = Sum.inr (Sum.inr 4) = encR 落点状态）。
+  第 2 件（4 段 demoTM retag）未做，差 shiftOne 段真输入语义 + hNH₃ 新形状，估计 120–180 行。
+零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
