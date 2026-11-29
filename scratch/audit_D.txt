@@ -303,3 +303,17 @@ decide：accFK 2 [1,0] 1 = 6；accFK 2 [0,1] 1 = 5；polyEval [1,0,1] 2 = 5
   polyEvalArbitrary_run：任意 cs → 自动 accept；arbSteps n cs a = iterStepsFK n cs a + (accFK+n+3)
 剩：①流停放/换道机（rest 在右带读头处，mulU 要它让位；单带不能删格 → O(|rest|/轮) 右移 或 TranscodeU 换道）②reencode 还没接进 iterStep 的物理版 ③iterStepsFK 仍名义式
 公理：reencode_run/reencode_addU_run ⊆ {propext,Quot.sound}；polyEvalArbitrary_run(_out) ⊆ {propext,Classical.choice,Quot.sound}；零 sorry/admit；未改任何已有 .lean
+--- D24（StreamPark.lean）：流的停放/换道机 ---
+parkTM: δ q g=(q,g,right)，只位移不动内容、状态不变；accept=reject=1（状态≠1 永不 halted）
+  parkTM_run: run |rest| (cfH q L rest) = cfH q (rest.reverse ++ L) []   （q≠1，线性步数）
+  parkTM_noHalt / parkTM_run_state：跑满步数即止，不靠停机判定
+unparkTM: δ q g=(q,g,left) 镜像；unparkTM_run: run |rest| (cfH q (rest.reverse++L) []) = cfH q L (rest ++ [hz])
+park_unpark_roundtrip：unpark∘park = id（多一格尾 hz），2|rest| 步
+parkTM_tapeBits/unparkTM_tapeBits：tapeBits 逐字相等 ⇒ 停放不重排任何格子（格数/次序守恒）
+证死搬回：TM.move 四分支展开 ⇒ 一步只在读头格改写 + 外端最多添一格空白 ⇒ 既有格子次序不动
+  ⇒ hw^c 不可能被挪到 rest 前面（只能进左带里侧）⇒ park_then_shuttle_back 绕回原点
+接口：park_after_coeff = cfH 2 (rest.reverse ++ hread :: hw^c++W) []（coeffTM 出口状态 2 直接接，不改状态）
+路线： (a) 复制 O(K·|rest|·c) 未做  (b) 整条流一次停左带 O(|stream|)（本文件）
+decide：rest 长 0/1/2（停放/交还/往返）
+公理：park* ⊆ {propext}；unpark*/roundtrip/shuttle* ⊆ {propext,Quot.sound}；零 sorry/admit；未改任何已有 .lean
+剩：①复制机（路线 a）②左带流版 mulU/roundMove 入口（取一格版）③iterStep 物理版
