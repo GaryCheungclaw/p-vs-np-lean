@@ -387,11 +387,10 @@ theorem move_space_le {Q Γ : Type} (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ)
 theorem space_step_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
     (M.step c).space ≤ c.space + 1 := by
   obtain ⟨q, l, a, r⟩ := c
-  by_cases h : M.halted ⟨q, l, a, r⟩
-  · rw [TM.step_of_halted M h]
-    simp [Cfg.space]
-  · rw [TM.step, if_neg h]
-    show (M.move (M.δ q a).1 l (M.δ q a).2.1 r (M.δ q a).2.2).space
+  rw [TM.step]
+  split_ifs with h
+  · simp [Cfg.space]
+  · show (M.move (M.δ q a).1 l (M.δ q a).2.1 r (M.δ q a).2.2).space
       ≤ l.length + 1 + r.length + 1
     exact move_space_le M (M.δ q a).1 l (M.δ q a).2.1 r (M.δ q a).2.2
 
@@ -494,6 +493,19 @@ theorem evalPoly_exit_shape (coeffs : List ℕ) (n : ℕ) (L : List ΓH) :
   refine ⟨polyEval coeffs n, rfl, ?_⟩
   exact evalPoly_exit coeffs n L
 
+/-- **出口在 `Option Bool` 侧就是 `1^m ++ 空白`**（`h2c` 是 `c2h` 的左逆，逐格搬）。 -/
+theorem evalPoly_exit_bits (coeffs : List ℕ) (n : ℕ) :
+    (List.replicate (polyEval coeffs n) ho ++ [hz]).map TranscodeU.h2c
+      = List.replicate (polyEval coeffs n) (some true) ++ [none] := by
+  simp [List.map_replicate]
+
+/-- **`mOf` 版的出口**：整条流程算出的 `acc` 宽度就是 `mOf (toPoly coeffs) x`——
+L18 `unaryPrinter_ready` 要替换的那个 `m` 由机器自己算出来了。 -/
+theorem evalPoly_mOf (coeffs : List ℕ) (x : List Bool) (L : List ΓH) (hne : coeffs ≠ []) :
+    hornerProc x.length coeffs.reverse 0 (roundIn 0 x.length L)
+      = cfH 9 (exitLeft x.length coeffs.reverse 0 L)
+          (List.replicate (mOf (toPoly coeffs) x) hw ++ [hz]) := by
+  rw [evalPoly_run coeffs x.length L hne, mOf_eval]
 end EvalPolyChain
 end PvsNP
 
@@ -513,3 +525,5 @@ end PvsNP
 #print axioms PvsNP.EvalPolyChain.evalPoly_space
 #print axioms PvsNP.EvalPolyChain.toPoly_eval
 #print axioms PvsNP.EvalPolyChain.mOf_eval
+#print axioms PvsNP.EvalPolyChain.evalPoly_exit_bits
+#print axioms PvsNP.EvalPolyChain.evalPoly_mOf
