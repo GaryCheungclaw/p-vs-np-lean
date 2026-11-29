@@ -128,3 +128,23 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
   精确是 cells = 1+|r_N|，每圈 +1 ⇒ cells = |x|+N（非空输入），作为上界 1+|x|+N 仍成立
 - 公理：propext / Quot.sound（无 sorryAx、无 Classical.choice）
 - 剩：每圈 +1 的几何证明（r' = a :: r，要下到 AskHang 几何）；SpaceDecider 包装；自指接线
+
+## F10 · ask 设备 ↔ boundedOracle 对照（PvsNP/AskVsOracle.lean · NOTES_F10_ORACLE.md）
+
+- 现成 oracle 口径：`boundedOracle D : List Bool → Bool`，答案只由查询串决定（无状态纯函数）；
+  `D` 固定于语言之前（答题空间 |w|^D + D）；机器由解出的 tag 编号 i 决定（答案依赖查询整体）；
+  `OracleP A` 里 `A` 先给、机器是 `OTM`（有问口）。
+- 我们 F9 的 `askLoopNDecider`：纯 `TM`/`SpaceDecider`，每轮注入**固定符号** `ans`
+  ⇒ 诱导 oracle = `constOracle ans`，与查询无关。
+- 对不上（真定理）：`boundedOracle_not_constant : ¬ Constant (boundedOracle 1)`
+  （真证书 ⟨2,2,accIdle,0⟩ / 假证书 ⟨2,2,accIdle,2⟩ 超界）；
+  `ask_not_boundedOracle : constOracle b ≠ boundedOracle 1`；
+  `ask_needs_query_dependent : ¬ ∃ A, Constant A ∧ A = boundedOracle 1`。
+  ⇒ `ask_is_boundedOracle` 不存在（这些是其否定方向）。
+- 接口一级对得上的部分：`SubAnswerSpec A D ↔ ∃ s, ∀ z, acceptsInSpace s.M z (|z|^D+D) = A z`
+  （单台 decider + 同指数 D，与 boundedOracle 的答问纪律同形；差「解 tag 挑机器」= 通用解释器）。
+- 量化顺序差定位：设备 `∃ ans, ∀ 轮/查询, answer = ans`（符号先于 query 且不依赖）；
+  oracle `∀ z, answer z = A z`（A 可随 z 变）。差在**答案是否依赖查询**，非 ∃/∀ 先后。
+- 公理：全部 ⊆ {propext, Quot.sound, Classical.choice}；零 sorry / 零 admit。
+- 剩：①自指接线（S 写回符号 → M 下一轮读入）；②通用解释器（证/否 `SubAnswerSpec (boundedOracle D) D`）；
+  ③TM 写符号层 ↔ OTM 问口层的口径桥。
