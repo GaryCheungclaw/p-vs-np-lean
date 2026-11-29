@@ -656,3 +656,20 @@ PvsNP.DevThree4.three_run_from_init — 裸 init x → 三段串 → encR (homeA
 PvsNP.DevThree4.three_halted — 第三段到 accept ⇒ 整机停机
 decide 小例 ×2（threeTM () 0 demoB，x=[]，60 步后 reject/停机；maxRecDepth 200000）+ 步数实例（threeS1 [true]=3, threeS2 0 1=6）
 零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；未改任何已存在 .lean。
+
+== T26 (PrefixGap.lean) ==
+PvsNP.PrefixGap.walkTM — OTM (Fin 3) (Fin 2)：读非 blank 右移、读 blank 进 accept（walk-to-blank 机）
+PvsNP.PrefixGap.walkDec / jWalk / enumDecider_jWalk — 满射取编号：enumDecider jWalk = ⟨3,2,walkTM,X*X⟩
+PvsNP.PrefixGap.walk_run_one / walk_run_four — [true] 1 步仍在 0；[true,true] 4 步已到 1（接受+驻点）
+PvsNP.PrefixGap.not_otmAccept_single — ¬ OtmAccept jWalk [true]
+PvsNP.PrefixGap.otmAccept_double — OtmAccept jWalk [true,true]
+PvsNP.PrefixGap.OtmAccept_not_prefix_closed — ∃ j s extra, OtmAccept j (s++extra) ∧ ¬ OtmAccept j s（**造出非前缀封闭实例**）
+PvsNP.PrefixGap.OtmAccept_not_prefix_closed_ne — 同上带 s ≠ []
+PvsNP.PrefixGap.flipAccept_unsat_of_extension_gap — 前缀缺口 ⇒ ∀ Qb [DecidableEq Qb] (B), ¬ FlipAccept B j
+PvsNP.PrefixGap.flipAccept_needs_prefix_gap — jWalk 上 ∀ B, ¬ FlipAccept B jWalk（**hflip 形状在该目标上不可满足**）
+PvsNP.PrefixGap.flipAccept_walk_contradiction — 逐字展开：hflip ⇒ False
+PvsNP.PrefixGap.jReject_prefix_closed — 恒假编号（空真）前缀封闭，对照
+判断：走「造出」路 ✅ —— 时间界 p.eval|y| 依赖长度是自由度，|y|=1 差一步（停在 start）、|y|=2 够（接受后驻点）。
+  T25 的 flipAccept_otmAccept_prefix_closed 据此**不是** OtmAccept 的结构性质，而是 FlipAccept 强加的义务；
+  对 hsem 无影响（hsem ⇔ EnumSem 不变），但 hflip 作为设备义务在这类 j 上是空规格：必须加「OtmAccept 前缀封闭」前提或换 init 形状。
+零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
