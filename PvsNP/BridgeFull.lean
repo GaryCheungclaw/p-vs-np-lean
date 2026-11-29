@@ -1067,5 +1067,57 @@ theorem bridge_noHalt (W mb mn kb kn nA q a v : ℕ) (A : List (ℕ × Bool)) (L
   (bridge_run W mb mn kb kn nA q a v A L J y R6s hW hmb hmn hkb hkn haW hv hq hk hm
     hA hAn hJ).2
 
+/-! ## 8. 接 E1 的 `LoopSpec`：`step_run` / `step_safe` 形状 + `decide` 小实例 -/
+
+/-- **`bridge_hlink`**：写成 `LoopSpec.step_run` 的形状（一趟：入口带子 → 下一趟入口带子），
+外加 `step_safe` 形状的全程不停机。
+
+⚠ 口径说明（交接卡里也写了）：这里的 `bridgeFull` 是**按参数元组一族**的定机；
+`LoopSpec.STEP` 要求**一台定机**，所以真循环里要用「查表机」把 `(mn, kn)` 从带子上解出来、
+把 `oneStep ▸ bridge` 包成一台（参数由带子决定）的机——那一步是查表机那一棒的事，
+本引理给的是「参数给定时这一趟确实逐字接上」。 -/
+theorem bridge_hlink (W mb mn kb kn nA q a v : ℕ) (A : List (ℕ × Bool)) (L J : List ΓL)
+    (y : ΓL) (R6s : List ΓL)
+    (hW : 1 ≤ W) (hmb : mb + 2 ≤ W) (hmn : mn + 2 ≤ W) (hkb : kb + 2 ≤ W)
+    (hkn : kn + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hq : q + 2 ≤ W)
+    (hk : kb + 2 ≤ W - 1) (hm : mb + 2 ≤ W - 1)
+    (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) (hAn : A.length = nA)
+    (hJ : J.length + kb = W + kn) :
+    (bridgeFull W mb mn kb kn nA).run
+        (oneStepSteps W q mb kb a v A + 1 + bridgeSteps W nA kn)
+        ⟨(bridgeFull W mb mn kb kn nA).start, s :: L, o,
+          (encCfgW W q (((mb, false) :: A) ++ [(a, true), (v, false)])).tail ++
+            (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))⟩
+      = ⟨(bridgeFull W mb mn kb kn nA).accept, s :: L, o,
+          (encCfgW W mb (((mn, false) :: (A ++ [(a, false)])) ++
+              [(kb, true), (kn, false)])).tail ++
+            (s :: List.replicate (kn + 1) o ++ z :: (y :: R6s))⟩ ∧
+    ∀ i < oneStepSteps W q mb kb a v A + 1 + bridgeSteps W nA kn,
+        ((bridgeFull W mb mn kb kn nA).run i
+          ⟨(bridgeFull W mb mn kb kn nA).start, s :: L, o,
+            (encCfgW W q (((mb, false) :: A) ++ [(a, true), (v, false)])).tail ++
+              (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))⟩).state
+          ≠ (bridgeFull W mb mn kb kn nA).accept
+        ∧ ((bridgeFull W mb mn kb kn nA).run i
+          ⟨(bridgeFull W mb mn kb kn nA).start, s :: L, o,
+            (encCfgW W q (((mb, false) :: A) ++ [(a, true), (v, false)])).tail ++
+              (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))⟩).state
+          ≠ (bridgeFull W mb mn kb kn nA).reject := by
+  have h := bridge_run W mb mn kb kn nA q a v A L J y R6s hW hmb hmn hkb hkn haW hv hq
+    hk hm hA hAn hJ
+  exact h
+
+/-! ### 8.1 步数闭式数值 + `decide` 小实例 -/
+
+example : backLen 4 0 0 = 24 := by decide
+
+example : bridgeSteps 4 0 0 = 54 := by decide
+
+/-- 小实例真跑：`W = 4`、状态 `0`、镜像 `1`、`k = 0`、`|A| = 0`、`a = 2`、`v = 0`；
+入口带子 = `brInRight 4 0 0 2 [] [w,w,w,w] z []`，跑满 `bridgeSteps 4 0 0 = 54` 步落在接受态。 -/
+example : ((bridgeTM 4 0 1 0 0 0).run (bridgeSteps 4 0 0)
+    ⟨Sum.inl (0 : Fin (4 + 1 + 2)), [s], o, brInRight 4 0 0 2 [] [w, w, w, w] z []⟩).state
+      = (bridgeTM 4 0 1 0 0 0).accept := by decide
+
 end BridgeFull
 end PvsNP
