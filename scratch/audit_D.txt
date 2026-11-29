@@ -333,3 +333,17 @@ decide：取一格 / 取两块 / 带界标取块（[hs,hw,hw,…]）/ accFK 3 [2
 本轮修的 7 条编译错：BlockSep 陈述次序假→改真形式；eq_unparkTM 换 unpark_aux 直接套 L；countHw_hz_rep 用 replicate_succ+simp；hz_ne_hw 歧义→写全 PvsNP.HeadTM3.hz_ne_hw；decide_unparkBlockSep2 改真值；decide_runFKL_21 补 simp 消 ++[]；decide_iterStepL_carry 加 roundIn_state
 验证：lake env lean PvsNP/LeftStream.lean 0 error；零 sorry/admit
 剩：①取块与 roundMove 造块的融合机（入口要吃 mulU 的 a+n+1 格 hz）②iterStepsL 物理步数 ③块界标在块之后的入口变体（左带 hs :: hw^c）
+=== D26 融合机（PvsNP/FuseFetch.lean）===
+fuseTM = fuseReemit ∘ fuseMake ∘ fuseFetch；fuseTM_eq_iterStep: 与 iterStep 逐字相等（rfl）
+fuseIn a n k L := cfH 0 (hz^k ++ L) (hw^a ++ hx :: hw^n ++ hz)；fuseIn_eq_roundIn: = roundIn a n (hz^k ++ L)（rfl，空白在左带免费）
+fuse_run: fuseTM a n c (fuseIn a n k L) = roundIn (a*n+c) n (hz :: (hz^{a+n+1} ++ hz^k ++ L))；步数 fuseSteps a n c = O(a+n+c)，不含 k/|L|
+fuse_cost_indep: 同预算对任意流前缀/尾成立
+fuse_left_len: 一拍左带长 = 原长 + a+n+2
+blanks_never_removed: 左带长单调不减 ⇒ 单带上「删格」不可能（负面判据）；替代口径 = fuseIn 容差入口
+countHw_hz_rep_fuse: countHw (hz^k ++ L) = countHw L（空白不进 hw 账）
+iterStepFuse_run: 两拍串接，第二拍容差前缀 (a+n+1)+k+1，前缀逐拍累积仍被容忍
+unparkTM_step_state/run_state/run_noHalt: 取块相不误停（accept=reject=1，每步回原状态）
+decide：取块 1 步 / 取块不误停 / 融合一拍 a=n=c=1 → roundIn 2 1 [hz×4]
+编译错 6 条：LeftStream 无 olean→改 import StreamPark+CoeffPerRound+HornerIter；rw[TM.run]→拆 step_state；roundIn_left 需先证 cfH_left；countHw 需 if_neg hz_ne_hw + Nat.zero_add；连拍 ←fuseIn_eq_roundIn 改 conv_lhs；hz_rep_cons 显式括号
+验证：lake env lean PvsNP/FuseFetch.lean → 0 error（仅 if_neg 弃用 warning）；零 sorry/admit
+剩：①真状态表的「左→右跨空白搬块」相（现 fuseTM 是复合=iterStep）②fuseSteps 物理步数对齐 ③块界标在块之后的入口变体
