@@ -396,3 +396,13 @@ CrossR.lean 全绿（EXIT=0；#print axioms: crossR_run / rm2_out_eq_crossR_in /
 ④roundMove_then_crossR：相四 + crossR 拼接，步数显式；⑤crossR_noHalt（{0,4} 恒不停）；decide 小例 (2,1)/(3,1)/(2,2)
 剩：①crossR 的 copy 版 ferry（若 crossTM 要「写到左带+擦原位」语义）②有界 hsafe ×4 ③singleTM2_run 串接
 踩坑：Cfg.left 近端在前（move .right = a :: l，别写 L ++ [a]）；cfH 0 L (hw :: X ++ Y) 要 List.cons_append 才配 cfH_cons；rw[halted_iff] 后 .state 投影不归约，omega 前要 show … = q from rfl；run 2 需两次 run_one；replicate an hw = hw :: replicate (an-1) hw 用 List.replicate_succ
+
+## D33 (2026-11-29) PvsNP/SingleBounded.lean
+- 验证: lake env lean PvsNP/SingleBounded.lean -> EXIT=0
+- 公理: addU_hsafe / hsafe_add / walkR_state / walkL_state 全 [propext, Quot.sound]
+- 零 sorry/admit; 未改已有 .lean
+- 成: not_halted_of_ne, hsafe_add(段拼), hsafe_le, walkR_state, walkL_state,
+      nh_cfH0/1/2, nh_of_state1/2, addU_hsafe (1<=p,1<=q)
+- 差: addU_hsafe 退化 p=0/q=0 (~70行体力活); mulU_hsafe (需带子形状伴随不变量,
+      因 δ 有"意外符号->9"兜底); roundMove hsafe (rm1/rm2 同台一次); singleTM2_run
+      (注意 run_shift2_upto 的 hsafe 含末态 -> 用 k=N-1 + 补最后一步)
