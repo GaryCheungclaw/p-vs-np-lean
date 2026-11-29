@@ -1,0 +1,394 @@
+import PvsNP.EnumChainFull
+
+/-!
+# L18 · 缺口 D：一元打印机（`writeTM` / `encInputTM`）
+
+`EnumChainFull.lean:19` 点名的缺口：整链入口是 `encInput (q.eval |x|) tab (0^m)`，
+把**真实输入 `x`** 变成这个入口的机器不存在（`LenPrinter.lenPrinter` 只打 `|x|`，
+`LayoutInputTM` 打的是代码字）。本文件交付它。
+
+## 机器（四相，步数全部静态）
+
+```
+输入 x
+ │ 相 1  St.erase k    ：右扫擦除，计数器 k 涨到 |x|
+ │ 相 2  St.back k     ：左走 |x| 步回到第 0 格
+ │ 相 3  St.fwd k      ：右走 |W|-1 步（右侧已全空，只是走位）
+ │ 相 4  St.writeR r   ：从右往左写 W（r = 剩余），最后一格落回第 0 格
+出口  ⟨acc, [空白], W 首格, W 尾 ++ 空白…⟩
+```
+
+相 1 把 `x` 全擦成空白，所以随后写的 `W` **不会被输入残留污染**——这是与
+`LayoutInputTM`（写代码字）／`LenPrinter`（只打 `|x|`）的关键差别，也是出口能
+「只差远端空白」的原因。各相都靠**状态里的计数器**计时，于是整段步数是闭式
+
+`T = 2·|x| + 2·|W| + 3`（`writeTM_run`）。
+
+## 交付清单
+
+| 名字 | 内容 |
+|---|---|
+| `writeTM W` | 固定字打印机（`W` 任意，含 `[]`） |
+| `writeTM_run` | **主定理**：`T` 步后到 `⟨acc, [空白], hdOf W, W.tail ++ 空白⟩` |
+| `writeTM_padded` | 出口带形 ⟺ `PaddedTape`（「只差远端空白」） |
+| `writeTM_space` | 全程空间 `≤ |W| + |x| + 2` |
+| `writeTM_noHalt` | 交接前不停机（`j < T ⇒ ≠ accept ≠ reject`）|
+| `evalLenTM` | `q.eval` 为常数的退化情形：输出 `1^c`（卡点见 `NOTES_L18_UNARY.md`）|
+| `encInputTM` | **无条件**：`x ↦ encInput m tab (0^m)`（`m`、`tab` 显式参数）|
+| `unaryPrinter_ready` | `ChainFront` 实例：出口直接接 `chainTM` 入口，`p x = T` |
+| `unaryPrinter_chain_accept_iff` | 接 D1 `chainFront_accept_iff` 的判定双向 |
+| `encInputTM_seq_loop` | 显式复合机定理：步数、空间都相加 |
+
+判据：零 sorry / 零 admit；公理只有 `propext` / `Classical.choice` / `Quot.sound`。
+-/
+
+namespace PvsNP
+namespace UnaryPrinter
+
+open PvsNP.EnumChainFull
+open PvsNP.EnumLoop (encInput encM)
+
+set_option autoImplicit false
+set_option maxHeartbeats 2000000
+set_option linter.unusedVariables false
+
+/-! ## 0. 字母面助手 -/
+
+/-- `x` 的首格；`[]` 读作空白格。 -/
+def hdOf : List Bool → Option Bool
+  | [] => none
+  | b :: _ => some b
+
+/-- `x` 去掉首格后的带面。 -/
+def tlOf : List Bool → List (Option Bool)
+  | [] => []
+  | _ :: t => t.map some
+
+@[simp] theorem hdOf_nil : hdOf [] = none := rfl
+@[simp] theorem hdOf_cons (b : Bool) (t : List Bool) : hdOf (b :: t) = some b := rfl
+@[simp] theorem tlOf_nil : tlOf [] = [] := rfl
+@[simp] theorem tlOf_cons (b : Bool) (t : List Bool) : tlOf (b :: t) = t.map some := rfl
+
+/-- 出口带形（理想形状）：读头在第 0 格、左边空。 -/
+def exitTape (W : List Bool) : Triple := ⟨[], hdOf W, W.tail.map some⟩
+
+/-- 空白段的「前插 = 追加」：全是同一格空白，顺序无关。 -/
+theorem rep_cons (m : ℕ) (L : List (Option Bool)) :
+    List.replicate m none ++ none :: L = List.replicate (m + 1) none ++ L := by
+  induction m with
+  | zero => simp
+  | succ k ih => simp [List.replicate_succ, ih, List.append_assoc]
+
+theorem replicate_tail (n : ℕ) :
+    (List.replicate n none : List (Option Bool)).tail = List.replicate (n - 1) none := by
+  cases n with
+  | zero => rfl
+  | succ k => simp [List.replicate_succ]
+
+theorem replicate_headD (n : ℕ) :
+    (List.replicate n none : List (Option Bool)).headD none = none := by
+  cases n with
+  | zero => rfl
+  | succ k => simp [List.replicate_succ]
+
+/-! ## 1. 状态与转移 -/
+
+/-- 四相状态：擦除（计数）／回程（计数）／走位（计数）／倒写（剩余字）。 -/
+inductive St where
+  | erase (k : ℕ)
+  | back (k : ℕ)
+  | fwd (k : ℕ)
+  | writeR (r : List Bool)
+  | acc
+  | rej
+  deriving DecidableEq, Repr
+
+/-- 转移表。倒着写 `W`：每一步写一格向左，写完（`writeR []`）右挪一格接受，
+读头正好落回第 0 格。 -/
+def wdelta (W : List Bool) : St → Option Bool → St × Option Bool × Dir
+  | .erase k, none => (.back k, none, .stay)
+  | .erase k, some _ => (.erase (k + 1), none, .right)
+  | .back (k + 1), g => (.back k, g, .left)
+  | .back 0, g => if W = [] then (.acc, g, .stay) else (.fwd (W.length - 1), g, .stay)
+  | .fwd (k + 1), g => (.fwd k, g, .right)
+  | .fwd 0, g => (.writeR W.reverse, g, .stay)
+  | .writeR (b :: bs), _ => (.writeR bs, some b, .left)
+  | .writeR [], g => (.acc, g, .right)
+  | .acc, g => (.acc, g, .stay)
+  | .rej, g => (.rej, g, .stay)
+
+/-- 固定字打印机。 -/
+def writeTM (W : List Bool) : TM St (Option Bool) where
+  start := .erase 0
+  accept := .acc
+  reject := .rej
+  blank := none
+  inp := some
+  δ := wdelta W
+
+/-- 从非拒绝态出发，转移永不进拒绝态。 -/
+theorem wdelta_ne_rej (W : List Bool) (q : St) (g : Option Bool) (hq : q ≠ St.rej) :
+    (wdelta W q g).1 ≠ St.rej := by
+  cases q with
+  | erase k => cases g with
+    | none => simp [wdelta]
+    | some b => simp [wdelta]
+  | back k =>
+    cases k with
+    | zero =>
+      cases W with
+      | nil => simp [wdelta]
+      | cons b bs => simp [wdelta]
+    | succ k' => simp [wdelta]
+  | fwd k => cases k with
+    | zero => simp [wdelta]
+    | succ k' => simp [wdelta]
+  | writeR r => cases r with
+    | nil => simp [wdelta]
+    | cons b bs => simp [wdelta]
+  | acc => simp [wdelta]
+  | rej => exact absurd rfl hq
+
+/-! ## 2. 逐相单步 -/
+
+/-- 相 1：擦掉一个 `some` 格并右移，计数 `+1`。 -/
+theorem step_erase_some (W : List Bool) (k : ℕ) (L : List (Option Bool)) (b : Bool)
+    (t : List Bool) :
+    (writeTM W).step ⟨.erase k, L, some b, t.map some⟩
+      = ⟨.erase (k + 1), none :: L, hdOf t, tlOf t⟩ := by
+  cases t with
+  | nil => simp [TM.step, TM.halted, writeTM, wdelta, TM.move, hdOf, tlOf]
+  | cons c t' => simp [TM.step, TM.halted, writeTM, wdelta, TM.move, hdOf, tlOf]
+
+/-- 相 1 结束：空白 ⇒ 转回程。 -/
+theorem step_erase_none (W : List Bool) (k : ℕ) (L : List (Option Bool)) :
+    (writeTM W).step ⟨.erase k, L, none, []⟩ = ⟨.back k, L, none, []⟩ := by
+  simp [TM.step, TM.halted, writeTM, wdelta, TM.move]
+
+/-- 相 2：左走一格。 -/
+theorem step_back_succ (W : List Bool) (k : ℕ) (L' : List (Option Bool)) (c : Option Bool)
+    (g : Option Bool) (R : List (Option Bool)) :
+    (writeTM W).step ⟨.back (k + 1), c :: L', g, R⟩ = ⟨.back k, L', c, g :: R⟩ := by
+  simp [TM.step, TM.halted, writeTM, wdelta, TM.move]
+
+/-- 相 2 → 走位（`W ≠ []`）。 -/
+theorem step_back_zero_cons (W : List Bool) (L : List (Option Bool)) (g : Option Bool)
+    (R : List (Option Bool)) (hW : W ≠ []) :
+    (writeTM W).step ⟨.back 0, L, g, R⟩ = ⟨.fwd (W.length - 1), L, g, R⟩ := by
+  simp [TM.step, TM.halted, writeTM, wdelta, TM.move, hW]
+
+/-- 相 2 → 直接接受（`W = []`）。 -/
+theorem step_back_zero_nil (L : List (Option Bool)) (g : Option Bool)
+    (R : List (Option Bool)) :
+    (writeTM []).step ⟨.back 0, L, g, R⟩ = ⟨.acc, L, g, R⟩ := by
+  simp [TM.step, TM.halted, writeTM, wdelta, TM.move]
+
+/-- 相 3：右走一格（右侧全空白）。 -/
+theorem step_fwd_succ (W : List Bool) (k : ℕ) (L : List (Option Bool)) (q : ℕ) :
+    (writeTM W).step ⟨.fwd (k + 1), L, none, List.replicate q none⟩
+      = ⟨.fwd k, none :: L, none, List.replicate (q - 1) none⟩ := by
+  cases q with
+  | zero => simp [TM.step, TM.halted, writeTM, wdelta, TM.move]
+  | succ q' => simp [TM.step, TM.halted, writeTM, wdelta, TM.move, List.replicate_succ]
+
+/-- 相 3 结束：进倒写。 -/
+theorem step_fwd_zero (W : List Bool) (L : List (Option Bool)) (g : Option Bool)
+    (R : List (Option Bool)) :
+    (writeTM W).step ⟨.fwd 0, L, g, R⟩ = ⟨.writeR W.reverse, L, g, R⟩ := by
+  simp [TM.step, TM.halted, writeTM, wdelta, TM.move]
+
+/-- 相 4：写一格并左移。 -/
+theorem step_writeR_cons (W : List Bool) (b : Bool) (bs : List Bool)
+    (L : List (Option Bool)) (g : Option Bool) (R : List (Option Bool)) :
+    (writeTM W).step ⟨.writeR (b :: bs), L, g, R⟩
+      = ⟨.writeR bs, L.tail, L.headD none, some b :: R⟩ := by
+  cases L with
+  | nil => simp [TM.step, TM.halted, writeTM, wdelta, TM.move]
+  | cons c L' => simp [TM.step, TM.halted, writeTM, wdelta, TM.move]
+
+/-- 相 4 结束：右挪一格接受（读头落回第 0 格）。 -/
+theorem step_writeR_nil (W : List Bool) (L : List (Option Bool)) (g : Option Bool)
+    (R : List (Option Bool)) :
+    (writeTM W).step ⟨.writeR [], L, g, R⟩ = ⟨.acc, g :: L, R.headD none, R.tail⟩ := by
+  cases R with
+  | nil => simp [TM.step, TM.halted, writeTM, wdelta, TM.move]
+  | cons c R' => simp [TM.step, TM.halted, writeTM, wdelta, TM.move]
+
+/-- 起点。 -/
+theorem init_eq (W : List Bool) (x : List Bool) :
+    (writeTM W).init x = ⟨.erase 0, [], hdOf x, tlOf x⟩ := by
+  cases x with
+  | nil => simp [TM.init, writeTM, hdOf, tlOf]
+  | cons b t => simp [TM.init, writeTM, hdOf, tlOf]
+
+/-! ## 3. 相 1 轨迹（后缀形式） -/
+
+/-- **相 1 轨迹**：吃掉 `pre` 后计数器 `= k + |pre|`，读头在 `rest` 首格。 -/
+theorem erase_trace (W : List Bool) (k : ℕ) (L : List (Option Bool))
+    (pre rest : List Bool) :
+    (writeTM W).run pre.length ⟨.erase k, L, hdOf (pre ++ rest), tlOf (pre ++ rest)⟩
+      = ⟨.erase (k + pre.length), List.replicate pre.length none ++ L,
+          hdOf rest, tlOf rest⟩ := by
+  induction pre generalizing k L with
+  | nil => rfl
+  | cons b pre' ih =>
+    rw [show (b :: pre').length = pre'.length + 1 by simp]
+    rw [show (writeTM W).run (pre'.length + 1)
+        ⟨.erase k, L, hdOf ((b :: pre') ++ rest), tlOf ((b :: pre') ++ rest)⟩
+        = (writeTM W).run pre'.length
+            ((writeTM W).step ⟨.erase k, L, hdOf (b :: (pre' ++ rest)),
+              tlOf (b :: (pre' ++ rest))⟩) from rfl]
+    rw [show hdOf (b :: (pre' ++ rest)) = some b from rfl,
+      show tlOf (b :: (pre' ++ rest)) = (pre' ++ rest).map some from rfl]
+    rw [step_erase_some, ih (k + 1) (none :: L), rep_cons]
+    simp [Nat.add_comm, Nat.add_left_comm, Nat.add_assoc]
+
+/-! ## 4. 相 2 轨迹 -/
+
+/-- **相 2 轨迹**：`i ≤ n` 步后计数 `n - i`，右侧铺 `i` 格空白。 -/
+theorem back_trace (W : List Bool) (L : List (Option Bool)) (R : List (Option Bool))
+    (n : ℕ) :
+    ∀ i ≤ n, (writeTM W).run i ⟨.back n, List.replicate n none ++ L, none, R⟩
+      = ⟨.back (n - i), List.replicate (n - i) none ++ L, none,
+          List.replicate i none ++ R⟩ := by
+  intro i
+  induction i with
+  | zero => intro _; rfl
+  | succ i ih =>
+    intro hi
+    have hin : i < n := by omega
+    rw [TM.run_succ, ih (by omega)]
+    have h1 : n - i = n - (i + 1) + 1 := by omega
+    rw [h1, List.replicate_succ, List.cons_append, step_back_succ, List.replicate_succ]
+    simp [List.cons_append]
+
+/-! ## 5. 相 3 轨迹（走位，全是空白） -/
+
+/-- **相 3 轨迹**：`i ≤ k` 步右走后左边铺 `i` 格空白。 -/
+theorem fwd_trace (W : List Bool) (L : List (Option Bool)) (q k : ℕ) :
+    ∀ i ≤ k, (writeTM W).run i ⟨.fwd k, L, none, List.replicate q none⟩
+      = ⟨.fwd (k - i), List.replicate i none ++ L, none,
+          List.replicate (q - i) none⟩ := by
+  intro i
+  induction i generalizing L q with
+  | zero => intro _; rfl
+  | succ i ih =>
+    intro hi
+    rw [TM.run_succ, ih L q (by omega)]
+    rw [show k - i = k - (i + 1) + 1 by omega, step_fwd_succ]
+    rw [show (q - i) - 1 = q - (i + 1) by omega]
+    simp [List.replicate_succ, List.cons_append]
+
+/-! ## 6. 相 4 轨迹（倒写） -/
+
+/-- **相 4 轨迹**：倒着写 `pre`，左边少 `|pre|` 格空白，右边多出已写符号
+（近端在前）。`R` 是原右文。 -/
+theorem writeR_trace (W : List Bool) (qL : ℕ) (R : List (Option Bool)) :
+    ∀ (pre rest : List Bool),
+      (writeTM W).run pre.length
+        ⟨.writeR (pre ++ rest), List.replicate qL none, none, R⟩
+      = ⟨.writeR rest, List.replicate (qL - pre.length) none, none,
+          pre.reverse.map some ++ R⟩ := by
+  intro pre
+  induction pre generalizing qL R with
+  | nil => intro rest; rfl
+  | cons b pre' ih =>
+    intro rest
+    rw [show (b :: pre').length = pre'.length + 1 by simp]
+    rw [show (writeTM W).run (pre'.length + 1)
+        ⟨.writeR ((b :: pre') ++ rest), List.replicate qL none, none, R⟩
+        = (writeTM W).run pre'.length
+            ((writeTM W).step ⟨.writeR (b :: (pre' ++ rest)), List.replicate qL none,
+              none, R⟩) from rfl]
+    rw [step_writeR_cons, replicate_tail, replicate_headD]
+    rw [ih (qL - 1) (some b :: R) rest]
+    simp [List.reverse_cons, List.append_assoc]
+    rw [show qL - 1 - pre'.length = qL - (pre'.length + 1) by omega]
+
+/-! ## 7. 各相终点 -/
+
+/-- 相 1 终点：`|x|+1` 步后转回程，计数 `= |x|`。 -/
+theorem erase_end (W : List Bool) (x : List Bool) :
+    (writeTM W).run (x.length + 1) ((writeTM W).init x)
+      = ⟨.back x.length, List.replicate x.length none, none, []⟩ := by
+  rw [TM.run_succ, init_eq]
+  rw [show (writeTM W).run x.length ⟨.erase 0, [], hdOf x, tlOf x⟩
+      = (writeTM W).run x.length ⟨.erase 0, [], hdOf (x ++ []), tlOf (x ++ [])⟩ by simp]
+  rw [erase_trace W 0 [] x []]
+  rw [show (0 : ℕ) + x.length = x.length by omega, hdOf_nil, tlOf_nil, List.append_nil,
+    step_erase_none]
+
+/-- 相 2 终点：再 `|x|` 步后计数归零（`back 0`），右侧铺 `|x|` 格空白。 -/
+theorem back_end (W : List Bool) (x : List Bool) :
+    (writeTM W).run (2 * (x.length + 1) - 1) ((writeTM W).init x)
+      = ⟨.back 0, [], none, List.replicate x.length none⟩ := by
+  rw [show 2 * (x.length + 1) - 1 = (x.length + 1) + x.length by omega, TM.run_add, erase_end]
+  rw [show (writeTM W).run x.length
+      ⟨.back x.length, List.replicate x.length none, none, []⟩
+      = (writeTM W).run x.length
+        ⟨.back x.length, List.replicate x.length none ++ [], none, ([] : List (Option Bool))⟩
+      by simp]
+  rw [back_trace W [] [] x.length x.length (by omega)]
+  simp
+
+/-- 相 2 之后（`W ≠ []`）：走位 + 倒写，直到接受。 -/
+theorem tail_run (W : List Bool) (hW : W ≠ []) (q : ℕ) :
+    (writeTM W).run (2 * W.length + 2) ⟨.back 0, [], none, List.replicate q none⟩
+      = ⟨.acc, [none], hdOf W, W.tail.map some ++ List.replicate (q + 1 - W.length) none⟩ := by
+  have hpos : 1 ≤ W.length := by
+    cases W with
+    | nil => exact absurd rfl hW
+    | cons b bs => simp
+  have e1 : (writeTM W).run 1 ⟨.back 0, [], none, List.replicate q none⟩
+      = ⟨.fwd (W.length - 1), [], none, List.replicate q none⟩ := by
+    show (writeTM W).step ⟨.back 0, [], none, List.replicate q none⟩
+      = ⟨.fwd (W.length - 1), [], none, List.replicate q none⟩
+    exact step_back_zero_cons W [] none _ hW
+  have e2 : (writeTM W).run (W.length - 1)
+      ⟨.fwd (W.length - 1), [], none, List.replicate q none⟩
+      = ⟨.fwd 0, List.replicate (W.length - 1) none, none,
+          List.replicate (q - (W.length - 1)) none⟩ := by
+    simpa using fwd_trace W [] q (W.length - 1) (W.length - 1) le_rfl
+  have e3 : (writeTM W).run 1 ⟨.fwd 0, List.replicate (W.length - 1) none, none,
+      List.replicate (q - (W.length - 1)) none⟩
+      = ⟨.writeR W.reverse, List.replicate (W.length - 1) none, none,
+          List.replicate (q - (W.length - 1)) none⟩ := by
+    show (writeTM W).step ⟨.fwd 0, List.replicate (W.length - 1) none, none,
+      List.replicate (q - (W.length - 1)) none⟩ = _
+    exact step_fwd_zero W _ none _
+  have e4 : (writeTM W).run W.length
+      ⟨.writeR W.reverse, List.replicate (W.length - 1) none, none,
+        List.replicate (q - (W.length - 1)) none⟩
+      = ⟨.writeR [], List.replicate ((W.length - 1) - W.length) none, none,
+          W.reverse.reverse.map some ++ List.replicate (q - (W.length - 1)) none⟩ := by
+    simpa using writeR_trace W (W.length - 1) (List.replicate (q - (W.length - 1)) none)
+      W.reverse []
+  have e5 : (writeTM W).run 1 ⟨.writeR [], List.replicate ((W.length - 1) - W.length) none, none,
+      W.reverse.reverse.map some ++ List.replicate (q - (W.length - 1)) none⟩
+      = ⟨.acc, [none], hdOf W,
+          W.tail.map some ++ List.replicate (q + 1 - W.length) none⟩ := by
+    have hstep : (writeTM W).step ⟨.writeR [],
+        List.replicate ((W.length - 1) - W.length) none, none,
+        W.reverse.reverse.map some ++ List.replicate (q - (W.length - 1)) none⟩
+        = ⟨.acc, [none], hdOf W,
+            W.tail.map some ++ List.replicate (q + 1 - W.length) none⟩ := by
+      rw [show (W.length - 1) - W.length = 0 from Nat.sub_eq_zero_of_le (Nat.sub_le _ 1),
+        List.reverse_reverse]
+      rw [show (List.replicate 0 none : List (Option Bool)) = [] by rfl, step_writeR_nil]
+      cases W with
+      | nil => exact absurd rfl hW
+      | cons b bs =>
+        rw [show (b :: bs).length - 1 = bs.length by simp,
+          show q + 1 - (b :: bs).length = q - bs.length by
+            simp only [List.length_cons]
+            exact Nat.add_sub_add_right q 1 bs.length]
+        simp
+    show (writeTM W).step ⟨.writeR [], List.replicate ((W.length - 1) - W.length) none, none,
+        W.reverse.reverse.map some ++ List.replicate (q - (W.length - 1)) none⟩ = _
+    exact hstep
+  rw [show 2 * W.length + 2 = 1 + ((W.length - 1) + (1 + (W.length + 1))) by omega]
+  rw [TM.run_add]
+  rw [e1, TM.run_add, e2, TM.run_add, e3, TM.run_add, e4, e5]
+
+end UnaryPrinter
+end PvsNP
