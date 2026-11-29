@@ -3009,4 +3009,143 @@ theorem tickSum_le {d n : ℕ} (hn : 1 ≤ n) :
     rw [h3]
     omega
 
+/-! ### 16.1 收尾：全满撞空白绕回
+
+`odoVal` 取满（值 `= n^k - 1`）时每位必为 `n-1`，所以连跑 `n^d - 1` 次 tick 后
+块形就是 `(n-1)^d`；最后一次 tick 撞到空白，走 `odo_wrap_run` 收尾。 -/
+
+/-- 每位都是 `a` 的列表就是 `a^k`。 -/
+theorem List.eq_replicate_of_forall {α : Type} (a : α) :
+    ∀ (bs : List α), (∀ b ∈ bs, b = a) → bs = List.replicate bs.length a := by
+  intro bs
+  induction bs with
+  | nil => intro _; rfl
+  | cons b bs ih =>
+    intro h
+    have hb : b = a := h b (List.mem_cons_self ..)
+    have hbs : ∀ y ∈ bs, y = a := fun y hy => h y (List.mem_cons_of_mem b hy)
+    rw [hb, List.length_cons, List.replicate_succ]
+    conv_lhs => rw [ih hbs]
+
+/-- **`odoVal` 取满**：每位 `< n` 且值 `+1` 恰为 `n^k` ⇒ 每位都是 `n-1`。 -/
+theorem odoVal_last_of {n : ℕ} (hn : 2 ≤ n) :
+    ∀ (bs : List ℕ), (∀ b ∈ bs, b < n) → odoVal n bs + 1 = n ^ bs.length →
+      ∀ b ∈ bs, b = n - 1 := by
+  intro bs
+  induction bs with
+  | nil => intro _ _ b hb; exact absurd hb (by simp)
+  | cons a as ih =>
+    intro hb hval
+    have ha : a < n := hb a (List.mem_cons_self ..)
+    have has : ∀ y ∈ as, y < n := fun y hy => hb y (List.mem_cons_of_mem a hy)
+    have hlt := odoVal_lt (by omega : 1 ≤ n) as has
+    have hpow : n ^ (a :: as).length = n * n ^ as.length := by
+      rw [List.length_cons, Nat.pow_succ']
+    rw [hpow] at hval
+    simp only [odoVal] at hval
+    have key : a + 1 = n * (n ^ as.length - odoVal n as) := by
+      rw [Nat.mul_sub]
+      omega
+    have hle : n * (n ^ as.length - odoVal n as) ≤ n * 1 := by
+      rw [← key]; omega
+    have hne : n ^ as.length - odoVal n as ≠ 0 := by
+      rintro h0
+      rw [h0, Nat.mul_zero] at key
+      omega
+    have hmv1 : n ^ as.length - odoVal n as = 1 := by
+      have h1 : n ^ as.length - odoVal n as ≤ 1 := Nat.le_of_mul_le_mul_left hle (by omega)
+      omega
+    have ha' : a = n - 1 := by
+      rw [hmv1, Nat.mul_one] at key
+      omega
+    have hval' : odoVal n as + 1 = n ^ as.length := by
+      have h2 : n * (odoVal n as + 1) = n * n ^ as.length := by
+        rw [Nat.mul_add, Nat.mul_one]
+        omega
+      exact Nat.eq_of_mul_eq_mul_left (by omega) h2
+    intro b hbm
+    rcases List.mem_cons.mp hbm with h | h'
+    · rw [h]; exact ha'
+    · exact ih has hval' b h'
+
+/-- **收尾一步**：全满（`(n-1)^d`）时最后一次 tick 撞空白绕回 `oQ26`，并发出剩下的一位 `true`
+和 d 位 `true`、最后一位 `false`（`(d-1)(3n+3) + n + (d+2)` 步）。 -/
+theorem tick_final {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool → Bool)
+    (buf : List Bool) :
+    (odoTM d).orun O ((d - 1) * (3 * n + 3) + (n + (d + 2)))
+        (tickCfgJ d n 0 (List.replicate d (n - 1)) buf) =
+      ⟨⟨oQ26 d, List.replicate n cX ++ tickL d n (d - 1), c0, []⟩,
+        buf ++ true :: (List.replicate d true ++ [false])⟩ := by
+  have hcarry : (odoTM d).orun O ((d - 1) * (3 * n + 3))
+      (tickCfgJ d n 0 (List.replicate d (n - 1)) buf) =
+        tickCfgJ d n (d - 1) ((n - 1) :: []) buf := by
+    have h := tick_carry_k (d := d) hn O 0 (d - 1) (n - 1) (by omega) [] buf
+    rw [show List.replicate d (n - 1) = List.replicate (d - 1) (n - 1) ++ (n - 1) :: [] from by
+      conv_lhs => rw [show d = (d - 1) + 1 from by omega]
+      rw [List.replicate_add, List.replicate_one]]
+    rw [Nat.zero_add] at h
+    exact h
+  have hscan : (odoTM d).orun O n
+      (tickCfgJ d n (d - 1) ((n - 1) :: []) buf) =
+        ⟨⟨oQ21 d, List.replicate n cX ++ tickL d n (d - 1), c0, []⟩, buf⟩ := by
+    have h1 : tickCfgJ d n (d - 1) ((n - 1) :: []) buf =
+        ⟨⟨oQ20 d, tickL d n (d - 1), odoHead n (n - 1),
+          odoTail n (n - 1) ++ odoSuf n []⟩, buf⟩ := rfl
+    rw [h1, odoHead_pos (n := n) (b := n - 1) (by omega), odoTail_full hn]
+    rw [show List.replicate (n - 2) cX ++ [c1] ++ odoSuf n []
+        = List.replicate (n - 2) cX ++ c1 :: (c0 :: []) from by
+      rw [show odoSuf n ([] : List ℕ) = [c0] from rfl]
+      simp only [List.append_assoc, List.singleton_append]]
+    exact run_O1_full hn O (tickL d n (d - 1)) c0 [] buf
+  rw [show (d - 1) * (3 * n + 3) + (n + (d + 2)) = ((d - 1) * (3 * n + 3)) + (n + (d + 2)) from rfl]
+  rw [OTM.orun_add, hcarry, OTM.orun_add, hscan]
+  exact odo_wrap_run hd O (List.replicate n cX ++ tickL d n (d - 1)) [] buf
+
+/-- **tick 段总装**：从全 `0` 块型连跑 `n^d` 次 tick 到 `oQ26`，
+缓冲恰为 `1^{n^d+d} ␣`（**无尾段**）。 -/
+theorem tick_segment {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool → Bool)
+    (buf : List Bool) :
+    (odoTM d).orun O (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2))))
+        (tickCfgJ d n 0 (List.replicate d 0) buf) =
+      ⟨⟨oQ26 d, List.replicate n cX ++ tickL d n (d - 1), c0, []⟩,
+        buf ++ List.replicate (n ^ d + d) true ++ [false]⟩ := by
+  have hnd : 1 ≤ n ^ d := Nat.one_le_pow d n (by omega)
+  have hlt : odoVal n (List.replicate d 0) + (n ^ d - 1) < n ^ (List.replicate d 0).length := by
+    rw [odoVal_zeros, List.length_replicate]
+    omega
+  have hb : ∀ b ∈ List.replicate d 0, b < n := by
+    intro b hb
+    rw [List.eq_of_mem_replicate hb]
+    omega
+  have hrun := tick_carry (d := d) hn hd O (n ^ d - 1) (List.replicate d 0) buf hb hlt
+  -- 值取满 ⇒ 块形全 `n-1`
+  have hval : odoVal n (tickIter n (n ^ d - 1) (List.replicate d 0)) + 1 = n ^ d := by
+    have hz := tickIter_val (by omega : 1 ≤ n) (n ^ d - 1) (List.replicate d 0) hb hlt
+    rw [hz, odoVal_zeros, Nat.zero_add]
+    omega
+  have hlen : (tickIter n (n ^ d - 1) (List.replicate d 0)).length = d := by
+    rw [tickIter_length (by omega : 1 ≤ n) (n ^ d - 1) (List.replicate d 0) hb,
+      List.length_replicate]
+  have hall : ∀ b ∈ tickIter n (n ^ d - 1) (List.replicate d 0), b = n - 1 := by
+    refine odoVal_last_of hn _ ?_ ?_
+    · exact tickIter_bound (by omega : 1 ≤ n) (n ^ d - 1) hb
+    · rw [hlen]; exact hval
+  have hshape : tickIter n (n ^ d - 1) (List.replicate d 0) = List.replicate d (n - 1) := by
+    rw [List.eq_replicate_of_forall (n - 1) _ hall, hlen]
+  rw [show tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2)))
+      = tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2))) from rfl]
+  rw [OTM.orun_add, hrun, hshape]
+  rw [tick_final hn hd O (buf ++ List.replicate (n ^ d - 1) true)]
+  -- 缓冲：`replicate (n^d-1) ++ [true] ++ replicate d ++ [false] = replicate (n^d+d) ++ [false]`
+  have hbuf : List.replicate (n ^ d - 1) true ++ true :: (List.replicate d true ++ [false])
+      = List.replicate (n ^ d + d) true ++ [false] := by
+    rw [replicate_append_self_cons, show n ^ d - 1 + 1 = n ^ d from by omega,
+      ← List.append_assoc, ← List.replicate_add]
+  rw [List.append_assoc]
+  rw [hbuf]
+  rw [List.append_assoc]
+
 end PvsNP
