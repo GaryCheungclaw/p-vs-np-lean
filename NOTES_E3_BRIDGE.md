@@ -39,6 +39,9 @@
 - `take_succ_reverse_d`（任意默认值版）、`cfg_mk_eq`（四字段拼配置相等）
 - `encCellsW_append_cell`：`encCellsW W (vs ++ [(v,false)]) = encCellsW W vs ++ encCellW W v`
 - `encCfgW_append_cell` + `.tail` 版（出口是 `.tail` 形状时直接用）
+- **`fillW_run_cell`**（§5d）：`fillW W (encCellW W v)` 在 `W` 步内把一格原位写成 `encCellW W v`
+  —— 这就是 `bridge` 的 B 段（写镜像格）和 D 段（补目标格）本身，不用再包装。
+- `encCellW_tail_length`：`(encCellW W v).tail.length + 1 = W`（喂 `fillW_run` 的前提）
 
 ## 3. `bridge` 到底要干什么（逐字算过，剩下的是接线）
 
