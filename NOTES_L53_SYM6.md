@@ -107,6 +107,15 @@ layOf6 = ent6b w e ++ gap ++ mkA :: ( T ++ mkA :: ( R ++ mkB :: ( L ++ [mkB] )))
 - 空间：`layOf6` 常数锚 4 格，段长 `≤ w` ⇒ `O(w·S + d)`。
 - 时间：搬运 `5·roundSteps w d`、移位 `2|bs|+4`、δ 引擎 `O(w)`、导航 `O(d)`。
 
+## §4.1 数值验算（`#eval`，不进 `.lean`）
+
+- `w=4, d=21, e=⟨0,0,1⟩, L=[some true], R=[none, some false]`：`layOf6` 长 **48**，
+  `decLay6` = `some (0, [some true], none, [none, some false])`（= `⟨e.dst, L, decSym e.sym, R⟩` ✓）。
+- 左侧拼 `[f6 none, f6 (some false)]` 后解码**不变**（`decLay6_cons` 实证）。
+- 用三段拼出同一条带子，解码仍同值（`decLay6_parts` 实证）。
+- `U1 := (δ ≡ dst 0, sym 2, right)`、`l=[0], r=[1,2]`：`decLay6 (layStep6 U1 …) = cfgSym e3 (stepByEntry U1 …)
+  = some (0, [some true, none], some false, [some true])`——**`L` 增 `δ.sym`、`R` 减首**逐字兑现 §3.1 的表。
+
 ## §5 判据
 
 - 零 sorry / 零 admit / 零新 axiom。`#print axioms` 实测：
