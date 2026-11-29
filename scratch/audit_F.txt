@@ -811,3 +811,20 @@ PvsNP.HsemInit.hsem_of_device_via_hflip — hflip 路线复现
   验证：lake env lean PvsNP/DeviceGradedInst.lean → EXIT=0，0 error，0 sorryAx。
   公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
   还剩：具体 M 的 codec（simx/hstep/hpre）未造（工程，非逻辑缺口）；具体 j 的 HFlipGraded 无（jWalk 已可满足）。
+---
+T33（RejectDecider.lean，lake env lean EXIT=0，0 error/0 sorryAx，公理 ⊆ {propext, Classical.choice, Quot.sound}）：
+  正面（成）：rejectTM v := UniversalSim.simTM v（状态 ⟨buf,phase,acc⟩，|s|+1 步必停，两出口明确）。
+    一般引理 run_core_eq：永不左移的机器 (state,head,right) 轨迹与起点左侧带子无关
+    ⇒ run_home_state_eq：homeAt 入口与 init 入口状态轨迹相同 ⇒
+    rejectTM_verdict_state / rejectTM_accept_home / rejectTM_reject_home / rejectTM_halts_home；
+    rejectTM_hS_states：v := rejectOracle j（¬OtmAccept 的 Bool 版）⇒ (∃t, 状态 = reject) ↔ OtmAccept j s
+    —— 从 homeAt 入口成立的 hS 状态层（InnerOK 之外全齐）。
+  反面（成，精确 no-go）：width_const_of_home_reach（出口状态任意）+ step_width_succ（右端右移宽度恰 +1）
+    + Ext/Ext_step + ext_invariant + run_ext_shadow ⇒
+    hS_forces_ext_invariance：InnerOK(两长度) + hS ⇒ OtmAccept j s ↔ OtmAccept j (s ++ e)（s ≠ []）；
+    hS_forces_prefix_determined：InnerOK(所有长度) + hS ⇒ OtmAccept j 长度≥1 时只由首符号决定；
+    no_machine_of_not_ext_invariant：某一对 (s, s++e) 上 OtmAccept 变号 ⇒ 不存在 InnerOK+hS 的 B。
+  结论：DeviceLayer 路线的内层机要求（逐字回 homeAt）与「读完整输入」在本 TM 模型互斥
+    ⇒ 下一棒要么放松 CleanHaltsB（改 loopTM 轮次语义，工作量最大但唯一真正能收口），
+       要么只在「延长不变」的 j 上做（hS_forces_prefix_determined 即判据）。
+  未做：回路语义手术（预计 1–2 会话）；rejectTM 宽度爆炸的定量版（被 width_const 覆盖，非必需）。

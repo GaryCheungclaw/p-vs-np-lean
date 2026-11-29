@@ -410,7 +410,7 @@ theorem run_ext_shadow {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool))
 /-- **no-go 主定理**：若 `B` 在长度 `m`、`m'` 上都 `InnerOK`，且满足 `hS`，
 则 `OtmAccept j` 对「延长」不变（`s ≠ []`）。 -/
 theorem hS_forces_ext_invariance {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
-    (j m m' : ℕ) (hb : EnumLoop.InnerOK B m 0) (hb' : EnumLoop.InnerOK B m' 0)
+    (j m m' bb bb' : ℕ) (hb : EnumLoop.InnerOK B m bb) (hb' : EnumLoop.InnerOK B m' bb')
     (hS : ∀ n : ℕ, ∀ s : List Bool, s.length = n →
       ((∃ t : ℕ, (B.run t (EnumLoop.homeAt B.start s)).state = B.reject)
         ↔ SelfRefSem.OtmAccept j s))
@@ -477,14 +477,26 @@ theorem hS_forces_ext_invariance {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option
 /-- **no-go 推论（逐步延长）**：在 `InnerOK` + `hS` 下，`OtmAccept j` 只由「首符号」
 （长度 ≥ 1 时）决定：任意非空 `s` 与任意延长同值。 -/
 theorem hS_forces_prefix_determined {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
-    (j : ℕ) (hb : ∀ n : ℕ, EnumLoop.InnerOK B n 0)
+    (j : ℕ) (b : ℕ → ℕ) (hb : ∀ n : ℕ, EnumLoop.InnerOK B n (b n))
     (hS : ∀ n : ℕ, ∀ s : List Bool, s.length = n →
       ((∃ t : ℕ, (B.run t (EnumLoop.homeAt B.start s)).state = B.reject)
         ↔ SelfRefSem.OtmAccept j s))
     {s : List Bool} (hs : s ≠ []) (e : List Bool) :
     SelfRefSem.OtmAccept j s ↔ SelfRefSem.OtmAccept j (s ++ e) :=
-  hS_forces_ext_invariance B j s.length (s ++ e).length (hb s.length) (hb (s ++ e).length)
-    hS hs rfl rfl
+  hS_forces_ext_invariance B j s.length (s ++ e).length (b s.length) (b (s ++ e).length)
+    (hb s.length) (hb (s ++ e).length) hS hs rfl rfl
+
+/-- **no-go 的判定形态**：若 `OtmAccept j` 在某个「非空 `s` → `s ++ e`」上变号，
+则**没有任何**机器能同时满足 `InnerOK`（所有长度、任意界）与 `hS`
+—— 即 `hsem_of_device_init` 的正向装配对该 `j` 不可能闭合。 -/
+theorem no_machine_of_not_ext_invariant {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (j : ℕ) (b : ℕ → ℕ) (hb : ∀ n : ℕ, EnumLoop.InnerOK B n (b n))
+    (hS : ∀ n : ℕ, ∀ s : List Bool, s.length = n →
+      ((∃ t : ℕ, (B.run t (EnumLoop.homeAt B.start s)).state = B.reject)
+        ↔ SelfRefSem.OtmAccept j s))
+    {s : List Bool} (hs : s ≠ []) {e : List Bool}
+    (hne : ¬ (SelfRefSem.OtmAccept j s ↔ SelfRefSem.OtmAccept j (s ++ e))) : False :=
+  hne (hS_forces_prefix_determined B j b hb hS hs e)
 
 end RejectDecider
 end PvsNP
@@ -505,3 +517,4 @@ end PvsNP
 #print axioms PvsNP.RejectDecider.run_ext_shadow
 #print axioms PvsNP.RejectDecider.hS_forces_ext_invariance
 #print axioms PvsNP.RejectDecider.hS_forces_prefix_determined
+#print axioms PvsNP.RejectDecider.no_machine_of_not_ext_invariant
