@@ -16,13 +16,20 @@
 | §5 `oracleLang_mem_PSPACE_of_spaceInterp`：`SpaceInterp A ⇒ A ∈ PSPACE` | ✅ 无条件 |
 | §6 `pspaceWith_eq_pspace_of_spaceInterp`：接 L11（`hA` 变冗余） | ✅ 无条件 |
 | §7 **模型缺陷**：`OAcceptsInSpace` 不把 `buf` 记进空间 | ✅ 无条件（`spamOTM` 见证） |
+| §8 **模型补丁**：`QueryBoundedRun`（前提）+ 它**不自动成立**（`spamOTM`） | ✅ 无条件 |
+| §8 `peak_space_poly`：峰值空间收成单一 `n^e + e` | ✅ 无条件（`ℕ[X]` + `Growth`） |
+| §8 **`spaceInterp`**：`hA` + `hQ` + `hSim` ⇒ `SpaceInterp A` | ✅ 条件版（前提见下） |
+| §8 **`pspaceWith_eq_pspace`**：`hA` + `SpaceInterp A` ⇒ `PSPACE^A = PSPACE` | ✅ 条件版 |
 
-## ⚠️ **没交付的**（原任务第 5、6 条）
+## ⚠️ **没交付的**（原任务第 5、6 条的**无条件**版）
 
 | 条目 | 状态 |
 |---|---|
-| 5. `A ∈ PSPACE ⇒ SpaceInterp A` | ❌ **没证**（= `PSPACE^A ⊆ PSPACE`） |
-| 6. 无条件 `PSPACE^A = PSPACE` | ❌ **没证**（等价于上一条，见 §4） |
+| 5. `A ∈ PSPACE ⇒ SpaceInterp A`（无条件） | ❌ **没证，且按现有定义很可能为假** —— §8 给的是**条件版** |
+| 6. 无条件 `PSPACE^A = PSPACE` | ❌ 同上（与第 5 条是同一句话，见 §4） |
+
+§8 的条件版前提（一条不多，全部精确）：
+`hA : oracleLang A ∈ PSPACE` + `hQ : QueryBoundedRun`（§7 缺陷的人工补丁）+`hSim : InlineSimSpec`（有限状态通用模拟机，仓库尚无）。
 
 卡点有**两层**，都不是「懒得写」：
 
@@ -47,10 +54,17 @@
 
 判据：零 sorry / 零 admit；公理 ⊆ `{propext, Classical.choice, Quot.sound}`。
 本文件不改任何已存在 `.lean`。
--/
+
+**L19b 补记**：§8 把上面两层卡点变成**精确前提**并交了两条条件版定理：
+`spaceInterp`（`hA` + `hQ` 模型补丁 + `hSim` 机器义务）与 `pspaceWith_eq_pspace`。
+另证了 `peak_space_poly`（峰值空间 → 单一 `n^e+e`，用 `Growth` 的 `ℕ[X]` 账）。
+判断：`buf` 缺陷**不能在本文件修**（`Cfg.space` 定义在 `SpaceSim.lean:26`、
+`OCfg` 在 `Relativization.lean:31`，都不可动），只能作前提；且 `spamOTM`
+证明该前提**不会自动成立**（`not_queryBoundedRun_spamOTM`）。 -/
 
 import PvsNP.OracleInPSPACE
 import PvsNP.NPOracleInPSPACE
+import PvsNP.Growth
 
 set_option linter.unusedSectionVars false
 set_option linter.deprecated false
@@ -416,6 +430,129 @@ theorem naive_cost_exponential {sA : SpaceDecider} (hd : 1 ≤ sA.d) {k m S : �
     2 ^ S ≤ askCells sA (configCount k m S) :=
   le_trans (configCount_ge_two_pow hk hm) (le_askCells hd (configCount k m S))
 
+/-! ## §8 收口：`spaceInterp` / `pspaceWith_eq_pspace`（前提逐条写清）
+
+§7 判了：`buf` 不计空间 ⇒ 标准「查询 ≤ `S`」前提**不成立**。所以第 5 条不能无条件。
+本节的交付是**两条精确的条件版**，前提分三类、一条不多：
+
+1. `hA : oracleLang A ∈ PSPACE` —— 原始前提（不能去，§5）；
+2. `hQ` —— **模型补丁**：把 §7 的缺陷人工补上（查询长度 ≤ 空间界）；
+3. `hSim : InlineSimSpec` —— **机器层义务**：把「串行内联」实现成一台
+   真正的 `SpaceDecider`（`DeciderExists.UniversalSpaceSim` / `UniversalSim.UniversalSpaceSimFin`
+   同一个缺口：状态集必须有限）。
+
+`hQ` 的物理含义与「会不会自动成立」：**不会**（见 `not_queryBoundedRun_spamOTM`）。
+修法只有两条：(i) 改 `Cfg.space`（`SpaceSim.lean:26`）把 `OCfg.buf`（`Relativization.lean:31`）
+记进空间 —— 那要动别的 `.lean`，不在本棒范围；(ii) 像 `hQ` 这样写成前提。 -/
+
+/-- **模型补丁前提**：`M` 那次 `PSPACE^A` 运行里，查询缓冲也不超过空间界 `S = |x|^d + d`。
+§7 的 `spamOTM` 说明它**不是** `OAcceptsInSpace` 的推论（`buf` 单独一格、不占空间）。 -/
+def QueryBoundedRun {k m : ℕ} (M : OTM (Fin k) (Fin m)) (A : List Bool → Bool)
+    (d : ℕ) : Prop :=
+  ∀ (x : List Bool) (t : ℕ), t ≤ configCount k m (x.length ^ d + d) →
+    (M.orun A t (M.oinit x)).buf.length ≤ x.length ^ d + d
+
+/-- **`hQ` 不自动成立**：`spamOTM`（空间恒 `|x|+1`、缓冲每步 +1）在 `PSPACE^A` 的步数
+预算 `configCount ≥ 2^S > S` 内就把缓冲顶穿 `S`。 -/
+theorem not_queryBoundedRun_spamOTM (A : List Bool → Bool) (d : ℕ) :
+    ¬ QueryBoundedRun spamOTM A d := by
+  intro h
+  have hinit : (spamOTM.oinit ([] : List Bool)).cfg.state = 0 := rfl
+  set S : ℕ := ([] : List Bool).length ^ d + d with hS
+  set T : ℕ := configCount 2 2 S with hT
+  have hb := h [] T le_rfl
+  rw [spam_orun A T (spamOTM.oinit []) hinit] at hb
+  have hbuf : ((spamOTM.oinit ([] : List Bool)).buf ++ List.replicate T true).length = T := by
+    rw [show (spamOTM.oinit ([] : List Bool)).buf = [] from rfl, List.nil_append,
+      List.length_replicate]
+  rw [hbuf] at hb
+  have hge : 2 ^ S ≤ T := configCount_ge_two_pow (k := 2) (m := 2) (S := S) (by norm_num) (by norm_num)
+  have hlt : S < 2 ^ S := Nat.lt_two_pow_self
+  omega
+
+/-- **峰值空间的多项式里子**（把 §3 的显式账收成单项式）：`S = n^d + d` 时，
+「内层一条带 `S`」+「一次应答工作区 `askCells`」整体被单一 `n^e + e` 盖住。
+做法：把 `8·(k+m+S^{dA}+dA+1)² + S` 看成 `ℕ[X]` 在 `n` 处的值（`Growth.exists_pow_add_bound`）。 -/
+theorem peak_space_poly (sA : SpaceDecider) (d : ℕ) :
+    ∃ e : ℕ, ∀ n : ℕ, (n ^ d + d) + askCells sA (n ^ d + d) ≤ n ^ e + e := by
+  classical
+  set q : ℕ[X] :=
+    C 8 * (C (sA.k + sA.m) + (X ^ d + C d) ^ sA.d + C sA.d + C 1) ^ 2 + (X ^ d + C d)
+    with hq
+  obtain ⟨D, hD⟩ := Growth.exists_pow_add_bound q
+  have hqeval : ∀ n : ℕ, q.eval n
+      = 8 * ((sA.k + sA.m + ((n ^ d + d) ^ sA.d + sA.d)) + 1) ^ 2 + (n ^ d + d) := by
+    intro n
+    rw [hq]
+    simp only [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_pow,
+      Polynomial.eval_X, Polynomial.eval_C, Polynomial.eval_one]
+    ring
+  refine ⟨(2 * D + 1) + ((0 ^ d + d) + askCells sA (0 ^ d + d)) + 1, fun n => ?_⟩
+  have he : 1 ≤ (2 * D + 1) + ((0 ^ d + d) + askCells sA (0 ^ d + d)) + 1 :=
+    Nat.succ_le_succ (Nat.zero_le _)
+  rcases Nat.eq_zero_or_pos n with h0 | hpos
+  · -- `n = 0`：两侧都是常数，`e` 直接把读数塞进去了
+    subst h0
+    have hz : (0 : ℕ) ^ ((2 * D + 1) + ((0 ^ d + d) + askCells sA (0 ^ d + d)) + 1) = 0 :=
+      Nat.zero_pow (Nat.succ_pos _)
+    rw [hz, Nat.zero_add]
+    exact Nat.le_trans (Nat.le_add_right _ 1) (Nat.le_add_left _ (2 * D + 1))
+  · -- `n ≥ 1`：`askCells ≤ q.eval n ≤ n^D + D`，两块预算用 `Growth.add_budget` 合并
+    have hqev := hqeval n
+    have ha : askCells sA (n ^ d + d)
+        ≤ 8 * ((sA.k + sA.m + ((n ^ d + d) ^ sA.d + sA.d)) + 1) ^ 2 :=
+      askCells_poly sA (n ^ d + d)
+    have hDn : q.eval n ≤ n ^ D + D := hD n
+    rw [hqev] at hDn
+    have h1 : (n ^ d + d) + askCells sA (n ^ d + d) ≤ (n ^ D + D) + (n ^ D + D) := by
+      omega
+    have h2 : (n ^ D + D) + (n ^ D + D) ≤ n ^ (2 * D + 1) + (2 * D + 1) := by
+      have hab := Growth.add_budget (n := n) (D := D) (E := D) (by omega)
+      have hDD : D + D + 1 = 2 * D + 1 := by omega
+      rw [hDD] at hab
+      omega
+    have h3 : n ^ (2 * D + 1) ≤ n ^ ((2 * D + 1) + ((0 ^ d + d) + askCells sA (0 ^ d + d)) + 1) := by
+      refine Nat.pow_le_pow_right (by omega) ?_
+      exact Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ 1)
+    have h4 : 2 * D + 1 ≤ (2 * D + 1) + ((0 ^ d + d) + askCells sA (0 ^ d + d)) + 1 :=
+      Nat.le_trans (Nat.le_add_right _ _) (Nat.le_add_right _ 1)
+    exact le_trans (le_trans h1 h2) (Nat.add_le_add h3 h4)
+
+/-- **机器层义务**（与 `A` 无关的通用构造）：把「串行内联解释器」做成一台真正的
+`SpaceDecider`。前提是查询界（`hQ`，保证每题长 ≤ `S`）与峰值多项式界（`peak_space_poly`）。
+—— 这就是 `DeciderExists.UniversalSpaceSim` / `UniversalSim.UniversalSpaceSimFin`
+同一个缺口（**有限**状态集上的通用模拟机），仓库还没有。 -/
+def InlineSimSpec : Prop :=
+  ∀ (k m : ℕ) (M : OTM (Fin k) (Fin m)) (sA : SpaceDecider) (d e : ℕ),
+    (∀ (x : List Bool) (t : ℕ), t ≤ configCount k m (x.length ^ d + d) →
+      (M.orun (oracleAsDecider sA) t (M.oinit x)).buf.length ≤ x.length ^ d + d) →
+    (∀ n : ℕ, (n ^ d + d) + askCells sA (n ^ d + d) ≤ n ^ e + e) →
+    ∃ s : SpaceDecider, s.d = e ∧ ∀ x : List Bool,
+      OAcceptsInSpace M (oracleAsDecider sA) x (x.length ^ d + d)
+        (configCount k m (x.length ^ d + d))
+      ↔ acceptsInSpace s.M x (x.length ^ s.d + s.d) = true
+
+/-- **第 5 条（条件版，零 sorry）**：`A ∈ PSPACE` + 模型补丁 `hQ` + 机器层义务 `hSim`
+⇒ `SpaceInterp A`。三个前提一个都不多余：
+* `hA` 不能去（§5 的反面）；
+* `hQ` 不能去（`not_queryBoundedRun_spamOTM`）；
+* `hSim` 是真正的机器构造（本仓库尚缺）。 -/
+theorem spaceInterp {A : List Bool → Bool} (hA : oracleLang A ∈ PSPACE)
+    (hQ : ∀ (k m : ℕ) (M : OTM (Fin k) (Fin m)) (d : ℕ), QueryBoundedRun M A d)
+    (hSim : InlineSimSpec) : SpaceInterp A := by
+  obtain ⟨sA, hAs⟩ := oracle_eq_asDecider hA
+  subst hAs
+  intro k m M d
+  obtain ⟨e, he⟩ := peak_space_poly sA d
+  obtain ⟨s, _hsd, hs⟩ := hSim k m M sA d e (hQ k m M d) he
+  exact ⟨s, fun x => hs x⟩
+
+/-- **第 6 条**：接 L11 的 `pspaceOracle_eq_pspace`，`PSPACE^A = PSPACE`
+（`⊇` 无条件：`pspace_subset_pspaceWith`）。 -/
+theorem pspaceWith_eq_pspace {A : List Bool → Bool} (hA : oracleLang A ∈ PSPACE)
+    (hI : SpaceInterp A) : PSPACEWith A = PSPACE :=
+  Set.Subset.antisymm (pspaceOracle_eq_pspace hA hI) (pspace_subset_pspaceWith A)
+
 end PvsNP
 
 #print axioms PvsNP.bool_eq_of_true_iff
@@ -445,3 +582,7 @@ end PvsNP
 #print axioms PvsNP.configCount_ge_two_pow
 #print axioms PvsNP.le_askCells
 #print axioms PvsNP.naive_cost_exponential
+#print axioms PvsNP.not_queryBoundedRun_spamOTM
+#print axioms PvsNP.peak_space_poly
+#print axioms PvsNP.spaceInterp
+#print axioms PvsNP.pspaceWith_eq_pspace

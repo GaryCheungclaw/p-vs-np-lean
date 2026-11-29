@@ -145,3 +145,68 @@ lake env lean PvsNP/SpaceInterp.lean   # EXIT=0，零 error，零 sorry
 - 未改任何已存在 `.lean`；`NPOracleInPSPACE.olean` 若缺失，用
   `lake env lean -o .lake/build/lib/lean/PvsNP/NPOracleInPSPACE.olean PvsNP/NPOracleInPSPACE.lean`
   生成（不跑 `lake build`）。
+
+---
+
+# L19b 补记：`buf` 缺陷的定性 + 第 5/6 条的条件版（`SpaceInterp.lean` §8）
+
+文件现 **588 行**，EXIT=0，零 error、零 sorry，公理 ⊆ `{propext, Classical.choice, Quot.sound}`。
+
+## 8.1 判断：`buf` 不计空间这个缺陷，**不能在本文件修**
+
+结论：**必须靠前提**。依据（全部是「不可动」的既有定义）：
+
+| 定义 | 位置 | 为什么修不了 |
+|---|---|---|
+| `Cfg.space = left.length + 1 + right.length` | `PvsNP/SpaceSim.lean:26` | 空间口径的**唯一**定义；改它 = 改别人的文件 |
+| `OCfg = ⟨cfg, buf⟩`（`buf` 独立一格） | `PvsNP/Relativization.lean:31` | 同上 |
+| `OAcceptsInSpace … S T = 状态 accept ∧ ∀ t ≤ T, cfg.space ≤ S` | `PvsNP/OracleInline.lean:132` | 量词只量 `cfg.space`，`buf` 完全不管 |
+| `PSPACEWith` / `SpaceInterp` | `PvsNP/OracleInPSPACE.lean:341`、`:423` | 目标语句就在这两个定义上 |
+
+我能在本文件里做的只有「换一套自己的空间度量」——但 `SpaceInterp` 的**陈述**用的是
+`OAcceptsInSpace`，改成「`cfg.space + buf.length ≤ S`」就不再是同一个命题
+（那是新定义 `PSPACEWithB`，属主线决策，见 §5 方案 1）。
+
+并且：这个前提**不会自动成立**。`not_queryBoundedRun_spamOTM`（新定理）：
+`spamOTM` 空间恒 `|x|+1`、缓冲每步 `+1`，而 `PSPACE^A` 给的步数是
+`configCount ≥ 2^S > S`，所以它必在预算内把缓冲顶穿空间界。
+⇒ `hQ` 是**真前提**，不是摆设。
+
+## 8.2 交付（新增 4 条定理 + 2 个定义）
+
+| 条目 | 名字 | 前提 |
+|---|---|---|
+| 模型补丁（前提谓词） | `QueryBoundedRun M A d` := `∀ x t, t ≤ configCount k m (|x|^d+d) → buf.length ≤ |x|^d + d` | —（定义） |
+| 补丁**不自动** | `not_queryBoundedRun_spamOTM` | 无 |
+| 峰值空间 → 单一 `n^e + e` | `peak_space_poly` | **无**（`ℕ[X]` + `Growth.exists_pow_add_bound`/`add_budget`） |
+| 机器层义务（前提谓词） | `InlineSimSpec` | —（定义） |
+| **第 5 条（条件版）** | `spaceInterp : oracleLang A ∈ PSPACE → (∀ M d, QueryBoundedRun M A d) → InlineSimSpec → SpaceInterp A` | `hA`, `hQ`, `hSim` |
+| **第 6 条** | `pspaceWith_eq_pspace : oracleLang A ∈ PSPACE → SpaceInterp A → PSPACE^A = PSPACE` | `hA`, `hI` |
+
+`spaceInterp` 的证明是**真组装**（不是把目标当前提）：`oracle_eq_asDecider` 把 `A`
+换成 `oracleAsDecider sA`（函数相等 ⇒ `M.orun A = M.orun (oracleAsDecider sA)`），
+`peak_space_poly` 给出机器义务需要的指数 `e`，`hSim` 给出那台 `SpaceDecider`。
+
+`peak_space_poly` 的内容：`(n^d+d) + askCells sA (n^d+d) ≤ n^e + e`，做法是把
+`8·(kA+mA+(n^d+d)^{dA}+dA+1)² + (n^d+d)` 写成 `ℕ[X]` 在 `n` 处的值
+`q := C 8 * (C(kA+mA) + (X^d + C d)^{dA} + C dA + C 1)^2 + (X^d + C d)`，
+再用 `Growth.exists_pow_add_bound`（`∃D, q.eval n ≤ n^D+D`）+ `Growth.add_budget`
+合成；`n = 0` 由 `e` 里直接塞读数兜住。⇒ §3 的显式账正式成为**一个** `s.d`。
+
+## 8.3 第 5 / 6 条各自的前提（精确）
+
+- 第 5 条：`hA : oracleLang A ∈ PSPACE` + `hQ`（模型补丁：查询 ≤ 空间界）+ `hSim : InlineSimSpec`
+  （有限状态通用模拟机）。**三个都不能去**：`hA` 由 §5 必要；`hQ` 由 `spamOTM` 必要；
+  `hSim` 就是机器本身。
+- 第 6 条：`hA` + `SpaceInterp A`（或 §6 的 `pspaceWith_eq_pspace_of_spaceInterp`，只吃 `hI`）。
+  `⊇` 无条件（`pspace_subset_pspaceWith`）。这条**没有**再加新前提。
+
+## 8.4 还剩什么
+
+1. `InlineSimSpec` 实体化：一台 `TM (Fin k) (Fin m)` 上的通用模拟机（模拟带 + 状态寄存器 +
+   查询时顺带跑 `sA` 再写回）。仓库自评 1500–3000 行，与
+   `DeciderExists.UniversalSpaceSim` / `UniversalSim.UniversalSpaceSimFin` 同一台。
+2. 模型决策（主线拍板）：修 `Cfg.space` 把 `buf` 记进去（新 `PSPACEWithB`）还是保留
+   `hQ` 作显式前提（本文件走的就是这条）。
+3. 若走 `PSPACEWithB`：`pspace_subset_pspaceWithB` 仍无条件，但 L16 的
+   `oracleP_subset_pspaceWith` / `NPSliceSearchWith` 那条链要按新 def 重搬一遍。
