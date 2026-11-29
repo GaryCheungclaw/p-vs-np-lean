@@ -280,3 +280,12 @@ F18 (2026-11-29): k 版整机 —— PvsNP/AskRoundK.lean（新，约 360 行，
   公理：#print axioms —— 装配主引理 {propext,Quot.sound}；反向桥 +{Classical.choice}；其余 {propext}。零 sorry。
   剩余：① hb 从 ∀r' 特化到 z（一行）；② 出口=停机态需 i0=0（引理留自由参数，加 h:i0=0 变体一行）；
        ③ k≥3 的标签 noutHaltK 未做；④ hangHalt 与 askRoundBK 的整机带子换算没做（只在 S 状态标签层桥）。
+
+# T2 · PvsNP/RouteClose.lean 审计（2026-11-29）
+  ① hb_at_z（无公理）：停机路线 hb（∀ r'）特化到 c0 M S z，一条 fun。
+  ② askRoundBK_from_init_of_halt_halts（{propext,Quot.sound}）：i0=0 ⇒ 出口 inr(0,inr pending) 就是整机 accept，Or.inl rfl。
+  ③ noutHaltK（{propext}）：k≥2（含 k=3+）标签 accept↦0 / reject↦1 / 其余 none；HaltLabel + hnA/hnR + 两标签≠ + toy k=3 三例 decide。
+  ④ hangHalt_run_at_zOf / _halts / hangHalt_askRoundBK_tape_agree（{propext,Quot.sound}）：
+     z 取 zOf（检测段闭式）后 hangHalt 跑 t+1+(2+2)+(1+b+1) 与 askRoundBK 跑 t+2+b+7 的终局带子逐格相等（差两步 Dir.stay + 状态层），hv: v 0 = 子机出口头格。
+  验证：lake env lean PvsNP/RouteClose.lean → EXIT=0；零 sorry；公理 ⊆ {propext,Quot.sound}。
+  剩余：k≥3 整机装配缺 hangHalt 侧 k 版检测/停机段闭式（AskSubSpec 只有具体 Fin 2 的 hangHalt_run_at）。
