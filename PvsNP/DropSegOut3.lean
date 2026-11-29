@@ -578,5 +578,90 @@ theorem sweep_scan (k : ℕ) (hk : k ≠ 0) :
       rw [hdl, ite_eq_right (List.cons_ne_nil a A'), ite_eq_right hA'']
       simp only [List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
 
+/-! ### 7.5 一趟 = 走到底再铺回来（`2|B| + 4` 步） -/
+
+theorem core_run (k p₀ : ℕ) (a : ΓH) (ha : a ≠ hctr) (hak : a ≠ hk1) (hk : k ≠ 0) :
+    ∀ (B : List ΓH), hctr ∉ B → hk1 ∉ B → ∀ (R₀ : List ΓH),
+      dropTM.run (2 * B.length + 4)
+        ⟨(k, DPh.walk), B.reverse ++ (hctr :: List.replicate p₀ hz), a, hk1 :: R₀⟩
+        = ⟨(k - 1, DPh.start), B.reverse ++ hctr :: List.replicate (p₀ + 1) hz, hk1, R₀⟩ := by
+  intro B
+  induction B with
+  | nil =>
+    intro _ _ R₀
+    have h1 : dropTM.run 1 ⟨(k, DPh.walk), hctr :: List.replicate p₀ hz, a, hk1 :: R₀⟩
+        = ⟨(k, DPh.walk), List.replicate p₀ hz, hctr, a :: hk1 :: R₀⟩ := by
+      rw [show dropTM.run 1 ⟨(k, DPh.walk), hctr :: List.replicate p₀ hz, a, hk1 :: R₀⟩
+          = dropTM.step ⟨(k, DPh.walk), hctr :: List.replicate p₀ hz, a, hk1 :: R₀⟩ from rfl]
+      rw [step_walk_left k (hctr :: List.replicate p₀ hz) a (hk1 :: R₀) ha]
+    have h2 : dropTM.run 1
+        ⟨(k, DPh.walk), List.replicate p₀ hz, hctr, a :: hk1 :: R₀⟩
+        = ⟨(k, DPh.sweep hctr), hz :: List.replicate p₀ hz, a, hk1 :: R₀⟩ := by
+      rw [show dropTM.run 1 ⟨(k, DPh.walk), List.replicate p₀ hz, hctr, a :: hk1 :: R₀⟩
+          = dropTM.step ⟨(k, DPh.walk), List.replicate p₀ hz, hctr, a :: hk1 :: R₀⟩ from rfl]
+      rw [step_walk_hit k (List.replicate p₀ hz) (a :: hk1 :: R₀)]
+    have h3 : dropTM.run 2 ⟨(k, DPh.sweep hctr), hz :: List.replicate p₀ hz, a, hk1 :: R₀⟩
+        = ⟨(k - 1, DPh.start), hctr :: hz :: List.replicate p₀ hz, hk1, R₀⟩ := by
+      have := sweep_scan k hk ([] : List ΓH) (by simp) hctr a (by decide) hak
+        (hz :: List.replicate p₀ hz) R₀
+      simpa using this
+    rw [show 2 * ([] : List ΓH).length + 4 = 1 + (1 + 2) from rfl, List.reverse_nil,
+      List.nil_append]
+    rw [TM.run_add (M := dropTM) 1 (1 + 2), TM.run_add (M := dropTM) 1 2, h1, h2, h3,
+      List.replicate_succ]
+    simp
+  | cons b B' ih =>
+    intro hB hBk R₀
+    have hb : b ≠ hctr := fun h => hB (by simp [h])
+    have hB' : hctr ∉ B' := fun h => hB (by simp [h])
+    have hBk' : hk1 ∉ B' := fun h => hBk (by simp [h])
+    have hbk : b ≠ hk1 := fun h => hBk (by simp [h])
+    have h1 : dropTM.run (B'.length + 2)
+        ⟨(k, DPh.walk), B'.reverse ++ [b] ++ (hctr :: List.replicate p₀ hz), a, hk1 :: R₀⟩
+        = ⟨(k, DPh.walk), List.replicate p₀ hz, hctr,
+            (B'.reverse ++ [b]).reverse ++ a :: hk1 :: R₀⟩ := by
+      have := walk_scan k (B'.reverse ++ [b]) (by
+        simp only [List.mem_append, List.mem_singleton, not_or]
+        exact ⟨by simpa using hB', fun h => hb h.symm⟩) hctr a ha (List.replicate p₀ hz) (hk1 :: R₀)
+      simpa using this
+    have h2 : dropTM.run 1
+        ⟨(k, DPh.walk), List.replicate p₀ hz, hctr,
+          (B'.reverse ++ [b]).reverse ++ a :: hk1 :: R₀⟩
+        = ⟨(k, DPh.sweep hctr), hz :: List.replicate p₀ hz, b,
+            B' ++ a :: hk1 :: R₀⟩ := by
+      have hrw : (B'.reverse ++ [b]).reverse = b :: B'.reverse.reverse := by
+        rw [List.reverse_append]; simp
+      rw [show (B'.reverse ++ [b]).reverse ++ a :: hk1 :: R₀
+          = b :: (B' ++ a :: hk1 :: R₀) from by
+            rw [hrw, List.reverse_reverse]; simp [List.append_assoc]]
+      rw [show dropTM.run 1
+          ⟨(k, DPh.walk), List.replicate p₀ hz, hctr, b :: (B' ++ a :: hk1 :: R₀)⟩
+          = dropTM.step ⟨(k, DPh.walk), List.replicate p₀ hz, hctr,
+              b :: (B' ++ a :: hk1 :: R₀)⟩ from rfl]
+      rw [step_walk_hit k (List.replicate p₀ hz) (b :: (B' ++ a :: hk1 :: R₀))]
+    have h3 : dropTM.run (B'.length + 3)
+        ⟨(k, DPh.sweep hctr), hz :: List.replicate p₀ hz, b, B' ++ a :: hk1 :: R₀⟩
+        = ⟨(k - 1, DPh.start),
+            B'.reverse ++ b :: hctr :: (hz :: List.replicate p₀ hz), hk1, R₀⟩ := by
+      have hL : (B' ++ [a]).length + 2 = B'.length + 3 := by simp
+      have := sweep_scan k hk (B' ++ [a]) (by
+        simp only [List.mem_append, List.mem_singleton, not_or]
+        exact ⟨hBk', fun h => hak h.symm⟩) hctr b (by decide) hbk
+        (hz :: List.replicate p₀ hz) R₀
+      rw [hL] at this
+      simpa only [List.dropLast_concat, List.append_eq_nil_iff, List.cons_ne_nil, and_false,
+        ite_false, List.reverse_cons, List.append_assoc, List.cons_append,
+        List.nil_append, List.length_append, List.length_singleton,
+        Nat.add_assoc] using this
+    rw [show 2 * (b :: B').length + 4 = (B'.length + 2) + (1 + (B'.length + 3)) from by
+      simp; omega]
+    rw [show (b :: B').reverse ++ (hctr :: List.replicate p₀ hz)
+        = (B'.reverse ++ [b]) ++ (hctr :: List.replicate p₀ hz) from by
+      rw [List.reverse_cons]]
+    rw [TM.run_add (M := dropTM) (B'.length + 2) (1 + (B'.length + 3)),
+      TM.run_add (M := dropTM) 1 (B'.length + 3), h1, h2, h3]
+    rw [List.reverse_cons, List.replicate_succ]
+    simp
+
 end DropSegOut3
 end PvsNP
