@@ -256,3 +256,12 @@ F18 (2026-11-29): k 版整机 —— PvsNP/AskRoundK.lean（新，约 360 行，
        + askRoundBK_halted（i=i0）+ askRoundBK_init
     ④ decide 小例：t=0（run 3，头 v 1 = false）、t=1 两态子机（run 4，头 v 0 = true，i=i0 停机）
     公理 {propext,Quot.sound}（#print axioms 全查，无 Classical）。剩余：判机段（M→ask，1 步进 scan）、左扫段（scan→pending，k+2 步）。
+
+=== F19 · k 版从 init 起跑（PvsNP/AskRoundKStart.lean）===
+  ① 判机段：hangHaltK_step_inl（q0≠ask ⇒ 镜像）/ run_mirrorK（前 t 步逐字）/ run_to_scanK（t 步到 ask ⇒ t+1 步在 scan）
+  ② 左扫段：scan_state_leK（l.length+1 步内恒 scan）+ scan_run_exact（run (l.length+2) = ⟨pending, [], blank, l.reverse ++ g :: r⟩）
+     + pre_run（run (t+1+(k+2)) (init x) = ⟨inr pending, [], blank, left.reverse ++ head :: right⟩，步数用 hlen 对齐）
+  ③ ansLaneI：([NeZero k]) inp := fun _ => v ⟨0, NeZero.pos k⟩，逐字同 ansLane；ansLaneI_run_init：init (b::bs) 一步写回 v i0
+  ④ 整机：hangHaltK_step_pending + askRoundBK_pre_run（seqBranchK 里 run_inl 搬判机段）+ askRoundBK_pending_run（b+4）
+     + askRoundBK_from_init：run (t+k+b+7) (askRoundBK.init x) = ⟨inr (i, inr pending), (S.run b c0).left, v i, (S.run b c0).right⟩
+  公理 {propext,Quot.sound}（ansLaneI_run_init 只 propext）。零 sorry。F18 §4 三条全清。
