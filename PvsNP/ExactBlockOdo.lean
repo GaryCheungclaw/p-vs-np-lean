@@ -1808,4 +1808,186 @@ theorem s_oQ21_cH {d : ℕ} (O : List Bool → Bool) (b : Γ₅) (l : List Γ₅
   rw [stepL O (n := 21) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil]
 
+/-! ## §12 里程表带形与 tick 段（`d` 块，每块长 `n`）
+
+带形：`cC 1^{d-1} cH B₁ cH B₂ … cH B_d ␣`，块 `B_j = X^{b_j} 1^{n-b_j}`，
+`b_j` 是第 `j` 块的**值**（块 1 最低位）。tick = 加一（带进位），总 tick 数 `n^d`。 -/
+
+/-- 一个块：`b` 个 `cX` 后接 `n-b` 个 `c1`（`b ≤ n`）。 -/
+def odoBlk (n b : ℕ) : List Γ₅ := List.replicate b cX ++ List.replicate (n - b) c1
+
+/-- 块首格。 -/
+def odoHead (n b : ℕ) : Γ₅ := if b = 0 then c1 else cX
+
+/-- 块首格之后的部分。 -/
+def odoTail (n b : ℕ) : List Γ₅ :=
+  if b = 0 then List.replicate (n - 1) c1
+  else List.replicate (b - 1) cX ++ List.replicate (n - b) c1
+
+theorem odoBlk_eq {n b : ℕ} (hn : 1 ≤ n) (hb : b ≤ n) :
+    odoBlk n b = odoHead n b :: odoTail n b := by
+  rcases Nat.eq_zero_or_pos b with h | h
+  · subst h
+    rw [odoBlk, odoHead, odoTail, if_pos rfl, if_pos rfl]
+    simp only [Nat.sub_zero, List.replicate_zero, List.nil_append]
+    have hn' : n = (n - 1) + 1 := by omega
+    conv_lhs => rw [hn']
+    rw [List.replicate_succ]
+  · obtain ⟨k, rfl⟩ : ∃ k, b = k + 1 := ⟨b - 1, by omega⟩
+    have hk : ¬ (k + 1 = 0) := by omega
+    rw [odoBlk, odoHead, odoTail, if_neg hk, if_neg hk, show k + 1 - 1 = k by omega,
+      List.replicate_succ, List.cons_append]
+
+/-- 一个块之后的带形（分隔符 `cH`，末尾空白）。 -/
+def odoSuf (n : ℕ) : List ℕ → List Γ₅
+  | [] => [c0]
+  | b :: bs => cH :: (odoBlk n b ++ odoSuf n bs)
+
+/-- 从块 1 首格开始的整条右带子。 -/
+def odoR (n : ℕ) : List ℕ → List Γ₅
+  | [] => [c0]
+  | b :: bs => odoBlk n b ++ odoSuf n bs
+
+/-- `cC` 左侧的带子（`d` 块时的预算段，全部已消耗）。 -/
+def odoL (d : ℕ) : List Γ₅ := cH :: (List.replicate (d - 1) cX ++ [cC])
+
+/-- 里程表值（块 1 最低位）。 -/
+def odoVal (n : ℕ) : List ℕ → ℕ
+  | [] => 0
+  | b :: bs => b + n * odoVal n bs
+
+/-- 加一（`none` = 溢出）。 -/
+def odoInc (n : ℕ) : List ℕ → Option (List ℕ)
+  | [] => none
+  | b :: bs => if b + 1 < n then some ((b + 1) :: bs)
+               else Option.map (fun t => 0 :: t) (odoInc n bs)
+
+/-- tick 入口格局（`oQ20` 在块 1 首格）。 -/
+def tickCfg (d n : ℕ) (L : List Γ₅) (bs : List ℕ) (buf : List Bool) :
+    OCfg (Fin (2 * d + 31)) Γ₅ :=
+  match bs with
+  | [] => ⟨⟨oQ20 d, L, c0, [c0]⟩, buf⟩
+  | b :: bs' => ⟨⟨oQ20 d, L, odoHead n b, odoTail n b ++ odoSuf n bs'⟩, buf⟩
+
+/-! ### 12.1 回位扫描（`oQ25` 到 `cC`，`oQ24` 跨预算段回块 1） -/
+
+/-- `oQ25` 左行到 `cC`：`|w|+2` 步。 -/
+theorem run_OB {d : ℕ} (O : List Bool → Bool) (w : List Γ₅) (g : Γ₅) (r : List Γ₅)
+    (buf : List Bool) (hg : g ≠ cC) (hw : ∀ y ∈ w, y ≠ cC) :
+    (odoTM d).orun O (w.length + 2) ⟨⟨oQ25 d, w ++ [cC], g, r⟩, buf⟩ =
+      ⟨⟨oQ24 d, [], cC, w.reverse ++ g :: r⟩, buf⟩ := by
+  induction w generalizing g r buf with
+  | nil =>
+    rw [show ([].length + 2 : ℕ) = 1 + 1 by simp, OTM.orun_add, orun_one, orun_one]
+    simp only [List.nil_append, List.reverse_nil]
+    rw [s_OB_cons O [] g cC r buf hg]
+    rw [s_OB_c O [] (g :: r) buf]
+  | cons a w' ih =>
+    have ha : a ≠ cC := hw a (List.mem_cons_self ..)
+    have hw' : ∀ y ∈ w', y ≠ cC := fun y hy => hw y (List.mem_cons_of_mem a hy)
+    rw [show (a :: w').length + 2 = 1 + (w'.length + 2) by
+      simp only [List.length_cons]; omega, OTM.orun_add, orun_one]
+    rw [show (a :: w') ++ [cC] = a :: (w' ++ [cC]) from List.cons_append ..]
+    rw [s_OB_cons O (w' ++ [cC]) g a r buf hg]
+    rw [ih a (g :: r) buf ha hw']
+    simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
+      List.nil_append]
+
+/-- `oQ24` 自 `g`（`g ≠ cH`）起右行跨过一段全 `cX` 的 `m`，落在 `cH` 上：`|m|+1` 步。 -/
+theorem run_O5_X {d : ℕ} (O : List Bool → Bool) (m : List Γ₅) (l : List Γ₅) (g : Γ₅)
+    (b : Γ₅) (t : List Γ₅) (buf : List Bool) (hm : ∀ y ∈ m, y = cX) (hg : g ≠ cH) :
+    (odoTM d).orun O (m.length + 1) ⟨⟨oQ24 d, l, g, m ++ cH :: b :: t⟩, buf⟩ =
+      ⟨⟨oQ24 d, m.reverse ++ g :: l, cH, b :: t⟩, buf⟩ := by
+  revert l g
+  induction m with
+  | nil =>
+    intro l g hg
+    rw [show ([].length + 1 : ℕ) = 1 by simp, orun_one]
+    simp only [List.nil_append, List.reverse_nil]
+    rw [s_O5_cons O l g cH (b :: t) buf hg]
+  | cons a m' ih =>
+    intro l g hg
+    have ha : a = cX := hm a (List.mem_cons_self ..)
+    have hm' : ∀ y ∈ m', y = cX := fun y hy => hm y (List.mem_cons_of_mem a hy)
+    subst ha
+    rw [show (cX :: m').length + 1 = 1 + (m'.length + 1) by
+      simp only [List.length_cons]; omega, OTM.orun_add, orun_one]
+    rw [show (cX :: m') ++ cH :: b :: t = cX :: (m' ++ cH :: b :: t) from List.cons_append ..]
+    rw [s_O5_cons O l g cX (m' ++ cH :: b :: t) buf hg]
+    rw [ih hm' (g :: l) cX (by decide)]
+    simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
+
+/-- `oQ24` 从 `cC` 跨预算段回块 1 首格：`k+2` 步。 -/
+theorem run_O5 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (k : ℕ) (b : Γ₅)
+    (t : List Γ₅) (buf : List Bool) :
+    (odoTM d).orun O (k + 2) ⟨⟨oQ24 d, l, cC, List.replicate k cX ++ cH :: b :: t⟩, buf⟩ =
+      ⟨⟨oQ20 d, cH :: (List.replicate k cX ++ cC :: l), b, t⟩, buf⟩ := by
+  rcases k with _ | j
+  · rw [show (0 + 2 : ℕ) = 1 + 1 by omega, OTM.orun_add, orun_one, orun_one]
+    simp only [List.replicate_zero, List.nil_append]
+    rw [s_O5_cons O l cC cH (b :: t) buf (by decide)]
+    rw [s_O5_h O (cC :: l) b t buf]
+  · rw [show (j + 1 + 2 : ℕ) = 1 + (j + 2) by omega, OTM.orun_add, orun_one]
+    rw [show j + 2 = (j + 1) + 1 by omega, OTM.orun_add]
+    rw [show List.replicate (j + 1) cX ++ cH :: b :: t
+        = cX :: (List.replicate j cX ++ cH :: b :: t) from by
+      rw [List.replicate_succ, List.cons_append]]
+    rw [s_O5_cons O l cC cX (List.replicate j cX ++ cH :: b :: t) buf (by decide)]
+    have hX := run_O5_X (d := d) O (List.replicate j cX) (cC :: l) cX b t buf
+      (by intro y hy; exact (List.mem_replicate.mp hy).2) (by decide)
+    rw [List.length_replicate] at hX
+    rw [hX]
+    rw [orun_one, List.reverse_replicate]
+    rw [s_O5_h O (List.replicate j cX ++ cX :: cC :: l) b t buf]
+    rw [List.replicate_succ', List.append_assoc, List.singleton_append]
+
+/-- 回位一段：`oQ25` 到 `cC` 再跨预算段回块 1 首格。 -/
+theorem run_return {d : ℕ} (O : List Bool → Bool) (w : List Γ₅) (g : Γ₅) (r : List Γ₅)
+    (buf : List Bool) (k : ℕ) (b : Γ₅) (t : List Γ₅)
+    (hg : g ≠ cC) (hw : ∀ y ∈ w, y ≠ cC)
+    (htape : w.reverse ++ g :: r = List.replicate k cX ++ cH :: b :: t) :
+    (odoTM d).orun O (w.length + 2 + (k + 2)) ⟨⟨oQ25 d, w ++ [cC], g, r⟩, buf⟩ =
+      ⟨⟨oQ20 d, cH :: (List.replicate k cX ++ cC :: []), b, t⟩, buf⟩ := by
+  rw [show w.length + 2 + (k + 2) = (w.length + 2) + (k + 2) by omega,
+    OTM.orun_add, run_OB O w g r buf hg hw, htape, run_O5 O [] k b t buf]
+
+/-! ### 12.2 `oQ20` 扫块：跳 `X`、在首个 `c1` 写 `X` -/
+
+/-- `oQ20` 自 `cX` 起右行跨过一段全 `cX` 的 `m`，落在其后一格：`|m|+1` 步。 -/
+theorem run_O1_X {d : ℕ} (O : List Bool → Bool) (m : List Γ₅) (l : List Γ₅)
+    (b : Γ₅) (t : List Γ₅) (buf : List Bool) (hm : ∀ y ∈ m, y = cX) :
+    (odoTM d).orun O (m.length + 1) ⟨⟨oQ20 d, l, cX, m ++ b :: t⟩, buf⟩ =
+      ⟨⟨oQ20 d, m.reverse ++ cX :: l, b, t⟩, buf⟩ := by
+  revert l
+  induction m with
+  | nil =>
+    intro l
+    rw [show ([].length + 1 : ℕ) = 1 by simp, orun_one]
+    simp only [List.nil_append, List.reverse_nil]
+    rw [s_O1_X O l b t buf]
+  | cons a m' ih =>
+    intro l
+    have ha : a = cX := hm a (List.mem_cons_self ..)
+    have hm' : ∀ y ∈ m', y = cX := fun y hy => hm y (List.mem_cons_of_mem a hy)
+    subst ha
+    rw [show (cX :: m').length + 1 = 1 + (m'.length + 1) by
+      simp only [List.length_cons]; omega, OTM.orun_add, orun_one]
+    rw [show (cX :: m') ++ b :: t = cX :: (m' ++ b :: t) from List.cons_append ..]
+    rw [s_O1_X O l cX (m' ++ b :: t) buf]
+    rw [ih hm' (cX :: l)]
+    simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
+
+/-- `oQ20` 扫完 `k` 个 `X` 后在首个 `c1` 写 `X`（`k+2` 步），进 `oQ21`。 -/
+theorem run_O1_block {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (k : ℕ) (b : Γ₅)
+    (t : List Γ₅) (buf : List Bool) :
+    (odoTM d).orun O (k + 2) ⟨⟨oQ20 d, l, cX, List.replicate k cX ++ c1 :: b :: t⟩, buf⟩ =
+      ⟨⟨oQ21 d, cX :: (List.replicate k cX ++ cX :: l), b, t⟩, buf⟩ := by
+  rw [show k + 2 = (k + 1) + 1 by omega, OTM.orun_add]
+  have hX := run_O1_X (d := d) O (List.replicate k cX) l c1 (b :: t) buf
+    (by intro y hy; exact (List.mem_replicate.mp hy).2)
+  rw [List.length_replicate] at hX
+  rw [hX]
+  rw [orun_one, List.reverse_replicate]
+  rw [s_O1_1 O (List.replicate k cX ++ cX :: l) b t buf]
+
 end PvsNP
