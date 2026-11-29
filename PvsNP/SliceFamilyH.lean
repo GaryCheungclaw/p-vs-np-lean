@@ -826,4 +826,275 @@ theorem mulStation (c1 : ℕ) :
     rw [TM.halted, hst, ha, hr]
     simp [mc]
 
+/-! ## 4. 站 `H` 第三段 `addTM c₀`
+
+布局：`zz(L) | B^n | zz(M) | 1^p | zz(R)`（头在 `M`）。
+`addTM c₀`：`B^n Z 1^p ↦ B^n Z 1^{p+c₀}`——在积区右端再冲 `c₀` 个 `1`，头回 `M`。
+（`B = none` 就是空白格，所以左端那串 `B` 不影响后续 `PaddedTape`。）
+状态：`Fin (c₀+1)` 是冲压计数器，`Fin 6` 是控制：
+`0` 起手右移；`1` 右行扫 `1`；`2` 左行扫 `1` 回 `M`；`5` 落 `M`；`3` 接受；`4` 拒绝。 -/
+
+abbrev MA (c0 : ℕ) : Type := Fin (c0 + 1) ⊕ Fin 6
+
+/-- 冲压计数器状态（还剩 `k` 次）。 -/
+def aPc {c0 : ℕ} (k : Fin (c0 + 1)) : MA c0 := Sum.inl k
+
+/-- 控制状态。 -/
+def ac {c0 : ℕ} (i : Fin 6) : MA c0 := Sum.inr i
+
+def aPcK (c0 : ℕ) (k : ℕ) (hk : k ≤ c0) : MA c0 := Sum.inl ⟨k, by omega⟩
+
+def addTM (c0 : ℕ) : TM (MA c0) (Option Bool) where
+  start := ac 0
+  accept := ac 3
+  reject := ac 4
+  blank := none
+  inp := some
+  δ := fun q g =>
+    match q with
+    | Sum.inl k =>
+        if (k : ℕ) = 0 then (ac 2, zz, Dir.left)
+        else if g = zz then (Sum.inl k, oo, Dir.right)
+        else (Sum.inl ⟨(k : ℕ) - 1, by have := k.isLt; omega⟩, zz, Dir.stay)
+    | Sum.inr i =>
+        if i = 0 then (ac 1, g, Dir.right)
+        else if i = 1 then
+          (if g = oo then (ac 1, oo, Dir.right)
+           else (Sum.inl (⟨c0, by omega⟩ : Fin (c0 + 1)), g, Dir.stay))
+        else if i = 2 then (if g = oo then (ac 2, oo, Dir.left) else (ac 5, g, Dir.stay))
+        else if i = 5 then (ac 3, g, Dir.stay)
+        else (q, g, Dir.stay)
+
+theorem add_δ0 (c0 : ℕ) (g : Option Bool) :
+    (addTM c0).δ (ac 0) g = (ac 1, g, Dir.right) := by
+  simp [addTM, ac]
+
+theorem add_δ1_oo (c0 : ℕ) : (addTM c0).δ (ac 1) oo = (ac 1, oo, Dir.right) := by
+  simp [addTM, ac]
+
+theorem add_δ1_ne (c0 : ℕ) {g : Option Bool} (hg : g ≠ oo) :
+    (addTM c0).δ (ac 1) g = (aPcK c0 c0 (Nat.le_refl c0), g, Dir.stay) := by
+  simp [addTM, ac, aPcK, hg]
+
+theorem add_δ2_oo (c0 : ℕ) : (addTM c0).δ (ac 2) oo = (ac 2, oo, Dir.left) := by
+  simp [addTM, ac]
+
+theorem add_δ2_ne (c0 : ℕ) {g : Option Bool} (hg : g ≠ oo) :
+    (addTM c0).δ (ac 2) g = (ac 5, g, Dir.stay) := by
+  simp [addTM, ac, hg]
+
+theorem add_δ5 (c0 : ℕ) (g : Option Bool) :
+    (addTM c0).δ (ac 5) g = (ac 3, g, Dir.stay) := by
+  simp [addTM, ac]
+
+theorem add_δPush_zz {c0 k : ℕ} (hk0 : k ≠ 0) (hk : k < c0 + 1) :
+    (addTM c0).δ (Sum.inl (⟨k, hk⟩ : Fin (c0 + 1))) zz =
+      (Sum.inl (⟨k, hk⟩ : Fin (c0 + 1)), oo, Dir.right) := by
+  simp [addTM, hk0]
+
+theorem add_δPush_ne {c0 k : ℕ} (hk0 : k ≠ 0) (hk : k < c0 + 1) {g : Option Bool}
+    (hg : g ≠ zz) :
+    (addTM c0).δ (Sum.inl (⟨k, hk⟩ : Fin (c0 + 1))) g =
+      (Sum.inl (⟨k - 1, by omega⟩ : Fin (c0 + 1)), zz, Dir.stay) := by
+  simp [addTM, hk0, hg]
+
+theorem add_δPush_zero {c0 : ℕ} (hk : 0 < c0 + 1) (g : Option Bool) :
+    (addTM c0).δ (Sum.inl (⟨0, hk⟩ : Fin (c0 + 1))) g = (ac 2, zz, Dir.left) := by
+  simp [addTM, ac]
+
+/-! ### 4.1 右行到右墙 + 冲压 + 回程 -/
+
+/-- 右行到右墙：`ac 0` 穿过积区 `1^p`，落在右墙 `zz` 上，进冲压计数器（`k = c₀`）。 -/
+theorem a_wall (c0 p : ℕ) (L : List (Option Bool)) :
+    (addTM c0).run (p + 2)
+      ⟨ac 0, L, zz, List.replicate p oo ++ [zz]⟩
+    = ⟨aPcK c0 c0 (Nat.le_refl c0), List.replicate p oo ++ zz :: L, zz, []⟩ := by
+  rcases p with _ | p'
+  · have e1 : (addTM c0).step ⟨ac 0, L, zz, List.replicate 0 oo ++ [zz]⟩
+        = ⟨ac 1, zz :: L, zz, []⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, TM.move]
+    have e2 : (addTM c0).step ⟨ac 1, zz :: L, zz, []⟩
+        = ⟨aPcK c0 c0 (Nat.le_refl c0), zz :: L, zz, []⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, aPcK, TM.move, (by decide : zz ≠ oo)]
+    rw [show 0 + 2 = 1 + 1 by omega, TM.run_add, run_one, run_one, e1, e2]
+    simp
+  · have e1 : (addTM c0).step ⟨ac 0, L, zz, List.replicate (p' + 1) oo ++ [zz]⟩
+        = ⟨ac 1, zz :: L, oo, List.replicate p' oo ++ [zz]⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, TM.move, List.replicate_succ, List.cons_append]
+    have e2 : (addTM c0).run (p' + 2)
+        ⟨ac 1, zz :: L, oo, List.replicate p' oo ++ [zz]⟩
+        = ⟨aPcK c0 c0 (Nat.le_refl c0), List.replicate (p' + 1) oo ++ zz :: L, zz, []⟩ := by
+      have hw := run_walkR (M := addTM c0) (ac 1) (aPcK c0 c0 (Nat.le_refl c0)) oo
+        (by simp [TM.halted, ac, addTM]) (by simp [TM.halted, ac, addTM])
+        (add_δ1_oo c0) (fun g hg => add_δ1_ne c0 hg) p' (zz :: L) zz [] (by simp)
+      rw [hw]
+    rw [show p' + 1 + 2 = 1 + (p' + 2) by omega, TM.run_add, run_one, e1, e2]
+
+/-- 冲压循环：`2k` 步把 `R` 右推 `k` 格。 -/
+theorem a_push (c0 : ℕ) : ∀ (k : ℕ) (hk : k ≤ c0) (L : List (Option Bool)),
+    (addTM c0).run (2 * k) ⟨aPcK c0 k hk, L, zz, []⟩
+      = ⟨aPcK c0 0 (Nat.zero_le c0), List.replicate k oo ++ L, zz, []⟩
+  | 0, _, L => rfl
+  | (k + 1), hk, L => by
+    have h1 : (addTM c0).step ⟨aPcK c0 (k + 1) hk, L, zz, []⟩
+        = ⟨aPcK c0 (k + 1) hk, oo :: L, none, []⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, aPcK, TM.move, Nat.succ_ne_zero, Nat.add_one_sub_one]
+    have h2 : (addTM c0).step ⟨aPcK c0 (k + 1) hk, oo :: L, none, []⟩
+        = ⟨aPcK c0 k (by omega), oo :: L, zz, []⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, aPcK, TM.move, Nat.succ_ne_zero]
+    have h1' : (addTM c0).run 1 ⟨aPcK c0 (k + 1) hk, L, zz, []⟩
+        = ⟨aPcK c0 (k + 1) hk, oo :: L, none, []⟩ := by
+      rw [run_one]; exact h1
+    have hstep : (addTM c0).run 2 ⟨aPcK c0 (k + 1) hk, L, zz, []⟩
+        = ⟨aPcK c0 k (by omega), oo :: L, zz, []⟩ := by
+      rw [show 2 = 1 + 1 by omega, TM.run_add, h1', run_one, h2]
+    rw [show 2 * (k + 1) = 2 + 2 * k by omega, TM.run_add, hstep, a_push c0 k (by omega),
+      List.replicate_succ, List.cons_append, cons_replicate_append]
+
+/-- 回程：冲压完回 `M`（途中跨过 `k = c₀ + p` 个 `1`），落 `ac 5` 再一步接受。 -/
+theorem a_back (c0 k : ℕ) (L : List (Option Bool)) :
+    (addTM c0).run (k + 3)
+      ⟨aPcK c0 0 (Nat.zero_le c0), List.replicate k oo ++ zz :: L, zz, []⟩
+    = ⟨ac 3, L, zz, List.replicate k oo ++ [zz]⟩ := by
+  rcases k with _ | k'
+  · have e1 : (addTM c0).step
+        ⟨aPcK c0 0 (Nat.zero_le c0), List.replicate 0 oo ++ zz :: L, zz, []⟩
+        = ⟨ac 2, L, zz, [zz]⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, aPcK, TM.move]
+    have e2 : (addTM c0).step ⟨ac 2, L, zz, [zz]⟩ = ⟨ac 5, L, zz, [zz]⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, TM.move, (by decide : zz ≠ oo)]
+    have e3 : (addTM c0).step ⟨ac 5, L, zz, [zz]⟩ = ⟨ac 3, L, zz, [zz]⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, TM.move]
+    rw [show 0 + 3 = 1 + 1 + 1 by omega, TM.run_add, TM.run_add, run_one, run_one, run_one,
+      e1, e2, e3]
+    simp
+  · have hsplit : List.replicate (k' + 1) oo ++ zz :: L
+        = oo :: (List.replicate k' oo ++ zz :: L) := by
+      rw [List.replicate_succ, List.cons_append]
+    have e1 : (addTM c0).step
+        ⟨aPcK c0 0 (Nat.zero_le c0), List.replicate (k' + 1) oo ++ zz :: L, zz, []⟩
+        = ⟨ac 2, List.replicate k' oo ++ zz :: L, oo, [zz]⟩ := by
+      rw [hsplit]
+      simp [TM.step, TM.halted, addTM, ac, aPcK, TM.move]
+    have hw := run_walkL (M := addTM c0) (ac 2) (ac 5) oo
+      (by simp [TM.halted, ac, addTM]) (by simp [TM.halted, ac, addTM])
+      (add_δ2_oo c0) (fun g hg => add_δ2_ne c0 hg) k' L zz [zz] (by decide)
+    have e2 : (addTM c0).step ⟨ac 5, L, zz, List.replicate (k' + 1) oo ++ [zz]⟩
+        = ⟨ac 3, L, zz, List.replicate (k' + 1) oo ++ [zz]⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, TM.move]
+    rw [show k' + 1 + 3 = 1 + ((k' + 2) + 1) by omega, TM.run_add, TM.run_add, run_one,
+      run_one, e1, hw, e2]
+
+/-- 回程的前 `k + 2` 步：已经落 `ac 5`（就是最后一步接受之前）。 -/
+theorem a_back_pred (c0 k : ℕ) (L : List (Option Bool)) :
+    ((addTM c0).run (k + 2)
+      ⟨aPcK c0 0 (Nat.zero_le c0), List.replicate k oo ++ zz :: L, zz, []⟩).state = ac 5 := by
+  rcases k with _ | k'
+  · have e1 : (addTM c0).step
+        ⟨aPcK c0 0 (Nat.zero_le c0), List.replicate 0 oo ++ zz :: L, zz, []⟩
+        = ⟨ac 2, L, zz, [zz]⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, aPcK, TM.move]
+    have e2 : (addTM c0).step ⟨ac 2, L, zz, [zz]⟩ = ⟨ac 5, L, zz, [zz]⟩ := by
+      simp [TM.step, TM.halted, addTM, ac, TM.move, (by decide : zz ≠ oo)]
+    rw [show 0 + 2 = 1 + 1 by omega, TM.run_add, run_one, run_one, e1, e2]
+  · have hsplit : List.replicate (k' + 1) oo ++ zz :: L
+        = oo :: (List.replicate k' oo ++ zz :: L) := by
+      rw [List.replicate_succ, List.cons_append]
+    have e1 : (addTM c0).step
+        ⟨aPcK c0 0 (Nat.zero_le c0), List.replicate (k' + 1) oo ++ zz :: L, zz, []⟩
+        = ⟨ac 2, List.replicate k' oo ++ zz :: L, oo, [zz]⟩ := by
+      rw [hsplit]
+      simp [TM.step, TM.halted, addTM, ac, aPcK, TM.move]
+    have hw := run_walkL (M := addTM c0) (ac 2) (ac 5) oo
+      (by simp [TM.halted, ac, addTM]) (by simp [TM.halted, ac, addTM])
+      (add_δ2_oo c0) (fun g hg => add_δ2_ne c0 hg) k' L zz [zz] (by decide)
+    rw [show k' + 1 + 2 = 1 + (k' + 2) by omega, TM.run_add, run_one, e1, hw]
+
+/-- `add` 全段：`2p + 3c₀ + 5` 步把积区从 `1^p` 冲到 `1^{p+c₀}`，头回 `M` 并接受。 -/
+theorem add_run (c0 p : ℕ) (L : List (Option Bool)) :
+    (addTM c0).run (2 * p + 3 * c0 + 5)
+      ⟨ac 0, L, zz, List.replicate p oo ++ [zz]⟩
+    = ⟨ac 3, L, zz, List.replicate (p + c0) oo ++ [zz]⟩ := by
+  have h1 := a_wall c0 p L
+  have h2 : (addTM c0).run (2 * c0)
+      ⟨aPcK c0 c0 (Nat.le_refl c0), List.replicate p oo ++ zz :: L, zz, []⟩
+      = ⟨aPcK c0 0 (Nat.zero_le c0), List.replicate (c0 + p) oo ++ zz :: L, zz, []⟩ := by
+    rw [a_push c0 c0 (Nat.le_refl c0) (List.replicate p oo ++ zz :: L),
+      ← List.append_assoc, ← List.replicate_add]
+  have h3 := a_back c0 (c0 + p) L
+  rw [show 2 * p + 3 * c0 + 5 = (p + 2) + (2 * c0 + (c0 + p + 3)) by omega,
+    TM.run_add, TM.run_add, h1, h2, h3]
+  rw [Nat.add_comm p c0]
+
+/-- 接受前一步（倒数第二步）的状态是 `ac 5`。 -/
+theorem add_pred (c0 p : ℕ) (L : List (Option Bool)) :
+    ((addTM c0).run (2 * p + 3 * c0 + 4)
+      ⟨ac 0, L, zz, List.replicate p oo ++ [zz]⟩).state = ac 5 := by
+  have h1 := a_wall c0 p L
+  have h2 : (addTM c0).run (2 * c0)
+      ⟨aPcK c0 c0 (Nat.le_refl c0), List.replicate p oo ++ zz :: L, zz, []⟩
+      = ⟨aPcK c0 0 (Nat.zero_le c0), List.replicate (c0 + p) oo ++ zz :: L, zz, []⟩ := by
+    rw [a_push c0 c0 (Nat.le_refl c0) (List.replicate p oo ++ zz :: L),
+      ← List.append_assoc, ← List.replicate_add]
+  have h3 := a_back_pred c0 (c0 + p) L
+  rw [show 2 * p + 3 * c0 + 4 = (p + 2) + (2 * c0 + (c0 + p + 2)) by omega,
+    TM.run_add, TM.run_add, h1, h2, h3]
+
+/-- **`add` 的 `Station`**：`⟨B^n ++ [zz], zz, 1^{c₁n} ++ [zz]⟩ ↦ ⟨B^n ++ [zz], zz, 1^{c₀+c₁n} ++ [zz]⟩`。 -/
+theorem addStation (c0 c1 : ℕ) :
+    Station (addTM c0)
+      (fun n => ⟨List.replicate n none ++ [zz], zz, List.replicate (c1 * n) oo ++ [zz]⟩)
+      (fun n => ⟨List.replicate n none ++ [zz], zz, List.replicate (c0 + c1 * n) oo ++ [zz]⟩)
+      (fun n => 2 * (c1 * n) + 3 * c0 + 5) where
+  blank_none := rfl
+  exit := by
+    intro n
+    refine ⟨List.replicate n none ++ [zz], zz, List.replicate (c0 + c1 * n) oo ++ [zz],
+      ?_, rfl, 0, 0, by simp, by simp⟩
+    simpa [ofTap, addTM, Nat.add_comm (c1 * n) c0] using
+      add_run c0 (c1 * n) (List.replicate n none ++ [zz])
+  safe := by
+    refine safe_of_not_halted_pred (M := addTM c0)
+      (In := fun n => ⟨List.replicate n none ++ [zz], zz, List.replicate (c1 * n) oo ++ [zz]⟩)
+      (p := fun n => 2 * (c1 * n) + 3 * c0 + 5) ?_
+    intro n
+    show ¬ (addTM c0).halted
+      ((addTM c0).run (2 * (c1 * n) + 3 * c0 + 5 - 1)
+        ⟨ac 0, List.replicate n none ++ [zz], zz, List.replicate (c1 * n) oo ++ [zz]⟩)
+    have hst : ((addTM c0).run (2 * (c1 * n) + 3 * c0 + 5 - 1)
+        ⟨ac 0, List.replicate n none ++ [zz], zz, List.replicate (c1 * n) oo ++ [zz]⟩).state
+        = ac 5 := by
+      rw [show 2 * (c1 * n) + 3 * c0 + 5 - 1 = 2 * (c1 * n) + 3 * c0 + 4 by omega]
+      exact add_pred c0 (c1 * n) (List.replicate n none ++ [zz])
+    rw [TM.halted, hst]
+    simp [addTM, ac]
+
+/-! ## 5. 串成 `hTM`：`mulTM c₁ ▸ addTM c₀`（系数 `[c₀, c₁]`） -/
+
+/-- 系数族 `[c₀, c₁]` 的机器：先 `mul` 把 `1^n` 变成积区 `1^{c₁n}`，再 `add` 补上常数项 `c₀`。 -/
+def hTM (c0 c1 : ℕ) : TM (MQ c1 ⊕ MA c0) (Option Bool) := (mulTM c1).seq (addTM c0)
+
+/-- `hTM` 的状态数（两段之和）。 -/
+def KH (c0 c1 : ℕ) : ℕ := (c1 + 13) + (c0 + 7)
+
+/-- `hTM` 步数：`mul` 段 + 交接 1 步 + `add` 段。 -/
+def hSteps (c0 c1 n : ℕ) : ℕ := mulSteps c1 n + 1 + (2 * (c1 * n) + 3 * c0 + 5)
+
+/-- **`hTM` 的 `Station`**：`⟨1^n++[zz], zz, []⟩ ↦ ⟨B^n++[zz], zz, 1^{c₀+c₁n}++[zz]⟩`。 -/
+theorem hStation (c0 c1 : ℕ) :
+    Station (hTM c0 c1)
+      (fun n => ⟨List.replicate n oo ++ [zz], zz, []⟩)
+      (fun n => ⟨List.replicate n none ++ [zz], zz, List.replicate (c0 + c1 * n) oo ++ [zz]⟩)
+      (fun n => hSteps c0 c1 n) :=
+  (mulStation c1).comp (addStation c0 c1)
+
+/-- `hTM` 的精确轨迹：`hSteps` 步进接受，出口带子就是 `1^{c₀+c₁n}`（带空白加宽）。 -/
+theorem hTM_run (c0 c1 n : ℕ) :
+    ∃ L a R, (hTM c0 c1).run (hSteps c0 c1 n)
+        (ofTap (hTM c0 c1).start ⟨List.replicate n oo ++ [zz], zz, []⟩)
+        = ⟨(hTM c0 c1).accept, L, a, R⟩ ∧
+      PaddedTape ⟨List.replicate n none ++ [zz], zz,
+        List.replicate (c0 + c1 * n) oo ++ [zz]⟩ ⟨L, a, R⟩ :=
+  (hStation c0 c1).exit n
+
 end SliceFamilyH
