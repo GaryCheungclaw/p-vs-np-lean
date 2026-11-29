@@ -55,3 +55,15 @@ example ×3 — unit=4 / cost=10 / run 10 步逐格核对（真跑）
 选型: scratch/diff_E2.md（选 oneStepOut 出口：③④ 免费，只需翻两格标记位）
 未完成: bridge_hlink（需 import PvsNP.StepOneStep + 两条带形等式 (A)(B) + 一次 seq_round）
         —— 精确配方见 NOTES_E2_BRIDGE.md §3.1
+
+=== E4（bridge_hlink）2026-11-29 ===
+* 路线修正：E2 已在 StepBridge.lean 交 bridge_run/bridge_run_full/bridge_noHalt（四段 navL 版，
+  闭式 6W+2W|A|+2k+9），故本棒改为补唯一缺口 bridge_hlink（StepBridge.lean:20 / NOTES_E2 §3.1 指定）。
+* 新文件 PvsNP/BridgeHlink.lean 全绿：oneStepOut_right_brRin (A)、oneStepIn_right_brRout (B)、
+  bridge_hlink（一次 seq_round，hs = oneStepSteps + 1 + brT）。
+* #print axioms：仅 propext / Classical.choice / Quot.sound。零 sorry / 零 admit。
+* BridgeFull.lean（六段物理接法）stageA..stageF 全绿；未串 bridge_run_full（E2 已有等价主定理）。
+* 实测坑：import 的 StepBridge.olean 是旧 HEAD 版本 → brT/bridge_run 未知标识符；
+  用 lake env lean -o 重建该模块 olean 后解决。
+* 实测坑：嵌套 Sum 状态空间要 set_option synthInstance.maxSize 2000，否则 DecidableEq StepB.Qone 合成失败。
+* E3 五段方案漏「走回锚点」一段 → 记入 scratch/diff_E4.md。
