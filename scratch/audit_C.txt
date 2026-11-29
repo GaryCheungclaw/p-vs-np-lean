@@ -66,3 +66,28 @@ PvsNP.SegOut3.segOut3_run_succ —— 主定理：…+10 步逐字到 ⟨6, entr
 PvsNP.SegOut3.segOut3_run —— 一般 K ≥ 1：2K+2q+2q'+10 步 → entryL (K+1) q q'（长度全在带上）
 PvsNP.SegOut3.segOut3_noHalt —— 整段 2(n+1)+2q+2q'+10 步内状态恒 ≠ 6
 PvsNP.SegOut3.segOut3_NoHaltG' —— 同上，NoHaltG 口径（一般 K ≥ 1）
+
+=== C6 弃置区删格（`PvsNP/DropSegOut3.lean`，零 sorry / 零 admit） ===
+PvsNP.DropSegOut3.cellCount_run_mono —— 格数单调：一次 step 不减少 left.length + right.length（逐字删格不可能的根）
+PvsNP.DropSegOut3.drop_exact_impossible —— 单带机跑不成「B ++ T → T」（B ≠ []）；axioms: propext, Classical.choice, Quot.sound
+PvsNP.DropSegOut3.drop_exact_impossible_cons —— 共享首格版（c₀ :: B ++ T → c₀ :: T）也不行
+PvsNP.DropSegOut3.drop_out3_srcSeg_impossible —— out3 q' g' dcode T 跑成 srcSeg q q' K 不可能（接口按字面不可满足）
+PvsNP.DropSegOut3.delBlk / delBlk_length —— 被删块 o^dcode · z · o^g' · z，长 dcode+g'+2
+PvsNP.DropSegOut3.out3_split —— out3 = z :: (delBlk ++ o^q' ++ T)
+PvsNP.DropSegOut3.run_pad —— 左带深端垫任意 pads，整段运行逐字不变（L 从不空）
+PvsNP.DropSegOut3.pRegion_regionRight —— 右带参数区 pRegion 与 regionRight 三向逐字统一（一次要 W,g',q' 三段一元槽）
+PvsNP.DropSegOut3.regionRight_dir_blocks —— dcode 只选方向 d，不进带子
+PvsNP.DropSegOut3.step_after_seg_right/stay/left —— 搬运机出口 → 执行半边（两款载荷 rtPayloadStay/rtPayloadLeft 真接上）
+PvsNP.DropSegOut3.step_after_srcSeg_right —— srcSeg 起「搬运+执行+分流」无条件主定理
+PvsNP.DropSegOut3.walk_scan —— 左行到 hctr，|B|+1 步，逐字
+PvsNP.DropSegOut3.sweep_scan —— 右行写回并读标记收趟，|A|+2 步
+PvsNP.DropSegOut3.core_run —— 一趟 = 2|B|+4 步（深端垫片 +1）
+PvsNP.DropSegOut3.pass_run —— start 起步一整趟 = 2|A|+5 步
+PvsNP.DropSegOut3.iterSteps / iterSteps_succ / iterSteps_closed —— 步数递推 + 闭式（m ≤ N: iterSteps m N t + m² = 2m(N+t) + 4m）
+PvsNP.DropSegOut3.iter_run —— m 趟主定理（计数 m ↦ 0，长度全在带上，状态不烧 q/g）
+PvsNP.DropSegOut3.drop_run —— 删格主定理：+2 步收尾，出口 hz :: (A ++ hctr :: z^(p₀+m))，读头在标记右邻；axioms: propext, Quot.sound
+PvsNP.DropSegOut3.drop_noHalt —— 全程状态 ≠ (0, halt)（not_halted_run_le 倒推）；axioms: propext, Quot.sound
+PvsNP.DropSegOut3.drop_demo / drop_demo_zero —— decide 小例（1 格 7 步；0 格 2 步）
+PvsNP.DropSegOut3.drop_out3_landing —— 落地形：dcode、g' 两块抹成深端空白，o^q' ++ T 一字不动
+PvsNP.DropSegOut3.drop_regionRight_landing —— 落地形（A = regionRight W g' q' d rest）
+PvsNP.DropSegOut3.scratch/diff_C6.md —— 三处接口真差 + 最小补齐（没有 stepFetch_all_run 的原因写清）

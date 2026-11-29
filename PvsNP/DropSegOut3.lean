@@ -902,5 +902,14 @@ theorem drop_regionRight_landing (W g' q' m p₀ : ℕ) (d : Dir) (rest M : List
   drop_run _ _ (hctr_notMem_regionRight W g' q' d rest hrest)
     (hk1_notMem_regionRight W g' q' d rest hrestk) hM hMk p₀ x r
 
+/-! ## 9. 公理体检 -/
+
+#print axioms PvsNP.DropSegOut3.drop_run
+#print axioms PvsNP.DropSegOut3.drop_noHalt
+#print axioms PvsNP.DropSegOut3.drop_out3_landing
+#print axioms PvsNP.DropSegOut3.drop_regionRight_landing
+#print axioms PvsNP.DropSegOut3.iter_run
+#print axioms PvsNP.DropSegOut3.drop_exact_impossible
+
 end DropSegOut3
 end PvsNP
