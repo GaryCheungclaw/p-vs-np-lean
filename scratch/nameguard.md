@@ -5,7 +5,9 @@
 - 验证命令：`lake env lean PvsNP/NameGuard.lean > /tmp/t32.log 2>&1; echo EXIT=$?`
 - 结果：**EXIT=0**（0 error / 0 warning，只有 mathlib 本地改动的提示）
 
-清单 37 条：**28 条已 `#check` 通过**；**9 条源码在、但所属模块无 `.olean`，无法 `#check`**；**真缺失 0 条**。
+清单 37 条：**T34 已全部 `#check` 通过（37/37）**；真缺失 0 条。
+
+> T34（2026-11-29）：补齐 6 个缺 olean 的模块后，原「待 olean」的 9 条已挪进 `NameGuard.lean` 的 `#check` 段，`lake env lean PvsNP/NameGuard.lean` **EXIT=0、0 error、37 条 `#print axioms` 全出、无 `sorryAx`**。
 
 ## 一、存在（`#check` + `#print axioms` 全过，28 条）
 
@@ -46,9 +48,9 @@
 
 无。清单里 37 个名字在仓库里**全部能找到声明**，没有改名 / 没有丢失。
 
-## 三、未能 `#check`（源码有、模块无 `.olean`，9 条）
+## 三、T34 已补 olean（原 9 条「待 olean」→ 已 `#check`，9/9 通过）
 
-grep 已确认声明存在，但 6 个模块没有构建产物，`import` 会直接报「olean does not exist」，所以没写进 NameGuard.lean 的 `#check` 段（文件末尾注释里留了清单）。
+用 `lake env lean -o .lake/build/lib/lean/PvsNP/<Name>.olean` 逐个补 olean（未 `lake build`、未 `gate.sh`），全绿；随后取消 `NameGuard.lean` 里这 9 条的注释。
 
 | # | 线 | 全限定名 | 源码位置 |
 |---|---|---|---|
@@ -62,8 +64,19 @@ grep 已确认声明存在，但 6 个模块没有构建产物，`import` 会直
 | 8 | T | `PvsNP.InitToHome.bridge_iff_residual` | `PvsNP/InitToHome.lean` |
 | 9 | T | `PvsNP.InitToHome.strictness_jWalk` | `PvsNP/InitToHome.lean` |
 
-缺 olean 的 6 个模块：`CoefAssemble`、`Whole2Bridge`、`WalkTail`、`CntFullFinal`、`ThreePack`、`InitToHome`。
-（本任务禁止 `lake build`，故不自行补 build；gate 前如已 build，把这 9 条挪进 `#check` 段即可，全限定名已核对。）
+### 补 olean 记录（T34）
+
+| 模块 | EXIT | 耗时 | 备注 |
+|---|---|---|---|
+| `CoefAssemble` | 0 | 9s | D 线 2 条 |
+| `Whole2Bridge` | 0 | 11s | D 线 1 条 |
+| `WalkTail` | 0 | 10s | E 线 1 条 |
+| `CntFullFinal` | 0 | 13s | E 线 2 条 |
+| `ThreePack` | 0 | 11s | T 线 1 条（ns=`PvsNP.DevThreePack`）|
+| `InitToHome` | 0 | 9s | T 线 2 条 |
+| `NameGuard`（复核）| 0 | 9s | 37 条 `#check` + `#print axioms` 全过、0 `sorryAx` |
+
+红：无（6 模块全 EXIT=0）。
 
 ## 四、顺带值得记的坑
 

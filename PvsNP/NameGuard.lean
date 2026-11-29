@@ -33,6 +33,12 @@ import PvsNP.SelfRefSem
 import PvsNP.PrefixGap
 import PvsNP.SyncLemma
 import PvsNP.UniversalSim
+import PvsNP.CoefAssemble
+import PvsNP.Whole2Bridge
+import PvsNP.WalkTail
+import PvsNP.CntFullFinal
+import PvsNP.ThreePack
+import PvsNP.InitToHome
 
 /-! ## D 线 -/
 
@@ -99,7 +105,7 @@ import PvsNP.UniversalSim
 #check @PvsNP.UniversalSim.complementDeciderInit_all
 #print axioms PvsNP.UniversalSim.complementDeciderInit_all
 
-/-! ## 待 olean：源码已确认存在、本文件暂不 `#check`（import 会因缺 olean 报错）
+/-! ## T34 已补 olean：以下 9 条已进入 `#check`
 
 D 线
 * `PvsNP.CoefAssemble.coefRun_run`
@@ -116,3 +122,30 @@ T 线
 * `PvsNP.InitToHome.bridge_iff_residual`
 * `PvsNP.InitToHome.strictness_jWalk`
 -/
+
+/-! ## D 线（补齐） -/
+
+#check @PvsNP.CoefAssemble.coefRun_run
+#print axioms PvsNP.CoefAssemble.coefRun_run
+#check @PvsNP.CoefAssemble.coefRun_halted
+#print axioms PvsNP.CoefAssemble.coefRun_halted
+#check @PvsNP.Whole2Bridge.whole2_then_bridge_run
+#print axioms PvsNP.Whole2Bridge.whole2_then_bridge_run
+
+/-! ## E 线（补齐） -/
+
+#check @PvsNP.WalkTail.seamThenEval_blank_run
+#print axioms PvsNP.WalkTail.seamThenEval_blank_run
+#check @PvsNP.CntFullFinal.seamThenEval_count_final
+#print axioms PvsNP.CntFullFinal.seamThenEval_count_final
+#check @PvsNP.CntFullFinal.cntFull_final
+#print axioms PvsNP.CntFullFinal.cntFull_final
+
+/-! ## T 线（补齐） -/
+
+#check @PvsNP.DevThreePack.three_run_accept
+#print axioms PvsNP.DevThreePack.three_run_accept
+#check @PvsNP.InitToHome.bridge_iff_residual
+#print axioms PvsNP.InitToHome.bridge_iff_residual
+#check @PvsNP.InitToHome.strictness_jWalk
+#print axioms PvsNP.InitToHome.strictness_jWalk
