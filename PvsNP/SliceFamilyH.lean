@@ -280,5 +280,110 @@ theorem opnStation :
     simpa [ofTap, opnTM, List.length_replicate] using
       opnTM_notHalted [] (List.replicate n oo) (fun g hg => mem_replicate_oo hg)
 
+/-! ## 2. 站 `H` 第一段 `mark`：`oneEntry n ↦ ⟨1^n ++ [zz], zz, []⟩`
+
+入口头在标记 `zz` 上（`oneEntry` 的形状），右行扫过一元块到远端空白，写栅栏 `zz` 后接受。
+状态：`0` 起手右移一格；`1` 扫 `1`（见非 `1` 收手）；`2` 写 `zz`；`3` 接受；`4` 拒绝。
+步数 `n + 3`（`n = 0` 也是：右移一格 → 见空白 → 写 `zz`）。 -/
+
+def markTM : TM (Fin 5) (Option Bool) where
+  start := 0
+  accept := 3
+  reject := 4
+  blank := none
+  inp := some
+  δ := fun q g =>
+    if q = 0 then (1, g, Dir.right)
+    else if q = 1 then (if g = none then (2, none, Dir.stay) else (1, g, Dir.right))
+    else if q = 2 then (3, zz, Dir.stay)
+    else (q, g, Dir.stay)
+
+theorem markTM_δ0 (g : Option Bool) : markTM.δ 0 g = (1, g, Dir.right) := by
+  simp [markTM]
+
+theorem markTM_δ1 {g : Option Bool} (hg : g ≠ none) :
+    markTM.δ 1 g = (1, g, Dir.right) := by
+  simp [markTM, hg]
+
+theorem markTM_δ1' : markTM.δ 1 none = (2, none, Dir.stay) := by
+  simp [markTM]
+
+theorem markTM_δ2 (g : Option Bool) : markTM.δ 2 g = (3, zz, Dir.stay) := by
+  simp [markTM]
+
+/-- `X^m ++ (X :: l) = X :: (X^m ++ l)`（收尾归一用）。 -/
+theorem cons_replicate_append :
+    ∀ (m : ℕ) (X : Option Bool) (l : List (Option Bool)),
+      List.replicate m X ++ (X :: l) = X :: (List.replicate m X ++ l)
+  | 0, _, _ => rfl
+  | m + 1, X, l => by
+    rw [List.replicate_succ, List.cons_append, cons_replicate_append m X l]
+    simp [List.cons_append]
+
+/-- `n + 2` 步后的格局（还没写栅栏：头在空白上，状态 `2`）。 -/
+theorem markTM_state_pred (n : ℕ) :
+    (markTM.run (n + 2) ⟨0, [], zz, List.replicate n oo ++ [none]⟩).state = 2 := by
+  rcases n with _ | m
+  · simp only [List.replicate_zero, List.nil_append, Nat.zero_add]
+    show (markTM.step (markTM.step ⟨0, [], zz, [none]⟩)).state = 2
+    simp [TM.step, TM.halted, markTM, TM.move]
+  · have h1 : markTM.step ⟨0, [], zz, List.replicate (m + 1) oo ++ [none]⟩
+        = ⟨1, [zz], oo, List.replicate m oo ++ [none]⟩ := by
+      simp [TM.step, TM.halted, markTM, TM.move, List.replicate_succ]
+    have hw := run_walkRne (M := markTM) 1 2 none
+      (by decide) (by decide) (fun g hg => markTM_δ1 hg) markTM_δ1'
+      (List.replicate m oo) [zz] oo [] (by simp)
+      (fun g hg => by rw [mem_replicate_oo hg]; decide)
+    have hstep1 : markTM.run 1 ⟨0, [], zz, List.replicate (m + 1) oo ++ [none]⟩
+        = ⟨1, [zz], oo, List.replicate m oo ++ [none]⟩ := by
+      rw [run_one]; exact h1
+    rw [show m + 1 + 2 = 1 + (m + 2) by omega, TM.run_add, hstep1,
+      show m + 2 = (List.replicate m oo).length + 2 by simp, hw]
+
+/-- `mark` 的整段：`n + 3` 步到接受，带子 `1^n ++ [zz]`、头在栅栏 `zz` 上。 -/
+theorem markTM_run (n : ℕ) :
+    markTM.run (n + 3) ⟨0, [], zz, List.replicate n oo ++ [none]⟩
+      = ⟨3, List.replicate n oo ++ [zz], zz, []⟩ := by
+  rcases n with _ | m
+  · simp only [List.replicate_zero, List.nil_append, Nat.zero_add]
+    show markTM.step (markTM.step (markTM.step ⟨0, [], zz, [none]⟩)) = ⟨3, [zz], zz, []⟩
+    simp [TM.step, TM.halted, markTM, TM.move]
+  · have h1 : markTM.step ⟨0, [], zz, List.replicate (m + 1) oo ++ [none]⟩
+        = ⟨1, [zz], oo, List.replicate m oo ++ [none]⟩ := by
+      simp [TM.step, TM.halted, markTM, TM.move, List.replicate_succ]
+    have hw := run_walkRne (M := markTM) 1 2 none
+      (by decide) (by decide) (fun g hg => markTM_δ1 hg) markTM_δ1'
+      (List.replicate m oo) [zz] oo [] (by simp)
+      (fun g hg => by rw [mem_replicate_oo hg]; decide)
+    have hstep1 : markTM.run 1 ⟨0, [], zz, List.replicate (m + 1) oo ++ [none]⟩
+        = ⟨1, [zz], oo, List.replicate m oo ++ [none]⟩ := by
+      rw [run_one]; exact h1
+    have h2 : markTM.step ⟨2, (List.replicate m oo).reverse ++ oo :: [zz], none, []⟩
+        = ⟨3, (List.replicate m oo).reverse ++ oo :: [zz], zz, []⟩ := by
+      simp [TM.step, TM.halted, markTM, TM.move]
+    rw [show m + 1 + 3 = (1 + (m + 2)) + 1 by omega, TM.run_add, run_one, TM.run_add,
+      hstep1, show m + 2 = (List.replicate m oo).length + 2 by simp, hw, h2]
+    simp only [List.reverse_replicate]
+    rw [cons_replicate_append]
+    simp [List.replicate_succ]
+
+/-- **`mark` 的 `Station`**：`oneEntry n ↦ ⟨1^n ++ [zz], zz, []⟩`，`n + 3` 步。 -/
+theorem markStation :
+    Station markTM (fun n => oneEntry n)
+      (fun n => ⟨List.replicate n oo ++ [zz], zz, []⟩) (fun n => n + 3) where
+  blank_none := rfl
+  exit := by
+    intro n
+    exact ⟨_, _, _, markTM_run n, ⟨rfl, 0, 0, by simp, by simp⟩⟩
+  safe := by
+    refine safe_of_not_halted_pred (M := markTM) (In := fun n => oneEntry n)
+      (p := fun n => n + 3) ?_
+    intro n
+    rw [show n + 3 - 1 = n + 2 by omega]
+    have hst := markTM_state_pred n
+    have hst' : (markTM.run (n + 2) (ofTap markTM.start (oneEntry n))).state = 2 := hst
+    rw [TM.halted, hst']
+    decide
+
 end SliceFamilyH
 end PvsNP
