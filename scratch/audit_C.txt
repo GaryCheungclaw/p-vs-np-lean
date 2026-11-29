@@ -176,3 +176,39 @@ demo_ho_mem            —— ho ∈ ctrSeg 0 0 ∧ ho ∉ fetchExitRest [1] 1 [
 前提账（C9 → C10）：hf、hR₀ 两条显式前提消失（一条变定理、一条内联），N₁/c₁ 不再自由；
 新增 TransportHyp（一台计数改写机的规格，未造）。C9 的 hf 在真管线上不可满足（已证）。
 还剩：那台改写机（数 hw → 写 o^(q+1)+x^K → 补 hctr → 余覆 hz）、右带换相段、→ 真旧机 stepHTM 对齐。
+
+== C11 追加（PvsNP/CtrRewrite.lean，新文件；不改任何已有 .lean）==
+
+-- 1 机器族
+CSt                    —— left k / write w / halt
+ctrδ W                 —— left 0 ↦ (write W, hz, stay)；left (k+1) ↦ left k（左行）；
+                          write (a::w) ↦ (write w, a, right)；write [] ↦ (halt, hk1, stay)
+ctrTM q K p₀ pref      —— start = left (|pref|+1+|T|)；W = wFull = wPhys ++ pref.reverse
+wOut / wPhys / wFull   —— wOut = ctrSeg q K ++ hctr::hz^p₀；wPhys = wOut.reverse；wFull = wPhys ++ pref.reverse
+wPhys_length / wFull_length / wPhys_reverse / wOut_eq_ctrSeg / wFull_reverse / wPhys_split / wPhys_tail_head
+
+-- 2 单步形态（引理）
+step_left / step_left0 / step_write / step_halt
+left_run               —— run (|c|+1) ⟨left (|c|+1), c++[b], h, r⟩ = ⟨left 0, [], b, c.reverse ++ h::r⟩
+write_run              —— run |w| ⟨write w, l, h, rest++(b::bs)⟩ = ⟨write [], w.reverse++l, b, bs⟩（|rest|+1 = |w|）
+
+-- 3 主定理
+ctrRewrite_run         —— 入口 hz::(pref++T)（|T| = q+K+p₀+3）→ 出口 ⟨halt, pref++wOut, hk1, x::Rb⟩，
+                          步数 2(|pref|+|T|)+3（闭式，O(段长)）
+ctrRewrite_noHalt      —— 同一入口 t < 2(|pref|+|T|)+3 期间状态 ≠ halt
+  stN / step_state_total / run_state_total / iter_left / iter_write
+
+-- 4 TransportHyp 变成定理
+fetchExitRest_ne_nil   —— 剩余区非空
+exists_snoc            —— 非空表 = 尾 ++ [末元素]（不用 getLast，便于重写）
+transportHyp_holds     —— TransportHyp (ctrTM q K p₀ (delBlk dcode g' ++ o^q')) (2(|pref|+n)+3) …
+                          前提只剩 |fetchExitRest …| = q+K+p₀+3
+
+-- 5 decide
+demo_run_zero          —— (ctrTM 0 1 1 []).run 13 ⟨left 6, …⟩ = ⟨halt, wOut 0 1 1, hk1, …⟩
+demo_run_one           —— (ctrTM 1 1 1 [ho,hz]).run 19 ⟨left 9, …⟩ = ⟨halt, [ho,hz]++wOut 1 1 1, …⟩
+demo_run_two           —— (ctrTM 2 1 0 [hz]).run 17 ⟨left 8, …⟩ = ⟨halt, [hz]++wOut 2 1 0, …⟩
+
+公理：propext / Classical.choice / Quot.sound（三个主定理 + 三个 demo 全打印核对）；零 sorry、零 admit、零 warning。
+前提账（C10 → C11）：TransportHyp 从「规格」变「定理」；仍未做的是「数 hw 得 q」——
+                     本机的 q/K/p₀ 是机器参数，带子上的 hw 碎料被整段覆盖。
