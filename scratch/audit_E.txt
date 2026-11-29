@@ -281,3 +281,21 @@ axioms: carry_run/back_run/tailShift_run/noHalt/tailFixThenAccept_run/seamShiftT
 axioms: 全 ⊆ [propext, Quot.sound, Classical.choice]；零 sorry 零 admit。
 缺口（精确）：hIter 的 T≠[] 支差 4 条尾巴版闭式 —— mulU_run_tail / roundMove_run_tail ×2
               / addU_run_tail / tmplReemit_run_tail；tailShift 只是 mulU 那一步的补丁。
+
+=== E21（2026-11-29）TailForms：四条尾巴闭式判决 ===
+新文件 PvsNP/TailForms.lean（不动任何已存在 .lean）
+真交付：run_pad_rep / run_pad_state/left/head / run_pad_halted（机器通用，右带加 j 个 blank
+        状态/左带/读头不变，停机判定不变 —— 无条件）
+        + mulU_run_blankTail / roundMove_run_blankTail / addU_run_blankTail /
+          tmplReemit_run_blankTail（四台机空白尾巴版，全由无尾定理提升，零重证）
+真判决：四条尾巴闭式字面版 3 假 1 真 ——
+        mulU_tail_form_refute（假，state 对但带子废）
+        roundMove_tail_form_refute / roundMove_tail_form_left_refute（假）
+        tmplReemit_tail_form_refute（假；tmplReemit n = roundMove n）
+        mulU_tail_form_left_refute（加固：left ≠ hz³）
+        addU_tail_form_decide（真，实例）：addU(1,1),T=[hw] 出口逐字保留尾巴
+        （addU 是四台里唯一惰性的：和块原地压缩、不越过 terminator）
+验证：lake env lean PvsNP/TailForms.lean -> EXIT=0
+axioms: 全 ⊆ [propext, Quot.sound, Classical.choice]；零 sorry 零 admit。
+结论：hIter 的 T≠[] 支**不能**照 E20 的四条补（命题假）；建议改走空白尾巴契约
+     （T = replicate k hz），工具已在 TailForms §3/§6 备好。
