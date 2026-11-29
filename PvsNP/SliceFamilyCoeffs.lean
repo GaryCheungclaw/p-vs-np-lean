@@ -12,22 +12,25 @@ L39/L50 已有前端机 `sliceChainFront`：`mOf x = polyEval coeffs |x|` 由 Ho
 
 ## 本文件交付（全部真命题，零 sorry）
 
-1. **`coeffsOf q`**（`:59`）：`(List.range (q.natDegree + 1)).map q.coeff`
+1. **`coeffsOf q`**（`:64`）：`(List.range (q.natDegree + 1)).map q.coeff`
    —— 从不依赖任何编码的、`q` 自身的系数函数读出；
-2. **`polyEval_coeffsOf`**（`:141`）：`polyEval (coeffsOf q) n = q.eval n`
-   —— `hq` 的**无条件全 `q` 版**。核心是 `polyEval_map_range`（`:120`，
+2. **`polyEval_coeffsOf`**（`:116`）：`polyEval (coeffsOf q) n = q.eval n`
+   —— `hq` 的**无条件全 `q` 版**。核心是 `polyEval_map_range`（`:106`，
    `foldr` 语义 = `∑ i ∈ range k, f i * n^i`）＋ Mathlib 的
    `Polynomial.eval_eq_sum_range`；
-3. **`mem_rejectedCandLang_eval_iff`**（`:168`）：把 L48 `rejB_iff_sliceOf` 的
+3. **`mem_rejectedCandLang_eval_iff`**（`:142`）：把 L48 `rejB_iff_sliceOf` 的
    「常数 `m`（`hq : ∀ n, q.eval n = m`）」前提换成 `m := q.eval x.length`
    —— 这是「全 `q`」那一半语言桥；
-4. **`sliceMachineForAll`**（`:196`）：`ℕ[X] → SliceMachine`，
+4. **`sliceMachineForAll`**（`:158`）：`ℕ[X] → SliceMachine`，
    `q ↦ sliceMachineFront B l (Hof (coeffsOf q)) CT d`；
-5. **`sliceMachineForAll_accepts_iff`**（`:214`）：**∀ `q`**，
+5. **`sliceMachineForAll_accepts_iff`**（`:209`）：**∀ `q`**，
    前端 + 链的接受 ⟺ `x ∈ sliceOf W q`，`m = q.eval |x|` **由机器算出来**
    （不再是参数），前提里没有 `hq`。
-6. **步数账**（§5）：`exists_d_frontSteps_coeffsOf` —— `d` 由 `q` 的多项式增长
+6. **步数账**（§5）：`exists_d_frontSteps_coeffsOf`（`:247`）—— `d` 由 `q` 的多项式增长
    给出（`polyStep_eval q`），不再依赖 `coeffs` 数据。
+7. **机器级桥（§6）**：`sliceMachineForAll_OAccepts_iff`（`:298`，`OAcceptsInSpace`
+   摊回「跑 `T` 步到接受 ∧ 全程空间 ≤ `S`」）+ `mem_sliceOf_of_OAccepts`（`:344`，
+   `SliceFamilyCorrect` 的右⇒左一半，全 `q`）。
 
 ⚠️ 仍然**没有**做的事（不假装）：`SliceFamilyCorrect` 的 oracle 版
 （`W ∈ OracleP A` 的内层是 `OTM`，要 `SliceFamilyOracle.chainOTM` 的前端版本）
@@ -47,6 +50,8 @@ open PvsNP.EnumChainFull (entryTape)
 open PvsNP.SliceFamilyFront (Station oneEntry frontTM frontSteps frontState_card)
 open PvsNP.SliceFamilyLang (RejB mem_rejectedCandLang)
 open PvsNP.EnumLoop (CleanHaltsPTB)
+open PvsNP (sumFinEquiv)
+open PvsNP.SliceFamilyFin (gammaEquiv otmOfTM)
 
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
@@ -178,6 +183,21 @@ noncomputable def sliceMachineForAll {Qb QH QCT : Type} [DecidableEq Qb] [Fintyp
     (CT : TM QCT (Option Bool)) (d : ℕ) (q : ℕ[X]) :
     (sliceMachineForAll B l Hof CT d q).d = d := rfl
 
+/-- 空间预算 `S n = n^d + d`（`SliceMachine.S` 的定义体）。 -/
+@[simp] theorem sliceMachineForAll_S {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (d n : ℕ) (q : ℕ[X]) :
+    (sliceMachineForAll B l Hof CT d q).S n = n ^ d + d := rfl
+
+/-- 步数预算 `T n = configCount k 3 (n^d+d)`（`SliceMachine.T` 的定义体）。 -/
+@[simp] theorem sliceMachineForAll_T {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (d n : ℕ) (q : ℕ[X]) :
+    (sliceMachineForAll B l Hof CT d q).T n
+      = configCount (Fintype.card (SliceFamilyFront.FrontState QH QCT Qb l) + 1) 3 (n ^ d + d) := rfl
+
 /-- **语言半（全 `q`，`m = q.eval |x|` 机算）**：前端 + 链在接受态可达
 ⟺ `x ∈ sliceOf W q`。
 
@@ -248,6 +268,103 @@ theorem frontSteps_le_configCount_coeffsOf {k mw : ℕ} (hk : 1 ≤ k) (hmw : 1 
     frontSteps (coeffsOf q) hsteps ctsteps x ≤ configCount k mw (x.length ^ d + d) :=
   SliceFamilyHalt.frontSteps_le_configCount hk hmw (coeffsOf q) hsteps ctsteps x b d hfront hS
 
+/-! ## 5. 机器级：`OAcceptsInSpace` 摊成「跑 `T` 步到接受 ∧ 全程空间 ≤ `S`」
+
+`SliceFamilyCorrect` 的右端就是 `OAcceptsInSpace`。这里把 `sliceMachineForAll` 的
+`OAcceptsInSpace` 摊回到**整链的跑/空间**（与 `SliceFamilyFin.sliceMachineFin_OAccepts_iff`
+同构，只是把「枚举链」换成「前端 + 枚举链」）：结构性缺口就只剩两条数值事实
+（枚举那一截的步数界、前端 + 链的空间界），见 NOTES §3。 -/
+
+set_option maxHeartbeats 2000000 in
+/-- **前端 Gamma 形态的整条轨迹**：`(Fin` 形 + `Fin 3` 字母表 `)` 的跑 = 原整链跑之后
+先换状态名（`Fintype.equivFin`）再换符号（`gammaEquiv`）。 -/
+theorem sliceChainFrontGamma_run {Qb QH QCT : Type}
+    [DecidableEq Qb] [Fintype Qb] [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (H : TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (t : ℕ) (x : List Bool) :
+    (SliceFamilyFront.sliceChainFrontGamma B l H CT).run t
+        ((SliceFamilyFront.sliceChainFrontGamma B l H CT).init x)
+      = ((((((frontTM H CT).seq (EnumChain.chainTM B l.length)).run t
+            (((frontTM H CT).seq (EnumChain.chainTM B l.length)).init x)).reindex
+          (Fintype.equivFin (SliceFamilyFront.FrontState QH QCT Qb l))).mapSym gammaEquiv)) := by
+  have hM : SliceFamilyFront.sliceChainFrontGamma B l H CT
+      = (((frontTM H CT).seq (EnumChain.chainTM B l.length)).reindex
+          (Fintype.equivFin (SliceFamilyFront.FrontState QH QCT Qb l))).mapSym gammaEquiv := rfl
+  rw [hM]
+  rw [mapSym_init gammaEquiv
+        (((frontTM H CT).seq (EnumChain.chainTM B l.length)).reindex
+          (Fintype.equivFin (SliceFamilyFront.FrontState QH QCT Qb l))) x,
+      mapSym_run gammaEquiv gammaEquiv.injective _ t, TM.reindex_init, TM.reindex_run]
+
+set_option maxHeartbeats 2000000 in
+/-- **`sliceMachineForAll` 的 `OAcceptsInSpace` 摊平**（无额外前提，纯桥）。 -/
+theorem sliceMachineForAll_OAccepts_iff {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (d : ℕ) (q : ℕ[X])
+    (A : List Bool → Bool) (x : List Bool) (S T : ℕ) :
+    OAcceptsInSpace (sliceMachineForAll B l Hof CT d q).M A x S T ↔
+      ((((frontTM (Hof (coeffsOf q)) CT).seq (EnumChain.chainTM B l.length)).run T
+          (((frontTM (Hof (coeffsOf q)) CT).seq
+            (EnumChain.chainTM B l.length)).init x)).state
+        = ((frontTM (Hof (coeffsOf q)) CT).seq (EnumChain.chainTM B l.length)).accept ∧
+       ∀ t ≤ T, (((frontTM (Hof (coeffsOf q)) CT).seq
+            (EnumChain.chainTM B l.length)).run t
+          (((frontTM (Hof (coeffsOf q)) CT).seq
+            (EnumChain.chainTM B l.length)).init x)).space ≤ S) := by
+  set F := (frontTM (Hof (coeffsOf q)) CT).seq (EnumChain.chainTM B l.length) with hF
+  set e := Fintype.equivFin (SliceFamilyFront.FrontState QH QCT Qb l) with he
+  have h := SliceFamilyFin.otmOfTM_fin_OAccepts_iff
+    (SliceFamilyFront.sliceChainFrontGamma B l (Hof (coeffsOf q)) CT) A x S T
+  refine (show OAcceptsInSpace (sliceMachineForAll B l Hof CT d q).M A x S T
+      ↔ OAcceptsInSpace ((otmOfTM (SliceFamilyFront.sliceChainFrontGamma
+            B l (Hof (coeffsOf q)) CT)).reindex
+          (sumFinEquiv (Fintype.card (SliceFamilyFront.FrontState QH QCT Qb l)) 1))
+          A x S T from Iff.rfl).trans ?_
+  refine h.trans ?_
+  constructor
+  · rintro ⟨ha, hs⟩
+    refine ⟨?_, fun t ht => ?_⟩
+    · rw [sliceChainFrontGamma_run] at ha
+      exact e.injective ha
+    · have := hs t ht
+      rw [sliceChainFrontGamma_run] at this
+      simpa [mapSym_space, Cfg.reindex_space] using this
+  · rintro ⟨ha, hs⟩
+    refine ⟨?_, fun t ht => ?_⟩
+    · rw [sliceChainFrontGamma_run]
+      exact congrArg e ha
+    · rw [sliceChainFrontGamma_run]
+      simpa [mapSym_space, Cfg.reindex_space] using hs t ht
+
+
+set_option maxHeartbeats 2000000 in
+/-- **`SliceFamilyCorrect` 的右 ⇒ 左一半（全 `q`，机器级）**：只要 `sliceMachineForAll`
+在**任意**空间/步数预算下接受 `x`，就有 `x ∈ sliceOf W q`。
+
+（反方向还要「`T` 足够大」这条步数界 —— 见 `exists_d_frontSteps_coeffsOf` 与 NOTES §3；
+那条是数值账，不是结构性缺口。） -/
+theorem mem_sliceOf_of_OAccepts {Qb QH QCT : Type}
+    [DecidableEq Qb] [Fintype Qb] [Fintype QH] [Fintype QCT]
+    [DecidableEq QH] [DecidableEq QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ)
+    (Hof : List ℕ → TM QH (Option Bool)) (CT : TM QCT (Option Bool)) (d : ℕ)
+    {hsteps : List ℕ → ℕ → ℕ} {ctsteps : ℕ → ℕ}
+    (hH : ∀ coeffs : List ℕ, Station (Hof coeffs) (fun n => oneEntry n)
+      (fun n => oneEntry (polyEval coeffs n)) (hsteps coeffs))
+    (hCT : Station CT (fun m => oneEntry m) (fun m => entryTape B l m) ctsteps)
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject) (hl : l ≠ [])
+    {W : Language} (hbr : ∀ (m : ℕ) (y : List Bool), y.length = m → (RejB B y ↔ y ∈ W))
+    (b : ℕ → ℕ) (hclean : ∀ m : ℕ, CleanHaltsPTB B m (b m) 1)
+    (q : ℕ[X]) (x : List Bool) (hm : 1 ≤ q.eval x.length)
+    (A : List Bool → Bool) (S T : ℕ)
+    (h : OAcceptsInSpace (sliceMachineForAll B l Hof CT d q).M A x S T) :
+    x ∈ sliceOf W q := by
+  have ha := ((sliceMachineForAll_OAccepts_iff B l Hof CT d q A x S T).mp h).1
+  exact (sliceMachineForAll_accepts_iff B l Hof CT hH hCT hblank hne hsA hsR hl hbr b hclean
+    q x hm).mp ⟨T, ha⟩
+
 end SliceFamilyCoeffs
 end PvsNP
 
@@ -255,3 +372,6 @@ end PvsNP
 #print axioms PvsNP.SliceFamilyCoeffs.mem_rejectedCandLang_eval_iff
 #print axioms PvsNP.SliceFamilyCoeffs.sliceMachineForAll_accepts_iff
 #print axioms PvsNP.SliceFamilyCoeffs.exists_d_frontSteps_coeffsOf
+#print axioms PvsNP.SliceFamilyCoeffs.sliceChainFrontGamma_run
+#print axioms PvsNP.SliceFamilyCoeffs.sliceMachineForAll_OAccepts_iff
+#print axioms PvsNP.SliceFamilyCoeffs.mem_sliceOf_of_OAccepts
