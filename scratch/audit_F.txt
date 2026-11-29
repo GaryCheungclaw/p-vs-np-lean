@@ -237,3 +237,4 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
      ④答案依赖还没接 AskSpace 的空间账。
   补：askRoundB_qSub3_literal_depends（decide 内核直算，litOuter + 9 步）：[true] ⇒ 出口 head 1，
       [false] ⇒ head 2。
+F16 (2026-11-29): seqBranchK + run(m+1+s) + noHalt + two_eq(判机侧) + writeAnsK —— PvsNP/SeqBranchK.lean，EXIT=0，零 sorry，公理 {propext,Quot.sound}。剩余：run_max(idle 抬步)、two_eq 路侧、writeAnsK↔Fin k 标签接线。
