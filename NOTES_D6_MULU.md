@@ -61,27 +61,29 @@ loopChain a b k   = Σ_{j<b-k} roundSteps a b (k+j)   （递归定义）
 * `phase0`：`hw^a ++ [hx] ++ hw^b → S a b 0`（`a+2` 步）
 * `inner_step` / `inner_aux`：`E j → E (j+1)`，链到 `E (a-1)`
 * `pre_walk`：`S k → E 0`
-* `reset_step`：`E (a-1) → S (k+1)`
-* `round_step`：`S k → S (k+1)`
-* `loop_aux`：`S k → S (k+j)`（`k+j ≤ b`）——**主循环已闭环**
-* `decide` 自检：`phase0 1 1`、`round_step 1 1`、`loop_aux 1 2 0 2`、
-  `(run (roundSteps 2 3 0) (S 2 3 0 [])).state = 2`（实例实跑）
+* ~~`reset_step` / `round_step` / `loop_aux`~~ **未进文件**（代码已写在草稿里但没证过，
+  已从文件里撤掉，保持零 sorry 编译绿）。挡点很具体：状态 5 见 `hx` 是 **left** 移，
+  用 `step_left` 时左带必须写成 `b :: L`，而左带是 `hy^{a-1} ++ (hs :: L)`，
+  需要按 `a = 1` / `a ≥ 2` 分家（`a=1` 时 `b = hs`、`L = L`；`a≥2` 时 `b = hy`、
+  `L = hy^{a-2} ++ hs :: L`）。这是纯 case split 的机械活，不难但要把
+  `resetSteps` 的三段和重排成右嵌套后再接。
 
 ## 5. 还差什么（下一棒直接接）
 
-1. **收尾相 `finalize`**：`S a b b → cfH 9 (hz^{a+b+1} ++ L) (hw^{a*b} ++ [hz])`。
+1. **`reset_step`**（见上，最近的活）：`E (a-1) → S (k+1)`，`a=1/a≥2` 分家即可。
+2. **收尾相 `finalize`**：`S a b b → cfH 9 (hz^{a+b+1} ++ L) (hw^{a*b} ++ [hz])`。
    设计已定：状态 2 见到 `ho` 走 10；10 左行把 `hm/hx/hw` 改 `hz`（`ho` 留着）并在 `hs` 转 11；
    11 右行过 `hz` 到第一个 `ho` 改 `hw` 转 12；12 把 `ho` 全改 `hw`、撞空白转 13；
    13 左行过 `hw`、撞 `hz` 右移一格接受。段数建议用 `rwL_map`（`f := fun _ => hz`）/
    `walkR_rep` 拼，`finalSteps` 用右嵌套分段和（左结合 `++`/`+` 咬人的地方已在
    `resetSteps` 处踩过：**分段和必须写成右嵌套，walk 段要作为整体的一个 `+` 单元**）。
-2. **两条清零路**：`a = 0`（状态 0 见 `hx` → 30 右行全改 `hz`，撞空白接受）与
+3. **两条清零路**：`a = 0`（状态 0 见 `hx` → 30 右行全改 `hz`，撞空白接受）与
    `b = 0`（状态 2 见 `hz` → 写 `ho` 标记，20 左行全改 `hz`、`hs→hz` 掉头，21 右行到
    `ho` 改 `hz` 接受）；出口都正好是 `cfH 9 (hz^{a+b+1} ++ L) [hz]`，与统一式兼容
    （`hw^0 ++ [hz] = [hz]`，读头自然落在尾部空白）。
-3. **主定理 `mulU_run`**：`mulSteps a b`（按 a=0 / b=0 / 否则 `(a+2) + (loopChain a b 0 (b-0) + finalSteps)` 三分）
+4. **主定理 `mulU_run`**：`mulSteps a b`（按 a=0 / b=0 / 否则 `(a+2) + (loopChain a b 0 (b-0) + finalSteps)` 三分）
    + 拼 `phase0`、`loop_aux a b 0 b`、`finalize`。
-4. `decide` 覆盖扩到 `a,b ∈ {0,1,2,3}`（含 `a*b = 0` 边角）——等 1、2 完成即可。
+5. `decide` 覆盖扩到 `a,b ∈ {0,1,2,3}`（含 `a*b = 0` 边角）——等 1、2 完成即可。
 
 ## 6. 经验（写码纪律）
 

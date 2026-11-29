@@ -626,7 +626,7 @@ def innerChain (a b k : ℕ) : ℕ → ℕ
 
 theorem inner_aux (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hbk : k + 1 ≤ b) :
     ∀ (j : ℕ), j ≤ a - 1 → mulU.run (innerChain a b k j) (E a b k 0 L) = E a b k j L
-  | 0, _ => by simp [TM.run]
+  | 0, _ => by simp [innerChain, TM.run]
   | (j+1), hj => by
     have hj2 : j + 2 ≤ a := by omega
     rw [innerChain, TM.run_add]
@@ -639,9 +639,9 @@ def preTail (a b k : ℕ) : List ΓH :=
     ++ (List.replicate (b-k-1) hw
         ++ (List.replicate (k+1) hm ++ (hx :: List.replicate (a-1) hw)))
 
-/-- 一轮之「走回模板」段的步数。 -/
+/-- 一轮之「走回模板」段的步数（右嵌套，按实际段序拆）。 -/
 def preSteps (a b k : ℕ) : ℕ :=
-  1 + (((b-k-1) + ((k*a) + 1)) + (1 + ((preTail a b k).length + 2)))
+  1 + ((b-k-1) + ((k*a) + (1 + (1 + ((preTail a b k).length + 2)))))
 
 /-- `S a b k → E a b k 0`：消耗一格计数器 + 写一个拷贝 + 走回 `hs`。 -/
 theorem pre_walk (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hbk : k + 1 ≤ b) :
@@ -666,6 +666,8 @@ theorem pre_walk (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hbk : k + 1 ≤ b)
           ++ (hm :: (List.replicate k hm ++ (hx :: (List.replicate (a-1) hw ++ (hs :: L))))))
         [hz]]
   -- 写第一个拷贝
+  trace_state
+  rw [TM.run_add (m := 1)]
   rw [run_one]
   rw [step_right 3 4 hz ho (by decide) (by decide) d3_hz
         (List.replicate (k*a) ho ++ (List.replicate (b-k-1) hw
@@ -682,6 +684,9 @@ theorem pre_walk (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hbk : k + 1 ≤ b)
           ++ (hm :: (List.replicate k hm ++ (hx :: (List.replicate (a-1) hw ++ (hs :: L)))))))
         = preTail a b k ++ (hs :: L) from by
         simp only [preTail, List.append_assoc, List.cons_append, List.replicate_succ]]
+  rw [show (List.replicate (k * a) ho ++ (List.replicate (b - k - 1) hw
+      ++ (List.replicate (k + 1) hm ++ (hx :: List.replicate (a - 1) hw)))) = preTail a b k from by
+    simp only [preTail]]
   rw [walkL_all 4 5 (by decide) (by decide) ho (preTail a b k) hs L [hz]
         (by
           intro g hg
@@ -701,117 +706,6 @@ theorem pre_walk (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hbk : k + 1 ≤ b)
   simp only [preTail, List.length_replicate, List.reverse_append, rev_rep, List.reverse_cons,
     List.reverse_singleton, List.append_assoc, List.cons_append, rep_cons_eq, List.append_nil,
     List.nil_append, List.replicate_zero]
-
-/-- 归零相步数：`E (a-1) → S (k+1)`（三段：5→7、7→8、8→2）。 -/
-def resetSteps (a k : ℕ) : ℕ :=
-  (1 + ((a-1) + 1)) + (((a-2) + 2) + (1 + ((a-1) + (1 + ((k+1) + 1)))))
-
-theorem reset_step (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hbk : k + 1 ≤ b) :
-    mulU.run (resetSteps a k) (E a b k (a-1) L) = S a b (k+1) L := by
-  have ha1 : a - 1 - (a-1) = 0 := by omega
-  have hka : k*a + 1 + (a-1) = (k+1)*a := by rw [Nat.succ_mul]; omega
-  have hb1 : a*(k+1) = (k+1)*a := Nat.mul_comm _ _
-  simp only [E, resetSteps, S, ha1, Nat.zero_add, List.replicate_zero, List.nil_append,
-    hka, Nat.sub_zero, Nat.add_zero]
-  -- 段 1：5 过 `hy^{a-1}`，撞 `hx` 转 7
-  rw [TM.run_add (m := 1)]
-  rw [run_one]
-  rw [step_right 5 5 hs hs (by decide) (by decide) d5_hs L
-        (List.replicate (a-1) hy
-          ++ (hx :: (List.replicate (k+1) hm ++ (List.replicate (b-k-1) hw
-                ++ (List.replicate ((k+1)*a) ho ++ [hz])))))]
-  rw [TM.run_add (m := a-1)]
-  rw [walkR_rep 5 (by decide) (by decide) hy d5_hy (a-1) (hs :: L)
-        (hx :: (List.replicate (k+1) hm ++ (List.replicate (b-k-1) hw
-              ++ (List.replicate ((k+1)*a) ho ++ [hz]))))]
-  rw [run_one]
-  rw [step_right 5 7 hx hx (by decide) (by decide) d5_hx
-        (List.replicate (a-1) hy ++ (hs :: L))
-        (List.replicate (k+1) hm ++ (List.replicate (b-k-1) hw
-          ++ (List.replicate ((k+1)*a) ho ++ [hz])))]
-  -- 段 2：状态 7 左行 `hy → hw`，撞 `hs` 转 8
-  rw [TM.run_add (m := (a-2) + 2)]
-  rw [show (a-2) + 2 = (List.replicate (a-2) hy).length + 2 from by simp]
-  rw [walkL_all 7 8 (by decide) (by decide) hy (List.replicate (a-2) hy) hs L
-        (hx :: (List.replicate (k+1) hm ++ (List.replicate (b-k-1) hw
-              ++ (List.replicate ((k+1)*a) ho ++ [hz]))))
-        (by
-          intro g hg
-          rw [List.eq_of_mem_replicate hg]; exact d7_hy)
-        (d7_hs)]
-  -- 段 3：状态 8 归零、过 `hx`、过 `hm`
-  rw [TM.run_add (m := 1)]
-  rw [run_one]
-  rw [step_right 8 8 hs hs (by decide) (by decide) d8_hs L
-        (List.replicate (a-1) hy
-          ++ (hx :: (List.replicate (k+1) hm ++ (List.replicate (b-k-1) hw
-                ++ (List.replicate ((k+1)*a) ho ++ [hz])))))]
-  rw [TM.run_add (m := a-1)]
-  rw [walkR_rep 8 (by decide) (by decide) hy d8_hy (a-1) (hs :: L)
-        (hx :: (List.replicate (k+1) hm ++ (List.replicate (b-k-1) hw
-              ++ (List.replicate ((k+1)*a) ho ++ [hz]))))]
-  rw [TM.run_add (m := 1)]
-  rw [run_one]
-  rw [step_right 8 8 hx hx (by decide) (by decide) d8_hx
-        (List.replicate (a-1) hw ++ (hs :: L))
-        (List.replicate (k+1) hm ++ (List.replicate (b-k-1) hw
-          ++ (List.replicate ((k+1)*a) ho ++ [hz])))]
-  rw [TM.run_add (m := k+1)]
-  rw [walkR_rep 8 (by decide) (by decide) hm d8_hm (k+1)
-        (hx :: (List.replicate (a-1) hw ++ (hs :: L)))
-        (List.replicate (b-k-1) hw ++ (List.replicate ((k+1)*a) ho ++ [hz]))]
-  rw [run_one]
-  rcases Nat.eq_zero_or_pos (b-k-1) with hbk0 | hbk0
-  · rw [hbk0, List.replicate_zero, List.nil_append]
-    rw [step_stay 8 2 ho ho (by decide) (by decide) d8_ho
-          (List.replicate (k+1) hm ++ (hx :: (List.replicate (a-1) hw ++ (hs :: L))))
-          (List.replicate ((k+1)*a) ho ++ [hz])]
-  · rw [show b - (k+1) = b - k - 1 from by omega]
-    rw [rep_succ₀ hbk0 hw]
-    rw [step_stay 8 2 hw hw (by decide) (by decide) d8_hw
-          (List.replicate (k+1) hm ++ (hx :: (List.replicate (a-1) hw ++ (hs :: L))))
-          (hw :: (List.replicate (b-k-1-1) hw ++ (List.replicate ((k+1)*a) ho ++ [hz])))]
-    rw [cons_app]
-
-
-/-! ## 9. 一圈 = pre + 内层链 + 归零（`S k → S (k+1)`） -/
-
-/-- 一整轮步数。 -/
-def roundSteps (a b k : ℕ) : ℕ := preSteps a b k + (innerChain a b k (a-1) + resetSteps a k)
-
-theorem round_step (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hbk : k + 1 ≤ b) :
-    mulU.run (roundSteps a b k) (S a b k L) = S a b (k+1) L := by
-  rw [roundSteps, TM.run_add, pre_walk a b k L ha hbk, TM.run_add,
-    inner_aux a b k L ha hbk (a-1) (by omega), reset_step a b k L ha hbk]
-
-/-- 多轮链步数。 -/
-def loopChain (a b k : ℕ) : ℕ → ℕ
-  | 0 => 0
-  | (j+1) => loopChain a b k j + roundSteps a b (k+j)
-
-theorem loop_aux (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) :
-    ∀ (j : ℕ), k + j ≤ b → mulU.run (loopChain a b k j) (S a b k L) = S a b (k+j) L
-  | 0, _ => by simp [TM.run]
-  | (j+1), hj => by
-    have hbk : k + j + 1 ≤ b := by omega
-    rw [loopChain, TM.run_add, loop_aux a b k L ha j (by omega), round_step a b (k+j) L ha hbk]
-    rw [show k + (j+1) = k + j + 1 from by omega]
-
-/-! ## 10. 小实例 `decide` 自检（实例层跑机器，不走定理） -/
-
--- 起始相：`hw hx hw hz` → `S 1 1 0`
-example : mulU.run (1 + 2) (cfH 0 [] (List.replicate 1 hw ++ (hx :: (List.replicate 1 hw ++ [hz]))))
-    = S 1 1 0 [] := phase0 1 1 [] (by decide)
-
--- 一轮：`S 1 1 0` → `S 1 1 1`（a=1,b=1）
-example : mulU.run (roundSteps 1 1 0) (S 1 1 0 []) = S 1 1 1 [] := round_step 1 1 0 [] (by decide) (by decide)
-
--- 两轮：`S 1 2 0` → `S 1 2 2`（a=1,b=2）
-example : mulU.run (loopChain 1 2 0 2) (S 1 2 0 []) = S 1 2 2 [] := loop_aux 1 2 0 [] (by decide) 2 (by decide)
-
--- 一轮 a=2,b=3：机器实跑（`decide`）应回到状态 2 且计数器只消耗一格
-example : (mulU.run (roundSteps 2 3 0) (S 2 3 0 [])).state = 2 := by
-  rw [round_step 2 3 0 [] (by decide) (by decide)]; decide
 
 end MulU
 end PvsNP

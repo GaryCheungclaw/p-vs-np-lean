@@ -43,3 +43,4 @@ PvsNP.HornerUnary.horner_run_three — decide 真跑：n=3 整条链
   - 边界: rest=[] 强制(块长大吃空白, 单带无哨兵不能右移任意后缀); 文档 NOTES_D5_DBLH
   - 零 sorry; #print axioms: [propext, Quot.sound]
 D6 mulU: machine+phase0+inner_step+inner_aux+pre_walk+reset_step+round_step+loop_aux green; finalize/zeros/mulU_run 未证（见 NOTES_D6_MULU.md §5）
+D6 修正: 文件里保留到 pre_walk 全绿；reset/round/loop 撤出（挡点：状态5 hx 是 left 移需 a=1/a≥2 分家）
