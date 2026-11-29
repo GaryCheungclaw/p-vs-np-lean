@@ -81,3 +81,23 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
 - 公理实测三条主定理 ⊆ {propext, Quot.sound, Classical.choice}；零 sorry / 零 admit。
 - 未做：三段压成一台（hang 停在非停机 Ctl.after，seq 第二段永不启动 ⇒ 留 hangHalt 给下一棒）；写回仍语句层面；多 ask 循环；SliceGap/CollapseFinal；自指。
 - 查询长 |z|≤n^e+e 是调用方假设（检测段/子机给），本棒不证。
+
+## F6（2026-11-29）· `PvsNP/AskSingle.lean`
+- Ctl'（6 态）：scan / pending / sub qs / dead / acc / rej。hangHalt = hang 同形，但 accept = Sum.inr acc、
+  reject = Sum.inr rej（子机 accept/reject 分别换相到它们，都是真停机）；dead 只安放 hang 的 after 不动点（非停机态、无入边）。
+- emb / mapEmb：hang 状态 → hangHalt 状态（after ↦ dead），带子不动。emb 的像里没有停机态��emb_ne_acc / emb_ne_rej）。
+- step_emb：状态不是 inl accept/reject、也不是 sub accept/reject 时，单步图交换（6×case 全展开，scan 双分支 / sub 用 hbl）。
+- run_emb：整段交换（归纳）；检测段白拿 AskHang.hang_pre_run（run_emb + hang_detect_prov + scan_state_le）。
+- hang_detect_prov：i < t+1+(k+2) 时避开四个换相点（i≤t 用 run_mirror + h/hask/hacc/hrej；i≥t+1 用 run_to_scan + scan_state_le）。
+- scan_state_le：从 scan 起 l.length+1 步内状态仍是 scan（cons 归纳 + 单步引理）。
+- hangHalt_pre_run：t+1+(k+2) 步落 ⟨inr pending, [], blank, r'⟩。绿。
+- 挂机段自己的 step_pending / step_sub / step_accept（→ acc）/ step_reject（hne : accept≠reject，→ rej）/ acc_fixed；
+  run_dispatch_sub：1+j 步从 pending 到 ⟨inr (sub (S.run j)), 带子逐字⟩。绿。
+- hangHalt_run：t+1+(k+2)+(1+b+1) 步落 ⟨inr acc, 子机 b 步后带子⟩（与 hang_run 同式，出口是真停机）。绿。
+- hangHalt_noHalt：到 t+1+(k+2)+(1+b) 步为止不停机（不含最后换相）。绿。
+- askSingle = hangHalt.seq (writeAns ans M.blank)（一台机）。askSingle_run：(t+1+(k+2)+(1+b+1))+1+1 步落
+  ⟨Sum.inr 1, [], ans, r'⟩（吃 Seq.seq_run_accept_from'，M 侧 hM = hangHalt_noHalt）。绿。
+- askSingle_space：cells(整趟出口) = 1+|r'|（吃 F4 restores_cells 口径：挂机段出口 1+|z|，写回只改一格）。绿。
+- decide 小例 4 条：hangHalt 6 步 → acc；idleRej 6 步 → rej；askSingle 8 步 → ⟨inr 1, [], true, [true]⟩；5 步不停机。
+- 公理实测 ⊆ {propext, Quot.sound}（连 Classical.choice 都没用到）；零 sorry / 零 admit；未改任何既有 .lean。
+- 未做：多 ask 循环（hang 一次性，多次问要外层循环机）、SliceGap/CollapseFinal 接线、自指那步、|z|≤n^e+e 的出处。
