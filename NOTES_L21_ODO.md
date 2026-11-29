@@ -428,3 +428,49 @@ orun (k*(3n+3) + (2b + (j+k)(n+1) + 2d + 6))
 **(e) `odo_run`/`odo_space`/`odoTM`/`printsExactQueryAt_odo`**：仍按 §C.1 口径，
 尾段 `oseq` 拼 `codeEmitOTM (codeTail s)`，**本机不发尾段**（不许写假陈述）。
 入口 `tickCfgJ d n 0 (replicate d 0)` 与设置段出口的对位要另做一次带形换算。
+
+## H. 2026-11-30 00:00–00:45 L21g 进度（`ExactBlockOdo.lean`，3 次 commit，EXIT=0）
+
+### H.0 并发警告（重要）
+23:54–23:57 有**另一条 L21 线在同一个文件上**提交（`5c04fbb` tick 段单 tick 收口 4 个 error 修掉、
+`d957791`、`f7167d1`），我等到它静默 5 分钟后才接手。**下次派活前先看 `subagents list` 的 active。**
+
+### H.1 已入库（全绿、零 sorry，`lake env lean PvsNP/ExactBlockOdo.lean` EXIT=0）
+
+| 名字 | 内容 |
+|---|---|
+| `tickCost d n bs` | 单 tick 步数（逐块累加：不满块 `2b+2d+6`，每个满块进位 `4n+4`）|
+| `replicate_append_self_cons` | `a^j ++ a :: L = a^{j+1} ++ L`（任意类型）|
+| `tick_one_zero` | 层 0 进、`j` 个满块进位后在层 `j` 收尾（一次 tick）|
+| `tick_one_gen` | **一次 tick（`odoInc` 版）**：`j*(4n+4) + tickCost` 步，值 +1、发一个 `true` |
+| `tick_one'` | 层 0 入口版（代价恰 `tickCost`）|
+| `tickIter n t bs` | 正向迭代 `f^[t]`（`f bs = (odoInc n bs).getD bs`）+ `tickIter_zero/succ/succ'/bound/length/val/succ_of` |
+| `tickSum d n t bs` | `t` 个 tick 的总步数（沿路径累加）|
+| **`tick_carry`** | **总 tick 核心**：每位 `< n`、值 `+t < n^k` ⇒ `tickSum` 步后状态 `tickIter n t bs`、缓冲 `+ t` 个 `true` |
+| `tickCost_le` / `tickSum_le` | `tickCost ≤ |bs|(4n+4)+2n+2d+6`；`tickSum ≤ t·(同)` |
+| `List.eq_replicate_of_forall` | 每位都 `= a` ⇒ 列表 `= a^len` |
+| **`odoVal_last_of`** | **值取满**：每位 `< n` 且 值 `+1 = n^k` ⇒ 每位 `= n-1`（补上 §G.7(d) 的逆向缺口）|
+| `tick_final` | 全满 `(n-1)^d` ⇒ 最后一步撞空白：`(d-1)(3n+3)+n+(d+2)` 步到 `oQ26`，发 `true :: 1^d ␣` |
+| **`tick_segment`** | **tick 段总装**：全 `0` 块型起 `tickSum(n^d−1) + (d-1)(3n+3)+n+(d+2)` 步到 `oQ26`，缓冲 `buf ++ 1^{n^d+d} ␣`（**无尾段**）|
+| `odo_oseq_oinit` | `(M.oseq N).oinit x = embL (M.oinit x)` |
+| **`odo_oseq_query`** | **出口连接器**：`odoTM d` 若 `K` 步到询问态、缓冲 `1^n␣x1^{n^d+d}␣`，则接 `oseq (codeEmitOTM (codeTail s))` 后（`K+1+|codeTail s|` 步）缓冲 `= codeQuery s x (|x|^d+d)` |
+
+### H.2 还没做的（**没写任何假陈述**）
+
+1. **复制段 `oQ17 → tickCfgJ 0 (0^d)`（`d-1` 轮）**：这是 `odo_run` 唯一的硬缺口。
+   形状见 §D.1；每轮 = 消耗 1 格预算 + CD 写 `cH` + C1/C2/C3/C6/CU 复制 `n` 格，
+   每轮出口仍 `oQ17`，`g = cC` 时经 `oQ14/oQ24` 进 `oQ20`。
+   **有了它 + `odo_setup_run` + `tick_segment` 就立刻有 `odo_run`。**
+2. **`odo_run`（≤ `4d(n+1)^{d+1} + 2`）**：步数 = `(4n+7+d) + 复制段 + tickSum + (d-1)(3n+3)+n+(d+2)`。
+   tick 侧上界已备（`tickSum_le`，`t ≤ n^d`、块长 `d`）；复制段上界待定（每轮约 `5n+d+2`，`d` 轮）。
+3. **`odo_space`（`d(n+2)+1`）**：带宽 = `left.length + 1 + right.length`，沿 §D.4 的带形逐段取 max；
+   依赖 1（复制段的带形）。
+4. **`tick_carry` 的「进位总数 `(n^d−n)/(n−1)`」**：需「值 = t ⇒ 各位是 `t` 的 `n` 进制展开」
+   （即对 `n` 的 div/mod 做归纳，`n ≥ 2`）。本轮**没做**，只做到「总 tick `n^d`」
+   （`tick_segment` 里 `n^d` 次 tick 全部落地、缓冲恰 `1^{n^d+d}`）。
+5. **`printsExactQueryAt_odo`**：还差 (a) 上面第 1/2 条的整跑（含**任意 `x`** 的 `_gen` 一般化，见 §E）
+   与 (b) 把 `odo_oseq_query` 的前提喂进去。**连接器本身已绿**，缺口纯在整跑。
+
+### H.3 接班建议顺序
+`oQ17→oQ20 复制段`（先 `d ≥ 2` 的单轮引理，再对轮数归纳）→ `odo_run` → `odo_space` →
+`_gen` 一般化（§E 表）→ `printsExactQueryAt_odo`。
