@@ -450,3 +450,16 @@ hsem 整体：**未证**。剩余 = ①（算 m 的机器，缺 materialize-k �
       decide 小例：n=2,t=0（8 步→0^4）/ n=1,t=1（16 步→0^5）
 剩余：1) 长度控制器（把 HornerPoly/PolyEvalTM 接上当外循环计数，或改接口令输入宽度=目标宽度）；
       2) n=0 边角（空输入首轮另计，7 步）；3) 严格 noHalt（∀k<步数, ¬halted），约 40–60 行。
+
+=== T12 (2026-11-29) ZoneControl.lean · 接口契约 + n=0 + 严格 noHalt ===
+判断：长度控制器不做（路 B），改接口契约（t 当输入、宽度由 m = n+2(t+1) 绑定）。
+  交付：zone_contract（方程）+ zone_steps_le（≤8(n+t+1)²）+ zone_contract_rounds（
+  外部义务可反解：m≥n+2 且 2∣(m-n) ⇒ t=(m-n)/2-1）。
+n=0：实测 init [] 在 1 步 reject（zδ 的 g 态碰空白落默认分支）；钉成 zone_empty_rejects
+  + zone_empty_halts_reject。原猜「7 步首轮」不成立。补法=给 zδ 加 (g, none) 转移（未动别人文件）。
+noHalt：NH M c n := ∀ k<n, ¬M.halted(run k c)（终点那拍不算，语义=跑完才停）。
+  bwd_run_pre / round_run_pre（倒数一步精确前影）+ round_nh / all_nh / zone_nh 全绿。
+公理：round_nh [propext,Quot.sound]；all_nh/zone_nh/zone_contract [propext,Classical.choice,Quot.sound]。
+验证：lake env lean PvsNP/ZoneControl.lean → EXIT=0（零 sorry/admit）。
+剩余：1) 路 A 接线（可选，非阻塞）；2) n=0 正式支持需改 zδ（1 行）+重跑 CandidateZone 6 条；
+  3) q.eval n - n 奇偶：需挑偶差 q 或把一轮改 +1。
