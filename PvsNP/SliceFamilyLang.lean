@@ -226,6 +226,50 @@ theorem ohomeAt_accept_ne_reject {Qb : Type} (B : OTM Qb (Option Bool)) (hne : B
     simpa only [EnumLoopOracle.ohomeAt_cfg, homeAt_state] using h'
   exact hne hst.symm
 
+/-- 语言部分（**去掉 `T` 那个下标**）：∃ 步数接受 ⟺ 属于切片。 -/
+def SliceFamilyLangExists (A : List Bool → Bool)
+    (sel : (W : Language) → ℕ[X] → SliceMachine) : Prop :=
+  ∀ (W : Language) (q : ℕ[X]), W ∈ OracleP A → ∀ x : List Bool,
+    (x ∈ sliceOf W q ↔
+      ∃ T : ℕ, ((sel W q).M.orun A T ((sel W q).M.oinit x)).cfg.state = (sel W q).M.accept)
+
+/-- **语言半的装配**：`∃ 步数接受 ⟺ 属于切片` + 「接受时间 ≤ `T |x|`」⇒ 逐字的
+`SliceFamilyLang`。
+
+`hT` 不是宽松的假设：它说的就是「**真跑**的接受时间落在预算内」（L36 §5 缺口 5）。
+注意只需在 `x ∈ sliceOf` 时给时间界（`x ∉ sliceOf` 时机器可以不停机）。 -/
+theorem sliceFamilyLang_of_timeBound {A : List Bool → Bool}
+    {sel : (W : Language) → ℕ[X] → SliceMachine}
+    (h : SliceFamilyLangExists A sel)
+    (hT : ∀ (W : Language) (q : ℕ[X]), W ∈ OracleP A → ∀ x : List Bool, x ∈ sliceOf W q →
+      ∃ T0 : ℕ, T0 ≤ (sel W q).T x.length ∧
+        ((sel W q).M.orun A T0 ((sel W q).M.oinit x)).cfg.state = (sel W q).M.accept) :
+    SliceFamilyLang A sel := by
+  intro W q hW x
+  constructor
+  · intro hx
+    obtain ⟨T0, hle, hacc⟩ := hT W q hW x hx
+    have hhalt : (sel W q).M.toTM.halted
+        ((sel W q).M.orun A T0 ((sel W q).M.oinit x)).cfg := Or.inl hacc
+    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hle
+    have hrun : (sel W q).M.orun A ((sel W q).T x.length) ((sel W q).M.oinit x)
+        = (sel W q).M.orun A (T0 + k) ((sel W q).M.oinit x) := by rw [hk]
+    rw [hrun, SliceFamilyOracle.orun_add, OTM.orun_of_halted (sel W q).M A hhalt]
+    exact hacc
+  · rintro hacc
+    exact (h W q hW x).mpr ⟨_, hacc⟩
+
+/-- **`sliceFamilyCorrect_lang`**：语言半的出口陈述 —— 由「∃ 步数接受 ⟺ 属于切片」与
+时间界拼成逐字的 `SliceFamilyLang`（`SliceFamilyCorrect` 的语言那一半）。 -/
+theorem sliceFamilyCorrect_lang {A : List Bool → Bool}
+    {sel : (W : Language) → ℕ[X] → SliceMachine}
+    (h : SliceFamilyLangExists A sel)
+    (hT : ∀ (W : Language) (q : ℕ[X]), W ∈ OracleP A → ∀ x : List Bool, x ∈ sliceOf W q →
+      ∃ T0 : ℕ, T0 ≤ (sel W q).T x.length ∧
+        ((sel W q).M.orun A T0 ((sel W q).M.oinit x)).cfg.state = (sel W q).M.accept) :
+    SliceFamilyLang A sel :=
+  sliceFamilyLang_of_timeBound h hT
+
 /-- 干净停机的两个出口都确实是**停机**格局。 -/
 theorem ohomeAt_halted_accept {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
     (y : List Bool) : B.toTM.halted (EnumLoopOracle.ohomeAt B.accept y []).cfg :=
@@ -293,5 +337,143 @@ theorem rejO_iff_not_mem {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
     · exact absurd ⟨t, ht, h⟩ hnotacc
     · exact ⟨t, h⟩
 
+/-! ## §6 语言半：`SliceFamilyLang` 的精确分解
+
+`SliceFamilyAssembly.SliceFamilyLang`（逐字）：
+
+```
+SliceFamilyLang A sel : ∀ W q, W ∈ OracleP A → ∀ x,
+  x ∈ sliceOf W q ↔ ((sel W q).M.orun A ((sel W q).T x.length) ((sel W q).M.oinit x)).cfg.state
+    = (sel W q).M.accept
+```
+
+它把两件事绑在一起：**「能接受 ⟺ 属于切片」**（语言）与 **「正好在 `T |x|` 步接受」**
+（步数预算）。后面这件不是语言问题（L36 §5 缺口 5 的算术/步数账），所以先把它
+剥成显式前提 `hT`，剩下的语言部分单独成 `SliceFamilyLangExists`。 -/
+
+/-! ## §7 具体机族：枚举整链的语言半（`m` 固定）
+
+`SliceFamilyOracle.sliceMachineOracle B l m d` 是「带 oracle 的枚举整链」搬到 `Fin` 形。
+它的接受判据是 `chainOTM_accepts_iff`（L37），与 `x` **无关**（右端是
+`rejectedCandLangO B A m`）。配上 §5 的桥，就得到语言半 —— 但右端是 **`Vᶜ`**：
+喂给枚举循环的验证器必须是**补语言**的判定器（见 §5 的极性问题）。
+
+`selChain` 与 `sliceMachineOracle` **是同一台机器**（`selChain_eq_sliceMachineOracle`
+是 `rfl`）；这里显式写一遍只是为了让 `Fin` 维度的实例在陈述里固定住。 -/
+
+/-- 枚举整链的 `SliceMachine` 实例（`k = stateCard …`、`m = 3`、`M = chainOTM ▸ gammaEquiv`）。 -/
+noncomputable def selChain {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) : SliceMachine where
+  k := SliceFamilyFin.stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length
+  m := 3
+  M := (SliceFamilyOracle.chainOTM B l m).mapSym SliceFamilyFin.gammaEquiv
+  d := d
+
+/-- `selChain` 与 L37 的 `sliceMachineOracle` 逐字相同（`rfl`，同一台机）。 -/
+theorem selChain_eq_sliceMachineOracle {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) :
+    selChain B l m d = SliceFamilyOracle.sliceMachineOracle B l m d := rfl
+
+/-- 「换字母表」后 `orun` 从 `oinit` 出发的整条轨迹（缓冲、状态、带子逐字对应）。 -/
+theorem mapSym_orun_oinit {Q Γ Γ' : Type} [DecidableEq Q] [Nonempty Γ] [Nonempty Γ']
+    (M : OTM Q Γ) (e : Γ → Γ') (he : Function.Injective e) (O : List Bool → Bool) (T : ℕ)
+    (x : List Bool) :
+    ((M.mapSym e).orun O T ((M.mapSym e).oinit x)) = OCfg.mapSym e (M.orun O T (M.oinit x)) := by
+  rw [OTMProof.mapSym_oinit e M x, OTMProof.mapSym_orun e M he]
+
+/-- 「∃ 步数接受」在 `selChain.M` 与整链 `chainOTM` 之间逐字同步。 -/
+theorem selChain_accept_exists_iff {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) (A : List Bool → Bool) (x : List Bool) :
+    (∃ T : ℕ, ((selChain B l m d).M.orun A T ((selChain B l m d).M.oinit x)).cfg.state
+        = (selChain B l m d).M.accept)
+      ↔ (∃ T : ℕ, ((SliceFamilyOracle.chainOTM B l m).orun A T
+          ((SliceFamilyOracle.chainOTM B l m).oinit x)).cfg.state
+            = (SliceFamilyOracle.chainOTM B l m).accept) := by
+  have key : ∀ T : ℕ,
+      (((selChain B l m d).M.orun A T ((selChain B l m d).M.oinit x)).cfg.state
+          = (selChain B l m d).M.accept
+        ↔ ((SliceFamilyOracle.chainOTM B l m).orun A T
+            ((SliceFamilyOracle.chainOTM B l m).oinit x)).cfg.state
+              = (SliceFamilyOracle.chainOTM B l m).accept) := by
+    intro T
+    show (((SliceFamilyOracle.chainOTM B l m).mapSym SliceFamilyFin.gammaEquiv).orun A T
+          (((SliceFamilyOracle.chainOTM B l m).mapSym SliceFamilyFin.gammaEquiv).oinit x)).cfg.state
+            = ((SliceFamilyOracle.chainOTM B l m).mapSym SliceFamilyFin.gammaEquiv).accept
+        ↔ ((SliceFamilyOracle.chainOTM B l m).orun A T
+            ((SliceFamilyOracle.chainOTM B l m).oinit x)).cfg.state
+              = (SliceFamilyOracle.chainOTM B l m).accept
+    rw [mapSym_orun_oinit (M := SliceFamilyOracle.chainOTM B l m)
+      (e := SliceFamilyFin.gammaEquiv) SliceFamilyFin.gammaEquiv.injective]
+    constructor <;> intro h <;> exact h
+  exact ⟨fun ⟨T, h⟩ => ⟨T, (key T).mp h⟩, fun ⟨T, h⟩ => ⟨T, (key T).mpr h⟩⟩
+
+/-- **语言半（`m` 固定，oracle 口径）**：`selChain` 在 `x` 上能接受
+⟺ `x` 属于 `Vᶜ` 的切片（`q` 取常数多项式 `m`）。
+
+前提四组（都不提 `x`、不提切片）：
+1. 内层机 `B` 的形状条件（`chainOTM_accepts_iff` 要的那一串）；
+2. `CleanHaltsB_O B A m b`（干净停机）；
+3. `DecidesHome B A V m b`（`homeAt` 形判定器 `V`）；
+4. `hq : ∀ n, q.eval n = m`（`q` 是常数多项式 `m`）。 -/
+theorem selChain_lang_compl {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) (hm : 1 ≤ m) (hl : l ≠ [])
+    (A : List Bool → Bool) (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (hwrR : ∀ g : Option Bool, B.wr B.reject g = none) (b : ℕ)
+    (hc : EnumLoopOracle.CleanHaltsB_O B A m b)
+    {V : Language} (hdec : DecidesHome B A V m b)
+    {q : ℕ[X]} (hq : ∀ n : ℕ, q.eval n = m) (x : List Bool) :
+    (∃ T : ℕ, ((selChain B l m d).M.orun A T ((selChain B l m d).M.oinit x)).cfg.state
+        = (selChain B l m d).M.accept)
+      ↔ x ∈ sliceOf Vᶜ q := by
+  refine (selChain_accept_exists_iff B l m d A x).trans ?_
+  refine (SliceFamilyOracle.chainOTM_accepts_iff B l m hm hl A hblank hne hsA hsR haskA haskR
+    hwrA hwrR b hc x).trans ?_
+  exact rejO_iff_sliceOf hq (fun y hy => rejO_iff_not_mem B A V hne hc hdec hy) x
+
+/-- **结构性负结果（oracle 版）**：`m` 固定的机族**不可能**给出语言半 ——
+右端 `rejectedCandLangO` 与 `x` 无关，而 `sliceOf {[]} X` 不是常语言
+（`[]` 进、`[true]` 不进）。所以 `m = q.eval |x|` 必须由前端机物化（缺口 G-F）。 -/
+theorem not_lang_of_fixed_m {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) (hm : 1 ≤ m) (hl : l ≠ [])
+    (A : List Bool → Bool) (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (hwrR : ∀ g : Option Bool, B.wr B.reject g = none) (b : ℕ)
+    (hc : EnumLoopOracle.CleanHaltsB_O B A m b) :
+    ¬ (∀ x : List Bool, x ∈ sliceOf ({y : List Bool | y = []} : Language) Polynomial.X ↔
+        ∃ T : ℕ, ((selChain B l m d).M.orun A T ((selChain B l m d).M.oinit x)).cfg.state
+          = (selChain B l m d).M.accept) := by
+  intro hdec'
+  have hnil : ([] : List Bool) ∈ sliceOf ({y : List Bool | y = []} : Language) Polynomial.X :=
+    (mem_sliceOf_nil_X []).mpr rfl
+  have hcons : ([true] : List Bool) ∉ sliceOf ({y : List Bool | y = []} : Language) Polynomial.X := by
+    rw [mem_sliceOf_nil_X]
+    simp
+  have hindep : ∀ x y : List Bool,
+      ((∃ T : ℕ, ((selChain B l m d).M.orun A T ((selChain B l m d).M.oinit x)).cfg.state
+          = (selChain B l m d).M.accept)
+        ↔ (∃ T : ℕ, ((selChain B l m d).M.orun A T ((selChain B l m d).M.oinit y)).cfg.state
+            = (selChain B l m d).M.accept)) := by
+    intro x y
+    refine (selChain_accept_exists_iff B l m d A x).trans ?_
+    refine (SliceFamilyOracle.chainOTM_accepts_iff B l m hm hl A hblank hne hsA hsR haskA haskR
+      hwrA hwrR b hc x).trans ?_
+    exact (SliceFamilyOracle.chainOTM_accepts_iff B l m hm hl A hblank hne hsA hsR haskA haskR
+      hwrA hwrR b hc y).symm.trans (selChain_accept_exists_iff B l m d A y).symm
+  exact hcons ((hdec' [true]).mpr ((hindep [] [true]).mp ((hdec' []).mp hnil)))
+
 end SliceFamilyLang
 end PvsNP
+
+#print axioms PvsNP.SliceFamilyLang.rejB_iff_sliceOf
+#print axioms PvsNP.SliceFamilyLang.unconditional_iff_false
+#print axioms PvsNP.SliceFamilyLang.rejO_iff_sliceOf
+#print axioms PvsNP.SliceFamilyLang.rejO_iff_not_mem
+#print axioms PvsNP.SliceFamilyLang.sliceFamilyLang_of_timeBound
+#print axioms PvsNP.SliceFamilyLang.sliceFamilyCorrect_lang
+#print axioms PvsNP.SliceFamilyLang.selChain_lang_compl
+#print axioms PvsNP.SliceFamilyLang.not_lang_of_fixed_m
