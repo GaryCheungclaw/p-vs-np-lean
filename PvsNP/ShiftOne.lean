@@ -82,7 +82,9 @@ def shiftOneTM (q : Q) : TM (Q ⊕ WS) (Option Bool) where
 /-- 步数闭式：`2|x| + 2`（`x = []` 其实 1 步就到，`run` 停机后不动，故闭式统一）。 -/
 def shiftSteps (x : List Bool) : ℕ := 2 * x.length + 2
 
+omit [DecidableEq Q] in
 theorem shiftOneTM_accept (q : Q) : (shiftOneTM q).accept = Sum.inl q := rfl
+omit [DecidableEq Q] in
 theorem shiftOneTM_reject (q : Q) : (shiftOneTM q).reject = Sum.inr WS.rej := rfl
 
 /-! ## 2. 单步展开 -/
@@ -231,7 +233,7 @@ theorem shiftOne_run (q : Q) (x : List Bool) :
     show (shiftOneTM q).run 4 ⟨Sum.inr WS.p1, [], some b0, []⟩ = _
     rw [show (4 : ℕ) = ((1 + 1) + 1) + 1 from rfl, run_succ, run_succ, run_succ]
     simp only [run_one, p1_step_end, c_step_blank, back_step_cons, home_step,
-      EnumLoop.homeAt_cons, PvsNP.Count.pack_nil, List.nil_append]
+      EnumLoop.homeAt_cons, PvsNP.Count.pack_nil]
   | b0 :: b1 :: rest =>
     rcases List.eq_nil_or_concat' rest with hnil | ⟨front, w, rfl⟩
     · subst hnil
@@ -240,8 +242,7 @@ theorem shiftOne_run (q : Q) (x : List Bool) :
       rw [show (6 : ℕ) = ((((1 + 1) + 1) + 1) + 1) + 1 from rfl,
         run_succ, run_succ, run_succ, run_succ, run_succ]
       simp only [run_one, p1_step, PvsNP.Count.pack_nil, PvsNP.Count.pack_cons,
-        c_step_end, c_step_blank, back_step_cons, home_step, EnumLoop.homeAt_cons,
-        List.nil_append, List.cons_append]
+        c_step_end, c_step_blank, back_step_cons, home_step, EnumLoop.homeAt_cons]
     · -- x = b0 :: b1 :: (front ++ [w])，即 `|x| = |front| + 3 ≥ 3`
       let L : List (Option Bool) := (PvsNP.Count.pack front).reverse ++ [some b1, some b0]
       show (shiftOneTM q).run (2 * (b0 :: b1 :: (front ++ [w])).length + 2)
@@ -274,7 +275,7 @@ theorem shiftOne_run (q : Q) (x : List Bool) :
         rcases List.mem_append.mp hv' with hv2 | hv2
         · obtain ⟨a, -, ha⟩ := List.mem_map.mp (List.mem_reverse.mp hv2)
           rw [← ha]; simp
-        · simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hv2
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at hv2
           rcases hv2 with rfl | rfl <;> simp
       -- 1) 起步那一步
       have h1 : (shiftOneTM q).step ((shiftOneTM q).init (b0 :: b1 :: (front ++ [w])))
@@ -302,7 +303,7 @@ theorem shiftOne_run (q : Q) (x : List Bool) :
               some b1 :: (PvsNP.Count.pack front ++ [some w])⟩ : Cfg (Q ⊕ WS) (Option Bool)) := by
         have hleft : L.reverse ++ some w :: [] = some b0 :: some b1 ::
             (PvsNP.Count.pack front ++ [some w]) := by
-          simp [L, List.reverse_append, List.reverse_reverse, List.append_assoc]
+          simp [L, List.reverse_append, List.reverse_reverse]
         rw [hleft]
         exact home_step q (some b0) (some b1 :: (PvsNP.Count.pack front ++ [some w]))
       rw [harith, TM.run_add, TM.run_add, TM.run_add]

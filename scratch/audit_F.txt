@@ -425,9 +425,10 @@ hsem 整体：**未证**。剩余 = ①（算 m 的机器，缺 materialize-k �
 === T10 · PvsNP/ShiftOne.lean（n 格右移机，2026-11-29） ===
 文件：PvsNP/ShiftOne.lean（新增，零 sorry / 零 admit）
 验证：lake env lean PvsNP/ShiftOne.lean → EXIT=0
-公理（#print axioms 全部 8 条，输出实为「不依赖任何公理」）：
-  c_run / c_last / back_run / home_step / shiftOne_run / shiftOne_halt /
-  shiftOne_run_stable / enumFromInit_run  →  'PvsNP.ShiftOne.xxx' does not depend on any axioms
+公理（#print axioms 全部 8 条，实测）：
+  c_run / c_last / back_run / home_step              → [propext]
+  shiftOne_run / shiftOne_halt / shiftOne_run_stable / enumFromInit_run → [propext, Quot.sound]
+  （均在 {propext, Classical.choice, Quot.sound} 之内；无 Classical.choice、无 sorry）
 交付：shiftOne_run : run (2|x|+2) (init x) = homeAt (Sum.inl q) x（O(n)，单次往返）
       enumFromInit_run : 与 SelfRefEnum.enumEnc_run 同一落点 homeAt (Sum.inl B.start) (0^m)
       decide 小例：|x| = 0/1/2/3 各一（含空输入）
