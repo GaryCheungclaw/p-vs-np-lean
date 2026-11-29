@@ -376,3 +376,8 @@ SingleRun.lean 全绿（0 error，axioms 只 propext/Quot.sound/Classical.choice
 两条机器检查的核对结论：①mulU 块宽 [0,10) 不够——mulU 工作态到 30（d2_hz→20, d0_hx→30），singleδ n c 2 hz = (49+c+n, ho, left) 即直接停机（定理 mulU_block_width_insufficient）；修法：相一块改 [0,31) ②rm2 出口 ≠ crossTM 入口（逐字差 3 处：left 只有 1 个 hz vs 2 个；读头 hw vs 要求 hd∉{hk1,hz,hw}；更根本是 cross 搬左带的 hw^c 而 rm2 吐的 hw^n 在右带）⇒ 顺序或桥机未定
 剩：①三条 δ 不出块 bound 引理（rmδ_lt / addUδ_lt / mulUδ_lt）→ 各套 run_shift 10 行 ②rm2→cross 的顺序/桥机先定 ③mulU 块改宽后重跑 9 条单步引理
 踩坑：TM.move 参数序是 (s,l,a,r,d)；δ 等式用 show 形态（(singleTM n c).δ = singleδ 是 defeq 但 simp 展开结构会打破 halted 前提）；¬halted 别交给 omega
+== D30 追加 ==
+SingleFix.lean 全绿（EXIT=0；axioms 全 ⊆ propext/Classical.choice/Quot.sound）：singleδ2/singleTM2 相表修正（mulU 块 [0,31)，后四相基址 +21，停机 70+c+n；相接 9→40 而非 9→19，因为 19 落进 mulU 块）+ 11 条单步/相接引理 + 三条 bound（mulUδ_lt q<31→<31 用 interval_cases+fin_cases+decide；addUδ_lt q<10→<10 同法；rmδ_lt 无条件 ≤ 11+c 用 if 链+omega）+ step_shift2/run_shift2（run_shift 同证明、停机常数换 70+c+n）+ 五条实例（cross 完全放电，前四条只剩 hsafe）
+rm2→cross 判定：顺序换不动，必须桥机。障碍三条机器检查：cross 入口左带要 hz::hz::(K++L) 而 rm2 出口只有 hz::P'（rm2_exit_left_shallow：P'=[] 时 left=[hz]）；rm2 出口读头是块内格 hw（rm2_exit_head_is_block）⇒ cross 入口条件 hd∉{hk1,hz,hw} 恒假（rm2_exit_head_blocks_cross）。重排也不行：五相出口全部把块留在右带，拿不到 left 上的 hw^c
+剩：①hsafe ×4（从 mulU_run/addU_run/roundMove_run 的分段中间态拼 ∀j；mulU/addU 没有 noHalt 引理，δ 0 hz 直接 accept，必须带带形）②tailIn（或镜像的 crossR）定形并证 run ③8 条 switch 拼装
+踩坑：move_state 在 SingleRun 命名空间（CrossMove 的同名引理签名不同会抢解析）；0+q / 0+(δ).1 非 rfl（Nat.add 对第二参数递归）要 simpa/omega；q≠mulU.accept 不能用 simpa 变 q≠9（结构投影不展开）用 fun h => h1 h；cfH 0 L (replicate an hw ++ …) 在 an 未 cases 时不归约，.left/.head 的 rfl 会失败
