@@ -2737,4 +2737,16 @@ theorem tick_carry_k {d n : ℕ} (hn : 2 ≤ n) (O : List Bool → Bool) (j k b�
       rw [ih (j + 1)]
       rw [show j + 1 + (k' + 1) = j + (k' + 1 + 1) from by omega]
 
+/-- **一整 tick（非溢出）**：`k` 个满位进位 + 一位加一，回到层 0，发一个 `true`。 -/
+theorem tick_one {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool → Bool) (j k b : ℕ)
+    (hb : b + 1 < n) (bs : List ℕ) (buf : List Bool) :
+    (odoTM d).orun O (k * (3 * n + 3) + (2 * b + (j + k) * (n + 1) + 2 * d + 6))
+        (tickCfgJ d n j (List.replicate k (n - 1) ++ b :: bs) buf)
+      = tickCfgJ d n 0 (List.replicate (j + k) 0 ++ (b + 1) :: bs) (buf ++ [true]) := by
+  rw [OTM.orun_add]
+  rw [show (odoTM d).orun O (k * (3 * n + 3))
+        (tickCfgJ d n j (List.replicate k (n - 1) ++ b :: bs) buf)
+      = tickCfgJ d n (j + k) (b :: bs) buf from tick_carry_k hn O j k b (by omega) bs buf]
+  rw [tick_end_step hn hd O (j + k) b (by omega) hb bs buf]
+
 end PvsNP
