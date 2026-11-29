@@ -129,3 +129,21 @@ decide 小例 5 条：(a,n)=(0,0)/(1,0)/(2,1)/(0,2) 三个步数，加 1 条 桥
 符号用途表见 NOTES_D13_INIT.md §4（markO=hy, markZ=hj，均复用 HeadTM3 既有格子）
 没做（超出本棒范围）：整条流水线步数闭式、终点 accept、iterStep 出口复位后再取数
 零 sorry/admit；公理 ⊆ {propext, Quot.sound}；已存在 .lean 一个字未改。
+
+===== D14（出口再转码机 PvsNP/IterRepack.lean）=====
+repackTM              : := InitBridge.initTM（同一台改写机，不新增符号用途，hy/hj/hm 不碰）
+repack_run            : run (2*(a+n)+3) (roundIn a n L) = cfH 0 L (blocks [a,n] ++ [])
+                        （iterStep 出口形 → 下一拍取数入口：工作区 + 未读流）        [propext, Quot.sound]
+repack_noHalt         : 任意步 ¬ halted（状态恒 ∈{0,1,2}，4 不可达）                   [propext, Quot.sound]
+repack_run_state      : 状态不变式 {0,1,2}（initδ 输出状态逐分支 split）                [propext]
+repack_stay           : 出口形（ho/hz 打头）是不动点，多跑 k 步不变                     [propext]
+fullStep_run          : fullStep a n c (roundIn a n L)
+                        = cfH 0 (hz :: hz^{a+n+1} ++ L) (blocks [a*n+c, n] ++ [])      [propext, choice, Quot.sound]
+fullStep_take_run     : 再 readAll [a*n+c,n] → cfH 0 (wsOf [a*n+c,n] …) []              [同上]
+fullStepsK_run        : K 拍：repack (runK n c K a (roundIn a n L))
+                        = cfH 0 (hzPrefixK n c K a ++ L) (blocks [accK n c K a, n] ++ []) [同上]
+步数：repackSteps 2*(a+n)+3；fullStepSteps = iterStepSteps + 2*(a*n+c+n)+3；
+      fullTakeSteps = fullStepSteps + (a*n+c+2) + (n+2)；fullStepsKSteps = iterStepsK + repackSteps(accK)
+decide 小例 4 条：(0,0)/(1,0) 两口径 + 字面 [ho,hz,hz] + (2,1) + 出口不动点
+没做：取数后平铺工作区 → roundIn 的逆转码（一元块合成）、整条流水线步数闭式、终点 accept
+零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 未改。
