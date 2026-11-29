@@ -63,6 +63,7 @@ open PvsNP.SegOut3
 open PvsNP.DropSegOut3
 open PvsNP.Read3TM (out3)
 open PvsNP.SkipDyn (hctr)
+open PvsNP.Fetch3H
 
 set_option autoImplicit false
 set_option maxHeartbeats 2000000
@@ -371,5 +372,175 @@ theorem segOut3_run_pad_guard (q q' K p : ℕ) (hq' : 1 ≤ q') (hK : 1 ≤ K) (
   rw [run_pad_weak segOut3TM (2 * K + 2 * q + 2 * q' + 10) ⟨0, srcSeg q q' K, x, r0⟩
     (List.replicate p hz) hguard, segOut3_run q q' K hq' hK x r0]
 
+/-! ## 4. `entryL` 的 pad 账：垫深端空白 = 把 `n` 加大 -/
+
+/-- **`entryL` 深端垫片**：`entryL (n+m)` 就是 `entryL n` 往深端垫 `m` 格空白。 -/
+theorem entryL_pad (n m q q' : ℕ) :
+    entryL (n + m) q q' = entryL n q q' ++ List.replicate m hz := by
+  have h1 : entryL (n + m) q q'
+      = List.reverse (List.replicate (q + 1) ho ++ [hz] ++ List.replicate q' hw ++ [hz])
+        ++ List.replicate m hz ++ List.replicate n hz := by
+    simp only [entryL, List.replicate_add, List.reverse_append, List.reverse_replicate,
+      List.append_assoc]
+  have h2 : entryL n q q'
+      = List.reverse (List.replicate (q + 1) ho ++ [hz] ++ List.replicate q' hw ++ [hz])
+        ++ List.replicate n hz := by
+    simp only [entryL, List.reverse_append, List.reverse_replicate, List.append_assoc]
+  have hfin : List.replicate m hz ++ List.replicate n hz
+      = List.replicate n hz ++ List.replicate m hz := by
+    rw [← List.replicate_add, ← List.replicate_add, Nat.add_comm m n]
+  rw [h1, h2, List.append_assoc, hfin, ← List.append_assoc]
+
+/-! ## 5. ③ 整链：四段步数 + 一条总账 -/
+
+/-- 删格段步数（`iterSteps` 那条）。 -/
+abbrev dropSteps (q q' g' dcode K : ℕ) : ℕ :=
+  iterSteps (delBlk dcode g').length (delBlk dcode g').length
+    (List.replicate q' ho ++ ([hz] ++ (List.replicate (q + 1) ho
+      ++ List.replicate K hx))).length + 2
+
+/-- 搬运段步数。 -/
+abbrev segSteps (q q' K : ℕ) : ℕ := 2 * K + 2 * q + 2 * q' + 10
+
+/-- 状态段步数。 -/
+abbrev stepSteps (W g' q q' v u : ℕ) (vsL vsR : List ℕ) : ℕ :=
+  stepsPS W g' q' v u vsL vsR + 1 + stepsSSt q q'
+
+/-- **整链总步数**（四段相加，显式）。 -/
+abbrev chainSteps (N₁ q q' g' dcode K W v u : ℕ) (vsL vsR : List ℕ) : ℕ :=
+  N₁ + dropSteps q q' g' dcode K + segSteps q q' K + stepSteps W g' q q' v u vsL vsR
+
+/-- **删格段步数闭式**：`iterSteps_closed` 把 `dropSteps` 收成一条乘积式。 -/
+theorem dropSteps_closed (q q' g' dcode K : ℕ) :
+    iterSteps (delBlk dcode g').length (delBlk dcode g').length
+        (List.replicate q' ho ++ ([hz] ++ (List.replicate (q + 1) ho
+          ++ List.replicate K hx))).length + 2
+      = 2 * ((dcode + g' + 2) * ((dcode + g' + 2)
+          + (List.replicate q' ho ++ ([hz] ++ (List.replicate (q + 1) ho
+            ++ List.replicate K hx))).length))
+        + 4 * (dcode + g' + 2) - (dcode + g' + 2) * (dcode + g' + 2) + 2 := by
+  have h := iterSteps_closed (delBlk dcode g').length (delBlk dcode g').length
+    (List.replicate q' ho ++ ([hz] ++ (List.replicate (q + 1) ho
+      ++ List.replicate K hx))).length (le_refl _)
+  rw [delBlk_length] at h ⊢
+  omega
+
+/-- **③ 整链 `stepRTM_full_run`**：读表 → 删格 → 搬运 → 状态段。
+
+* 四段真跑各一条等式（四台机状态类型不同，所以是四条 run + 三个带形接口）；
+* 总步数 = `chainSteps`（定义即四段相加，见 `chainSteps`）；
+* 出口 `PadEq pad` 对齐旧机口径（旧机出口左带 = `exitL (K+1)`，新链 = `exitL (K+1+pad)`；
+  C8 `stepFetch_final_run` 已把它接到旧机 `stepHTM` 出口上）。 -/
+theorem stepRTM_full_run
+    (N₁ : ℕ) (c₁ : Cfg (ℕ ⊕ ℕ) ΓH)
+    (q q' g' dcode K p₀ W v u : ℕ) (vsL vsR : List ℕ) (x : ΓH) (rest R₀ : List ΓH)
+    (hR₀ : R₀ = rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest)
+    (hf : fetch3HTM.run N₁ c₁
+      = ⟨fetchHalt, out3 q' g' dcode (ctrSeg q K), hs, x :: R₀⟩)
+    (hq' : 1 ≤ q') (hK : 1 ≤ K)
+    (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hg1 : 1 ≤ g') :
+    -- ① 读表
+    (fetch3HTM.run N₁ c₁
+      = ⟨fetchHalt, out3 q' g' dcode (ctrSeg q K), hs, x :: R₀⟩) ∧
+    -- ② 删格
+    (dropTM.run (dropSteps q q' g' dcode K)
+      (dropEntry q q' g' dcode K p₀ x R₀)
+      = ⟨(0, DPh.halt),
+          srcSeg q q' K ++ List.replicate (p₀ + (delBlk dcode g').length) hz, x, R₀⟩) ∧
+    -- ③ 搬运
+    (segOut3TM.run (segSteps q q' K)
+      ⟨0, srcSeg q q' K ++ List.replicate (p₀ + (delBlk dcode g').length) hz, x, R₀⟩
+      = ⟨6, entryL (K + 1 + (p₀ + (delBlk dcode g').length)) q q', hs, R₀⟩) ∧
+    -- ④ 状态段
+    (stepRTM.run (stepSteps W g' q q' v u vsL vsR)
+      ⟨Sum.inl PS.pre, entryL (K + 1 + (p₀ + (delBlk dcode g').length)) q q', hs, R₀⟩
+      = ⟨Sum.inr SSt.done, exitL (K + 1 + (p₀ + (delBlk dcode g').length)) q q', hs,
+          rtPayload W g' u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩) ∧
+    -- 出口口径：与旧机 `exitL (K+1)` 只差深端 `hz^pad`
+    PadEq (p₀ + (delBlk dcode g').length)
+      (tapH (⟨Sum.inr SSt.done, exitL (K + 1) q q', hs,
+          rtPayload W g' u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩
+        : Cfg (PS ⊕ SSt) ΓH))
+      (tapH (⟨Sum.inr SSt.done, exitL (K + 1 + (p₀ + (delBlk dcode g').length)) q q', hs,
+          rtPayload W g' u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩
+        : Cfg (PS ⊕ SSt) ΓH)) := by
+  subst hR₀
+  refine ⟨hf, ?_, ?_, ?_, ?_⟩
+  · -- ② 删格
+    exact dropEntry_run q q' g' dcode K p₀ x
+      (rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest)
+  · -- ③ 搬运（`entryL (K+1) ++ hz^pad = entryL (K+1+pad)`）
+    rw [segOut3_run_pad q q' K (p₀ + (delBlk dcode g').length) hq' hK x
+      (rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest),
+      ← entryL_pad (K + 1) (p₀ + (delBlk dcode g').length) q q']
+  · -- ④ 状态段（`n := K+1+pad`）
+    exact stepRTM_run_right (K + 1 + (p₀ + (delBlk dcode g').length)) q q' W g' v u vsL vsR rest
+      (by omega) hW hWg hv hg1 hq'
+  · -- 出口 PadEq
+    exact ⟨rfl, rfl, exitL_pad (K + 1) q q' (p₀ + (delBlk dcode g').length)⟩
+
+/-! ## 6. `decide` 小实例 -/
+
+/-- `decide`：`entryL` 深端垫两格 = 把 `n` 从 1 加到 3。 -/
+theorem demo_entryL_pad :
+    entryL 3 1 1 = entryL 1 1 1 ++ List.replicate 2 hz := by decide
+
+/-- `decide`：`out3` 出口左带的 `tail` 正好是删格区本体（近端 `hz` 被摘掉）。 -/
+theorem demo_out3_tail :
+    (out3 1 0 0 [hz, ho]).tail = delBlk 0 0 ++ (List.replicate 1 ho ++ [hz, ho]) := by
+  decide
+
+/-- `decide`：删格段步数闭式在 `dcode=2, g'=1, q=1, q'=1, K=1` 上取值一致（非空洞）。 -/
+theorem demo_dropSteps_closed :
+    dropSteps 1 1 1 2 1
+      = 2 * ((2 + 1 + 2) * ((2 + 1 + 2)
+          + (List.replicate 1 ho ++ ([hz] ++ (List.replicate (1 + 1) ho
+            ++ List.replicate 1 hx))).length))
+        + 4 * (2 + 1 + 2) - (2 + 1 + 2) * (2 + 1 + 2) + 2 := by
+  dsimp only [dropSteps]
+  rw [dropSteps_closed]
+
+/-- `decide`：搬运段 pad 版真跑一例（`q=1, q'=1, K=1, p=2`，16 步）。 -/
+theorem demo_segOut3_run_pad :
+    segOut3TM.run (2 * 1 + 2 * 1 + 2 * 1 + 10)
+      ⟨0, srcSeg 1 1 1 ++ List.replicate 2 hz, hw, []⟩
+      = ⟨6, entryL 2 1 1 ++ List.replicate 2 hz, hs, []⟩ := by decide
+
+/-- `decide`：① 的整段真跑（`dcode=0, g'=0, q=0, q'=1, K=0, p₀=0`）：
+从接口入口跑 30 步，出口 = `srcSeg 0 1 0 ++ hz^2`。 -/
+theorem demo_dropEntry_run :
+    dropTM.run (dropSteps 0 1 0 0 0)
+      (dropEntry 0 1 0 0 0 0 hw [])
+      = ⟨(0, DPh.halt), srcSeg 0 1 0 ++ List.replicate 2 hz, hw, []⟩ := by
+  decide
+
+/-- **整链总步数闭式**：删格段也收成乘积后，四段一条显式总和。 -/
+theorem chainSteps_closed (N₁ q q' g' dcode K W v u : ℕ) (vsL vsR : List ℕ) :
+    chainSteps N₁ q q' g' dcode K W v u vsL vsR
+      = N₁
+        + (2 * ((dcode + g' + 2) * ((dcode + g' + 2)
+            + (List.replicate q' ho ++ ([hz] ++ (List.replicate (q + 1) ho
+              ++ List.replicate K hx))).length))
+          + 4 * (dcode + g' + 2) - (dcode + g' + 2) * (dcode + g' + 2) + 2)
+        + (2 * K + 2 * q + 2 * q' + 10)
+        + (stepsPS W g' q' v u vsL vsR + 1 + stepsSSt q q') := by
+  dsimp only [chainSteps, dropSteps, segSteps, stepSteps]
+  rw [dropSteps_closed]
+
 end StepChainFinal
 end PvsNP
+
+/-! ## 7. 审计 -/
+
+#print axioms PvsNP.StepChainFinal.out3_exit_to_dropEntry
+#print axioms PvsNP.StepChainFinal.dropEntry_run
+#print axioms PvsNP.StepChainFinal.step_pad_weak
+#print axioms PvsNP.StepChainFinal.run_pad_weak
+#print axioms PvsNP.StepChainFinal.segOut3_run_pad
+#print axioms PvsNP.StepChainFinal.segOut3_run_pad_guard
+#print axioms PvsNP.StepChainFinal.entryL_pad
+#print axioms PvsNP.StepChainFinal.dropSteps_closed
+#print axioms PvsNP.StepChainFinal.chainSteps_closed
+#print axioms PvsNP.StepChainFinal.stepRTM_full_run
+#print axioms PvsNP.StepChainFinal.demo_dropEntry_run
+#print axioms PvsNP.StepChainFinal.demo_segOut3_run_pad
