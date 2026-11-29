@@ -333,6 +333,81 @@ theorem certEnum_accepts_iff_exists_reject (B : TM Qb (Option Bool)) (hblank : B
       by rw [TM.run_add, hrun1]
          exact EnumLoop.loop_round_full_reject B hblank hne (cand m k₀) t hbody hsafe⟩
 
+/-- **段 3 的完整机器账**：内层机干净 + 有预算 ⇒ 枚举机必在
+`2^m(b+2m+7)+b+m+2` 步内停机，且全程空间 `≤ m+2`（两出口都算）。
+
+这条把 `CertSearchable` 要的三件事（停机 / 空间 / 语义）里的前两件在 TM 层交齐：
+语义由 `certEnum_accepts_iff_exists_reject` 给。 -/
+theorem certEnum_halts_space (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (b m : ℕ) (hclean : InnerCleanBudget B b m) :
+    ∃ K, K ≤ 2 ^ m * (b + 2 * m + 7) + b + m + 2 ∧
+      (EnumLoop.loopTM B).halted ((EnumLoop.loopTM B).run K (certEnumInit B m)) ∧
+      ∀ i ≤ K, ((EnumLoop.loopTM B).run i (certEnumInit B m)).space ≤ m + 2 := by
+  classical
+  by_cases hex : ∃ bs : List Bool, bs.length = m ∧ Rejects B bs
+  · -- 找到分支：最小被拒候选
+    obtain ⟨bs, hlen, t', hrej⟩ := hex
+    have hexk : ∃ k, k < 2 ^ m ∧ Rejects B (cand m k) := by
+      obtain ⟨k, hk, hc⟩ := cand_surj hlen
+      exact ⟨k, hk, by rw [hc]; exact ⟨t', hrej⟩⟩
+    set k₀ := Nat.find hexk with hk₀def
+    have hspec : k₀ < 2 ^ m ∧ Rejects B (cand m k₀) := Nat.find_spec hexk
+    have hmin : ∀ j < k₀, ¬(j < 2 ^ m ∧ Rejects B (cand m j)) :=
+      fun j hj => Nat.find_min hexk hj
+    have hpre : InnerAcceptPrefix B b m k₀ := by
+      intro k hk s hslen hinc
+      have hk2 : k < 2 ^ m := lt_trans hk hspec.1
+      have hsc : cand m k = s := by
+        have : some (cand m k) = some s := (cand_inc hk2).symm.trans hinc
+        exact Option.some.inj this
+      obtain ⟨t, ht, hstop, hsafe⟩ := hclean s hslen
+      rcases hstop with hacc | hrej'
+      · exact ⟨t, ht, hacc, hsafe⟩
+      · exact absurd ⟨hk2, by rw [hsc]; exact ⟨t, hrej'⟩⟩ (hmin k hk)
+    obtain ⟨t, ht, hstop, hsafe⟩ := hclean (cand m k₀) (cand_len hspec.1)
+    obtain ⟨t'', hrej''⟩ := hspec.2
+    have hbody : B.run t (EnumLoop.homeAt B.start (cand m k₀))
+        = EnumLoop.homeAt B.reject (cand m k₀) :=
+      first_halt_reject hsafe hstop hrej''
+    obtain ⟨K1, hK1, hrun1, hsafe1⟩ :=
+      certEnum_run_prefix B hblank b m k₀ hpre k₀ (le_refl k₀) (cand m k₀) (cand_inc hspec.1)
+    have hpos : 0 < 2 ^ m := pow_pos (by decide) m
+    refine ⟨K1 + (t + 1), by nlinarith, ?_, ?_⟩
+    · rw [TM.run_add, hrun1,
+        EnumLoop.loop_round_full_reject B hblank hne (cand m k₀) t hbody hsafe]
+      exact Or.inl (EnumLoop.homeAt_state_self (Sum.inr 4) (cand m k₀))
+    · have hfin : ((EnumLoop.loopTM B).run (K1 + (t + 1)) (certEnumInit B m)).space ≤ m + 2 := by
+        rw [TM.run_add, hrun1]
+        have h1 : ((EnumLoop.loopTM B).run (t + 1)
+            (EnumLoop.homeAt (Sum.inl B.start) (cand m k₀))).space
+            ≤ (cand m k₀).length + 2 := by
+          rw [EnumLoop.loop_round_full_reject B hblank hne (cand m k₀) t hbody hsafe]
+          exact homeAt_space_le (Sum.inr 4) (cand m k₀)
+        rw [cand_len hspec.1] at h1
+        exact h1
+      exact run_space_le_of_final (EnumLoop.loopTM B) _ hfin
+  · -- 穷尽分支：所有候选干净接受
+    push_neg at hex
+    have hacc : ∀ (bs : List Bool), bs.length = m →
+        ∃ t, t ≤ b ∧ B.run t (EnumLoop.homeAt B.start bs) = EnumLoop.homeAt B.accept bs ∧
+          ∀ i < t, (B.run i (EnumLoop.homeAt B.start bs)).state ≠ B.accept ∧
+            (B.run i (EnumLoop.homeAt B.start bs)).state ≠ B.reject := by
+      intro bs hlen
+      obtain ⟨t, ht, hstop, hsafe⟩ := hclean bs hlen
+      rcases hstop with hacc | hrej'
+      · exact ⟨t, ht, hacc, hsafe⟩
+      · exact absurd ⟨t, hrej'⟩ (hex bs hlen)
+    obtain ⟨K, hK, hrun, -⟩ := certEnum_run_exhausted B hblank b m hacc
+    have hpos : 1 ≤ 2 ^ m := Nat.one_le_two_pow
+    refine ⟨K, by nlinarith [Nat.sub_le (2 ^ m) 1], ?_, ?_⟩
+    · rw [hrun]
+      exact Or.inr rfl
+    · have hfin : ((EnumLoop.loopTM B).run K (certEnumInit B m)).space ≤ m + 2 := by
+        rw [hrun]
+        simp [Cfg.space]
+      exact run_space_le_of_final (EnumLoop.loopTM B) _ hfin
+
 end PvsNP
 
 #print axioms PvsNP.bitCounter_run
@@ -345,3 +420,4 @@ end PvsNP
 #print axioms PvsNP.certEnum_accepts_only_on_witness
 #print axioms PvsNP.cand_inc
 #print axioms PvsNP.certEnum_accepts_iff_exists_reject
+#print axioms PvsNP.certEnum_halts_space

@@ -8,7 +8,8 @@
 |---|---|---|
 | 1 | `bitCounterTM` + `bitCounter_run/_at/_enum_complete/_space` | ✅ EXIT=0，零 sorry， axioms `[propext, Classical.choice, Quot.sound]` |
 | 2 | `certWriteTM`（计数器值 → 候选证书 → 跑内层判定 `p.eval m`） | ❌ 未造（见缺口 A/B） |
-| 3 | `certEnumTM` = 计数器 ▸ 内层机循环；两出口 | ✅ 前缀版已证：`certEnum_run_prefix` / `certEnum_run_found`（修复缺口 C）/ `certEnum_run_exhausted` / `certEnum_accepts_only_on_witness`；EXIT=0、零 sorry |
+| 3 | `certEnumTM` = 计数器 ▸ 内层机循环；两出口 | ✅ `certEnum_run_prefix` / `certEnum_run_found`（修复缺口 C）/ `certEnum_run_exhausted` / `certEnum_accepts_only_on_witness` / `certEnum_halts_space`；EXIT=0、零 sorry |
+| 3b | `certEnum_halts_space`：两出口都停机，步数 `≤ 2^m(b+2m+7)+b+m+2`，空间 `≤ m+2` | ✅ |
 | 4 | 语义核心 `certEnum_accepts_iff_exists_reject` | ✅ 已证（TM 层：接受 ⟺ 存在长度 m 的被拒候选） |
 | 4 | `certSearchable_codeOracle2` / `sliceGapStrictForO_full` | ❌ 未交付（依赖缺口 A/D 的机器层） |
 
