@@ -114,3 +114,20 @@ lake env lean PvsNP/ExactBlockD1.lean   # → EXIT=0，零 error，零 sorry
    * 然后本文件的 E 段把尾巴换成 `d` 个 `true` + `false`（现在硬编码 1 个），再接 `codeEmitOTM`；
    * `d = 0` 不需要新机器：预算 `n^0 + 0 = 1`，只要发 `unary 1 = [true,false]`（本文件的空输入支路已经会发这一对）。
    所以 `d ≥ 2` 的工作量集中在**一台嵌套循环机**（约 300–500 行，含步数账），核机器其余部分可原样复用。
+
+## 5. 追加：集合口径的 `d = 1` 切片
+
+`pspace_d1_slice_subset_oracleP_codeOracle2`：
+
+```
+{L | ∃ s, s.d = 1 ∧ ∀ x, x ∈ L ↔ acceptsInSpace s.M x (|x|+1) = true} ⊆ OracleP codeOracle2
+```
+
+证明是 `exactPrinter.exactQueryPrinterAt_of_prints` 直接套
+`exactQueryPrinter_of_one`（不经 `PSPACE` 这个集合，也不需要 `∀ s`）。同样只用
+`propext / Classical.choice / Quot.sound`。
+
+文件末尾 `#print axioms` 覆盖：`core_tail_run`、`core_run_cons`、`core_run_nil`、
+`exactBlock_run`、`exactBlockOTM_run`、`printsExactQueryAt_succ`、
+`exactQueryPrinter_of_one`、`printsExactQuery_of_one`、
+`pspace_subset_oracleP_codeOracle2_d1`、`pspace_d1_slice_subset_oracleP_codeOracle2`。
