@@ -1081,7 +1081,7 @@ theorem copySpan_correct (d : ℕ) (hd : 2 ≤ d) (b : Bool) (bs : List Bool)
             ++ (List.replicate (bs.length + 1) none ++ after))⟩)).drop (l.length + d)
       = (some b :: bs.map some) ++ after := by
   rw [copySpan_run d hd b bs l after hlen ha]
-  simp only [tapeOf, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
+  simp only [tapeOf, List.reverse_append, List.reverse_cons, List.nil_append,
     List.cons_append, List.reverse_reverse, List.append_assoc]
   rw [show l.length + d = (List.reverse l).length + d from by rw [List.length_reverse]]
   rw [drop_append_length_add]
