@@ -33,6 +33,7 @@ F14 的 `hblk` 出口是 `⟨pending, [], blank, z⟩`（**头在空白、查询
 | **`askRoundB_run_at_reject`** | 对偶（出口写 `fal`；多一条 `S.accept ≠ S.reject`） | propext, Quot.sound |
 | `qSub3F_block_yes / _no` | 块 `1::rest` / `2::rest` 上的子机结论（喂上面两条） | — |
 | **`askRoundB_qSub3_depends`** | 同一台 `askRoundB M ask qSub3F 1 2`：两条查询 ⇒ 出口头格 `1` vs `2`，且两出口格局 `≠` | propext, Quot.sound |
+| `askRoundB_qSub3_literal_depends` | `decide` 内核直算：`litOuter`（F14）9 步 `[true] ⇒ head 1`、`[false] ⇒ head 2` | （无） |
 
 `Classical.choice` 只从 `acceptsInSpace`（`configCount` 的 `configCount`/`decide` 链）进来，
 和 F13 `qSub_spec` 的账一样；两条 `askRoundB` 定理**不需要**它。

@@ -358,6 +358,18 @@ theorem askRoundB_qSub3_depends {Q : Type} [DecidableEq Q] (M : TM Q (Fin 3)) (a
     intro hh
     cases hh
 
+/-! ### 3.2 具体小例（`decide` 内核直算，9 步） -/
+
+/-- **字面小例**：用 F14 的 `litOuter`（`start = 0 = ask`、`t = 0`、`k = 0`），
+`askRoundB litOuter 0 qSub3F 1 2` 跑 `0+1+(0+2)+(1+2+1)+1+1 = 9` 步：
+`[true]`（块首 `1`）⇒ 出口头格 `1`；`[false]`（块首 `2`）⇒ 出口头格 `2`。 -/
+theorem askRoundB_qSub3_literal_depends :
+    ((askRoundB AskSubFin3.litOuter 0 qSub3F (1 : Fin 3) 2).run 9
+        ((askRoundB AskSubFin3.litOuter 0 qSub3F (1 : Fin 3) 2).init [true])).head = 1 ∧
+      ((askRoundB AskSubFin3.litOuter 0 qSub3F (1 : Fin 3) 2).run 9
+        ((askRoundB AskSubFin3.litOuter 0 qSub3F (1 : Fin 3) 2).init [false])).head = 2 := by
+  refine ⟨?_, ?_⟩ <;> decide
+
 end AskSubFin3Wire
 
 end PvsNP
