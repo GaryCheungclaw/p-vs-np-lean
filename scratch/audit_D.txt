@@ -550,3 +550,16 @@ singleδ4 = singleδ3，只改块 [65+c+n, 70+c+n) 两处：
 - step_agree45 / run_agree45
 - singleTM5_run / iterStep_single ★（mod (1)：∀ i < singleSteps, TM4.run i 的 state < 70+c+n）
 剩余（与相六无关）：(1) singleδ4 在 [0,70+c+n] 闭合 + 排掉 =70+c+n ⟹ 去掉单条前提
+
+=== D46 (2026-11-29) 消掉 singleTM5_run 前提（相一~五不停机）===
+绿：PvsNP/SingleClosed.lean EXIT=0；零 sorry/admit；axioms ⊆ {propext, Quot.sound, Classical.choice}。
+- lift_fst_le / singleδ2_le / singleδ3_le / singleδ4_else / singleδ4_le（像 ≤ 70+c+n，无条件）
+- singleTM4_step_le / singleTM4_run_le（单步/全程不变式 ≤ 70+c+n）
+- roundIn_state（入口态 0）/ singleTM4_penult ★（run (singleSteps-1) 态 = 69+c+n）
+- singleTM4_run_below ★ 无条件：∀ i < singleSteps, run i 的 state < 70+c+n
+  （反证：早停 ⇒ run_of_halted 冻结 ⇒ 与 penult 的 69+c+n 冲突）
+- singleTM5_run' ★ / iterStep_single' ★（无条件回填）
+- roundSteps5_eq：roundSteps5 = roundSteps + 1
+剩余：D44 那条唯一前提已清零，本范围无剩余。
+pitfall: rw 顺手 rfl 收掉目标后紧接 omega 会 "No goals" → 用 `; all_goals omega`；
+          (cfH 0 L t).state 不能 exact Nat.zero_le（cfH 在非 cons 上 stuck）→ 先 cases t <;> rfl

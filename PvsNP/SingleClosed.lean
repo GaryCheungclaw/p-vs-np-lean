@@ -217,5 +217,34 @@ theorem singleTM4_run_below (n c a : ℕ) (ha : 1 ≤ a) (hc : 1 ≤ c) (hn : 1 
     exact absurd heq (by simp)
   omega
 
+/-! ## 3. 回填：无条件的 `singleTM5_run'` / `iterStep_single'` -/
+
+/-- **`singleTM5_run'`**：整趟（相一~五 + 相六合并版）**无条件**端点等式。 -/
+theorem singleTM5_run' (n c a : ℕ) (ha : 1 ≤ a) (hc : 1 ≤ c) (hn : 1 ≤ n)
+    (L : List ΓH) :
+    (PvsNP.SingleFull5.singleTM5 n c).run
+        (PvsNP.IterPhysical.singleSteps a n c + (a*n + c + 1 + n) + 2)
+        (PvsNP.HornerPoly.roundIn a n L)
+      = cfH 0 (hz :: hz :: (List.replicate (a+n) hz ++ L))
+          (List.replicate (a*n + c) hw ++ hx :: (List.replicate n hw ++ [hz])) :=
+  PvsNP.SingleFull5.singleTM5_run n c a ha hc hn L
+    (singleTM4_run_below n c a ha hc hn L)
+
+/-- **`iterStep_single'`**：物理一拍就是**这一台单机**跑 `roundSteps5` 步（无条件）。 -/
+theorem iterStep_single' (n c a : ℕ) (ha : 1 ≤ a) (hc : 1 ≤ c) (hn : 1 ≤ n)
+    (L : List ΓH) :
+    PvsNP.SingleFull5.iterStepS a n c (PvsNP.HornerPoly.roundIn a n L)
+      = PvsNP.IterPhysical.iterStepP a n c (PvsNP.HornerPoly.roundIn a n L) :=
+  PvsNP.SingleFull5.iterStep_single a n c ha hc hn L
+    (singleTM4_run_below n c a ha hc hn L)
+
+/-! ## 4. 步数账：`roundSteps5 = roundSteps + 1` -/
+
+/-- 单机一拍的步数比三段两台（`iterStepP`）多 **正好 1 步**（相六合并的代价）。 -/
+theorem roundSteps5_eq (a n c : ℕ) :
+    PvsNP.SingleFull5.roundSteps5 a n c = PvsNP.IterPhysical.roundSteps a n c + 1 := by
+  unfold PvsNP.SingleFull5.roundSteps5 PvsNP.IterPhysical.roundSteps
+  omega
+
 end SingleClosed
 end PvsNP
