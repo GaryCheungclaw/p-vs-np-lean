@@ -2499,4 +2499,210 @@ theorem run_O4_walk {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (m : ℕ
     rw [ih (c1 :: l)]
     rw [List.replicate_succ, List.cons_append, cons_replicate_shift c1 k (c1 :: l)]
 
+/-! ### 14.2 tick 段格局与两步（进位 / 收尾） -/
+
+/-- `tickL` 去掉首格 `cH` 后的部分。 -/
+def tickT (d n : ℕ) : ℕ → List Γ₅
+  | 0 => List.replicate (d - 1) cX ++ [cC]
+  | j + 1 => List.replicate n c1 ++ cH :: tickT d n j
+
+theorem tickL_cons (d n : ℕ) : ∀ (j : ℕ), tickL d n j = cH :: tickT d n j := by
+  intro j
+  induction j with
+  | zero => rfl
+  | succ k ih =>
+    rw [tickL_succ, ih,
+      show tickT d n (k + 1) = List.replicate n c1 ++ cH :: tickT d n k from rfl]
+
+theorem tickW_length (d n : ℕ) (hd : 1 ≤ d) : ∀ (j : ℕ),
+    (tickW d n j).length = d + j * (n + 1) := by
+  intro j
+  induction j with
+  | zero =>
+    simp only [tickW, List.length_cons, List.length_replicate]
+    omega
+  | succ k ih =>
+    simp only [tickW, List.length_cons, List.length_append, List.length_replicate, ih]
+    ring
+
+/-- tick 段入口格局：`oQ20` 在第 `j+1` 块首格，前 `j` 块已复位成 `1^n`。 -/
+def tickCfgJ (d n j : ℕ) (bs : List ℕ) (buf : List Bool) :
+    OCfg (Fin (2 * d + 31)) Γ₅ :=
+  match bs with
+  | [] => ⟨⟨oQ20 d, tickL d n j, c0, [c0]⟩, buf⟩
+  | b :: bs' => ⟨⟨oQ20 d, tickL d n j, odoHead n b, odoTail n b ++ odoSuf n bs'⟩, buf⟩
+
+theorem replicate_cX_succ_cons (k : ℕ) (L : List Γ₅) :
+    List.replicate (k + 1) cX ++ L = cX :: (List.replicate k cX ++ L) := by
+  rw [List.replicate_succ, List.cons_append]
+
+theorem replicate_c1_succ_cons (k : ℕ) (L : List Γ₅) :
+    List.replicate (k + 1) c1 ++ L = c1 :: (List.replicate k c1 ++ L) := by
+  rw [List.replicate_succ, List.cons_append]
+
+theorem odoBlk_succ_append {n b : ℕ} (hb : b + 1 ≤ n) (R : List Γ₅) :
+    List.replicate (b + 1) cX ++ (List.replicate (n - b - 1) c1 ++ R) =
+      odoBlk n (b + 1) ++ R := by
+  rw [odoBlk, show n - (b + 1) = n - b - 1 by omega, List.append_assoc]
+
+/-- **进位一步**：块 `j+1` 满（`n-1`）时复位它并进到块 `j+2`（`3n+3` 步，不发 `true`）。 -/
+theorem tick_carry_step {d n : ℕ} (hn : 2 ≤ n) (O : List Bool → Bool) (j : ℕ) (b₂ : ℕ)
+    (hb₂ : b₂ < n) (bs : List ℕ) (buf : List Bool) :
+    (odoTM d).orun O (3 * n + 3) (tickCfgJ d n j ((n - 1) :: b₂ :: bs) buf) =
+      tickCfgJ d n (j + 1) (b₂ :: bs) buf := by
+  have hT : odoBlk n b₂ ++ odoSuf n bs = odoHead n b₂ :: (odoTail n b₂ ++ odoSuf n bs) := by
+    rw [odoBlk_eq (n := n) (b := b₂) (by omega) (Nat.le_of_lt hb₂), List.cons_append]
+  have htw : tickL d n j = cH :: tickT d n j := tickL_cons d n j
+  have hexp : List.replicate n cX ++ tickL d n j
+      = cX :: (List.replicate (n - 1) cX ++ tickL d n j) := by
+    have h := replicate_cX_succ_cons (n - 1) (tickL d n j)
+    rw [show (n - 1) + 1 = n from by omega] at h
+    exact h
+  have hpl : cH :: (List.replicate (n - 1) c1 ++ c1 :: (cH :: tickT d n j))
+      = tickL d n (j + 1) := by
+    rw [tickL_succ, htw, replicate_c1_cons_append, show (n - 1) + 1 = n by omega]
+  simp only [tickCfgJ]
+  rw [show odoHead n (n - 1) = cX from odoHead_pos (n := n) (b := n - 1) (by omega),
+    show odoTail n (n - 1) = List.replicate (n - 2) cX ++ [c1] from odoTail_full hn,
+    show odoSuf n (b₂ :: bs) = cH :: (odoBlk n b₂ ++ odoSuf n bs) from rfl]
+  rw [show List.replicate (n - 2) cX ++ [c1] ++ cH :: (odoBlk n b₂ ++ odoSuf n bs)
+      = List.replicate (n - 2) cX ++ c1 :: cH :: (odoBlk n b₂ ++ odoSuf n bs) from by
+    simp only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]]
+  rw [show 3 * n + 3 = n + (1 + ((n - 1 + 2) + (n - 1 + 2))) by omega, OTM.orun_add,
+    show (odoTM d).orun O n ⟨⟨oQ20 d, tickL d n j, cX,
+        List.replicate (n - 2) cX ++ c1 :: cH :: (odoBlk n b₂ ++ odoSuf n bs)⟩, buf⟩
+        = ⟨⟨oQ21 d, List.replicate n cX ++ tickL d n j, cH,
+          odoBlk n b₂ ++ odoSuf n bs⟩, buf⟩ from
+      run_O1_full hn O (tickL d n j) cH (odoBlk n b₂ ++ odoSuf n bs) buf,
+    OTM.orun_add, orun_one,
+    show (odoTM d).ostep O ⟨⟨oQ21 d, List.replicate n cX ++ tickL d n j, cH,
+        odoBlk n b₂ ++ odoSuf n bs⟩, buf⟩
+        = ⟨⟨oQ22 d, List.replicate (n - 1) cX ++ tickL d n j, cX,
+          cH :: (odoBlk n b₂ ++ odoSuf n bs)⟩, buf⟩ from by
+      rw [hexp]
+      exact s_O2_h O (List.replicate (n - 1) cX ++ tickL d n j) cX
+        (odoBlk n b₂ ++ odoSuf n bs) buf,
+    OTM.orun_add,
+    show (odoTM d).orun O (n - 1 + 2) ⟨⟨oQ22 d, List.replicate (n - 1) cX ++ tickL d n j, cX,
+        cH :: (odoBlk n b₂ ++ odoSuf n bs)⟩, buf⟩
+        = ⟨⟨oQ23 d, cH :: tickT d n j, c1,
+          List.replicate (n - 1) c1 ++ cH :: (odoBlk n b₂ ++ odoSuf n bs)⟩, buf⟩ from by
+      rw [htw]
+      exact run_O3_erase O (tickT d n j) (n - 1) (cH :: (odoBlk n b₂ ++ odoSuf n bs)) buf,
+    show (odoTM d).orun O (n - 1 + 2) ⟨⟨oQ23 d, cH :: tickT d n j, c1,
+        List.replicate (n - 1) c1 ++ cH :: (odoBlk n b₂ ++ odoSuf n bs)⟩, buf⟩
+        = ⟨⟨oQ20 d, cH :: (List.replicate (n - 1) c1 ++ c1 :: (cH :: tickT d n j)),
+          odoHead n b₂, odoTail n b₂ ++ odoSuf n bs⟩, buf⟩ from by
+      rw [hT]
+      exact run_O4_walk O (cH :: tickT d n j) (n - 1) (odoHead n b₂)
+        (odoTail n b₂ ++ odoSuf n bs) buf]
+  rw [hpl]
+
+/-- 回位段（`oQ25` → `oQ24`）：左行到 `cC`。 -/
+theorem tick_walkback {d n : ℕ} (O : List Bool → Bool) (j b : ℕ) (r : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).orun O ((b + 1) + (tickW d n j).length + 2)
+        ⟨⟨oQ25 d, List.replicate (b + 1) cX ++ tickL d n j, c1, r⟩, buf⟩
+      = ⟨⟨oQ24 d, [], cC, List.replicate (d - 1) cX ++ cH ::
+          (tickP n j ++ (List.replicate (b + 1) cX ++ c1 :: r))⟩, buf⟩ := by
+  have hw : ∀ y ∈ List.replicate (b + 1) cX ++ tickW d n j, y ≠ cC := by
+    intro y hy
+    rcases List.mem_append.mp hy with h | h
+    · rw [List.eq_of_mem_replicate h]; decide
+    · exact tickW_no_cC d n j y h
+  rw [show List.replicate (b + 1) cX ++ tickL d n j
+      = (List.replicate (b + 1) cX ++ tickW d n j) ++ [cC] from by
+    rw [tickL, List.append_assoc]]
+  rw [show (b + 1) + (tickW d n j).length + 2
+      = (List.replicate (b + 1) cX ++ tickW d n j).length + 2 from by
+    rw [List.length_append, List.length_replicate]]
+  rw [run_OB O (List.replicate (b + 1) cX ++ tickW d n j) c1 r buf (by decide) hw]
+  rw [show (List.replicate (b + 1) cX ++ tickW d n j).reverse ++ c1 :: r
+      = List.replicate (d - 1) cX ++ cH ::
+        (tickP n j ++ (List.replicate (b + 1) cX ++ c1 :: r)) from by
+    rw [List.reverse_append, List.reverse_replicate, tickW_rev]
+    simp only [List.append_assoc, List.cons_append]]
+
+/-- 不满块的前半段：扫描 + 发 `true` + 左行到 `cC`。 -/
+theorem tick_prefix {d n : ℕ} (O : List Bool → Bool) (j b : ℕ) (hb : b < n)
+    (hbn : b + 1 < n) (bs : List ℕ) (buf : List Bool) :
+    (odoTM d).orun O ((b + 1) + 1 + ((b + 1) + (tickW d n j).length + 2))
+        (tickCfgJ d n j (b :: bs) buf)
+      = ⟨⟨oQ24 d, [], cC, List.replicate (d - 1) cX ++ cH ::
+          (tickP n j ++ (List.replicate (b + 1) cX ++ c1 ::
+            (List.replicate (n - b - 2) c1 ++ odoSuf n bs)))⟩, buf ++ [true]⟩ := by
+  simp only [tickCfgJ]
+  rw [show (b + 1) + 1 + ((b + 1) + (tickW d n j).length + 2)
+      = (b + 1) + (1 + ((b + 1) + (tickW d n j).length + 2)) by omega]
+  conv_lhs => rw [OTM.orun_add]
+  rw [show (odoTM d).orun O (b + 1)
+        ⟨⟨oQ20 d, tickL d n j, odoHead n b, odoTail n b ++ odoSuf n bs⟩, buf⟩
+      = ⟨⟨oQ21 d, List.replicate (b + 1) cX ++ tickL d n j, c1,
+          List.replicate (n - b - 2) c1 ++ odoSuf n bs⟩, buf⟩ from
+    run_O1_scan O (tickL d n j) b hb hbn (odoSuf n bs) buf]
+  conv_lhs => rw [OTM.orun_add]
+  rw [orun_one]
+  rw [show (odoTM d).ostep O ⟨⟨oQ21 d, List.replicate (b + 1) cX ++ tickL d n j, c1,
+          List.replicate (n - b - 2) c1 ++ odoSuf n bs⟩, buf⟩
+      = ⟨⟨oQ25 d, List.replicate (b + 1) cX ++ tickL d n j, c1,
+          List.replicate (n - b - 2) c1 ++ odoSuf n bs⟩, buf ++ [true]⟩ from
+    s_O2_1 O (List.replicate (b + 1) cX ++ tickL d n j)
+      (List.replicate (n - b - 2) c1 ++ odoSuf n bs) buf]
+  rw [tick_walkback O j b (List.replicate (n - b - 2) c1 ++ odoSuf n bs) (buf ++ [true])]
+
+/-- **收尾一步**：块 `j+1` 不满（`b+1 < n`）时加一、发 `true`、回位到块 1。 -/
+theorem tick_end_step {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool → Bool) (j : ℕ)
+    (b : ℕ) (hb : b < n) (hbn : b + 1 < n) (bs : List ℕ) (buf : List Bool) :
+    (odoTM d).orun O (2 * b + j * (n + 1) + 2 * d + 6) (tickCfgJ d n j (b :: bs) buf) =
+      tickCfgJ d n 0 (List.replicate j 0 ++ (b + 1) :: bs) (buf ++ [true]) := by
+  have hc1 : c1 :: (List.replicate (n - b - 2) c1 ++ odoSuf n bs)
+      = List.replicate (n - b - 1) c1 ++ odoSuf n bs := by
+    rw [cons_replicate_shift, replicate_c1_cons_append,
+      show n - b - 2 + 1 = n - b - 1 from by omega]
+  have hblk : List.replicate (b + 1) cX ++ (List.replicate (n - b - 1) c1 ++ odoSuf n bs)
+      = odoBlk n (b + 1) ++ odoSuf n bs := odoBlk_succ_append (by omega) (odoSuf n bs)
+  cases j with
+  | zero =>
+    rw [show 2 * b + 0 * (n + 1) + 2 * d + 6
+        = (b + 1) + 1 + ((b + 1) + (tickW d n 0).length + 2) + (d + 1) from by
+      rw [tickW_length d n hd 0]; omega]
+    conv_lhs => rw [OTM.orun_add]
+    rw [tick_prefix O 0 b hb hbn bs buf]
+    simp only [tickP, List.nil_append, List.replicate_zero]
+    rw [show List.replicate (b + 1) cX ++ c1 :: (List.replicate (n - b - 2) c1 ++ odoSuf n bs)
+        = odoHead n (b + 1) :: (odoTail n (b + 1) ++ odoSuf n bs) from by
+      rw [hc1, hblk, odoBlk_eq (n := n) (b := b + 1) (by omega) (by omega), List.cons_append]]
+    simp only [List.replicate_zero, List.nil_append, tickCfgJ]
+    rw [show tickL d n 0 = cH :: (List.replicate (d - 1) cX ++ [cC]) from tickL_zero d n]
+    rw [show d + 1 = (d - 1) + 2 from by omega]
+    rw [run_O5 O [] (d - 1) (odoHead n (b + 1)) (odoTail n (b + 1) ++ odoSuf n bs)
+      (buf ++ [true])]
+  | succ k =>
+    rw [show 2 * b + (k + 1) * (n + 1) + 2 * d + 6
+        = (b + 1) + 1 + ((b + 1) + (tickW d n (k + 1)).length + 2) + (d + 1) from by
+      rw [tickW_length d n hd (k + 1)]; omega]
+    conv_lhs => rw [OTM.orun_add]
+    rw [tick_prefix O (k + 1) b hb hbn bs buf]
+    simp only [List.replicate_succ, List.cons_append, tickCfgJ]
+    rw [show odoHead n 0 = c1 from odoHead_zero n,
+      show odoTail n 0 = List.replicate (n - 1) c1 from odoTail_zero n,
+      show odoSuf n (List.replicate k 0 ++ (b + 1) :: bs)
+        = tickQ n k ++ odoSuf n ((b + 1) :: bs) from odoSuf_zeros n k ((b + 1) :: bs),
+      show odoSuf n ((b + 1) :: bs) = cH :: (odoBlk n (b + 1) ++ odoSuf n bs) from rfl,
+      hc1, ← replicate_cX_succ_cons b (List.replicate (n - b - 1) c1 ++ odoSuf n bs), hblk]
+    rw [show tickP n (k + 1) ++ (odoBlk n (b + 1) ++ odoSuf n bs)
+        = c1 :: (List.replicate (n - 1) c1 ++ (tickQ n k ++ (cH ::
+            (odoBlk n (b + 1) ++ odoSuf n bs)))) from by
+      rw [tickP_split n k]
+      have h := replicate_c1_succ_cons (n - 1)
+        (tickQ n k ++ (cH :: (odoBlk n (b + 1) ++ odoSuf n bs)))
+      rw [show (n - 1) + 1 = n from by omega] at h
+      rw [← h]
+      simp only [List.cons_append, List.singleton_append, List.nil_append, List.append_assoc]]
+    rw [show tickL d n 0 = cH :: (List.replicate (d - 1) cX ++ [cC]) from tickL_zero d n]
+    rw [show d + 1 = (d - 1) + 2 from by omega]
+    rw [run_O5 O [] (d - 1) c1
+      (List.replicate (n - 1) c1 ++ (tickQ n k ++ (cH :: (odoBlk n (b + 1) ++ odoSuf n bs))))
+      (buf ++ [true])]
+
 end PvsNP
