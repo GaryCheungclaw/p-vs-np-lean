@@ -238,3 +238,9 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
   补：askRoundB_qSub3_literal_depends（decide 内核直算，litOuter + 9 步）：[true] ⇒ 出口 head 1，
       [false] ⇒ head 2。
 F16 (2026-11-29): seqBranchK + run(m+1+s) + noHalt + two_eq(判机侧) + writeAnsK —— PvsNP/SeqBranchK.lean，EXIT=0，零 sorry，公理 {propext,Quot.sound}。剩余：run_max(idle 抬步)、two_eq 路侧、writeAnsK↔Fin k 标签接线。
+F17 (2026-11-29): 收尾 F16 三小件 —— PvsNP/SeqBranchKClose.lean（新，245 行，EXIT=0，零 sorry）：
+    ① LaneIdle + step_lane_fix（i=i0 靠停机 if_pos、i≠i0 靠 idle 算 δ）+ run_lane_fix + run_max（m+1+S，S≥s，多前提 hstop）
+    ② two_lane_eq（k=2 路侧，hblank + 两路 idle：停机两档两边都「格局不变」，普通档镜像 M2.step）
+    ③ OutWire：Ctl(k,Qs) 带 out : Fin k、hangHaltK（sub qs 按 nout 打标签）、hangHaltK_step_out/_out_idle/_out_notHalted、
+       routeOut + wire_out_step（seqBranchK 在 inl(inr(out i)) 一步进第 i 路，走 step_bridge）
+    公理 {propext,Quot.sound}（#print axioms 四条全查）。剩余：hangHaltK 的 run 闭式（S 停机态→nout 的映射）、askRoundB 的 k 版整机。
