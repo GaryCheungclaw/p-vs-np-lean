@@ -143,7 +143,7 @@ theorem walk_step_zero_nonblank_state {a : Fin 2} (ha : a ≠ 0) (l r : List (Fi
 
 theorem walk_step_one_state (b : Fin 2) (l r : List (Fin 2)) :
     ((walkTM.toTM).step ⟨1, l, b, r⟩).state = (1 : Fin 3) := by
-  simp [TM.step, TM.halted, TM.move, walkTM]
+  simp [TM.step, TM.halted, walkTM]
 
 theorem walk_state_mem {c : Cfg (Fin 3) (Fin 2)} (t : ℕ)
     (hc : c.state = 0 ∨ c.state = 1) :
