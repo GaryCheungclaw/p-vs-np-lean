@@ -190,3 +190,11 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
   [false,true] ⇒ 头格 2（by decide 内核直算整链 3+2+2+1+1）。公理 {propext}。
   注意扫描方向：Ctl.scan 往左 ⇒ 子机看到的块 = 原头格::原右带（块首格 = 原头格），
   所以内层 inp 必须把 true/false 映到不同带符号（Fin 3: blank=0 / hw=1 / 其余=2）。
+- 【追加 F13】PvsNP/AskSubSpec.lean（新文件，EXIT=0）：
+  §1 qSubF : TM (Fin 4) (Fin 2)（init 头在首符号 ⇒ 不前移，δ0 只挪态、δ1 判 1）；2 步闭式 + 任意步空间 ≤ |z|+2；
+  §2 acceptsInSpaceBound_eq_of_run + runInSpace_eq_run ⇒ qSubF_acceptsInSpace : acceptsInSpace qSubF z (|z|^2+2) = qAns z
+     ⇒ qSub_spec : AskDevice.SubAnswerSpec qAns 2（{k:=4,m:=2,M:=qSubF,d:=0}）。
+  §3 hang_scan_run_exact / hangHalt_pre_run_exact（检测段右带闭式 left.reverse ++ head :: right）
+     + hangHalt_run_at（前提只吃 hbacc z，结论带子 = S.run b …z）。
+  §4 qSubR + hangHalt_run_qSubR_yes（一般形，Fin 2 上恒接受 —— 块首格必非空白，拒绝侧要到 Γ≥3 才有）。
+  公理：qSub_spec/qSubF_acceptsInSpace = {propext, Classical.choice, Quot.sound}；hangHalt_run_at = {propext, Quot.sound}。

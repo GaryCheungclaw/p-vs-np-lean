@@ -158,6 +158,227 @@ theorem qSubF_acceptsInSpace (z : List Bool) :
 theorem qSub_spec : AskDevice.SubAnswerSpec qAns 2 :=
   ⟨{ k := 4, m := 2, M := qSubF, d := 0 }, fun z => qSubF_acceptsInSpace z⟩
 
+/-! ## 3. 逐 `r'` 版：把 `∃ r'` 与带上**实际块**对上
+
+`AskSingle.hangHalt_run` 的 `hbacc : ∀ r', …` 是瓶颈。这里两步：
+
+1. `hang_scan_run_exact` / `hangHalt_pre_run_exact`：检测段的出口右带**闭式**给出
+   （`left.reverse ++ head :: right`），不再是 `∃`；
+2. `hangHalt_run_at`：同一台 `hangHalt`，前提只吃**一个**具体块 `z` 上的子机结论
+   `hbacc z`，出口带子就直接是 `S.run b …z` 的带子。
+-/
+
+open AskSingle
+
+/-- **扫描段闭式**（`hang` 机器）：左带全非空白 ⇒ `k+2` 步后停在 `pending`，
+右带恰为 `l.reverse ++ g :: r`。 -/
+theorem hang_scan_run_exact {Q Γ Qs : Type} [DecidableEq Q] [DecidableEq Γ]
+    [DecidableEq Qs] (M : TM Q Γ) (ask : Q) (S : TM Qs Γ) (l : List Γ) (g : Γ)
+    (r : List Γ) (hl : ∀ a ∈ l, a ≠ M.blank) (hg : g ≠ M.blank) :
+    (AskHang.hang M ask S).run (l.length + 2) ⟨Sum.inr AskHang.Ctl.scan, l, g, r⟩
+      = ⟨Sum.inr AskHang.Ctl.pending, [], M.blank, l.reverse ++ g :: r⟩ := by
+  induction l generalizing g r with
+  | nil =>
+    have h1 : (AskHang.hang M ask S).step ⟨Sum.inr AskHang.Ctl.scan, [], g, r⟩
+        = ⟨Sum.inr AskHang.Ctl.scan, [], M.blank, g :: r⟩ := by
+      have hnh := AskHang.not_halted_scan M ask S ⟨Sum.inr AskHang.Ctl.scan, [], g, r⟩ rfl
+      have hδ : (AskHang.hang M ask S).δ (Sum.inr AskHang.Ctl.scan) g
+          = (Sum.inr AskHang.Ctl.scan, g, Dir.left) := by
+        simp only [AskHang.hang, hg, ↓reduceIte]
+      rw [TM.step, if_neg hnh, hδ]
+      rfl
+    have h2 : (AskHang.hang M ask S).step ⟨Sum.inr AskHang.Ctl.scan, [], M.blank, g :: r⟩
+        = ⟨Sum.inr AskHang.Ctl.pending, [], M.blank, g :: r⟩ := by
+      have hnh := AskHang.not_halted_scan M ask S
+        ⟨Sum.inr AskHang.Ctl.scan, [], M.blank, g :: r⟩ rfl
+      have hδ : (AskHang.hang M ask S).δ (Sum.inr AskHang.Ctl.scan) M.blank
+          = (Sum.inr AskHang.Ctl.pending, M.blank, Dir.stay) := by
+        simp only [AskHang.hang, ↓reduceIte]
+      rw [TM.step, if_neg hnh, hδ]
+      rfl
+    show (AskHang.hang M ask S).run 2 ⟨Sum.inr AskHang.Ctl.scan, [], g, r⟩ = _
+    show (AskHang.hang M ask S).run 1
+      ((AskHang.hang M ask S).step ⟨Sum.inr AskHang.Ctl.scan, [], g, r⟩) = _
+    rw [h1]
+    show (AskHang.hang M ask S).step ⟨Sum.inr AskHang.Ctl.scan, [], M.blank, g :: r⟩ = _
+    rw [h2]
+    simp
+  | cons b l ih =>
+    have hb : b ≠ M.blank := hl b (by simp)
+    have hl' : ∀ a ∈ l, a ≠ M.blank := fun a ha => hl a (by simp [ha])
+    have h1 : (AskHang.hang M ask S).step ⟨Sum.inr AskHang.Ctl.scan, b :: l, g, r⟩
+        = ⟨Sum.inr AskHang.Ctl.scan, l, b, g :: r⟩ := by
+      have hnh := AskHang.not_halted_scan M ask S
+        ⟨Sum.inr AskHang.Ctl.scan, b :: l, g, r⟩ rfl
+      have hδ : (AskHang.hang M ask S).δ (Sum.inr AskHang.Ctl.scan) g
+          = (Sum.inr AskHang.Ctl.scan, g, Dir.left) := by
+        simp only [AskHang.hang, hg, ↓reduceIte]
+      rw [TM.step, if_neg hnh]
+      simp only [hδ]
+      simp [TM.move]
+    rw [show (b :: l).length + 2 = (l.length + 2) + 1 from by simp]
+    rw [show (AskHang.hang M ask S).run ((l.length + 2) + 1)
+          ⟨Sum.inr AskHang.Ctl.scan, b :: l, g, r⟩
+        = (AskHang.hang M ask S).run (l.length + 2)
+            ((AskHang.hang M ask S).step ⟨Sum.inr AskHang.Ctl.scan, b :: l, g, r⟩) from rfl]
+    rw [h1, ih b (g :: r) hl' hb]
+    simp [List.reverse_cons]
+
+/-- **检测段闭式**（`hangHalt` 版）：`t+1+(k+2)` 步后停在 `pending`，
+右带恰为 **检测前**内层格局的 `left.reverse ++ head :: right`。 -/
+theorem hangHalt_pre_run_exact {Q Γ Qs : Type} [DecidableEq Q] [DecidableEq Γ]
+    [DecidableEq Qs] (M : TM Q Γ) (ask : Q) (S : TM Qs Γ)
+    (hbl : M.blank = S.blank) (x : List Bool) (t k : ℕ)
+    (h : ∀ i < t, (M.run i (M.init x)).state ≠ ask ∧ ¬ M.halted (M.run i (M.init x)))
+    (hask : (M.run t (M.init x)).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t (M.init x)).left, a ≠ M.blank)
+    (hlen : (M.run t (M.init x)).left.length = k)
+    (hhead : (M.run t (M.init x)).head ≠ M.blank) :
+    (hangHalt M ask S).run (t + 1 + (k + 2)) ((hangHalt M ask S).init x)
+      = ⟨Sum.inr Ctl.pending, [], M.blank,
+          (M.run t (M.init x)).left.reverse ++ (M.run t (M.init x)).head ::
+            (M.run t (M.init x)).right⟩ := by
+  have hinit : (hangHalt M ask S).init x = mapEmb ((AskHang.hang M ask S).init x) := by
+    cases x <;> rfl
+  have hpre : (AskHang.hang M ask S).run (t + 1 + (k + 2)) ((AskHang.hang M ask S).init x)
+      = ⟨Sum.inr AskHang.Ctl.pending, [], M.blank,
+          (M.run t (M.init x)).left.reverse ++ (M.run t (M.init x)).head ::
+            (M.run t (M.init x)).right⟩ := by
+    have hi : (AskHang.hang M ask S).init x
+        = ⟨Sum.inl (M.init x).state, (M.init x).left, (M.init x).head, (M.init x).right⟩ := by
+      cases x <;> rfl
+    rw [hi, TM.run_add (M := AskHang.hang M ask S) (t + 1) (k + 2),
+      AskHang.run_to_scan M ask S t (M.init x) h hask hacc hrej, ← hlen]
+    exact hang_scan_run_exact M ask S _ _ _ hbuf hhead
+  rw [hinit, AskSingle.run_emb M ask S hbl ((AskHang.hang M ask S).init x) (t + 1 + (k + 2))
+    (hang_detect_prov M ask S x t k h hask hacc hrej hbuf hlen hhead), hpre]
+  rfl
+
+/-- **逐 `r'` 版主定理**：与 `hangHalt_run` 同形，但
+(a) 前提给的是**具体查询块** `z` 上的子机结论 `hbacc z`（不是 `∀ r'`）；
+(b) 前提 `hblk` 把检测段出口与该块对上；
+(c) 结论里带子直接是 `S.run b …z` 的带子（真停机 `Ctl.acc`）。 -/
+theorem hangHalt_run_at {Q Γ Qs : Type} [DecidableEq Q] [DecidableEq Γ]
+    [DecidableEq Qs] (M : TM Q Γ) (ask : Q) (S : TM Qs Γ)
+    (hbl : M.blank = S.blank) (x : List Bool) (t k b : ℕ)
+    (h : ∀ i < t, (M.run i (M.init x)).state ≠ ask ∧ ¬ M.halted (M.run i (M.init x)))
+    (hask : (M.run t (M.init x)).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t (M.init x)).left, a ≠ M.blank)
+    (hlen : (M.run t (M.init x)).left.length = k)
+    (hhead : (M.run t (M.init x)).head ≠ M.blank)
+    (hb : ∀ (r' : List Γ) (i : ℕ), i < b →
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.accept ∧
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.reject)
+    (z : List Γ)
+    (hblk : (hangHalt M ask S).run (t + 1 + (k + 2)) ((hangHalt M ask S).init x)
+      = ⟨Sum.inr Ctl.pending, [], M.blank, z⟩)
+    (hbacc : (S.run b ⟨S.start, [], M.blank, z⟩).state = S.accept) :
+    (hangHalt M ask S).run (t + 1 + (k + 2) + (1 + b + 1)) ((hangHalt M ask S).init x)
+      = ⟨Sum.inr Ctl.acc, (S.run b ⟨S.start, [], M.blank, z⟩).left,
+          (S.run b ⟨S.start, [], M.blank, z⟩).head,
+          (S.run b ⟨S.start, [], M.blank, z⟩).right⟩ := by
+  rw [show t + 1 + (k + 2) + (1 + b + 1) = (t + 1 + (k + 2)) + (1 + b + 1) by omega,
+    TM.run_add, hblk]
+  rw [show 1 + b + 1 = (1 + b) + 1 by omega,
+    AskHang.run_succ (M := hangHalt M ask S) (1 + b),
+    run_dispatch_sub M ask S hbl z b (hb z), hbacc, step_accept M ask S]
+
+/-! ## 4. 一般形字面闭环：`hangHalt` + 右移版子机 `qSubR`（`Fin 2` 带）
+
+`hangHalt` 交接时头在**空白**、查询块在右带，所以子机要「先右移一格再判」（F12 `qSub` 的形态）。
+`qSubR` 就是它在 `Fin 4 × Fin 2` 上的版本；配合 §3 的 `hangHalt_pre_run_exact`，
+「检测段出口带上实际块」这件事不再需要 `decide`，一般形直接闭环。
+-/
+
+/-- 右移版子机（`Fin` 版 `qSub`）：`0` 上右移一格扫进查询块，`1` 上按块首符号判。 -/
+def qSubR : TM (Fin 4) (Fin 2) where
+  start := 0
+  accept := 2
+  reject := 3
+  blank := 0
+  inp := fun b => if b then 1 else 0
+  δ q a :=
+    if q = 0 then (1, a, Dir.right)
+    else if q = 1 then (if a = 1 then 2 else 3, a, Dir.stay)
+    else (q, a, Dir.stay)
+
+theorem qSubR_step0 (a : Fin 2) (b : Fin 2) (r : List (Fin 2)) :
+    qSubR.step ⟨0, [], a, b :: r⟩ = ⟨1, [a], b, r⟩ := by
+  unfold TM.step
+  simp [TM.halted, qSubR, TM.move]
+
+theorem qSubR_step1 (a : Fin 2) (l : List (Fin 2)) (r : List (Fin 2)) :
+    qSubR.step ⟨1, l, a, r⟩ = ⟨(if a = 1 then 2 else 3), l, a, r⟩ := by
+  unfold TM.step
+  simp [TM.halted, qSubR, TM.move]
+
+/-- **2 步闭式**：块首 `1` ⇒ 接受，带子 `[0]` / `1` / `rest`。 -/
+theorem qSubR_run2_yes (rest : List (Fin 2)) :
+    qSubR.run 2 ⟨(0 : Fin 4), [], (0 : Fin 2), (1 : Fin 2) :: rest⟩
+      = ⟨(2 : Fin 4), [0], 1, rest⟩ := by
+  show qSubR.step (qSubR.step ⟨(0 : Fin 4), [], (0 : Fin 2), (1 : Fin 2) :: rest⟩) = _
+  rw [qSubR_step0, qSubR_step1]
+  rfl
+
+/-- 2 步内不进停机态。 -/
+theorem qSubR_early (r' : List (Fin 2)) :
+    ∀ i, i < 2 → (qSubR.run i ⟨qSubR.start, [], qSubR.blank, r'⟩).state ≠ qSubR.accept ∧
+      (qSubR.run i ⟨qSubR.start, [], qSubR.blank, r'⟩).state ≠ qSubR.reject := by
+  intro i hi
+  interval_cases i
+  · show (0 : Fin 4) ≠ 2 ∧ (0 : Fin 4) ≠ 3
+    exact ⟨by decide, by decide⟩
+  · show (qSubR.step ⟨(0 : Fin 4), [], (0 : Fin 2), r'⟩).state ≠ 2 ∧
+      (qSubR.step ⟨(0 : Fin 4), [], (0 : Fin 2), r'⟩).state ≠ 3
+    cases r' with
+    | nil =>
+      rw [show qSubR.step ⟨(0 : Fin 4), [], (0 : Fin 2), []⟩ = ⟨1, [0], 0, []⟩ from by
+        unfold TM.step; simp [TM.halted, qSubR, TM.move]]
+      refine ⟨?_, ?_⟩ <;> simp
+    | cons b r =>
+      rw [qSubR_step0]
+      refine ⟨?_, ?_⟩ <;> simp
+
+/-- **一般形（接受侧）**：外机 `M : TM Q (Fin 2)`、子机 `qSubR`，
+检测段出口的查询块正是 `1 :: rest` ⇒ 整机真停机在 `Ctl.acc`，带子 `[0] / 1 / rest`。 -/
+theorem hangHalt_run_qSubR_yes {Q : Type} [DecidableEq Q] (M : TM Q (Fin 2)) (ask : Q)
+    (x : List Bool) (t k : ℕ)
+    (h : ∀ i < t, (M.run i (M.init x)).state ≠ ask ∧ ¬ M.halted (M.run i (M.init x)))
+    (hask : (M.run t (M.init x)).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t (M.init x)).left, a ≠ M.blank)
+    (hlen : (M.run t (M.init x)).left.length = k)
+    (hhead : (M.run t (M.init x)).head ≠ M.blank)
+    (hbl : M.blank = (0 : Fin 2))
+    (rest : List (Fin 2))
+    (hblk : (M.run t (M.init x)).left.reverse ++ (M.run t (M.init x)).head ::
+        (M.run t (M.init x)).right = (1 : Fin 2) :: rest) :
+    (hangHalt M ask qSubR).run (t + 1 + (k + 2) + (1 + 2 + 1)) ((hangHalt M ask qSubR).init x)
+      = ⟨Sum.inr Ctl.acc, [0], 1, rest⟩ := by
+  have hex0 := hangHalt_pre_run_exact M ask qSubR hbl x t k h hask hacc hrej hbuf hlen hhead
+  have hex : (hangHalt M ask qSubR).run (t + 1 + (k + 2)) ((hangHalt M ask qSubR).init x)
+      = ⟨Sum.inr Ctl.pending, [], M.blank, (1 : Fin 2) :: rest⟩ := by
+    rw [hex0, hblk]
+  have hbacc : (qSubR.run 2 ⟨qSubR.start, [], qSubR.blank, (1 : Fin 2) :: rest⟩).state
+      = qSubR.accept := by
+    rw [show qSubR.start = (0 : Fin 4) from rfl, show qSubR.blank = (0 : Fin 2) from rfl,
+      qSubR_run2_yes rest]
+    rfl
+  have hb : ∀ (r' : List (Fin 2)) (i : ℕ), i < 2 →
+      (qSubR.run i ⟨qSubR.start, [], M.blank, r'⟩).state ≠ qSubR.accept ∧
+      (qSubR.run i ⟨qSubR.start, [], M.blank, r'⟩).state ≠ qSubR.reject := by
+    intro r' i hi
+    rw [hbl]
+    exact qSubR_early r' i hi
+  have hrun := hangHalt_run_at M ask qSubR hbl x t k 2 h hask hacc hrej hbuf hlen hhead
+    hb ((1 : Fin 2) :: rest) hex hbacc
+  rw [hrun, hbl]
+  have h2 : qSubR.run 2 ⟨qSubR.start, [], (0 : Fin 2), (1 : Fin 2) :: rest⟩
+      = ⟨(2 : Fin 4), [0], 1, rest⟩ := qSubR_run2_yes rest
+  rw [h2]
+
 end AskSubSpec
 
 end PvsNP
