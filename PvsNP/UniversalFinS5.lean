@@ -257,46 +257,43 @@ theorem simStepTM_states (w d : ℕ) :
 
 /-- 相位 `< 5` 的状态不是停机态（接受/拒绝态都在相位 `5`）。 -/
 theorem simStep_not_halted {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
-    {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5) (hc : c < passSteps w d + 1)
+    {p : ℕ} (hp : p < 5) (s : Fin (3 * w + 5)) (c : ℕ) (hc : c < passSteps w d + 1)
     (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
-    ¬ (simStepTM w d hwd).halted ⟨mkSim w d p s c (by omega) hs hc, l, a, r⟩ := by
+    ¬ (simStepTM w d hwd).halted ⟨(⟨p, by omega⟩, s, ⟨c, hc⟩), l, a, r⟩ := by
   rintro (h | h) <;>
     · have h2 := congrArg (fun x : SimState w d => (x.1 : ℕ)) h
-      simp only [simStepTM, mkSim] at h2
+      simp only [simStepTM] at h2
       omega
 
 /-- 复合机在搬运相位（计数器还剩）的 `δ`。 -/
-theorem simStep_delta_lt {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5)
-    (hc : c + 1 < passSteps w d) (a : Option Bool) :
-    (simStepTM w d hwd).δ
-        (mkSim w d p s c (by omega) hs (by omega)) a
-      = ((⟨p, by omega⟩, (copyD w s a).1, ⟨c + 1, by omega⟩), (copyD w s a).2.1,
-          (copyD w s a).2.2) := by
+theorem simStep_delta_lt {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) {p : ℕ} (hp : p < 5)
+    (s : Fin (3 * w + 5)) (c : ℕ) (hc : c + 1 < passSteps w d) (a : Option Bool) :
+    (simStepTM w d hwd).δ (⟨p, by omega⟩, s, ⟨c, by omega⟩) a
+      = ((⟨p, by omega⟩, (copyD w (s : ℕ) a).1, ⟨c + 1, by omega⟩), (copyD w (s : ℕ) a).2.1,
+          (copyD w (s : ℕ) a).2.2) := by
   simp only [simStepTM, simDelta]
-  unfold simDeltaN mkSim
-  simp only [dite_eq_left hp, dite_eq_left hc]
+  unfold simDeltaN
+  simp only [dite_eq_left hp, dite_eq_left hc, mkSim]
 
 /-- 复合机在搬运相位（计数器满）的 `δ`：进位。 -/
-theorem simStep_delta_wrap {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5)
-    (hc : c + 1 = passSteps w d) (a : Option Bool) :
-    (simStepTM w d hwd).δ
-        (mkSim w d p s c (by omega) hs (by omega)) a
-      = ((⟨p + 1, by omega⟩, (copyD w s a).1, ⟨0, by omega⟩), (copyD w s a).2.1,
-          (copyD w s a).2.2) := by
+theorem simStep_delta_wrap {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) {p : ℕ} (hp : p < 5)
+    (s : Fin (3 * w + 5)) (c : ℕ) (hc : c + 1 = passSteps w d) (a : Option Bool) :
+    (simStepTM w d hwd).δ (⟨p, by omega⟩, s, ⟨c, by omega⟩) a
+      = ((⟨p + 1, by omega⟩, (copyD w (s : ℕ) a).1, ⟨0, by omega⟩), (copyD w (s : ℕ) a).2.1,
+          (copyD w (s : ℕ) a).2.2) := by
   simp only [simStepTM, simDelta]
-  unfold simDeltaN mkSim
+  unfold simDeltaN
   simp only [dite_eq_left hp,
-    dite_eq_right (show ¬ (c + 1 < passSteps w d) from by omega)]
+    dite_eq_right (show ¬ (c + 1 < passSteps w d) from by omega), mkSim]
 
 /-- 复合机在移头相位的 `δ`：一步移头，回相位 `0`。 -/
-theorem simStep_delta_move {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) {s c : ℕ} (hs : s < 3 * w + 5)
+theorem simStep_delta_move {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) (s : Fin (3 * w + 5)) (c : ℕ)
     (hc : c < passSteps w d + 1) (a : Option Bool) :
-    (simStepTM w d hwd).δ
-        (mkSim w d 5 s c (by omega) hs hc) a
-      = ((⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩), a, dirOfCode s) := by
+    (simStepTM w d hwd).δ (⟨5, by omega⟩, s, ⟨c, hc⟩) a
+      = ((⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩), a, dirOfCode (s : ℕ)) := by
   simp only [simStepTM, simDelta]
-  unfold simDeltaN mkSim
-  simp only [dite_eq_right (show ¬ (5 < 5) from by omega)]
+  unfold simDeltaN
+  simp only [dite_eq_right (show ¬ (5 < 5) from by omega), mkSim]
 
 /-- `TM.move` 不改状态。 -/
 theorem move_state {Q Γ : Type} (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ) (r : List Γ) (d : Dir) :
@@ -305,70 +302,224 @@ theorem move_state {Q Γ : Type} (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ) (r
 
 /-- **搬运相位的一步**（计数器还剩）：一步 = `copyFreeStep` 一步，计数器 +1。 -/
 theorem simStep_copy_lt {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
-    {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5) (hc : c + 1 < passSteps w d)
+    {p : ℕ} (hp : p < 5) (s : Fin (3 * w + 5)) (c : ℕ) (hc : c + 1 < passSteps w d)
     (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
-    (simStepTM w d hwd).step ⟨mkSim w d p s c (by omega) hs (by omega), l, a, r⟩
-      = ⟨(⟨p, by omega⟩, (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).state, ⟨c + 1, by omega⟩),
-          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).left,
-          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).head,
-          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).right⟩ := by
+    (simStepTM w d hwd).step ⟨(⟨p, by omega⟩, s, ⟨c, by omega⟩), l, a, r⟩
+      = ⟨(⟨p, by omega⟩, (copyFreeStep w ⟨s, l, a, r⟩).state, ⟨c + 1, by omega⟩),
+          (copyFreeStep w ⟨s, l, a, r⟩).left,
+          (copyFreeStep w ⟨s, l, a, r⟩).head,
+          (copyFreeStep w ⟨s, l, a, r⟩).right⟩ := by
   unfold TM.step
-  rw [ite_eq_right (simStep_not_halted hwd hp hs (by omega) l a r), simStep_delta_lt hwd hp hs hc a]
+  rw [ite_eq_right (simStep_not_halted (c := c) hwd hp s (by omega) l a r), simStep_delta_lt hwd hp s c hc a]
   dsimp only
+  have hm := move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl
+      (⟨p, by omega⟩, ((copyD w (s : ℕ) a).1), ⟨c + 1, by omega⟩) ((copyD w (s : ℕ) a).1) l
+      ((copyD w (s : ℕ) a).2.1) r ((copyD w (s : ℕ) a).2.2)
   refine PvsNP.UnivFinS3.cfg_ext ?_ ?_ ?_ ?_
-  · rw [move_state]
-    simp [copyFreeStep, move_state]
-  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p, by omega⟩, (copyD w s a).1, ⟨c + 1, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).1
-  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p, by omega⟩, (copyD w s a).1, ⟨c + 1, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).2.1
-  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p, by omega⟩, (copyD w s a).1, ⟨c + 1, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).2.2
+  · simp [move_state, copyFreeStep]
+  · first | exact hm.1 | simpa [copyFreeStep] using hm.1
+  · first | exact hm.2.1 | simpa [copyFreeStep] using hm.2.1
+  · first | exact hm.2.2 | simpa [copyFreeStep] using hm.2.2
 
 /-- **搬运相位的最后一步**：计数器满 ⇒ 同一步进位到下一相位，计数器归零。 -/
 theorem simStep_copy_wrap {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
-    {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5) (hc : c + 1 = passSteps w d)
+    {p : ℕ} (hp : p < 5) (s : Fin (3 * w + 5)) (c : ℕ) (hc : c + 1 = passSteps w d)
     (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
-    (simStepTM w d hwd).step ⟨mkSim w d p s c (by omega) hs (by omega), l, a, r⟩
-      = ⟨(⟨p + 1, by omega⟩, (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).state, ⟨0, by omega⟩),
-          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).left,
-          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).head,
-          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).right⟩ := by
+    (simStepTM w d hwd).step ⟨(⟨p, by omega⟩, s, ⟨c, by omega⟩), l, a, r⟩
+      = ⟨(⟨p + 1, by omega⟩, (copyFreeStep w ⟨s, l, a, r⟩).state, ⟨0, by omega⟩),
+          (copyFreeStep w ⟨s, l, a, r⟩).left,
+          (copyFreeStep w ⟨s, l, a, r⟩).head,
+          (copyFreeStep w ⟨s, l, a, r⟩).right⟩ := by
   unfold TM.step
-  rw [ite_eq_right (simStep_not_halted hwd hp hs (by omega) l a r), simStep_delta_wrap hwd hp hs hc a]
+  rw [ite_eq_right (simStep_not_halted (c := c) hwd hp s (by omega) l a r),
+    simStep_delta_wrap hwd hp s c hc a]
   dsimp only
+  have hm := move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl
+      (⟨p + 1, by omega⟩, ((copyD w (s : ℕ) a).1), ⟨0, by omega⟩) ((copyD w (s : ℕ) a).1) l
+      ((copyD w (s : ℕ) a).2.1) r ((copyD w (s : ℕ) a).2.2)
   refine PvsNP.UnivFinS3.cfg_ext ?_ ?_ ?_ ?_
-  · rw [move_state]
-    simp [copyFreeStep, move_state]
-  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p + 1, by omega⟩, (copyD w s a).1, ⟨0, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).1
-  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p + 1, by omega⟩, (copyD w s a).1, ⟨0, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).2.1
-  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p + 1, by omega⟩, (copyD w s a).1, ⟨0, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).2.2
+  · simp [move_state, copyFreeStep]
+  · first | exact hm.1 | simpa [copyFreeStep] using hm.1
+  · first | exact hm.2.1 | simpa [copyFreeStep] using hm.2.1
+  · first | exact hm.2.2 | simpa [copyFreeStep] using hm.2.2
 
 /-- **移头相位的一步**：一步 = `moveFreeStep`，然后回相位 `0`（计数器归零）。
 `hs2`/`hs3` 排除「正好撞上接受/拒绝态」的两个内层值。 -/
 theorem simStep_move {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
-    {s c : ℕ} (hs : s < 3 * w + 5) (hc : c < passSteps w d + 1)
-    (hs2 : s ≠ 2) (hs3 : s ≠ 3)
+    (s : Fin (3 * w + 5)) (c : ℕ) (hc : c < passSteps w d + 1)
+    (hs2 : s ≠ ⟨2, by omega⟩) (hs3 : s ≠ ⟨3, by omega⟩)
     (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
-    (simStepTM w d hwd).step ⟨mkSim w d 5 s c (by omega) hs hc, l, a, r⟩
+    (simStepTM w d hwd).step ⟨(⟨5, by omega⟩, s, ⟨c, hc⟩), l, a, r⟩
       = ⟨(⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩),
-          ((copySpanTM w).move ⟨0, by omega⟩ l a r (dirOfCode s)).left,
-          ((copySpanTM w).move ⟨0, by omega⟩ l a r (dirOfCode s)).head,
-          ((copySpanTM w).move ⟨0, by omega⟩ l a r (dirOfCode s)).right⟩ := by
+          ((copySpanTM w).move ⟨0, by omega⟩ l a r (dirOfCode (s : ℕ))).left,
+          ((copySpanTM w).move ⟨0, by omega⟩ l a r (dirOfCode (s : ℕ))).head,
+          ((copySpanTM w).move ⟨0, by omega⟩ l a r (dirOfCode (s : ℕ))).right⟩ := by
   unfold TM.step
-  have hnh : ¬ (simStepTM w d hwd).halted
-      ⟨mkSim w d 5 s c (by omega) hs hc, l, a, r⟩ := by
+  have hnh : ¬ (simStepTM w d hwd).halted ⟨(⟨5, by omega⟩, s, ⟨c, hc⟩), l, a, r⟩ := by
     rintro (h | h)
     · have h2 := congrArg (fun x : SimState w d => (x.2.1 : ℕ)) h
-      simp only [simStepTM, mkSim] at h2
-      exact hs2 h2
+      simp only [simStepTM] at h2
+      exact hs2 (Fin.ext h2)
     · have h2 := congrArg (fun x : SimState w d => (x.2.1 : ℕ)) h
-      simp only [simStepTM, mkSim] at h2
-      exact hs3 h2
-  rw [ite_eq_right hnh, simStep_delta_move hwd hs hc a]
+      simp only [simStepTM] at h2
+      exact hs3 (Fin.ext h2)
+  rw [ite_eq_right hnh, simStep_delta_move hwd s c hc a]
   dsimp only
+  have hm := move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl
+      (⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩) (⟨0, by omega⟩) l a r (dirOfCode (s : ℕ))
   refine PvsNP.UnivFinS3.cfg_ext ?_ ?_ ?_ ?_
   · rw [move_state]
-  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩) (⟨0, by omega⟩) l a r (dirOfCode s)).1
-  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩) (⟨0, by omega⟩) l a r (dirOfCode s)).2.1
-  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩) (⟨0, by omega⟩) l a r (dirOfCode s)).2.2
+  · exact hm.1
+  · exact hm.2.1
+  · exact hm.2.2
+
+/-- 两个 `Fin` 的数值相等即同值（避免 `Fin` 证明项碍事）。 -/
+theorem fin_val_eq {n a b : ℕ} (ha : a < n) (hb : b < n) (h : a = b) :
+    (⟨a, ha⟩ : Fin n) = ⟨b, hb⟩ := by
+  subst h; rfl
+
+/-- `run 1` 就是一步。 -/
+theorem run_one {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    M.run 1 c = M.step c := rfl
+
+/-- `run n = run 1 ∘ run (n-1)`（`n > 0`；写成引理避免在格局类型里动 `n`）。 -/
+theorem run_succ' {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (n : ℕ) (hn : 0 < n)
+    (c : Cfg Q Γ) : M.run n c = M.run 1 (M.run (n - 1) c) := by
+  have h : n = (n - 1) + 1 := by omega
+  conv_lhs => rw [h]
+  rw [TM.run_add]
+
+/-! ### §3.1 跑相位：`t` 步 = `copyFreeStep` 的 `t` 步 -/
+
+/-- **搬运相位跑 `t` 步**（计数器从 `cc` 起；`cc + t < w(2d+1)` 保证不碰进位）。 -/
+theorem simStep_copy_run {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) (t : ℕ) :
+    ∀ (cc p : ℕ) (s : Fin (3 * w + 5)) (hp : p < 5) (hct : cc + t < passSteps w d)
+      (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)),
+    (simStepTM w d hwd).run t ⟨(⟨p, by omega⟩, s, ⟨cc, by omega⟩), l, a, r⟩
+      = ⟨(⟨p, by omega⟩, ((copyFreeStep w)^[t] ⟨s, l, a, r⟩).state, ⟨cc + t, by omega⟩),
+          ((copyFreeStep w)^[t] ⟨s, l, a, r⟩).left,
+          ((copyFreeStep w)^[t] ⟨s, l, a, r⟩).head,
+          ((copyFreeStep w)^[t] ⟨s, l, a, r⟩).right⟩ := by
+  induction t with
+  | zero =>
+    intro cc p s hp hct l a r
+    rfl
+  | succ t ih =>
+    intro cc p s hp hct l a r
+    have hstep : (simStepTM w d hwd).step ⟨(⟨p, by omega⟩, s, ⟨cc, by omega⟩), l, a, r⟩
+        = ⟨(⟨p, by omega⟩, (copyFreeStep w ⟨s, l, a, r⟩).state, ⟨cc + 1, by omega⟩),
+            (copyFreeStep w ⟨s, l, a, r⟩).left, (copyFreeStep w ⟨s, l, a, r⟩).head,
+            (copyFreeStep w ⟨s, l, a, r⟩).right⟩ :=
+      simStep_copy_lt hwd hp s cc (by omega) l a r
+    rw [show (simStepTM w d hwd).run (t + 1) ⟨(⟨p, by omega⟩, s, ⟨cc, by omega⟩), l, a, r⟩
+        = (simStepTM w d hwd).run t
+            ⟨(⟨p, by omega⟩, (copyFreeStep w ⟨s, l, a, r⟩).state, ⟨cc + 1, by omega⟩),
+              (copyFreeStep w ⟨s, l, a, r⟩).left, (copyFreeStep w ⟨s, l, a, r⟩).head,
+              (copyFreeStep w ⟨s, l, a, r⟩).right⟩ from by
+      rw [show (simStepTM w d hwd).run (t + 1) ⟨(⟨p, by omega⟩, s, ⟨cc, by omega⟩), l, a, r⟩
+          = (simStepTM w d hwd).run t
+              ((simStepTM w d hwd).step ⟨(⟨p, by omega⟩, s, ⟨cc, by omega⟩), l, a, r⟩) from rfl,
+        hstep]]
+    rw [ih (cc + 1) p ((copyFreeStep w ⟨s, l, a, r⟩).state) hp (by omega) _ _ _]
+    rw [← Function.iterate_succ_apply]
+    refine PvsNP.UnivFinS3.cfg_ext ?_ ?_ ?_ ?_
+    · refine Prod.ext ?_ (Prod.ext ?_ ?_)
+      · exact Fin.ext rfl
+      · exact Fin.ext rfl
+      · apply Fin.ext
+        show cc + 1 + t = cc + (t + 1)
+        omega
+    · rfl
+    · rfl
+    · rfl
+
+/-- 一个模拟步 = 五趟 `copyFreeStep`（每趟 `w(2d+1)` 步）。 -/
+def fivePasses (w d : ℕ) (c : Cfg (Fin (3 * w + 5)) (Option Bool)) :
+    Cfg (Fin (3 * w + 5)) (Option Bool) :=
+  ((copyFreeStep w)^[passSteps w d])^[5] c
+
+/-- **一趟搬运**：`w(2d+1)` 步后计数器归零、相位 +1（内层状态 = 一趟 `copyFreeStep` 的值）。 -/
+theorem simStep_copy_pass {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
+    {p : ℕ} (hp : p < 5) (s : Fin (3 * w + 5))
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
+    (simStepTM w d hwd).run (passSteps w d) ⟨(⟨p, by omega⟩, s, ⟨0, by omega⟩), l, a, r⟩
+      = ⟨(⟨p + 1, by omega⟩, ((copyFreeStep w)^[passSteps w d] ⟨s, l, a, r⟩).state,
+            ⟨0, by omega⟩),
+          ((copyFreeStep w)^[passSteps w d] ⟨s, l, a, r⟩).left,
+          ((copyFreeStep w)^[passSteps w d] ⟨s, l, a, r⟩).head,
+          ((copyFreeStep w)^[passSteps w d] ⟨s, l, a, r⟩).right⟩ := by
+  have hn : 0 < passSteps w d := by
+    have hw : 1 ≤ w := by omega
+    unfold passSteps
+    exact Nat.mul_pos hw (by omega)
+  rw [run_succ' (simStepTM w d hwd) (passSteps w d) hn, run_one]
+  rw [simStep_copy_run (w := w) (d := d) hwd (passSteps w d - 1) 0 p s hp (by omega) l a r]
+  rw [simStep_copy_wrap (w := w) (d := d) hwd hp
+    ((copyFreeStep w)^[passSteps w d - 1] ⟨s, l, a, r⟩).state (0 + (passSteps w d - 1))
+    (by omega) _ _ _]
+  rw [show (copyFreeStep w) ((copyFreeStep w)^[passSteps w d - 1] ⟨s, l, a, r⟩)
+      = (copyFreeStep w)^[passSteps w d] ⟨s, l, a, r⟩ from by
+    rw [← Function.iterate_succ_apply' (f := copyFreeStep w) (n := passSteps w d - 1)]
+    congr 1
+    omega]
+
+/-- **整步机器跑一个模拟步**：`5·w(2d+1) + 1` 步 = 五趟搬运 + 一步移头。
+`hs2`/`hs3`：五趟之后的中间状态不撞接受/拒绝态（真实运行里是 `0`，见 NOTES §4）。 -/
+theorem simStep_run {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) (c₀ : Cfg (Fin (3 * w + 5)) (Option Bool))
+    (hs2 : (fivePasses w d c₀).state ≠ ⟨2, by omega⟩)
+    (hs3 : (fivePasses w d c₀).state ≠ ⟨3, by omega⟩) :
+    (simStepTM w d hwd).run (simStepSteps w d)
+        ⟨(⟨0, by omega⟩, c₀.state, ⟨0, by omega⟩), c₀.left, c₀.head, c₀.right⟩
+      = ⟨(⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩),
+          ((copySpanTM w).move ⟨0, by omega⟩ (fivePasses w d c₀).left (fivePasses w d c₀).head
+            (fivePasses w d c₀).right (dirOfCode ((fivePasses w d c₀).state : ℕ))).left,
+          ((copySpanTM w).move ⟨0, by omega⟩ (fivePasses w d c₀).left (fivePasses w d c₀).head
+            (fivePasses w d c₀).right (dirOfCode ((fivePasses w d c₀).state : ℕ))).head,
+          ((copySpanTM w).move ⟨0, by omega⟩ (fivePasses w d c₀).left (fivePasses w d c₀).head
+            (fivePasses w d c₀).right (dirOfCode ((fivePasses w d c₀).state : ℕ))).right⟩ := by
+  have hd : simStepSteps w d = 5 * passSteps w d + 1 := by unfold simStepSteps passSteps; ring
+  rw [hd, show 5 * passSteps w d + 1 = 5 * passSteps w d + 1 from rfl, TM.run_add, run_one]
+  rw [show 5 * passSteps w d = passSteps w d + 4 * passSteps w d from by ring, TM.run_add]
+  rw [simStep_copy_pass (w := w) (d := d) hwd (p := 0) (by omega) c₀.state c₀.left c₀.head c₀.right]
+  rw [show 4 * passSteps w d = passSteps w d + 3 * passSteps w d from by ring, TM.run_add]
+  rw [simStep_copy_pass (w := w) (d := d) hwd (p := 0 + 1) (by omega) _ _ _ _]
+  rw [show 3 * passSteps w d = passSteps w d + 2 * passSteps w d from by ring, TM.run_add]
+  rw [simStep_copy_pass (w := w) (d := d) hwd (p := 0 + 1 + 1) (by omega) _ _ _ _]
+  rw [show 2 * passSteps w d = passSteps w d + 1 * passSteps w d from by ring, TM.run_add]
+  rw [simStep_copy_pass (w := w) (d := d) hwd (p := 0 + 1 + 1 + 1) (by omega) _ _ _ _]
+  rw [show 1 * passSteps w d = passSteps w d from by rw [one_mul]]
+  rw [simStep_copy_pass (w := w) (d := d) hwd (p := 0 + 1 + 1 + 1 + 1) (by omega) _ _ _ _]
+  rw [show (⟨0 + 1 + 1 + 1 + 1 + 1, by omega⟩ : Fin 6) = ⟨5, by omega⟩ from by apply Fin.ext; rfl]
+  exact simStep_move (w := w) (d := d) hwd (fivePasses w d c₀).state 0 (by omega) hs2 hs3
+    (fivePasses w d c₀).left (fivePasses w d c₀).head (fivePasses w d c₀).right
+
+/-! ### §3.2 空间账：一步最多多占一格 -/
+
+/-- 任何 TM 一步最多让左右带总长 +1。 -/
+theorem step_width_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    Cfg.width (M.step c) ≤ Cfg.width c + 1 := by
+  obtain ⟨s, l, a, r⟩ := c
+  unfold TM.step
+  split
+  · simp [Cfg.width]
+  · rcases h : M.δ s a with ⟨s', g', d'⟩
+    cases d' <;> cases l <;> cases r <;> simp [TM.move, Cfg.width] <;> omega
+
+/-- 任何 TM 跑 `t` 步最多让左右带总长 `+t`。 -/
+theorem run_width_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) :
+    ∀ (t : ℕ) (c : Cfg Q Γ), Cfg.width (M.run t c) ≤ Cfg.width c + t := by
+  intro t
+  induction t with
+  | zero => intro c; show Cfg.width c ≤ Cfg.width c; exact le_refl _
+  | succ t ih =>
+    intro c
+    rw [TM.run_succ]
+    exact le_trans (step_width_le M (M.run t c)) (by have := ih c; omega)
+
+/-- **整步机器的空间账**：一个模拟步最多多占 `5·w(2d+1) + 1` 格。 -/
+theorem simStep_space {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) (c : Cfg (SimState w d) (Option Bool)) :
+    Cfg.width ((simStepTM w d hwd).run (simStepSteps w d) c) ≤ Cfg.width c + simStepSteps w d :=
+  run_width_le _ _ _
 
 
 end UnivFinS5
