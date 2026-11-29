@@ -114,3 +114,18 @@ iterStepWithStream_two : 两拍复合（只依赖 W, S）                       
 decide 小例 5 条：流长1(c=2) / 流长2读第0,1块 / 流长3读第2块 / 空块 c=0
 剩余：入口初始化（roundIn → cfH 0 流形桥）、整条流水线步数闭式、终点 accept
 零 sorry/admit。已存在 .lean 未改。
+
+===== D13（入口初始化桥 PvsNP/InitBridge.lean）=====
+initTM                : 转码机，状态 0 打标记+起读 / 1 右行改写 / 2 左行归位 / 4 哨（未用）
+initBridge_run        : run (2*(a+n)+3) (roundIn a n L)
+                        = cfH 0 L (o^a ++ z :: (o^n ++ [hz]))                          [propext, Quot.sound]
+initBridge_steps      : 同上（步数线性 2*(a+n)+3，与 L 无关）                             [propext, Quot.sound]
+s1_run / s2_walk / s1_terminal : 两遍扫描的通用件（右行改写 j 格 / 左行归位 |ws|+2 步）    [propext]
+readAll_run           : readAllTM cs (cfH 0 W (blocks cs ++ rest)) = cfH 0 (wsOf cs W) rest [propext]
+                        （k = cs.length 拍取数：k 个系数后工作区 = wsOf cs W，流剩 rest）
+pipeline_run_one      : 桥 + 单拍取数（只吃第一块 a）                                      [propext, Quot.sound]
+pipeline_run          : 桥 + k=2 拍（系数 a、n），出口 = cfH 0 (hread::hw^n ++ hread::hw^a ++ L) []
+decide 小例 5 条：(a,n)=(0,0)/(1,0)/(2,1)/(0,2) 三个步数，加 1 条 桥+取数
+符号用途表见 NOTES_D13_INIT.md §4（markO=hy, markZ=hj，均复用 HeadTM3 既有格子）
+没做（超出本棒范围）：整条流水线步数闭式、终点 accept、iterStep 出口复位后再取数
+零 sorry/admit；公理 ⊆ {propext, Quot.sound}；已存在 .lean 一个字未改。
