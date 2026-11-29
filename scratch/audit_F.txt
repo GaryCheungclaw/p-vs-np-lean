@@ -198,3 +198,16 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
      + hangHalt_run_at（前提只吃 hbacc z，结论带子 = S.run b …z）。
   §4 qSubR + hangHalt_run_qSubR_yes（一般形，Fin 2 上恒接受 —— 块首格必非空白，拒绝侧要到 Γ≥3 才有）。
   公理：qSub_spec/qSubF_acceptsInSpace = {propext, Classical.choice, Quot.sound}；hangHalt_run_at = {propext, Quot.sound}。
+- 【追加 F14】PvsNP/AskSubFin3.lean（新文件，EXIT=0，零 sorry/admit）：
+  §1 qSub3F : TM (Fin 4) (Fin 3)（blank=0 / 答案1 / 答案2；0 上右移扫进块、1 上判块首 1⇒acc 2⇒rej）；
+     2 步闭式 qSub3F_run2_yes/_no + 2 步内不停机 qSub3F_early。
+  §2 hangHalt_run_at_rej：AskSubSpec.hangHalt_run_at 的拒绝侧对偶（同一台 hangHalt，出口 Ctl.rej，多 hne）。
+  §3 hangHalt_run_at_qSub3_yes / _no：同款 run_at，t+1+(k+2)+4 步，出口块 1::rest ⇒ acc / 2::rest ⇒ rej。
+  §4 askRoundB_depends_real_general：同一台 M + 同一台 hangHalt M ask qSub3F，两条查询（块首 1 vs 2）
+     ⇒ 出口 Ctl.acc vs Ctl.rej，且两出口格局的 ≠ 作为结论第三条。
+  §5 qSub3F_literal_depends（decide 内核直算）：litOuter（start=0=ask，inp true→1 / false→2），
+     7 步 [true] ⇒ acc、[false] ⇒ rej。
+  公理：前四条 {propext, Quot.sound}；literal {propext}。
+  坑：rw [hrun, hbl] 后目标里 qSub3F.start 是投影 ⇒ 用 have h2 : qSub3F.run 2 ⟨qSub3F.start,…⟩ = … 再 rw。
+  剩：①qSub3F 空间界 + acceptsInSpace ⇒ SubAnswerSpec qAns3 2；②hangHalt+qSub3F 接 AskBranch.askRoundB 一般形；
+      ③Fin k (k≥4) 推广。
