@@ -367,3 +367,7 @@ ferry_run（一般 |P|、|K|，2|P|+2|K|+7 步）+ fin_run（2|P|+4 步）+ cros
 所以定理语句里的括号形态必须和相表推导出来的形态逐字一致；`show` 里改写 `j+1` 会误伤 RHS 的
 `replicate (j+1)`；一格的相用 `run_one`（= rfl）+ 单步引理。
 剩：ferryN 的 c 条串接（形状泛化一次即可）+ singleTM 单状态表合并
+== D28 追加 ==
+ferryN（n 条 ferry 串接, n*(2|P|+2|K|+n+6) 步）+ crossAll_run（整趟 fin∘enterFin∘ferry^c, c*(2|K|+c+6)+2c+2 = c²+2cd+4c+2, d=|K|+2）全绿；SinglePhase.lean 的 singleTM 分相 δ 表 + 9 条单步引理（5 块内 + 4 相接）+ 2 条拒绝侧，编译通过
+关键踩坑：①Lean4 的 `++` 是**左结合**，`a ++ b :: c ++ d` ≠ `a ++ (b :: (c ++ d))`，rw 语法级匹配 ⇒ 定理语句一律右嵌套显式括号 + hz_shift/append_singleton 做形状搬运 ②`rw [show c = c-1+1]` 会误伤同 c 的其它出现（c-1 变 c-1+1-1）⇒ 用 rep_eq_cons ③`[].length` 在 rw 的 key 里不化简，先 show 换常数 ④if_neg/if_pos 已 deprecated（警告不影响）
+剩：①singleTM 相间 run 定理（块内不越界归纳 + 各相 noHalt 复用）②rm2 出口形 vs crossTM 入口形的逐字对账（hx/hy 残渣）③d=1 省一步变体
