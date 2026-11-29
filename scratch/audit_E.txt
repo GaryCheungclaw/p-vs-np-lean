@@ -373,3 +373,24 @@ axioms: [propext, choice, Quot.sound]
   2) 折叠 pad_comp 过 runFK ▸ streamEnd，再用 pad_inj 与 polyEvalFull_run 对齐得 j = k - E
   3) 入口 pad 形已 rfl 成立：dEntryRightT a n T = dEntryRight a n ++ T
 ================================================================================
+
+================================================================================
+[E26 · 2026-11-29] PadCountMulU.lean —— 折叠 + 整趟对齐全绿（EXIT=0）
+================================================================================
+交付（axioms ⊆ {propext, choice, Quot.sound}，零 sorry）：
+  sub_chain4 / cnt_run_add / run_pad_count_hz
+  Eiter a n c X            一拍四段计数（mulU+roundMove+addU+模板重发）
+  iterStep_pad_count       一拍精确
+  cntFK / runFK_pad_count  K 拍折叠（对任意 cs, X, k）
+  cntFull / full_pad_count 整趟：streamEnd ∘ runFK = pad (hz^{k - cntFull}) evalOut
+  seamThenEval_count_run   ∃ j ≤ k, 整趟 = pad (hz^j) evalOut ∧ j = k - cntFull ★
+  seamThenEval_count_run_exhaust  cntFull = k ⇒ j = 0
+实测（可计算副本 #eval，a,b ∈ {0..3} 全 16 点）：
+  cnt mulU (mulSteps a b) (roundIn a b L) = a*b  —— 精确，含边界
+剩余（唯一）：
+  mulU_cnt 的解析证明：cnt mulU (mulSteps a b) (roundIn a b L) = a*b
+  路线：phase0 / loop_aux / finalize 三段用 cnt_run_add 拆，逐相数「写出格数」
+  （危险步 = 右带空且往右那一步；phase0 ≈ a+1?、loop = a*b、finalize = 0 待精确化）
+  预计 150–250 行。拿到后 Eiter 三段闭式化 ⇒ cntFull 可算，seam 定理不动。
+验收：lake env lean PvsNP/PadCountMulU.lean → EXIT=0
+================================================================================
