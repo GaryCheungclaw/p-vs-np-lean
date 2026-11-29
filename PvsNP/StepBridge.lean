@@ -851,5 +851,220 @@ theorem fillW_run_cell (W : ℕ) (hW : 0 < W) (v : ℕ) (hv : v + 2 ≤ W)
     (encCellW_tail_length W v hv) L a b R
 
 
+
+
+/-! ## 6. `bridge` 的两台新机件：`toX`（右扫翻 `x→z`）/ `toZ`（左扫翻 `z→x`）
+
+`oneStepOut` → `oneStepIn` 的差只有两格标记位：`(a,false)` 要变成 `(a,true)`（补回 `x`）、
+`(k,true)` 要变成 `(k,false)`（收成 `z`）。编码里一格 = `o^(v+1) (z|x) w^(W-(v+2))`，
+所以「翻标记位」= 在格内那个位置上把 `z` 改 `x`（或反过来），**不动长度、不动值**。
+两台机件各干一半，都是「按符号扫到目标、写一格、退一步」。
+-/
+
+/-- **`toX`**：右走直到 `x`，把它改成 `z`，左退一步，接受。
+
+状态：`0` 走 / `1` 接受 / `2` 拒绝。 -/
+def toX : TM (Fin 3) ΓL where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if q = (0 : Fin 3) then
+      (if g = x then ((1 : Fin 3), z, Dir.left) else ((0 : Fin 3), g, Dir.right))
+    else (q, g, Dir.stay)
+
+/-- **`toZ`**：左走直到 `z`，把它改成 `x`，再左走一步，接受。
+
+状态：`0` 走 / `1` 接受 / `2` 拒绝。 -/
+def toZ : TM (Fin 3) ΓL where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if q = (0 : Fin 3) then
+      (if g = z then ((1 : Fin 3), x, Dir.left) else ((0 : Fin 3), g, Dir.left))
+    else (q, g, Dir.stay)
+
+/-! ### 6.1 `toX` 的步与整趟 -/
+
+/-- 非 `x` 符号上：写回、右走、状态不变。 -/
+theorem toX_step_ns (L : List ΓL) (a b : ΓL) (ha : a ≠ x) (R : List ΓL) :
+    toX.step ⟨(0 : Fin 3), L, a, b :: R⟩ = ⟨(0 : Fin 3), a :: L, b, R⟩ := by
+  have hnot : ¬ toX.halted ⟨(0 : Fin 3), L, a, b :: R⟩ := by
+    simp [TM.halted, toX]
+  have hd : toX.δ (0 : Fin 3) a = ((0 : Fin 3), a, Dir.right) := by
+    simp [toX, ha]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+/-- 撞 `x`：改成 `z`、左退一步、进接受态。 -/
+theorem toX_step_x (b : ΓL) (L : List ΓL) (R : List ΓL) :
+    toX.step ⟨(0 : Fin 3), b :: L, x, R⟩ = ⟨(1 : Fin 3), L, b, z :: R⟩ := by
+  have hnot : ¬ toX.halted ⟨(0 : Fin 3), b :: L, x, R⟩ := by
+    simp [TM.halted, toX]
+  have hd : toX.δ (0 : Fin 3) x = ((1 : Fin 3), z, Dir.left) := by
+    simp [toX]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+/-- 前缀里状态恒为 `0`。 -/
+theorem toX_run0 (Xs : List ΓL) (hXs : ∀ c ∈ Xs, c ≠ x) (L : List ΓL) (a : ΓL)
+    (ha : a ≠ x) (R : List ΓL) :
+    toX.run (Xs.length + 1) ⟨(0 : Fin 3), L, a, Xs ++ x :: R⟩
+      = ⟨(0 : Fin 3), Xs.reverse ++ a :: L, x, R⟩ := by
+  induction Xs generalizing L a with
+  | nil =>
+    simp only [List.length_nil, List.nil_append, List.reverse_nil]
+    rw [show (0 + 1 : ℕ) = 1 from rfl, run_one]
+    exact toX_step_ns L a x ha R
+  | cons y Xs ih =>
+    have hy : y ≠ x := hXs y (by simp)
+    have hXs' : ∀ c ∈ Xs, c ≠ x := fun c hc => hXs c (by simp [hc])
+    rw [show (y :: Xs).length + 1 = (Xs.length + 1) + 1 from by
+      simp only [List.length_cons], run_succ_eq]
+    rw [show (⟨(0 : Fin 3), L, a, (y :: Xs) ++ x :: R⟩ : Cfg (Fin 3) ΓL)
+      = ⟨(0 : Fin 3), L, a, y :: (Xs ++ x :: R)⟩ from rfl]
+    rw [toX_step_ns L a y ha (R := Xs ++ x :: R)]
+    rw [ih hXs' (a :: L) y hy]
+    simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
+
+/-- **`toX` 主定理**：`Ys` 里没有 `x`、`t ≠ x` ⇒ `|Ys|+3` 步后 `x` 变 `z`、头回到 `t`。 -/
+theorem toX_run (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ x) (t : ΓL) (ht : t ≠ x)
+    (L : List ΓL) (a : ΓL) (ha : a ≠ x) (R : List ΓL) :
+    toX.run (Ys.length + 3) ⟨(0 : Fin 3), L, a, Ys ++ t :: x :: R⟩
+      = ⟨(1 : Fin 3), Ys.reverse ++ a :: L, t, z :: R⟩ := by
+  have hYs' : ∀ c ∈ Ys ++ [t], c ≠ x := by
+    intro c hc
+    rcases List.mem_append.mp hc with h | h
+    · exact hYs c h
+    · rw [List.mem_singleton.mp h]; exact ht
+  rw [show (⟨(0 : Fin 3), L, a, Ys ++ t :: x :: R⟩ : Cfg (Fin 3) ΓL)
+    = ⟨(0 : Fin 3), L, a, (Ys ++ [t]) ++ x :: R⟩ from by
+      simp only [List.append_assoc, List.singleton_append]]
+  rw [show Ys.length + 3 = ((Ys ++ [t]).length + 1) + 1 from by
+    simp only [List.length_append, List.length_cons, List.length_nil], TM.run_add]
+  rw [show toX.run ((Ys ++ [t]).length + 1) ⟨(0 : Fin 3), L, a, (Ys ++ [t]) ++ x :: R⟩
+      = ⟨(0 : Fin 3), (Ys ++ [t]).reverse ++ a :: L, x, R⟩ from toX_run0 _ hYs' L a ha R]
+  rw [show (Ys ++ [t]).reverse ++ a :: L = t :: (Ys.reverse ++ a :: L) from by
+    simp only [List.reverse_append, List.reverse_singleton, List.singleton_append]
+    rfl]
+  rw [show toX.run 1 ⟨(0 : Fin 3), t :: (Ys.reverse ++ a :: L), x, R⟩
+      = ⟨(1 : Fin 3), Ys.reverse ++ a :: L, t, z :: R⟩ from by
+    rw [run_one]; exact toX_step_x t (Ys.reverse ++ a :: L) R]
+
+/-- `toX` 前缀不停机（撞自己的两个出口）。 -/
+theorem toX_run_state (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ x) (t : ΓL) (ht : t ≠ x)
+    (L : List ΓL) (a : ΓL) (ha : a ≠ x) (R : List ΓL) (i : ℕ) (hi : i < Ys.length + 3) :
+    (toX.run i ⟨(0 : Fin 3), L, a, Ys ++ t :: x :: R⟩).state ≠ (1 : Fin 3) ∧
+    (toX.run i ⟨(0 : Fin 3), L, a, Ys ++ t :: x :: R⟩).state ≠ (2 : Fin 3) := by
+  have hYs' : ∀ c ∈ Ys ++ [t], c ≠ x := by
+    intro c hc
+    rcases List.mem_append.mp hc with h | h
+    · exact hYs c h
+    · rw [List.mem_singleton.mp h]; exact ht
+  have h0 : (toX.run (Ys.length + 2) ⟨(0 : Fin 3), L, a, Ys ++ t :: x :: R⟩).state
+      = (0 : Fin 3) := by
+    rw [show (⟨(0 : Fin 3), L, a, Ys ++ t :: x :: R⟩ : Cfg (Fin 3) ΓL)
+      = ⟨(0 : Fin 3), L, a, (Ys ++ [t]) ++ x :: R⟩ from by
+        simp only [List.append_assoc, List.singleton_append]]
+    rw [show Ys.length + 2 = (Ys ++ [t]).length + 1 from by
+      simp only [List.length_append, List.length_cons, List.length_nil]]
+    rw [show toX.run ((Ys ++ [t]).length + 1) ⟨(0 : Fin 3), L, a, (Ys ++ [t]) ++ x :: R⟩
+        = ⟨(0 : Fin 3), (Ys ++ [t]).reverse ++ a :: L, x, R⟩ from toX_run0 _ hYs' L a ha R]
+  have hle : i ≤ Ys.length + 2 := by omega
+  obtain ⟨d, hd⟩ : ∃ d, Ys.length + 2 = i + d := ⟨Ys.length + 2 - i, by omega⟩
+  rw [hd, TM.run_add] at h0
+  exact ⟨fun h => by
+      have hh : toX.halted (toX.run i ⟨(0 : Fin 3), L, a, Ys ++ t :: x :: R⟩) := Or.inl h
+      rw [TM.run_of_halted toX hh d, h] at h0
+      exact absurd h0 (by decide),
+    fun h => by
+      have hh : toX.halted (toX.run i ⟨(0 : Fin 3), L, a, Ys ++ t :: x :: R⟩) := Or.inr h
+      rw [TM.run_of_halted toX hh d, h] at h0
+      exact absurd h0 (by decide)⟩
+
+/-! ### 6.2 `toZ` 的步与整趟 -/
+
+/-- 非 `z` 符号上：写回、左走、状态不变。 -/
+theorem toZ_step_ns (b : ΓL) (L : List ΓL) (a : ΓL) (ha : a ≠ z) (R : List ΓL) :
+    toZ.step ⟨(0 : Fin 3), b :: L, a, R⟩ = ⟨(0 : Fin 3), L, b, a :: R⟩ := by
+  have hnot : ¬ toZ.halted ⟨(0 : Fin 3), b :: L, a, R⟩ := by
+    simp [TM.halted, toZ]
+  have hd : toZ.δ (0 : Fin 3) a = ((0 : Fin 3), a, Dir.left) := by
+    simp [toZ, ha]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+/-- 撞 `z`：改成 `x`、左走一步、进接受态。 -/
+theorem toZ_step_z (b : ΓL) (L : List ΓL) (R : List ΓL) :
+    toZ.step ⟨(0 : Fin 3), b :: L, z, R⟩ = ⟨(1 : Fin 3), L, b, x :: R⟩ := by
+  have hnot : ¬ toZ.halted ⟨(0 : Fin 3), b :: L, z, R⟩ := by
+    simp [TM.halted, toZ]
+  have hd : toZ.δ (0 : Fin 3) z = ((1 : Fin 3), x, Dir.left) := by
+    simp [toZ]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+/-- `toZ` 前缀：走 `|Ys|+1` 步后站在 `z` 上（状态仍 `0`）。 -/
+theorem toZ_run0 (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ z) (X : ΓL) (L : List ΓL)
+    (a : ΓL) (ha : a ≠ z) (R : List ΓL) :
+    toZ.run (Ys.length + 1) ⟨(0 : Fin 3), Ys ++ z :: (X :: L), a, R⟩
+      = ⟨(0 : Fin 3), X :: L, z, Ys.reverse ++ a :: R⟩ := by
+  induction Ys generalizing a R with
+  | nil =>
+    simp only [List.length_nil, List.nil_append, List.reverse_nil]
+    rw [show (0 + 1 : ℕ) = 1 from rfl, run_one]
+    exact toZ_step_ns z (X :: L) a ha R
+  | cons y Ys ih =>
+    have hy : y ≠ z := hYs y (by simp)
+    have hYs' : ∀ c ∈ Ys, c ≠ z := fun c hc => hYs c (by simp [hc])
+    rw [show (y :: Ys).length + 1 = 1 + (Ys.length + 1) from by
+      simp only [List.length_cons]; omega, TM.run_add]
+    rw [show (⟨(0 : Fin 3), (y :: Ys) ++ z :: (X :: L), a, R⟩ : Cfg (Fin 3) ΓL)
+      = ⟨(0 : Fin 3), y :: (Ys ++ z :: (X :: L)), a, R⟩ from rfl]
+    rw [show toZ.run 1 ⟨(0 : Fin 3), y :: (Ys ++ z :: (X :: L)), a, R⟩
+        = ⟨(0 : Fin 3), Ys ++ z :: (X :: L), y, a :: R⟩ from by
+      rw [run_one]; exact toZ_step_ns y (Ys ++ z :: (X :: L)) a ha R]
+    rw [show toZ.run (Ys.length + 1) ⟨(0 : Fin 3), Ys ++ z :: (X :: L), y, a :: R⟩
+        = ⟨(0 : Fin 3), X :: L, z, Ys.reverse ++ y :: (a :: R)⟩ from ih hYs' y hy (a :: R)]
+    simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
+
+/-- **`toZ` 主定理**：`Ys` 里没有 `z`、`a ≠ z` ⇒ `|Ys|+2` 步后 `z` 变 `x`、头停在其左邻。 -/
+theorem toZ_run (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ z) (X : ΓL) (L : List ΓL)
+    (a : ΓL) (ha : a ≠ z) (R : List ΓL) :
+    toZ.run (Ys.length + 2) ⟨(0 : Fin 3), Ys ++ z :: (X :: L), a, R⟩
+      = ⟨(1 : Fin 3), L, X, x :: (Ys.reverse ++ a :: R)⟩ := by
+  rw [show Ys.length + 2 = (Ys.length + 1) + 1 from by omega, TM.run_add]
+  rw [show toZ.run (Ys.length + 1) ⟨(0 : Fin 3), Ys ++ z :: (X :: L), a, R⟩
+      = ⟨(0 : Fin 3), X :: L, z, Ys.reverse ++ a :: R⟩ from toZ_run0 Ys hYs X L a ha R]
+  rw [show toZ.run 1 ⟨(0 : Fin 3), X :: L, z, Ys.reverse ++ a :: R⟩
+      = ⟨(1 : Fin 3), L, X, x :: (Ys.reverse ++ a :: R)⟩ from by
+    rw [run_one]; exact toZ_step_z X L (Ys.reverse ++ a :: R)]
+
+/-- `toZ` 前缀不停机。 -/
+theorem toZ_run_state (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ z) (X : ΓL) (L : List ΓL)
+    (a : ΓL) (ha : a ≠ z) (R : List ΓL) (i : ℕ) (hi : i < Ys.length + 2) :
+    (toZ.run i ⟨(0 : Fin 3), Ys ++ z :: (X :: L), a, R⟩).state ≠ (1 : Fin 3) ∧
+    (toZ.run i ⟨(0 : Fin 3), Ys ++ z :: (X :: L), a, R⟩).state ≠ (2 : Fin 3) := by
+  have h0 : (toZ.run (Ys.length + 1) ⟨(0 : Fin 3), Ys ++ z :: (X :: L), a, R⟩).state
+      = (0 : Fin 3) := by
+    rw [show toZ.run (Ys.length + 1) ⟨(0 : Fin 3), Ys ++ z :: (X :: L), a, R⟩
+        = ⟨(0 : Fin 3), X :: L, z, Ys.reverse ++ a :: R⟩ from toZ_run0 Ys hYs X L a ha R]
+  have hle : i ≤ Ys.length + 1 := by omega
+  obtain ⟨d, hd⟩ : ∃ d, Ys.length + 1 = i + d := ⟨Ys.length + 1 - i, by omega⟩
+  rw [hd, TM.run_add] at h0
+  exact ⟨fun h => by
+      have hh : toZ.halted (toZ.run i ⟨(0 : Fin 3), Ys ++ z :: (X :: L), a, R⟩) := Or.inl h
+      rw [TM.run_of_halted toZ hh d, h] at h0
+      exact absurd h0 (by decide),
+    fun h => by
+      have hh : toZ.halted (toZ.run i ⟨(0 : Fin 3), Ys ++ z :: (X :: L), a, R⟩) := Or.inr h
+      rw [TM.run_of_halted toZ hh d, h] at h0
+      exact absurd h0 (by decide)⟩
+
 end StepBridge
 end PvsNP
