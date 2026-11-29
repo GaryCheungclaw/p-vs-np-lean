@@ -109,3 +109,22 @@ PvsNP.WriteBack.writeBack_run — navL ▸ copyRun 逐字成立，步数 (W-1)+3
 实测坑 — 结构投影下的 rw 匹配不上：把 run 的步数先 rw 成 writeValueSteps k (W-1) 再 rw [hcopy]
 口径差 — bridgeDetFull_run 没做：BridgeFull §B 自带参数化写格器，出口形状 ≠ 本文件要求的「x w^(W-1) + s + 源块」；最小补法=换写格器 或 让计数器留带上
 环境坑 — 274b44d 时 BridgeDet.olean 缺失；用 `lake env lean -o …BridgeDet.olean PvsNP/BridgeDet.lean` 单点生成（非 lake build）
+
+=== E8 追加（2026-11-29）：copyRun 收尾相 cleanUp ===
+- 新文件 PvsNP/CopyFinish.lean：0 error、零 sorry、零 admit；#print axioms 只 propext / Quot.sound。
+- copyClean_run (W k) (hW : k+2 ≤ W-1) L R：
+    cleanUp.run (W+2) <copyRun 出口> = <干净格>      -- 步数 W+2，对 W 线性，无计数器
+  出口 = o^(k+1) ++ L , head=z , right = w^(W-k-2) ++ z^(k+3) ++ R
+  带形（copyClean_cell）= L.reverse ++ encCellW W k ++ z^(k+3) ++ R
+- copyClean_decode：decCell (encCellW W k ++ z^(k+3) ++ R) = some (k,false, …)   -- 读得回来
+- copyClean_noHalt：W+1 步内 state ∈ {0,1}（不撞 2/3）
+- decide 小例：W=4,k=1 6 步绿；W=3,k=0 5 步绿。
+- writeBackClean_handover（无条件）：Sum.inl writeBack.accept ─(1+W+2)▸ 干净格
+- writeBackClean_run：整趟，差 1 个前提 hSafe（writeBack 自己不停机；StepCopy2 没有 copyRun_noHalt）。
+- 教训/坑：
+  * copyRun 出口的「多余 s」在带上位于 s 之后（head 左边是残留 o^(k+1)，再左是 s，再左是 w^m，再左是 x）；
+    我一开始把 tape 顺序推错过一次 —— 用 StepCopy2 的现成 decide 例（41 步/22 步）对带子校准。
+  * Lean 4 里 `++` 是左结合（infixl:65），写 `a ++ b ++ c` 时注意；rw 收尾常要补 List.append_assoc。
+  * `rw` 不能把 `seq_run_inr_any` 这种含 `c.state/c.left/...` 的结论套到**结构字面量**上（键控匹配只认变量），
+    要用 `refine (lemma … ).trans ?_` / `exact`；之后再靠 defeq（投影 + iota）收尾。
+  * `decide` 碰自由变量必挂；`W+2` 这类目标先用 omega 拆成 `1 + (…)` 形再 run_add。
