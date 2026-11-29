@@ -185,5 +185,278 @@ theorem run_stuck_on_blank {d : ℕ} (l r : List (Option Bool)) (t : ℕ) :
   rw [show t + 1 = 1 + t from by omega, TM.run_add, run_one, copySpan_step_start_none]
   exact TM.run_of_halted (M := copySpanTM d) (Or.inl rfl) t
 
+/-! ## §4 布局级一步：五趟搬运 = 「状态块 + 符号块」改写
+
+布局（本段自定，两个关键位置都在**绝对下标**）：
+
+    `[入口 5w][间隙 d-5w][目标 5w]［|R| 块 w］[R]［|L| 块 w］[L]`
+
+* 入口 = `padEnt w e ++ padU w 0 ++ padU w 0`（**5 个 `w` 格字段**，正好「五趟」搬 `5w` 格）；
+* 目标区起点 = 绝对下标 `d`，与入口起点的偏移 = `d`（搬运机的常数偏移）；
+* 状态块 / 符号块 = 目标区的前两个字段（`d` 与 `d+w`）。
+
+于是五趟搬运把入口逐字搬进目标区，解码读出：状态 = `e.dst`、符号 = `e.sym`、
+左右带 = 原样（`|R|`/`|L|` 块与带子在目标区之外，一字未动）。 -/
+
+/-- `Fin 3 ≃ Option Bool`（`0 ↦ ␣`、`1 ↦ 0`、`2 ↦ 1`）：模拟机自己的带子字母表。 -/
+def e3 : Fin 3 ≃ Option Bool where
+  toFun i := match (i : ℕ) with
+    | 0 => none
+    | 1 => some false
+    | _ => some true
+  invFun o := match o with
+    | none => ⟨0, by omega⟩
+    | some false => ⟨1, by omega⟩
+    | some true => ⟨2, by omega⟩
+  left_inv := by intro i; fin_cases i <;> rfl
+  right_inv := by intro o; cases o with
+    | none => rfl
+    | some b => cases b <;> rfl
+
+/-- 符号码解码（`0 ↦ ␣`、`1 ↦ 0`、其余 `↦ 1`），与 `e3` 一致。 -/
+def decSym : ℕ → Option Bool
+  | 0 => none
+  | 1 => some false
+  | _ => some true
+
+theorem decSym_fin3 (s : Fin 3) : decSym (s : ℕ) = e3 s := by
+  fin_cases s <;> rfl
+
+/-- 只把带子上的符号沿函数换掉（状态与左右结构不动）。 -/
+def cfgSym {Q Γ Γ' : Type} (f : Γ → Γ') (c : Cfg Q Γ) : Cfg Q Γ' :=
+  ⟨c.state, c.left.map f, f c.head, c.right.map f⟩
+
+/-- 入口：`padEnt`（3 字段）+ 两条垫字段 = **5 个 `w` 格字段**（`5w` 格）。 -/
+def ent5 (w : ℕ) (e : Ent) : List Bool := padEnt w e ++ padU w 0 ++ padU w 0
+
+theorem ent5_length (w : ℕ) (e : Ent) (h : EntFits w e) (hw : 1 ≤ w) :
+    (ent5 w e).length = 5 * w := by
+  unfold ent5
+  rw [List.length_append, List.length_append, padEnt_length w e h,
+    padU_length w 0 (by omega)]
+  omega
+
+theorem ent5_cons (w : ℕ) (e : Ent) : ent5 w e = true :: (ent5 w e).tail := by
+  unfold ent5
+  rw [padEnt_cons, List.cons_append]
+  rfl
+
+/-- 布局（整条带子摊平）。 -/
+def layTape (w d : ℕ) (e : Ent) (l r : List (Option Bool)) : List (Option Bool) :=
+  (ent5 w e).map some
+    ++ (List.replicate (d - 5 * w) none
+      ++ (List.replicate (5 * w) none
+        ++ (stateBlock w r.length ++ (r ++ (stateBlock w l.length ++ l)))))
+
+/-- 起手格局：头格在入口首格（绝对下标 `0`），左带空。 -/
+def layCfg (w d : ℕ) (e : Ent) (l r : List (Option Bool)) : Cfg (Fin (3 * d + 5)) (Option Bool) :=
+  ⟨⟨0, by omega⟩, [], some true,
+    ((ent5 w e).tail).map some
+      ++ (List.replicate (d - 5 * w) none
+        ++ (List.replicate (5 * w) none
+          ++ (stateBlock w r.length ++ (r ++ (stateBlock w l.length ++ l)))))⟩
+
+/-- **五趟之后**：目标区（绝对下标 `d` 起 `5w` 格）逐字 = 入口，其余一字不动。 -/
+theorem lay_run (w d : ℕ) (e : Ent) (l r : List (Option Bool))
+    (hif : EntFits w e) (hw : 2 ≤ w) (hd : 5 * w + 1 ≤ d)
+    (hr : r.length + 1 < w) (hl : l.length + 1 < w) :
+    PvsNP.UnivFinS4.tapeOf ((copySpanTM d).run (5 * roundSteps w d) (layCfg w d e l r))
+      = (ent5 w e).map some
+        ++ (List.replicate (d - 5 * w) none
+          ++ ((ent5 w e).map some
+            ++ (stateBlock w r.length ++ (r ++ (stateBlock w l.length ++ l))))) := by
+  have hlen5 : (ent5 w e).tail.length + 1 = 5 * w := by
+    have h := ent5_length w e hif (by omega)
+    rw [ent5_cons] at h
+    simp only [List.length_cons] at h
+    omega
+  have hfill : List.replicate (d - 5 * w) (none : Option Bool) ++ List.replicate (5 * w) none
+      = List.replicate d none := by
+    rw [← List.replicate_add, Nat.sub_add_cancel (by omega)]
+  have hafter : 1 ≤ (stateBlock w r.length
+      ++ (r ++ (stateBlock w l.length ++ l))).length := by
+    simp only [List.length_append, List.length_cons, List.length_nil]
+    have := stateBlock_length (w := w) (q := r.length) (by omega)
+    omega
+  have hcfg : layCfg w d e l r
+      = ⟨⟨0, by omega⟩, [], some true,
+          ((ent5 w e).tail).map some
+            ++ (List.replicate d none
+              ++ (stateBlock w r.length ++ (r ++ (stateBlock w l.length ++ l))))⟩ := by
+    simp only [layCfg, ← List.append_assoc, hfill]
+  have hsrc : srcBlock true ((ent5 w e).tail) = (ent5 w e).map some := by
+    rw [ent5_cons]
+    rfl
+  rw [hcfg, fivePasses_run d w (by omega) true ((ent5 w e).tail) []
+    (stateBlock w r.length ++ (r ++ (stateBlock w l.length ++ l))) (by omega) hlen5 hafter]
+  rw [hsrc]
+  -- 现在只剩摊平带子
+  simp only [PvsNP.UnivFinS4.tapeOf, srcBlock, List.reverse_nil, List.nil_append,
+    List.reverse_cons, List.reverse_append, List.append_nil, List.reverse_reverse,
+    List.cons_append, List.append_assoc]
+  rw [show (ent5 w e).tail.length = 5 * w - 1 from by omega]
+  rw [show d - (5 * w - 1) - 2 = d - 5 * w - 1 from by omega]
+  rw [show d - 5 * w = (d - 5 * w - 1) + 1 from by omega, List.replicate_succ]
+  rw [show d - 5 * w - 1 + 1 - 1 = d - 5 * w - 1 from by omega]
+  simp only [List.cons_append]
+
+/-- 解码：从布局读出「状态块」（`d`）、「`|R|` 块」（`d+5w`）、「`|L|` 块」与两段带子。 -/
+def decLay (k w d : ℕ) (tape : List (Option Bool)) : Option (Cfg (Fin k) (Option Bool)) :=
+  match readEntW w (deOption (tape.drop d)) with
+  | none => none
+  | some p =>
+    match readUw w (deOption (tape.drop (d + 5 * w))) with
+    | none => none
+    | some q =>
+      match readUw w (deOption (tape.drop (d + 6 * w + q.1))) with
+      | none => none
+      | some q2 =>
+        if h : p.1.dst < k then
+          some { state := ⟨p.1.dst, h⟩,
+                 left := (tape.drop (d + 6 * w + q.1 + w)).take q2.1,
+                 head := decSym p.1.sym,
+                 right := (tape.drop (d + 6 * w)).take q.1 }
+        else none
+
+
+/-- `(A ++ (B ++ C)).drop (|A| + n) = (B ++ C).drop n`（右跳一整段）。 -/
+theorem drop_a {α : Type} (A B C : List α) (n : ℕ) :
+    (A ++ (B ++ C)).drop (A.length + n) = (B ++ C).drop n :=
+  drop_append_length_add A (B ++ C) n
+
+/-- 目标区起点（绝对下标 `d` = `|A| + |B|`）：整段 `A` 的副本。 -/
+theorem drop_ABC1 {α : Type} (A B C : List α) :
+    (A ++ (B ++ (A ++ C))).drop (A.length + B.length) = A ++ C := by
+  rw [drop_a A B (A ++ C) B.length, drop_seg]
+
+/-- 目标区之后（`|A| + |B| + |A|`）：`C` 原样。 -/
+theorem drop_ABC2 {α : Type} (A B C : List α) :
+    (A ++ (B ++ (A ++ C))).drop (A.length + B.length + A.length) = C := by
+  rw [show A.length + B.length + A.length = A.length + (B.length + A.length) from by omega]
+  rw [drop_a A B (A ++ C) (B.length + A.length)]
+  rw [← List.append_assoc]
+  rw [show B.length + A.length = (B ++ A).length + 0 from by simp]
+  rw [drop_append_length_add, List.drop_zero]
+
+/-- `(S ++ (t ++ X)).drop (|S| + |t|) = X`。 -/
+theorem drop_two {α : Type} (S t X : List α) :
+    (S ++ (t ++ X)).drop (S.length + t.length) = X := by
+  rw [drop_append_length_add, drop_seg]
+
+/-- `(S ++ (t ++ (U ++ l))).drop (|S| + |t| + |U|) = l`。 -/
+theorem drop_three {α : Type} (S t U l : List α) :
+    (S ++ (t ++ (U ++ l))).drop (S.length + t.length + U.length) = l := by
+  have h1 : S ++ (t ++ (U ++ l)) = ((S ++ t) ++ U) ++ l := by
+    simp only [List.append_assoc]
+  have h2 : S.length + t.length + U.length = ((S ++ t) ++ U).length := by
+    simp only [List.length_append]
+  rw [h1, h2]
+  exact drop_seg ((S ++ t) ++ U) l
+
+/-- **解码正确**：目标区（绝对下标 `d` 起 `5w` 格）逐字 = 入口时，
+解码读出的状态 = `e.dst`、符号 = `e.sym`、左右带 = 布局里那两段（原样）。 -/
+theorem lay_decode (k w d : ℕ) (e : Ent) (l r : List (Option Bool))
+    (hif : EntFits w e) (hw : 1 ≤ w) (hd : 5 * w + 1 ≤ d)
+    (hr : r.length + 1 < w) (hl : l.length + 1 < w) (hk : e.dst < k) :
+    decLay k w d ((ent5 w e).map some
+        ++ (List.replicate (d - 5 * w) none
+          ++ ((ent5 w e).map some
+            ++ (stateBlock w r.length ++ (r ++ (stateBlock w l.length ++ l))))))
+      = some ⟨⟨e.dst, hk⟩, l, decSym e.sym, r⟩ := by
+  set A : List (Option Bool) := (ent5 w e).map some with hA
+  set B : List (Option Bool) := List.replicate (d - 5 * w) none with hB
+  set C : List (Option Bool) := stateBlock w r.length
+    ++ (r ++ (stateBlock w l.length ++ l)) with hC
+  set T : List (Option Bool) := A ++ (B ++ (A ++ C)) with hT
+  have hAlen : A.length = 5 * w := by
+    rw [hA, List.length_map, ent5_length w e hif (by omega)]
+  have hBlen : B.length = d - 5 * w := by
+    rw [hB, List.length_replicate]
+  -- ① 位置 `d`：入口副本
+  have h1 : T.drop d = A ++ C := by
+    rw [hT, show d = A.length + B.length from by omega]
+    exact drop_ABC1 A B C
+  -- ② 位置 `d + 5w`：`C`（`|R|` 块打头）
+  have h2 : T.drop (d + 5 * w) = C := by
+    rw [hT, show d + 5 * w = A.length + B.length + A.length from by omega]
+    exact drop_ABC2 A B C
+  -- ③ 位置 `d + 6w + |r|`：`|L|` 块 ++ L
+  have h3 : T.drop (d + 6 * w + r.length) = stateBlock w l.length ++ l := by
+    have hidx : d + 6 * w + r.length
+        = A.length + (B.length + (A.length + ((stateBlock w r.length).length + r.length))) := by
+      rw [stateBlock_length (by omega)]; omega
+    rw [hT, hidx, drop_a A B (A ++ C)
+      (B.length + (A.length + ((stateBlock w r.length).length + r.length)))]
+    rw [drop_append_length_add B (A ++ C) (A.length + ((stateBlock w r.length).length + r.length))]
+    rw [drop_append_length_add A C ((stateBlock w r.length).length + r.length)]
+    rw [hC]
+    exact drop_two (stateBlock w r.length) r (stateBlock w l.length ++ l)
+  -- ④ 两次 `take`
+  have h4 : (T.drop (d + 6 * w)).take r.length = r := by
+    have hidx : d + 6 * w
+        = A.length + (B.length + (A.length + (stateBlock w r.length).length)) := by
+      rw [stateBlock_length (by omega)]; omega
+    rw [hT, hidx, drop_a A B (A ++ C) (B.length + (A.length + (stateBlock w r.length).length))]
+    rw [drop_append_length_add B (A ++ C) (A.length + (stateBlock w r.length).length)]
+    rw [drop_append_length_add A C (stateBlock w r.length).length]
+    rw [hC, drop_seg, take_left_append]
+  have h5 : (T.drop (d + 6 * w + r.length + w)).take l.length = l := by
+    have hidx : d + 6 * w + r.length + w
+        = A.length + (B.length + (A.length
+          + ((stateBlock w r.length).length + r.length + (stateBlock w l.length).length))) := by
+      rw [stateBlock_length (by omega), stateBlock_length (by omega)]
+      omega
+    rw [hT, hidx, drop_a A B (A ++ C) (B.length + (A.length
+      + ((stateBlock w r.length).length + r.length + (stateBlock w l.length).length)))]
+    rw [drop_append_length_add B (A ++ C) (A.length
+      + ((stateBlock w r.length).length + r.length + (stateBlock w l.length).length))]
+    rw [drop_append_length_add A C
+      ((stateBlock w r.length).length + r.length + (stateBlock w l.length).length)]
+    rw [hC, drop_three (stateBlock w r.length) r (stateBlock w l.length) l]
+    rw [List.take_length]
+  -- 三处读
+  have r1 : readEntW w (deOption (T.drop d))
+      = some (e, padU w 0 ++ padU w 0 ++ deOption C) := by
+    rw [h1, deOption_append, hA, deOption_map_some,
+      show ent5 w e = padEnt w e ++ (padU w 0 ++ padU w 0) from by rw [ent5, List.append_assoc],
+      List.append_assoc, readEntW_padEnt (h := hif)]
+  have r2 : readUw w (deOption (T.drop (d + 5 * w)))
+      = some (r.length, deOption (r ++ (stateBlock w l.length ++ l))) := by
+    rw [h2, hC, deOption_append, deOption_stateBlock, readUw_padU w r.length (by omega)]
+  have r3 : readUw w (deOption (T.drop (d + 6 * w + r.length))) = some (l.length, deOption l) := by
+    rw [h3, deOption_append, deOption_stateBlock, readUw_padU w l.length (by omega)]
+  unfold decLay
+  rw [r1]
+  dsimp only
+  rw [r2]
+  dsimp only
+  rw [r3]
+  dsimp only
+  rw [dite_eq_left hk]
+  rw [h4, h5]
+
+/-- **布局级一步**（本段核心 ②）：五趟搬运之后，从布局解码出来的配置
+= 被模拟机 `U` 那一步（`stepByEntry U q a`，`dir = stay` 时）——即
+「写回新状态、写回新符号、左右带原样」。
+
+布局：`[入口 5w][间隙 d-5w][目标 5w][|R| 块][R][|L| 块][L]`，
+入口 = `entryOf U q a`（`dst`/`sym`/`dir` 三个字段 + 两条垫）。 -/
+theorem simStepTape {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (w d : ℕ) (hif : EntFits w (entryOf U q a)) (hw : 2 ≤ w)
+    (hd : 5 * w + 1 ≤ d) (hl : l.length + 1 < w) (hr : r.length + 1 < w)
+    (hdir : dirOfCode (entryOf U q a).dir = Dir.stay) :
+    decLay k w d (PvsNP.UnivFinS4.tapeOf ((copySpanTM d).run (5 * roundSteps w d)
+        (layCfg w d (entryOf U q a) (l.map e3) (r.map e3))))
+      = some (cfgSym (fun x => e3 x) (stepByEntry U q a l r)) := by
+  rw [lay_run w d (entryOf U q a) (l.map e3) (r.map e3) hif hw hd
+    (by simpa using hr) (by simpa using hl)]
+  rw [lay_decode k w d (entryOf U q a) (l.map e3) (r.map e3) hif (by omega) hd
+    (by simpa using hr) (by simpa using hl) (entryOf_bounds U q a).1]
+  unfold stepByEntry
+  rw [hdir]
+  simp only [cfgSym, TM.move]
+  rw [show decSym (entryOf U q a).sym
+      = e3 ⟨(entryOf U q a).sym, (entryOf_bounds U q a).2.1⟩ from decSym_fin3 _]
+
 end UnivFinS5b
 end PvsNP
