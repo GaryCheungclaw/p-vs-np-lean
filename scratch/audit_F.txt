@@ -304,3 +304,15 @@ F18 (2026-11-29): k 版整机 —— PvsNP/AskRoundK.lean（新，约 360 行，
   验证：lake env lean PvsNP/HangK.lean → EXIT=0；零 sorry；#print axioms 四件全 {propext,Quot.sound}。
   剩余：k 版 out-at-halt 无（设计上 out i 不停机，真停机在 askRoundBK 侧 askRoundBK_halted 已有）；
         reject 支（noutHaltK_rej + hbaccR）同构未写；「逐 z 前提」版 run_at 未另开（zOf 是真值，用不上）。
+
+# T4 · PvsNP/HangKRej.lean 审计（2026-11-29，基线 3c67e95）
+  ① hangHaltK_run_at_zOf_rej（{propext,Quot.sound}）：拒绝支闭式，hbaccR: state=S.reject，
+     hsome = noutHaltK_rej(hk,hAR) 经 hbaccR 重写 ⇒ 出口 Ctl.out ⟨1,hk⟩；与接受版只差标签与 hAR。
+  ② hangHaltK_askRoundBK_tape_agree_rej（{propext,Quot.sound}）：同组 hb/hbaccR 下 hangHaltK 跑
+     t+1+(k+2)+(1+b+1) 与 askRoundBK 跑 t+k+b+7 终局带子逐格相等，hv 改在 ⟨1,hk⟩。
+  ③ askRoundBK_from_init_halts（{propext,Quot.sound}）：askRoundBK_from_init 结论状态即 accept
+     （inr(i0,inr pending)）⇒ Or.inl rfl；不再需要 i0=0。拒绝支实例 _rej（i0:=⟨1,hk⟩）。
+  ④ decide 小例（k=3, toy）：sub 2 ↦ out ⟨1,_⟩ 一步；askRoundBK 3 步到 inr(⟨1,_⟩,inr pending)、
+     头格 v⟨1,_⟩=1；同路径 halted。注：askRoundBK 状态类型是 (Q⊕Ctl)⊕(Fin k×(Q⊕Ctl))。
+  验证：lake env lean PvsNP/HangKRej.lean → EXIT=0（先单独 lean -o 补 HangK.olean）；零 sorry；
+        #print axioms 四件全 {propext,Quot.sound}。
