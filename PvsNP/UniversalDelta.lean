@@ -614,5 +614,112 @@ theorem field1_run {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k)
   rw [List.append_assoc, List.cons_append]
   rw [hB, List.cons_append]
 
+/-- `go2` 计数到 `a+1` 撞 `some false` 时退到 `skip2 q a`（`c = a+1`）。 -/
+theorem step_go2_skip2 {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (c : ℕ) (hc : c = (a:ℕ) + 1) (h3 : 1 ≤ c ∧ c - 1 < 3)
+    (l r : List (Option Bool)) :
+    (deltaEngineTM U w).step ⟨DSt.go2 q c, l, some false, r⟩
+      = ⟨DSt.skip2 q a, some false :: l, r.headD none, r.tailD []⟩ := by
+  rw [step_go2_false U q (c := c) h3]
+  rw [show (⟨c - 1, h3.2⟩ : Fin 3) = a from Fin.ext (by simp only [Fin.val_mk]; omega)]
+
+/-- 场 2（`sym` 段）：吃掉 `padEnt` 的第二个段 `w` 格，左栈得该段 reverse。 -/
+theorem field2_run {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (ha : (a:ℕ) + 2 < w) (l R : List (Option Bool)) :
+    (deltaEngineTM U w).run w
+      ⟨DSt.skip1 q, l, some true, ((padU w (a:ℕ)).map some).tail ++ R⟩
+    = ⟨DSt.skip2 q a, ((padU w (a:ℕ)).map some).reverse ++ l, R.headD none, R.tailD []⟩ := by
+  have hmap : (padU w (a:ℕ)).map some
+      = List.replicate ((a:ℕ)+1) (some true) ++ List.replicate (w - ((a:ℕ)+1)) (some false) := by
+    simp only [padU, List.map_append, List.map_replicate]
+  have htail : ((padU w (a:ℕ)).map some).tail
+      = List.replicate (a:ℕ) (some true) ++ some false :: List.replicate (w - (a:ℕ) - 2) (some false) := by
+    rw [hmap, List.replicate_succ, List.cons_append, List.tail_cons]
+    rw [show w - ((a:ℕ)+1) = (w - (a:ℕ) - 2) + 1 from by omega, List.replicate_succ]
+  have hrev : ((padU w (a:ℕ)).map some).reverse
+      = List.replicate (w - (a:ℕ) - 2) (some false) ++ some false :: List.replicate ((a:ℕ)+1) (some true) := by
+    rw [hmap, List.reverse_append, List.reverse_replicate, List.reverse_replicate]
+    rw [show w - ((a:ℕ)+1) = (w - (a:ℕ) - 2) + 1 from by omega, ← replicate_cons_append]
+  have hC : List.replicate (w - (a:ℕ) - 2) (some false)
+      = some false :: List.replicate (w - (a:ℕ) - 3) (some false) := by
+    rw [show w - (a:ℕ) - 2 = (w - (a:ℕ) - 3) + 1 from by omega, List.replicate_succ]
+  rw [htail, hrev, List.append_assoc, List.cons_append]
+  rw [show (deltaEngineTM U w).run w
+          ⟨DSt.skip1 q, l, some true,
+            List.replicate (a:ℕ) (some true) ++ some false ::
+              (List.replicate (w - (a:ℕ) - 2) (some false) ++ R)⟩
+        = (deltaEngineTM U w).run (1 + (w - 1))
+          ⟨DSt.skip1 q, l, some true,
+            List.replicate (a:ℕ) (some true) ++ some false ::
+              (List.replicate (w - (a:ℕ) - 2) (some false) ++ R)⟩ from
+      congrArg (fun n => (deltaEngineTM U w).run n
+        ⟨DSt.skip1 q, l, some true,
+          List.replicate (a:ℕ) (some true) ++ some false ::
+            (List.replicate (w - (a:ℕ) - 2) (some false) ++ R)⟩) (by omega)]
+  rw [TM.run_add]
+  rw [show (deltaEngineTM U w).run 1
+        ⟨DSt.skip1 q, l, some true,
+          List.replicate (a:ℕ) (some true) ++ some false ::
+            (List.replicate (w - (a:ℕ) - 2) (some false) ++ R)⟩
+      = ⟨DSt.go2 q 1, some true :: l,
+          (List.replicate (a:ℕ) (some true) ++ some false ::
+            (List.replicate (w - (a:ℕ) - 2) (some false) ++ R)).headD none,
+          (List.replicate (a:ℕ) (some true) ++ some false ::
+            (List.replicate (w - (a:ℕ) - 2) (some false) ++ R)).tailD []⟩ from by
+      rw [show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+      rw [step_skip1_true U q _ _]]
+  rcases Nat.eq_zero_or_pos (a:ℕ) with h0 | hpos
+  · -- a = 0
+    rw [h0]
+    rw [h0] at hC
+    simp only [List.replicate_zero, List.nil_append, List.headD_cons, List.tailD_cons]
+    rw [show w - 1 = 1 + (w - 0 - 2) from by omega]
+    rw [TM.run_add]
+    rw [show (deltaEngineTM U w).run 1
+          ⟨DSt.go2 q 1, some true :: l, some false, List.replicate (w - 0 - 2) (some false) ++ R⟩
+        = ⟨DSt.skip2 q a, some false :: some true :: l,
+            (List.replicate (w - 0 - 2) (some false) ++ R).headD none,
+            (List.replicate (w - 0 - 2) (some false) ++ R).tailD []⟩ from by
+        rw [show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+        rw [step_go2_skip2 U q a 1 (by omega) (by omega)]]
+    rw [hC]
+    simp only [List.cons_append, List.headD_cons, List.tailD_cons]
+    rw [show w - 0 - 2 = (w - 0 - 3) + 1 from by omega]
+    rw [skip2_run_gen U q a (w - 0 - 3) (some false :: some true :: l) R]
+    rw [show w - 0 - 3 + 1 = w - 0 - 2 from by omega]
+    simp only [List.nil_append, List.replicate_zero, List.replicate_succ, List.cons_append,
+      List.append_assoc]
+    rw [hC, List.cons_append]
+  · -- a ≥ 1
+    have hrep : List.replicate (a:ℕ) (some true)
+        = some true :: List.replicate ((a:ℕ)-1) (some true) := by
+      conv_lhs => rw [show (a:ℕ) = ((a:ℕ)-1) + 1 from by omega]
+      rw [List.replicate_succ]
+    rw [hrep]
+    rw [List.cons_append, List.headD_cons, List.tailD_cons]
+    rw [show w - 1 = ((a:ℕ)-1+1) + 1 + (w - (a:ℕ) - 2) from by omega]
+    rw [TM.run_add]
+    rw [TM.run_add]
+    rw [go2_run_gen U q ((a:ℕ)-1) 1 (by omega) (some true :: l) (some false)
+          (List.replicate (w - (a:ℕ) - 2) (some false) ++ R)]
+    rw [show (deltaEngineTM U w).run 1
+          ⟨DSt.go2 q (1 + ((a:ℕ)-1) + 1), List.replicate (((a:ℕ)-1)+1) (some true) ++ some true :: l,
+            some false, List.replicate (w - (a:ℕ) - 2) (some false) ++ R⟩
+        = ⟨DSt.skip2 q a,
+            some false :: (List.replicate (((a:ℕ)-1)+1) (some true) ++ some true :: l),
+            (List.replicate (w - (a:ℕ) - 2) (some false) ++ R).headD none,
+            (List.replicate (w - (a:ℕ) - 2) (some false) ++ R).tailD []⟩ from by
+        rw [show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+        rw [step_go2_skip2 U q a (1 + ((a:ℕ)-1) + 1) (by omega) (by omega)]]
+    rw [show ((a:ℕ)-1)+1 = (a:ℕ) from by omega]
+    rw [hC]
+    simp only [List.cons_append, List.headD_cons, List.tailD_cons]
+    rw [show w - (a:ℕ) - 2 = (w - (a:ℕ) - 3) + 1 from by omega]
+    rw [skip2_run_gen U q a (w - (a:ℕ) - 3)
+          (some false :: (List.replicate (a:ℕ) (some true) ++ some true :: l)) R]
+    rw [show w - (a:ℕ) - 3 + 1 = w - (a:ℕ) - 2 from by omega]
+    simp only [List.replicate_succ, replicate_cons_append, List.cons_append, List.append_assoc,
+      List.nil_append, Nat.add_sub_cancel, hC]
+
 end UnivDelta
 end PvsNP
