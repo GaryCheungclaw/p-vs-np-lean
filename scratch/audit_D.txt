@@ -247,3 +247,15 @@ phase0T : run (a+2) (hw^a ++ hx :: (hw^b ++ [hz] ++ P)) = outerStart a b L P   -
 mulU_runT_zeroA : run (mulSteps 0 b) (roundInT 0 b L) = cfH 9 (hz^{b+1} ++ L) [hz,hz]
 mulU_runT_zeroB : run (mulSteps a 0) (roundInT a 0 L) = cfH 9 (hz^{a+1} ++ L) [hz,hz]  (1≤a)
 公理：phase0T/zeroA/zeroB ⊆ {propext,Quot.sound}；zeroA_not ⊆ {propext}
+
+— D20 补：roundInT 入口收口（PvsNP/TEntryD20.lean，全绿） —
+cycleKTM_runT (n c K a)(L)(1≤n)(1≤a) : Unflat.cycleKTM n c (K+2) a (roundInT a n L) = roundInT (accK (K+2) a) n (hzPrefixK (K+2) a ++ L)   -- 字面
+streamEnd_accepts_after_cycleT : streamEnd.halted (streamEnd.run (accK (K+2) a + n + 3) (cycleKTM n c (K+2) a (roundInT a n L)))            -- K 拍跑完自动 accept
+mulU_runT_zeroA_mulOut (b)(L) : run (mulSteps 0 b) (roundInT 0 b L) = cfH (mulOut 0 b L).state (mulOut 0 b L).left (hz :: hz :: (mulOut 0 b L).right)
+mulU_runT_zeroB_mulOut (a)(L)(1≤a) : 同上（n = 0 边）
+mulU_runT_zeroA_ne (b)(L) : run (mulSteps 0 b) (roundInT 0 b L) ≠ mulOut 0 b L    -- 通式字面假（.right 长 1≠0）
+accK_pos (1≤n)(1≤a) : 1 ≤ accK n c k a     -- 链上 acc 不退化（前提自持）
+tentry_spec : 正形 ∧ 正形下游 ∧ 退化A ∧ 退化B 的合取规格
+公理：cycleKTM_runT/streamEnd_accepts_after_cycleT ⊆ {propext,Classical.choice,Quot.sound}；其余 ⊆ {propext,Quot.sound}
+注：cfH q L R 的 head=R.head、right=R.tail；退化边「多一格」在 .left/.right 拼接上不成立，必须写成 hz :: hz :: .right
+另：为 import 重建了 StreamEnd.olean（lean -o），未改 StreamEnd.lean
