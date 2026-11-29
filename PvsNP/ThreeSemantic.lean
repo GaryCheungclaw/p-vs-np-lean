@@ -363,3 +363,210 @@ theorem zone_noHalt_seam (t n : ℕ) (q : Q) :
 
 end DevThree3
 end PvsNP
+
+namespace PvsNP
+namespace DevThree4
+
+open TM
+open PvsNP.CandZone (WS)
+open PvsNP.DevFourN (threeTM)
+
+variable {Q Qb : Type} [DecidableEq Q] [DecidableEq Qb]
+
+/-- 前缀段步数：`2|x|+1`（`x = []` 时 1）。 -/
+def threeS1 (x : List Bool) : ℕ := if x = [] then 1 else 2 * x.length + 1
+
+/-- 候选区段步数：`2(t+1)n + 2(t+1)² + 2(t+1)`（`n = |x|`）。 -/
+def threeS2 (t : ℕ) (n : ℕ) : ℕ := 2 * (t + 1) * n + 2 * (t + 1) * (t + 1) + 2 * (t + 1)
+
+/-- 换状态那格（接缝，穿透 `encR`） -/
+theorem nextCfg_encR_homeAt {A Q₂ : Type} (q : Q₂) {Q' : Type} (s : Q') (bs : List Bool) :
+    (PvsNP.DevFour.nextCfg s (PvsNP.DevStage.encR (Q₁ := A)
+        (PvsNP.EnumLoop.homeAt q bs) : Cfg (A ⊕ Q₂) (Option Bool)))
+      = PvsNP.EnumLoop.homeAt s bs := by
+  cases bs <;> rfl
+
+/-- 换状态那格（接缝）：`nextCfg s` 把在家形的状态换成 `s`，带子逐字不动。 -/
+theorem seam_retag {Q Q' : Type} (q : Q) (s : Q') (bs : List Bool) :
+    PvsNP.DevFour.nextCfg s (PvsNP.EnumLoop.homeAt q bs)
+      = PvsNP.EnumLoop.homeAt s bs := by
+  cases bs <;> rfl
+
+/-- `threeTM` 的裸输入就是 `encL (encL (prefixTM.init x))`（`inp`/`blank` 三段一致）。 -/
+theorem threeTM_init (q : Q) (t : ℕ) (B : TM Qb (Option Bool)) (x : List Bool) :
+    (threeTM q t B).init x
+      = PvsNP.DevStage.encL (PvsNP.DevStage.encL
+          ((PvsNP.DevPrefix.prefixTM q).init x)) := by
+  cases x <;> rfl
+
+/-- **三段机在裸输入上的整趟**：`init x` → `prefix` → `zone` → `loop`，共
+`3S1 x + 3S2 t |x| + n₃ + 2` 步（2 个 1 步接缝），落 `encR (loop 的落点)`。 -/
+theorem three_run_from_init (q : Q) (t : ℕ) (B : TM Qb (Option Bool)) (x : List Bool)
+    (n₃ : ℕ) (s : List Bool)
+    (hs : (PvsNP.EnumLoop.loopTM B).run n₃
+        (PvsNP.EnumLoop.homeAt (PvsNP.EnumLoop.loopTM B).start
+          (List.replicate (x.length + 2 * (t + 1)) false))
+      = PvsNP.EnumLoop.homeAt (Sum.inr 4) s) :
+    (threeTM q t B).run (threeS1 x + threeS2 t x.length + n₃ + 2) ((threeTM q t B).init x)
+      = PvsNP.DevStage.encR (PvsNP.EnumLoop.homeAt (Sum.inr 4) s) := by
+  -- 前两段的落点：候选区宽度 `|x| + 2(t+1)`、全 `false`
+  set d₂ : Cfg (Q ⊕ WS) (Option Bool) :=
+    PvsNP.EnumLoop.homeAt (Sum.inl q : Q ⊕ WS) (List.replicate (x.length + 2 * (t + 1)) false)
+    with hd₂def
+  -- 前缀段：`init x → homeAt (inl q) 1^{|x|}`
+  have hpre : (PvsNP.DevPrefix.prefixTM q).run (threeS1 x)
+      ((PvsNP.DevPrefix.prefixTM q).init x)
+      = PvsNP.EnumLoop.homeAt (Sum.inl q) (List.replicate x.length true) := by
+    rw [threeS1]
+    exact PvsNP.DevPrefix.prefix_run q x
+  have h1 : ∀ j < threeS1 x, ¬ (PvsNP.DevPrefix.prefixTM q).halted
+      ((PvsNP.DevPrefix.prefixTM q).run j ((PvsNP.DevPrefix.prefixTM q).init x)) := by
+    rw [threeS1]
+    exact PvsNP.DevThree.prefix_noHalt q x
+  have hn1 : (PvsNP.DevPrefix.prefixTM q).halted
+      ((PvsNP.DevPrefix.prefixTM q).run (threeS1 x)
+        ((PvsNP.DevPrefix.prefixTM q).init x)) := by
+    rw [hpre]
+    exact Or.inl (PvsNP.EnumLoop.homeAt_state_self (Sum.inl q) (List.replicate x.length true))
+  -- 接缝：前缀落点（带子）就是候选区机的入口（只差状态那格）
+  have hseam : PvsNP.DevFour.nextCfg (PvsNP.ZoneCtl2.zoneTM2 t q).start
+        ((PvsNP.DevPrefix.prefixTM q).run (threeS1 x)
+          ((PvsNP.DevPrefix.prefixTM q).init x))
+      = PvsNP.DevFour.nextCfg (PvsNP.ZoneCtl2.zoneTM2 t q).start
+        (PvsNP.EnumLoop.homeAt (Sum.inl q : Q ⊕ WS) (List.replicate x.length true)) := by
+    rw [hpre]
+    exact (seam_retag (Sum.inl q) (PvsNP.ZoneCtl2.zoneTM2 t q).start
+        (List.replicate x.length true)).trans
+      (seam_retag (Sum.inl q : Q ⊕ WS) (PvsNP.ZoneCtl2.zoneTM2 t q).start
+        (List.replicate x.length true)).symm
+  -- 候选区段
+  have h2 : ∀ j < threeS2 t x.length, ¬ (PvsNP.ZoneCtl2.zoneTM2 t q).halted
+      ((PvsNP.ZoneCtl2.zoneTM2 t q).run j
+        (PvsNP.DevFour.nextCfg (PvsNP.ZoneCtl2.zoneTM2 t q).start
+          ((PvsNP.DevPrefix.prefixTM q).run (threeS1 x)
+            ((PvsNP.DevPrefix.prefixTM q).init x)))) := by
+    intro j hj
+    rw [hseam]
+    exact PvsNP.DevThree3.zone_noHalt_seam t x.length q j hj
+  have hd₂ : d₂ = (PvsNP.ZoneCtl2.zoneTM2 t q).run (threeS2 t x.length)
+      (PvsNP.DevFour.nextCfg (PvsNP.ZoneCtl2.zoneTM2 t q).start
+        ((PvsNP.DevPrefix.prefixTM q).run (threeS1 x)
+          ((PvsNP.DevPrefix.prefixTM q).init x))) := by
+    rw [hd₂def, hseam]
+    exact (PvsNP.DevThree3.zone_run_seam t x.length q).symm
+  have hn2 : (PvsNP.ZoneCtl2.zoneTM2 t q).halted
+      ((PvsNP.ZoneCtl2.zoneTM2 t q).run (threeS2 t x.length)
+        (PvsNP.DevFour.nextCfg (PvsNP.ZoneCtl2.zoneTM2 t q).start
+          ((PvsNP.DevPrefix.prefixTM q).run (threeS1 x)
+            ((PvsNP.DevPrefix.prefixTM q).init x)))) := by
+    rw [← hd₂]
+    exact Or.inl (PvsNP.EnumLoop.homeAt_state_self (Sum.inl q) _)
+  -- 两段（前缀+候选区）跑完
+  have h₂run : (PvsNP.DevStage.segmentTM (PvsNP.DevPrefix.prefixTM q)
+        (PvsNP.ZoneCtl2.zoneTM2 t q)).run (threeS1 x + 1 + threeS2 t x.length)
+        (PvsNP.DevStage.encL ((PvsNP.DevPrefix.prefixTM q).init x)) =
+      PvsNP.DevStage.encR d₂ :=
+    PvsNP.DevFour.chain2 (PvsNP.DevPrefix.prefixTM q) (PvsNP.ZoneCtl2.zoneTM2 t q)
+      (rfl : (PvsNP.ZoneCtl2.zoneTM2 t q).blank
+      = (PvsNP.DevPrefix.prefixTM q).blank) (threeS1 x) (threeS2 t x.length)
+      ((PvsNP.DevPrefix.prefixTM q).init x) d₂ h1 hn1 h2 hd₂
+  have hNH₂ : ∀ j < threeS1 x + 1 + threeS2 t x.length,
+      ¬ (PvsNP.DevStage.segmentTM (PvsNP.DevPrefix.prefixTM q)
+          (PvsNP.ZoneCtl2.zoneTM2 t q)).halted
+        ((PvsNP.DevStage.segmentTM (PvsNP.DevPrefix.prefixTM q)
+          (PvsNP.ZoneCtl2.zoneTM2 t q)).run j
+          (PvsNP.DevStage.encL ((PvsNP.DevPrefix.prefixTM q).init x))) :=
+    PvsNP.DevFourN.segment_noHalt (PvsNP.DevPrefix.prefixTM q)
+      (PvsNP.ZoneCtl2.zoneTM2 t q) (rfl : (PvsNP.ZoneCtl2.zoneTM2 t q).blank
+      = (PvsNP.DevPrefix.prefixTM q).blank) (threeS1 x) (threeS2 t x.length)
+      ((PvsNP.DevPrefix.prefixTM q).init x) h1 hn1 h2
+  have hh₂ : (PvsNP.DevStage.segmentTM (PvsNP.DevPrefix.prefixTM q)
+        (PvsNP.ZoneCtl2.zoneTM2 t q)).halted
+      ((PvsNP.DevStage.segmentTM (PvsNP.DevPrefix.prefixTM q)
+        (PvsNP.ZoneCtl2.zoneTM2 t q)).run (threeS1 x + 1 + threeS2 t x.length)
+        (PvsNP.DevStage.encL ((PvsNP.DevPrefix.prefixTM q).init x))) := by
+    rw [h₂run]
+    exact (PvsNP.DevStage.halted_inr _ _ d₂.state d₂.left d₂.right d₂.head).mpr
+      (by rw [hd₂]; exact hn2)
+  -- 第三段：loop（入口带子是候选区落点的带子）
+  have hentry : PvsNP.DevFour.nextCfg (PvsNP.EnumLoop.loopTM B).start
+        (PvsNP.DevStage.encR (Q₁ := Q ⊕ PvsNP.DevPrefix.PS) d₂)
+      = PvsNP.EnumLoop.homeAt (PvsNP.EnumLoop.loopTM B).start
+        (List.replicate (x.length + 2 * (t + 1)) false) := by
+    rw [hd₂def]
+    cases (List.replicate (x.length + 2 * (t + 1)) false) <;> rfl
+  have hrun₃ : (PvsNP.EnumLoop.loopTM B).run n₃
+      (PvsNP.DevFour.nextCfg (PvsNP.EnumLoop.loopTM B).start
+        ((PvsNP.DevStage.segmentTM (PvsNP.DevPrefix.prefixTM q)
+          (PvsNP.ZoneCtl2.zoneTM2 t q)).run (threeS1 x + 1 + threeS2 t x.length)
+          (PvsNP.DevStage.encL ((PvsNP.DevPrefix.prefixTM q).init x))))
+      = PvsNP.EnumLoop.homeAt (Sum.inr 4) s := by
+    rw [h₂run, hentry]
+    exact hs
+  have hnest := PvsNP.DevFour.nested_run (PvsNP.DevPrefix.prefixTM q)
+    (PvsNP.ZoneCtl2.zoneTM2 t q) (PvsNP.EnumLoop.loopTM B)
+    (rfl : (PvsNP.EnumLoop.loopTM B).blank = (PvsNP.ZoneCtl2.zoneTM2 t q).blank)
+    (threeS1 x + 1 + threeS2 t x.length) n₃
+    (PvsNP.DevStage.encL ((PvsNP.DevPrefix.prefixTM q).init x))
+    (PvsNP.EnumLoop.homeAt (Sum.inr 4) s) hNH₂ hh₂ hrun₃
+  rw [threeTM_init, show threeS1 x + threeS2 t x.length + n₃ + 2
+      = (threeS1 x + 1 + threeS2 t x.length) + 1 + n₃ from by omega]
+  exact hnest
+
+/-- **三段机到 `accept`**：第三段落到 `homeAt (inr 4)`（`loop` 的 accept）⇒ 整机停机。 -/
+theorem three_halted (q : Q) (t : ℕ) (B : TM Qb (Option Bool)) (x : List Bool)
+    (n₃ : ℕ) (s : List Bool)
+    (hs : (PvsNP.EnumLoop.loopTM B).run n₃
+        (PvsNP.EnumLoop.homeAt (PvsNP.EnumLoop.loopTM B).start
+          (List.replicate (x.length + 2 * (t + 1)) false))
+      = PvsNP.EnumLoop.homeAt (Sum.inr 4) s) :
+    (threeTM q t B).halted
+      ((threeTM q t B).run (threeS1 x + threeS2 t x.length + n₃ + 2)
+        ((threeTM q t B).init x)) := by
+  rw [three_run_from_init q t B x n₃ s hs]
+  refine Or.inl ?_
+  simp only [PvsNP.DevStage.encR, PvsNP.EnumLoop.homeAt_state_self, threeTM,
+    PvsNP.DevStage.segmentTM]
+  rfl
+
+end DevThree4
+end PvsNP
+
+namespace PvsNP
+namespace DevThreeDemo
+
+open TM
+
+/-- 最小内层机：`start = accept = reject = ()`（立刻停机，永远「接受」）。 -/
+def demoB : TM Unit (Option Bool) :=
+  { start := (), accept := (), reject := (), blank := none, inp := some,
+    δ := fun _ _ => ((), none, Dir.stay) }
+
+set_option maxRecDepth 200000 in
+/-- **`decide` 小例**：`x = []`、`t = 0`（候选宽度 `|x|+2 = 2`）、`q = ()`，
+`demoB` 在每个候选上 0 步就接受 ⇒ 枚举器走完 4 个候选后**拒绝**；整机 60 步内落 `reject`。 -/
+example : ((PvsNP.DevFourN.threeTM () 0 demoB).run 60
+    ((PvsNP.DevFourN.threeTM () 0 demoB).init [])).state
+    = (PvsNP.DevFourN.threeTM () 0 demoB).reject := by decide
+
+set_option maxRecDepth 200000 in
+/-- 同样参数下，整机 60 步后**停机**（`reject` 也是停机态）。 -/
+example : (PvsNP.DevFourN.threeTM () 0 demoB).halted
+    ((PvsNP.DevFourN.threeTM () 0 demoB).run 60
+      ((PvsNP.DevFourN.threeTM () 0 demoB).init [])) := by decide
+
+/-- 段步数的算术实例：`x = [true]`、`t = 0` ⇒ `n₁ = 3`、`n₂ = 6`。 -/
+example : PvsNP.DevThree4.threeS1 [true] = 3 ∧ PvsNP.DevThree4.threeS2 0 1 = 6 := by
+  constructor <;> decide
+
+end DevThreeDemo
+
+#print axioms PvsNP.DevThree.prefix_run_pred
+#print axioms PvsNP.DevThree.prefix_noHalt
+#print axioms PvsNP.DevThree2.all_run_pred
+#print axioms PvsNP.DevThree3.zone_run_seam
+#print axioms PvsNP.DevThree3.zone_noHalt_seam
+#print axioms PvsNP.DevThree4.three_run_from_init
+#print axioms PvsNP.DevThree4.three_halted
+
+end PvsNP
