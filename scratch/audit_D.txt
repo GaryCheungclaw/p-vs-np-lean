@@ -289,3 +289,17 @@ decide：accFK 2 [1,0] 1 = 6；accFK 2 [0,1] 1 = 5；polyEval [1,0,1] 2 = 5
 剩：①「摘 hread + 搬 hw^c 到 hx 之后」重编码机（initBridge 流 ↔ roundIn 之间的唯一硬件缺口）②runFK_streamEnd 接线（出口同形，可套 D21 streamEnd_run）
 公理：iterStepF_run/runFK_run/runFK_polyEval ⊆ {propext,Classical.choice,Quot.sound}；零 sorry/admit
 未改任何已有 .lean（新文件；为 import 重建 TEntryD21.olean，正文未动）
+
+=== D23 (2026-11-29) PvsNP/ReencodeD23.lean ===
+重编码搬运机 reencodeTM c：入口 2（= coeffTM accept 相）、回程停止符 hread（记账不改）
+  reencode_run: cfH 2 (hread::P') (hw^m ++ [hz]) → cfH 0 (hread::P') (hw^m ++ hx :: hw^c ++ [hz])
+  reencSteps m c = 2*(m+c)+4；reencode_run_coeff（逐字 coeffTM 出口形）
+  reencode_addU_run: 再喂 addU ⇒ cfH 9 (hz::hread::hw^c++W) (hw^{m+c} ++ [hz])
+  reencode_noHalt：2/10/11+c 三段都不 halted（accept=1, reject=3 不撞号）
+  decide：(1,2)/(2,0)/(0,1)
+为什么 RoundMove/ShiftTM 不够：RoundMove 入口状态 9 + 停止符 hz（吃 mulU 空白），hread 不能当 hz 用（要留记账）；ShiftTM 是常数位平移、不认 hread 记号
+总装：runFK_streamEnd（runFK 出口接 streamEnd 单空白扫尾，accFK+n+3 步，带子逐字）
+  polyEvalArbitrary_run_out：出口 acc = polyEval (cs.reverse ++ [a]) n
+  polyEvalArbitrary_run：任意 cs → 自动 accept；arbSteps n cs a = iterStepsFK n cs a + (accFK+n+3)
+剩：①流停放/换道机（rest 在右带读头处，mulU 要它让位；单带不能删格 → O(|rest|/轮) 右移 或 TranscodeU 换道）②reencode 还没接进 iterStep 的物理版 ③iterStepsFK 仍名义式
+公理：reencode_run/reencode_addU_run ⊆ {propext,Quot.sound}；polyEvalArbitrary_run(_out) ⊆ {propext,Classical.choice,Quot.sound}；零 sorry/admit；未改任何已有 .lean
