@@ -197,7 +197,7 @@ theorem loopOTM_ostep_inr (B : OTM Qb (Option Bool)) (O : List Bool → Bool)
     rw [loopOTM_ask]
     exact fun h => Sum.inr_ne_inl h
   rw [OTM.ostep, if_neg hnh, if_neg hns, OTM.plain, loopOTM_toTM]
-  simp only [Cfg.state, Cfg.head, loopOTM_wr_inr, Option.toList, List.append_nil]
+  simp only [loopOTM_wr_inr, Option.toList, List.append_nil]
 
 /-- 计数器那半边整段：沿途都是 `inr` 态（且不是 4/2）⇒ 与 `loopTM` 的 `run` 逐字相同。 -/
 theorem loopOTM_orun_inr (B : OTM Qb (Option Bool)) (O : List Bool → Bool)
@@ -215,7 +215,6 @@ theorem loopOTM_orun_inr (B : OTM Qb (Option Bool)) (O : List Bool → Bool)
     cases hcj : (loopTM B.toTM).run j c with
     | mk q' l' a' r' =>
       rw [hcj] at hst
-      simp only [Cfg.state] at hst
       have hq' : q' = (Sum.inr qc : Qb ⊕ Fin 6) := hst
       subst hq'
       rw [TM.run_succ (loopTM B.toTM) j c, hcj]
@@ -533,7 +532,7 @@ theorem loopOTM_run_prefix (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
     exact ⟨0, by simp, rfl⟩
   | succ k ih =>
     intro hk s hs
-    simp only [incN, Option.bind_eq_bind] at hs
+    simp only [incN] at hs
     cases h' : incN k (List.replicate m false) with
     | none => simp [h'] at hs
     | some mid =>
@@ -799,7 +798,6 @@ theorem ostep_of_halted {Q Γ : Type} [DecidableEq Q] (M : OTM Q Γ) (O : List B
 theorem cfg_eta_of_state {Q Γ : Type} (c : Cfg Q Γ) {q : Q} (h : c.state = q) :
     c = ⟨q, c.left, c.head, c.right⟩ := by
   obtain ⟨q', l, a, r⟩ := c
-  simp only [Cfg.state] at h
   subst h
   rfl
 
@@ -1012,6 +1010,194 @@ theorem loopOTM_accepts_only_on_reject (B : OTM Qb (Option Bool)) (hblank : B.bl
       EnumLoop.homeAt_state_self (Sum.inr 4) s
     have hbad : (Sum.inr 4 : Qb ⊕ Fin 6) = Sum.inr 2 := h1.symm.trans hstate
     exact absurd (Sum.inr.inj hbad) (by decide)
+
+
+/-! ## 12. 判定定理 + 两出口的空间账 -/
+
+/-- 内层机在某个时刻拒绝 ⇒ 它的**首次停机**就是拒绝（接受/拒绝互为永驻点，不会换）。 -/
+theorem clean_reject_of_orun_reject (B : OTM Qb (Option Bool)) (A : List Bool → Bool)
+    (hne : B.accept ≠ B.reject) (m b : ℕ) (hc : CleanHaltsB_O B A m b)
+    {s : List Bool} (hlen : s.length = m) {t : ℕ}
+    (hbody : B.orun A t (ohomeAt B.start s []) = ohomeAt B.reject s []) :
+    ∃ t', t' ≤ b ∧ B.orun A t' (ohomeAt B.start s []) = ohomeAt B.reject s [] ∧
+      ∀ i < t', (B.orun A i (ohomeAt B.start s [])).cfg.state ≠ B.accept ∧
+                 (B.orun A i (ohomeAt B.start s [])).cfg.state ≠ B.reject := by
+  obtain ⟨t', ht', hdisj, hsafe⟩ := hc s hlen
+  rcases hdisj with hacc | hrej
+  · exfalso
+    have hst' : (B.orun A t' (ohomeAt B.start s [])).cfg.state = B.accept := by
+      rw [hacc]; exact EnumLoop.homeAt_state_self B.accept s
+    have hst : (B.orun A t (ohomeAt B.start s [])).cfg.state = B.reject := by
+      rw [hbody]; exact EnumLoop.homeAt_state_self B.reject s
+    rcases le_total t' t with hle | hle
+    · have hf : B.orun A t (ohomeAt B.start s []) = B.orun A t' (ohomeAt B.start s []) := by
+        obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hle
+        rw [hd, OTM.orun_add]
+        exact OTM.orun_of_halted (M := B) A (Or.inl hst') d
+      rw [hf, hst'] at hst
+      exact hne hst
+    · have hf : B.orun A t' (ohomeAt B.start s []) = B.orun A t (ohomeAt B.start s []) := by
+        obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hle
+        rw [hd, OTM.orun_add]
+        exact OTM.orun_of_halted (M := B) A (Or.inr hst) d
+      rw [hf, hst] at hst'
+      exact hne hst'.symm
+  · exact ⟨t', ht', hrej, hsafe⟩
+
+/-- **走 `k` 轮：要么回到第 `k` 个候选的起点，要么早就接受了**（带步数上界）。 -/
+theorem loopOTM_walk (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (hwrR : ∀ g : Option Bool, B.wr B.reject g = none)
+    (A : List Bool → Bool) (m b : ℕ) (hc : CleanHaltsB_O B A m b) :
+    ∀ (k : ℕ) (s : List Bool), incN k (List.replicate m false) = some s →
+      ∃ (K : ℕ) (s' : List Bool), K ≤ k * (b + 2 * m + 7) ∧
+        (((loopOTM B).orun A K
+            (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+              OCfg (Qb ⊕ Fin 6) (Option Bool)) = ⟨homeAt (Sum.inl B.start) s', []⟩ ∧ s' = s) ∨
+         ((loopOTM B).orun A K
+            (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+              OCfg (Qb ⊕ Fin 6) (Option Bool)) = ⟨homeAt (Sum.inr 4) s', []⟩))
+  | 0, s, h => by
+    have hs : s = List.replicate m false := by simpa [incN] using h.symm
+    subst hs
+    exact ⟨0, List.replicate m false, by simp, Or.inl ⟨rfl, rfl⟩⟩
+  | k + 1, s, h => by
+    simp only [incN] at h
+    cases h' : incN k (List.replicate m false) with
+    | none => simp [h'] at h
+    | some mid =>
+      simp only [h', Option.bind_some] at h
+      obtain ⟨K₁, s', hK₁, hres⟩ := loopOTM_walk B hblank hne haskA haskR hwrA hwrR A m b hc
+        k mid h'
+      have hstep : k * (b + 2 * m + 7) + (b + 2 * m + 7)
+          = (k + 1) * (b + 2 * m + 7) := by ring
+      rcases hres with ⟨hrun, hs'⟩ | hacc
+      · have hrun' : (loopOTM B).orun A K₁
+            (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+              OCfg (Qb ⊕ Fin 6) (Option Bool)) = ⟨homeAt (Sum.inl B.start) mid, []⟩ := by
+          rw [hrun, hs']
+        have hlen : mid.length = m := by
+          have := incN_length k (List.replicate m false) mid h'
+          simpa using this
+        obtain ⟨t, ht, hdisj, hsafe⟩ := hc mid hlen
+        rcases hdisj with haccmid | hrejmid
+        · obtain ⟨k₁, hk₁, hround⟩ := loopOTM_orun_counter B A mid s h []
+          refine ⟨K₁ + (t + 1 + k₁), s, ?_, Or.inl ⟨?_, rfl⟩⟩
+          · have h4 : k₁ ≤ 2 * m + 6 := by rw [hlen] at hk₁; exact hk₁
+            omega
+          · rw [OTM.orun_add, hrun']
+            exact loopOTM_round_full B hblank A haskA hwrA mid s t k₁ [] haccmid hsafe hround
+        · refine ⟨K₁ + (t + 1), mid, ?_, Or.inr ?_⟩
+          · omega
+          · rw [OTM.orun_add, hrun']
+            exact loopOTM_round_full_reject B hblank A hne haskR hwrR mid t [] hrejmid hsafe
+      · exact ⟨K₁, s', by omega, Or.inr hacc⟩
+
+/-- **存在被拒候选 ⇒ 本机接受**（无前缀前提，只靠「每个候选都干净停机」）。 -/
+theorem loopOTM_some_reject_accepts (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (hwrR : ∀ g : Option Bool, B.wr B.reject g = none)
+    (A : List Bool → Bool) (m b : ℕ) (hc : CleanHaltsB_O B A m b)
+    {k₀ : ℕ} {s : List Bool} (hinc : incN k₀ (List.replicate m false) = some s)
+    {t : ℕ} (hbody : B.orun A t (ohomeAt B.start s []) = ohomeAt B.reject s []) :
+    ∃ (K : ℕ) (s' : List Bool), (loopOTM B).orun A K
+        (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool)) = ⟨homeAt (Sum.inr 4) s', []⟩ := by
+  obtain ⟨K₁, s', _, hres⟩ := loopOTM_walk B hblank hne haskA haskR hwrA hwrR A m b hc k₀ s hinc
+  rcases hres with ⟨hrun, hs'⟩ | hacc
+  · have hrun' : (loopOTM B).orun A K₁
+        (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool)) = ⟨homeAt (Sum.inl B.start) s, []⟩ := by
+      rw [hrun, hs']
+    have hlen : s.length = m := by
+      have := incN_length k₀ (List.replicate m false) s hinc
+      simpa using this
+    obtain ⟨t', _, hrej, hsafe⟩ := clean_reject_of_orun_reject B A hne.symm m b hc hlen hbody
+    refine ⟨K₁ + (t' + 1), s, ?_⟩
+    rw [OTM.orun_add, hrun']
+    exact loopOTM_round_full_reject B hblank A hne haskR hwrR s t' [] hrej hsafe
+  · exact ⟨K₁, s', hacc⟩
+
+/-- **判定定理**：在内层机接口下，本机接受 ⟺ 存在长度 `m` 的被拒候选。 -/
+theorem loopOTM_accepts_iff (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (hwrR : ∀ g : Option Bool, B.wr B.reject g = none)
+    (A : List Bool → Bool) (m b : ℕ) (hc : CleanHaltsB_O B A m b) :
+    (∃ (K : ℕ) (s : List Bool), (loopOTM B).orun A K
+        (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool)) = ⟨homeAt (Sum.inr 4) s, []⟩)
+    ↔ (∃ (k t : ℕ) (s : List Bool), k < 2 ^ m ∧
+        incN k (List.replicate m false) = some s ∧
+        B.orun A t (ohomeAt B.start s []) = ohomeAt B.reject s []) := by
+  constructor
+  · rintro ⟨K, s, hK⟩
+    obtain ⟨k, t, hk, hinc, hbody⟩ :=
+      loopOTM_accepts_only_on_reject B hblank hne hsA hsR haskA haskR hwrA hwrR A m b hc hK
+    exact ⟨k, t, s, hk, hinc, hbody⟩
+  · rintro ⟨k₀, t, s, hk₀, hinc, hbody⟩
+    exact loopOTM_some_reject_accepts B hblank hne haskA haskR hwrA hwrR A m b hc hinc hbody
+
+/-! ## 13. 两出口的空间半句（非空，出自 §8/§9） -/
+
+/-- **找到见证出口：停机 + 全程空间 `≤ m+2`**。 -/
+theorem loopOTM_found_halt_space (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (hwrR : ∀ g : Option Bool, B.wr B.reject g = none)
+    (A : List Bool → Bool) (b m K₀ : ℕ) (hacc : InnerAcceptPrefixO B A b m K₀)
+    {k₀ : ℕ} (hk₀ : k₀ < K₀) {s₀ : List Bool}
+    (hs₀ : incN k₀ (List.replicate m false) = some s₀)
+    {t : ℕ} (ht : t ≤ b) (hbody : B.orun A t (ohomeAt B.start s₀ []) = ohomeAt B.reject s₀ [])
+    (hsafe : ∀ i < t, (B.orun A i (ohomeAt B.start s₀ [])).cfg.state ≠ B.accept ∧
+      (B.orun A i (ohomeAt B.start s₀ [])).cfg.state ≠ B.reject) :
+    ∃ K, K ≤ k₀ * (b + 2 * m + 7) + b + 1 ∧
+      (loopOTM B).toTM.halted ((loopOTM B).orun A K
+        (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool))).cfg ∧
+      ∀ i ≤ K, ospc ((loopOTM B).orun A i
+        (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool))) ≤ m + 2 := by
+  obtain ⟨K, hK, hrun⟩ := loopOTM_run_found B hblank hne haskA haskR hwrA hwrR A b m K₀ hacc
+    hk₀ hs₀ ht hbody hsafe
+  have hlen : s₀.length = m := by
+    have := incN_length k₀ (List.replicate m false) s₀ hs₀
+    simpa using this
+  refine ⟨K, hK, ?_, ?_⟩
+  · rw [hrun]
+    exact Or.inl (EnumLoop.homeAt_state_self (Sum.inr 4) s₀)
+  · refine orun_ospc_le_of_final (loopOTM B) A _ ?_
+    rw [hrun]
+    simp only [ospc]
+    have h2 := homeAt_space_le (Sum.inr 4 : Qb ⊕ Fin 6) s₀
+    omega
+
+/-- **全部试完出口：停机 + 全程空间 `≤ m+2`**。 -/
+theorem loopOTM_exhausted_halt_space (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
+    (haskA : B.ask ≠ B.accept) (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (A : List Bool → Bool) (b m : ℕ)
+    (hacc : ∀ (bs : List Bool), bs.length = m →
+      ∃ t, t ≤ b ∧ B.orun A t (ohomeAt B.start bs []) = ohomeAt B.accept bs [] ∧
+        ∀ i < t, (B.orun A i (ohomeAt B.start bs [])).cfg.state ≠ B.accept ∧
+          (B.orun A i (ohomeAt B.start bs [])).cfg.state ≠ B.reject) :
+    ∃ K, K ≤ (2 ^ m - 1) * (b + 2 * m + 7) + b + 1 + (m + 1) ∧
+      (loopOTM B).toTM.halted ((loopOTM B).orun A K
+        (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool))).cfg ∧
+      ∀ i ≤ K, ospc ((loopOTM B).orun A i
+        (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool))) ≤ m + 2 := by
+  obtain ⟨K, hK, hrun⟩ := loopOTM_run_exhausted B hblank haskA hwrA A b m hacc
+  refine ⟨K, hK, ?_, ?_⟩
+  · rw [hrun]
+    exact Or.inr rfl
+  · refine orun_ospc_le_of_final (loopOTM B) A _ ?_
+    rw [hrun]
+    simp only [ospc]
+    rw [loopRejectCfg_space m]
 
 end EnumLoopOracle
 end PvsNP
