@@ -493,3 +493,18 @@ singleδ4 = singleδ3，只改块 [65+c+n, 70+c+n) 两处：
       + addSteps (a*b) c + 1 + (rmSteps (a*b+c) n + 2)。
 公理 ⊆ {propext, Quot.sound, Classical.choice}（#print axioms 已核）。
 注意：定理名是 singleTM4_run（不是 singleTM3_run）——δ 表变了，机器是 singleTM4。
+
+== D40 (2026-11-29) PvsNP/IterPhysical.lean ==
+入口: roundIn a n L ≡ MulUHsafe.entry a n L  (rfl)                          [逐字相同]
+出口: singleTM4_run(b:=n) → ⟨70+c+n, hw^n ++ hx :: hw^(a*n+c) ++ hz^(a+n+2) ++ L, hz, []⟩
+      左带近端为块 ⇒ unparkTM 翻转 a*n+c+1+n 步 → roundIn 形的带面（状态仍 70+c+n）
+      唯一差异 = 状态（70+c+n vs 0）；singleTM4 在该态停机 ⇒ 需另一台机
+补机: stampTM (δ ≡ (0,g,stay), accept=reject=0): 1 步 状态→0、带面不动
+绿:   roundIn_eq_entry / singleTM4_exit / singleTM4_flip / stampTM_run_one
+      iterStep_physical      : iterStepP = HornerIter.iterStep (端点逐字)
+      runKP_run              : K 拍物理落点 = runK_run 终点
+      iterStepsFK_physical   : 端点 + K 拍账 iterStepsKP（每拍 roundSteps）
+      decide_flip / decide_stamp
+ axioms: propext, Classical.choice, Quot.sound（无新增）; sorry/admit = 0
+ 剩: (a) 「名字」换成单机需改 singleδ4 停机边加相六（改机器，D41）
+     (b) 常数步数闭式: Σ_k roundSteps a_k 而非 K*singleSteps
