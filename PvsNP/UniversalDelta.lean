@@ -419,5 +419,72 @@ theorem skip2_run_gen {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 
     rw [replicate_cons_append]
     rw [show (n + 1 + 1 : ℕ) = 1 + (n + 1) from by ring]
 
+
+/-- 把一个入口 `padEnt` 的 `some` 化（带子格）。 -/
+def bitsList (w : ℕ) (e : Ent) : List (Option Bool) := (padEnt w e).map some
+
+/-- `bitsList` 某一格 = `some` 目标位。 -/
+theorem bitsList_getElem {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    {j : ℕ} (h : j < (padEnt w (entryOf U q a)).length) :
+    (bitsList w (entryOf U q a))[j]'(by rw [bitsList, List.length_map]; exact h)
+      = some (bitAt U w q a j) := by
+  unfold bitsList bitAt
+  rw [List.getElem_map]
+  congr 1
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
+
+/-- 右移累积对齐：`(b::L').dropLast` 的 reverse 摊平。 -/
+theorem back_right_succ (b : Option Bool) (L' : List (Option Bool)) (h : Option Bool)
+    (r : List (Option Bool)) (hL' : L' ≠ []) :
+    (L'.dropLast).reverse ++ b :: h :: r = ((b :: L').dropLast).reverse ++ h :: r := by
+  have hd : (b :: L').dropLast = b :: L'.dropLast := by
+    cases L' with
+    | nil => exact absurd rfl hL'
+    | cons c cs => rfl
+  rw [hd, List.reverse_cons, List.append_assoc, List.singleton_append]
+
+/-- 非空前缀的 `headD`。 -/
+theorem headD_append_left (Y Z : List (Option Bool)) (hY : Y ≠ []) :
+    (Y ++ Z).headD none = Y.headD none := by
+  cases Y with
+  | nil => exact absurd rfl hY
+  | cons y ys => rfl
+
+/-- `back` 左走：`L`（非空）全部弹出，落回前缀 `l0`。 -/
+theorem back_run_gen {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3) :
+    ∀ (L : List (Option Bool)) (l0 : List (Option Bool)) (h : Option Bool) (r : List (Option Bool)),
+    L ≠ [] →
+    (deltaEngineTM U w).run L.length ⟨DSt.back q a L.length, L ++ l0, h, r⟩
+      = ⟨DSt.back q a 0, l0, L.reverse.headD none, (L.dropLast).reverse ++ h :: r⟩ := by
+  intro L
+  induction L with
+  | nil => intro l0 h r hne; exact absurd rfl hne
+  | cons b L' ih =>
+    intro l0 h r _
+    cases L' with
+    | nil =>
+      rw [show ([b] : List (Option Bool)).length = 1 from rfl]
+      rw [show (([b] : List (Option Bool)) ++ l0) = b :: l0 from rfl]
+      rw [show (deltaEngineTM U w).run 1 ⟨DSt.back q a 1, b :: l0, h, r⟩
+            = (deltaEngineTM U w).step ⟨DSt.back q a 1, b :: l0, h, r⟩ from rfl]
+      rw [step_back_pos U q a (r := 1) (by decide) (b :: l0) h r]
+      simp [List.dropLast]
+    | cons b2 L'' =>
+      rw [show (b :: b2 :: L'').length = 1 + (b2 :: L'').length from by simp only [List.length_cons]; omega]
+      rw [TM.run_add]
+      rw [show ((b :: b2 :: L'') ++ l0 : List (Option Bool)) = b :: ((b2 :: L'') ++ l0) from rfl]
+      rw [show (deltaEngineTM U w).run 1
+            ⟨DSt.back q a (1 + (b2 :: L'').length), b :: ((b2 :: L'') ++ l0), h, r⟩
+          = (deltaEngineTM U w).step
+              ⟨DSt.back q a (1 + (b2 :: L'').length), b :: ((b2 :: L'') ++ l0), h, r⟩ from rfl]
+      rw [step_back_pos U q a (r := 1 + (b2 :: L'').length) (by omega) (b :: ((b2 :: L'') ++ l0)) h r]
+      simp only [List.headD_cons, List.tailD_cons]
+      rw [show 1 + (b2 :: L'').length - 1 = (b2 :: L'').length from by omega]
+      rw [ih l0 b (h :: r) (by simp)]
+      rw [show (b :: b2 :: L'').reverse.headD none = (b2 :: L'').reverse.headD none from by
+        rw [List.reverse_cons]
+        exact headD_append_left _ _ (by simp)]
+      rw [back_right_succ b (b2 :: L'') h r (by simp)]
+
 end UnivDelta
 end PvsNP
