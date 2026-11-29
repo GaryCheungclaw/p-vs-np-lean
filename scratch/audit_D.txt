@@ -212,3 +212,26 @@ scan_partial/streamEnd_noHalt : k ≤ a+n+1 时状态恒 0，不 halted（不赖
 零 sorry/admit；MulStepsClosed 公理 ⊆ {propext, Classical.choice, Quot.sound}；
 StreamEnd 公理 ⊆ {propext, Quot.sound}
 还剩：iterStep 四机规格整体改 roundInT（下一棒）；mulSteps_eq 代进 cycleSteps/cycleKSteps
+
+=== D18（2026-11-29）单一多项式 + roundInT 入口 ===
+新文件：PvsNP/PolyClosedD18.lean、PvsNP/IterGateT.lean（已有 .lean 一个字未改）
+— 单一多项式（无 mulSteps 字样）—
+oneStepPoly a n c   : a²n² + 2a²n + 2an² + 14an + 3a + 6n + 6c + 17
+iterStepSteps_poly  : iterStepSteps a n c = oneStepPoly a n c                    (a,n ≥ 1)
+cycleSteps_poly     : cycleSteps a n c = a²n² + 2a²n + 2an² + 18an + 3a + 10n + 10c + 29
+iterStepsK_poly     : iterStepsK n c K a = Σ_{j<K} oneStepPoly (accK n c j a) n c
+cycleKSteps_poly    : + 3·accK K a + 3n + 8
+cycleKSteps_poly_0/1/2 : 3a+3n+8 / 17an 版 / 两项和版
+decide：cycleSteps 2 3 1 = 279；cycleKSteps 3 2 2 1 = 930；cycleKSteps 3 2 1 1 = 125+15+9+8
+— roundInT 入口 —
+主发现：双空白一拍内被吸收，出口退回单空白 roundIn 形（decide 3 组真跑 + mulU 单独对齐）
+iterStepT_run_of / iterStepT_run(h) : iterStep a n c (roundInT a n L)
+                                      = roundIn (a*n+c) n (hz :: hz^{a+n+1} ++ L)
+runKT_run(h)      : runK (K+1) 从 roundInT 出发 → roundIn (accK (K+1) a) n (hzPrefixK ++ L)
+cycleKT_run       : cycleKTM n c (K+1) a (roundIn a n L) = roundInT (accK(K+1)a) n (hzPrefixK(K+1)a ++ L)
+                    真字面，全参数无假设，不带 TailEq
+唯一断点：mulU_run 的相引理尾巴锁定 [hz]；补法 = 5~8 条相引理尾 [hz] → [hz] ++ Z（不许改 MulU.lean）
+已给点条件化 + decide 实例 mulUTail_1_1/1_2/2_2、iterStepT_run_1_1_1/1_2_3、runKT_run_1_1_1
+零 sorry/admit；PolyClosedD18 ⊆ {propext, Classical.choice, Quot.sound}；
+IterGateT.iterStepT_run ⊆ {propext, Quot.sound}；cycleKT_run ⊆ {propext, Classical.choice, Quot.sound}
+还剩：mulU T 尾通式；cycleKTM 的 T 入口版（K+2）；接 streamEnd
