@@ -1423,14 +1423,17 @@ def brT4 (Ys₃ : List ΓL) : ℕ := Ys₃.length + 3
 def brT (W m k a : ℕ) (A : List (ℕ × Bool)) (Ys₃ : List ΓL) : ℕ :=
   ((brT1 W m k a A + 1 + brT2 W k a) + 1 + brT3 W m a A) + 1 + brT4 Ys₃
 
-/-- **`bridge_run`**：`toX ▸ toZ ▸ navLpass ▸ navLthenR` 四段串起来，
-出口逐字 = `bridgeOut`（`oneStepIn` 的带形）。 -/
-theorem bridge_run (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y : ΓL)
+/-- **`bridge_run_full`**：`toX ▸ toZ ▸ navLpass ▸ navLthenR` 四段串起来 ——
+落点逐字 = `bridgeOut`（`oneStepIn` 的带形），且**全程不停机**。 -/
+theorem bridge_run_full (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y : ΓL)
     (Ys₃ : List ΓL) (hA : ∀ p ∈ A, p.2 = false)
     (hy : (encCellW W m).tail.reverse = y :: Ys₃)
     (hYs : ∀ c ∈ Ys₃, c ≠ s) (hyne : y ≠ s) :
     bridge.run (brT W m k a A Ys₃) (bridgeIn W m k a A L R6)
-      = bridgeOut W m k a A L R6 := by
+        = bridgeOut W m k a A L R6 ∧
+      ∀ i < brT W m k a A Ys₃,
+        (bridge.run i (bridgeIn W m k a A L R6)).state ≠ bridge.accept ∧
+        (bridge.run i (bridgeIn W m k a A L R6)).state ≠ bridge.reject := by
   -- 第 1 段（`toX`）
   have h1run : toX.run ((brY1 W m k a A).length + 3)
       ⟨(0 : Fin 3), s :: L, o, brRin W m k a A R6⟩
@@ -1498,7 +1501,7 @@ theorem bridge_run (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y
         s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩).state ≠ (2 : Fin 3) :=
     fun i hi => navLthenR_run_state Ys₃ hYs o (by decide) L y hyne
       (s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)) i hi
-  obtain ⟨hfin, _⟩ := seq_round ((toX.seq toZ).seq navLpass) navLthenR
+  obtain ⟨hfin, hsafe⟩ := seq_round ((toX.seq toZ).seq navLpass) navLthenR
     (show ((toX.seq toZ).seq navLpass).blank = navLthenR.blank from rfl)
     ⟨Sum.inl (Sum.inl (0 : Fin 3)), s :: L, o, brRin W m k a A R6⟩
     ((brT1 W m k a A + 1 + brT2 W k a) + 1 + brT3 W m a A)
@@ -1513,7 +1516,91 @@ theorem bridge_run (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y
       : Cfg Qbr ΓL) = bridgeOut W m k a A L R6 := by
     simp only [bridgeOut, brP4_out]
   rw [hstep] at hfin
-  exact hfin
+  exact ⟨hfin, hsafe⟩
+
+/-- **`bridge_run`**：桥的落点定理（逐字 + 步数 `brT`）。 -/
+theorem bridge_run (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y : ΓL)
+    (Ys₃ : List ΓL) (hA : ∀ p ∈ A, p.2 = false)
+    (hy : (encCellW W m).tail.reverse = y :: Ys₃)
+    (hYs : ∀ c ∈ Ys₃, c ≠ s) (hyne : y ≠ s) :
+    bridge.run (brT W m k a A Ys₃) (bridgeIn W m k a A L R6)
+      = bridgeOut W m k a A L R6 :=
+  (bridge_run_full W m k a A L R6 y Ys₃ hA hy hYs hyne).1
+
+/-- **`bridge_noHalt`**：桥在自己跑完之前绝不停机。 -/
+theorem bridge_noHalt (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y : ΓL)
+    (Ys₃ : List ΓL) (hA : ∀ p ∈ A, p.2 = false)
+    (hy : (encCellW W m).tail.reverse = y :: Ys₃)
+    (hYs : ∀ c ∈ Ys₃, c ≠ s) (hyne : y ≠ s) (i : ℕ) (hi : i < brT W m k a A Ys₃) :
+    (bridge.run i (bridgeIn W m k a A L R6)).state ≠ bridge.accept ∧
+    (bridge.run i (bridgeIn W m k a A L R6)).state ≠ bridge.reject :=
+  (bridge_run_full W m k a A L R6 y Ys₃ hA hy hYs hyne).2 i hi
+
+
+/-! ### 7.6 步数闭式与小实例 -/
+
+/-- 格区的长度：`W * |vs|`（每格都是 `W` 宽的前提）。 -/
+theorem encCellsW_length' (W : ℕ) (vs : List (ℕ × Bool))
+    (hv : ∀ p ∈ vs, p.1 + 2 ≤ W) : (encCellsW W vs).length = W * vs.length := by
+  induction vs with
+  | nil => simp [encCellsW]
+  | cons p vs ih =>
+    obtain ⟨v, b⟩ := p
+    have hv1 : v + 2 ≤ W := hv (v, b) (by simp)
+    have hv' : ∀ q ∈ vs, q.1 + 2 ≤ W := fun q hq => hv q (List.mem_cons_of_mem _ hq)
+    cases b
+    · simp only [encCellsW, Bool.false_eq_true, if_false, List.length_append, List.length_cons,
+        encCellW_length W v hv1, ih hv']
+      ring
+    · simp only [encCellsW, if_true, List.length_append, List.length_cons,
+        encHeadW_length W v hv1, ih hv']
+      ring
+
+/-- `brY1` 的长度：`3W + W|A| + k`。 -/
+theorem brY1_length (W m k a : ℕ) (A : List (ℕ × Bool)) (hm : m + 2 ≤ W)
+    (ha : a + 2 ≤ W) (hA' : ∀ p ∈ A, p.1 + 2 ≤ W) :
+    (brY1 W m k a A).length = 3 * W + W * A.length + k := by
+  have hSW : (encCellW W m).length = W := encCellW_length W m hm
+  have htail : (encCellW W m).tail.length = W - 1 := by
+    rw [List.length_tail, hSW]
+  have hA2 : (encCellsW W A).length = W * A.length := encCellsW_length' W A hA'
+  have haW : (encCellW W a).length = W := encCellW_length W a ha
+  simp only [brY1, List.length_append, List.length_cons, List.length_replicate]
+  rw [hSW, htail, hA2, haW]
+  generalize W * A.length = wa at *
+  omega
+
+/-- `brX3` 的长度：`a + W|A| + W`。 -/
+theorem brX3_length (W m a : ℕ) (A : List (ℕ × Bool)) (hm : m + 2 ≤ W)
+    (hA' : ∀ p ∈ A, p.1 + 2 ≤ W) :
+    (brX3 W m a A).length = a + W * A.length + W := by
+  have hSW : (encCellW W m).length = W := encCellW_length W m hm
+  have hA2 : (encCellsW W A).length = W * A.length := encCellsW_length' W A hA'
+  simp only [brX3, List.length_append, List.length_replicate, List.length_reverse]
+  rw [hA2, hSW]
+
+/-- `brY2` 的长度：`k + (W - (a+2))`。 -/
+theorem brY2_length (W k a : ℕ) : (brY2 W k a).length = k + (W - (a + 2)) := by
+  simp only [brY2, List.length_append, List.length_replicate]
+
+/-- **步数闭式**：桥一次跑 `6W + 2W|A| + 2k + 9` 步。 -/
+theorem brT_eq (W m k a : ℕ) (A : List (ℕ × Bool)) (y : ΓL) (Ys₃ : List ΓL)
+    (hy : (encCellW W m).tail.reverse = y :: Ys₃) (hm : m + 2 ≤ W) (ha : a + 2 ≤ W)
+    (hA' : ∀ p ∈ A, p.1 + 2 ≤ W) :
+    brT W m k a A Ys₃ = 6 * W + 2 * (W * A.length) + 2 * k + 9 := by
+  have hSW : (encCellW W m).length = W := encCellW_length W m hm
+  have hY4 : Ys₃.length = W - 2 := by
+    have h1 : (y :: Ys₃).length = (encCellW W m).tail.length := by rw [← hy]; simp
+    simp only [List.length_cons, List.length_tail, hSW] at h1
+    omega
+  have hW2 : 2 ≤ W := by omega
+  simp only [brT, brT1, brT2, brT3, brT4, brY1_length W m k a A hm ha hA', brY2_length,
+    brX3_length W m a A hm hA', hY4]
+  generalize W * A.length = wa at *
+  omega
+
+/-- 小实例：`W = 3`、状态 `0`、`k = a = 0`、`A = []`，整段真跑一遍后停在接受态。 -/
+example : (bridge.run 27 (bridgeIn 3 0 0 0 [] [] [])).state = bridge.accept := by decide
 
 end StepBridge
 end PvsNP
