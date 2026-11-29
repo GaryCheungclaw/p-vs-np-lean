@@ -515,3 +515,12 @@ singleδ4 = singleδ3，只改块 [65+c+n, 70+c+n) 两处：
   no sorry/admit; no new machines; no edits to existing .lean
   new axiom use: none (nlinarith/ring/omega/decide only; base ⊆ [propext, Quot.sound, Classical.choice])
   gap: roundSteps monotonicity in `a` (to instantiate Cs); phase-six merge; coeff-route mover
+[D42] RoundStepsMono.lean — lake env lean EXIT=0（2026-11-29）
+  green: addSteps_mono_left/_right / roundMoveSteps_mono_left
+         singleSteps_mono / roundSteps_mono（前提仅 mulSteps a n ≤ mulSteps a' n）
+         accK_ge / iterStepsKP_last_bound / iterStepsKP_closed_form / wholeRun_closed_form
+  no sorry/admit; no new machines; no edits to existing .lean
+  axioms: propext, Quot.sound, Classical.choice（#print axioms 实测）
+  unconditional closure: iterStepsKP n c K a ≤ K * roundSteps ((a+c)*(n+1)^K) n c
+    （mod 一条 mulSteps 单调性；已把全部难度收进这一格）
+  gap: mulSteps_mono_left（唯一硬格）; 相六 singleTM5（须新文件，不改旧机）; coeff-route mover
