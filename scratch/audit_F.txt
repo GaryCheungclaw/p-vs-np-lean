@@ -108,3 +108,23 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
 - 发现：一轮把 ⟨[],a,r⟩ → ⟨[],ans,a::r⟩，多 ask 每圈 +1 格（N 圈 cells=1+|x|+N）
 - 已补：hang_detect_prov_from / hang_pre_run_from / hangHalt_pre_run_from / hangHalt_run_from / hangHalt_noHalt_from / askRound_run_from / askRound_noHalt_from（任意起始格局）
 - 已交：askPair_run（两圈 T1+1+T2 步）+ askPair_space（cells=1+|r|）；剩 N>2 的纯工程递归 + 单状态空间计数方案
+
+=== F8（2026-11-29）N 圈循环（Fin (N+1) 计数版）+ 空间账修正 ===
+- 文件：PvsNP/AskLoopN.lean（658 行，零 sorry / 零 admit）；NOTES_F8_LOOPN.md
+- 做法：单状态空间 LSt N Q Qs = (Fin (N+1) × SL) ⊕ Fin 2；δ 在 askRound 接受态（Sum.inr 1）处
+  把计数 +1 并回 askRound.start 或进 accept（Dir.stay，带子不动）。不嵌套 seq。
+- 关键引理：move_map（改状态名的 move）+ step_lift / run_lift（一圈内 = askRound 原地提升）
+- 已交：
+  * round_run_from（一圈任意计数/任意起始，Tr 步）+ round_noHalt_from
+  * handoff_more / handoff_final（圈尾一步）
+  * nohalt_concat（停机沿 run 拼接）
+  * iter（中间 n 圈，计数 N-1-n → N-1，n*(Tr+1) 步，run 与 noHalt 同一次归纳）
+  * askLoopN_run：N 圈一条 run，步数 Tr₁+1+(N-1)*(Tr+1)，落 Sum.inr 0
+  * askLoopN_noHalt：同长步数内不落接受/拒绝
+  * space_of_run（cells = 1+|r_N| 精确）/ space_linear（|r_N|=|x|+N ⇒ cells=1+|x|+N）
+    / space_le（≤）/ space_poly（N ≤ |x|^d ⇒ cells ≤ 1+|x|+|x|^d，多项式；给 F4 兜底）
+  * decide：三圈 27 步（8+1+9+9）落 ⟨Sum.inr 0,[],true,[true,true,true]⟩；两圈 18 步
+- 空间账修正：F7 的「cells = 1+|x|+N」底数差一（init 头格压第一个输入符号 ⇒ 初始 cells=|x|）；
+  精确是 cells = 1+|r_N|，每圈 +1 ⇒ cells = |x|+N（非空输入），作为上界 1+|x|+N 仍成立
+- 公理：propext / Quot.sound（无 sorryAx、无 Classical.choice）
+- 剩：每圈 +1 的几何证明（r' = a :: r，要下到 AskHang 几何）；SpaceDecider 包装；自指接线
