@@ -17,3 +17,26 @@ PvsNP.AskDevice.Smoke.noAsk/oneAsk/twoAsk + 6 条 example — decide 小例
 decide 小例：无 ask（1 步到 inl accept）/ 一个 ask（4 步到 pending，头=空白，右带=[true]）/ 不动点（+5 步不变）/ 两个 ask（第一次就停，16 步仍 pending）
 没做：跑子机（第二段）、写回（第三段）、自指空间账定理、与 SliceGap 接线
 零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 未改。
+
+# F2 · PvsNP/AskHang.lean 审计（2026-11-29）
+# 格式：名字 — 说明
+
+PvsNP.AskHang.Ctl — 挂接机控制态 scan / pending / sub qs / after（参数化在子机状态 Qs 上）
+PvsNP.AskHang.hang — 检测（同 detect）→ pending 交接 1 步 → 子机 b 步 → 收尾 1 步到 after；带字母表 = Γ
+PvsNP.AskHang.run_succ — run (n+1) = step ∘ run n（Seq.lean 未导入，本地重证）
+PvsNP.AskHang.step_inl / run_mirror / run_to_scan / scan_run — F1 四条逐字搬运（δ 前半段同形）
+PvsNP.AskHang.hang_pre_run — 同 askDetect_run：t+1+(k+2) 步到 ⟨pending, [], blank, r'⟩
+PvsNP.AskHang.step_pending — 交接一步（stay，带子不动）
+PvsNP.AskHang.step_sub — 子机没停 ⇒ 带子逐字按 S 走（需 M.blank = S.blank）
+PvsNP.AskHang.step_finish / step_reject — sub accept / sub reject → after（各一步 stay）
+PvsNP.AskHang.step_after — after 是不动点（留给第三段写回）
+PvsNP.AskHang.run_sub — 子机 b 步（自己界内不撞 accept/reject）⇒ 带子 = 子机 b 步后的带子
+PvsNP.AskHang.run_dispatch_sub — 1+j 步：pending → 子机 j 步后的状态（包 sub）
+PvsNP.AskHang.hang_run — 主定理：t+1+(k+2)+(1+b+1) 步到 after，带子逐字 = 子机 b 步后的带子
+PvsNP.AskHang.step_inr_inr / run_inr / hang_noHalt — 整段状态都在 Sum.inr ⇒ 不撞外层 accept/reject（不需子机界前提）
+PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide example（3 步 pending→after / 7 步整段 / after 不动点 / 不 halt）
+
+步数：t + 1 + (k + 2) + (1 + b + 1)（检测 + 交接 + 子机 + 收尾）
+接口细节：子机 `S` 必须与外层同空白符（hbl : M.blank = S.blank），否则补格不一致。
+没做：写回答案位（第三段）、自指空间账定理、与 SliceGap/CollapseFinal 接线
+零 sorry/admit；公理 ⊆ {propext, Quot.sound}（本例没用到 Classical.choice）；已存在 .lean 未改。
