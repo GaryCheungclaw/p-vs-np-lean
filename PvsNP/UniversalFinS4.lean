@@ -827,5 +827,121 @@ theorem copySpan_round (d : ℕ) (hd : 2 ≤ d) (b : Bool) (l : List (Option Boo
   | false => exact copySpan_round_false d hd l mid hm after ha
   | true => exact copySpan_round_true d hd l mid hm after ha
 
+/-- `(l.map f).tail = l.tail.map f`。 -/
+theorem map_tail {α β : Type} (f : α → β) (l : List α) :
+    (l.map f).tail = l.tail.map f := by
+  cases l <;> rfl
+
+/-- 非空 `replicate k none` 接任意表：首格必是 `none`。 -/
+theorem headD_replicate_none (k : ℕ) (X : List (Option Bool)) (hk : 1 ≤ k) :
+    (List.replicate k none ++ X).headD none = none := by
+  cases k with
+  | zero => omega
+  | succ k => simp [List.replicate_succ]
+
+/-! ### §2.5 搬运 `n` 格：`n` 个回合串起来 -/
+/-- **搬运 `n` 格（`n < |bs|`）**：源区是 `bs.map some`（`|bs| + 1 ≤ d`，其后 `d-|bs|` 格空白），
+目标区在源区起点 `d` 格外（`|bs|` 格空白 + `after`）。跑 `n*(2d+1)` 步后：左带攒下**逆序**的
+已抄位、游标前进 `n` 格、目标区前 `n` 格 = `bs` 的前 `n` 位（**正序**）、剩下的空白与 `after` 不动。 -/
+theorem copySpan_go (d : ℕ) (hd : 2 ≤ d) :
+    ∀ (n : ℕ) (bs : List Bool) (l after : List (Option Bool)),
+      n + 1 ≤ bs.length → bs.length + 1 ≤ d →
+      (copySpanTM d).run (n * (2 * d + 1))
+        ⟨⟨0, by omega⟩, l, (bs.map some).headD none,
+          (((bs.map some).drop 1 ++ List.replicate (d - bs.length) none)
+            ++ (List.replicate bs.length none ++ after))⟩
+      = ⟨⟨0, by omega⟩,
+          ((bs.take n).reverse.map some) ++ l,
+          ((bs.drop n).map some).headD none,
+          ((((bs.drop (n + 1)).map some ++ List.replicate (d - bs.length) none)
+              ++ ((bs.take n).map some))
+            ++ (List.replicate (bs.length - n) none ++ after))⟩ := by
+  intro n
+  induction n with
+  | zero =>
+      intro bs l after _ _
+      simp only [Nat.zero_mul, List.take_zero, List.reverse_nil, List.map_nil, List.nil_append,
+        List.append_nil, List.drop_zero, Nat.sub_zero, Nat.zero_add, List.map_drop]
+      rfl
+  | succ n ih =>
+      intro bs l after hn hlen
+      -- 当前要抄的位 `b`、以及它后面的源区
+      obtain ⟨b, rest, hbr⟩ : ∃ b rest, bs.drop n = b :: rest := by
+        cases h : bs.drop n with
+        | nil =>
+            rw [List.drop_eq_nil_iff] at h
+            omega
+        | cons b rest => exact ⟨b, rest, rfl⟩
+      have hdrop : bs.drop (n + 1) = rest := by
+        rw [← List.drop_drop (i := 1) (l := bs), hbr]
+        rfl
+      have hget : bs[n]? = some b := by
+        have h1 : (bs.drop n).head? = some b := by rw [hbr]; rfl
+        have h2 : bs[n]? = (bs.drop n).head? := by
+          rw [List.head?_eq_getElem?, List.getElem?_drop]
+          simp
+        rw [h2, h1]
+      have htake : bs.take (n + 1) = bs.take n ++ [b] := by
+        rw [List.take_add_one, hget]
+        rfl
+      have hrest : rest.length = bs.length - n - 1 := by
+        rw [← hdrop]
+        simp only [List.length_drop]
+        omega
+      -- 源区（`b` 之后）非空
+      have hne : rest ≠ [] := by
+        intro h0
+        rw [h0] at hrest
+        simp at hrest
+        omega
+      obtain ⟨b', rest', hbr'⟩ : ∃ b' rest', rest = b' :: rest' := by
+        cases rest with
+        | nil => exact absurd rfl hne
+        | cons b' rest' => exact ⟨b', rest', rfl⟩
+      have hrest' : rest'.length = rest.length - 1 := by rw [hbr']; rfl
+      have hbsn : n ≤ bs.length := by omega
+      -- 先跑 `n` 个回合
+      rw [show (n + 1) * (2 * d + 1) = n * (2 * d + 1) + (2 * d + 1) from by ring]
+      rw [TM.run_add, ih bs l after (by omega) hlen]
+      rw [hbr, hdrop, hbr']
+      simp only [List.map_cons, List.headD_cons]
+      -- 空白区剥掉一格：这一格就是本回合要写的目标格
+      have hrep : List.replicate (bs.length - n) none ++ after
+          = none :: (List.replicate (bs.length - n - 1) none ++ after) := by
+        conv_lhs =>
+          rw [show bs.length - n = (bs.length - n - 1) + 1 from by omega,
+            List.replicate_succ, List.cons_append]
+      rw [hrep]
+      -- 右带整成 `mid ++ (none :: after)`（`mid` 长 `d-1`）
+      have hassoc :
+          ((((some b') :: List.map some rest') ++ List.replicate (d - bs.length) none)
+              ++ (bs.take n).map some) ++ (none :: (List.replicate (bs.length - n - 1) none ++ after))
+            = ((some b') :: ((List.map some rest' ++ List.replicate (d - bs.length) none)
+              ++ (bs.take n).map some)) ++ (none :: (List.replicate (bs.length - n - 1) none ++ after)) := by
+        simp only [List.cons_append, List.append_assoc]
+      rw [hassoc]
+      have hmidlen : (some b' :: ((List.map some rest' ++ List.replicate (d - bs.length) none)
+          ++ (bs.take n).map some)).length = d - 1 := by
+        simp only [List.length_cons, List.length_append, List.length_map, List.length_replicate,
+          List.length_take, Nat.min_eq_left hbsn, hrest, hrest']
+        omega
+      -- 一个回合（源位是 `b`）
+      rw [copySpan_round (d := d) hd b (((bs.take n).reverse.map some) ++ l)
+        (some b' :: ((List.map some rest' ++ List.replicate (d - bs.length) none)
+          ++ (bs.take n).map some)) hmidlen
+        (List.replicate (bs.length - n - 1) none ++ after)
+        (by simp only [List.length_append, List.length_replicate]; omega)]
+      -- 收尾：把 `take`/`drop` 算清
+      have hdrop2 : bs.drop (n + 2) = rest' := by
+        rw [show n + 2 = n + 1 + 1 by omega,
+          ← List.drop_drop (i := 1) (j := n + 1) (l := bs), hdrop, hbr']
+        rfl
+      rw [htake, hdrop2]
+      have hsub : bs.length - (n + 1) = bs.length - n - 1 := by omega
+      rw [hsub]
+      simp only [List.map_append, List.map_cons, List.map_nil, List.reverse_append,
+        List.reverse_singleton, List.reverse_nil, List.tail_cons, List.headD_cons,
+        List.cons_append, List.nil_append, List.append_assoc, List.singleton_append]
+
 end UnivFinS4
 end PvsNP
