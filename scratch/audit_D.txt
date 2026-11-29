@@ -147,3 +147,23 @@ fullStepsK_run        : K 拍：repack (runK n c K a (roundIn a n L))
 decide 小例 4 条：(0,0)/(1,0) 两口径 + 字面 [ho,hz,hz] + (2,1) + 出口不动点
 没做：取数后平铺工作区 → roundIn 的逆转码（一元块合成）、整条流水线步数闭式、终点 accept
 零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 未改。
+
+===== D15（逆转码机 PvsNP/Unflat.lean）=====
+unflatTM              : 4 状态（0 跳空白/最右标记→hz；1 扫 hw^n/中间标记→hx；2 扫 hw^a/左边界→右移；
+                        3 回板首），accept=reject=4（不可达）。不新增符号用途（hread=hm）
+unflat_run            : run (a+n+5) (cfH 0 ((hread::hw^n) ++ ((hread::hw^a) ++ W)) [])
+                        = cfH 0 W (hw^a ++ hx :: hw^n ++ [hz, hz])     前提 W = hz :: W'   [propext, Quot.sound]
+                        → 平铺工作区 → roundIn 入口形（只重贴两个标记；一元块原地不动，故线性）
+unflat_noHalt         : 任意步 ¬ halted（状态恒 ∈{0,1,2,3}，unflat_δ_le: (unflatδ q g).1 ≤ 3）[propext]
+TailEq / tailEq_step  : c₂.right = c₁.right ++ hz^k（状态/左带/读头同）；被任意 blank=hz 的机器保持  [propext]
+tailEq_run            : 一步 ⇒ n 步（iterStep 四台机器 blank 全 = hz，故闭环可继续喂 iterStep）
+tailEq_cfH            : cfH 形右带末尾补空白只改尾部                                  [propext]
+cycle_run             : roundIn a n L ▸ 取数 ▸ iterStep ▸ 再转码 ▸ 逆转码
+                        = roundIn (a*n+c) n (hz :: hz^{a+n+1} ++ L)   （TailEq）  [propext, choice, Quot.sound]
+cycleK_run            : K 拍：出口 = roundIn (accK n c K a) n (hzPrefixK n c K a ++ L)（TailEq）[同上]
+cycleSteps / cycleKSteps : fullTakeSteps + unflatSteps(a*n+c,n)；fullStepsKSteps + unflatSteps(accK,n)
+decide 小例 2 条：(a,n)=(0,0) [hread,hread,hz] → cfH 0 [hz] [hx,hz,hz]；(a,n)=(2,1)
+口径说明：出口右带比 roundIn 正规形多一格 hz（读头从板右空白出发左扫必压进右带；
+          blank=hz 不可分），用通用 TailEq 认成「下一拍入口」
+没做：字面相等版的逆转码（吞掉尾部空格）、整条流水线步数闭式、终点 accept
+零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 一个字未改。
