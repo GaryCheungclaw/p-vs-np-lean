@@ -708,3 +708,17 @@ PvsNP.DevThreePack.three_run_accept_of_loop — loop 级见证版（落点 + 停
   （loopTM.start 定义上 = Sum.inl B.start；threeTM.accept = Sum.inr (Sum.inr 4) = encR 落点状态）。
   第 2 件（4 段 demoTM retag）未做，差 shiftOne 段真输入语义 + hNH₃ 新形状，估计 120–180 行。
 零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
+
+=== T30 · InitToHomeAtBridge 判决（PvsNP/InitToHome.lean, NOTES_T30_INITTOHOME.md）===
+判决：**假命题，且否定已证**。路线 2（反例），并升级为直接反证。
+  bridge_iff_residual      : InitToHomeAtBridge j ↔ ResidualMachine j   （前件恒真 ⇒ 等价）
+  bridge_jWalk_false       : ¬ InitToHomeAtBridge PrefixGap.jWalk
+  bridge_refutable         : ∃ j, ¬ InitToHomeAtBridge j
+  bridge_false_of_prefix_gap : 非空前缀缺口 ⇒ 桥假
+  strictness_jWalk         : 同点 ComplementDeciderInit 有解 ∧ ∀B ¬FlipAccept B jWalk
+  bridge_jReject / bridge_nontrivial : 另一端为真；桥不恒真不恒假
+链：complementDeciderInit_all（∀j 前件真）→ 桥≡ResidualMachine → OtmAccept_not_prefix_closed_ne
+    → flipAccept_otmAccept_prefix_closed → flipAccept_needs_prefix_gap → residualMachine_jWalk_false
+对 T27 判词的修正：「表示层问题」改为**语义严格强弱**（FlipAccept 强加前缀封闭），不可修。
+剩余：前缀封闭的 j 上 ResidualMachine 是否成立（未触及）；UniversalSpaceSimFin 仍缺（正交）。
+EXIT=0；零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
