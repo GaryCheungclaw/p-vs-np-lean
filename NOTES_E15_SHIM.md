@@ -67,7 +67,7 @@ encCellsW W (qc :: t2) = encCellsW W A ++ (encCellW W a ++ (encHeadW W kb ++ (tS
 所以 `whole2Steps` **不变**，`whole2_run` 的结论里**只有入口右文的形状变**
 （多了 `o :: padHead` 那一格），终态表达式不变。
 
-**精确断点**（若要 `whole2_run_aligned` 直接作为定理）：
+**已落盘**：`run_from_hdr` / `whole2_run_aligned`（§5），见下。
 `whole2_run` 的语句把入口写死成 `(encCellW W q).tail ++ s :: encCellsW W ((v,h)::t)`，
 垫片入口是 `(encCellW W q).tail ++ s :: o :: (padHead W v h ++ encCellsW W t)`，
 两者只差 `encCellsW ((v,h)::t)` 的 `o ::` 之后的 **`[o]` 一格**。
@@ -85,11 +85,19 @@ navR_run ((encCellW W q).tail) (encCellW_tail_ne_s W q) (s::L) o o Hd      -- Hd
 `hrest_padded_*`）。⇒ `whole2_run_aligned` 是「同一份证明换一个出口右文」，
 零新数学，只是一段 `navR_run` 接线；因时间/预算本轮未落盘。
 
+## 5. `whole2_run_aligned`（已绿）
+
+* `run_from_hdr`：一般出口右文 `Hd`，入口 `(encCellW W q).tail ++ s :: o :: Hd`；
+  证明 = 段 1 换 `navR_run`（右文任意）+ 段 2–4 逐字复制 `whole2_run`。终态与
+  `whole2_run` 一字不差，步数 `whole2Steps` 不变（垫片不花步数）。
+* `whole2_run_aligned` = `run_from_hdr` 套 `hdrRightP_split_twoW`（`Lg` 长 `2W`、`b = o`）
+  + `hrest_padded_iff.mpr`（只要给「数据整格表 = 桥入口格子表」）。
+* `#print axioms`：`run_from_hdr`、`whole2_run_aligned` 都只 `propext / Quot.sound /
+  Classical.choice`。
+
 ## 4. 还剩什么（精确）
 
-1. `whole2_run_aligned`：按 §3 的接线（`navR_run` + 复制 `whole2_run` 的段 2–4）。
-   **没有新数学**，纯重排；入口形 = `(encCellW W q).tail ++ s :: o :: hdrRightP W v h t`，
-   终态与 `whole2_run` 一字不差，步数 `whole2Steps` 不变。
+1. ~~`whole2_run_aligned`~~ 已做（§5）。
 2. 把垫片写进 `PolyLayout` 的布局定义（E15 只在列表层给了 `padHead`/`hdrRightP`，
    下游 `sixWrite`/`bridgeSteps` 的输入侧生成器还没跟着插这一格）。
 3. `hrest_padded_iff` 右端那条数据等式，在下游应由「`A`、`a` 就是带子上的格子」

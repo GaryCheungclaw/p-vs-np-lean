@@ -223,3 +223,5 @@ PvsNP.Whole2.hdrRightP_split_twoW — ★ hsplit 垫片版：Lg 长 2W，b = o�
 PvsNP.Whole2.hrest_padded_iff — ★ hrest 垫片版 ⇔ 纯格子表等式（reemitStr 可约掉）
 PvsNP.Whole2.hrest_padded_of_cells — ★ hrest 可证版（数据即桥串时 rfl）
 decide 对账（W=4, v=1, t=[(2,false),(0,false)]）：hdrRightP = o z w o o o o z o z w w；drop 8 = o z w w = encCellsW 4 [(0,false)]（头 o）
+PvsNP.Whole2.run_from_hdr — ★ 整趟（一般出口右文 Hd）：入口 tail ++ s :: o :: Hd，终态/步数与 whole2_run 同
+PvsNP.Whole2.whole2_run_aligned — ★ 垫片口径整趟：入口 o :: hdrRightP，hrest 退化为纯格子表等式

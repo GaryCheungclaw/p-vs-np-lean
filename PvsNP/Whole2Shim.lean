@@ -35,8 +35,12 @@ namespace PvsNP
 namespace Whole2
 
 open PvsNP Lookup Lookup.CfgCodec
-open PvsNP.BridgeFull (encCellW_tail_cons encHeadW_tail_cons brInRight tSeg)
-open PvsNP.SixWrite (reemitStr reemitStr_length)
+open PvsNP.BridgeFull (encCellW_tail_cons encHeadW_tail_cons brInRight tSeg Qbr bridgeSteps)
+open PvsNP.WriteBack (writeBackSteps)
+open PvsNP.SixWrite (reemitStr reemitStr_length sixWrite_run)
+open PvsNP.BridgeWhole (sixWrite)
+open PvsNP.StepBridge (encCellW_tail_length navR navR_run)
+open PvsNP.BridgeDet (encCellW_tail_ne_s)
 
 /-! ## 1. 垫片布局 -/
 
@@ -154,6 +158,237 @@ example : (hdrRightP 4 1 false [(2, false), (0, false)]).drop 8
 /-- E14 的死条件在垫片下**不再是矛盾**：数据侧头 = 桥侧头 = `o`。 -/
 example : ((hdrRightP 4 1 false [(2, false), (0, false)]).drop 8).headD s = o := by
   decide
+
+
+/-! ## 5. 整趟（垫片口径）：`whole2_run` 的出口右文换成 `Hd` -/
+
+/-- **整趟（一般出口右文）**：入口形 `tail ++ s :: o :: Hd`（`Hd` = `readHdr` 之后的右文），
+其余与 `whole2_run` 一字不差。证明是把 `whole2_run` 的段 2–4 原样搬过来，段 1 换成
+`navR_run`（它对右文任意）。 -/
+theorem run_from_hdr (W mb mn kb kn nA a q : ℕ) (Hd : List ΓL) (L : List ΓL)
+    (hq : q + 2 ≤ W) (hW : 1 ≤ W) (hmb : mb + 2 ≤ W)
+    (hmb3 : mb + 3 ≤ W) (hmn : mn + 2 ≤ W) (hkb : kb + 2 ≤ W) (hkn : kn + 2 ≤ W)
+    (ha : a + 2 ≤ W) (A : List (ℕ × Bool)) (hA : ∀ p ∈ A, p.1 + 2 ≤ W)
+    (hAn : A.length = nA) (J : List ΓL) (y : ΓL) (R6s : List ΓL)
+    (hJ : J.length + kb = W + kn)
+    (Lg : List ΓL) (b : ΓL) (R : List ΓL)
+    (hsplit : Hd = Lg ++ b :: R) (hLg : Lg.length = 2 * W)
+    (hrest : reemitStr W mb ++ (b :: R) = brInRight W mb kb a A J y R6s) :
+    (whole2 W mb mn kb kn nA a).run (whole2Steps W mb nA kn)
+        ⟨Sum.inl (0 : Fin 3), s :: L, o, (encCellW W q).tail ++ s :: o :: Hd⟩
+      = ⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (2 : Fin 4))))),
+          List.replicate (mb + 1) o ++ (s :: L), z,
+          List.replicate (W - mb - 2) w ++ List.replicate (mb + 3) z ++
+            (List.replicate (W - mb - 2) w ++ ([s] ++ encCellW W mn ++ (encCellsW W A ++
+              encCellW W a ++ encHeadW W kb ++ encCellW W kn ++ tSeg kn ++ (y :: R6s))))⟩ := by
+  simp only [whole2]
+  have hL1eq : s :: ((encCellW W q).tail.reverse ++ o :: s :: L)
+      = (s :: ((encCellW W q).tail.reverse ++ [o])) ++ s :: L := by
+    simp only [List.append_assoc, List.cons_append, List.nil_append]
+  have hYs : (s :: ((encCellW W q).tail.reverse ++ [o])).length + 1 = W + 2 := by
+    simp only [List.length_cons, List.length_append, List.length_reverse,
+      List.length_nil]
+    rw [encCellW_tail_length W q hq]
+  have hXt : (encCellW W q).tail.length + 2 = W + 1 := by
+    have := encCellW_tail_length W q hq
+    omega
+  -- 段 1：`readHdr`（`navR_run`，右文任意）
+  have h1 : (navR.seq ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a)))).run
+      (W + 1) ⟨Sum.inl (0 : Fin 3), s :: L, o, (encCellW W q).tail ++ s :: o :: Hd⟩
+      = ⟨Sum.inl (1 : Fin 3), s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, Hd⟩ := by
+    have hno : ∀ i < W + 1,
+        (navR.run i ⟨(0 : Fin 3), s :: L, o, (encCellW W q).tail ++ s :: o :: Hd⟩).state
+          ≠ navR.accept
+        ∧ (navR.run i ⟨(0 : Fin 3), s :: L, o,
+            (encCellW W q).tail ++ s :: o :: Hd⟩).state ≠ navR.reject :=
+      fun i hi => navR_noHalt ((encCellW W q).tail) (encCellW_tail_ne_s W q) (s :: L) o o
+        (by decide) Hd i (by omega)
+    rw [TM.seq_run_inl_from (M := navR)
+      (N := ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a))))
+      (c := (⟨(0 : Fin 3), s :: L, o,
+        (encCellW W q).tail ++ s :: o :: Hd⟩ : Cfg (Fin 3) ΓL)) (W + 1) hno]
+    rw [show W + 1 = (encCellW W q).tail.length + 2 from hXt.symm,
+      navR_run ((encCellW W q).tail) (encCellW_tail_ne_s W q) (s :: L) o o (by decide) Hd]
+  -- 段 1 ▸ 段 2 的交接
+  have h2 : (navR.seq ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a)))).run 1
+      ⟨Sum.inl (1 : Fin 3), s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, Hd⟩
+      = ⟨Sum.inr (Sum.inl (Sum.inl (0 : Fin (2 * W + 1 + 2)))),
+          s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, Hd⟩ := by
+    exact TM.seq_step_accept (M := navR)
+      (N := ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a)))) _ _ _
+  -- 段 2：`relayR` 跑 `4W+3` 步
+  have hr1 : ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a))).run (4 * W + 3)
+      ⟨Sum.inl (Sum.inl (0 : Fin (2 * W + 1 + 2))),
+        s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, Hd⟩
+      = ⟨Sum.inl (Sum.inr (⟨2 * W + 1, by omega⟩ : Fin (2 * W + 1 + 2))),
+          s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o,
+          reemitStr W mb ++ (b :: R)⟩ := by
+    rw [hsplit]
+    rw [TM.seq_run_inl_from (M := relayR W mb)
+      (N := ((relayL W).seq (sixWrite W mb mn kb kn nA a)))
+      (c := (⟨Sum.inl (0 : Fin (2 * W + 1 + 2)),
+        s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, Lg ++ b :: R⟩ :
+          Cfg (Fin (2 * W + 1 + 2) ⊕ Fin (2 * W + 1 + 2)) ΓL)) (4 * W + 3)
+      (fun i hi => relayR_noHalt W mb _ o _ i hi)]
+    rw [relayR_run W mb hmb Lg hLg
+      (s :: ((encCellW W q).tail.reverse ++ o :: s :: L)) b R]
+  -- 段 2 ▸ 段 3 的交接
+  have hr2 : ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a))).run 1
+      ⟨Sum.inl (Sum.inr (⟨2 * W + 1, by omega⟩ : Fin (2 * W + 1 + 2))),
+        s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, reemitStr W mb ++ (b :: R)⟩
+      = ⟨Sum.inr (Sum.inl (Sum.inl (0 : Fin (W + 2 + 2)))),
+          s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o,
+          reemitStr W mb ++ (b :: R)⟩ := by
+    exact TM.seq_step_accept (M := relayR W mb)
+      (N := ((relayL W).seq (sixWrite W mb mn kb kn nA a))) _ _ _
+  -- 段 3：`relayL` 跑 `2W+5` 步
+  have hl1 : ((relayL W).seq (sixWrite W mb mn kb kn nA a)).run (2 * W + 5)
+      ⟨Sum.inl (Sum.inl (0 : Fin (W + 2 + 2))),
+        s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, reemitStr W mb ++ (b :: R)⟩
+      = ⟨Sum.inl (Sum.inr (⟨W + 2, by omega⟩ : Fin (W + 2 + 2))),
+          s :: (List.replicate (W - 1) w ++ (x :: s :: L)), o, reemitStr W mb ++ (b :: R)⟩ := by
+    rw [hL1eq]
+    rw [TM.seq_run_inl_from (M := relayL W) (N := sixWrite W mb mn kb kn nA a)
+      (c := (⟨Sum.inl (0 : Fin (W + 2 + 2)),
+        (s :: ((encCellW W q).tail.reverse ++ [o])) ++ s :: L, o,
+        reemitStr W mb ++ (b :: R)⟩ : Cfg (Fin (W + 2 + 2) ⊕ Fin (W + 2 + 2)) ΓL)) (2 * W + 5)
+      (fun i hi => relayL_noHalt W _ o _ i hi)]
+    rw [relayL_run W hW (s :: ((encCellW W q).tail.reverse ++ [o])) hYs L s
+      (reemitStr W mb ++ (b :: R))]
+  -- 段 3 ▸ 段 4 的交接
+  have hl2 : ((relayL W).seq (sixWrite W mb mn kb kn nA a)).run 1
+      ⟨Sum.inl (Sum.inr (⟨W + 2, by omega⟩ : Fin (W + 2 + 2))),
+        s :: (List.replicate (W - 1) w ++ (x :: s :: L)), o, reemitStr W mb ++ (b :: R)⟩
+      = ⟨Sum.inr (Sum.inl (Sum.inl (0 : Fin (W + 1 + 2)))),
+          s :: (List.replicate (W - 1) w ++ (x :: s :: L)), o,
+          reemitStr W mb ++ (b :: R)⟩ := by
+    exact TM.seq_step_accept (M := relayL W)
+      (N := sixWrite W mb mn kb kn nA a) _ _ _
+  have hlA : ((relayL W).seq (sixWrite W mb mn kb kn nA a)).run ((2 * W + 5) + 1)
+      ⟨Sum.inl (Sum.inl (0 : Fin (W + 2 + 2))),
+        s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, reemitStr W mb ++ (b :: R)⟩
+      = ⟨Sum.inr (Sum.inl (Sum.inl (0 : Fin (W + 1 + 2)))),
+          s :: (List.replicate (W - 1) w ++ (x :: s :: L)), o,
+          brInRight W mb kb a A J y R6s⟩ := by
+    rw [TM.run_add, hl1, hl2, hrest]
+  have h6 : ((relayL W).seq (sixWrite W mb mn kb kn nA a)).run
+      ((2 * W + 5) + 1 + sixSteps W mb nA kn)
+      ⟨Sum.inl (Sum.inl (0 : Fin (W + 2 + 2))),
+        s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, reemitStr W mb ++ (b :: R)⟩
+      = ⟨Sum.inr (((sixWrite W mb mn kb kn nA a).run (sixSteps W mb nA kn)
+            ⟨Sum.inl (Sum.inl (0 : Fin (W + 1 + 2))),
+              s :: (List.replicate (W - 1) w ++ (x :: s :: L)), o,
+              brInRight W mb kb a A J y R6s⟩).state),
+          ((sixWrite W mb mn kb kn nA a).run (sixSteps W mb nA kn)
+            ⟨Sum.inl (Sum.inl (0 : Fin (W + 1 + 2))),
+              s :: (List.replicate (W - 1) w ++ (x :: s :: L)), o,
+              brInRight W mb kb a A J y R6s⟩).left,
+          ((sixWrite W mb mn kb kn nA a).run (sixSteps W mb nA kn)
+            ⟨Sum.inl (Sum.inl (0 : Fin (W + 1 + 2))),
+              s :: (List.replicate (W - 1) w ++ (x :: s :: L)), o,
+              brInRight W mb kb a A J y R6s⟩).head,
+          ((sixWrite W mb mn kb kn nA a).run (sixSteps W mb nA kn)
+            ⟨Sum.inl (Sum.inl (0 : Fin (W + 1 + 2))),
+              s :: (List.replicate (W - 1) w ++ (x :: s :: L)), o,
+              brInRight W mb kb a A J y R6s⟩).right⟩ := by
+    rw [show (2 * W + 5) + 1 + sixSteps W mb nA kn = ((2 * W + 5) + 1) + sixSteps W mb nA kn
+        from rfl, TM.run_add, hlA,
+      PvsNP.EnumLoop.seq_run_inr_any (M := relayL W) (N := sixWrite W mb mn kb kn nA a)
+        (hbl := rfl)
+        (c := (⟨Sum.inl (Sum.inl (0 : Fin (W + 1 + 2))),
+          s :: (List.replicate (W - 1) w ++ (x :: s :: L)), o,
+          brInRight W mb kb a A J y R6s⟩ :
+            Cfg (Qbr W kn nA ⊕ ((Fin 4 ⊕ Fin 10) ⊕ Fin 4)) ΓL))]
+  have hrA : ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a))).run
+      ((4 * W + 3) + 1)
+      ⟨Sum.inl (Sum.inl (0 : Fin (2 * W + 1 + 2))),
+        s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, Hd⟩
+      = ⟨Sum.inr (Sum.inl (Sum.inl (0 : Fin (W + 2 + 2)))),
+          s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o,
+          reemitStr W mb ++ (b :: R)⟩ := by
+    rw [TM.run_add, hr1, hr2]
+  have h4 : ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a))).run
+      ((4 * W + 3) + 1 + ((2 * W + 5) + 1 + sixSteps W mb nA kn))
+      ⟨Sum.inl (Sum.inl (0 : Fin (2 * W + 1 + 2))),
+        s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, Hd⟩
+      = ⟨Sum.inr (((relayL W).seq (sixWrite W mb mn kb kn nA a)).run
+            ((2 * W + 5) + 1 + sixSteps W mb nA kn)
+            ⟨Sum.inl (Sum.inl (0 : Fin (W + 2 + 2))),
+              s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o,
+              reemitStr W mb ++ (b :: R)⟩).state,
+          (((relayL W).seq (sixWrite W mb mn kb kn nA a)).run
+            ((2 * W + 5) + 1 + sixSteps W mb nA kn)
+            ⟨Sum.inl (Sum.inl (0 : Fin (W + 2 + 2))),
+              s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o,
+              reemitStr W mb ++ (b :: R)⟩).left,
+          (((relayL W).seq (sixWrite W mb mn kb kn nA a)).run
+            ((2 * W + 5) + 1 + sixSteps W mb nA kn)
+            ⟨Sum.inl (Sum.inl (0 : Fin (W + 2 + 2))),
+              s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o,
+              reemitStr W mb ++ (b :: R)⟩).head,
+          (((relayL W).seq (sixWrite W mb mn kb kn nA a)).run
+            ((2 * W + 5) + 1 + sixSteps W mb nA kn)
+            ⟨Sum.inl (Sum.inl (0 : Fin (W + 2 + 2))),
+              s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o,
+              reemitStr W mb ++ (b :: R)⟩).right⟩ := by
+    rw [show (4 * W + 3) + 1 + ((2 * W + 5) + 1 + sixSteps W mb nA kn)
+        = ((4 * W + 3) + 1) + ((2 * W + 5) + 1 + sixSteps W mb nA kn) from rfl,
+      TM.run_add, hrA,
+      PvsNP.EnumLoop.seq_run_inr_any (M := relayR W mb)
+        (N := ((relayL W).seq (sixWrite W mb mn kb kn nA a))) (hbl := rfl)
+        (c := (⟨Sum.inl (Sum.inl (0 : Fin (W + 2 + 2))),
+          s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o,
+          reemitStr W mb ++ (b :: R)⟩ :
+            Cfg ((Fin (W + 2 + 2) ⊕ Fin (W + 2 + 2)) ⊕
+              (Qbr W kn nA ⊕ ((Fin 4 ⊕ Fin 10) ⊕ Fin 4))) ΓL))]
+  have hA0 : (navR.seq ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a)))).run
+      ((W + 1) + 1) ⟨Sum.inl (0 : Fin 3), s :: L, o,
+        (encCellW W q).tail ++ s :: o :: Hd⟩
+      = ⟨Sum.inr (Sum.inl (Sum.inl (0 : Fin (2 * W + 1 + 2)))),
+          s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, Hd⟩ := by
+    rw [TM.run_add, h1, h2]
+  rw [show whole2Steps W mb nA kn
+      = ((W + 1) + 1) + ((4 * W + 3) + 1 + ((2 * W + 5) + 1 + sixSteps W mb nA kn))
+      from rfl, TM.run_add, hA0,
+    PvsNP.EnumLoop.seq_run_inr_any (M := navR)
+      (N := ((relayR W mb).seq ((relayL W).seq (sixWrite W mb mn kb kn nA a)))) (hbl := rfl)
+      (c := (⟨Sum.inl (Sum.inl (0 : Fin (2 * W + 1 + 2))),
+        s :: ((encCellW W q).tail.reverse ++ o :: s :: L), o, Hd⟩ :
+          Cfg ((Fin (2 * W + 1 + 2) ⊕ Fin (2 * W + 1 + 2)) ⊕
+            ((Fin (W + 2 + 2) ⊕ Fin (W + 2 + 2)) ⊕
+              (Qbr W kn nA ⊕ ((Fin 4 ⊕ Fin 10) ⊕ Fin 4)))) ΓL))]
+  rw [h4, h6]
+  rw [show sixSteps W mb nA kn
+      = bridgeSteps W nA kn + 1 + (writeBackSteps W mb + 1 + (W + 2)) from rfl,
+    sixWrite_run W mb mn kb kn nA a hW hmb hmb3 hmn hkb hkn A ha hA hAn J y R6s L hJ]
+
+/-- **`whole2_run_aligned`（垫片口径）**：入口右文 = `o :: hdrRightP`，
+`hrest` 只用「数据整格表 = 桥入口格子表」那一条（`hrest_padded_iff` 的右端）。 -/
+theorem whole2_run_aligned (W mb mn kb kn nA a q v : ℕ) (h : Bool)
+    (p qc : ℕ × Bool) (t2 : List (ℕ × Bool)) (L : List ΓL)
+    (hq : q + 2 ≤ W) (hW : 1 ≤ W) (hW2 : 2 ≤ W) (hmb : mb + 2 ≤ W)
+    (hmb3 : mb + 3 ≤ W) (hmn : mn + 2 ≤ W) (hkb : kb + 2 ≤ W) (hkn : kn + 2 ≤ W)
+    (ha : a + 2 ≤ W) (A : List (ℕ × Bool)) (hA : ∀ x ∈ A, x.1 + 2 ≤ W)
+    (hAn : A.length = nA) (J : List ΓL) (y : ΓL) (R6s : List ΓL)
+    (hJ : J.length + kb = W + kn) (hv : v + 2 ≤ W) (hp : p.1 + 2 ≤ W)
+    (hrest : encCellsW W (qc :: t2) = encCellsW W A ++ (encCellW W a ++ (encHeadW W kb ++
+        (tSeg kb ++ (J ++ (y :: R6s)))))) :
+    (whole2 W mb mn kb kn nA a).run (whole2Steps W mb nA kn)
+        ⟨Sum.inl (0 : Fin 3), s :: L, o,
+          (encCellW W q).tail ++ s :: o :: hdrRightP W v h (p :: qc :: t2)⟩
+      = ⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (2 : Fin 4))))),
+          List.replicate (mb + 1) o ++ (s :: L), z,
+          List.replicate (W - mb - 2) w ++ List.replicate (mb + 3) z ++
+            (List.replicate (W - mb - 2) w ++ ([s] ++ encCellW W mn ++ (encCellsW W A ++
+              encCellW W a ++ encHeadW W kb ++ encCellW W kn ++ tSeg kn ++ (y :: R6s))))⟩ := by
+  obtain ⟨Lg, R, hsplit, hLg, hbR⟩ := hdrRightP_split_twoW W v h p qc t2 hv hp hW2
+  refine run_from_hdr W mb mn kb kn nA a q _ L hq hW hmb hmb3 hmn hkb hkn ha A hA hAn
+    J y R6s hJ Lg o R hsplit hLg ?_
+  rw [hbR]
+  exact (hrest_padded_iff W mb kb a A J y R6s qc t2).mpr hrest
+
+#print axioms PvsNP.Whole2.run_from_hdr
+#print axioms PvsNP.Whole2.whole2_run_aligned
 
 end Whole2
 end PvsNP
