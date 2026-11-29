@@ -259,3 +259,14 @@ seamThenEval_run — seamSh_run ▸ polyEvalTail_run：E 侧接缝入口 --(ns+2
 ⇒ 差的是「terminator 那一格」：不能补写（要插入、Cfg 只覆写）、不能靠擦（吃掉 encCellW 数据）
 ⇒ 剩下：(A') 四段 tail 版按「块 ++ T」口径重证（守卫格只读不写），最大头是 mulU；(B') 一台 shiftRTM 风格「尾巴右移一格」小机（块 ++ T → 块 ++ hz :: T），接在 seamSh 后即可闭 —— 这是精确答案
 ⇒ 另注：seamThenEval_run 钉 n = mb+1（roundIn 的 n 块宽必须 = runFK 的乘数 n），要独立 n 得另一台迭代器
+
+=== E19 · tailShift（2026-11-29） ===
+文件：PvsNP/TailShift.lean（新）；NOTES_E19_TAILSHIFT.md（新）
+定理：tailShift_run  (2|T|+1 步, cfS 9 L T -> cfS 0 L (hz::T), 无前提)
+      carry_run / back_run（两相闭式）；noHalt（非 eB 0 才落 0）
+      tailFixThenAccept_run（mulU 出口形 <9,blockL,t0,ts> -> 2 步收尾 -> accept, 2|T|+3 步, 无前提）
+      seamShiftThenEval_run（= E18 seamThenEval_run, 仍带 hIter）
+验证：lake env lean PvsNP/TailShift.lean -> EXIT=0
+axioms: carry_run/back_run/tailShift_run/noHalt/tailFixThenAccept_run/seamShiftThenEval_run
+        全 ⊆ [propext, Quot.sound, Classical.choice]；零 sorry 零 admit。
+未改任何已存在 .lean。
