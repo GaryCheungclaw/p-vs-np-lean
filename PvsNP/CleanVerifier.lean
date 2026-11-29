@@ -45,7 +45,7 @@ namespace PvsNP
 namespace CleanVerifier
 
 open PvsNP.EnumLoopOracle (CleanHaltsB_O ohomeAt)
-open PvsNP.EnumLoop (homeAt)
+open PvsNP.EnumLoop
 
 variable {Q : Type} [DecidableEq Q]
 
@@ -445,6 +445,96 @@ theorem cleanWrap_hwrA (M : OTM Q (Option Bool)) :
 theorem cleanWrap_hwrR (M : OTM Q (Option Bool)) :
     ∀ g : Option Bool, (cleanWrap M).wr (cleanWrap M).reject g = none :=
   fun g => cleanWrap_wr_inr M 1 g
+
+/-! ## 10. 证否：`ODecidesInTime` ⇏ `CleanHaltsB_O (cleanWrap M)` -/
+
+/-- 「在家」格局的状态就是那个参数。 -/
+theorem ohomeAt_state_self {Q : Type} (q : Q) (bs buf : List Bool) :
+    (ohomeAt q bs buf).cfg.state = q := by
+  cases bs <;> rfl
+
+/-- 反例机：起点**一步**进接受，并在那一步把一个 `true` 写进缓冲——
+于是停机时缓冲 = `[true]`。它决定全集（`1` 步），但缓冲不空。 -/
+def sloppyM : OTM (Fin 3) (Option Bool) where
+  toTM :=
+    { start := 0
+      accept := 1
+      reject := 2
+      blank := none
+      inp := some
+      δ := fun q g => (if q = 0 then 1 else q, g, Dir.stay) }
+  ask := 2
+  yes := 1
+  no := 2
+  wr := fun q g => if q = 0 then some true else none
+
+@[simp] theorem sloppyM_start : sloppyM.start = 0 := rfl
+@[simp] theorem sloppyM_accept : sloppyM.accept = (1 : Fin 3) := rfl
+@[simp] theorem sloppyM_reject : sloppyM.reject = (2 : Fin 3) := rfl
+@[simp] theorem sloppyM_ask : sloppyM.ask = (2 : Fin 3) := rfl
+
+/-- 反例机的第一步：从任何候选的「在家」出发，**一步**进接受，缓冲变成 `[true]`。 -/
+theorem sloppyM_run_one (A : List Bool → Bool) (bs : List Bool) :
+    sloppyM.orun A 1 (ohomeAt (0 : Fin 3) bs []) = ⟨homeAt (1 : Fin 3) bs, [true]⟩ := by
+  cases bs <;>
+    simp [OTM.orun, OTM.ostep, OTM.plain, sloppyM, TM.step, TM.halted, TM.move, homeAt, homeT]
+
+/-- **证否第 6 条**。反例机 `sloppyM` 1 步决定全集，却永远不满足 `CleanHaltsB_O (cleanWrap ·)`：
+包装机不能清空内层机停机时残留的缓冲（清空唯一途径是 `ask`，而 `ask` 的答案只能落到
+`yes`/`no` 两个态上、会丢失「从哪个出口来」），而 `CleanHaltsB_O` 要求出口缓冲 = `[]`。 -/
+theorem not_cleanWrap_sloppy (A : List Bool → Bool) (b : ℕ) :
+    ¬ CleanHaltsB_O (cleanWrap sloppyM) A 1 b := by
+  intro hc
+  obtain ⟨t, htle, hstop, _⟩ := hc [false] (by simp)
+  rw [cleanWrap_ohomeAt_start, sloppyM_start] at hstop
+  -- 仿真段一步无停机
+  have hs : ∀ i < 1, (sloppyM.orun A i (ohomeAt (0 : Fin 3) [false] [])).cfg.state
+        ≠ sloppyM.accept ∧
+      (sloppyM.orun A i (ohomeAt (0 : Fin 3) [false] [])).cfg.state ≠ sloppyM.reject := by
+    intro i hi
+    have hi0 : i = 0 := by omega
+    subst hi0
+    refine ⟨?_, ?_⟩
+    · simp only [OTM.orun]
+      rw [ohomeAt_state_self]; decide
+    · simp only [OTM.orun]
+      rw [ohomeAt_state_self]; decide
+  -- 包装机的第一步 / 第二步（逐字）
+  have hrun1 : (cleanWrap sloppyM).orun A 1 (cwOCfg (ohomeAt (0 : Fin 3) [false] []))
+      = cwOCfg (⟨homeAt (1 : Fin 3) [false], [true]⟩ : OCfg (Fin 3) (Option Bool)) := by
+    rw [cw_orun_sim sloppyM A (ohomeAt (0 : Fin 3) [false] []) 1 hs 1 le_rfl,
+      sloppyM_run_one A [false]]
+  have hrun2 : (cleanWrap sloppyM).orun A 2 (cwOCfg (ohomeAt (0 : Fin 3) [false] []))
+      = cwExit (Sum.inr (0 : Fin 2))
+          (⟨homeAt (1 : Fin 3) [false], [true]⟩ : OCfg (Fin 3) (Option Bool)) := by
+    rw [OTM.orun_succ (M := cleanWrap sloppyM) A 1 (cwOCfg (ohomeAt (0 : Fin 3) [false] [])),
+      hrun1]
+    exact cw_ostep_acc sloppyM A (by decide) (ohomeAt_state_self (1 : Fin 3) [false] [true])
+  rcases Nat.lt_or_ge t 2 with hsmall | hbig
+  · interval_cases t
+    · -- `t = 0`：状态 `inl 0`，两个出口都是 `inr _`
+      simp only [OTM.orun] at hstop
+      rcases hstop with h | h
+      · have hs0 := congrArg (fun c => c.cfg.state) h
+        exact Sum.inl_ne_inr (hs0 : (Sum.inl (0 : Fin 3) : Fin 3 ⊕ Fin 2) = Sum.inr (0 : Fin 2))
+      · have hs0 := congrArg (fun c => c.cfg.state) h
+        exact Sum.inl_ne_inr (hs0 : (Sum.inl (0 : Fin 3) : Fin 3 ⊕ Fin 2) = Sum.inr (1 : Fin 2))
+    · -- `t = 1`：状态 `inl 1`
+      rw [hrun1] at hstop
+      rcases hstop with h | h
+      · have hs1 := congrArg (fun c => c.cfg.state) h
+        exact Sum.inl_ne_inr (hs1 : (Sum.inl (1 : Fin 3) : Fin 3 ⊕ Fin 2) = Sum.inr (0 : Fin 2))
+      · have hs1 := congrArg (fun c => c.cfg.state) h
+        exact Sum.inl_ne_inr (hs1 : (Sum.inl (1 : Fin 3) : Fin 3 ⊕ Fin 2) = Sum.inr (1 : Fin 2))
+  · -- `t ≥ 2`：缓冲恒 `[true]`（出口冻结），`CleanHaltsB_O` 要 `[]`
+    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hbig
+    rw [hk, OTM.orun_add, hrun2, cw_exit_frozen] at hstop
+    rcases hstop with h | h
+    · have hb := congrArg OCfg.buf h
+      simp [cwExit] at hb
+    · have hst := congrArg (fun c => c.cfg.state) h
+      rw [ohomeAt_state_self] at hst
+      simp [cwExit] at hst
 
 end CleanVerifier
 end PvsNP
