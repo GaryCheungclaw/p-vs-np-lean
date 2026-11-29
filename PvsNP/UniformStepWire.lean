@@ -244,6 +244,17 @@ abbrev exitL (n q q' : ℕ) : List ΓH :=
   List.reverse (List.replicate n hz ++ List.replicate (q + 1) hz
     ++ List.replicate (q' + 1) ho ++ [hz])
 
+/-- 入口左带就是**回合布局**的状态段 `RoundDrv.stateIn`（逐字同一个表达式）。 -/
+theorem entryL_eq_stateIn (n q q' : ℕ) : entryL n q q' = PvsNP.RoundDrv.stateIn n q q' := rfl
+
+/-- 出口左带就是回合布局的新状态段 `RoundDrv.stateOut`（`hz^n ++ hz^(q+1) = hz^(n+q+1)`）。 -/
+theorem exitL_eq_stateOut (n q q' : ℕ) : exitL n q q' = PvsNP.RoundDrv.stateOut n q q' := by
+  have h : List.replicate n hz ++ List.replicate (q + 1) hz
+      = List.replicate (n + q + 1) hz := by
+    rw [show n + q + 1 = n + (q + 1) from by omega, List.replicate_add n (q + 1) hz]
+  dsimp only [exitL, PvsNP.RoundDrv.stateOut]
+  rw [h]
+
 /-- 入口格区（含待改格的**旧**头标 `headcell W v`）。 -/
 abbrev rtCellsIn (W v u : ℕ) (vsL vsR : List ℕ) : List ΓH :=
   cellsOf W vsL ++ headcell W v ++ cell W u ++ cellsOf W vsR
@@ -473,4 +484,5 @@ end PvsNP
 #print axioms PvsNP.UniformStepWire.stepRTM_noHalt_right
 #print axioms PvsNP.UniformStepWire.agree_patchState_right
 #print axioms PvsNP.UniformStepWire.agree_left_tape
+#print axioms PvsNP.UniformStepWire.exitL_eq_stateOut
 #print axioms PvsNP.UniformStep.patchSymFrom_right

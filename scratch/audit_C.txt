@@ -1,0 +1,16 @@
+PvsNP.UniformStepWire.stepRTM —— 执行半边接成的一台机（PS ▸ 一步换相 ▸ SSt，零编译期参数）
+PvsNP.UniformStepWire.step_inl —— PS 相位单步运输：stepRTM.step 就是 patchSymFrom.step 打 Sum.inl
+PvsNP.UniformStepWire.step_switch —— PS.halt 处一步 stay 换相到 SSt.s0（带子不动）
+PvsNP.UniformStepWire.step_inr —— SSt 相位单步运输：stepRTM.step 就是 setStateFrom.step 打 Sum.inr
+PvsNP.UniformStepWire.run_inl —— PS 相位整段运输（带显式闸门：n 步内不进 PS.halt）
+PvsNP.UniformStepWire.run_inr —— SSt 相位整段运输（无条件，done 在两台机里都是停机态）
+PvsNP.UniformStepWire.halted_inr_iff —— stepRTM 在 inr s 上停机 ⇔ setStateFrom 在 s 上停机
+PvsNP.UniformStepWire.stepRTM_run_glue —— 接线主引理：patchSymFrom 端点 + 闸门 + setStateFrom 端点 ⇒ 整步端点
+PvsNP.UniformStepWire.pRegion_bridge —— 参数区 pRegion++hz::rest 与 hw::regionRight 两种写法一致
+PvsNP.UniformStepWire.gate_right —— Dir.right 入口起 N1 步内状态不踩 PS.halt（搬 PhaseNoHalt.patchSymFrom_noHalt）
+PvsNP.UniformStepWire.stepRTM_run_right —— 整步主规格（right）：入口带形 → 出口带形逐字，步数 N1+1+(2q'+2q+12)
+PvsNP.UniformStepWire.stepRTM_noHalt_right —— 整步全程不停机：NoHaltG 到 N1+1+(2q'+2q+10)（真证，非口述）
+PvsNP.UniformStepWire.entryL_eq_stateIn —— 入口左带就是回合布局状态段 RoundDrv.stateIn（rfl）
+PvsNP.UniformStepWire.exitL_eq_stateOut —— 出口左带就是回合布局新状态段 RoundDrv.stateOut
+PvsNP.UniformStepWire.agree_patchState_right —— 与旧 patchStateTM(=applyTM▸setStateTM) 逐字一致：右带同一表达式（前提：带上显式给 q' 与 W、n≥q'+1）
+PvsNP.UniformStepWire.agree_left_tape —— 新旧出口左带只差 hz^(q'+1)（= 新机带上多出的 hw^q'++[hz] 被抹平），贴 hs 的 ho^(q'+1)::[hz] 逐字相同
