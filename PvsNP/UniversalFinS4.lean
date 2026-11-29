@@ -1095,5 +1095,65 @@ theorem copySpan_correct (d : ℕ) (hd : 2 ≤ d) (b : Bool) (bs : List Bool)
   rw [List.drop_succ_cons]
   rw [drop_replicate_none_append]
 
+/-! ## §3 移头：按 `dir` 码三分支（一步） -/
+
+/-- 移头机（`K = 6`）：状态 `c ≤ 2` **一步**执行 `dirOfCode c`（左/右/不动），落到 `3`；
+`4`/`5` 是接受/拒绝占位，别的状态原地不动。 -/
+def moveHeadTM : TM (Fin 6) (Option Bool) where
+  start := ⟨0, by omega⟩
+  accept := ⟨4, by omega⟩
+  reject := ⟨5, by omega⟩
+  blank := none
+  inp := some
+  δ := fun q a => (⟨3, by omega⟩, a, dirOfCode (q : ℕ))
+
+/-- **移头一步**：按 `dir` 码 `c`（`0` 左 / `1` 右 / `2` 不动）走一格，
+落点就是 `TM.move (dirOfCode c)`——与模拟机的 `TM.step` 用同一套带子搬法。 -/
+theorem moveHead_run (c : ℕ) (hc : c ≤ 2) (l : List (Option Bool)) (a : Option Bool)
+    (r : List (Option Bool)) :
+    (moveHeadTM).run 1 ⟨⟨c, by omega⟩, l, a, r⟩
+      = moveHeadTM.move ⟨3, by omega⟩ l a r (dirOfCode c) := by
+  have hnh : ¬ (moveHeadTM).halted ⟨⟨c, by omega⟩, l, a, r⟩ := by
+    simp only [TM.halted, moveHeadTM, Fin.mk.injEq]
+    omega
+  rw [show (moveHeadTM).run 1 ⟨⟨c, by omega⟩, l, a, r⟩
+        = (moveHeadTM).step ⟨⟨c, by omega⟩, l, a, r⟩ from rfl]
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  have hdelta : (moveHeadTM).δ ⟨c, by omega⟩ a = (⟨3, by omega⟩, a, dirOfCode c) := rfl
+  rw [hdelta]
+
+/-! ## §4 整步：字段级规格（「按 `stepByEntry` 三个字段算」） -/
+
+/-- 一步的**规格**：把「读状态 → 读符号 → 查表 → 写符号 → 移头 → 写状态」的效果
+一次性写成 `stepByEntry`——完全由 `entryOf` 的三个字段（`dst`/`sym`/`dir`）决定。 -/
+def simStepSpec {k m : ℕ} (M : TM (Fin k) (Fin m)) (c : Cfg (Fin k) (Fin m)) :
+    Cfg (Fin k) (Fin m) :=
+  stepByEntry M c.state c.head c.left c.right
+
+/-- **字段级正确性**：未停机时，规格 = 机器真跑一步。 -/
+theorem simStepSpec_eq_step {k m : ℕ} (M : TM (Fin k) (Fin m)) (c : Cfg (Fin k) (Fin m))
+    (hnh : ¬ M.halted c) : simStepSpec M c = M.step c :=
+  (step_eq_stepByEntry M c.state c.head c.left c.right hnh).symm
+
+/-- **六段步数拆解**：整步的步数 = 六段之和，跑起来就是六段依次接力。 -/
+theorem run_six {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ)
+    (n1 n2 n3 n4 n5 n6 : ℕ) :
+    M.run (n1 + n2 + n3 + n4 + n5 + n6) c
+      = M.run n6 (M.run n5 (M.run n4 (M.run n3 (M.run n2 (M.run n1 c))))) := by
+  rw [TM.run_add, TM.run_add, TM.run_add, TM.run_add, TM.run_add]
+
+/-- 整步的步数账：五段 `copySpanTM`（各搬一整个 `w` 格字段）+ 移头一步。
+`w` 是字段宽，`d` 是相邻字段间的固定偏移（需 `w + 2 ≤ d`）。 -/
+def simStepSteps (w d : ℕ) : ℕ := 5 * (w * (2 * d + 1)) + 1
+
+/-- 写状态块：把布局开头的 `w` 格整块换成新状态块，其余一字不动。 -/
+theorem writeStateBlock {w q q' : ℕ}
+    (lrev : List (Option Bool)) (a : Option Bool) (r code : List (Option Bool)) :
+    stateBlock w q' ++ (fixedStateCode w q lrev a r code).drop (stateBlock w q).length
+      = fixedStateCode w q' lrev a r code := by
+  unfold fixedStateCode
+  rw [drop_seg]
+
 end UnivFinS4
 end PvsNP
