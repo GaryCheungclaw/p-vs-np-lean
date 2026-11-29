@@ -4166,4 +4166,43 @@ theorem copy_last {d : ℕ} (O : List Bool → Bool) (budget U : List Γ₅) (n 
     · rw [hz]
       simp only [List.replicate_zero, List.nil_append, List.cons_append, List.append_assoc]
 
+/-! ### 18.8 复制段：块串工具与单轮成本 -/
+
+/-- `copyB n k ++ cH · 1^n = cH · (1^n ++ copyB n k)`（块串平移）。 -/
+theorem copyB_shift (n : ℕ) : ∀ k : ℕ,
+    copyB n k ++ cH :: List.replicate n c1 = cH :: (List.replicate n c1 ++ copyB n k)
+  | 0 => by simp [copyB]
+  | k + 1 => by
+      rw [copyB_succ]
+      simp only [List.cons_append, List.append_assoc]
+      rw [copyB_shift n k]
+      simp only [odoAll, List.cons_append, List.append_assoc]
+
+/-- `copyB` 的字母只有 `c1` 和 `cH`。 -/
+theorem mem_copyB {n k : ℕ} {y : Γ₅} (hy : y ∈ copyB n k) : y = c1 ∨ y = cH := by
+  induction k with
+  | zero => rw [copyB] at hy; exact absurd hy (by simp)
+  | succ j ih =>
+      rw [copyB_succ] at hy
+      rcases List.mem_cons.mp hy with h | h
+      · exact Or.inr h
+      · rcases List.mem_append.mp h with h2 | h2
+        · exact Or.inl ((List.mem_replicate.mp h2).2)
+        · exact ih h2
+
+/-- `replicate k a = a :: replicate (k-1) a`（`k ≥ 1`）。 -/
+theorem rep_cons_last {α : Type} (k : ℕ) (a : α) (hk : 1 ≤ k) :
+    List.replicate k a = a :: List.replicate (k - 1) a := by
+  conv_lhs => rw [show k = (k - 1) + 1 by omega, List.replicate_succ]
+
+/-- 复制段「单格带子成本项」`2|budget| + 2|U| + 2n + 8` 的数值形式。 -/
+def copyCellA (d n i : ℕ) : ℕ := 2 * (d - 1) + 2 * (i * (n + 1)) + 2 * n + 8
+
+/-- 复制段第 `i` 轮（`1 ≤ i ≤ d-2`，不含 bridge）的数值成本。 -/
+def copyCoreCost (d n i : ℕ) : ℕ :=
+  (d - 1 - i) + 2 * (i + n + i * (n + 1)) + 5
+    + (d + 1)
+    + (n * copyCellA d n i + n * (n - 1))
+    + ((n + 1) + (n + 1))
+
 end PvsNP
