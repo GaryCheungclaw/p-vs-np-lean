@@ -3196,4 +3196,89 @@ theorem odo_oseq_query {d : ℕ} (s : SpaceDecider) (x : List Bool) (K : ℕ)
   rw [odo_oseq_oinit]
   exact hrun
 
+/-- `oinit (1^n)` 就是 `oQ0` 开头的 `1^n` 块（供设置段 / 整跑用）。 -/
+theorem odo_oinit_unary {d n : ℕ} (hn : 1 ≤ n) :
+    (odoTM d).oinit (List.replicate n true) = ⟨⟨oQ0 d, [], c1, odoAll (n - 1)⟩, []⟩ := by
+  obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+  rw [List.replicate_succ]
+  show (odoTM d).oinit (true :: List.replicate k true) = ⟨⟨oQ0 d, [], c1, odoAll k⟩, []⟩
+  rw [show odoAll k = (List.replicate k true).map (odoTM d).toTM.inp from by
+    rw [odoAll, List.map_replicate]
+    rfl]
+  rfl
+
+/-- **整跑骨架**：设置段 + 复制段（**前提 `hcopy`，尚未入库**）+ tick 段 ⇒ 到询问态。
+入口 `oinit (1^n)`，缓冲恰为 `1^n ␣ 1^n 1^{n^d+d} ␣`（= `unary n ++ x ++ unary (n^d+d)`，
+`x = 1^n`；**无尾段**）。补上 `hcopy` 就立刻接上 `odo_oseq_query`。 -/
+theorem odo_run_via_copy {d n : ℕ} (hd : 2 ≤ d) (hn : 2 ≤ n) (O : List Bool → Bool) (C : ℕ)
+    (hcopy : (odoTM d).orun O C
+      ⟨⟨oQ17 d, [cC], c1, List.replicate (d - 2) c1 ++ cH :: (odoAll n ++ [c0])⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩
+      = tickCfgJ d n 0 (List.replicate d 0)
+          (List.replicate n true ++ [false] ++ List.replicate n true)) :
+    (odoTM d).orun O (4 * n + 7 + d + C + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2)))))
+        ((odoTM d).oinit (List.replicate n true)) =
+      ⟨⟨oQ26 d, List.replicate n cX ++ tickL d n (d - 1), c0, []⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true
+          ++ List.replicate (n ^ d + d) true ++ [false]⟩ := by
+  rw [odo_oinit_unary (by omega : 1 ≤ n)]
+  rw [show 4 * n + 7 + d + C + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2))))
+      = (4 * n + 7 + d) + (C + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2))))) from by ring]
+  rw [OTM.orun_add, odo_setup_run (by omega : 2 ≤ d) O (by omega : 1 ≤ n)]
+  rw [show C + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2))))
+      = C + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2)))) from rfl]
+  rw [OTM.orun_add, hcopy]
+  exact tick_segment (by omega : 2 ≤ n) (by omega : 1 ≤ d) O
+    (List.replicate n true ++ [false] ++ List.replicate n true)
+
+/-- 带宽：带子总长（左 + 头格 + 右）。 -/
+def odoWidth {Q : Type} (c : OCfg Q Γ₅) : ℕ := c.cfg.left.length + 1 + c.cfg.right.length
+
+theorem odoBlk_length {n b : ℕ} (hb : b ≤ n) : (odoBlk n b).length = n := by
+  rw [odoBlk, List.length_append, List.length_replicate, List.length_replicate]
+  omega
+
+theorem odoTail_length {n b : ℕ} (hn : 1 ≤ n) (hb : b ≤ n) : (odoTail n b).length = n - 1 := by
+  rw [odoTail]
+  by_cases h : b = 0
+  · rw [if_pos h, List.length_replicate]
+  · rw [if_neg h, List.length_append, List.length_replicate, List.length_replicate]
+    omega
+
+theorem odoSuf_length (n : ℕ) :
+    ∀ (bs : List ℕ), (∀ b ∈ bs, b ≤ n) → (odoSuf n bs).length = bs.length * (n + 1) + 1 := by
+  intro bs
+  induction bs with
+  | nil => intro _; simp only [odoSuf, List.length_cons, List.length_nil, Nat.zero_mul,
+      Nat.zero_add]
+  | cons b bs ih =>
+    intro hb
+    have hbb : b ≤ n := hb b (List.mem_cons_self ..)
+    have hbs : ∀ y ∈ bs, y ≤ n := fun y hy => hb y (List.mem_cons_of_mem b hy)
+    rw [odoSuf, List.length_cons, List.length_append, odoBlk_length hbb, ih hbs,
+      List.length_cons]
+    ring
+
+/-- **tick 段带宽**：`j` 个复位块在前、后接 `d-j-1` 个块时，带宽恰 `d(n+2)+1`（取等）。 -/
+theorem tickCfgJ_width {d n j : ℕ} (hn : 1 ≤ n) (hd : 1 ≤ d) (b : ℕ) (bs' : List ℕ)
+    (buf : List Bool) (hb : b ≤ n) (hbs' : ∀ y ∈ bs', y ≤ n)
+    (hcnt : j + 1 + bs'.length = d) :
+    odoWidth (tickCfgJ d n j (b :: bs') buf) = d * (n + 2) + 1 := by
+  rw [odoWidth]
+  show (tickL d n j).length + 1
+      + (odoTail n b ++ odoSuf n bs').length = d * (n + 2) + 1
+  rw [tickL, List.length_append, tickW_length d n hd j, List.length_append,
+    odoTail_length hn hb, odoSuf_length n bs' hbs']
+  have hlen : bs'.length = d - j - 1 := by omega
+  rw [hlen]
+  simp only [List.length_singleton]
+  have h1 : n - 1 + 1 = n := by omega
+  have h2 : (d - j - 1) + (j + 1) = d := by omega
+  nlinarith [h1, h2]
+
 end PvsNP
