@@ -3656,4 +3656,60 @@ theorem copyB_length (n : ℕ) : ∀ k : ℕ, (copyB n k).length = k * (n + 1) :
       simp only [copyB, List.length_cons, List.length_append, odoAll_length, ih]
       ring
 
+/-- 复制段一轮的开头（右端**无**显式空白）：消耗头格预算（`1`→`X`）、右扫到隐式空白写 `cH`、
+再左扫回 `cC` 进 `oQ13`。`|A| + 2|W| + 5` 步。 -/
+theorem copy_sweep {d : ℕ} (O : List Bool → Bool)
+    (A : List Γ₅) (hA0 : ∀ y ∈ A, y ≠ c0) (hAc : ∀ y ∈ A, y ≠ cC)
+    (W : List Γ₅) (hW0 : ∀ y ∈ W, y ≠ c0) (hWc : ∀ y ∈ W, y ≠ cC) (hw : W ≠ [])
+    (buf : List Bool) :
+    (odoTM d).orun O (A.length + 2 * W.length + 5)
+      ⟨⟨oQ17 d, A ++ [cC], c1, W⟩, buf⟩
+      = ⟨⟨oQ13 d, [], cC, A.reverse ++ cX :: W ++ [cH]⟩, buf⟩ := by
+  obtain ⟨w0, W', rfl⟩ : ∃ w0 W', W = w0 :: W' := by
+    cases W with
+    | nil => exact absurd rfl hw
+    | cons w0 W' => exact ⟨w0, W', rfl⟩
+  have hw0 : w0 ≠ c0 := hW0 w0 (List.mem_cons_self ..)
+  have hW' : ∀ y ∈ W', y ≠ c0 := fun y hy => hW0 y (List.mem_cons_of_mem w0 hy)
+  have hW2c : ∀ y ∈ W'.reverse ++ w0 :: cX :: A, y ≠ cC := by
+    intro y hy
+    rcases List.mem_append.mp hy with h | h
+    · exact hWc y (List.mem_cons_of_mem w0 (by simpa using h))
+    · rcases List.mem_cons.mp h with h1 | h2
+      · rw [h1]; exact hWc w0 (List.mem_cons_self ..)
+      · rcases List.mem_cons.mp h2 with h3 | h4
+        · rw [h3]; decide
+        · exact hAc y h4
+  have hshape : W'.reverse ++ w0 :: cX :: (A ++ [cC])
+      = (W'.reverse ++ w0 :: cX :: A) ++ [cC] := by
+    simp only [List.cons_append, List.append_assoc]
+  have hrev : (W'.reverse ++ w0 :: cX :: A).reverse = A.reverse ++ cX :: w0 :: W' := by
+    simp only [List.reverse_append, List.reverse_cons, List.reverse_reverse, List.reverse_nil,
+      List.nil_append, List.singleton_append, List.cons_append, List.append_assoc]
+  rw [show (A.length + 2 * (w0 :: W').length + 5)
+        = 1 + ((W'.length + 2) + ((W'.reverse ++ w0 :: cX :: A).length + 2)) by
+      simp only [List.length_cons, List.length_append, List.length_reverse]; ring,
+    OTM.orun_add, orun_one]
+  rw [s_oQ17_c1 O (A ++ [cC]) w0 W' buf]
+  rw [show (W'.length + 2 + ((W'.reverse ++ w0 :: cX :: A).length + 2))
+        = (W'.length + 2) + ((W'.reverse ++ w0 :: cX :: A).length + 2) from rfl, OTM.orun_add]
+  rw [walkR_stop (d := d) O (q := oQ18 d) (q' := oQ19 d) (n := 18) rfl (by decide)
+    (g' := cH)
+    (hδ1 := by intro y hy; rw [d_const 18 y rfl (by decide)]; simp only [constD, if_neg hy])
+    (hwr1 := by intro y _; rw [wr_const 18 y rfl (by decide)]; simp only [constW])
+    (hδ0 := by rw [d_const 18 c0 rfl (by decide)]; simp only [constD]; simp)
+    (hwr0 := by rw [wr_const 18 c0 rfl (by decide)]; simp only [constW])
+    (l := cX :: (A ++ [cC])) (g := w0) (W := W') (buf := buf) hw0 hW']
+  simp only [List.cons_append, List.append_assoc]
+  rw [hshape]
+  rw [walkL_cC (d := d) O (q := oQ19 d) (q' := oQ13 d) (n := 19) rfl (by decide)
+    (W := W'.reverse ++ w0 :: cX :: A) (g := cH) (R := []) (buf := buf)
+    (by decide) hW2c
+    (hδ1 := by intro y hy; rw [d_const 19 y rfl (by decide)]; simp only [constD, if_neg hy])
+    (hwr1 := by intro y _; rw [wr_const 19 y rfl (by decide)]; simp only [constW])
+    (hδc := by rw [d_const 19 cC rfl (by decide)]; simp only [constD]; simp)
+    (hwrc := by rw [wr_const 19 cC rfl (by decide)]; simp only [constW])]
+  rw [hrev]
+  simp only [List.cons_append, List.append_assoc]
+
 end PvsNP
