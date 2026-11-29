@@ -4547,4 +4547,151 @@ theorem copy_roundCore {d n i : ℕ} (hn : 2 ≤ n) (hi1 : 1 ≤ i) (hid : i ≤
     rw [hsh]
   rw [hfin]
 
+/-- 复制段第 0 轮（`i = 0`）：`entry(0)` 跑一轮到 `P7end(0)`。
+出口的左带/头部由 `a :: l0 = (c1)^{d-2} ++ [cX, cC]` 给出（`d ≥ 3` 时 `a = c1`，`d = 2` 时 `a = cX`）。 -/
+theorem copy_round0 {d n : ℕ} (hd : 2 ≤ d) (hn : 2 ≤ n) (O : List Bool → Bool)
+    (a : Γ₅) (l0 : List Γ₅) (buf : List Bool)
+    (hsplit : List.replicate (d - 2) c1 ++ [cX, cC] = a :: l0) :
+    (odoTM d).orun O (2 * (d + n - 1) + 5 + (d + 1)
+        + (n * copyCellA d n 0 + n * (n - 1)) + 2 * (n + 1))
+      ⟨⟨oQ17 d, [cC], c1, List.replicate (d - 2) c1 ++ cH :: (odoAll n ++ [c0])⟩, buf⟩
+      = ⟨⟨oQ17 d, l0, a, cH :: (List.replicate n c1 ++ cH :: List.replicate n c1)⟩, buf⟩ := by
+  set R : List Γ₅ := List.replicate (d - 2) c1 with hR
+  set W2 : List Γ₅ := cX :: R with hW2
+  set W : List Γ₅ := R ++ cH :: odoAll n with hW
+  have hRlen : R.length = d - 2 := by rw [hR]; simp
+  have hW2len : W2.length = d - 1 := by
+    rw [hW2, List.length_cons, hRlen]; omega
+  have hWlen : W.length = d - 2 + 1 + n := by
+    rw [hW, List.length_append, List.length_cons, odoAll_length, hRlen]; ring
+  -- 侧条件
+  have hR1 : ∀ y ∈ R, y = c1 := by
+    intro y hy; rw [hR] at hy; exact (List.mem_replicate.mp hy).2
+  have hA0 : ∀ y ∈ ([] : List Γ₅), y ≠ c0 := by intro y hy; simp at hy
+  have hAc : ∀ y ∈ ([] : List Γ₅), y ≠ cC := by intro y hy; simp at hy
+  have hodo1 : ∀ y ∈ odoAll n, y = c1 := by
+    intro y hy; rw [odoAll] at hy; exact (List.mem_replicate.mp hy).2
+  have hW0 : ∀ y ∈ W, y ≠ c0 := by
+    intro y hy
+    rw [hW] at hy
+    rcases List.mem_append.mp hy with h | h
+    · rw [hR1 y h]; exact c1_ne_c0
+    · rcases List.mem_cons.mp h with h2 | h2
+      · rw [h2]; exact cH_ne_c0
+      · rw [hodo1 y h2]; exact c1_ne_c0
+  have hWc : ∀ y ∈ W, y ≠ cC := by
+    intro y hy
+    rw [hW] at hy
+    rcases List.mem_append.mp hy with h | h
+    · rw [hR1 y h]; exact c1_ne_cC
+    · rcases List.mem_cons.mp h with h2 | h2
+      · rw [h2]; exact cH_ne_cC
+      · rw [hodo1 y h2]; exact c1_ne_cC
+  have hWne : W ≠ [] := by rw [hW]; intro hc; simp at hc
+  have hW20 : ∀ y ∈ W2, y ≠ c0 := by
+    intro y hy
+    rw [hW2] at hy
+    rcases List.mem_cons.mp hy with h2 | h2
+    · rw [h2]; exact cX_ne_c0
+    · rw [hR1 y h2]; exact c1_ne_c0
+  have hW2c : ∀ y ∈ W2, y ≠ cC := by
+    intro y hy
+    rw [hW2] at hy
+    rcases List.mem_cons.mp hy with h2 | h2
+    · rw [h2]; exact cX_ne_cC
+    · rw [hR1 y h2]; exact c1_ne_cC
+  have hW2H : ∀ y ∈ W2, y ≠ cH := by
+    intro y hy
+    rw [hW2] at hy
+    rcases List.mem_cons.mp hy with h2 | h2
+    · rw [h2]; exact cX_ne_cH
+    · rw [hR1 y h2]; decide
+  have hU0 : ∀ y ∈ ([] : List Γ₅), y ≠ c0 := by intro y hy; simp at hy
+  have hUc : ∀ y ∈ ([] : List Γ₅), y ≠ cC := by intro y hy; simp at hy
+  -- 入口换成砖块的形状
+  have hent : (⟨⟨oQ17 d, [cC], c1,
+        List.replicate (d - 2) c1 ++ cH :: (odoAll n ++ [c0])⟩, buf⟩
+      : OCfg (Fin (2 * d + 31)) Γ₅)
+      = ⟨⟨oQ17 d, ([] : List Γ₅) ++ [cC], c1, W ++ [c0]⟩, buf⟩ := by
+    rw [hW]
+    simp only [List.nil_append, List.cons_append, List.append_assoc]
+    rfl
+  rw [hent]
+  -- 成本分相位
+  have hcost : 2 * (d + n - 1) + 5 + (d + 1)
+        + (n * copyCellA d n 0 + n * (n - 1)) + 2 * (n + 1)
+      = (([] : List Γ₅).length + 2 * W.length + 5)
+        + ((W2.length + 2)
+          + ((2 * W2.length + 2 * ([] : List Γ₅).length + 2 * n + 8)
+            + (((n - 2) * (2 * W2.length + 2 * ([] : List Γ₅).length + 2 * n + 8)
+                + (n - 2) * (n - 1))
+              + ((2 * W2.length + 2 * ([] : List Γ₅).length + 2 * n + 2 * (n - 1) + 8)
+                + ((n + 1) + (n + 1)))))) := by
+    rw [copyCellA, hWlen, hW2len]
+    rw [show d + 1 = (d - 1) + 2 by omega, show d - 2 + 1 + n = d + n - 1 by omega]
+    simp only [List.length_nil]
+    set k := n - 2 with hk
+    have hn1 : n - 1 = k + 1 := by omega
+    have hn2 : n = k + 2 := by omega
+    rw [hn1, hn2]
+    ring
+  rw [hcost]
+  -- 相位 1：`copy_sweep_c0`
+  rw [OTM.orun_add]
+  rw [copy_sweep_c0 (d := d) O ([] : List Γ₅) hA0 hAc W hW0 hWc hWne buf]
+  -- 相位 2：`run_oQ13_oQ15`
+  rw [OTM.orun_add]
+  have hsplit1 : ([] : List Γ₅).reverse ++ cX :: W ++ [cH]
+      = W2 ++ cH :: c1 :: (List.replicate (n - 1) c1 ++ [cH]) := by
+    rw [hW2, hW, hR, List.reverse_nil, List.nil_append]
+    rw [show odoAll n = c1 :: List.replicate (n - 1) c1 from by
+      rw [odoAll, show n = (n - 1) + 1 by omega, List.replicate_succ,
+        show n - 1 + 1 - 1 = n - 1 by omega]]
+    simp only [List.append_assoc, List.cons_append]
+  rw [show ([] : List Γ₅).reverse ++ cX :: W ++ [cH]
+        = W2 ++ cH :: c1 :: (List.replicate (n - 1) c1 ++ [cH]) from hsplit1]
+  rw [run_oQ13_oQ15 (d := d) O W2 c1 (List.replicate (n - 1) c1 ++ [cH]) buf hW2H]
+  -- 相位 3：`copy_cell0`（U := []）
+  rw [OTM.orun_add]
+  rw [show (List.replicate (n - 1) c1 ++ [cH])
+        = List.replicate (n - 1) c1 ++ ([] : List Γ₅) ++ [cH] from by
+    rw [List.append_nil]]
+  rw [copy_cell0 (d := d) O W2 ([] : List Γ₅) n buf hW2c hW2H hU0 hUc hn]
+  -- 相位 4：`copy_cells`
+  rw [OTM.orun_add]
+  rw [show ((List.replicate (n - 1) c1 ++ ([] : List Γ₅) ++ [cH]) ++ [c1])
+        = (List.replicate 0 cX ++ List.replicate (n - 1) c1 ++ ([] : List Γ₅) ++ [cH]
+            ++ List.replicate 1 c1) from by
+    simp only [List.replicate_zero, List.replicate_succ, List.nil_append, List.append_nil,
+      List.append_assoc]]
+  rw [show (n - 2) * (n - 1) = (n - 2) * (n - 2 + 1) from by
+    rw [show n - 2 + 1 = n - 1 by omega]]
+  rw [copy_cells (d := d) O W2 ([] : List Γ₅) n buf hW2c hW2H hU0 hUc (n - 2) (by omega)]
+  -- 相位 5：`copy_last`
+  rw [OTM.orun_add]
+  rw [show n - 1 - (n - 2) = n - (n - 1) by omega, show n - 2 = n - 1 - 1 by omega,
+    show n - 1 - 1 + 1 = n - 1 by omega]
+  rw [copy_last (d := d) O W2 ([] : List Γ₅) n buf hW2c hW2H hU0 hUc (Or.inl rfl) hn]
+  -- 相位 6：`copy_scan`
+  rw [OTM.orun_add]
+  rw [show (List.replicate (n - 1) cX ++ List.replicate (n - (n - 1) - 1) c1
+        ++ ([] : List Γ₅) ++ [cH] ++ List.replicate (n - 1 + 1) c1)
+        = List.replicate (n - 1) cX ++ cH :: List.replicate n c1 from by
+    rw [show n - (n - 1) - 1 = 0 by omega, show n - 1 + 1 = n by omega]
+    rw [List.replicate_zero, List.append_nil, List.append_nil, List.append_assoc,
+      List.singleton_append]]
+  rw [show n + 1 = n - 1 + 2 by omega]
+  rw [copy_scan (d := d) O (n - 1) (cH :: (W2.reverse ++ [cC])) (List.replicate n c1) buf]
+  -- 相位 7：`run_oQ16_restore`
+  have hW2rev : W2.reverse = R ++ [cX] := by
+    rw [hW2, List.reverse_cons,
+      show R.reverse = R from by rw [hR, List.reverse_replicate]]
+  have hsplit3 : cH :: (W2.reverse ++ [cC])
+      = cH :: a :: l0 := by
+    rw [hW2rev, ← hsplit]
+    simp only [List.append_assoc, List.singleton_append]
+  rw [hsplit3]
+  rw [run_oQ16_restore (d := d) O (n - 1) l0 a (cH :: List.replicate n c1) buf]
+  rw [show n - 1 + 1 = n by omega]
+
 end PvsNP
