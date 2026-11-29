@@ -474,5 +474,128 @@ theorem leftBy_run_state (K : ℕ) (i : ℕ) (hi : i < K) (L : List ΓL) (a : Γ
     have hc : (leftBy K).reject.val = K + 1 := rfl
     rw [h, hc] at hst; omega
 
+/-! ## 5. 串机：从最里层（E2 ▸ F）往上"
+
+台阶口径：每层引理都带「累计左文」参数 `Xd`（第 F 段入口时头左侧、`o` 以左的那段），
+总长度都是 `backLen`；出口右文逐层长出一段。最外层（`brP1`）不需要任何左文前提。 -/
+
+/-- 格区串对一般拼接可加（`CfgCodec.encCellsW` 版本）。 -/
+theorem encCellsW_appendB (W : ℕ) (A B : List (ℕ × Bool)) :
+    encCellsW W (A ++ B) = encCellsW W A ++ encCellsW W B := by
+  induction A with
+  | nil => simp [encCellsW]
+  | cons p t ih =>
+    obtain ⟨v, h⟩ := p
+    cases h with
+    | false => simp [encCellsW, ih, List.append_assoc]
+    | true => simp [encCellsW, ih, List.append_assoc]
+
+/-- 通用：格区串后接一串以 `o` 打头的格子串（含头格），第一格搬到外面。 -/
+theorem encCellsW_app_cons (W : ℕ) (A : List (ℕ × Bool)) (c : List ΓL) (r : List ΓL)
+    (hc : c = o :: c.tail) :
+    encCellsW W A ++ (c ++ r) = o :: ((encCellsW W A ++ c).tail ++ r) := by
+  cases A with
+  | nil =>
+    show ([] : List ΓL) ++ (c ++ r) = o :: (([] ++ c).tail ++ r)
+    rw [List.nil_append, hc]
+    simp only [List.nil_append, List.tail_cons, List.cons_append]
+  | cons p t =>
+    obtain ⟨v, h⟩ := p
+    cases h with
+    | false =>
+      show (encCellW W v ++ encCellsW W t) ++ (c ++ r)
+        = o :: (((encCellW W v ++ encCellsW W t) ++ c).tail ++ r)
+      rw [encCellW_tail_cons W v]
+      simp only [List.cons_append, List.tail_cons, List.append_assoc]
+    | true =>
+      show (encHeadW W v ++ encCellsW W t) ++ (c ++ r)
+        = o :: (((encHeadW W v ++ encCellsW W t) ++ c).tail ++ r)
+      rw [encHeadW_tail_cons W v]
+      simp only [List.cons_append, List.tail_cons, List.append_assoc]
+
+/-- `encCellsW A ++ encCellW a ++ r` 的第一格是 `o`（`stageC` 入口形状）。 -/
+theorem cells_cell_app (W a : ℕ) (A : List (ℕ × Bool)) (r : List ΓL) :
+    encCellsW W A ++ (encCellW W a ++ r)
+      = o :: ((encCellsW W A ++ encCellW W a).tail ++ r) :=
+  encCellsW_app_cons W A (encCellW W a) r (encCellW_tail_cons W a)
+
+/-- 头格版（`stageB` 入口形状）。 -/
+theorem cells_head_app (W a : ℕ) (A : List (ℕ × Bool)) (r : List ΓL) :
+    encCellsW W A ++ (encHeadW W a ++ r)
+      = o :: ((encCellsW W A ++ encHeadW W a).tail ++ r) :=
+  encCellsW_app_cons W A (encHeadW W a) r (encHeadW_tail_cons W a)
+
+/-- 左文小工：两段反转合并。 -/
+theorem rev_append_eq (X Y : List ΓL) : Y.reverse ++ X.reverse = (X ++ Y).reverse := by
+  rw [List.reverse_append]
+
+/-! ### 5.1 `brP6 = E2 ▸ F` -/
+
+def brP6 (W kb kn nA : ℕ) : TM (Fin (kn + 3 + 2) ⊕ Fin (backLen W nA kn + 2)) ΓL :=
+  (fillW (kn + 3) (tSeg kn)).seq (leftBy (backLen W nA kn))
+
+theorem brP6_run (W kb kn nA : ℕ) (hW : 1 ≤ W) (hkn : kn + 2 ≤ W)
+    (J : List ΓL) (y : ΓL) (R6s : List ΓL) (L_E : List ΓL)
+    (hJ : J.length + kb = W + kn)
+    (Xd : List ΓL) (L : List ΓL) (hLE : L_E = Xd.reverse ++ (o :: (s :: L)))
+    (hXd : Xd.length + (kn + 3) + 1 = backLen W nA kn) :
+    (brP6 W kb kn nA).run ((kn + 3) + 1 + backLen W nA kn)
+        ⟨Sum.inl (0 : Fin (kn + 3 + 2)), L_E,
+          ((tSeg kb).tail ++ (J ++ (y :: R6s))).getD (W - 1) z,
+          ((tSeg kb ++ J).drop (W + 1)) ++ (y :: R6s)⟩
+      = ⟨Sum.inr ⟨backLen W nA kn, by omega⟩, s :: L, o, (Xd ++ tSeg kn) ++ (y :: R6s)⟩ ∧
+    ∀ i < (kn + 3) + 1 + backLen W nA kn,
+        ((brP6 W kb kn nA).run i ⟨Sum.inl (0 : Fin (kn + 3 + 2)), L_E,
+          ((tSeg kb).tail ++ (J ++ (y :: R6s))).getD (W - 1) z,
+          ((tSeg kb ++ J).drop (W + 1)) ++ (y :: R6s)⟩).state
+          ≠ Sum.inr (leftBy (backLen W nA kn)).accept
+        ∧ ((brP6 W kb kn nA).run i ⟨Sum.inl (0 : Fin (kn + 3 + 2)), L_E,
+          ((tSeg kb).tail ++ (J ++ (y :: R6s))).getD (W - 1) z,
+          ((tSeg kb ++ J).drop (W + 1)) ++ (y :: R6s)⟩).state
+          ≠ Sum.inr (leftBy (backLen W nA kn)).reject := by
+  have htSeg : (tSeg kn).length = kn + 3 := by
+    simp only [tSeg, List.length_cons, List.length_append, List.length_replicate,
+      List.length_nil]
+  have hFlen : (Xd ++ tSeg kn).length + 1 = backLen W nA kn := by
+    rw [List.length_append, htSeg]
+    omega
+  have hleft : (tSeg kn).reverse ++ L_E = (Xd ++ tSeg kn).reverse ++ (o :: (s :: L)) := by
+    rw [hLE, List.reverse_append, List.append_assoc]
+  refine seq_round (fillW (kn + 3) (tSeg kn)) (leftBy (backLen W nA kn)) rfl
+    ⟨(0 : Fin (kn + 3 + 2)), L_E,
+      ((tSeg kb).tail ++ (J ++ (y :: R6s))).getD (W - 1) z,
+      ((tSeg kb ++ J).drop (W + 1)) ++ (y :: R6s)⟩
+    (kn + 3)
+    ⟨⟨kn + 3, by omega⟩, (tSeg kn).reverse ++ L_E, y, R6s⟩
+    (stageE2 W kb kn hW J y R6s L_E hJ)
+    (by intro i hi
+        exact fillW_run_state (kn + 3) (tSeg kn) i hi L_E
+          (((tSeg kb).tail ++ (J ++ (y :: R6s))).getD (W - 1) z)
+          (((tSeg kb ++ J).drop (W + 1)) ++ (y :: R6s)))
+    rfl
+    (backLen W nA kn)
+    ⟨⟨backLen W nA kn, by omega⟩, s :: L, o, (Xd ++ tSeg kn) ++ (y :: R6s)⟩
+    (by
+      have h1 : (leftBy (backLen W nA kn)).run (backLen W nA kn)
+          ⟨(0 : Fin (backLen W nA kn + 2)), (tSeg kn).reverse ++ L_E, y, R6s⟩
+          = ⟨⟨backLen W nA kn, by omega⟩, s :: L, o, (Xd ++ tSeg kn) ++ (y :: R6s)⟩ := by
+        rw [hleft]
+        exact stageF W nA kb kn (Xd ++ tSeg kn) L y R6s hFlen
+      exact h1)
+    (by
+      have h1 : ∀ i < backLen W nA kn,
+          ((leftBy (backLen W nA kn)).run i
+              ⟨(0 : Fin (backLen W nA kn + 2)), (tSeg kn).reverse ++ L_E, y, R6s⟩).state
+            ≠ (leftBy (backLen W nA kn)).accept
+          ∧ ((leftBy (backLen W nA kn)).run i
+              ⟨(0 : Fin (backLen W nA kn + 2)), (tSeg kn).reverse ++ L_E, y, R6s⟩).state
+            ≠ (leftBy (backLen W nA kn)).reject := by
+        intro i hi
+        refine leftBy_run_state (backLen W nA kn) i hi ((tSeg kn).reverse ++ L_E) y R6s ?_
+        rw [hleft, List.length_append, List.length_reverse]
+        simp only [List.length_cons]
+        omega
+      exact h1)
+
 end BridgeFull
 end PvsNP
