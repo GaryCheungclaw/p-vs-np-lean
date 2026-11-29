@@ -4205,4 +4205,123 @@ def copyCoreCost (d n i : ℕ) : ℕ :=
     + (n * copyCellA d n i + n * (n - 1))
     + ((n + 1) + (n + 1))
 
+/-! ### 18.9 复制段收尾：`oQ17` 左行桥接、出口、单轮、总装 -/
+
+/-- `replicate (k+1) a = replicate k a ++ [a]`。 -/
+theorem rep_succ_append_gen {α : Type} (k : ℕ) (a : α) :
+    List.replicate (k + 1) a = List.replicate k a ++ [a] := by
+  rw [List.replicate_add]
+  rfl
+
+/-- `oQ17` 在 `cX` 上连续左行 `j` 格（左侧全是 `cX`）：`j` 步。 -/
+theorem oQ17_walkL_cX {d : ℕ} (O : List Bool → Bool) :
+    ∀ (j : ℕ) (M R : List Γ₅) (buf : List Bool),
+      (odoTM d).orun O j
+        ⟨⟨oQ17 d, List.replicate j cX ++ M, cX, R⟩, buf⟩
+        = ⟨⟨oQ17 d, M, cX, List.replicate j cX ++ R⟩, buf⟩ := by
+  intro j
+  induction j with
+  | zero =>
+      intro M R buf
+      rfl
+  | succ j ih =>
+      intro M R buf
+      conv_lhs => rw [List.replicate_succ, List.cons_append]
+      conv_lhs => rw [show j + 1 = 1 + j by omega]
+      rw [OTM.orun_add, orun_one]
+      rw [s_oQ17_cX O cX (List.replicate j cX ++ M) R buf]
+      rw [ih M (cX :: R) buf]
+      rw [rep_cons_append]
+
+/-- 复制段入口（`1 ≤ i ≤ d-2`）：`oQ17` 在块 1 首格，块 2..`i` 已复制。 -/
+def copyEnt (d n i : ℕ) (buf : List Bool) : OCfg (Fin (2 * d + 31)) Γ₅ :=
+  ⟨⟨oQ17 d, List.replicate (d - 2 - i) c1 ++ [cX, cC], c1,
+     List.replicate (i - 1) cX ++ cH :: (odoAll n ++ copyB n i)⟩, buf⟩
+
+/-- 复制段一轮收尾态（`1 ≤ i ≤ d-2`）：头部在 `cX` 上、右侧是多出的复制块。 -/
+def copyP7 (d n i : ℕ) (buf : List Bool) : OCfg (Fin (2 * d + 31)) Γ₅ :=
+  ⟨⟨oQ17 d, List.replicate (i - 1) cX ++ List.replicate (d - 2 - i) c1 ++ [cX, cC], cX,
+     cH :: (odoAll n ++ copyB n (i + 1))⟩, buf⟩
+
+/-- 复制段桥接（`1 ≤ i ≤ d-3`）：从 `copyP7 i` 左行 `i` 步到 `copyEnt (i+1)`。 -/
+theorem copy_bridge {d n i : ℕ} (hi1 : 1 ≤ i) (hi3 : i ≤ d - 3)
+    (O : List Bool → Bool) (buf : List Bool) :
+    (odoTM d).orun O i (copyP7 d n i buf) = copyEnt d n (i + 1) buf := by
+  obtain ⟨j, rfl⟩ : ∃ j, i = j + 1 := ⟨i - 1, by omega⟩
+  have hj3 : j ≤ d - 4 := by omega
+  have hj2 : 1 ≤ d - 2 - (j + 1) := by omega
+  have hrep : List.replicate (j + 1 - 1) cX = List.replicate j cX := by
+    rw [show j + 1 - 1 = j by omega]
+  simp only [copyP7, hrep, List.append_assoc]
+  rw [OTM.orun_add]
+  rw [oQ17_walkL_cX (d := d) O j (List.replicate (d - 2 - (j + 1)) c1 ++ [cX, cC])
+    (cH :: (odoAll n ++ copyB n (j + 1 + 1))) buf]
+  rw [orun_one]
+  have hstep : (List.replicate (d - 2 - (j + 1)) c1 ++ [cX, cC])
+      = c1 :: (List.replicate (d - 2 - (j + 1) - 1) c1 ++ [cX, cC]) := by
+    rw [rep_cons_last (d - 2 - (j + 1)) c1 (by omega), List.cons_append]
+  rw [hstep, s_oQ17_cX O c1 (List.replicate (d - 2 - (j + 1) - 1) c1 ++ [cX, cC])
+    (List.replicate j cX ++ cH :: (odoAll n ++ copyB n (j + 1 + 1))) buf]
+  rw [copyEnt]
+  rw [show List.replicate (d - 2 - (j + 1) - 1) c1 = List.replicate (d - 2 - (j + 1 + 1)) c1 from by
+    rw [show d - 2 - (j + 1) - 1 = d - 2 - (j + 1 + 1) by omega]]
+  rw [show cX :: (List.replicate j cX ++ (cH :: (odoAll n ++ copyB n (j + 1 + 1))))
+        = List.replicate (j + 1) cX ++ cH :: (odoAll n ++ copyB n (j + 1 + 1)) from by
+    rw [List.replicate_succ, List.cons_append]]
+  rw [show j + 1 + 1 - 1 = j + 1 by omega]
+
+/-- 复制段出口：`oQ17` 左扫过 `(cX)^{d-2}` 到 `cC`，再右行到块 1 首格进 `oQ20`。`2d+1` 步。 -/
+theorem copy_exit {d n : ℕ} (hd : 2 ≤ d) (hn : 1 ≤ n) (O : List Bool → Bool) (buf : List Bool) :
+    (odoTM d).orun O (2 * d + 1)
+      ⟨⟨oQ17 d, List.replicate (d - 2) cX ++ [cC], cX,
+          cH :: (odoAll n ++ copyB n (d - 1))⟩, buf⟩
+      = ⟨⟨oQ20 d, tickL d n 0, c1,
+          List.replicate (n - 1) c1 ++ copyB n (d - 1)⟩, buf⟩ := by
+  have hWX : ∀ y ∈ List.replicate (d - 2) cX, y = cX :=
+    fun y hy => (List.mem_replicate.mp hy).2
+  have hWnH : ∀ y ∈ List.replicate (d - 2) cX, y ≠ cH :=
+    fun y hy => by rw [hWX y hy]; decide
+  -- 三段成本：`(d-2)+2`, `1`, `(d-2)+2`
+  rw [show 2 * d + 1 = (List.replicate (d - 2) cX).length + 2
+        + (1 + ((List.replicate (d - 2) cX).length + 2)) by
+      rw [List.length_replicate]; omega]
+  rw [OTM.orun_add]
+  rw [run_oQ17_cXwalk (d := d) O (List.replicate (d - 2) cX)
+    (cH :: (odoAll n ++ copyB n (d - 1))) buf hWX]
+  rw [OTM.orun_add, orun_one]
+  -- 第一阶段出口：右带 `(cX)^{d-1} ++ cH :: ...`
+  have hsplit1 : (List.replicate (d - 2) cX).reverse ++ cX :: (cH :: (odoAll n ++ copyB n (d - 1)))
+      = List.replicate (d - 1) cX ++ cH :: (odoAll n ++ copyB n (d - 1)) := by
+    rw [List.reverse_replicate, show d - 1 = (d - 2) + 1 by omega, rep_succ_append_gen]
+    simp only [List.append_assoc, List.singleton_append]
+  rw [hsplit1]
+  -- s_C4b：`oQ14` 吃掉 `cC`，右移一格进 `oQ24`
+  have hsplit2 : List.replicate (d - 1) cX ++ cH :: (odoAll n ++ copyB n (d - 1))
+      = cX :: (List.replicate (d - 1 - 1) cX ++ cH :: (odoAll n ++ copyB n (d - 1))) := by
+    rw [rep_cons_last (d - 1) cX (by omega), List.cons_append]
+  rw [hsplit2]
+  rw [s_C4b O [] cC cX (List.replicate (d - 1 - 1) cX ++ cH :: (odoAll n ++ copyB n (d - 1))) buf
+    (by decide)]
+  -- walkR_cH `oQ24 → oQ20`
+  have hd2 : d - 1 - 1 = d - 2 := by omega
+  rw [hd2]
+  have hodo : odoAll n = c1 :: List.replicate (n - 1) c1 := by
+    rw [odoAll, show n = (n - 1) + 1 by omega, List.replicate_succ,
+      show n - 1 + 1 - 1 = n - 1 by omega]
+  rw [hodo, List.cons_append]
+  rw [walkR_cH (d := d) O (q := oQ24 d) (q' := oQ20 d) (n := 24) rfl (by decide)
+    (hδ1 := by intro y hy; rw [d_const 24 y rfl (by decide)]; simp only [constD, if_neg hy])
+    (hwr1 := by intro y _; rw [wr_const 24 y rfl (by decide)]; simp only [constW])
+    (hδh := by rw [d_const 24 cH rfl (by decide)]; simp only [constD]; simp)
+    (hwrh := by rw [wr_const 24 cH rfl (by decide)]; simp only [constW])
+    (l := [cC]) (g := cX) (W := List.replicate (d - 2) cX) (b := c1)
+    (t := List.replicate (n - 1) c1 ++ copyB n (d - 1)) (buf := buf)
+    (by decide) hWnH]
+  -- 左带整理成 `tickL d n 0`
+  rw [show cH :: ((List.replicate (d - 2) cX).reverse ++ cX :: [cC])
+        = cH :: (List.replicate (d - 1) cX ++ [cC]) from by
+    rw [List.reverse_replicate, show d - 1 = (d - 2) + 1 by omega, rep_succ_append_gen]
+    simp only [List.append_assoc, List.singleton_append]]
+  rw [tickL_zero]
+
 end PvsNP
