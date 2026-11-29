@@ -223,6 +223,378 @@ theorem homeUpTo_of_state_reject {Qb : Type} [DecidableEq Qb] {B : TM Qb (Option
       exact hne hcontr.symm
     · rw [← hfix]; exact h'
 
+/-! ## §3 真机器 `walkTM`：读满整个输入，回来时右端多一格空白
+
+状态：`rs f`（右走，`f` = 「见过 `true` 没有」）、`ls f`（左走）、`yes`/`no`（停机）。
+轨迹（`s = [b₀,…,b_{n-1}]`，`n ≥ 1`）：
+
+1. 右走 `n` 步，停在右端空白（带子内容不变，只多踩一格空白）；
+2. 左走回到最左空白（`n+1` 步），再一步**迈回最低位**并进 `yes`/`no`。
+
+终点格局 = `⟨verdict, [none], some b₀, pack rest ++ [none]⟩` —— 正是放松回位形态
+（右端**恰**多一格空白）。判决 `verdict` 依赖整个输入（`anyT s`），所以它对「延长」
+**不**不变：T33 的矛盾在放松接口下解开。 -/
+
+/-- 机器状态。 -/
+inductive WSt
+  | rs (f : Bool)
+  | ls (f : Bool)
+  | yes
+  | no
+deriving DecidableEq, Repr
+
+/-- 「见过 `true` 没有」。 -/
+def anyT : List Bool → Bool
+  | [] => false
+  | b :: t => b || anyT t
+
+/-- 单步（状态里带「见过 true」的标记）。 -/
+def wDelta (q : WSt) (a : Option Bool) : WSt × Option Bool × Dir :=
+  match q, a with
+  | WSt.rs f, some b => (WSt.rs (f || b), some b, Dir.right)
+  | WSt.rs f, none => (WSt.ls f, none, Dir.left)
+  | WSt.ls f, some b => (WSt.ls f, some b, Dir.left)
+  | WSt.ls f, none => (if f then WSt.yes else WSt.no, none, Dir.right)
+  | WSt.yes, a => (WSt.yes, a, Dir.stay)
+  | WSt.no, a => (WSt.no, a, Dir.stay)
+
+/-- **`walkTM`**：读满输入 → 走回最左 → 迈回原位并出答案。 -/
+def walkTM : TM WSt (Option Bool) where
+  start := WSt.rs false
+  accept := WSt.yes
+  reject := WSt.no
+  blank := none
+  inp := some
+  δ := wDelta
+
+theorem walkTM_start : walkTM.start = WSt.rs false := rfl
+
+/-! ### §3.1 未停机态 + 单步 -/
+
+theorem not_halted_rs (f : Bool) (L : List (Option Bool)) (a : Option Bool)
+    (R : List (Option Bool)) : ¬ walkTM.halted ⟨WSt.rs f, L, a, R⟩ := by
+  rintro (h | h) <;> cases h
+
+theorem not_halted_ls (f : Bool) (L : List (Option Bool)) (a : Option Bool)
+    (R : List (Option Bool)) : ¬ walkTM.halted ⟨WSt.ls f, L, a, R⟩ := by
+  rintro (h | h) <;> cases h
+
+/-- 右走一格（右带非空）。 -/
+theorem step_rs_some_cons (f b : Bool) (c : Option Bool) (L R : List (Option Bool)) :
+    walkTM.step ⟨WSt.rs f, L, some b, c :: R⟩ = ⟨WSt.rs (f || b), some b :: L, c, R⟩ := by
+  have h : ¬ walkTM.halted (⟨WSt.rs f, L, some b, c :: R⟩ : Cfg WSt (Option Bool)) :=
+    not_halted_rs f L (some b) (c :: R)
+  unfold TM.step
+  rw [if_neg h]
+  simp [walkTM, wDelta, TM.move]
+
+/-- 右走一格（右带空 ⇒ 走进新空白格）。 -/
+theorem step_rs_some_nil (f b : Bool) (L : List (Option Bool)) :
+    walkTM.step ⟨WSt.rs f, L, some b, []⟩ = ⟨WSt.rs (f || b), some b :: L, none, []⟩ := by
+  have h : ¬ walkTM.halted (⟨WSt.rs f, L, some b, []⟩ : Cfg WSt (Option Bool)) :=
+    not_halted_rs f L (some b) []
+  unfold TM.step
+  rw [if_neg h]
+  simp [walkTM, wDelta, TM.move]
+
+/-- 右走遇到空白 ⇒ 转左走（且立刻左移一格）。 -/
+theorem step_rs_none (f : Bool) (c : Option Bool) (L R : List (Option Bool)) :
+    walkTM.step ⟨WSt.rs f, c :: L, none, R⟩ = ⟨WSt.ls f, L, c, none :: R⟩ := by
+  have h : ¬ walkTM.halted (⟨WSt.rs f, c :: L, none, R⟩ : Cfg WSt (Option Bool)) :=
+    not_halted_rs f (c :: L) none R
+  unfold TM.step
+  rw [if_neg h]
+  simp [walkTM, wDelta, TM.move]
+
+/-- 左走一格（左带有内容）。 -/
+theorem step_ls_some_cons (f b : Bool) (c : Option Bool) (L R : List (Option Bool)) :
+    walkTM.step ⟨WSt.ls f, c :: L, some b, R⟩ = ⟨WSt.ls f, L, c, some b :: R⟩ := by
+  have h : ¬ walkTM.halted (⟨WSt.ls f, c :: L, some b, R⟩ : Cfg WSt (Option Bool)) :=
+    not_halted_ls f (c :: L) (some b) R
+  unfold TM.step
+  rw [if_neg h]
+  simp [walkTM, wDelta, TM.move]
+
+/-- 左走越界（左带空）⇒ 头落新空白。 -/
+theorem step_ls_some_nil (f b : Bool) (R : List (Option Bool)) :
+    walkTM.step ⟨WSt.ls f, [], some b, R⟩ = ⟨WSt.ls f, [], none, some b :: R⟩ := by
+  have h : ¬ walkTM.halted (⟨WSt.ls f, [], some b, R⟩ : Cfg WSt (Option Bool)) :=
+    not_halted_ls f [] (some b) R
+  unfold TM.step
+  rw [if_neg h]
+  simp [walkTM, wDelta, TM.move]
+
+/-- 左走遇到空白（= 最左空白）⇒ 迈回一格并出答案。 -/
+theorem step_ls_none (f : Bool) (L R : List (Option Bool)) :
+    walkTM.step ⟨WSt.ls f, L, none, R⟩
+      = (if f then ⟨WSt.yes, none :: L, hdD none R, tlL R⟩
+         else ⟨WSt.no, none :: L, hdD none R, tlL R⟩) := by
+  have h : ¬ walkTM.halted (⟨WSt.ls f, L, none, R⟩ : Cfg WSt (Option Bool)) :=
+    not_halted_ls f L none R
+  unfold TM.step
+  rw [if_neg h]
+  cases R with
+  | nil => cases f <;> simp [walkTM, wDelta, TM.move, hdD, tlL]
+  | cons c cs => cases f <;> simp [walkTM, wDelta, TM.move, hdD, tlL]
+
+/-! ### §3.2 「在第 `R` 个格子上」的格局助手 -/
+
+def cellAt {Q : Type} (q : Q) (L : List (Option Bool)) (R : List (Option Bool)) : Cfg Q (Option Bool) :=
+  ⟨q, L, hdD none R, tlL R⟩
+
+theorem cellAt_nil {Q : Type} (q : Q) (L : List (Option Bool)) :
+    cellAt q L [] = ⟨q, L, none, []⟩ := rfl
+
+theorem cellAt_cons {Q : Type} (q : Q) (L : List (Option Bool)) (c : Option Bool)
+    (R : List (Option Bool)) : cellAt q L (c :: R) = ⟨q, L, c, R⟩ := rfl
+
+/-- 右走一格（统一形态）。 -/
+theorem step_rs_some (f b : Bool) (L R : List (Option Bool)) :
+    walkTM.step ⟨WSt.rs f, L, some b, R⟩ = cellAt (WSt.rs (f || b)) (some b :: L) R := by
+  cases R with
+  | nil => rw [cellAt_nil, step_rs_some_nil]
+  | cons c cs => rw [cellAt_cons, step_rs_some_cons]
+
+/-! ### §3.3 两个走阶段 -/
+
+/-- **右走阶段**：`|xs|` 步后停在右端空白，左带累积 `(pack xs).reverse ++ L`。 -/
+theorem run_rs (f : Bool) (L : List (Option Bool)) (xs : List Bool) :
+    walkTM.run xs.length (cellAt (WSt.rs f) L (pack xs))
+      = cellAt (WSt.rs (f || anyT xs)) ((pack xs).reverse ++ L) [] := by
+  induction xs generalizing f L with
+  | nil => simp [anyT, cellAt, hdD, tlL, TM.run]
+  | cons x xs ih =>
+    rw [pack_cons, cellAt_cons]
+    show walkTM.run (xs.length + 1) (⟨WSt.rs f, L, some x, pack xs⟩ : Cfg WSt (Option Bool)) = _
+    rw [show walkTM.run (xs.length + 1) ⟨WSt.rs f, L, some x, pack xs⟩
+          = walkTM.run xs.length (walkTM.step ⟨WSt.rs f, L, some x, pack xs⟩) from rfl]
+    rw [step_rs_some, ih]
+    rw [cellAt_nil]
+    simp [anyT, pack, cellAt, hdD, tlL, Bool.or_assoc, List.reverse_cons, List.append_assoc]
+
+/-- 小件：`hdD` 与末尾追加。 -/
+theorem hdD_append_single {α : Type} (d x : α) (L : List α) :
+    hdD d (L ++ [x]) = hdD x L := by
+  cases L with
+  | nil => rfl
+  | cons a as => rfl
+
+/-- 小件：`tlL` 与两格末尾追加。 -/
+theorem tlL_snoc_two {α : Type} (L : List α) (x y : α) :
+    tlL (L ++ [x, y]) = tlL (L ++ [x]) ++ [y] := by
+  cases L with
+  | nil => rfl
+  | cons a as => simp [tlL, List.append_assoc]
+
+/-- 小件：`tlL` 与「左结合的两格末尾追加」。 -/
+theorem tlL_snoc_two' {α : Type} (L : List α) (x y : α) :
+    tlL ((L ++ [x]) ++ [y]) = tlL (L ++ [x]) ++ [y] := by
+  cases L with
+  | nil => rfl
+  | cons a as => simp [tlL, List.append_assoc]
+
+/-- 小件：非空 `L` 的 `tlL` 与末尾追加。 -/
+theorem tlL_append_single {α : Type} (L : List α) (x : α) (h : L ≠ []) :
+    tlL (L ++ [x]) = tlL L ++ [x] := by
+  cases L with
+  | nil => exact absurd rfl h
+  | cons a as => rfl
+
+/-- **左走阶段**：`⟨ls f, M ++ [none], some b, R⟩` 走 `|M|+2` 步后迈回原位并出答案。 -/
+theorem run_ls1 (M : List (Option Bool)) : (∀ c ∈ M, c ≠ none) →
+    ∀ (f : Bool) (b : Bool) (R : List (Option Bool)),
+      walkTM.run (M.length + 2) ⟨WSt.ls f, M ++ [none], some b, R⟩
+        = ⟨(if f then WSt.yes else WSt.no), [none], hdD (some b) M.reverse,
+            tlL (M.reverse ++ [some b]) ++ R⟩ := by
+  induction M with
+  | nil =>
+    intro _ f b R
+    show walkTM.run 2 (⟨WSt.ls f, [none], some b, R⟩ : Cfg WSt (Option Bool)) = _
+    rw [show walkTM.run 2 ⟨WSt.ls f, [none], some b, R⟩
+          = walkTM.step (walkTM.step ⟨WSt.ls f, [none], some b, R⟩) from rfl]
+    rw [step_ls_some_cons, step_ls_none]
+    cases f <;> rfl
+  | cons c t ih =>
+    intro hM f b R
+    cases c with
+    | none => exact absurd (hM none List.mem_cons_self) (by simp)
+    | some c0 =>
+      have hMt : ∀ d ∈ t, d ≠ none := fun d hd => hM d (List.mem_cons_of_mem (some c0) hd)
+      show walkTM.run ((t.length + 1) + 2) ⟨WSt.ls f, (some c0 :: t) ++ [none], some b, R⟩ = _
+      rw [show (some c0 :: t) ++ [none] = some c0 :: (t ++ [none]) from rfl]
+      rw [show walkTM.run ((t.length + 1) + 2) ⟨WSt.ls f, some c0 :: (t ++ [none]), some b, R⟩
+            = walkTM.run ((t.length + 1) + 1)
+                (walkTM.step ⟨WSt.ls f, some c0 :: (t ++ [none]), some b, R⟩) from rfl]
+      rw [step_ls_some_cons, ih hMt f c0 (some b :: R)]
+      rw [List.reverse_cons]
+      rw [hdD_append_single (some b) (some c0) t.reverse]
+      rw [tlL_snoc_two' t.reverse (some c0) (some b)]
+      simp [List.append_assoc]
+
+/-- **右端空白 → 迈回原位**（含「转左走」那一步）。 -/
+theorem run_ls2 (f : Bool) (M : List (Option Bool)) (hM : ∀ c ∈ M, c ≠ none) (hne : M ≠ [])
+    (R : List (Option Bool)) :
+    walkTM.run (M.length + 2) ⟨WSt.rs f, M ++ [none], none, R⟩
+      = ⟨(if f then WSt.yes else WSt.no), [none], hdD none M.reverse,
+          tlL (M.reverse ++ [none]) ++ R⟩ := by
+  cases M with
+  | nil => exact absurd rfl hne
+  | cons c t =>
+    have hMt : ∀ d ∈ t, d ≠ none := fun d hd => hM d (List.mem_cons_of_mem c hd)
+    cases c with
+    | none => exact absurd (hM none List.mem_cons_self) (by simp)
+    | some c0 =>
+      show walkTM.run ((t.length + 1) + 2) ⟨WSt.rs f, (some c0 :: t) ++ [none], none, R⟩ = _
+      rw [show (some c0 :: t) ++ [none] = some c0 :: (t ++ [none]) from rfl]
+      rw [show walkTM.run ((t.length + 1) + 2) ⟨WSt.rs f, some c0 :: (t ++ [none]), none, R⟩
+            = walkTM.run ((t.length + 1) + 1)
+                (walkTM.step ⟨WSt.rs f, some c0 :: (t ++ [none]), none, R⟩) from rfl]
+      rw [step_rs_none, run_ls1 t hMt f c0 (none :: R)]
+      rw [List.reverse_cons]
+      rw [hdD_append_single none (some c0) t.reverse]
+      rw [tlL_snoc_two' t.reverse (some c0) none]
+      simp [List.append_assoc]
+
+/-! ### §3.4 终点格局 -/
+
+theorem allSome_pack_rev (ys : List Bool) : ∀ c ∈ (pack ys).reverse, c ≠ none := by
+  intro c hc
+  have hc' : c ∈ pack ys := List.mem_reverse.mp hc
+  rw [pack] at hc'
+  obtain ⟨b, -, hb⟩ := List.mem_map.mp hc'
+  rw [← hb]
+  simp
+
+theorem pack_rev_ne_nil {s : List Bool} (hs : s ≠ []) : (pack s).reverse ≠ [] := by
+  intro h
+  have h1 : (pack s).reverse.length = 0 := by rw [h]; rfl
+  rw [List.length_reverse] at h1
+  cases s with
+  | nil => exact absurd rfl hs
+  | cons b bs => simp [pack] at h1
+
+/-- **终点格局**（`s` 非空）：`2|s|+2` 步后停在「`homeAt` 形态 + 右端一格空白」。 -/
+theorem walkTM_run_home_nonempty (b0 : Bool) (rest : List Bool) :
+    walkTM.run (2 * (b0 :: rest).length + 2) (EnumLoop.homeAt walkTM.start (b0 :: rest))
+      = ⟨(if anyT (b0 :: rest) then WSt.yes else WSt.no), [none], hdD none (pack (b0 :: rest)),
+          tlL (pack (b0 :: rest)) ++ [none]⟩ := by
+  show walkTM.run (2 * (b0 :: rest).length + 2) (cellAt (WSt.rs false) [none] (pack (b0 :: rest))) = _
+  rw [show 2 * (b0 :: rest).length + 2 = (b0 :: rest).length + ((b0 :: rest).length + 2) from by omega]
+  rw [TM.run_add, run_rs]
+  have hlen : (pack (b0 :: rest)).reverse.length = (b0 :: rest).length := by
+    rw [List.length_reverse]; simp [pack]
+  rw [← hlen]
+  rw [show cellAt (WSt.rs (false || anyT (b0 :: rest))) ((pack (b0 :: rest)).reverse ++ [none]) []
+        = ⟨WSt.rs (anyT (b0 :: rest)), (pack (b0 :: rest)).reverse ++ [none], none, []⟩ from by
+    rw [show (false || anyT (b0 :: rest)) = anyT (b0 :: rest) from by simp]
+    rfl]
+  rw [run_ls2 (anyT (b0 :: rest)) ((pack (b0 :: rest)).reverse)
+    (allSome_pack_rev (b0 :: rest)) (pack_rev_ne_nil (by simp)) []]
+  rw [List.reverse_reverse]
+  rw [tlL_append_single (pack (b0 :: rest)) none (by simp [pack])]
+  simp
+
+/-- 空输入：3 步（右走看到的就是空白）到 `no`，带子逐字回 `homeAt`。 -/
+theorem walkTM_run_home_nil :
+    walkTM.run 2 (EnumLoop.homeAt walkTM.start ([] : List Bool))
+      = ⟨WSt.no, [none], none, []⟩ := by
+  show walkTM.run 2 (⟨WSt.rs false, [none], none, []⟩ : Cfg WSt (Option Bool)) = _
+  rw [show walkTM.run 2 ⟨WSt.rs false, [none], none, []⟩
+        = walkTM.step (walkTM.step ⟨WSt.rs false, [none], none, []⟩) from rfl]
+  rw [show (⟨WSt.rs false, [none], none, ([] : List (Option Bool))⟩ : Cfg WSt (Option Bool))
+        = ⟨WSt.rs false, none :: [], none, []⟩ from rfl]
+  rw [step_rs_none, step_ls_none]
+  rfl
+
+/-- **`walkTM` 满足放松接口**（所有长度 `m`，界 `2m+4`）。 -/
+theorem walkTM_clean (m : ℕ) : CleanHaltsB' walkTM m (2 * m + 4) := by
+  intro bs hlen
+  subst hlen
+  cases bs with
+  | nil =>
+    refine ⟨2, by omega, ?_⟩
+    rw [walkTM_run_home_nil]
+    exact Or.inr ⟨rfl, rfl, rfl, Or.inl rfl⟩
+  | cons b0 rest =>
+    refine ⟨2 * (b0 :: rest).length + 2, by omega, ?_⟩
+    rw [walkTM_run_home_nonempty b0 rest]
+    cases hAny : anyT (b0 :: rest) with
+    | true => exact Or.inl ⟨rfl, rfl, rfl, Or.inr rfl⟩
+    | false => exact Or.inr ⟨rfl, rfl, rfl, Or.inr rfl⟩
+
+/-! ### §3.5 判决依赖整个输入 ⇒ 放松后 `hS` 不再强加延长不变 -/
+
+/-- **`∃t` 停在 `reject` ⟺ `anyT s = false`**（放松接口下的 `hS` 形状）。 -/
+theorem walkTM_reject_iff (s : List Bool) :
+    (∃ t : ℕ, (walkTM.run t (EnumLoop.homeAt walkTM.start s)).state = walkTM.reject)
+      ↔ anyT s = false := by
+  constructor
+  · rintro ⟨t, ht⟩
+    cases s with
+    | nil => rfl
+    | cons b0 rest =>
+      have hT := walkTM_run_home_nonempty b0 rest
+      have hhalt : walkTM.halted (walkTM.run (2 * (b0 :: rest).length + 2)
+          (EnumLoop.homeAt walkTM.start (b0 :: rest))) := by
+        rw [hT]
+        cases anyT (b0 :: rest)
+        · exact Or.inr rfl
+        · exact Or.inl rfl
+      rcases le_total t (2 * (b0 :: rest).length + 2) with hle | hle
+      · -- `t ≤ T`：从 `t` 冻结到 `T`
+        obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hle
+        have hfix : walkTM.run (2 * (b0 :: rest).length + 2)
+            (EnumLoop.homeAt walkTM.start (b0 :: rest))
+            = walkTM.run t (EnumLoop.homeAt walkTM.start (b0 :: rest)) := by
+          rw [hk, TM.run_add]
+          exact TM.run_of_halted walkTM (Or.inr ht) k
+        have hstate : (walkTM.run t (EnumLoop.homeAt walkTM.start (b0 :: rest))).state
+            = (if anyT (b0 :: rest) then WSt.yes else WSt.no) :=
+          congrArg Cfg.state (hfix.symm.trans hT)
+        rw [ht] at hstate
+        cases hAny : anyT (b0 :: rest) with
+        | false => rfl
+        | true =>
+          rw [hAny] at hstate
+          exact absurd hstate (fun h => by cases h)
+      · -- `T ≤ t`：从 `T` 冻结到 `t`
+        obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hle
+        have hfix : walkTM.run t (EnumLoop.homeAt walkTM.start (b0 :: rest))
+            = walkTM.run (2 * (b0 :: rest).length + 2)
+                (EnumLoop.homeAt walkTM.start (b0 :: rest)) := by
+          rw [hk, TM.run_add]
+          exact TM.run_of_halted walkTM hhalt k
+        have hstate : (walkTM.run t (EnumLoop.homeAt walkTM.start (b0 :: rest))).state
+            = (if anyT (b0 :: rest) then WSt.yes else WSt.no) :=
+          congrArg Cfg.state (hfix.trans hT)
+        rw [ht] at hstate
+        cases hAny : anyT (b0 :: rest) with
+        | false => rfl
+        | true =>
+          rw [hAny] at hstate
+          exact absurd hstate (fun h => by cases h)
+  · intro hany
+    cases s with
+    | nil => exact ⟨2, by rw [walkTM_run_home_nil]; rfl⟩
+    | cons b0 rest =>
+      refine ⟨2 * (b0 :: rest).length + 2, ?_⟩
+      rw [walkTM_run_home_nonempty b0 rest, hany]
+      rfl
+
+/-- **放松后不再强加延长不变**：`walkTM` 满足放松接口，`hS` 形状成立，
+但判决 `anyT` 对延长**不**不变（`[false]` 与 `[false,true]` 判决不同）。
+T33 `hS_forces_ext_invariance` 在放松接口下的对照。 -/
+theorem relaxed_clean_full_reader :
+    (∀ m : ℕ, CleanHaltsB' walkTM m (2 * m + 4)) ∧
+    (∀ s : List Bool,
+      ((∃ t : ℕ, (walkTM.run t (EnumLoop.homeAt walkTM.start s)).state = walkTM.reject)
+        ↔ anyT s = false)) ∧
+    ¬ (∀ (s : List Bool), s ≠ [] → ∀ e : List Bool, (anyT s = false ↔ anyT (s ++ e) = false)) := by
+  refine ⟨walkTM_clean, walkTM_reject_iff, ?_⟩
+  intro h
+  have hw := h [false] (by simp) [true]
+  simp [anyT] at hw
+
 end RelaxedClean
 end PvsNP
 
@@ -234,3 +606,10 @@ end PvsNP
 #print axioms PvsNP.RelaxedClean.tapeUp_width_grew
 #print axioms PvsNP.RelaxedClean.relaxed_width_not_constant
 #print axioms PvsNP.RelaxedClean.homeUpTo_of_state_reject
+#print axioms PvsNP.RelaxedClean.run_rs
+#print axioms PvsNP.RelaxedClean.run_ls1
+#print axioms PvsNP.RelaxedClean.run_ls2
+#print axioms PvsNP.RelaxedClean.walkTM_run_home_nonempty
+#print axioms PvsNP.RelaxedClean.walkTM_clean
+#print axioms PvsNP.RelaxedClean.walkTM_reject_iff
+#print axioms PvsNP.RelaxedClean.relaxed_clean_full_reader
