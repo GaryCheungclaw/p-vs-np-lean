@@ -871,3 +871,17 @@ T33（RejectDecider.lean，lake env lean EXIT=0，0 error/0 sorryAx，公理 ⊆
       prefixClosed_of_prefixOf、residual_iff_prefixClosed_of_kPrefix（该格在固定前缀类上双向闭合）。
     - k=1 一致：headClass_is_kPrefix_one、flipAccept_kPrefix_one（与 T36 的 headClassTM 同一判据）。
     - 公理：#print axioms 全部 ⊆ {propext, Classical.choice, Quot.sound}（zc_home 零公理）。
+
+== G2 · 洞#2 ComputesBoolInSpace 组合引理（2026-11-29） ==
+- 文件 PvsNP/ComputesCompose.lean（新），lake env lean -> EXIT=0，零 sorry/admit，无 warning。
+- computesBool_overflow_false：runInSpace = none ⇒ acceptsInSpaceBound = false（口径逐字；SpaceSim:58-66）。
+- computesBool_no_output_false：无 some 输出 ⇒ false（配套口径）。
+- computesBool_of_prepend：G3 不并行 —— (padCompose L M).init x = mapSt inl (L.init x)，跑 k+1 步落在
+  ⟨inr M.start, (M.init layout) 的带子⟩；布局段是同一台机的前缀，无第二张带。
+- padCompose := AskBranch.seqBranch L M M.start M.reject（复用已验证的分流串接机，未新造算子）。
+- padCompose_run_layout：run (k+1+t) (init x) = mapSt inr (M.run t (M.init layout))（run_add 两刀，步数相加）。
+- computesBool_transfer_pad：hspace（到 k+1+t 逐点 space ≤ S）+ hbig（k+1+t ≤ configCount）
+  ⇒ ∃ c, runInSpace (configCount (card (Q1⊕Q2)) (card Γ) (S|x|)) = some c ∧ 答案同 b。
+- 公理：overflow / no_output ⊆ {propext}；inr/prepend/run_layout ⊆ {propext, Quot.sound}；
+  transfer_pad ⊆ {propext, Classical.choice, Quot.sound}。全部合法。
+- 剩余（不在本洞）：Q1⊕Q2 ≃ Fin 的重标号 = 洞#3 finitize；hspace/hbig 的实例化由真实机器各段空间界给。
