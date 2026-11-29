@@ -226,50 +226,6 @@ theorem ohomeAt_accept_ne_reject {Qb : Type} (B : OTM Qb (Option Bool)) (hne : B
     simpa only [EnumLoopOracle.ohomeAt_cfg, homeAt_state] using h'
   exact hne hst.symm
 
-/-- 语言部分（**去掉 `T` 那个下标**）：∃ 步数接受 ⟺ 属于切片。 -/
-def SliceFamilyLangExists (A : List Bool → Bool)
-    (sel : (W : Language) → ℕ[X] → SliceMachine) : Prop :=
-  ∀ (W : Language) (q : ℕ[X]), W ∈ OracleP A → ∀ x : List Bool,
-    (x ∈ sliceOf W q ↔
-      ∃ T : ℕ, ((sel W q).M.orun A T ((sel W q).M.oinit x)).cfg.state = (sel W q).M.accept)
-
-/-- **语言半的装配**：`∃ 步数接受 ⟺ 属于切片` + 「接受时间 ≤ `T |x|`」⇒ 逐字的
-`SliceFamilyLang`。
-
-`hT` 不是宽松的假设：它说的就是「**真跑**的接受时间落在预算内」（L36 §5 缺口 5）。
-注意只需在 `x ∈ sliceOf` 时给时间界（`x ∉ sliceOf` 时机器可以不停机）。 -/
-theorem sliceFamilyLang_of_timeBound {A : List Bool → Bool}
-    {sel : (W : Language) → ℕ[X] → SliceMachine}
-    (h : SliceFamilyLangExists A sel)
-    (hT : ∀ (W : Language) (q : ℕ[X]), W ∈ OracleP A → ∀ x : List Bool, x ∈ sliceOf W q →
-      ∃ T0 : ℕ, T0 ≤ (sel W q).T x.length ∧
-        ((sel W q).M.orun A T0 ((sel W q).M.oinit x)).cfg.state = (sel W q).M.accept) :
-    SliceFamilyLang A sel := by
-  intro W q hW x
-  constructor
-  · intro hx
-    obtain ⟨T0, hle, hacc⟩ := hT W q hW x hx
-    have hhalt : (sel W q).M.toTM.halted
-        ((sel W q).M.orun A T0 ((sel W q).M.oinit x)).cfg := Or.inl hacc
-    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hle
-    have hrun : (sel W q).M.orun A ((sel W q).T x.length) ((sel W q).M.oinit x)
-        = (sel W q).M.orun A (T0 + k) ((sel W q).M.oinit x) := by rw [hk]
-    rw [hrun, SliceFamilyOracle.orun_add, OTM.orun_of_halted (sel W q).M A hhalt]
-    exact hacc
-  · rintro hacc
-    exact (h W q hW x).mpr ⟨_, hacc⟩
-
-/-- **`sliceFamilyCorrect_lang`**：语言半的出口陈述 —— 由「∃ 步数接受 ⟺ 属于切片」与
-时间界拼成逐字的 `SliceFamilyLang`（`SliceFamilyCorrect` 的语言那一半）。 -/
-theorem sliceFamilyCorrect_lang {A : List Bool → Bool}
-    {sel : (W : Language) → ℕ[X] → SliceMachine}
-    (h : SliceFamilyLangExists A sel)
-    (hT : ∀ (W : Language) (q : ℕ[X]), W ∈ OracleP A → ∀ x : List Bool, x ∈ sliceOf W q →
-      ∃ T0 : ℕ, T0 ≤ (sel W q).T x.length ∧
-        ((sel W q).M.orun A T0 ((sel W q).M.oinit x)).cfg.state = (sel W q).M.accept) :
-    SliceFamilyLang A sel :=
-  sliceFamilyLang_of_timeBound h hT
-
 /-- 干净停机的两个出口都确实是**停机**格局。 -/
 theorem ohomeAt_halted_accept {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
     (y : List Bool) : B.toTM.halted (EnumLoopOracle.ohomeAt B.accept y []).cfg :=
@@ -350,6 +306,50 @@ SliceFamilyLang A sel : ∀ W q, W ∈ OracleP A → ∀ x,
 它把两件事绑在一起：**「能接受 ⟺ 属于切片」**（语言）与 **「正好在 `T |x|` 步接受」**
 （步数预算）。后面这件不是语言问题（L36 §5 缺口 5 的算术/步数账），所以先把它
 剥成显式前提 `hT`，剩下的语言部分单独成 `SliceFamilyLangExists`。 -/
+
+/-- 语言部分（**去掉 `T` 那个下标**）：∃ 步数接受 ⟺ 属于切片。 -/
+def SliceFamilyLangExists (A : List Bool → Bool)
+    (sel : (W : Language) → ℕ[X] → SliceMachine) : Prop :=
+  ∀ (W : Language) (q : ℕ[X]), W ∈ OracleP A → ∀ x : List Bool,
+    (x ∈ sliceOf W q ↔
+      ∃ T : ℕ, ((sel W q).M.orun A T ((sel W q).M.oinit x)).cfg.state = (sel W q).M.accept)
+
+/-- **语言半的装配**：`∃ 步数接受 ⟺ 属于切片` + 「接受时间 ≤ `T |x|`」⇒ 逐字的
+`SliceFamilyLang`。
+
+`hT` 不是宽松的假设：它说的就是「**真跑**的接受时间落在预算内」（L36 §5 缺口 5）。
+注意只需在 `x ∈ sliceOf` 时给时间界（`x ∉ sliceOf` 时机器可以不停机）。 -/
+theorem sliceFamilyLang_of_timeBound {A : List Bool → Bool}
+    {sel : (W : Language) → ℕ[X] → SliceMachine}
+    (h : SliceFamilyLangExists A sel)
+    (hT : ∀ (W : Language) (q : ℕ[X]), W ∈ OracleP A → ∀ x : List Bool, x ∈ sliceOf W q →
+      ∃ T0 : ℕ, T0 ≤ (sel W q).T x.length ∧
+        ((sel W q).M.orun A T0 ((sel W q).M.oinit x)).cfg.state = (sel W q).M.accept) :
+    SliceFamilyLang A sel := by
+  intro W q hW x
+  constructor
+  · intro hx
+    obtain ⟨T0, hle, hacc⟩ := hT W q hW x hx
+    have hhalt : (sel W q).M.toTM.halted
+        ((sel W q).M.orun A T0 ((sel W q).M.oinit x)).cfg := Or.inl hacc
+    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hle
+    have hrun : (sel W q).M.orun A ((sel W q).T x.length) ((sel W q).M.oinit x)
+        = (sel W q).M.orun A (T0 + k) ((sel W q).M.oinit x) := by rw [hk]
+    rw [hrun, SliceFamilyOracle.orun_add, OTM.orun_of_halted (sel W q).M A hhalt]
+    exact hacc
+  · rintro hacc
+    exact (h W q hW x).mpr ⟨_, hacc⟩
+
+/-- **`sliceFamilyCorrect_lang`**：语言半的出口陈述 —— 由「∃ 步数接受 ⟺ 属于切片」与
+时间界拼成逐字的 `SliceFamilyLang`（`SliceFamilyCorrect` 的语言那一半）。 -/
+theorem sliceFamilyCorrect_lang {A : List Bool → Bool}
+    {sel : (W : Language) → ℕ[X] → SliceMachine}
+    (h : SliceFamilyLangExists A sel)
+    (hT : ∀ (W : Language) (q : ℕ[X]), W ∈ OracleP A → ∀ x : List Bool, x ∈ sliceOf W q →
+      ∃ T0 : ℕ, T0 ≤ (sel W q).T x.length ∧
+        ((sel W q).M.orun A T0 ((sel W q).M.oinit x)).cfg.state = (sel W q).M.accept) :
+    SliceFamilyLang A sel :=
+  sliceFamilyLang_of_timeBound h hT
 
 /-! ## §7 具体机族：枚举整链的语言半（`m` 固定）
 
