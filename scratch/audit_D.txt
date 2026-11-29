@@ -8,3 +8,14 @@ PvsNP.EnumChainFull.idAccTM_front — 零步直通机满足 ChainFront 接口（
 PvsNP.EnumChainFull.chainFront_nonvacuous — 非空性推论：输入即编码时复合机接受 ⟺ 存在被拒候选
 PvsNP.EnumChainFull.closeTM_Bpar_one_accept — decide 真跑：closeTM Bpar 在 m=1 上 19 步接受
 PvsNP.EnumChainFull.loopTM_Bpar_one_step5 — decide 真跑：枚举机同一候选 5 步进自增态
+PvsNP.ChainFrontUnary.unaryTM_run — 一元物化机主定理：TM.init x 跑 2|x|+4 步 → ⟨accept, [], some false, 1^{|x|} ++ [none]⟩
+PvsNP.ChainFrontUnary.unaryTM_noHalt — 交接前不停机：j < 2|x|+4 时状态既非接受也非拒绝
+PvsNP.ChainFrontUnary.unaryTM_front — 出口带形与一元块入口 UnaryEntry(|x|) 只差远端一格空白（PaddedTape）
+PvsNP.ChainFrontUnary.unaryTM_frontHalf — unaryTM 满足 ChainFront 前一半（blank / 出口 / 不停机），步数 2|x|+4
+PvsNP.ChainFrontUnary.rewrite_run — 右扫相位整段真跑：|R|+1 步把 g::R 全改写成 1，头停末尾空白
+PvsNP.ChainFrontUnary.return_run — 左扫相位整段真跑：k+2 步把 1^k 搬进右文、头落标记 0 上接受
+PvsNP.ChainFrontUnary.rewrite_state — 右扫相位状态轨迹：i < |R|+1 时状态恒为 2
+PvsNP.ChainFrontUnary.return_state — 左扫相位状态轨迹：i < k+2 时状态恒为 3
+PvsNP.ChainFrontUnary.unaryTM_run_zero — decide 真跑：|x|=0 出口带形
+PvsNP.ChainFrontUnary.unaryTM_run_one — decide 真跑：|x|=1 出口带形
+PvsNP.ChainFrontUnary.unaryTM_run_two — decide 真跑：|x|=2 出口带形
