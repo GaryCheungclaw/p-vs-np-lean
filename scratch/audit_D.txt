@@ -90,3 +90,12 @@ PvsNP.HornerIter.hzPrefixK_layer — 层拼接（k 轮前缀 + 首轮 hz 层 = k
 PvsNP.HornerIter.runK_run — K 轮闭式：roundIn a n L → roundIn (accK K a) n (hzPrefixK K a ++ L)
 公理：tmplReemit_run / _roundOut ⊆ [propext, Quot.sound]；hornerIterStep_run / runK_run ⊆ [propext, Classical.choice, Quot.sound]
 剩余：真 polyEval（K=d、系数流地址机）、iterStepsK 闭式界、入口初始化、终点收尾
+
+== D11 (PvsNP/PolyEvalTM.lean) ==
+accS_eq_foldl        : accS n cs a = cs.foldl (fun a c => a*n+c) a
+accS_reverse_zero    : accS n coeffs.reverse 0 = polyEval coeffs n        [propext, Quot.sound]
+runKs_eq             : runKs n cs a (roundIn a n L) = roundIn (accS n cs a) n (pfxS n cs a ++ L)   [propext, Classical.choice, Quot.sound]
+polyEval_run         : runKs n coeffs.reverse 0 (roundIn 0 n L) = roundIn (polyEval coeffs n) n (pfxS n coeffs.reverse 0 ++ L)   [.., Classical.choice, ..]
+polyEval_run_demo    : coeffs=[1,2,3], n=2 -> hw^17 (decide 真跑)          [.., Classical.choice, ..]
+步数：iterStepsS 递归名义值；量级 O(d*(n^d)^2)（未证闭式）
+零 sorry/admit。已存在 .lean 未改。
