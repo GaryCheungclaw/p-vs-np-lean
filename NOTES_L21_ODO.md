@@ -668,3 +668,53 @@ def delta(d,q,g):
 5. 单步引理的 `hδ`/`hwr` 参数是**具体格子的等式**，不是 `∀ y`（`stepR/stepL/stepS` 都是）。
    写 `(hδ := by intro y _; …)` 必炸（这正是一开始 17 error 里 3505/3507 的根因）。
 6. `run_oQ13_oQ15` 现在的成本是 **`|W|+2`**（不是 `+3`，旧版本是 `+3`）。
+
+## H.7 2026-11-30 03:1x– L21k 进度（P5 逐格复制收口 + 单轮真值表核对）
+
+> 文件 `PvsNP/ExactBlockOdo.lean` **EXIT=0 全绿**（commit d5a5f72）。
+
+### H.7.1 本轮入库（全绿、零 sorry）
+1. `copy_cell0`（:4027 附近）——第 0 格（入口头 = `c1`）：1 步 `s_C1_1` + `walkR_stop(11→12)` +
+   `walkL_cC(12→13)` + `run_oQ13_oQ15`，成本 **`2|budget| + 2|U| + 2n + 8`**。
+2. `copy_cells`（归纳，`t ≤ n-2`）——`t` 格累计，成本 **`t·(2|budget|+2|U|+2n+8) + t(t+1)`**；
+   入口必须是 `copy_cell0` 的出口（`replicate 0 cX ++ replicate (n-1) c1 ++ U ++ [cH] ++ replicate 1 c1`）。
+3. `copy_last`（最后一格，`U = []` 或 `U = cH :: _`）：成本 `2|budget|+2|U|+2n+2(n-1)+8`。
+   ⚠️ 它的**陈述故意写成 `copy_cell (j := n-1)` 的逐字形态**（含 `replicate (n-1-1) cX`、
+   `replicate (n-(n-1)) c1`、`replicate (n-(n-1)-1) c1`、`replicate (n-1+1) c1`），这样 `refine` 零转换即可。
+4. 工具：`copyB_shift`（`copyB n k ++ cH·1^n = cH·(1^n ++ copyB n k)`）、`mem_copyB`
+   （`copyB` 只含 `c1/cH`）、`rep_cons_last`（`replicate k a = a :: replicate (k-1) a`，`k ≥ 1`）、
+   `copyCellA`、`copyCoreCost`（数值形式单轮成本）。
+
+### H.7.2 已用模拟器核对过的精确状态表（d=4/5, n=2/3 全部吻合；`/tmp/trace_odo.py`）
+记 `U_i = copyB n i`，`1 ≤ i ≤ d-2`：
+- `entry(0)` = `⟨oQ17, [cC], c1, (c1)^{d-2} ++ cH :: (1^n ++ [c0])⟩`
+- `entry(i)` = `⟨oQ17, (c1)^{d-2-i} ++ cX :: [cC], c1, (cX)^{i-1} ++ cH :: (1^n ++ U_i)⟩`
+- `P7end(i)` = `⟨oQ17, (cX)^{i-1} ++ (c1)^{d-2-i} ++ cX :: [cC], cX, cH :: (1^n ++ cH :: U_scan)⟩`，
+  `U_scan = (1^n ++ copyB n (i-1)) ++ [cH] ++ 1^n`；等价干净形式 **`cH :: (1^n ++ copyB n (i+1))`**（i=1 时退化正确）。
+- `round 0` 结束即 `entry(1)`（**bridge = 0 步**）；`round i (i≥1)` 结束在 `P7end(i)`，再走 **i 步 bridge** 到 `entry(i+1)`。
+- 出口：`P7end(d-2)` --`run_oQ17_cXwalk(W=(cX)^{d-2})`--> `⟨oQ14, [], cC, (cX)^{d-1} ++ cH :: (1^n ++ copyB n (d-1))⟩`
+  --`s_C4b`--> `⟨oQ24, [cC], cX, …⟩` --`walkR_cH(24→20, W=(cX)^{d-1})`--> `L`，其中
+  **`L = ⟨oQ20, tickL d n 0, c1, odoTail n 0 ++ copyB n (d-1)⟩`**（= `tickCfgJ` 去掉尾部一个 `c0`）。
+  出口成本 `(d-2)+2 + 1 + (d-1)+2 = 2d+2`。
+- 单轮成本（已与模拟器逐 d,n 对账）：`round(0) = 2(d+n-1)+5 + (d+1) + (n·copyCellA d n 0 + n(n-1)) + 2(n+1)`；
+  `round(i≥1) = (d-1-i) + 2(i+n+i(n+1)) + 5 + (d+1) + (n·copyCellA d n i + n(n-1)) + 2(n+1)`。
+  例：d=5,n=2 → round0=71、rounds=86/105/124、bridges=1+2、exit=12，`C=401`。
+
+### H.7.3 下一棒从哪继续（`copy_roundCore` 起了个头但未过）
+已验证的相位切分（`copy_roundCore` 目标，`1 ≤ i ≤ d-2`）：
+1. `copy_sweep`，`A = (c1)^{d-2-i} ++ [cX]`，`W = (cX)^{i-1} ++ cH :: (1^n ++ U_i)`；成本 `|A| + 2|W| + 5`。
+2. `run_oQ13_oQ15`，`B = A.reverse ++ (cX)^i`（`|B| = d-1`，**无 `cH`** ← 要 `hBH : ∀ y ∈ B, y ≠ cH`）；成本 `|B| + 2`。
+3. `copy_cell0`（budget := B，U := U_i）+ 4. `copy_cells (t := n-2)` + 5. `copy_last`；三段合计 `n·copyCellA + n(n-1)`。
+6. `copy_scan (k := n-1)`：状态右带**必须**先化到 `(cX)^{n-1} ++ cH :: U'`；成本 `n+1`。
+7. `run_oQ16_restore (k := n-1)`，`a = cX`、`l0 = (cX)^{i-1} ++ (c1)^{d-2-i} ++ [cX, cC]`；成本 `n+1`。
+
+⚠️ **踩坑清单（本轮花了大半时间）**：
+- `Nat.sub` 的等式（`n - 1 - 1` vs `n - 2`、`n - (n-1)`）**不是 defeq**；`refine lemma`, 若两边写成不同但相等的 Nat 表达式，
+  `isDefEq` 会在 `whnf` 死循环（现象：`maximum heartbeats exceeded ... whnf`）。**必须先 `rw [show … = … by omega]` 把目标化成 lemma 的逐字形态**，
+  或用 `obtain ⟨m, hm⟩ : ∃ m, n - (t+1) - 1 = m + 1`，再 `rw [hm]`（对深层 `- 1` 不会误伤）。
+- `rw [show List.replicate k a = …]` 里的 `k` 若在等式两边都出现，会被二次改写（`i → (i-1)+1 → …-1`）；
+  用 `rep_cons_last`（带 `1 ≤ k` 假设）当 rewrite 规则最稳。
+- `List.replicate 1 a` 与 `[a]` 在 simp 里要显式给 `List.replicate_succ` / `List.singleton_append`。
+- `orun_add` 是 `orun (a+b) c = orun b (orun a c)`（a 先跑、在内层）。
+- 相位成本的**括号分组**要和 `copyCoreCost` 的嵌套一致；`copy_cells` 的 `t(t+1)` 与数值式 `(n-2)(n-1)`
+  需 `rw [show (n-2)*(n-1) = (n-2)*(n-2+1) by rw [show n-2+1 = n-1 by omega]]`。
