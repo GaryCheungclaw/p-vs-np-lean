@@ -60,6 +60,7 @@ def UniversalSpaceSimFin : Prop := ∃ (k : ℕ) (U : TM (Fin k) (Option Bool)),
 | **`run_width_ge`** | 跑 `t` 步宽度只增 | ✅ 证 |
 | **`homeAt_width`** | `homeAt q s` 的宽度 = `max 1 |s|` | ✅ 证 |
 | **`home_run_width_ge`** | 从 `homeAt start s` 出发，宽度恒 ≥ `max 1 |s|` | ✅ 证 |
+| **`width_eq_of_home_reach`** | **到达出口 ⇒ 沿途宽度恒 = `max 1 |s|`（一次也没走进新格）** | ✅ 证 |
 | `flipAccept_ignores_extension` | 见 §4（**未形式化**，有精确计划）| ❌ |
 
 ### §4 的结论（判断，未形式化；但根据已证）

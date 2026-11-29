@@ -616,6 +616,7 @@ PvsNP.UniversalSim.complementDeciderInit_all — ∀ j，FlipAccept 的 init 形
 PvsNP.UniversalSim.step_width_ge — Cfg.width = |left|+|right| 一步只增（通用 TM）
 PvsNP.UniversalSim.homeAt_width — homeAt q s 的宽度 = max 1 |s|
 PvsNP.UniversalSim.home_run_width_ge — 从 homeAt start s 出发宽度恒 ≥ max 1 |s|
+PvsNP.UniversalSim.width_eq_of_home_reach — 到达 homeAt accept s ⇒ 沿途宽度恒 = max 1 |s|（无新格步）
 判断：规格 3 条成；构造（无限状态集版）成；universalSpaceSim_run 成；complementDeciderInit_all 成。
 关键发现：TM 模型不要求状态集有限 ⇒ T21 的 UniversalSpaceSim 是空心规格（可满足）；
   忠实版 UniversalSpaceSimFin（Fin k）仍缺（真 UTM）。

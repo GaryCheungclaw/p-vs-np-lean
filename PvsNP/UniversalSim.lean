@@ -345,6 +345,28 @@ theorem home_run_width_ge {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool))
   rw [homeAt_width] at h
   exact h
 
+/-- **「无新格步」形式化**：若从 `homeAt start s` 跑到了出口 `homeAt accept s`，
+则沿途每一步的宽度都**恰等于** `max 1 |s|` —— 机器一次也没走进未记录的新格。
+（上界：宽度单调只增 + 终点宽度；下界：`home_run_width_ge`。） -/
+theorem width_eq_of_home_reach {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool))
+    {s : List Bool} {t : ℕ}
+    (h : M.run t (EnumLoop.homeAt M.start s) = EnumLoop.homeAt M.accept s) :
+    ∀ i ≤ t, Cfg.width (M.run i (EnumLoop.homeAt M.start s)) = max 1 s.length := by
+  intro i hi
+  have hge : max 1 s.length ≤ Cfg.width (M.run i (EnumLoop.homeAt M.start s)) :=
+    home_run_width_ge M s i
+  have hrun : M.run t (EnumLoop.homeAt M.start s)
+      = M.run (t - i) (M.run i (EnumLoop.homeAt M.start s)) := by
+    rw [← TM.run_add]
+    congr 1
+    omega
+  have hle : Cfg.width (M.run i (EnumLoop.homeAt M.start s))
+      ≤ Cfg.width (M.run t (EnumLoop.homeAt M.start s)) := by
+    rw [hrun]
+    exact run_width_ge M (t - i) _
+  rw [h, homeAt_width] at hle
+  omega
+
 end UniversalSim
 end PvsNP
 
@@ -357,3 +379,4 @@ end PvsNP
 #print axioms PvsNP.UniversalSim.run_width_ge
 #print axioms PvsNP.UniversalSim.homeAt_width
 #print axioms PvsNP.UniversalSim.home_run_width_ge
+#print axioms PvsNP.UniversalSim.width_eq_of_home_reach
