@@ -632,5 +632,221 @@ theorem phase3_run3 (n c p q : ℕ) (L : List ΓH) :
         omega)
     omega
 
+
+/-! ## 7. 相四（`rm2`，模板重发）移植 + 走到相五块首 `65+c+n` -/
+
+/-- 相四的移位式（任意 `j ≤ roundMoveSteps`）：`singleTM2` 的 `j` 步 = `53+c +` 子机 `j` 步。 -/
+theorem phase4_shift (n c p j : ℕ) (hj : j ≤ PvsNP.RoundMove.roundMoveSteps p n)
+    (P'' : List ΓH) :
+    (singleTM2 n c).run j (cfH (53 + c + 9) (hz :: P'') (List.replicate p hw ++ [hz]))
+      = ⟨53 + c + ((PvsNP.RoundMove.roundMove n).run j
+            (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))).state,
+         ((PvsNP.RoundMove.roundMove n).run j
+            (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))).left,
+         ((PvsNP.RoundMove.roundMove n).run j
+            (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))).head,
+         ((PvsNP.RoundMove.roundMove n).run j
+            (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))).right⟩ := by
+  have h := run_shift2_lt_cfH (PvsNP.RoundMove.roundMove n) rfl n c (53 + c) (65 + c + n) (by omega)
+    (fun q' g hb' hr h1 h2 => PvsNP.SingleFix.step_rm2_2 n c q' (by omega) h1 h2 g (by omega))
+    (fun q' g hb' h1 h2 => by
+      have := PvsNP.SingleFix.rmδ_lt n q' g
+      show 53 + c + (PvsNP.RoundMove.rmδ n q' g).1 < 65 + c + n
+      omega)
+    j 9 (hz :: P'') (List.replicate p hw ++ [hz])
+    (by
+      have h0 := PvsNP.RoundMove.cfH_state (53 + c + 9) (hz :: P'')
+        (List.replicate p hw ++ [hz])
+      omega)
+    (fun i hi => by
+      have hnh := PvsNP.SingleFull.rm_noHalt_cfH n i 9 (hz :: P'') (List.replicate p hw ++ [hz])
+        (by decide) (by decide)
+      obtain ⟨h1, h2⟩ := PvsNP.SingleFull.not_halted_ne (PvsNP.RoundMove.roundMove n) _ hnh
+      have hlt : ((PvsNP.RoundMove.roundMove n).run i
+          (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))).state < 12 + n :=
+        run_state_lt (PvsNP.RoundMove.roundMove n) (12 + n)
+          (fun q' g _ => by
+            have h1 := PvsNP.SingleFix.rmδ_lt n q' g
+            show (PvsNP.RoundMove.rmδ n q' g).1 < 12 + n
+            omega)
+          i (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))
+          (by
+            have h0 := PvsNP.RoundMove.cfH_state 9 (hz :: P'') (List.replicate p hw ++ [hz])
+            omega)
+      exact ⟨by omega, h1, h2⟩)
+  rw [show (53 : ℕ) + c + 9 = 53 + c + 9 from rfl] at h
+  rw [h]
+
+/-- **相四（`singleTM2` 逐字）**：`rm2` 段跑完 = 全局 `53+c` + `roundMove n` 的出口带。 -/
+theorem phase4_exit2 (n c p : ℕ) (P'' : List ΓH) :
+    (singleTM2 n c).run (PvsNP.RoundMove.roundMoveSteps p n)
+        (cfH (62 + c) (hz :: P'') (List.replicate p hw ++ [hz]))
+      = cfH (53 + c) (hz :: P'')
+          (List.replicate p hw ++ (hx :: (List.replicate n hw ++ [hz]))) := by
+  rw [show (62 : ℕ) + c = 53 + c + 9 from by omega,
+    phase4_shift n c p (PvsNP.RoundMove.roundMoveSteps p n) (by omega) P'',
+    PvsNP.RoundMove.roundMove_run, PvsNP.RoundMove.cfH_state,
+    show 53 + c + 0 = 53 + c from by omega]
+  cases List.replicate p hw ++ (hx :: (List.replicate n hw ++ [hz])) with
+  | nil => rfl
+  | cons x R' => rfl
+
+/-- `singleTM3` 在 `53+c` 上一步到 `54+c`（过路换相，带子不动）。 -/
+theorem step53_3 (n c : ℕ) (l : List ΓH) (a : ΓH) (r : List ΓH) :
+    (singleTM3 n c).step ⟨53 + c, l, a, r⟩ = ⟨54 + c, l, a, r⟩ := by
+  have ha : (singleTM3 n c).accept = 70 + c + n := rfl
+  have hb : (singleTM3 n c).reject = 70 + c + n := rfl
+  have hh : ¬ (singleTM3 n c).halted ⟨53 + c, l, a, r⟩ := by
+    simp only [TM.halted, ha, hb]
+    omega
+  simp only [TM.step, hh, if_false]
+  show (singleTM3 n c).move (singleδ3 n c (53 + c) a).1 l (singleδ3 n c (53 + c) a).2.1 r
+    (singleδ3 n c (53 + c) a).2.2 = ⟨54 + c, l, a, r⟩
+  rw [switch_53_3 n c a]
+  rfl
+
+/-- 相接（D38 版）：`53+c → 54+c`。 -/
+theorem switch53_3 (n c : ℕ) (L R : List ΓH) :
+    (singleTM3 n c).run 1 (cfH (53 + c) L R) = cfH (54 + c) L R := by
+  cases R with
+  | nil => exact step53_3 n c L hz []
+  | cons b R' => exact step53_3 n c L b R'
+
+/-- `singleTM3` 在 `54+c` 上一步到相五块首 `65+c+n`。 -/
+theorem step54_mk (n c : ℕ) (hc : 1 ≤ c) (hn : 1 ≤ n) (l : List ΓH) (a : ΓH)
+    (r : List ΓH) :
+    (singleTM3 n c).step ⟨54 + c, l, a, r⟩ = ⟨65 + c + n, l, a, r⟩ := by
+  have ha : (singleTM3 n c).accept = 70 + c + n := rfl
+  have hb : (singleTM3 n c).reject = 70 + c + n := rfl
+  have hh : ¬ (singleTM3 n c).halted ⟨54 + c, l, a, r⟩ := by
+    simp only [TM.halted, ha, hb]
+    omega
+  simp only [TM.step, hh, if_false]
+  show (singleTM3 n c).move (singleδ3 n c (54 + c) a).1 l (singleδ3 n c (54 + c) a).2.1 r
+    (singleδ3 n c (54 + c) a).2.2 = ⟨65 + c + n, l, a, r⟩
+  rw [singleδ3_eq n c (54 + c) a (by omega) (by omega),
+    PvsNP.SingleFix.switch_rm2_2 n c hc hn a]
+  rfl
+
+/-- 相接（D38 版）：`54+c → 65+c+n`（rm2 的 accept 交给 cross 块首）。 -/
+theorem step54_3 (n c : ℕ) (hc : 1 ≤ c) (hn : 1 ≤ n) (L R : List ΓH) :
+    (singleTM3 n c).run 1 (cfH (54 + c) L R) = cfH (65 + c + n) L R := by
+  cases R with
+  | nil => exact step54_mk n c hc hn L hz []
+  | cons b R' => exact step54_mk n c hc hn L b R'
+
+/-- **相四 + 相接（D38 版）**：`singleTM3` 从 `62+c` 出发 `roundMoveSteps + 2` 步到相五块首 `65+c+n`。 -/
+theorem phase4_run3 (n c p : ℕ) (hc : 1 ≤ c) (hn : 1 ≤ n) (P'' : List ΓH) :
+    (singleTM3 n c).run (PvsNP.RoundMove.roundMoveSteps p n + 2)
+        (cfH (62 + c) (hz :: P'') (List.replicate p hw ++ [hz]))
+      = cfH (65 + c + n) (hz :: P'')
+          (List.replicate p hw ++ (hx :: (List.replicate n hw ++ [hz]))) := by
+  rw [TM.run_add (m := PvsNP.RoundMove.roundMoveSteps p n)]
+  have hagree : (singleTM3 n c).run (PvsNP.RoundMove.roundMoveSteps p n)
+        (cfH (62 + c) (hz :: P'') (List.replicate p hw ++ [hz]))
+      = (singleTM2 n c).run (PvsNP.RoundMove.roundMoveSteps p n)
+        (cfH (62 + c) (hz :: P'') (List.replicate p hw ++ [hz])) := by
+    refine run_agree n c (PvsNP.RoundMove.roundMoveSteps p n) _ ?_ ?_
+    · intro i hi
+      rw [show (62 : ℕ) + c = 53 + c + 9 from by omega,
+        phase4_shift n c p i (by omega) P'']
+      show 53 + c + ((PvsNP.RoundMove.roundMove n).run i
+        (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))).state ≠ 31
+      have h1 := PvsNP.SingleFull.rm_noHalt_cfH n i 9 (hz :: P'')
+        (List.replicate p hw ++ [hz]) (by decide) (by decide)
+      have hlt : ((PvsNP.RoundMove.roundMove n).run i
+          (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))).state < 12 + n :=
+        run_state_lt (PvsNP.RoundMove.roundMove n) (12 + n)
+          (fun q' g _ => by
+            have h := PvsNP.SingleFix.rmδ_lt n q' g
+            show (PvsNP.RoundMove.rmδ n q' g).1 < 12 + n
+            omega)
+          i (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))
+          (by
+            have h0 := PvsNP.RoundMove.cfH_state 9 (hz :: P'')
+              (List.replicate p hw ++ [hz])
+            omega)
+      omega
+    · intro i hi
+      rw [show (62 : ℕ) + c = 53 + c + 9 from by omega,
+        phase4_shift n c p i (by omega) P'']
+      show 53 + c + ((PvsNP.RoundMove.roundMove n).run i
+        (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))).state ≠ 53 + c
+      have hlt : ((PvsNP.RoundMove.roundMove n).run i
+          (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))).state < 12 + n :=
+        run_state_lt (PvsNP.RoundMove.roundMove n) (12 + n)
+          (fun q' g _ => by
+            have h := PvsNP.SingleFix.rmδ_lt n q' g
+            show (PvsNP.RoundMove.rmδ n q' g).1 < 12 + n
+            omega)
+          i (cfH 9 (hz :: P'') (List.replicate p hw ++ [hz]))
+          (by
+            have h0 := PvsNP.RoundMove.cfH_state 9 (hz :: P'')
+              (List.replicate p hw ++ [hz])
+            omega)
+      have h1 := rm_state_le11 n p P'' i
+      have h0 := rm_exit_avoid n p P'' i hi
+      omega
+  rw [hagree, phase4_exit2 n c p P'']
+  rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run_add (m := 1),
+    switch53_3, step54_3 n c hc hn]
+
+
+/-! ## 8. 相接 `52+c → 62+c` 与整趟拼装（到相五块首 `65+c+n`） -/
+
+/-- `singleTM2` 在 `52+c`（addU 的 accept）上一步到 `62+c`（rm2 起点）。 -/
+theorem step52_2 (n c : ℕ) (l : List ΓH) (a : ΓH) (r : List ΓH) :
+    (singleTM2 n c).step ⟨52 + c, l, a, r⟩ = ⟨62 + c, l, a, r⟩ := by
+  have ha : (singleTM2 n c).accept = 70 + c + n := rfl
+  have hb : (singleTM2 n c).reject = 70 + c + n := rfl
+  have hh : ¬ (singleTM2 n c).halted ⟨52 + c, l, a, r⟩ := by
+    simp only [TM.halted, ha, hb]
+    omega
+  simp only [TM.step, hh, if_false]
+  show (singleTM2 n c).move (singleδ2 n c (52 + c) a).1 l (singleδ2 n c (52 + c) a).2.1 r
+    (singleδ2 n c (52 + c) a).2.2 = ⟨62 + c, l, a, r⟩
+  rw [PvsNP.SingleFix.switch_addU2 n c a]
+  rfl
+
+/-- 相接一步（D38 版）：`52+c → 62+c`。 -/
+theorem switch52_3 (n c : ℕ) (L R : List ΓH) :
+    (singleTM3 n c).run 1 (cfH (52 + c) L R) = cfH (62 + c) L R := by
+  have h1 : (cfH (52 + c) L R).state ≠ 31 := by
+    rw [PvsNP.RoundMove.cfH_state]; omega
+  have h2 : (cfH (52 + c) L R).state ≠ 53 + c := by
+    rw [PvsNP.RoundMove.cfH_state]; omega
+  rw [show (singleTM3 n c).run 1 (cfH (52 + c) L R)
+      = (singleTM3 n c).step (cfH (52 + c) L R) from rfl,
+    step_agree n c (cfH (52 + c) L R) h1 h2]
+  cases R with
+  | nil => exact step52_2 n c L hz []
+  | cons b R' => exact step52_2 n c L b R'
+
+/-- **整趟（D38 版）**：`mulU → rm1 → addU → rm2`，从 `entry a b L` 跑到相五块首 `65+c+n`。
+步数 = `(mulSteps a b + 1) + (roundMoveSteps (a*b) c + 1) + 1 + addSteps (a*b) c + 1
+      + (roundMoveSteps (a*b+c) n + 2)`。 -/
+theorem singleTM3_upto_65 (n c a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (hc : 1 ≤ c)
+    (hn : 1 ≤ n) (L : List ΓH) :
+    (singleTM3 n c).run
+        (MulU.mulSteps a b + 1 + (PvsNP.RoundMove.roundMoveSteps (a*b) c + 1) + 1
+          + AddU.addSteps (a*b) c + 1 + (PvsNP.RoundMove.roundMoveSteps (a*b + c) n + 2))
+        (entry a b L)
+      = cfH (65 + c + n) (hz :: hz :: (List.replicate (a+b) hz ++ L))
+          (List.replicate (a*b + c) hw ++ hx :: (List.replicate n hw ++ [hz])) := by
+  rw [show MulU.mulSteps a b + 1 + (PvsNP.RoundMove.roundMoveSteps (a*b) c + 1) + 1
+        + AddU.addSteps (a*b) c + 1 + (PvsNP.RoundMove.roundMoveSteps (a*b + c) n + 2)
+      = (MulU.mulSteps a b + 1)
+        + ((PvsNP.RoundMove.roundMoveSteps (a*b) c + 1)
+          + (1 + (AddU.addSteps (a*b) c
+            + (1 + (PvsNP.RoundMove.roundMoveSteps (a*b + c) n + 2))))) from by omega]
+  rw [TM.run_add (m := MulU.mulSteps a b + 1), PvsNP.SingleFull2.singleTM3_upto_40]
+  rw [TM.run_add (m := PvsNP.RoundMove.roundMoveSteps (a*b) c + 1),
+    phase2_run3 n c a b ha hb L]
+  rw [TM.run_add (m := 1), switch32_3]
+  rw [TM.run_add (m := AddU.addSteps (a*b) c),
+    phase3_run3 n c (a*b) c (hz :: (List.replicate (a+b) hz ++ L))]
+  rw [TM.run_add (m := 1), switch52_3]
+  rw [phase4_run3 n c (a*b + c) hc hn (hz :: (List.replicate (a+b) hz ++ L))]
+
 end SingleFull3
 end PvsNP

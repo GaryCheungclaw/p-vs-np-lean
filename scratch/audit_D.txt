@@ -468,3 +468,9 @@ CrossR.lean 全绿（EXIT=0；#print axioms: crossR_run / rm2_out_eq_crossR_in /
 rm_exit_avoid 绿（scan_part / emit_part / approach_part / back_part 四段 + 按 j 分段拆 run_add）；
       公理：rm_exit_avoid = [propext, Quot.sound]；rmR_ne_acc = [propext, Classical.choice, Quot.sound]；
       lake env lean PvsNP/SingleFull3.lean → EXIT=0；olean 也已 -o 生成。
+相二/三/四移植：phase2_shift+run_agree→phase2_run3（→32）、switch32_3（→43+c）、
+      phase3_shift/addU_hsafe→phase3_exit2/phase3_run3（→52+c）、switch52_3（→62+c）、
+      phase4_shift→phase4_exit2/phase4_run3（→53+c→54+c→65+c+n）；
+      singleTM3_upto_65 绿：k = (mulSteps+1)+(rmS(a*b,c)+1)+1+addSteps(a*b,c)+1+(rmS(a*b+c,n)+2)。
+🔴 只剩相五 crossTM：出口带（hd=hw、hw^(a*b+c) 在右带）与 crossAll_run 入口
+      （hd∉{hk1,hz,hw}、hw^c 在左带、K 全 hz）**逐字不符** —— 必须先定顺序或补桥机。
