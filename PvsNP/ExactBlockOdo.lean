@@ -4801,4 +4801,107 @@ theorem copySeg_run_two {n : ℕ} (hn : 2 ≤ n) (O : List Bool → Bool) (buf :
   rw [show (2 : ℕ) - 1 = 1 from by omega]
   rw [copy_exit (d := 2) (n := n) (by omega) (by omega) O buf]
 
+/-! ### 18.2 整机收口：`odo_run`（`d ≥ 3`、`n ≥ 2`）与出口
+
+`tickCfgJ` 的 `0^d` 块型右带末端**带一格空白**（`odoSuf _ [] = [c0]`），
+复制段出口**不带**。所以整跑不能直接实例化 `odo_run_via_copy`，
+而是：复制段落到无尾形态，用 `orun_pad` 把「多一格空白」的差消掉。 -/
+
+/-- `odoSuf` 在 `j` 个 `0` 块上 = `copyB n j` 再接一格尾空白（末端多一格 `c0`）。 -/
+theorem odoSuf_zeros_copyB (n : ℕ) : ∀ j : ℕ,
+    odoSuf n (List.replicate j 0) = copyB n j ++ [c0] := by
+  intro j
+  induction j with
+  | zero => rfl
+  | succ k ih =>
+      rw [show List.replicate (k + 1) 0 = 0 :: List.replicate k 0 from List.replicate_succ]
+      rw [show odoSuf n (0 :: List.replicate k 0)
+          = cH :: (odoBlk n 0 ++ odoSuf n (List.replicate k 0)) from rfl]
+      rw [ih, show odoBlk n 0 = odoAll n from by
+        rw [odoBlk, List.replicate_zero, List.nil_append, Nat.sub_zero]
+        rfl]
+      rw [copyB_succ]
+      simp only [List.cons_append, List.append_assoc]
+
+/-- 复制段出口（无尾空白）补一格空白 = `tickCfgJ` 入口（`0^d` 块型）。 -/
+theorem copySeg_end_pad {d n : ℕ} (hd : 3 ≤ d) (buf : List Bool) :
+    ocfgPad (⟨⟨oQ20 d, tickL d n 0, c1,
+        List.replicate (n - 1) c1 ++ copyB n (d - 1)⟩, buf⟩ : OCfg (Fin (2 * d + 31)) Γ₅)
+      = tickCfgJ d n 0 (List.replicate d 0) buf := by
+  have hrp : List.replicate d 0 = 0 :: List.replicate (d - 1) 0 := by
+    conv_lhs => rw [show d = (d - 1) + 1 from by omega]
+    rw [List.replicate_succ]
+  rw [hrp]
+  rw [show tickCfgJ d n 0 (0 :: List.replicate (d - 1) 0) buf
+      = ⟨⟨oQ20 d, tickL d n 0, odoHead n 0,
+          odoTail n 0 ++ odoSuf n (List.replicate (d - 1) 0)⟩, buf⟩ from rfl]
+  rw [odoHead_zero, odoTail, if_pos rfl, odoSuf_zeros_copyB]
+  simp only [ocfgPad, List.append_assoc]
+
+/-- **整机步数闭式**（``d ≥ 3`、`n ≥ 2`）：`oinit (1^n)` 跑
+`4n+7+d + 复制段 + tickSum + ((d-1)(3n+3)+n+(d+2))` 步，恰停在询问态 `oQ26`，
+缓冲 `1^n ␣ 1^n 1^{n^d+d} ␣`（= `unary n ++ 1^n ++ unary (n^d+d)`）。 -/
+theorem odo_run {d n : ℕ} (hd : 3 ≤ d) (hn : 2 ≤ n) (O : List Bool → Bool) :
+    (odoTM d).orun O (4 * n + 7 + d + odoCopyCost d n
+        + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * n + 3) + (n + (d + 2)))))
+        ((odoTM d).oinit (List.replicate n true)) =
+      ⟨⟨oQ26 d, List.replicate n cX ++ tickL d n (d - 1), c0, []⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true
+          ++ List.replicate (n ^ d + d) true ++ [false]⟩ := by
+  set buf : List Bool := List.replicate n true ++ [false] ++ List.replicate n true with hbuf
+  set E : OCfg (Fin (2 * d + 31)) Γ₅ :=
+    ⟨⟨oQ17 d, [cC], c1,
+      List.replicate (d - 2) c1 ++ cH :: (odoAll n ++ [c0])⟩, buf⟩ with hE
+  set F : OCfg (Fin (2 * d + 31)) Γ₅ :=
+    ⟨⟨oQ26 d, List.replicate n cX ++ tickL d n (d - 1), c0, []⟩,
+      buf ++ List.replicate (n ^ d + d) true ++ [false]⟩ with hF
+  -- 1) 设置段：`oinit (1^n) → E`
+  have h1 : (odoTM d).orun O (4 * n + 7 + d) ((odoTM d).oinit (List.replicate n true)) = E := by
+    rw [odo_oinit_unary (by omega : 1 ≤ n)]
+    exact odo_setup_run (by omega) O (by omega : 1 ≤ n)
+  set C : OCfg (Fin (2 * d + 31)) Γ₅ :=
+    ⟨⟨oQ20 d, tickL d n 0, c1,
+      List.replicate (n - 1) c1 ++ copyB n (d - 1)⟩, buf⟩ with hC
+  -- 2) 复制段：`E → C`（`copySeg_run`，出口右带**无**尾空白）
+  have h2 : (odoTM d).orun O (odoCopyCost d n) E = C := by
+    rw [hE, hC]
+    exact copySeg_run (d := d) (n := n) hd hn O buf
+  -- 2') `ocfgPad C = tickCfgJ 0 0^d`（唯一差别：末端一格空白）
+  have hCpad : ocfgPad C = tickCfgJ d n 0 (List.replicate d 0) buf := by
+    rw [hC]
+    exact copySeg_end_pad (d := d) (n := n) hd buf
+  -- 3) tick 段：`tickCfgJ` 形态 → F（`tick_segment`）
+  have h3 : (odoTM d).orun O (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2))))
+        (tickCfgJ d n 0 (List.replicate d 0) buf) = F := by
+    rw [hF]
+    exact tick_segment (by omega) (by omega) O buf
+  -- 4) `ocfgPad C` 和 `C` 起跑：每步都只差末端一格 ⇒ 结果也只差一格
+  have h4 : padRel F ((odoTM d).orun O (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2)))) C) := by
+    have hp := orun_pad (odoTM d) rfl O
+      (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2)))) C
+    rw [hCpad, h3] at hp
+    exact hp
+  -- 5) `F.right = []` ⇒ 「至多差一格」退化为相等
+  have h5 : (odoTM d).orun O (tickSum d n (n ^ d - 1) (List.replicate d 0)
+        + ((d - 1) * (3 * n + 3) + (n + (d + 2)))) C = F := by
+    rcases h4 with h | ⟨_, _, _, hr, _⟩
+    · exact h.symm
+    · rw [hF] at hr
+      have hlen := congrArg List.length hr
+      simp only [List.length_nil, List.length_append, List.length_singleton] at hlen
+      omega
+  -- 6) 拼起来
+  rw [show 4 * n + 7 + d + odoCopyCost d n
+        + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * n + 3) + (n + (d + 2))))
+      = (4 * n + 7 + d) + (odoCopyCost d n
+          + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+            + ((d - 1) * (3 * n + 3) + (n + (d + 2))))) from by ring]
+  rw [OTM.orun_add, h1]
+  rw [OTM.orun_add, h2, h5, hF]
+
 end PvsNP
