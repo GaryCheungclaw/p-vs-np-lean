@@ -194,3 +194,19 @@ sorry/admit: 0。公理: propext / Quot.sound / Classical.choice（#print axioms
   whole2Steps、四段的 cfg 级 run（h1..h4 全试通过）、hrest→brInRight 的重结合。
 缺: (a) navR_noHalt（navR_run_state 不存在）；(b) 三个交接 + run_add 的 6 行串接
   （TM.seq_run_inl_from 的 c 要显式给、状态类型是 M.Q ⊕ N.Q，别用 set 缩写）。
+
+# ---- E14（2026-11-29）PvsNP/Whole2Align.lean ----
+PvsNP.Whole2.cellW_len — if 形式格子长 = W（encCellW/encHeadW 分情况）
+PvsNP.Whole2.cellW_tail_len — if 形式格子 tail 长 +1 = W
+PvsNP.Whole2.hdrLeft_tail_length — hdrRight 头段长 = W-1
+PvsNP.Whole2.cellW_cons — if 形式格子 = o :: tail（头符永远是 o）
+PvsNP.Whole2.encCellsW_two — encCellsW 开头两格展开
+PvsNP.Whole2.hdrRight_drop_twoW — ★ 2W 对齐：drop (2W) = 第二格 tail ++ 其余格子区（落在 tail 里，非整格开头）
+PvsNP.Whole2.hdrRight_split_twoW — ★ E13 的 hsplit 是编码推论（Lg 长 2W，b::R = 第二格 tail ++ 其余）
+PvsNP.Whole2.encCellW_zero_tail — encCellW W 0 的 tail = z :: w^(W-2)
+PvsNP.Whole2.encCellsW_cell_headD — 桥入口侧（2W 之后）头符号恒为 o
+PvsNP.Whole2.brInRight_eq — brInRight = reemitStr ++ 格子区 ++ …（前 2W 符号就是 reemitStr）
+PvsNP.Whole2.hrest_false_q0 — ★ 证死：第二格 (0,false) 时 hrest 必假（数据侧 z vs 桥侧 o）
+PvsNP.Whole2.relayR_entry_irrel — ★ 入口口径：前 2W 内容无关（relayR 无条件覆写），整趟只依赖 (b,R) 与 |Lg|
+PvsNP.Whole2.whole2_run_data — ★ hsplit 消去，只剩具体对齐下的 hrest
+decide 对账（W=4, v=1, t=[(2,false),(0,false)]）：hdrRight = o z w o o o z o z w w；take 8 = o z w o o o z o；drop 8 = z w w = (encCellW 4 0).tail
