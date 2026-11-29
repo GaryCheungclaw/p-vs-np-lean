@@ -638,7 +638,7 @@ theorem phases_chainFin (n D : ℕ) (L₀ : List ΓH) :
         (hz_cons_hz (a + n + 1) D (List.replicate n hm ++ (hy :: L₀))).symm
       refine ⟨t1 + (t2 + (t3 + (t4 + T5))), ?_, ?_⟩
       · simp only [chainFinBudget, roundSteps, iterStepSteps, phasesOfFin,
-          List.length_cons, List.length_nil] at *
+          List.length_cons] at *
         omega
       · refine ⟨mulOut a n _, t1, t2 + (t3 + (t4 + T5)), hp1, ?_, by omega⟩
         refine ⟨addIn a n c _, t2, t3 + (t4 + T5), hp2, ?_, by omega⟩
