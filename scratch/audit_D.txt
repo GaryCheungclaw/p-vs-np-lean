@@ -76,3 +76,17 @@ PvsNP.RoundMove.roundMove_mulOut — HornerPoly.mulOut a n L → HornerPoly.addI
 PvsNP.RoundMove.hornerRound_full_run — 一轮 acc := acc*n+c，htr 变定理（D8 的前提被兑现）
 公理：roundMove_run ⊆ [propext, Quot.sound]；hornerRound_full_run ⊆ [propext, Classical.choice, Quot.sound]；noHalt / rmδ_snd_ne_reject ⊆ [propext, Quot.sound]
 剩余：n 模板重发（必须插在下一轮 acc 块前，addU 出口会截掉块尾之后）、polyEval 迭代（P' 前缀参数化）、步数闭式 O(d·(n^d)^2)
+
+--- D10（模板重发 + 迭代骨架）---
+PvsNP.TmplReemit.tmplReemit — n 模板重发机 = roundMove n（c 位换模板宽）
+PvsNP.TmplReemit.tmplReemitSteps / tmplReemitSteps_eq — 2*(m+n)+4（线性）
+PvsNP.TmplReemit.tmplReemit_run — 逐字：cfH 9 (hz::P') (hw^m ++ [hz]) → cfH 0 (hz::P') (hw^m ++ hx :: hw^n ++ [hz])
+PvsNP.TmplReemit.tmplReemit_roundOut — 两轮转接：roundOut a n c L → roundIn (a*n+c) n (hz :: hz^{a+n+1} ++ L)
+PvsNP.TmplReemit.tmplReemit_run_{0_0,1_1,2_2} — 3 个 decide 真跑
+PvsNP.HornerIter.iterStep / iterStepSteps — 一拍（mulU→roundMove→addU→tmplReemit）+ 名义步数
+PvsNP.HornerIter.hornerIterStep_run — 前提只在入口形 roundIn
+PvsNP.HornerIter.accK / hzPrefixK / runK / iterStepsK — K 轮累计接口（左带前缀参数化）
+PvsNP.HornerIter.hzPrefixK_layer — 层拼接（k 轮前缀 + 首轮 hz 层 = k+1 轮前缀）
+PvsNP.HornerIter.runK_run — K 轮闭式：roundIn a n L → roundIn (accK K a) n (hzPrefixK K a ++ L)
+公理：tmplReemit_run / _roundOut ⊆ [propext, Quot.sound]；hornerIterStep_run / runK_run ⊆ [propext, Classical.choice, Quot.sound]
+剩余：真 polyEval（K=d、系数流地址机）、iterStepsK 闭式界、入口初始化、终点收尾
