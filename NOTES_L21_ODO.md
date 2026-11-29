@@ -841,3 +841,57 @@ def delta(d,q,g):
 2. 多项式步数界：进位计数（`n` 进制展开，H.2 第 4 条）或全周期递归。
 3. 全程带宽 max：逐相位带形归纳（材料见 I.3）。
 4. `d = 2` 的 `odo_run_two`（`copySeg_run_two` 已在，接 setup + tick 即可）。
+
+## J 2026-11-30 04:2x– L21n 收口（**§E 最后一格补上：任意输入的设置段 + 整跑 + 出口，EXIT=0，5315 行**）
+
+> commit：`a65b5bc`（设置段一般化）、`5f59a95`（整跑 + 出口）。
+> `lake env lean PvsNP/ExactBlockOdo.lean` **EXIT=0**，零 sorry；
+> `#print axioms odo_setup_run_gen / odo_run_gen / printsExactQueryAt_odo`
+> 全部 `⊆ {propext, Classical.choice, Quot.sound}`。
+> **§I.4 表里「任意 `x` 的 PrintsExactQueryAt」与「全称 `x`」两行从此翻成「已得」。**
+
+### J.1 本轮入库（全绿、零 sorry）
+
+| 名字 | 陈述（简洁） | 前提 |
+|---|---|---|
+| `odo_p1_run_gen` | `⟨oQ0,[],g₀,L⟩ → ⟨oQ2, L.reverse++[g₀], c0, []⟩`，缓冲 `+= 1^{L.length+1} ␣`，`L.length+2` 步 | `g₀ ≠ c0`、`L` 无空白 |
+| `odo_rew1_run_gen` | `⟨oQ2, L, c0, []⟩ → ⟨oQ5, [c0], hd, tl++[c0]⟩`，`L.length+3` 步 | `L` 无空白、`hrev : L.reverse = hd::tl` |
+| `odo_p2_run_gen` | `⟨oQ5,[c0],g₀,T++[c0]⟩ → ⟨oQ7, 1^{|T|}++[c0], c1, [c0]⟩`，缓冲 `+= (g₀::T).map bitOf`，`T.length+2` 步 | `g₀ ≠ c0`、`T` 无空白 |
+| **`odo_setup_run_gen`** | `⟨oQ0,[],g₀,T⟩ → ⟨oQ17,[cC],c1, 1^{d-2} cH (1^{|T|+1} ␣)⟩`，缓冲 `1^{|T|+1} ␣ (g₀::T).map bitOf`，`4(|T|+1)+7+d` 步 | `2 ≤ d` |
+| `odo_map_inp_length` / `odo_bitOf_inp` / `odo_inp_ne_c0` / `odo_map_inp_bitOf(_cons)` / `odo_oinit_gen` | 输入块记账：`|bs.map inp| = |bs|`、`bitOf (inp b) = b`、`inp b ≠ c0`、`(inp b :: bs.map inp).map bitOf = b :: bs`、`oinit (b::bs) = ⟨oQ0,[],inp b, bs.map inp⟩` | — |
+| **`odo_run_gen`** | 同 `odo_run` 的步数式/终点/缓冲，但入口 `oinit x`、`x` 任意（`x` 出现在缓冲第二段） | `3 ≤ d`、`2 ≤ x.length` |
+| **`printsExactQueryAt_odo`** | 复合机跑 `K+1+|codeTail s|` 步停在 `ask`，缓冲逐字 `codeQuery s x (|x|^d+d)` | `3 ≤ d`、`2 ≤ x.length` |
+
+### J.2 设置段怎么一般化的（关键点）
+
+机器的 `oQ0..oQ9` **不看块内容**：`δ` 只区分「空白 / 非空白」，发射位取 `bitOf`。
+所以三段拆开照抄 §8 的证明，只把「全 `1`」换成「无空白」：
+
+1. **第一遍量长**（`odo_p1_run_gen`）：`p1_walk` 本来就是一般头，把 `odo_p1_run` 的
+   `(by decide)` 换成 `hg : g₀ ≠ c0`，块原样保留（只往缓冲写 `1^n ␣`）。
+2. **回卷①**（`odo_rew1_run_gen`）：`s_oQ2_c0` + `w3_run` + `s_oQ4`。
+   关键记账：左上下文是 `L` ⇒ 块 = `L.reverse`，所以出口写成
+   `hd/tl` 由 `hrev : L.reverse = hd :: tl` 提供（不用对 `L` 做归纳），
+   这样任意块都不需要「块长 1」特例。
+3. **第二遍抄内容 + 改写**（`odo_p2_run_gen`）：`s_oQ5_cons` + `w6_run` + `s_oQ6_blank`，
+   `w6_run` 本来就发 `bitOf`，块被改写成 `1^n`（这正是 tick 段需要的中间状态）。
+4. 回卷② / `s_oQ9` / `bud_run_ge2` **一字不改**直接用（只依赖「块是 `1^n`」）。
+
+`n = 1`（块只有一格）的支：`odo_p2_run_gen` 的 `cases T` 里 `T = []` 一支
+（`oQ5` 下一位直接空白，2 步），和 §E 预告完全一致。
+
+### J.3 诚实边界（口径不变，别误读）
+
+* `odo_run_gen` / `printsExactQueryAt_odo` 的**步数式是精确闭式**（机器事实），
+  但**多项式界仍未证**（同 §I.2：`tickSum_le` 压不到 `4d(n+1)^{d+1}+2`）。
+* 前提仍是 `3 ≤ d` 与 `2 ≤ x.length`：`x = []` 走 §9 `odo_empty_run`；
+  `|x| = 1`（block 一格）现在设置段能跑通，但 `odoCopyCost`/`tickSum` 的现成引理
+  要的是 `2 ≤ n`，单格输入要另接（`§10` 的出口链 + `n = 1` 的 tick）——**未做**。
+* 全程带宽 max 仍**未证**（同 §I.3）。
+* `d = 2` 的 `odo_run_two` 仍**未做**（`copySeg_run_two` 已在）。
+
+### J.4 下一棒（按硬缺口排序）
+
+1. 多项式步数界（进位计数 / 全周期递归）—— 现在是**唯一的复杂度硬缺口**。
+2. 全程带宽 max `≤ d(n+2)+1`（逐相位带形归纳）。
+3. `d = 2` 的 `odo_run_two`；`|x| = 1` 的整跑出口（材料齐了，`2 ≤ n` 的限制要绕）。
