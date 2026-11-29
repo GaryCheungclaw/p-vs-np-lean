@@ -42,6 +42,8 @@ def PigeonholeAccept (k m : ℕ) : Prop :=
 判据：`lake env lean PvsNP/SliceFamilyPigeon.lean` 零报错、无 sorryAx。
 -/
 
+set_option linter.unusedSectionVars false
+
 namespace PvsNP
 
 open Polynomial
