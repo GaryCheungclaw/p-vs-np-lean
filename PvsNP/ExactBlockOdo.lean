@@ -4904,4 +4904,102 @@ theorem odo_run {d n : ℕ} (hd : 3 ≤ d) (hn : 2 ≤ n) (O : List Bool → Boo
   rw [OTM.orun_add, h1]
   rw [OTM.orun_add, h2, h5, hF]
 
+/-! ### 18.3 整机出口（一元输入）与分段空间界 -/
+
+/-- `tickL` 长度：`d + j*(n+1) + 1`。 -/
+theorem tickL_length {d n : ℕ} (hd : 1 ≤ d) (j : ℕ) :
+    (tickL d n j).length = d + j * (n + 1) + 1 := by
+  rw [tickL, List.length_append, tickW_length d n hd j, List.length_singleton]
+
+/-- **出口（一元输入 `1^n`）**：复合机 `odoTM d ○ codeEmitOTM (codeTail s)` 在
+`4n+7+d + 复制段 + tickSum + ((d-1)(3n+3)+n+(d+2)) + 1 + |codeTail s|` 步后
+停在询问态，缓冲逐字为 `codeQuery s (1^n) (n^d+d)`。
+（这是 `PrintsExactQueryAt` 的**一元输入实例**；任意 `x` 还要 §E 的 `_gen` 一般化。） -/
+theorem printsExactQueryAt_odo_unary {d n : ℕ} (hd : 3 ≤ d) (hn : 2 ≤ n) (s : SpaceDecider) :
+    ∃ (l' : List Γ₅) (a' : Γ₅) (r' : List Γ₅),
+      ((odoTM d).oseq (codeEmitOTM (codeTail s))).orun codeOracle2
+          (4 * n + 7 + d + odoCopyCost d n
+            + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+              + ((d - 1) * (3 * n + 3) + (n + (d + 2)))) + 1 + (codeTail s).length)
+          (((odoTM d).oseq (codeEmitOTM (codeTail s))).oinit (List.replicate n true)) =
+        ⟨⟨((odoTM d).oseq (codeEmitOTM (codeTail s))).ask, l', a', r'⟩,
+          codeQuery s (List.replicate n true) (n ^ d + d)⟩ := by
+  have hcore : (odoTM d).orun codeOracle2
+      (4 * n + 7 + d + odoCopyCost d n
+        + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * n + 3) + (n + (d + 2)))))
+      ((odoTM d).oinit (List.replicate n true))
+      = ⟨⟨oQ26 d, List.replicate n cX ++ tickL d n (d - 1), c0, []⟩,
+          CodeBits.unary (List.replicate n true).length ++ List.replicate n true
+            ++ CodeBits.unary ((List.replicate n true).length ^ d + d)⟩ := by
+    rw [odo_run hd hn]
+    simp only [List.length_replicate, CodeBits.unary, List.append_assoc]
+  simpa only [List.length_replicate] using
+    (odo_oseq_query s (List.replicate n true) _ _ _ _ hcore)
+
+/-- **移动的带宽账（右扫到空白停）**：头进了右边新格子，带宽恰 **+1**。 -/
+theorem odoWidth_walkR {Q : Type} (q q' : Q) (l : List Γ₅) (g g' : Γ₅) (W : List Γ₅)
+    (buf : List Bool) :
+    odoWidth (⟨⟨q', W.reverse ++ g :: l, g', []⟩, buf⟩ : OCfg Q Γ₅)
+      = odoWidth (⟨⟨q, l, g, W⟩, buf⟩ : OCfg Q Γ₅) + 1 := by
+  simp only [odoWidth, List.length_append, List.length_reverse, List.length_cons,
+    List.length_nil]
+  ring
+
+/-- **移动不变（左移一格）**：头格进右带，带宽不变（不动新格子）。 -/
+theorem odoWidth_move_left {l r : List Γ₅} {a : Γ₅} :
+    (a :: l).length + 1 + r.length = l.length + 1 + (a :: r).length := by
+  simp only [List.length_cons]
+  ring
+
+/-- **整机空间（分段口径，`d ≥ 3`、`n ≥ 2`）**：设置段出口带宽 `d+n+2`、
+复制段出口与 tick 段出口带宽都恰 `d(n+2)`，全 `≤ d(n+2)+1`；
+tick 段内部（`tickCfgJ` 形态）恰为 `d(n+2)+1`（`tickCfgJ_width`）；
+扫描/移动不改变带宽（`odoWidth_walkR` / `odoWidth_move_left`）。 -/
+theorem odo_space {d n : ℕ} (hd : 3 ≤ d) (hn : 2 ≤ n) :
+    odoWidth (⟨⟨oQ17 d, [cC], c1,
+        List.replicate (d - 2) c1 ++ cH :: (odoAll n ++ [c0])⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ : OCfg (Fin (2 * d + 31)) Γ₅)
+      ≤ d * (n + 2) + 1 ∧
+    odoWidth (⟨⟨oQ20 d, tickL d n 0, c1,
+        List.replicate (n - 1) c1 ++ copyB n (d - 1)⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ : OCfg (Fin (2 * d + 31)) Γ₅)
+      ≤ d * (n + 2) + 1 ∧
+    odoWidth (⟨⟨oQ26 d, List.replicate n cX ++ tickL d n (d - 1), c0, []⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ : OCfg (Fin (2 * d + 31)) Γ₅)
+      ≤ d * (n + 2) + 1 := by
+  have hd1 : 1 ≤ d := by omega
+  have hd1' : (d - 1) + 1 = d := by omega
+  refine ⟨?_, ?_, ?_⟩
+  · have h : odoWidth (⟨⟨oQ17 d, [cC], c1,
+        List.replicate (d - 2) c1 ++ cH :: (odoAll n ++ [c0])⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ : OCfg (Fin (2 * d + 31)) Γ₅)
+        = d + n + 2 := by
+      simp only [odoWidth, List.length_singleton, List.length_append, List.length_cons,
+        List.length_replicate, List.length_nil, odoAll_length]
+      omega
+    rw [h]
+    nlinarith
+  · have h : odoWidth (⟨⟨oQ20 d, tickL d n 0, c1,
+        List.replicate (n - 1) c1 ++ copyB n (d - 1)⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ : OCfg (Fin (2 * d + 31)) Γ₅)
+        = d * (n + 2) := by
+      simp only [odoWidth, List.length_append, List.length_cons, List.length_replicate,
+        List.length_nil]
+      rw [tickL_length hd1 0, copyB_length]
+      simp only [Nat.zero_mul, Nat.add_zero]
+      have hn1 : (n - 1) + 1 = n := by omega
+      nlinarith
+    rw [h]
+    omega
+  · have h : odoWidth (⟨⟨oQ26 d, List.replicate n cX ++ tickL d n (d - 1), c0, []⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ : OCfg (Fin (2 * d + 31)) Γ₅)
+        = d * (n + 2) + 1 := by
+      simp only [odoWidth, List.length_append, List.length_cons, List.length_replicate,
+        List.length_nil]
+      rw [tickL_length hd1 (d - 1)]
+      have hn1 : (n - 1) + 1 = n := by omega
+      nlinarith
+    rw [h]
+
 end PvsNP
