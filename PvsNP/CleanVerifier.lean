@@ -156,5 +156,149 @@ theorem cwExit_ohomeAt {Q : Type} (q : Q) (bs buf : List Bool) (qq : Q ⊕ Fin 2
       = (⟨⟨qq, (homeAt q bs).left, (homeAt q bs).head, (homeAt q bs).right⟩, buf⟩ :
           OCfg (Q ⊕ Fin 2) (Option Bool)) := rfl
 
+/-! ## 3. 单步：仿真态走过去就是 `M` 的单步 -/
+
+/-- 仿真态（非 `M` 的停机态）上，包装机的 `TM.step` = `M` 的 `TM.step` 再套 `Sum.inl`。 -/
+theorem cw_step_inl (M : OTM Q (Option Bool)) {q : Q} (hA : q ≠ M.accept) (hR : q ≠ M.reject)
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
+    (cleanWrap M).toTM.step (⟨Sum.inl q, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool))
+      = (⟨Sum.inl ((M.toTM).step (⟨q, l, a, r⟩ : Cfg Q (Option Bool))).state,
+          ((M.toTM).step (⟨q, l, a, r⟩ : Cfg Q (Option Bool))).left,
+          ((M.toTM).step (⟨q, l, a, r⟩ : Cfg Q (Option Bool))).head,
+          ((M.toTM).step (⟨q, l, a, r⟩ : Cfg Q (Option Bool))).right⟩ :
+            Cfg (Q ⊕ Fin 2) (Option Bool)) := by
+  have hnh : ¬(cleanWrap M).toTM.halted (⟨Sum.inl q, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool)) := by
+    rintro (h | h) <;> exact Sum.inl_ne_inr h
+  have hnhM : ¬M.toTM.halted (⟨q, l, a, r⟩ : Cfg Q (Option Bool)) := by
+    rintro (h | h)
+    · exact hA h
+    · exact hR h
+  rw [TM.step, TM.step, if_neg hnh, if_neg hnhM]
+  rcases hδ : M.δ q a with ⟨q', g', d'⟩
+  have hδw : (cleanWrap M).δ (Sum.inl q) a = (Sum.inl q', g', d') := by
+    simp only [cleanWrap]
+    rw [if_neg hA, if_neg hR, hδ]
+  rw [hδw]
+  cases d' <;> cases l <;> cases r <;> rfl
+
+/-- 仿真态（`M` 接受态）上的一步：进新接受态 `inr 0`，带子不动，方向 `stay`。 -/
+theorem cw_step_acc (M : OTM Q (Option Bool))
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
+    (cleanWrap M).toTM.step (⟨Sum.inl M.accept, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool))
+      = (⟨Sum.inr 0, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool)) := by
+  have hnh : ¬(cleanWrap M).toTM.halted (⟨Sum.inl M.accept, l, a, r⟩ :
+      Cfg (Q ⊕ Fin 2) (Option Bool)) := by
+    rintro (h | h) <;> exact Sum.inl_ne_inr h
+  rw [TM.step, if_neg hnh]
+  simp [cleanWrap, TM.move]
+
+/-- 仿真态（`M` 拒绝态）上的一步：进新拒绝态 `inr 1`，带子不动，方向 `stay`。 -/
+theorem cw_step_rej (M : OTM Q (Option Bool)) (hne : M.reject ≠ M.accept)
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
+    (cleanWrap M).toTM.step (⟨Sum.inl M.reject, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool))
+      = (⟨Sum.inr 1, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool)) := by
+  have hnh : ¬(cleanWrap M).toTM.halted (⟨Sum.inl M.reject, l, a, r⟩ :
+      Cfg (Q ⊕ Fin 2) (Option Bool)) := by
+    rintro (h | h) <;> exact Sum.inl_ne_inr h
+  rw [TM.step, if_neg hnh]
+  simp only [cleanWrap]
+  rw [if_neg hne]
+  simp [TM.move]
+
+/-! ## 4. `ostep`：仿真段 / 两个出口 -/
+
+/-- 仿真段：`M` 没停机（不在接受/拒绝态）⇒ 包装机单步 = `M` 的单步再抬高（缓冲逐字跟上）。 -/
+theorem cw_ostep_sim (M : OTM Q (Option Bool)) (A : List Bool → Bool) (c : OCfg Q (Option Bool))
+    (hA : c.cfg.state ≠ M.accept) (hR : c.cfg.state ≠ M.reject) :
+    (cleanWrap M).ostep A (cwOCfg c) = cwOCfg (M.ostep A c) := by
+  obtain ⟨⟨q, l, a, r⟩, buf⟩ := c
+  simp only [cwOCfg]
+  have hnh : ¬(cleanWrap M).toTM.halted (⟨Sum.inl q, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool)) := by
+    rintro (h | h) <;> exact Sum.inl_ne_inr h
+  have hnhM : ¬M.toTM.halted (⟨q, l, a, r⟩ : Cfg Q (Option Bool)) := by
+    rintro (h | h)
+    · exact hA h
+    · exact hR h
+  by_cases hq : q = M.ask
+  · have hask : (⟨Sum.inl q, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool)).state
+        = (cleanWrap M).ask := by rw [cleanWrap_ask, hq]
+    rw [OTM.ostep, if_neg hnh, if_pos hask, OTM.ostep, if_neg hnhM, if_pos hq,
+      OTM.answer, OTM.answer]
+    simp only [cleanWrap_yes, cleanWrap_no]
+    cases A buf <;> rfl
+  · have hns : ¬((⟨Sum.inl q, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool)).state
+        = (cleanWrap M).ask) := by
+      rw [cleanWrap_ask]
+      exact fun h => hq (Sum.inl.inj h)
+    rw [OTM.ostep, if_neg hnh, if_neg hns, OTM.ostep, if_neg hnhM, if_neg hq,
+      OTM.plain, OTM.plain, cleanWrap_wr_inl M hA hR, cw_step_inl M hA hR]
+
+/-- 出口（接受）：`M` 停在接受态 ⇒ 包装机一步进新接受态，**缓冲一个 bit 都不写**。 -/
+theorem cw_ostep_acc (M : OTM Q (Option Bool)) (A : List Bool → Bool)
+    (haskA : M.ask ≠ M.accept) {cfg : Cfg Q (Option Bool)} {buf : List Bool}
+    (h : cfg.state = M.accept) :
+    (cleanWrap M).ostep A (cwOCfg (⟨cfg, buf⟩ : OCfg Q (Option Bool)))
+      = cwExit (Sum.inr 0) (⟨cfg, buf⟩ : OCfg Q (Option Bool)) := by
+  obtain ⟨q, l, a, r⟩ := cfg
+  subst h
+  simp only [cwOCfg]
+  have hnh : ¬(cleanWrap M).toTM.halted (⟨Sum.inl M.accept, l, a, r⟩ :
+      Cfg (Q ⊕ Fin 2) (Option Bool)) := by
+    rintro (h | h) <;> exact Sum.inl_ne_inr h
+  have hns : ¬((⟨Sum.inl M.accept, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool)).state
+      = (cleanWrap M).ask) := by
+    rw [cleanWrap_ask]
+    exact fun h => haskA (Sum.inl.inj h).symm
+  rw [OTM.ostep, if_neg hnh, if_neg hns, OTM.plain, cw_step_acc, cleanWrap_wr_inl_acc]
+  simp [cwExit, cwOCfg]
+
+/-- 出口（拒绝）：`M` 停在拒绝态 ⇒ 包装机一步进新拒绝态，**缓冲一个 bit 都不写**。 -/
+theorem cw_ostep_rej (M : OTM Q (Option Bool)) (A : List Bool → Bool)
+    (haskR : M.ask ≠ M.reject) (hne : M.reject ≠ M.accept) {cfg : Cfg Q (Option Bool)}
+    {buf : List Bool}
+    (h : cfg.state = M.reject) :
+    (cleanWrap M).ostep A (cwOCfg (⟨cfg, buf⟩ : OCfg Q (Option Bool)))
+      = cwExit (Sum.inr 1) (⟨cfg, buf⟩ : OCfg Q (Option Bool)) := by
+  obtain ⟨q, l, a, r⟩ := cfg
+  subst h
+  simp only [cwOCfg]
+  have hnh : ¬(cleanWrap M).toTM.halted (⟨Sum.inl M.reject, l, a, r⟩ :
+      Cfg (Q ⊕ Fin 2) (Option Bool)) := by
+    rintro (h | h) <;> exact Sum.inl_ne_inr h
+  have hns : ¬((⟨Sum.inl M.reject, l, a, r⟩ : Cfg (Q ⊕ Fin 2) (Option Bool)).state
+      = (cleanWrap M).ask) := by
+    rw [cleanWrap_ask]
+    exact fun h => haskR (Sum.inl.inj h).symm
+  rw [OTM.ostep, if_neg hnh, if_neg hns, OTM.plain, cw_step_rej M hne, cleanWrap_wr_inl_rej]
+  simp [cwExit, cwOCfg]
+
+/-! ## 5. 整段：仿真（`t` 步无停机 ⇒ 逐字对应） -/
+
+/-- 仿真段整段 `orun`：`M` 在 `t` 步内没停机 ⇒ 包装机的 `orun` 逐字套 `Sum.inl`（缓冲一样）。 -/
+theorem cw_orun_sim (M : OTM Q (Option Bool)) (A : List Bool → Bool) (c : OCfg Q (Option Bool))
+    (t : ℕ)
+    (hsafe : ∀ i < t, (M.orun A i c).cfg.state ≠ M.accept ∧
+      (M.orun A i c).cfg.state ≠ M.reject) :
+    ∀ i ≤ t, (cleanWrap M).orun A i (cwOCfg c) = cwOCfg (M.orun A i c) := by
+  intro i
+  induction i with
+  | zero => intro _; rfl
+  | succ i ih =>
+    intro hi
+    have hprev := ih (by omega)
+    obtain ⟨hA, hR⟩ := hsafe i (by omega)
+    rw [OTM.orun_succ (M := cleanWrap M) A i (cwOCfg c), hprev,
+      cw_ostep_sim M A (M.orun A i c) hA hR, OTM.orun_succ (M := M) A i c]
+
+/-- 出口态永久不动（`inr 0` / `inr 1` 都是停机态）。 -/
+theorem cw_exit_frozen (M : OTM Q (Option Bool)) (A : List Bool → Bool) (i : Fin 2)
+    (c : OCfg Q (Option Bool)) (n : ℕ) :
+    (cleanWrap M).orun A n (cwExit (Sum.inr i) c) = cwExit (Sum.inr i) c := by
+  apply OTM.orun_of_halted
+  rcases i with ⟨i, hi⟩
+  interval_cases i
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
 end CleanVerifier
 end PvsNP
