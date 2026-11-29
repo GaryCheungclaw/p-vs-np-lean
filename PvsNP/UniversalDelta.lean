@@ -312,5 +312,112 @@ theorem step_wr_done {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3
   rw [if_neg hnh, delta_wr_done U q a g]
   simp [TM.move, deltaEngineTM]
 
+
+/-! ## §3 走位：各相位的 `run` 引理（`Option Bool` 复刻串，避开 `map` 重写） -/
+
+/-- `go1` 连走 `n+1` 个 `1`。 -/
+theorem go1_run_gen {k w : ℕ} (U : TM (Fin k) (Fin 3)) :
+    ∀ (n c : ℕ) (hc : c + n + 1 < w + 1) (l : List (Option Bool)) (hh : Option Bool)
+      (R : List (Option Bool)),
+    (deltaEngineTM U w).run (n + 1)
+        ⟨DSt.go1 c, l, some true, List.replicate n (some true) ++ hh :: R⟩
+      = ⟨DSt.go1 (c + n + 1), List.replicate (n + 1) (some true) ++ l, hh, R⟩ := by
+  intro n
+  induction n with
+  | zero =>
+    intro c hc l hh R
+    rw [show (0 + 1 : ℕ) = 1 from rfl,
+        show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+    simp only [List.replicate_zero, List.nil_append]
+    rw [step_go1_true U (show c + 1 < w + 1 by omega)]
+    rfl
+  | succ n ih =>
+    intro c hc l hh R
+    rw [show (n + 1 + 1 : ℕ) = 1 + (n + 1) from by ring, TM.run_add]
+    rw [show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+    rw [List.replicate_succ, List.cons_append, step_go1_true U (show c + 1 < w + 1 by omega)]
+    simp only [List.headD_cons, List.tailD_cons]
+    rw [ih (c + 1) (by omega) (some true :: l) hh R]
+    rw [show (c + 1 + n + 1 : ℕ) = c + (n + 1) + 1 from by ring]
+    rw [replicate_cons_append]
+    rw [show (n + 1 + 1 : ℕ) = 1 + (n + 1) from by ring]
+
+/-- `skip1` 连走 `n+1` 个 `0`。 -/
+theorem skip1_run_gen {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) :
+    ∀ (n : ℕ) (l : List (Option Bool)) (R : List (Option Bool)),
+    (deltaEngineTM U w).run (n + 1)
+        ⟨DSt.skip1 q, l, some false, List.replicate n (some false) ++ R⟩
+      = ⟨DSt.skip1 q, List.replicate (n + 1) (some false) ++ l, R.headD none, R.tailD []⟩ := by
+  intro n
+  induction n with
+  | zero =>
+    intro l R
+    rw [show (0 + 1 : ℕ) = 1 from rfl,
+        show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+    simp only [List.replicate_zero, List.nil_append]
+    rw [step_skip1_false U q]
+    rfl
+  | succ n ih =>
+    intro l R
+    rw [show (n + 1 + 1 : ℕ) = 1 + (n + 1) from by ring, TM.run_add]
+    rw [show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+    rw [List.replicate_succ, List.cons_append, step_skip1_false U q]
+    simp only [List.headD_cons, List.tailD_cons]
+    rw [ih (some false :: l) R]
+    rw [replicate_cons_append]
+    rw [show (n + 1 + 1 : ℕ) = 1 + (n + 1) from by ring]
+
+/-- `go2` 连走 `n+1` 个 `1`（计数器 ≤ 3）。 -/
+theorem go2_run_gen {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) :
+    ∀ (n c : ℕ) (hc : c + n + 1 < 4) (l : List (Option Bool)) (hh : Option Bool)
+      (R : List (Option Bool)),
+    (deltaEngineTM U w).run (n + 1)
+        ⟨DSt.go2 q c, l, some true, List.replicate n (some true) ++ hh :: R⟩
+      = ⟨DSt.go2 q (c + n + 1), List.replicate (n + 1) (some true) ++ l, hh, R⟩ := by
+  intro n
+  induction n with
+  | zero =>
+    intro c hc l hh R
+    rw [show (0 + 1 : ℕ) = 1 from rfl,
+        show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+    simp only [List.replicate_zero, List.nil_append]
+    rw [step_go2_true U q (show c + 1 < 4 by omega)]
+    rfl
+  | succ n ih =>
+    intro c hc l hh R
+    rw [show (n + 1 + 1 : ℕ) = 1 + (n + 1) from by ring, TM.run_add]
+    rw [show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+    rw [List.replicate_succ, List.cons_append, step_go2_true U q (show c + 1 < 4 by omega)]
+    simp only [List.headD_cons, List.tailD_cons]
+    rw [ih (c + 1) (by omega) (some true :: l) hh R]
+    rw [show (c + 1 + n + 1 : ℕ) = c + (n + 1) + 1 from by ring]
+    rw [replicate_cons_append]
+    rw [show (n + 1 + 1 : ℕ) = 1 + (n + 1) from by ring]
+
+/-- `skip2` 连走 `n+1` 个 `0`。 -/
+theorem skip2_run_gen {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3) :
+    ∀ (n : ℕ) (l : List (Option Bool)) (R : List (Option Bool)),
+    (deltaEngineTM U w).run (n + 1)
+        ⟨DSt.skip2 q a, l, some false, List.replicate n (some false) ++ R⟩
+      = ⟨DSt.skip2 q a, List.replicate (n + 1) (some false) ++ l, R.headD none, R.tailD []⟩ := by
+  intro n
+  induction n with
+  | zero =>
+    intro l R
+    rw [show (0 + 1 : ℕ) = 1 from rfl,
+        show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+    simp only [List.replicate_zero, List.nil_append]
+    rw [step_skip2_false U q a]
+    rfl
+  | succ n ih =>
+    intro l R
+    rw [show (n + 1 + 1 : ℕ) = 1 + (n + 1) from by ring, TM.run_add]
+    rw [show (deltaEngineTM U w).run 1 _ = (deltaEngineTM U w).step _ from rfl]
+    rw [List.replicate_succ, List.cons_append, step_skip2_false U q a]
+    simp only [List.headD_cons, List.tailD_cons]
+    rw [ih (some false :: l) R]
+    rw [replicate_cons_append]
+    rw [show (n + 1 + 1 : ℕ) = 1 + (n + 1) from by ring]
+
 end UnivDelta
 end PvsNP
