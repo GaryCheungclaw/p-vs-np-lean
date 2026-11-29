@@ -348,3 +348,28 @@ E24 (PadExact.lean) · 「∃j≤k 收紧成 j=k」的裁定
  3) 可选：step_pad_count 累计 e → j = k - min k e（纯机械，40–60 分钟）
 验证：lake env lean PvsNP/PadExact.lean -> EXIT=0；axioms: 全 [propext]；零 sorry；未改已存在 .lean
 ================================================================================
+
+================================================================================
+E25 (2026-11-29)  PvsNP/PadCount.lean  —— 计数层落地，j = k - e 是恒等式
+--------------------------------------------------------------------------------
+机器构成核对：polyEvalFull = runFK(iterStep^K) ▸ streamEnd
+  iterStep 每拍 = coeffTM 取数(只读不写空白) ▸ HornerIter 一拍(含 mulU)
+  mulOut a n L = cfH 9 (hz^{a+n+1} ++ L) (hw^{a*n} ++ [hz])  ⇒ 乘积块写在唯一一格 hz 右侧
+  ⇒ 逐字版 j=k 是假，路线 (b) 正确
+交付（全绿，零 sorry/admit）：
+  danger / drop / cnt          —— 危险步定义 + 计数（与 j 无关）
+  sub_min_self                 —— j - min j E = j - E
+  move_right_nil_pad           —— 右带空右走的精确掉一格
+  step_pad_danger              —— 危险支单步
+  step_pad_count               —— 单步：j - min j (drop M c)
+  run_pad_count                —— 主定律：j - cnt M n c（任意 TM/n/j）
+  run_pad_count_zero/-_le      —— cnt=0 回收 run_pad_exact；只减不增
+  pad_comp / run_comp_pad_count—— 计数相加（"e 由各机 e 相加"形式化）
+  pad_inj                      —— pad 固定尾单射（两式对齐用）
+axioms: [propext, choice, Quot.sound]
+验证：lake env lean PvsNP/PadCount.lean -> EXIT=0
+剩余（精确）：
+  1) hornerStep(mulU 相) 的 cnt 闭式 e = a*n —— 逐相归纳读头位置（唯一体力活）
+  2) 折叠 pad_comp 过 runFK ▸ streamEnd，再用 pad_inj 与 polyEvalFull_run 对齐得 j = k - E
+  3) 入口 pad 形已 rfl 成立：dEntryRightT a n T = dEntryRight a n ++ T
+================================================================================
