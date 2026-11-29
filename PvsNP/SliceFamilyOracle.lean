@@ -362,5 +362,131 @@ theorem chainOTMRest_step2 {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool
     obtain ⟨hst, hhd, p, qq, hl, hr⟩ := h2
     exact ⟨rfl, hhd, p, qq, hl, hr⟩
 
+
+/-- `padBlankTM.init` 的形状。 -/
+theorem pad_reset_init_shape (m : ℕ) (hm : 1 ≤ m) :
+    (EnumLoop.padBlankTM).init (List.replicate m false)
+      = ⟨(EnumLoop.padBlankTM).start, [], some false,
+          List.map some (List.replicate (m - 1) false)⟩ := by
+  rw [EnumLoop.replicate_false_cons hm]
+  rfl
+
+/-- **第三段交接**：补白机跑 `2m+2` 步到 `ask`（`= accept`），把循环入口（只差远端空白）交给
+`loopOTM B`。 -/
+theorem closeOTM_step3 {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) (hm : 1 ≤ m) (A : List Bool → Bool)
+    {SL : List (Option Bool)} {SH : Option Bool} {SR : List (Option Bool)}
+    (hstr : Padded (stripExitCfg l m) ⟨(EnumLoop.stripTM l.length).accept, SL, SH, SR⟩)
+    (j : ℕ) :
+    ∃ (PL : List (Option Bool)) (PH : Option Bool) (PR : List (Option Bool)),
+      (closeOTM B).orun A ((2 * m + 2) + 1 + j)
+          ⟨⟨Sum.inl (EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩
+        = OSeq.embR ((EnumLoopOracle.loopOTM B).orun A j ⟨⟨(Sum.inl B.start : Qb ⊕ Fin 6), PL, PH, PR⟩, []⟩) ∧
+      Padded (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false)) ⟨(Sum.inl B.start : Qb ⊕ Fin 6), PL, PH, PR⟩ := by
+  obtain ⟨hst, hhd, p0, q0, hl0, hr0⟩ := hstr
+  -- 补白机入口（理想 `init (replicate m false)`）与剥段实出口只差远端空白
+  have hpad0 : Padded ((EnumLoop.padBlankTM).init (List.replicate m false))
+      ⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩ := by
+    refine ⟨?_, ?_, ((m + 1) + (l.sum + l.length)) + p0, q0, ?_, ?_⟩
+    · rw [pad_reset_init_shape m hm]
+    · rw [pad_reset_init_shape m hm]; exact hhd
+    · rw [hl0, pad_reset_init_shape m hm]
+      rw [List.nil_append,
+        show (stripExitCfg l m).left = List.replicate ((m + 1) + (l.sum + l.length)) none from rfl]
+      simp only [List.append_assoc, List.replicate_add]
+    · rw [hr0, pad_reset_init_shape m hm]
+      show Count.pack (List.replicate (m - 1) false) ++ List.replicate q0 none
+          = List.map some (List.replicate (m - 1) false) ++ List.replicate q0 none
+      rfl
+  have hpadrun := EnumLoop.padded_run (EnumLoop.padBlankTM)
+    (show (EnumLoop.padBlankTM).blank = none from rfl) hpad0 (2 * m + 2)
+  have hnoHaltCanon : ∀ i < 2 * m + 2,
+      ¬ (EnumLoop.padBlankTM).halted
+        ((EnumLoop.padBlankTM).run i ((EnumLoop.padBlankTM).init (List.replicate m false))) := by
+    intro i hi
+    obtain ⟨h1, h2⟩ := EnumLoop.pad_nonhalt m hm i hi
+    rintro (h | h)
+    · exact h1 h
+    · exact h2 h
+  have hnoHalt : ∀ i < 2 * m + 2,
+      ¬ (EnumLoop.padBlankTM).halted
+        ((EnumLoop.padBlankTM).run i ⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩) := by
+    intro i hi
+    have hi' := EnumLoop.padded_run (EnumLoop.padBlankTM)
+      (show (EnumLoop.padBlankTM).blank = none from rfl) hpad0 i
+    rintro (h | h)
+    · exact hnoHaltCanon i hi (Or.inl (hi'.1.symm.trans h))
+    · exact hnoHaltCanon i hi (Or.inr (hi'.1.symm.trans h))
+  have hpre : ∀ i < 2 * m + 2,
+      ¬ (EnumLoop.padBlankTM).toOTM.toTM.halted
+          ((EnumLoop.padBlankTM).toOTM.orun A i
+            ⟨⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩).cfg ∧
+        ((EnumLoop.padBlankTM).toOTM.orun A i
+            ⟨⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩).cfg.state
+          ≠ (EnumLoop.padBlankTM).toOTM.ask := by
+    intro i hi
+    have hrun := TM.toOTM_run (EnumLoop.padBlankTM) A
+      ⟨⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩ i
+      (fun k hk => hnoHalt k (lt_trans hk hi))
+    rw [hrun]
+    exact ⟨hnoHalt i hi, fun h => hnoHalt i hi (Or.inl h)⟩
+  have hstate2 : ((EnumLoop.padBlankTM).run (2 * m + 2)
+      ((EnumLoop.padBlankTM).init (List.replicate m false))).state
+      = (EnumLoop.padBlankTM).accept := by
+    rw [EnumLoop.pad_run_rep (m := m) hm]
+    show (2 : Fin 4) = (EnumLoop.padBlankTM).accept
+    decide
+  have hstEntry : ((EnumLoop.padBlankTM).run (2 * m + 2)
+      ⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩).state = (EnumLoop.padBlankTM).accept :=
+    hpadrun.1.trans hstate2
+  have hc : ((EnumLoop.padBlankTM).toOTM.orun A (2 * m + 2)
+      ⟨⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩).cfg.state
+      = (EnumLoop.padBlankTM).toOTM.ask := by
+    have hrun := TM.toOTM_run (EnumLoop.padBlankTM) A
+      ⟨⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩ (2 * m + 2) hnoHalt
+    rw [hrun]
+    exact hstEntry
+  have hbl : (EnumLoop.padBlankTM).toOTM.blank = (EnumLoopOracle.loopOTM B).blank := rfl
+  have hres := OSeqProof.run_oseq (M := (EnumLoop.padBlankTM).toOTM)
+    (N := EnumLoopOracle.loopOTM B) hbl A
+    ⟨⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩ (2 * m + 2) hpre hc j
+  have hrunK : (EnumLoop.padBlankTM).toOTM.orun A (2 * m + 2)
+      ⟨⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩
+      = ⟨(EnumLoop.padBlankTM).run (2 * m + 2)
+          ⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩ :=
+    TM.toOTM_run (EnumLoop.padBlankTM) A
+      ⟨⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩ (2 * m + 2) hnoHalt
+  refine ⟨((EnumLoop.padBlankTM).run (2 * m + 2)
+      ⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩).left,
+    ((EnumLoop.padBlankTM).run (2 * m + 2)
+      ⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩).head,
+    ((EnumLoop.padBlankTM).run (2 * m + 2)
+      ⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩).right, ?_, ?_⟩
+  · change ((EnumLoop.padBlankTM).toOTM.oseq (EnumLoopOracle.loopOTM B)).orun A
+      ((2 * m + 2) + 1 + j)
+      (OSeq.embL ⟨⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩) = _
+    rw [hres, hrunK]
+    rfl
+  · -- Padded：`homeAt` ← 补白机理想出口 ← 补白机实出口
+    have hstB := hpadrun.1
+    have hhdB := hpadrun.2.1
+    obtain ⟨pB, qB, hlB, hrB⟩ := hpadrun.2.2
+    have hcanonEq := EnumLoop.pad_run_rep (m := m) hm
+    have hlB' : ((EnumLoop.padBlankTM).run (2 * m + 2)
+        ⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩).left
+        = [none] ++ List.replicate pB none := by
+      rw [hlB, hcanonEq]
+    have hrB' : ((EnumLoop.padBlankTM).run (2 * m + 2)
+        ⟨(EnumLoop.padBlankTM).start, SL, SH, SR⟩).right
+        = Count.pack (List.replicate (m - 1) false) ++ List.replicate (1 + qB) none := by
+      rw [hrB, hcanonEq, List.append_assoc]
+      rw [show ([none] : List (Option Bool)) = List.replicate 1 none from rfl, List.replicate_add]
+    refine ⟨?_, ?_, pB, 1 + qB, ?_, ?_⟩
+    · rw [EnumLoop.replicate_false_cons hm, EnumLoop.homeAt_cons]
+    · rw [EnumLoop.replicate_false_cons hm, EnumLoop.homeAt_cons, hhdB, hcanonEq]
+    · rw [EnumLoop.replicate_false_cons hm, EnumLoop.homeAt_cons]; exact hlB'
+    · rw [EnumLoop.replicate_false_cons hm, EnumLoop.homeAt_cons]; exact hrB'
+
+
 end SliceFamilyOracle
 end PvsNP
