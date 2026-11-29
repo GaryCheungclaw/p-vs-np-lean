@@ -346,6 +346,16 @@ theorem simStepTape4 {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
       = some (cfgSym (fun s => e3 s) (stepByEntry U q a l r)) := by
   rw [decLay4_map_f3, decLay_layStep U q a l r w d hif hw hd hl hr]
 
+/-- **同一件事的直接写法**（与第 5b 段 `simStepTape_step` 逐字同型）：非停机时
+`stepByEntry = U.step`（S3 `stepByEntry_eq`），于是「跑完五趟、解码出来的配置 = 被模拟机跑了一步」。 -/
+theorem simStepTape4_step {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (w d : ℕ) (hif : EntFits w (entryOf U q a)) (hw : 4 ≤ w)
+    (hd : 5 * w + 1 ≤ d) (hl : l.length + 2 < w) (hr : r.length + 2 < w)
+    (hnh : ¬ U.halted ⟨q, l, a, r⟩) :
+    decLay4 k w d (mk4 :: (layStep U q a l r w d).map f3)
+      = some (cfgSym (fun s => e3 s) (U.step ⟨q, l, a, r⟩)) := by
+  rw [simStepTape4 U q a l r w d hif hw hd hl hr, stepByEntry_eq U q a l r hnh]
+
 /-- `cfgSym` 复合：先 `e3` 再 `f3` = 直接 `emb3`（`emb3` 下逐字一致的写法）。 -/
 theorem cfgSym_comp {Q Γ Γ' Γ'' : Type} (f : Γ → Γ') (g : Γ' → Γ'') (c : Cfg Q Γ) :
     cfgSym g (cfgSym f c) = cfgSym (fun x => g (f x)) c := by
@@ -733,6 +743,113 @@ theorem shiftLeft (b : Sym4) (bs rest : List Sym4) (hb : b ≠ mk4)
         ⟨⟨0, by omega⟩, [mk4], b, bs ++ (mk4 :: rest)⟩)
       = mk4 :: ((bs ++ [sym0]) ++ (mk4 :: rest)) :=
   shiftLeft_run b bs rest hb hbs
+
+/-! ## §6 镜像：`flipTM` / `mirCfg` —— 右移 = 左移的镜像
+
+`shiftLeft_run` 只做「块左移一格」。右移（`dir = right` 侧要「`L` 段得头」）**不重推**：
+把**带子反向**、`left`/`right` 对调、`Dir.left`/`Dir.right` 对调，机器行为逐字保持。
+下面把这个镜像写成一般构造（不依赖 `Sym4`/`shiftTM`），于是 `shiftRight_run`
+是 `shiftLeft_run` 的直接翻译（定理本身就是「镜像后的版式」）。 -/
+
+/-- 方向反转（`left ↔ right`，`stay` 不动）。 -/
+def dirFlip : Dir → Dir
+  | .left => .right
+  | .right => .left
+  | .stay => .stay
+
+theorem dirFlip_dirFlip (d : Dir) : dirFlip (dirFlip d) = d := by cases d <;> rfl
+
+/-- 格局镜像：左右带对调（头格不动）。等价于把**物理带子反向**（`tapeOf_mirCfg`）。 -/
+def mirCfg {Q Γ : Type} (c : Cfg Q Γ) : Cfg Q Γ := ⟨c.state, c.right, c.head, c.left⟩
+
+theorem mirCfg_mirCfg {Q Γ : Type} (c : Cfg Q Γ) : mirCfg (mirCfg c) = c := by
+  obtain ⟨st, l, a, r⟩ := c
+  rfl
+
+/-- 镜像后物理带子 = 原带子的反向。 -/
+theorem tapeOf_mirCfg {Q Γ : Type} (c : Cfg Q Γ) :
+    PvsNP.UnivFinS4.tapeOf (mirCfg c) = (PvsNP.UnivFinS4.tapeOf c).reverse := by
+  obtain ⟨st, l, a, r⟩ := c
+  simp only [mirCfg, PvsNP.UnivFinS4.tapeOf, List.reverse_append, List.reverse_cons,
+    List.reverse_nil, List.reverse_reverse, List.nil_append, List.singleton_append,
+    List.append_assoc]
+
+/-- 移头与镜像交换：`mirCfg (move s l a r d) = move s r a l (dirFlip d)`。 -/
+theorem move_mirCfg {Q Γ : Type} (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ) (r : List Γ)
+    (d : Dir) : mirCfg (M.move s l a r d) = M.move s r a l (dirFlip d) := by
+  cases d with
+  | stay => rfl
+  | left => cases l <;> rfl
+  | right => cases r <;> rfl
+
+/-- 机器镜像：状态集/停机态/空白/输入映射全不变，只把每次转移的方向反转。 -/
+def flipTM {Q Γ : Type} (M : TM Q Γ) : TM Q Γ where
+  start := M.start
+  accept := M.accept
+  reject := M.reject
+  blank := M.blank
+  inp := M.inp
+  δ := fun q a =>
+    match M.δ q a with
+    | (q', a', d) => (q', a', dirFlip d)
+
+/-- 镜像机的 `move` = 原机的 `move`（`move` 只看 `blank`，而 `flipTM` 不动 `blank`）。 -/
+theorem flipTM_move {Q Γ : Type} (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ) (r : List Γ)
+    (d : Dir) : (flipTM M).move s l a r d = M.move s l a r d := by
+  cases d with
+  | stay => rfl
+  | left => cases l <;> rfl
+  | right => cases r <;> rfl
+
+/-- **一步交换**：`(flipTM M).step (mirCfg c) = mirCfg (M.step c)`。 -/
+theorem flipTM_step {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    (flipTM M).step (mirCfg c) = mirCfg (M.step c) := by
+  obtain ⟨st, l, a, r⟩ := c
+  by_cases hc : M.halted (⟨st, l, a, r⟩ : Cfg Q Γ)
+  · have hh : (flipTM M).halted (mirCfg (⟨st, l, a, r⟩ : Cfg Q Γ)) := hc
+    rw [TM.step, if_pos hh, TM.step, if_pos hc]
+  · have hh : ¬ (flipTM M).halted (mirCfg (⟨st, l, a, r⟩ : Cfg Q Γ)) := hc
+    rw [TM.step, if_neg hh, TM.step, if_neg hc]
+    cases hδ : M.δ st a with
+    | mk q' p =>
+      obtain ⟨a', d⟩ := p
+      have hδ' : (flipTM M).δ st a = (q', a', dirFlip d) := by simp only [flipTM, hδ]
+      have eL : (mirCfg (⟨st, l, a, r⟩ : Cfg Q Γ)).left = r := rfl
+      have eR : (mirCfg (⟨st, l, a, r⟩ : Cfg Q Γ)).right = l := rfl
+      have eS : (mirCfg (⟨st, l, a, r⟩ : Cfg Q Γ)).state = st := rfl
+      have eH : (mirCfg (⟨st, l, a, r⟩ : Cfg Q Γ)).head = a := rfl
+      rw [eS, eH, eL, eR, hδ']
+      show (flipTM M).move q' r a' l (dirFlip d) = mirCfg (M.move q' l a' r d)
+      rw [flipTM_move]
+      exact (move_mirCfg M q' l a' r d).symm
+
+/-- **`n` 步交换**：镜像机的 `n` 步 = 原机 `n` 步的镜像。 -/
+theorem flipTM_run {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (n : ℕ) (c : Cfg Q Γ) :
+    (flipTM M).run n (mirCfg c) = mirCfg (M.run n c) := by
+  induction n generalizing c with
+  | zero => rfl
+  | succ n ih =>
+    show (flipTM M).run n ((flipTM M).step (mirCfg c)) = mirCfg (M.run n (M.step c))
+    rw [flipTM_step, ih]
+
+/-- 右移机 = 左移机的镜像（同一个 8 状态表，方向全反）。 -/
+abbrev rshiftTM : TM (Fin 8) Sym4 := flipTM shiftTM
+
+/-- ★ **变长右移（`shiftLeft_run` 的镜像）**：从「头格在块首 `b`、右邻是右标记」的起手格局
+出发，`2|bs|+4` 步内把两块标记之间的内容**整体右移一格**（最左填 `␣`、最右格的值被挤出），
+块两端标记一字不动。结果写成「左移结果的**反向**」——因为镜像机跑的就是反向带子
+（`tapeOf_mirCfg`）：`reverse (mk4 :: (bs ++ [␣]) ++ mk4 :: rest)`，
+即 `rest.reverse ++ mk4 :: (␣ :: bs.reverse) ++ [mk4]`。 -/
+theorem shiftRight_run (b : Sym4) (bs rest : List Sym4) (hb : b ≠ mk4)
+    (hbs : ∀ x ∈ bs, x ≠ mk4) :
+    PvsNP.UnivFinS4.tapeOf ((rshiftTM).run (2 * (bs.length + 1) + 2)
+        ⟨⟨0, by omega⟩, bs ++ (mk4 :: rest), b, [mk4]⟩)
+      = (mk4 :: ((bs ++ [sym0]) ++ (mk4 :: rest))).reverse := by
+  have hrun := flipTM_run shiftTM (2 * (bs.length + 1) + 2)
+    (⟨⟨0, by omega⟩, [mk4], b, bs ++ (mk4 :: rest)⟩ : Cfg (Fin 8) Sym4)
+  rw [show (⟨⟨0, by omega⟩, bs ++ (mk4 :: rest), b, [mk4]⟩ : Cfg (Fin 8) Sym4)
+      = mirCfg ⟨⟨0, by omega⟩, [mk4], b, bs ++ (mk4 :: rest)⟩ from rfl]
+  rw [hrun, tapeOf_mirCfg, shiftLeft_run b bs rest hb hbs]
 
 end UnivFinS6
 end PvsNP
