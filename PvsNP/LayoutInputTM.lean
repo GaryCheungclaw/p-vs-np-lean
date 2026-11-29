@@ -605,13 +605,131 @@ theorem layoutInput_steps_poly (s : SpaceDecider) (g W : ℕ) (x : List Bool)
   nlinarith
 
 
+/-! ## 5. `layoutInput_notHalted`：出口之前不停机（喂 `TM.seq` 用）
+
+用**度量** `rho`：每一非停机步恰好减 1，`sp 0` / `done` 的度量为 0。
+主定理说总步数就是 `rho` 的初值，于是 `t < 总步数` 时读到的状态度量 > 0，不可能是
+接受态 `sp 0`，也不可能是拒绝态 `done`。 -/
+
+/-- 剩余步数（`sw` 格空白的空间相也算进去）；`sp 0` / `done` = 0。 -/
+def rho (sw : ℕ) : LI → ℕ
+  | LI.er c next => c + 1 + rho sw next
+  | LI.bk c w => c + 1 + (if w = [] then sw + 1 else w.length + sw)
+  | LI.wr rest => if rest = [] then sw + 1 else rest.length + sw
+  | LI.sp k => k
+  | LI.done => 0
+
+/-- 非停机步：`rho` 恰好减 1。 -/
+theorem rho_decr (sw : ℕ) (q : LI) (g : ΓH)
+    (h1 : q ≠ LI.sp 0) (h2 : q ≠ LI.done) :
+    rho sw (liδ sw q g).1 = rho sw q - 1 := by
+  cases q with
+  | er c next =>
+    cases c with
+    | zero => simp [liδ, rho]
+    | succ c => simp [liδ, rho]
+  | bk c w =>
+    cases c with
+    | zero =>
+      by_cases hw : w = []
+      · subst hw; simp [liδ, rho]
+      · simp [liδ, rho, hw]
+    | succ c => simp [liδ, rho]
+  | wr rest =>
+    cases rest with
+    | nil => simp [liδ, rho]
+    | cons a as =>
+      cases as with
+      | nil => simp [liδ, rho]
+      | cons b bs => simp [liδ, rho]
+  | sp k =>
+    cases k with
+    | zero => exact absurd rfl h1
+    | succ k => simp [liδ, rho]
+  | done => exact absurd rfl h2
+
+theorem cf_state (q : LI) (L t : List ΓH) : (cf q L t).state = q := by
+  cases t <;> rfl
+
+/-- 非停机时，一步之后的状态就是 `liδ` 的第一分量。 -/
+theorem step_state (st0 : LI) (sw : ℕ) (c : Cfg LI ΓH)
+    (hnh : ¬(liTM st0 sw).halted c) :
+    ((liTM st0 sw).step c).state = (liδ sw c.state c.head).1 := by
+  rcases c with ⟨q, l, a, r⟩
+  simp only [TM.step, TM.halted, liTM] at hnh ⊢
+  cases h : liδ sw q a with
+  | mk q' rest =>
+    cases rest with
+    | mk a' d' =>
+      simp only [hnh, ite_false, h]
+      cases d' <;> cases l <;> cases r <;> rfl
+
+/-- **度量随步数线性下降**：`t ≤ rho` 时，`t` 步后状态的度量是 `初值 - t`。 -/
+theorem run_rho (st : LI) (sw : ℕ) :
+    ∀ (t : ℕ) (c : Cfg LI ΓH), t ≤ rho sw c.state →
+      rho sw ((liTM st sw).run t c).state = rho sw c.state - t
+  | 0, c, _ => rfl
+  | t + 1, c, h => by
+    rw [TM.run_succ]
+    have hIH := run_rho st sw t c (by omega)
+    set c' := (liTM st sw).run t c with hc'
+    have hpos : 0 < rho sw c'.state := by rw [hIH]; omega
+    have h1 : c'.state ≠ LI.sp 0 := by
+      intro hx; rw [hx] at hIH; simp [rho] at hIH; omega
+    have h2 : c'.state ≠ LI.done := by
+      intro hx; rw [hx] at hIH; simp [rho] at hIH; omega
+    have hnh : ¬(liTM st sw).halted c' := by
+      rintro (hx | hx)
+      · exact h1 hx
+      · exact h2 hx
+    rw [step_state st sw c' hnh]
+    rw [rho_decr sw c'.state c'.head h1 h2]
+    rw [hIH]
+    omega
+
+/-- `rho` 初值 = 主定理的步数。 -/
+theorem rho_start (s : SpaceDecider) (sw n : ℕ) :
+    rho sw (LI.er n (LI.bk n (codeWord s))) = 2 * n + 2 + (codeWord s).length + sw := by
+  simp [rho, codeWord_ne_nil s]
+  omega
+
+/-- **`notHalted`（第 4 件附，喂 `TM.seq`）**：出口步数之前，机器一步都没停。 -/
+theorem layoutInput_notHalted (s : SpaceDecider) (sw : ℕ) (x : List Bool) (t : ℕ)
+    (ht : t < 2 * x.length + 2 + (codeWord s).length + sw) :
+    ¬(layoutInput x.length sw s).halted
+      ((layoutInput x.length sw s).run t ((layoutInput x.length sw s).init x)) := by
+  rw [layoutInput_eq, li_init]
+  have h0 : rho sw (LI.er x.length (LI.bk x.length (codeWord s)))
+      = 2 * x.length + 2 + (codeWord s).length + sw := rho_start s sw x.length
+  set c0 := cf (LI.er x.length (LI.bk x.length (codeWord s))) [] (x.map inpB) with hc0
+  have hrun : rho sw ((liTM (LI.er x.length (LI.bk x.length (codeWord s))) sw).run t c0).state
+      = 2 * x.length + 2 + (codeWord s).length + sw - t := by
+    rw [run_rho _ sw t c0 (by rw [hc0, cf_state, h0]; omega)]
+    rw [hc0, cf_state, h0]
+  have hne1 : ((liTM (LI.er x.length (LI.bk x.length (codeWord s))) sw).run t c0).state
+      ≠ LI.sp 0 := by
+    intro hx
+    rw [hx] at hrun
+    simp [rho] at hrun
+    omega
+  have hne2 : ((liTM (LI.er x.length (LI.bk x.length (codeWord s))) sw).run t c0).state
+      ≠ LI.done := by
+    intro hx
+    rw [hx] at hrun
+    simp [rho] at hrun
+    omega
+  rintro (hx | hx)
+  · exact hne1 hx
+  · exact hne2 hx
+
 /-! ## 公理体检 -/
 
 #print axioms PvsNP.LayoutInput.parseInput_spec
 #print axioms PvsNP.LayoutInput.layoutCode_run
 #print axioms PvsNP.LayoutInput.layoutSpace_run
 #print axioms PvsNP.LayoutInput.layoutInput_run
-#print axioms PvsNP.LayoutInput.layoutInput_steps_poly
+#print axioms PvsNP.LayoutInput.layoutInput_notHalted
+#print axioms PvsNP.LayoutInput.rho_decr
 
 end LayoutInput
 end PvsNP
