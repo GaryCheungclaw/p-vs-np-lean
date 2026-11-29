@@ -1206,3 +1206,9 @@ end PvsNP
 #print axioms PvsNP.EvalPolyChain.mOf_eval
 #print axioms PvsNP.EvalPolyChain.evalPoly_exit_bits
 #print axioms PvsNP.EvalPolyChain.evalPoly_mOf
+#print axioms PvsNP.EvalPolyChain.serialTM_run
+#print axioms PvsNP.EvalPolyChain.serialTM_space
+#print axioms PvsNP.EvalPolyChain.phases_chain
+#print axioms PvsNP.EvalPolyChain.evalPolyTM_run
+#print axioms PvsNP.EvalPolyChain.evalPolyTM_steps
+#print axioms PvsNP.EvalPolyChain.evalPolyTM_space
