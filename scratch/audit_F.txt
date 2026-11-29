@@ -168,3 +168,20 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
   ⊆ {propext, Quot.sound}（未用 Classical.choice）。验证：lake env lean PvsNP/AskBranch.lean EXIT=0。
 - 剩：①N 圈循环（askRoundB 接成多问）；②逐查询依赖（现有 run 定理假设 ∀r' 同一子机结论，
   要随输入变得让 S 扫进 r' 并给逐 r' 结论）；③SliceGap / SubAnswerSpec 接线。
+
+# ===== F12 · PvsNP/AskQueryDep.lean（2026-11-29）=====
+- qSub：真子机 TM QS Bool（st/go/acc/rej，blank=false），一步右移扫进查询块、按块首符号判定。
+  qSub_run_yes / qSub_run_no / qSub_run_nil：逐字 + 2 步；结论**随 r' 变**（不再是 ∀r'）。
+- qAsk tru fal = seqBranch qSub (writeAnsB tru fal false) entryT entryF；
+  qAsk_run_yes / _no / _nil：4 = 2+1+1 步，出口写 tru / fal / fal。
+  「前段不停机」用 qSub_early_yes/_no/_nil（j=0 ⇒ st、j=1 ⇒ go）。
+- askRoundB_depends_real：同一台 qAsk true false、同一内层 qSub，查询 true::rest₁ vs c::rest₂(c≠true)
+  ⇒ 出口头格 true / false 且不相等（一般形）+ 三条 by decide 内核直算小例（含空块）。
+- 接口：qAns z = 块首符号（[]⇒false）；qAsk_answer 是 ∀z 闭式（写回符号 = qAns z）；
+  qAns_not_const : ¬∃c, ∀z, qAns z = c —— 越过 F10 的 constOracle 硬否定。
+- 公理实测：#print axioms ⇒ {propext} / {propext, Quot.sound}，未用 Classical.choice；零 sorry。
+- 坑：TM.step 有 [DecidableEq Q] 实例参数 ⇒ show/simp[TM.step,hnh] 匹配失败，用 unfold TM.step。
+      坑：seqBranch_run_bridgeR 的参数序是 (eA)(eR)(hne)(hblank)(c0)(k)…（hne 在 eA/eR 之后）。
+- 剩：①hangHalt_run* 的逐 r' 版（≈40 行，pre_run/run_dispatch_sub 已只吃 hb r'），
+      才能字面接 AskBranch.askRoundB；②SubAnswerSpec 实例（需 Fin k/Fin m 移植 + 空间界 ≈60-90 行）；
+      ③N 圈循环 / SliceGap 接线（不在本棒范围）。
