@@ -36,6 +36,11 @@ T30 留下的开放格是 `ResidualMachine j`（∃ 机器 `B`，`FlipAccept B j
 | `residualMachine_of_modelLang` / `prefixClosed_of_modelLang` | 落地版：同一目标上两者都成立 |
 | **`residual_iff_prefixClosed_of_headClass`** | **双向刻画（首格类）** — T30 那一格在这一类上闭合 |
 | `residual_iff_prefixClosed_of_modelLang` | 双向（具体语言版） |
+| `twoStepTM` + `twoStepTM_run_cons` | **第二族**：长度阈值机（右一步→转身→左一步→接受），`\|s\| ≥ 2` 时 4 步逐字回家 |
+| `twoStepTM_not_reach` | 反例侧：`\|s\| < 2` ⇒ 一步踩新格（宽度 2 > max 1 \|s\|）⇒ 永不等于出口 |
+| `flipAccept_twoStepTM` / **`residualMachine_of_lengthTwo`** | **充分方向（长度阈值族，主定理 2）**：`¬OtmAccept = {\|s\| ≥ 2}` |
+| `prefixClosed_of_lengthTwo` / `residual_iff_prefixClosed_of_lengthTwo` | 同一目标上前缀封闭成立；双向刻画（第二族） |
+| `lengthTwo_not_headObservable` | **第二族不是首格类**（同首格、不同归属）⇒ 真·第二类 |
 | `PrefixSuffGap j := PrefixClosed j → ResidualMachine j` | **残余命题（显式 Prop，未证）** |
 | `prefixSuffGap_of_headClass` / `_of_no_otm` / `_of_all_otm` | 它在首格类 + 常数两端为真（不是空话） |
 | `prefixClosed_jWalk_false` | **`PrefixClosed jWalk` 是假命题** ── 反例只打必要性的逆 |
@@ -47,6 +52,21 @@ T30 留下的开放格是 `ResidualMachine j`（∃ 机器 `B`，`FlipAccept B j
 `OtmAccept j = {s | s = [] ∨ s 的头是 false}`：**前缀封闭**（`modelLang_prefixClosed`），
 **不是常数**（`OtmAccept j [false]` 真、`OtmAccept j [true]` 假）。所以 §1 的双向刻画落在
 一个真实的、非退化点上：**在这一族上「必要性 + 充分性」都成立**，T30 的开放格闭合。
+
+## 2.5 第二类充分性：长度阈值（`PvsNP.PrefixSuff.twoStepTM`）
+
+`¬OtmAccept j = {s | 2 ≤ |s|}`（即 `OtmAccept j = {|s| ≤ 1}`，前缀封闭）。机器
+`twoStepTM : TM (Fin 6) (Option Bool)`：`0 --right--> 1 --stay--> 2 --left--> 3 --stay--> 4(=accept)`。
+
+* `|s| ≥ 2`：那一步 `right` 踩的是**已记录格** ⇒ 四步之后逐字回到 `homeAt accept s`
+  （`twoStepTM_run_cons`，对 `s = b1 :: b2 :: rest` 直接算）；
+* `|s| < 2`：那一步踩进**新格**，宽度 `2 > max 1 |s|` ⇒ `no_reach_of_width_gt` 给出
+  **此后永远到不了出口**（`twoStepTM_not_reach`）——「拒绝 = 死掉」。
+* `lengthTwo_not_headObservable`：`[true]`（∈ `OtmAccept`）与 `[true,true]`（∉）**首格相同**，
+  所以这一族**不可能**由首格判定 ⇒ 它是超出 §3 的真·第二类。
+
+于是 T30 那一格在**两个互不包含的非平凡族**上闭合（首格族 / 长度阈值族），
+而全称形式仍卡在 §3 的语义门槛（空间恰为 `|s|` 的原地识别）。
 
 ## 3. 全称形式为什么不写（机制，不是技巧）
 

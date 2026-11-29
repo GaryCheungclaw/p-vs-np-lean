@@ -13,7 +13,8 @@ T25 给了它的**必要性**：`ResidualMachine j → OtmAccept j` 非空前缀
 |---|---|
 | `PrefixClosed` 的精确定义 + 与「补集对追加封闭」逐点等价 | ✅ 定理（§1）|
 | 必要性：`ResidualMachine j → PrefixClosed j` | ✅ 定理（§2，T25 的直接读法）|
-| 充分性**在一类非平凡目标上成立**：`¬OtmAccept` 只依赖**首格**时 | ✅ 定理（§3–§4）|
+| 充分性**在第一类非平凡目标上成立**：`¬OtmAccept` 只依赖**首格**时 | ✅ 定理（§3–§4）|
+| 充分性**在第二类非平凡目标上成立**：`¬OtmAccept = {2 ≤ |s|}`（靠「死掉」拒绝）| ✅ 定理（§5.5）|
 | 充分性**在那一类上是双向刻画**：`ResidualMachine j ↔ PrefixClosed j` | ✅ 定理（§5）|
 | 充分性**全称形式** `PrefixClosed j → ResidualMachine j` | ❌ **未证，且本文件论证它不能靠「前缀封闭」单独证**（§6）|
 
@@ -327,6 +328,192 @@ theorem residual_iff_prefix_closed {j : ℕ} (f : Option Bool → Bool)
     ResidualMachine j ↔ PrefixClosed j :=
   residual_iff_prefixClosed_of_headClass f h
 
+/-! ## §5.5 第二类非平凡充分性：**长度阈值**（靠「死掉」表达拒绝）
+
+首格类能成立，是因为机器**不需要读末尾**。这里给出一个**完全不同机制**的族：
+`¬OtmAccept j = {s | 2 ≤ |s|}`（即 `OtmAccept j = {|s| ≤ 1}`，前缀封闭）。
+这台机器：**右一步 → 转身 → 左一步 → 接受**。要点：
+
+* `|s| ≥ 2` 时那一「右一步」踩的是**已记录格**，宽度守恒 ⇒ 四步之后**逐字**回到 `homeAt accept s`；
+* `|s| < 2` 时那一「右一步」踩进**新格**，宽度 `2 > max 1 |s|` ⇒ 由 `no_reach_of_width_gt`
+  **此后永远到不了出口** —— 这就是「拒绝 = 死掉」。
+
+所以这一族**不是**首格可观察的（§5.5 末尾 `lengthTwo_not_headObservable` 把它证成定理），
+它是真正第二类的充分性实例。 -/
+
+/-- 长度阈值机（`Q = Fin 6`）：`0 → 1 → 2 → 3 → 4(=accept)`。 -/
+def twoStepTM : TM (Fin 6) (Option Bool) where
+  start := 0
+  accept := 4
+  reject := 5
+  blank := none
+  inp := some
+  δ := fun q a =>
+    if q = 0 then (1, a, Dir.right)
+    else if q = 1 then (2, a, Dir.stay)
+    else if q = 2 then (3, a, Dir.left)
+    else if q = 3 then (4, a, Dir.stay)
+    else (q, a, Dir.stay)
+
+/-- 起点格局不停机。 -/
+theorem twoStepTM_not_halted (s : List Bool) :
+    ¬ twoStepTM.halted (homeAt twoStepTM.start s) := by
+  have hst : (homeAt twoStepTM.start s).state = twoStepTM.start :=
+    PvsNP.EnumLoop.homeAt_state_self _ _
+  intro h
+  rcases h with h1 | h2
+  · rw [h1] at hst; exact absurd hst (by simp [twoStepTM])
+  · rw [h2] at hst; exact absurd hst (by simp [twoStepTM])
+
+/-- **正例轨迹**：`|s| ≥ 2` 时四步回到出口，逐字。 -/
+theorem twoStepTM_run_cons (b1 b2 : Bool) (rest : List Bool) :
+    twoStepTM.run 4 (homeAt twoStepTM.start (b1 :: b2 :: rest))
+      = homeAt twoStepTM.accept (b1 :: b2 :: rest) := by
+  have h1 : twoStepTM.step (homeAt twoStepTM.start (b1 :: b2 :: rest))
+      = ⟨(1 : Fin 6), [some b1, none], some b2, rest.map some⟩ := by
+    have hnh := twoStepTM_not_halted (b1 :: b2 :: rest)
+    unfold TM.step
+    rw [if_neg hnh]
+    simp [twoStepTM, TM.move, EnumLoop.homeAt_cons, PvsNP.Count.pack]
+  have h2 : twoStepTM.step ⟨(1 : Fin 6), [some b1, none], some b2, rest.map some⟩
+      = ⟨(2 : Fin 6), [some b1, none], some b2, rest.map some⟩ := by
+    simp [TM.step, TM.halted, TM.move, twoStepTM]
+  have h3 : twoStepTM.step ⟨(2 : Fin 6), [some b1, none], some b2, rest.map some⟩
+      = ⟨(3 : Fin 6), [none], some b1, some b2 :: rest.map some⟩ := by
+    simp [TM.step, TM.halted, TM.move, twoStepTM]
+  have h4 : twoStepTM.step ⟨(3 : Fin 6), [none], some b1, some b2 :: rest.map some⟩
+      = ⟨(4 : Fin 6), [none], some b1, some b2 :: rest.map some⟩ := by
+    simp [TM.step, TM.halted, TM.move, twoStepTM]
+  show twoStepTM.run 0 (twoStepTM.step (twoStepTM.step (twoStepTM.step
+      (twoStepTM.step (homeAt twoStepTM.start (b1 :: b2 :: rest))))))
+      = homeAt twoStepTM.accept (b1 :: b2 :: rest)
+  rw [h1, h2, h3, h4]
+  simp [TM.run, EnumLoop.homeAt_cons, PvsNP.Count.pack, twoStepTM]
+
+/-- **反例：一步就踩进新格**（`|s| < 2` 时第 1 步宽度 `2 > max 1 |s|`）。 -/
+theorem twoStepTM_step_width_nil :
+    PvsNP.UniversalSim.Cfg.width
+        (twoStepTM.step (⟨twoStepTM.start, [none], none, []⟩ : Cfg (Fin 6) (Option Bool)))
+      = 2 := by
+  have h : twoStepTM.step (⟨twoStepTM.start, [none], none, []⟩ : Cfg (Fin 6) (Option Bool))
+      = ⟨(1 : Fin 6), [none, none], none, []⟩ := by
+    have hnh : ¬ twoStepTM.halted
+        (⟨twoStepTM.start, [none], none, []⟩ : Cfg (Fin 6) (Option Bool)) := by
+      simp [TM.halted, twoStepTM]
+    unfold TM.step
+    rw [if_neg hnh]
+    simp [twoStepTM, TM.move]
+  rw [h]
+  simp [PvsNP.UniversalSim.Cfg.width]
+
+theorem twoStepTM_step_width_single (b : Bool) :
+    PvsNP.UniversalSim.Cfg.width
+        (twoStepTM.step (⟨twoStepTM.start, [none], some b, []⟩ : Cfg (Fin 6) (Option Bool)))
+      = 2 := by
+  have h : twoStepTM.step (⟨twoStepTM.start, [none], some b, []⟩ : Cfg (Fin 6) (Option Bool))
+      = ⟨(1 : Fin 6), [some b, none], none, []⟩ := by
+    have hnh : ¬ twoStepTM.halted
+        (⟨twoStepTM.start, [none], some b, []⟩ : Cfg (Fin 6) (Option Bool)) := by
+      simp [TM.halted, twoStepTM]
+    unfold TM.step
+    rw [if_neg hnh]
+    simp [twoStepTM, TM.move]
+  rw [h]
+  simp [PvsNP.UniversalSim.Cfg.width]
+
+/-- **反例侧主引理**：`|s| < 2` ⇒ 永远到不了出口。 -/
+theorem twoStepTM_not_reach {s : List Bool} (hs : s.length < 2) :
+    ∀ t : ℕ, twoStepTM.run t (homeAt twoStepTM.start s) ≠ homeAt twoStepTM.accept s := by
+  have hw : max 1 s.length < PvsNP.UniversalSim.Cfg.width
+      (twoStepTM.run 1 (homeAt twoStepTM.start s)) := by
+    cases s with
+    | nil =>
+      show max 1 ([] : List Bool).length < PvsNP.UniversalSim.Cfg.width
+        (twoStepTM.step (homeAt twoStepTM.start ([] : List Bool)))
+      rw [show homeAt twoStepTM.start ([] : List Bool)
+          = (⟨twoStepTM.start, [none], none, []⟩ : Cfg (Fin 6) (Option Bool)) from rfl,
+        twoStepTM_step_width_nil]
+      simp
+    | cons b r =>
+      cases r with
+      | nil =>
+        show max 1 [b].length < PvsNP.UniversalSim.Cfg.width
+          (twoStepTM.step (homeAt twoStepTM.start [b]))
+        rw [show homeAt twoStepTM.start [b]
+            = (⟨twoStepTM.start, [none], some b, []⟩ : Cfg (Fin 6) (Option Bool)) from rfl,
+          twoStepTM_step_width_single b]
+        simp
+      | cons b2 rest => simp at hs
+  intro t
+  cases t with
+  | zero =>
+    intro hh
+    have h0 : twoStepTM.run 0 (homeAt twoStepTM.start s) = homeAt twoStepTM.start s := rfl
+    rw [h0] at hh
+    have hst : (homeAt twoStepTM.start s).state = twoStepTM.start :=
+      PvsNP.EnumLoop.homeAt_state_self _ _
+    rw [hh] at hst
+    have hacc : (homeAt twoStepTM.accept s).state = twoStepTM.accept :=
+      PvsNP.EnumLoop.homeAt_state_self _ _
+    rw [hacc] at hst
+    exact absurd hst (by simp [twoStepTM])
+  | succ t => exact no_reach_of_width_gt twoStepTM (s := s) (t := 1) hw (t + 1) (by omega)
+
+/-- **`FlipAccept`（长度阈值族）**。 -/
+theorem flipAccept_twoStepTM (j : ℕ)
+    (h : ∀ s : List Bool, ¬ OtmAccept j s ↔ 2 ≤ s.length) :
+    FlipAccept twoStepTM j := by
+  intro m s _
+  by_cases hs : 2 ≤ s.length
+  · have hns : ¬ OtmAccept j s := (h s).mpr hs
+    refine ⟨fun _ => hns, fun _ => ?_⟩
+    cases s with
+    | nil => simp at hs
+    | cons b1 r =>
+      cases r with
+      | nil => simp at hs
+      | cons b2 rest => exact ⟨4, twoStepTM_run_cons b1 b2 rest⟩
+  · have hnr : ¬ ∃ t, twoStepTM.run t (homeAt twoStepTM.start s)
+        = homeAt twoStepTM.accept s := by
+      rintro ⟨t, ht⟩
+      exact twoStepTM_not_reach (by omega) t ht
+    have hotm : OtmAccept j s := by
+      by_contra hns
+      exact hs ((h s).mp hns)
+    exact ⟨fun hh => (hnr hh).elim, fun hns => absurd hotm hns⟩
+
+/-- **充分方向（长度阈值族，主定理 2）**。 -/
+theorem residualMachine_of_lengthTwo {j : ℕ}
+    (h : ∀ s : List Bool, ¬ OtmAccept j s ↔ 2 ≤ s.length) : ResidualMachine j :=
+  ⟨Fin 6, inferInstance, twoStepTM, flipAccept_twoStepTM j h⟩
+
+/-- 同一目标上前缀封闭成立（`OtmAccept = {|s| ≤ 1}`）。 -/
+theorem prefixClosed_of_lengthTwo {j : ℕ}
+    (h : ∀ s : List Bool, OtmAccept j s ↔ s.length ≤ 1) : PrefixClosed j := by
+  intro s extra hs hacc
+  rw [h (s ++ extra)] at hacc
+  rw [h s]
+  simp only [List.length_append] at hacc ⊢
+  omega
+
+/-- **双向（长度阈值族）**：T30 那一格在第二类目标上同样闭合。 -/
+theorem residual_iff_prefixClosed_of_lengthTwo {j : ℕ}
+    (h : ∀ s : List Bool, OtmAccept j s ↔ s.length ≤ 1) :
+    ResidualMachine j ↔ PrefixClosed j := by
+  refine ⟨fun hr => prefixClosed_of_residual hr, fun _ => ?_⟩
+  exact residualMachine_of_lengthTwo (fun s => by rw [h s]; simp; omega)
+
+/-- **这一族确实不是首格类**：长度阈值语言不可能由首位符号判定。
+所以 §5.5 是**超出** §3 的充分性实例（不是同一件事换名字）。 -/
+theorem lengthTwo_not_headObservable {j : ℕ}
+    (h : ∀ s : List Bool, OtmAccept j s ↔ s.length ≤ 1) :
+    ¬ ∃ f : Option Bool → Bool, ∀ s : List Bool, ¬ OtmAccept j s ↔ f (headSym s) = true := by
+  rintro ⟨f, hf⟩
+  have hsingle : OtmAccept j [true] := by rw [h]; simp
+  have hne : ¬ (f (some true) = true) := fun hft => (hf [true]).mpr hft hsingle
+  have hdouble : ¬ OtmAccept j [true, true] := by rw [h]; simp
+  exact hne ((hf [true, true]).mp hdouble)
+
 /-! ## §6 全称充分性：精确残余命题（**本文件不证**，并说明为什么不是「差一条引理」）
 
 下面这条 `PrefixSuffGap j` 就是 T30 那一格的反方向，逐字：
@@ -427,6 +614,13 @@ end PvsNP
 #print axioms PvsNP.PrefixSuff.prefixSuffGap_of_headClass
 #print axioms PvsNP.PrefixSuff.prefixSuffGap_of_no_otm
 #print axioms PvsNP.PrefixSuff.prefixSuffGap_of_all_otm
+#print axioms PvsNP.PrefixSuff.twoStepTM_run_cons
+#print axioms PvsNP.PrefixSuff.twoStepTM_not_reach
+#print axioms PvsNP.PrefixSuff.flipAccept_twoStepTM
+#print axioms PvsNP.PrefixSuff.residualMachine_of_lengthTwo
+#print axioms PvsNP.PrefixSuff.prefixClosed_of_lengthTwo
+#print axioms PvsNP.PrefixSuff.residual_iff_prefixClosed_of_lengthTwo
+#print axioms PvsNP.PrefixSuff.lengthTwo_not_headObservable
 #print axioms PvsNP.PrefixSuff.prefix_sufficient
 #print axioms PvsNP.PrefixSuff.residual_iff_prefix_closed
 #print axioms PvsNP.PrefixSuff.prefixClosed_jWalk_false
