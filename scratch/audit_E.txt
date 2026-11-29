@@ -225,3 +225,15 @@ PvsNP.Whole2.hrest_padded_of_cells — ★ hrest 可证版（数据即桥串时 
 decide 对账（W=4, v=1, t=[(2,false),(0,false)]）：hdrRightP = o z w o o o o z o z w w；drop 8 = o z w w = encCellsW 4 [(0,false)]（头 o）
 PvsNP.Whole2.run_from_hdr — ★ 整趟（一般出口右文 Hd）：入口 tail ++ s :: o :: Hd，终态/步数与 whole2_run 同
 PvsNP.Whole2.whole2_run_aligned — ★ 垫片口径整趟：入口 o :: hdrRightP，hrest 退化为纯格子表等式
+===== E16 · 跨线接缝（E 侧整趟出口 ↔ D 侧 Horner 入口）=====
+文件 PvsNP/CrossSeam.lean（新）；lake env lean 全绿；零 sorry/admit；公理 ⊆ [propext, Classical.choice, Quot.sound]
+⚠️ 需要 set_option synthInstance.maxSize 4000（whole2 的 10 层 Sum 状态空间 DecidableEq，2000 不够）
+PvsNP.CrossSeam.embSym_inj — ΓL(Fin7) ↪ ΓH(Fin10)：z↦hz o↦1 s↦hx x↦4 w↦hw y↦5 t↦6
+PvsNP.CrossSeam.eExit_shape — ★ E 侧整趟出口 = (eExitLeft, z, eExitRight)（= whole2_run_aligned，定义相等）
+PvsNP.CrossSeam.dEntry_shape — roundIn a n L = cfH 0 L (dEntryRight a n)（rfl）
+PvsNP.CrossSeam.crossSeam_gap — ★ 偏移 a = W-mb-2：E 侧 hz，D 侧 hx
+PvsNP.CrossSeam.crossSeam_ne — ★ 两带不相等（hz ≠ hx）；差一块：E 的 z^{mb+3} vs D 的 hx :: hw^{mb+1} ++ [hz]（同长 mb+3）
+PvsNP.CrossSeam.bridgeThenEval_run — ★ 条件式闭环：sh 把 c 带到 roundIn a n L' ⇒ 出口 cfH 9 (hz :: …) ∧ halted ∧ 步数 shSteps + arbSteps
+PvsNP.CrossSeam.bridgeThenEval_run_seam — 具体版（c = seamIn）
+decide：W=4,mb=2 → embList(w^0 ++ z^5) = hz^5；[0]? = hz vs dEntryRight 0 1 [0]? = hx；W=5 → [1]? 同理
+剩：seamSh（ΓH 上状态型 ℕ 的定宽原地改写机 hz^{mb+3} → hx :: hw^{mb+1} ++ [hz]，2(mb+3)+O(1) 步）
