@@ -317,9 +317,9 @@ theorem simStep_copy_lt {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
       ((copyD w (s : ℕ) a).2.1) r ((copyD w (s : ℕ) a).2.2)
   refine PvsNP.UnivFinS3.cfg_ext ?_ ?_ ?_ ?_
   · simp [move_state, copyFreeStep]
-  · first | exact hm.1 | simpa [copyFreeStep] using hm.1
-  · first | exact hm.2.1 | simpa [copyFreeStep] using hm.2.1
-  · first | exact hm.2.2 | simpa [copyFreeStep] using hm.2.2
+  · exact hm.1
+  · exact hm.2.1
+  · exact hm.2.2
 
 /-- **搬运相位的最后一步**：计数器满 ⇒ 同一步进位到下一相位，计数器归零。 -/
 theorem simStep_copy_wrap {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
@@ -339,9 +339,9 @@ theorem simStep_copy_wrap {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
       ((copyD w (s : ℕ) a).2.1) r ((copyD w (s : ℕ) a).2.2)
   refine PvsNP.UnivFinS3.cfg_ext ?_ ?_ ?_ ?_
   · simp [move_state, copyFreeStep]
-  · first | exact hm.1 | simpa [copyFreeStep] using hm.1
-  · first | exact hm.2.1 | simpa [copyFreeStep] using hm.2.1
-  · first | exact hm.2.2 | simpa [copyFreeStep] using hm.2.2
+  · exact hm.1
+  · exact hm.2.1
+  · exact hm.2.2
 
 /-- **移头相位的一步**：一步 = `moveFreeStep`，然后回相位 `0`（计数器归零）。
 `hs2`/`hs3` 排除「正好撞上接受/拒绝态」的两个内层值。 -/
@@ -492,6 +492,26 @@ theorem simStep_run {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) (c₀ : Cfg (Fin (3 * w 
   rw [show (⟨0 + 1 + 1 + 1 + 1 + 1, by omega⟩ : Fin 6) = ⟨5, by omega⟩ from by apply Fin.ext; rfl]
   exact simStep_move (w := w) (d := d) hwd (fivePasses w d c₀).state 0 (by omega) hs2 hs3
     (fivePasses w d c₀).left (fivePasses w d c₀).head (fivePasses w d c₀).right
+
+/-! ### §3.3 一趟搬运的闭式（§4 的「模布局」版本） -/
+
+/-- **一趟搬运**：从相位 `0` 跑满 `passSteps w d` 步（不停机的前提下）＝
+相位 `1`、计数器 `0`、带子 = `copySpanTM w` 跑同样步数的结果。
+
+这是 §4 `simStepTape` 能给出的最强形式：五趟**不能**串成一次 `run`，
+因为 `copySpan_run` 收尾头格是 `none`，第二趟在状态 `0` 读到 `none` 会走
+`copyD_zero_none → ⟨1⟩`（接受态）——见 NOTES §5 的布局代价。 -/
+theorem simStep_firstPass {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
+    (c : Cfg (Fin (3 * w + 5)) (Option Bool))
+    (h : ∀ i < passSteps w d, ¬ (copySpanTM w).halted ((copySpanTM w).run i c)) :
+    (simStepTM w d hwd).run (passSteps w d)
+        ⟨(⟨0, by omega⟩, c.state, ⟨0, by omega⟩), c.left, c.head, c.right⟩
+      = ⟨(⟨1, by omega⟩, ((copySpanTM w).run (passSteps w d) c).state, ⟨0, by omega⟩),
+          ((copySpanTM w).run (passSteps w d) c).left,
+          ((copySpanTM w).run (passSteps w d) c).head,
+          ((copySpanTM w).run (passSteps w d) c).right⟩ := by
+  rw [simStep_copy_pass (w := w) (d := d) hwd (p := 0) (by omega) c.state c.left c.head c.right]
+  rw [copyFreeStep_run (w := w) (passSteps w d) c h]
 
 /-! ### §3.2 空间账：一步最多多占一格 -/
 
