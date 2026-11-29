@@ -1,0 +1,39 @@
+# E1 · PvsNP/SimLoopTM.lean 审计（2026-11-29，HEAD 前 6c11876）
+# 格式：名字 — 说明
+
+PvsNP.SimLoop.idTM — 出口哑机（start=accept=reject=0，从不跑）
+PvsNP.SimLoop.simLoopTM — 主循环机 = HT.branchLoop idTM STEP HT.start（测试→继续/停→一步→跳回）
+PvsNP.SimLoop.up — 抬进循环机（状态进 inl，带子三格原样）
+PvsNP.SimLoop.exitCfg — 出口格局（状态 inr (inl 0) = 接受态）
+PvsNP.SimLoop.simLoopTM_start/accept/reject/blank — 循环机四条状态常量
+PvsNP.SimLoop.bl_not_halted_inl — branchLoop 的 inl 侧永不停机
+PvsNP.SimLoop.bl_delta_inl/accept/reject — branchLoop 的 inl 侧 δ 三条
+PvsNP.SimLoop.bl_step_inl — branchLoop 在 M 未停时与 M 单步同步
+PvsNP.SimLoop.bl_step_accept — M 接受 → 交带 Nok.start（同带子）
+PvsNP.SimLoop.bl_step_reject — M 拒绝 → 交带 Nno.start（同带子）
+PvsNP.SimLoop.bl_run_inl — branchLoop 在 M 未停区间逐字跟走（整趟）
+PvsNP.SimLoop.LoopSpec — 接口束（STEP/HT/ht/hs/b/entry + 8 条逐格前提）
+PvsNP.SimLoop.LoopSpec.sim — 循环机本体
+PvsNP.SimLoop.LoopSpec.unit — 一圈步数 = ht + 1 + hs + 1
+PvsNP.SimLoop.LoopSpec.cost — 总步数闭式 = b * unit + (ht + 1)
+PvsNP.SimLoop.LoopSpec.cost_eq — cost = b * (ht + 2 + hs) + (ht + 1)（ring）
+PvsNP.SimLoop.LoopSpec.run_test — 测试段 ht 步停在 HT.reject（带子不动）
+PvsNP.SimLoop.LoopSpec.run_handoff — 交接 1 步：HT.reject → inr (inr STEP.start)
+PvsNP.SimLoop.LoopSpec.run_step — 仿真段 hs 步停在 inr (inr STEP.accept)，带子 = entry (i+1)
+PvsNP.SimLoop.LoopSpec.run_iter — 整一圈 unit 步：entry i → entry (i+1)
+PvsNP.SimLoop.LoopSpec.run_rounds — k 圈到 entry k（k ≤ b，induction）
+PvsNP.SimLoop.LoopSpec.run — 主定理：run cost = exitCfg (entry b)，带子逐字 = 内层 b 步后
+PvsNP.SimLoop.LoopSpec.inl_not_halted — inl 那一侧永不是停机态
+PvsNP.SimLoop.LoopSpec.test_seg_noHalt — 测试段 j < ht 不停机
+PvsNP.SimLoop.LoopSpec.test_end_noHalt — 测试结束那一格不停机
+PvsNP.SimLoop.LoopSpec.handoff_end_noHalt — 交接后 inr (inr STEP.start) 不停机
+PvsNP.SimLoop.LoopSpec.step_seg_noHalt — 仿真段 ht+1+j（j < hs）不停机
+PvsNP.SimLoop.LoopSpec.step_end_noHalt — 仿真结束 inr (inr STEP.accept) 不停机
+PvsNP.SimLoop.LoopSpec.run_iter_noHalt — 一整圈（j < unit）不停机
+PvsNP.SimLoop.LoopSpec.noHalt_prefix — 前 k 圈（j < k*unit）不停机
+PvsNP.SimLoop.LoopSpec.noHalt — 整趟 cost 步（j < cost）不停机
+PvsNP.SimLoop.Toy.HT — 停机测试机（读头一格：x→accept，别的→reject，1 步）
+PvsNP.SimLoop.Toy.STEP — 一步仿真机（o→写 o 右移，x→原地接受，1 步）
+PvsNP.SimLoop.Toy.entry — 内层第 i 步后带子（i=0,1 头在 o；i=2 头在 x）
+PvsNP.SimLoop.Toy.spec — LoopSpec 实例（b=2，每格 decide/rfl 真证）
+example ×3 — unit=4 / cost=10 / run 10 步逐格核对（真跑）
