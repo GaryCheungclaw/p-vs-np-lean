@@ -575,5 +575,150 @@ theorem loopOTM_accepts_state {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option B
     rfl
 
 
+
+/-! ## 6. 整链的接受判据（`oracle` 语义） -/
+
+/-- `orun` 对步数可加。 -/
+theorem orun_add {Q Γ : Type} [DecidableEq Q] (M : OTM Q Γ) (O : List Bool → Bool) :
+    ∀ (a b : ℕ) (c : OCfg Q Γ), M.orun O (a + b) c = M.orun O b (M.orun O a c)
+  | 0, b, c => by simp [OTM.orun]
+  | a + 1, b, c => by
+    rw [Nat.succ_add, OTM.orun]
+    exact orun_add M O a b (M.ostep O c)
+
+/-- 三级 `embR` 的演化：整链在循环域里与 `loopOTM` 同步（无条件，含询问）。 -/
+theorem chainOTMRaw_run_emb3 {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) (A : List Bool → Bool) (t : ℕ)
+    (c : OCfg (Qb ⊕ Fin 6) (Option Bool)) :
+    (chainOTMRaw B l m).orun A t (OSeq.embR (OSeq.embR (OSeq.embR c)))
+      = OSeq.embR (OSeq.embR (OSeq.embR ((EnumLoopOracle.loopOTM B).orun A t c))) := by
+  rw [OSeqProof.run_embR (M := (encInputTMF m (l.flatMap CodeBits.unary)).toOTM)
+    (N := chainOTMRest B l) (hbl := rfl) A _ t]
+  rw [OSeqProof.run_embR (M := (EnumLoop.stripTM l.length).toOTM)
+    (N := closeOTM B) (hbl := rfl) A _ t]
+  rw [OSeqProof.run_embR (M := (EnumLoop.padBlankTM).toOTM)
+    (N := EnumLoopOracle.loopOTM B) (hbl := rfl) A _ t]
+
+/-- 整链三层 `embR` 之后的状态投影（`rfl`）。 -/
+theorem emb3_chain_state {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) (c : OCfg (Qb ⊕ Fin 6) (Option Bool)) :
+    (OSeq.embR (OSeq.embR (OSeq.embR c))).cfg.state
+      = (Sum.inr (Sum.inr (Sum.inr c.cfg.state)) :
+          Fin (2 * (encWord m (l.flatMap CodeBits.unary)).length + 6) ⊕
+            (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))) := rfl
+
+/-- 链的接受态与三层 `embR` 型的任何状态都不等。 -/
+theorem emb3_state_ne_chainAccept {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) (c : OCfg (Qb ⊕ Fin 6) (Option Bool))
+    (hs : ∀ q : Fin 6, c.cfg.state ≠ Sum.inr q) :
+    (OSeq.embR (OSeq.embR (OSeq.embR c))).cfg.state ≠ (chainOTMRaw B l m).accept := by
+  intro h
+  rw [emb3_chain_state (B := B) l m, chainOTMRaw_accept] at h
+  have h3 := (Sum.inr.injEq _ _).mp ((Sum.inr.injEq _ _).mp ((Sum.inr.injEq _ _).mp h))
+  exact absurd h3 (hs 4)
+
+/-- **整链接受 ⟺ 存在长度 `m` 的被拒候选**（`B` 可以是 `OTM`，内层问 `A`）。 -/
+theorem chainOTM_accepts_iff {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m : ℕ) (hm : 1 ≤ m) (hl : l ≠ [])
+    (A : List Bool → Bool) (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject) (haskA : B.ask ≠ B.accept)
+    (haskR : B.ask ≠ B.reject) (hwrA : ∀ g, B.wr B.accept g = none)
+    (hwrR : ∀ g, B.wr B.reject g = none) (b : ℕ)
+    (hc : EnumLoopOracle.CleanHaltsB_O B A m b) (x : List Bool) :
+    (∃ T : ℕ, ((chainOTM B l m).orun A T ((chainOTM B l m).oinit x)).cfg.state
+        = (chainOTM B l m).accept)
+      ↔ x ∈ rejectedCandLangO B A m := by
+  -- 换到 `⊕` 形
+  have hraw :
+      (∃ T : ℕ, ((chainOTM B l m).orun A T ((chainOTM B l m).oinit x)).cfg.state
+          = (chainOTM B l m).accept)
+      ↔ (∃ T : ℕ, ((chainOTMRaw B l m).orun A T ((chainOTMRaw B l m).oinit x)).cfg.state
+          = (chainOTMRaw B l m).accept) := by
+    constructor
+    · rintro ⟨T, hT⟩
+      refine ⟨T, ?_⟩
+      rw [OTMProof.reindex_oinit, OTMProof.reindex_orun] at hT
+      exact (stateEquiv (Qb := Qb) m (l.flatMap CodeBits.unary) l.length).injective hT
+    · rintro ⟨T, hT⟩
+      refine ⟨T, ?_⟩
+      rw [OTMProof.reindex_oinit, OTMProof.reindex_orun]
+      exact congrArg (stateEquiv (Qb := Qb) m (l.flatMap CodeBits.unary) l.length) hT
+  rw [hraw]
+  -- 前缀分解
+  obtain ⟨PL, PH, PR, hprefix, hpad⟩ := chainOTMRaw_orun_prefix B l m hm hl A x
+  set EP : OCfg (Qb ⊕ Fin 6) (Option Bool) :=
+    ⟨(⟨(Sum.inl B.start : Qb ⊕ Fin 6), PL, PH, PR⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool)), []⟩ with hEPdef
+  set EC : OCfg (Qb ⊕ Fin 6) (Option Bool) :=
+    ⟨homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false), []⟩ with hECdef
+  have hpadEP : Padded EC.cfg EP.cfg := by rw [hEPdef, hECdef]; exact hpad
+  have hbufEP : EP.buf = EC.buf := by rw [hEPdef, hECdef]
+  have hprefix' : (chainOTMRaw B l m).orun A (prefixTime l m x) ((chainOTMRaw B l m).oinit x)
+      = OSeq.embR (OSeq.embR (OSeq.embR EP)) := hprefix
+  -- 前缀后的演化
+  have hevolve : ∀ t : ℕ, (chainOTMRaw B l m).orun A (prefixTime l m x + t)
+      ((chainOTMRaw B l m).oinit x)
+      = OSeq.embR (OSeq.embR (OSeq.embR ((EnumLoopOracle.loopOTM B).orun A t EP))) := by
+    intro t
+    rw [orun_add, hprefix', chainOTMRaw_run_emb3]
+  constructor
+  · rintro ⟨T, hT⟩
+    rcases Nat.lt_or_ge T (prefixTime l m x) with hlt | hge
+    · -- 前缀内：接受态冻结 ⇒ 前缀末端也是接受态，与前缀末端形（三层 `inr`）矛盾
+      exfalso
+      have hstep : (chainOTMRaw B l m).orun A (prefixTime l m x) ((chainOTMRaw B l m).oinit x)
+          = (chainOTMRaw B l m).orun A T ((chainOTMRaw B l m).oinit x) := by
+        have hadd : T + (prefixTime l m x - T) = prefixTime l m x :=
+          Nat.add_sub_of_le (Nat.le_of_lt hlt)
+        calc (chainOTMRaw B l m).orun A (prefixTime l m x) ((chainOTMRaw B l m).oinit x)
+            = (chainOTMRaw B l m).orun A (T + (prefixTime l m x - T))
+                ((chainOTMRaw B l m).oinit x) := by rw [hadd]
+          _ = (chainOTMRaw B l m).orun A (prefixTime l m x - T)
+                ((chainOTMRaw B l m).orun A T ((chainOTMRaw B l m).oinit x)) :=
+              orun_add (chainOTMRaw B l m) A T (prefixTime l m x - T) _
+          _ = (chainOTMRaw B l m).orun A T ((chainOTMRaw B l m).oinit x) :=
+              OTM.orun_of_halted (M := chainOTMRaw B l m) A (Or.inl hT) _
+      have hacc : (OSeq.embR (OSeq.embR (OSeq.embR EP))).cfg.state
+          = (chainOTMRaw B l m).accept := by
+        rw [← hprefix', hstep]
+        exact hT
+      refine emb3_state_ne_chainAccept B l m EP ?_ hacc
+      rw [hEPdef]
+      intro q
+      simp
+    · obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le hge
+      rw [hevolve t] at hT
+      have hloop : ((EnumLoopOracle.loopOTM B).orun A t EP).cfg.state
+          = (EnumLoopOracle.loopOTM B).accept := by
+        rw [emb3_chain_state (B := B) l m, chainOTMRaw_accept] at hT
+        exact (Sum.inr.injEq _ _).mp ((Sum.inr.injEq _ _).mp
+          ((Sum.inr.injEq _ _).mp hT))
+      have hcanon : ((EnumLoopOracle.loopOTM B).orun A t EC).cfg.state
+          = (EnumLoopOracle.loopOTM B).accept :=
+        (paddedO_orun_state (EnumLoopOracle.loopOTM B)
+          (show (EnumLoopOracle.loopOTM B).blank = none from rfl) A t hpadEP hbufEP).symm.trans hloop
+      obtain ⟨k, t', s, hk, hinc, hbody⟩ :=
+        (loopOTM_accepts_state B hblank hne hsA hsR haskA haskR hwrA hwrR A m b hc).mp
+          ⟨t, hcanon⟩
+      have hP := (SelfRefSem.exists_candidate_iff m
+        (fun s => ∃ t : ℕ, B.orun A t (EnumLoopOracle.ohomeAt B.start s [])
+          = EnumLoopOracle.ohomeAt B.reject s [])).mp ⟨k, hk, s, hinc, t', hbody⟩
+      obtain ⟨s', hlen', t'', hbody'⟩ := hP
+      exact ⟨t'', s', hlen', hbody'⟩
+  · rintro ⟨t, s, hlen, hbody⟩
+    have hcand := (SelfRefSem.exists_candidate_iff m
+      (fun s => ∃ t : ℕ, B.orun A t (EnumLoopOracle.ohomeAt B.start s [])
+        = EnumLoopOracle.ohomeAt B.reject s [])).mpr ⟨s, hlen, t, hbody⟩
+    obtain ⟨k, hk, s', hinc, t', hbody'⟩ := hcand
+    obtain ⟨K, hK⟩ := (loopOTM_accepts_state B hblank hne hsA hsR haskA haskR hwrA hwrR
+      A m b hc).mpr ⟨k, t', s', hk, hinc, hbody'⟩
+    have hEPst : ((EnumLoopOracle.loopOTM B).orun A K EP).cfg.state
+        = (EnumLoopOracle.loopOTM B).accept :=
+      (paddedO_orun_state (EnumLoopOracle.loopOTM B)
+        (show (EnumLoopOracle.loopOTM B).blank = none from rfl) A K hpadEP hbufEP).trans hK
+    refine ⟨prefixTime l m x + K, ?_⟩
+    rw [hevolve K, emb3_chain_state (B := B) l m, chainOTMRaw_accept, hEPst]
+    rw [show (EnumLoopOracle.loopOTM B).accept = Sum.inr (4 : Fin 6) from rfl]
+
+
 end SliceFamilyOracle
 end PvsNP
