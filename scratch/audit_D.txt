@@ -19,3 +19,18 @@ PvsNP.ChainFrontUnary.return_state — 左扫相位状态轨迹：i < k+2 时状
 PvsNP.ChainFrontUnary.unaryTM_run_zero — decide 真跑：|x|=0 出口带形
 PvsNP.ChainFrontUnary.unaryTM_run_one — decide 真跑：|x|=1 出口带形
 PvsNP.ChainFrontUnary.unaryTM_run_two — decide 真跑：|x|=2 出口带形
+PvsNP.TranscodeU.trTM_run — 三段式转码机主定理：s^k 整块改 t^k，跑 2k+1 步（线性），读头回块首、左带空、状态 4
+PvsNP.TranscodeU.trTM_runL — 左带任意 L 版：左带 L 原样保存，读头回块首（链入口带标记格靠这条）
+PvsNP.TranscodeU.encU_run — encU 主定理：ho^k ↦ hw^k，2k+1 步逐字到出口
+PvsNP.TranscodeU.decU_run — decU 主定理：hw^k ↦ ho^k，2k+1 步逐字到出口
+PvsNP.TranscodeU.decU_encU_tape — decU∘encU = id 带层面：转出去再转回来整条带子一格不差
+PvsNP.TranscodeU.decU_encU_tape_bits — Option Bool 带面往返：1^k ↦ hw^k ↦ 1^k（c2h 映射逐格）
+PvsNP.TranscodeU.map_h2c_c2h — 带面往返 h2c∘c2h = id（Option Bool 三符号嵌入的左逆）
+PvsNP.TranscodeU.encU_run_three — decide 真跑：k=3 ho^3 ↦ hw^3
+PvsNP.HornerUnary.horner_chain — 链契约：任意算术机 A 把 hw^n↦hw^m（左带原样、读头回块首），整链 markTM→encU→A→decU 从 some false::1^n++rest 跑到 some false::1^m++rest，步数 1+(2n+1)+tA+(2m+1)
+PvsNP.HornerUnary.horner_run — 恒等多项式 polyEval[0,1] n = n 的完整实例：三段转码全真跑，出口 1^{polyEval[0,1] n} ++ rest
+PvsNP.HornerUnary.horner_run_blank — 同上，rest 全空白前提版
+PvsNP.HornerUnary.polyEval_linear — polyEval [0,1] n = n
+PvsNP.HornerUnary.markTM_step — 标记格跳过机单步（some false 格留左带，读头进块首）
+PvsNP.HornerUnary.c2h_chain — Option Bool 链入口逐格搬到 ΓH
+PvsNP.HornerUnary.horner_run_three — decide 真跑：n=3 整条链
