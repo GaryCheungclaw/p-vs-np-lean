@@ -237,3 +237,16 @@ PvsNP.CrossSeam.bridgeThenEval_run — ★ 条件式闭环：sh 把 c 带到 rou
 PvsNP.CrossSeam.bridgeThenEval_run_seam — 具体版（c = seamIn）
 decide：W=4,mb=2 → embList(w^0 ++ z^5) = hz^5；[0]? = hz vs dEntryRight 0 1 [0]? = hx；W=5 → [1]? 同理
 剩：seamSh（ΓH 上状态型 ℕ 的定宽原地改写机 hz^{mb+3} → hx :: hw^{mb+1} ++ [hz]，2(mb+3)+O(1) 步）
+===== E17 · 接缝补法机 seamSh（定宽原地改写）=====
+文件 PvsNP/SeamShift.lean（新）；lake env lean 全绿；零 sorry/admit；公理 = [propext, Quot.sound]
+⚠️ 要先补 CrossSeam.olean（lake env lean PvsNP/CrossSeam.lean -o .lake/...）：E16 只跑了 lake env lean，没落 olean
+⚠️ maxHeartbeats 8e6 + synthInstance.maxSize 4000；定理陈述必须右嵌套 (A ++ (B ++ C))，左嵌套与大项 exact 会 whnf 超时
+PvsNP.SeamShift.seamSh — ΓH 上状态型 ℕ：0 起步/收工 · 1 右行压 hw · 2 块内写 hw · 3 修尾回 hz · 4 左行回块首；accept=reject=12（故状态 0 可当工作态，seamIn(状态0) 能直接喂）
+PvsNP.SeamShift.seamSh_run — ★ 从 (0, L, hz, hw^n ++ (hz^{mb+3} ++ (hw :: r))) 起，n + 2mb + 9 步到 (0, hw^n ++ (hz :: L), hw, hx :: (hw^{mb+1} ++ (hz :: (hw :: r))))
+PvsNP.SeamShift.run1 — 状态 1 起跑版（n + 2mb + 8 步）；代 n = W-mb-2 总步数 = W + mb + 7
+PvsNP.SeamShift.walk1 / walk2 / back4 — 三个相位引理（右行压 hw / 块内写 hw / 左行回块首）
+PvsNP.SeamShift.rep_cons / peel1 — replicate 与 ++ 形状小件（peel1 是 rfl）
+decide 对账：(n=2,mb=2) run 13 ⟨0,[],hz,[hw,hw,hz,hz,hz,hz,hz,hw]⟩ = ⟨0,[hw,hz],hw,[hx,hw,hw,hw,hz,hw]⟩；(n=1,mb=0) run 9 = ⟨0,[hz],hw,[hx,hw,hz,hw]⟩
+🔴 真实缺口（硬结论）：精确 = roundIn a n L' 做不到 —— (1) step/move 只覆写不搬格 ⇒ E 侧尾巴永远在块右边，进不了左带 L'；(2) roundIn 右带恰以 [hz] 收尾（截断），而 seamSh 出口右带 = hx :: hw^{mb+1} ++ [hz] ++ (hw :: r)，r = encCellW… 那堆 D 侧要用的数据；(3) blank = hz ⇒ 擦尾巴擦出来的还是 hz，长度不变、hz^{n+1} ≠ [hz]（Cfg 无尾空白规范化）
+⇒ 两条路：(A) D 线补 tail-tolerant 入口 polyEvalArbitrary_run_tail（本机 seamSh_run 就是它的前提，a=1, n=mb+1, tail = hw :: r）；(B) E 侧先用 shiftRTM 套路把尾巴搬出 [hz]
+剩下：emb_eExitRight（便利引理，本轮没过编译，只影响便利不影响主结论）· (A)/(B) 二选一
