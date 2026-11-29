@@ -461,3 +461,7 @@ CrossR.lean 全绿（EXIT=0；#print axioms: crossR_run / rm2_out_eq_crossR_in /
 踩坑：TM.step simp 后 δ 是投影 (.6)，要 change 成 singleδ3 再 rw；split_ifs 后 move 两侧要显式 rfl；
       rw[h, cfH_state] 改为 rw[h]; simp（状态已变 0+x）；手写 decide 的 tape 形状易错。
 验证：lake env lean PvsNP/SingleFull2.lean → EXIT=0（零 sorry，olexan 也已 -o 生成）。
+
+=== D38（SingleFull3）===
+成了：rmRδ / rmR（accept=1000+c, reject=1001+c —— 999/998 在 c≥988 会撞上 11+c，无条件版必须 c-依赖）；
+      rmR_zero / rmR_eq / rmRδ_lt / rmR_step_le / rmR_run_le / rmR_ne_acc（全绿）。
