@@ -486,5 +486,54 @@ theorem back_run_gen {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3
         exact headD_append_left _ _ (by simp)]
       rw [back_right_succ b (b2 :: L'') h r (by simp)]
 
+
+/-- `wr` 写回：`cells` = 待覆写的格（位置 `j..3w-1`），其后 `none::post`。 -/
+theorem wr_run {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (he' : EntFits w (entryOf U q a)) (cells : List (Option Bool)) :
+    ∀ (j : ℕ) (l : List (Option Bool)) (post : List (Option Bool)) (hd : Option Bool)
+      (rest : List (Option Bool)),
+    j + cells.length = 3 * w → hd :: rest = cells ++ (none : Option Bool) :: post →
+    (deltaEngineTM U w).run (cells.length + 1) ⟨DSt.wr q a j, l, hd, rest⟩
+      = ⟨DSt.haltAccept, ((bitsList w (entryOf U q a)).drop j).reverse ++ l, none, post⟩ := by
+  have hlen3 : (bitsList w (entryOf U q a)).length = 3 * w := by
+    rw [bitsList, List.length_map, padEnt_length w _ he']
+  induction cells with
+  | nil =>
+    intro j l post hd rest hj hshape
+    simp only [List.length_nil, List.nil_append] at hj hshape
+    injection hshape with hhd hrest
+    rw [hrest, hhd]
+    have hj3 : j = 3 * w := by omega
+    subst hj3
+    simp only [List.length_nil]
+    rw [show (deltaEngineTM U w).run (0 + 1) ⟨DSt.wr q a (3 * w), l, none, post⟩
+          = (deltaEngineTM U w).step ⟨DSt.wr q a (3 * w), l, none, post⟩ from rfl]
+    rw [step_wr_done U q a l none post]
+    rw [List.drop_eq_nil_of_le (by rw [hlen3])]
+    simp
+  | cons c0 cells' ih =>
+    intro j l post hd rest hj hshape
+    rw [List.length_cons] at hj
+    have hj' : j + 1 + cells'.length = 3 * w := by omega
+    have hshape' : hd :: rest = c0 :: (cells' ++ (none : Option Bool) :: post) := hshape
+    injection hshape' with hhd hrest
+    rw [hrest, hhd]
+    have hjw : j ≠ 3 * w := by omega
+    rw [show ((c0 :: cells').length + 1 : ℕ) = 1 + (cells'.length + 1) from by
+      simp only [List.length_cons]; ring]
+    rw [TM.run_add]
+    rw [show (deltaEngineTM U w).run 1 ⟨DSt.wr q a j, l, c0, cells' ++ (none : Option Bool) :: post⟩
+          = (deltaEngineTM U w).step ⟨DSt.wr q a j, l, c0, cells' ++ (none : Option Bool) :: post⟩ from rfl]
+    rw [step_wr_go U q a hjw l c0 (cells' ++ (none : Option Bool) :: post)]
+    have hshape2 : ((cells' ++ (none : Option Bool) :: post).headD none) :: ((cells' ++ (none : Option Bool) :: post).tailD [])
+        = cells' ++ (none : Option Bool) :: post := by cases cells' <;> simp
+    rw [ih (j + 1) (some (bitAt U w q a j) :: l) post _ _ hj' hshape2]
+    have hlt : j < (bitsList w (entryOf U q a)).length := by rw [hlen3]; omega
+    have hdrop : (bitsList w (entryOf U q a)).drop j
+        = some (bitAt U w q a j) :: (bitsList w (entryOf U q a)).drop (j + 1) := by
+      rw [List.drop_eq_getElem_cons hlt,
+        bitsList_getElem U q a (j := j) (by rw [padEnt_length w _ he']; omega)]
+    rw [hdrop, List.reverse_cons, List.append_assoc, List.singleton_append]
+
 end UnivDelta
 end PvsNP
