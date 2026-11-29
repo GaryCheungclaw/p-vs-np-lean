@@ -316,3 +316,29 @@ F18 (2026-11-29): k 版整机 —— PvsNP/AskRoundK.lean（新，约 360 行，
      头格 v⟨1,_⟩=1；同路径 halted。注：askRoundBK 状态类型是 (Q⊕Ctl)⊕(Fin k×(Q⊕Ctl))。
   验证：lake env lean PvsNP/HangKRej.lean → EXIT=0（先单独 lean -o 补 HangK.olean）；零 sorry；
         #print axioms 四件全 {propext,Quot.sound}。
+
+== T5 自指接线（SelfRef.lean，2026-11-29）==
+接口：CollapseFinal.VerifierSimulation j q = {k,K,M,hk,hK,sp,tp,T,hspace,hstep,hhalt,hsem}；
+     SliceGap j q 逐字 = ∃ s, ∀ x, acceptsInSpace s.M x (|x|^s.d+s.d)=true ↔ x∈sliceLang j q。
+     两条 example 机器核对形状（Iff.rfl / sliceGap_of_simulation）——过。
+设备差在哪：
+  ① hhalt       ✅ 已有（HangKRej.askRoundBK_from_init_halts；接受态 = inr(i0,inr pending)）
+  ② hstep       ❌ 设备给数字 t+k+b+7，t/b 随 x 变；缺「t≤poly、b≤poly」（内层/子机步数界）
+  ③ hspace      ⚠️ 半：AskSpace 有合成数值不等式 space_bound/askSpace_poly + 出口 1+|z|；
+                 缺「每步 i≤T x 都 ≤ sp.eval n」的逐相位拼接
+  ④ hsem        ❌ 真数学内容：枚举 2^{q.eval n} 候选 × 枚举判定 × lane↔答案 的语义
+  ⑤ Fin k/Fin 3 ⚠️ 机械：本机建在 (Q⊕Ctl)⊕(Fin k×(Q⊕Ctl))；须照 exists_fin_form 做 reindex+mapSym
+|z| 界：
+  zOf M x t = (M.run t (M.init x)).content          -- rfl（zOf_eq_content）
+  |z| = space（Cfg.length_content）                  -- zOf_length_eq_space，零假设
+  space ≤ m ⇒ |z| ≤ m；space ≤ n^e+e ⇒ |z| ≤ n^e+e   -- zOf_length_le / zOf_length_poly
+  = 设备单独给不出 n^e+e（那是内层机的空间账）；但「space 界 ⇒ |z| 界」是真定理，
+    框架里 sp 本就是 VerifierSimulation 的数据（hspace），故外部约束可接受、缺口不藏东西。
+  另：zOf_length_explicit 钉死 |z| = |left|+1+|right|（没偷偷裁空白格）。
+真桥一（设备出口 = 整机接受态）：
+  askRoundBK.accept = inr(i0, inr pending)            -- rfl（askRoundBK_accept）
+  askRoundBK_from_init_state_accept                   -- 设备结论 state = accept（i=i0）
+  askRoundBK_from_init_accept_and_halted              -- 同时给 halted（acceptsInSpace_of_run_accept 的两条前提）
+ask_to_sliceGap：**不成**，且不该成（等价的就只剩 hsem=那一步）。按优先级：hsem > hstep > hspace > Fin reindex。
+验证：lake env lean PvsNP/SelfRef.lean → EXIT=0；零 sorry/admit；
+     axioms ⊆ {propext, Quot.sound}（引用 sliceGap_of_simulation 那条含 Classical.choice）。
