@@ -40,6 +40,7 @@ set_option linter.unusedSectionVars false
 namespace PvsNP
 namespace UnivFinS1
 
+
 /-! ## §1 一元段 `U(n) = 1^(n+1) 0` -/
 
 /-- 一元段：`n+1` 个 `true`，一个 `false` 收尾。至少 1 格，自定界。 -/
@@ -308,5 +309,363 @@ theorem writeState_length (v : ℕ) (w : List Bool) :
   rw [List.length_append, encU_length]
   split <;> rfl
 
+
+/-! ## §6 走位原语（真机 `TM (Fin K) (Option Bool)`）
+
+全部 `none` = 空白。`NoBlank l` = 这段带子全是写过的非空白格。
+三个机都是「一格一步」，所以步数就是格子数 —— 这正是第 2 段取指协议要的账。 -/
+
+/-- 一段带子「全是非空白」。 -/
+def NoBlank (l : List (Option Bool)) : Prop := ∀ x ∈ l, x ≠ none
+
+theorem NoBlank.tail {b : Option Bool} {l : List (Option Bool)} (h : NoBlank (b :: l)) :
+    NoBlank l := fun x hx => h x (by simp [hx])
+
+theorem NoBlank.head {b : Option Bool} {l : List (Option Bool)} (h : NoBlank (b :: l)) :
+    b ≠ none := h b (by simp)
+
+/-- `n` 个 `x` 接上 `x :: l` = `n+1` 个 `x` 接上 `l`（一元段拼接的算术）。 -/
+theorem replicate_cons_append (α : Type) (n : ℕ) (x : α) (l : List α) :
+    List.replicate n x ++ x :: l = List.replicate (n + 1) x ++ l := by
+  induction n generalizing l with
+  | zero => rfl
+  | succ n ih =>
+      rw [List.replicate_succ, List.cons_append, ih, ← List.cons_append, ← List.replicate_succ]
+
+/-! ### §6.1 `leftHomeTM`：K = 3，左走到空白 -/
+
+def leftHomeTM : TM (Fin 3) (Option Bool) where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := none
+  inp := some
+  δ := fun q a =>
+    if (q : ℕ) = 0 then
+      match a with
+      | none => (1, none, Dir.stay)
+      | some b => (0, some b, Dir.left)
+    else (q, a, Dir.stay)
+
+/-- 左走 `|l|+1` 步：头落在空白上，`l` 原样进右带（不写坏任何格）。 -/
+theorem leftHome_go : ∀ (l : List (Option Bool)) (h : Option Bool) (r : List (Option Bool)),
+    NoBlank l → h ≠ none →
+    leftHomeTM.run (l.length + 1) ⟨(0 : Fin 3), l, h, r⟩
+      = ⟨(0 : Fin 3), [], none, l.reverse ++ h :: r⟩
+  | [], h, r, _, hne => by
+      cases h with
+      | none => exact absurd rfl hne
+      | some b => simp [TM.run, TM.step, TM.halted, leftHomeTM, TM.move]
+  | b :: l', h, r, hnb, hne => by
+      have hb : b ≠ none := hnb.head
+      rw [show (b :: l').length + 1 = (l'.length + 1) + 1 from rfl]
+      rw [show leftHomeTM.run ((l'.length + 1) + 1) ⟨(0 : Fin 3), b :: l', h, r⟩
+            = leftHomeTM.run (l'.length + 1)
+                (leftHomeTM.step ⟨(0 : Fin 3), b :: l', h, r⟩) from rfl]
+      rw [show leftHomeTM.step ⟨(0 : Fin 3), b :: l', h, r⟩
+            = ⟨(0 : Fin 3), l', b, h :: r⟩ from by
+            cases h with
+            | none => exact absurd rfl hne
+            | some c => simp [TM.step, TM.halted, leftHomeTM, TM.move]]
+      rw [leftHome_go l' b (h :: r) hnb.tail hb]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-- **精确步数 = `|l| + 2`**：`|l|+1` 步走到空白，再 1 步进 accept。 -/
+theorem leftHome_run (l : List (Option Bool)) (h : Option Bool) (r : List (Option Bool))
+    (hnb : NoBlank l) (hne : h ≠ none) :
+    (leftHomeTM.run (l.length + 2) ⟨(0 : Fin 3), l, h, r⟩).state = 1 := by
+  rw [show l.length + 2 = (l.length + 1) + 1 from rfl]
+  rw [TM.run_add, leftHome_go l h r hnb hne]
+  simp [TM.run, TM.step, TM.halted, leftHomeTM, TM.move]
+
+/-- **空间**：跑完的「已记录宽度」= `|l| + 1 + |r|`（比出发时多 1 格：那格新空白）。 -/
+theorem leftHome_width (l : List (Option Bool)) (h : Option Bool) (r : List (Option Bool))
+    (hnb : NoBlank l) (hne : h ≠ none) :
+    PvsNP.UniversalSim.Cfg.width (leftHomeTM.run (l.length + 2) ⟨(0 : Fin 3), l, h, r⟩)
+      = l.length + 1 + r.length := by
+  rw [show l.length + 2 = (l.length + 1) + 1 from rfl]
+  rw [TM.run_add, leftHome_go l h r hnb hne]
+  have h1 : leftHomeTM.step ⟨(0 : Fin 3), [], none, l.reverse ++ h :: r⟩
+      = ⟨(1 : Fin 3), [], none, l.reverse ++ h :: r⟩ := by
+    simp [TM.step, TM.halted, leftHomeTM, TM.move]
+  rw [show leftHomeTM.run 1 ⟨(0 : Fin 3), [], none, l.reverse ++ h :: r⟩
+        = leftHomeTM.step ⟨(0 : Fin 3), [], none, l.reverse ++ h :: r⟩ from rfl, h1]
+  simp [PvsNP.UniversalSim.Cfg.width, List.length_reverse]
+  omega
+
+/-! ### §6.2 `eraseTM`：K = 3，向右擦净（擦成空白），撞空白停 -/
+
+def eraseTM : TM (Fin 3) (Option Bool) where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := none
+  inp := some
+  δ := fun q a =>
+    if (q : ℕ) = 0 then
+      match a with
+      | none => (1, none, Dir.stay)
+      | some _ => (0, none, Dir.right)
+    else (q, a, Dir.stay)
+
+/-- 擦 `|w|+1` 格（每格一步，写空白），再 1 步撞空白停 —— 共 `|w|+2` 步。 -/
+theorem erase_go : ∀ (l0 : List (Option Bool)) (h : Option Bool) (w : List (Option Bool))
+    (r : List (Option Bool)), h ≠ none → NoBlank w →
+    eraseTM.run (w.length + 2) ⟨(0 : Fin 3), l0, h, w ++ none :: r⟩
+      = ⟨(1 : Fin 3), List.replicate (w.length + 1) none ++ l0, none, r⟩
+  | l0, h, [], r, hne, _ => by
+      cases h with
+      | none => exact absurd rfl hne
+      | some c => simp [TM.run, TM.step, TM.halted, eraseTM, TM.move]
+  | l0, h, b :: w', r, hne, hnb => by
+      have hb : b ≠ none := hnb.head
+      rw [show (b :: w').length + 2 = (w'.length + 2) + 1 from rfl]
+      rw [show eraseTM.run ((w'.length + 2) + 1) ⟨(0 : Fin 3), l0, h, b :: w' ++ none :: r⟩
+            = eraseTM.run (w'.length + 2)
+                (eraseTM.step ⟨(0 : Fin 3), l0, h, b :: w' ++ none :: r⟩) from rfl]
+      rw [show eraseTM.step ⟨(0 : Fin 3), l0, h, b :: w' ++ none :: r⟩
+            = ⟨(0 : Fin 3), none :: l0, b, w' ++ none :: r⟩ from by
+            cases h with
+            | none => exact absurd rfl hne
+            | some c => simp [TM.step, TM.halted, eraseTM, TM.move]]
+      rw [erase_go (none :: l0) b w' r hb hnb.tail]
+      rw [show (b :: w').length + 1 = w'.length + 1 + 1 from rfl]
+      rw [replicate_cons_append]
+
+/-- **空间**：擦净后「已记录宽度」= `|l0| + |w| + 2 + |r|`（一格都没多记）。 -/
+theorem erase_width (l0 : List (Option Bool)) (h : Option Bool) (w : List (Option Bool))
+    (r : List (Option Bool)) (hne : h ≠ none) (hnb : NoBlank w) :
+    PvsNP.UniversalSim.Cfg.width (eraseTM.run (w.length + 2) ⟨(0 : Fin 3), l0, h, w ++ none :: r⟩)
+      = w.length + 1 + l0.length + r.length := by
+  rw [erase_go l0 h w r hne hnb]
+  simp [PvsNP.UniversalSim.Cfg.width, List.length_replicate]
+
+/-! ### §6.3 `rightHomeTM`：K = 3，右走到空白 -/
+
+def rightHomeTM : TM (Fin 3) (Option Bool) where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := none
+  inp := some
+  δ := fun q a =>
+    if (q : ℕ) = 0 then
+      match a with
+      | none => (1, none, Dir.stay)
+      | some b => (0, some b, Dir.right)
+    else (q, a, Dir.stay)
+
+/-- 右走 `|r|+1` 步：头落在空白上，`r` 原样进左带（不写坏任何格）。 -/
+theorem rightHome_go : ∀ (r : List (Option Bool)) (h : Option Bool) (l : List (Option Bool)),
+    h ≠ none → NoBlank r →
+    rightHomeTM.run (r.length + 1) ⟨(0 : Fin 3), l, h, r⟩
+      = ⟨(0 : Fin 3), r.reverse ++ h :: l, none, []⟩
+  | [], h, l, hne, _ => by
+      cases h with
+      | none => exact absurd rfl hne
+      | some c => simp [TM.run, TM.step, TM.halted, rightHomeTM, TM.move]
+  | b :: r', h, l, hne, hnb => by
+      have hb : b ≠ none := hnb.head
+      rw [show (b :: r').length + 1 = (r'.length + 1) + 1 from rfl]
+      rw [show rightHomeTM.run ((r'.length + 1) + 1) ⟨(0 : Fin 3), l, h, b :: r'⟩
+            = rightHomeTM.run (r'.length + 1)
+                (rightHomeTM.step ⟨(0 : Fin 3), l, h, b :: r'⟩) from rfl]
+      rw [show rightHomeTM.step ⟨(0 : Fin 3), l, h, b :: r'⟩
+            = ⟨(0 : Fin 3), h :: l, b, r'⟩ from by
+            cases h with
+            | none => exact absurd rfl hne
+            | some c => simp [TM.step, TM.halted, rightHomeTM, TM.move]]
+      rw [rightHome_go r' b (h :: l) hb hnb.tail]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-- **精确步数 = `|r| + 2`**。 -/
+theorem rightHome_run (r : List (Option Bool)) (h : Option Bool) (l : List (Option Bool))
+    (hnb : NoBlank r) (hne : h ≠ none) :
+    (rightHomeTM.run (r.length + 2) ⟨(0 : Fin 3), l, h, r⟩).state = 1 := by
+  rw [show r.length + 2 = (r.length + 1) + 1 from rfl]
+  rw [TM.run_add, rightHome_go r h l hne hnb]
+  simp [TM.run, TM.step, TM.halted, rightHomeTM, TM.move]
+
+/-! ### §6.4 `writeOneTM s`：K = 3，写一格 `s` 并右移（取指协议里「写符号」的最小动作） -/
+
+def writeOneTM (s : Option Bool) : TM (Fin 3) (Option Bool) where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := none
+  inp := some
+  δ := fun q a => if (q : ℕ) = 0 then (1, s, Dir.right) else (q, a, Dir.stay)
+
+/-- 一格一步：写 `s` 进左带，进 accept。 -/
+theorem writeOne_run (s : Option Bool) (l : List (Option Bool)) (a : Option Bool)
+    (r : List (Option Bool)) :
+    ((writeOneTM s).run 1 ⟨(0 : Fin 3), l, a, r⟩).left = s :: l ∧
+    ((writeOneTM s).run 1 ⟨(0 : Fin 3), l, a, r⟩).state = 1 := by
+  constructor <;> (cases r <;> simp [TM.run, TM.step, TM.halted, writeOneTM, TM.move])
+
+/-! ## §7 账本：码长 / 取指步数 / 空间（常数写清）
+
+取指协议（第 2 段落地）的走带账：
+* 每一格码 **2 步**（去一趟、回一趟；协议不标记，只来回数格）；
+* 每一行开头多 **1 步**（跨过行前缀 `U(m)`）；
+所以走到第 `q` 行第 `a` 项之前的那段码，代价 `≤ 3 × 码长`。 -/
+
+/-- 本行前缀 + 本行前 `a` 项的格数（`rows` 的第一行）。 -/
+def rowPrefix (a : ℕ) (rows : List (List Ent)) : ℕ :=
+  match rows with
+  | [] => 0
+  | row :: _ => (encU row.length).length + (((row.take a).map encEnt).flatten).length
+
+/-- 目标项之前的码格数（头部 + 前 `q` 行 + 本行前缀 + 本行前 `a` 项）。 -/
+def prefixCells (c : Code) (q a : ℕ) : ℕ :=
+  ((c.header.map encU).flatten).length
+    + (((c.rows.take q).map encRow).flatten).length
+    + rowPrefix a (c.rows.drop q)
+
+/-- `take` 只减不增（对 `map`+`flatten` 的长度）。 -/
+theorem length_flatten_take_le {α β : Type} (f : α → List β) :
+    ∀ (l : List α) (k : ℕ), (((l.take k).map f).flatten).length ≤ ((l.map f).flatten).length
+  | [], k => by simp
+  | x :: xs, 0 => by simp
+  | x :: xs, k + 1 => by
+      rw [List.take_succ_cons, List.map_cons, List.flatten_cons, List.map_cons, List.flatten_cons,
+        List.length_append, List.length_append]
+      have h := length_flatten_take_le f xs k
+      omega
+
+/-- 行前缀 ≤ 该行占的格数。 -/
+theorem rowPrefix_le (a : ℕ) (rows : List (List Ent)) :
+    rowPrefix a rows ≤ ((rows.map encRow).flatten).length := by
+  cases rows with
+  | nil => simp [rowPrefix]
+  | cons row rest =>
+      show (encU row.length).length + (((row.take a).map encEnt).flatten).length
+        ≤ (((encRow row) :: rest.map encRow).flatten).length
+      rw [List.flatten_cons, List.length_append, encRow, List.length_append]
+      have h2 := length_flatten_take_le encEnt row a
+      omega
+
+/-- **前缀格数 ≤ 码长**。 -/
+theorem prefixCells_le (c : Code) (q a : ℕ) : prefixCells c q a ≤ (encCode c).length := by
+  have hsplit : ((c.rows.map encRow).flatten)
+      = (((c.rows.take q).map encRow).flatten) ++ (((c.rows.drop q).map encRow).flatten) := by
+    conv_lhs => rw [← List.take_append_drop q c.rows]
+    rw [List.map_append, List.flatten_append]
+  unfold prefixCells encCode
+  rw [hsplit, List.length_append, List.length_append]
+  have h1 := length_flatten_take_le encRow c.rows q
+  have h2 := rowPrefix_le a (c.rows.drop q)
+  omega
+
+/-- **取指步数账本**：每格 2 步 + 每行 1 步。 -/
+def fetchSteps (c : Code) (q a : ℕ) : ℕ := 2 * prefixCells c q a + (q + 1)
+
+/-- **线性**：取指步数 `≤ 2 × 码长 + k + 1`。 -/
+theorem fetchSteps_le (c : Code) (q a : ℕ) (hq : q ≤ c.rows.length) :
+    fetchSteps c q a ≤ 2 * (encCode c).length + c.rows.length + 1 := by
+  unfold fetchSteps
+  have := prefixCells_le c q a
+  omega
+
+/-- **空间**：状态块 `≤ k+1` 格 + 2 个空白界 + 码区 —— 峰值 `≤ 码长 + k + 4`。 -/
+def spaceNeed (c : Code) : ℕ := (encCode c).length + c.k + 4
+
+theorem spaceNeed_le (c : Code) (h : c.k ≤ (encCode c).length) :
+    spaceNeed c ≤ 2 * (encCode c).length + 4 := by
+  unfold spaceNeed; omega
+
+/-! ### §7.1 码长的多项式上界（常数写清） -/
+
+/-- 一串等长上界的拼接。 -/
+theorem length_flatten_map_le {α β : Type} (f : α → List β) (B : ℕ) :
+    ∀ (l : List α), (∀ x ∈ l, (f x).length ≤ B) → ((l.map f).flatten).length ≤ l.length * B
+  | [], _ => by simp
+  | x :: xs, h => by
+      rw [List.map_cons, List.flatten_cons, List.length_append, List.length_cons]
+      have h1 : (f x).length ≤ B := h x (by simp)
+      have h2 : ((xs.map f).flatten).length ≤ xs.length * B :=
+        length_flatten_map_le f B xs (fun y hy => h y (by simp [hy]))
+      have h3 : (xs.length + 1) * B = B + xs.length * B := by rw [Nat.succ_mul]; omega
+      omega
+
+theorem dirCode_le_two (d : Dir) : dirCode d ≤ 2 := by cases d <;> simp [dirCode]
+
+/-- `δ` 取出的表项各字段都在界内。 -/
+theorem entryOf_bounds {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m) :
+    (entryOf M q a).dst < k ∧ (entryOf M q a).sym < m ∧ (entryOf M q a).dir ≤ 2 :=
+  ⟨(M.δ q a).1.isLt, (M.δ q a).2.1.isLt, dirCode_le_two _⟩
+
+/-- 表项码长 ≤ `k + m + 6`。 -/
+theorem encEnt_length_le {e : Ent} {k m : ℕ} (h1 : e.dst < k) (h2 : e.sym < m) (h3 : e.dir ≤ 2) :
+    (encEnt e).length ≤ k + m + 6 := by
+  rw [encEnt_length]; omega
+
+/-- 行码长 ≤ `m + 1 + m(k+m+6)`。 -/
+theorem encRow_length_le {k m : ℕ} (row : List Ent) (hlen : row.length = m)
+    (hb : ∀ e ∈ row, e.dst < k ∧ e.sym < m ∧ e.dir ≤ 2) :
+    (encRow row).length ≤ m + 2 + m * (k + m + 6) := by
+  rw [encRow, List.length_append]
+  have h1 : (encU row.length).length ≤ m + 2 := by rw [encU_length]; omega
+  have h2 : ((row.map encEnt).flatten).length ≤ m * (k + m + 6) := by
+    have h := length_flatten_map_le encEnt (k + m + 6) row
+      (fun e he => encEnt_length_le (hb e he).1 (hb e he).2.1 (hb e he).2.2)
+    rw [hlen] at h
+    exact h
+  omega
+
+/-- **码长多项式上界**：`|encCode (codeOf M)| ≤ 8(k+m+2) + k(m+2) + km(k+m+6)`。 -/
+theorem codeLen_le {k m : ℕ} (M : TM (Fin k) (Fin m)) :
+    (encCode (codeOf M)).length ≤ 8 * (k + m + 2) + k * (m + 2 + m * (k + m + 6)) := by
+  have hst : (M.start : ℕ) < k := M.start.isLt
+  have hac : (M.accept : ℕ) < k := M.accept.isLt
+  have hrj : (M.reject : ℕ) < k := M.reject.isLt
+  have hbl : (M.blank : ℕ) < m := M.blank.isLt
+  have hi0 : (M.inp false : ℕ) < m := (M.inp false).isLt
+  have hi1 : (M.inp true : ℕ) < m := (M.inp true).isLt
+  have hhdr : ((Code.header (codeOf M)).map encU).flatten.length ≤ 8 * (k + m + 2) := by
+    have hlen : (Code.header (codeOf M)).length = 8 := rfl
+    have h := length_flatten_map_le encU (k + m + 2) (Code.header (codeOf M)) ?_
+    · rw [hlen] at h; exact h
+    · intro x hx
+      simp only [Code.header, List.mem_cons, List.not_mem_nil, or_false] at hx
+      rw [encU_length]
+      rcases hx with h | h | h | h | h | h | h | h <;> rw [h] <;> simp [codeOf] <;> omega
+  have hrows : ((List.map encRow (codeOf M).rows).flatten).length
+      ≤ k * (m + 2 + m * (k + m + 6)) := by
+    have h := length_flatten_map_le encRow (m + 2 + m * (k + m + 6)) (codeOf M).rows ?_
+    · have hlen : (codeOf M).rows.length = k := List.length_ofFn
+      rwa [hlen] at h
+    · intro row hrow
+      obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hrow
+      refine encRow_length_le _ List.length_ofFn ?_
+      intro e he
+      obtain ⟨a, rfl⟩ := List.mem_ofFn.mp he
+      exact entryOf_bounds M q a
+  rw [encCode, List.length_append]
+  omega
+
+
 end UnivFinS1
 end PvsNP
+
+/-! ## §8 公理白名单核对 -/
+
+#print axioms PvsNP.UnivFinS1.readU_encU
+#print axioms PvsNP.UnivFinS1.readEnts_flatten
+#print axioms PvsNP.UnivFinS1.readRows_flatten
+#print axioms PvsNP.UnivFinS1.readN_flatten
+#print axioms PvsNP.UnivFinS1.decode_encCode
+#print axioms PvsNP.UnivFinS1.fetchDelta_codeOf
+#print axioms PvsNP.UnivFinS1.readState_writeState
+#print axioms PvsNP.UnivFinS1.writeState_writeState
+#print axioms PvsNP.UnivFinS1.leftHome_go
+#print axioms PvsNP.UnivFinS1.leftHome_run
+#print axioms PvsNP.UnivFinS1.leftHome_width
+#print axioms PvsNP.UnivFinS1.erase_go
+#print axioms PvsNP.UnivFinS1.erase_width
+#print axioms PvsNP.UnivFinS1.rightHome_go
+#print axioms PvsNP.UnivFinS1.rightHome_run
+#print axioms PvsNP.UnivFinS1.writeOne_run
+#print axioms PvsNP.UnivFinS1.prefixCells_le
+#print axioms PvsNP.UnivFinS1.fetchSteps_le
+#print axioms PvsNP.UnivFinS1.codeLen_le
