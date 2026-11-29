@@ -1627,6 +1627,107 @@ theorem odo_empty_run {d : ℕ} (hd : 1 ≤ d) (O : List Bool → Bool) :
     conv_lhs => rw [show d = (d - 1) + 1 by omega]
     rw [List.replicate_succ']
   rw [hrep]
-  simp only [List.cons_append, List.append_assoc]
+  simp only [List.cons_append, List.append_assoc, List.nil_append, List.singleton_append]
+
+/-! ## §10 里程表绕回出口：`oQ21`（空白）→ `oQ26`（`d+2` 步）
+
+最后一次 tick 撞到右边空白 ⇒ 发一个 `true`、走空支链 `d` 个 `true`、再发 `oQ29` 的 `false`；
+带子不动。这是全机出口（`odo_run` 的收尾段）。 -/
+
+/-- 空支链一步（一般带子：原地不动）。 -/
+theorem s_emp_gen {d : ℕ} (O : List Bool → Bool) (l R : List Γ₅) (j : ℕ) (hj : j < d)
+    (h : j + 1 ≠ d) (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨emp d j hj, l, c0, R⟩, buf⟩ =
+      ⟨⟨emp d (j + 1) (by omega), l, c0, R⟩, buf ++ [true]⟩ := by
+  have hδ := d_emp (d := d) j hj c0
+  rw [dif_pos (by omega)] at hδ
+  rw [hstep O (by rw [emp_val]; omega) (by rw [emp_val]; omega) (by rw [emp_val]; omega)
+    hδ (wr_emp j hj c0)]
+  simp only [Option.toList_none, List.append_nil, Option.toList_some]
+  rfl
+
+/-- 空支链最后一步（一般带子）。 -/
+theorem s_emp_last_gen {d : ℕ} (hd : 1 ≤ d) (O : List Bool → Bool) (l R : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨emp d (d - 1) (by omega), l, c0, R⟩, buf⟩ =
+      ⟨⟨oQ29 d, l, c0, R⟩, buf ++ [true]⟩ := by
+  have hδ := d_emp (d := d) (d - 1) (by omega) c0
+  rw [dif_neg (by omega)] at hδ
+  rw [hstep O (by rw [emp_val]; omega) (by rw [emp_val]; omega) (by rw [emp_val]; omega)
+    hδ (wr_emp (d - 1) (by omega) c0)]
+  simp only [Option.toList_none, List.append_nil, Option.toList_some]
+  rfl
+
+/-- 空支链前 `i` 步（一般带子）。 -/
+theorem emp_run_gen {d : ℕ} (hd : 1 ≤ d) (O : List Bool → Bool) (l R : List Γ₅)
+    (buf : List Bool) :
+    ∀ (i : ℕ) (hi : i < d),
+      (odoTM d).orun O i ⟨⟨emp0 d, l, c0, R⟩, buf⟩ =
+        ⟨⟨emp d i hi, l, c0, R⟩, buf ++ List.replicate i true⟩ := by
+  intro i
+  induction i with
+  | zero =>
+    intro hi
+    rw [show emp0 d = emp d 0 hi from
+      Fin.ext (by show 30 + d = 30 + d + 0; omega)]
+    rw [List.replicate_zero, List.append_nil]
+    rfl
+  | succ k ih =>
+    intro hk
+    have hk' : k < d := by omega
+    have hb : emp0 d = emp d 0 (by omega) := rfl
+    calc (odoTM d).orun O (k + 1) ⟨⟨emp0 d, l, c0, R⟩, buf⟩
+        = (odoTM d).orun O 1
+            ((odoTM d).orun O k ⟨⟨emp0 d, l, c0, R⟩, buf⟩) := by rw [OTM.orun_add]
+      _ = (odoTM d).orun O 1 ⟨⟨emp d k hk', l, c0, R⟩, buf ++ List.replicate k true⟩ := by
+            rw [ih hk']
+      _ = ⟨⟨emp d (k + 1) hk, l, c0, R⟩, buf ++ List.replicate (k + 1) true⟩ := by
+            rw [orun_one, s_emp_gen (d := d) O l R k hk' (by omega)]
+            simp only [List.cons_append, List.append_assoc, ← List.replicate_succ']
+
+/-- `oQ21` 撞空白：发 `true`，进空支链（带子不动）。 -/
+theorem s_oQ21_blank {d : ℕ} (O : List Bool → Bool) (l R : List Γ₅) (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨oQ21 d, l, c0, R⟩, buf⟩ =
+      ⟨⟨emp0 d, l, c0, R⟩, buf ++ [true]⟩ := by
+  have hδ : (odoTM d).δ (oQ21 d) c0 = (emp0 d, c0, Dir.stay) := by
+    rw [d_const 21 c0 rfl (by decide)]
+    rfl
+  have hwr : (odoTM d).wr (oQ21 d) c0 = some true := by
+    rw [wr_const 21 c0 rfl (by decide)]
+    rfl
+  rw [hstep O (by rw [oQ21_val]; omega) (by rw [oQ21_val]; omega) (by rw [oQ21_val]; omega)
+    hδ hwr]
+  simp only [Option.toList_none, List.append_nil, Option.toList_some]
+  rfl
+
+/-- **绕回出口**：`oQ21`（空白）→ `oQ26`，`d+2` 步，缓冲 `+= 1^{d+1} ␣`。 -/
+theorem odo_wrap_run {d : ℕ} (hd : 1 ≤ d) (O : List Bool → Bool) (l R : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).orun O (d + 2) ⟨⟨oQ21 d, l, c0, R⟩, buf⟩ =
+      ⟨⟨oQ26 d, l, c0, R⟩, buf ++ true :: (List.replicate d true ++ [false])⟩ := by
+  have hdm : d - 1 < d := by omega
+  have h1 : (odoTM d).orun O 1 ⟨⟨oQ21 d, l, c0, R⟩, buf⟩ =
+      ⟨⟨emp0 d, l, c0, R⟩, buf ++ [true]⟩ := by
+    rw [orun_one]; exact s_oQ21_blank O l R buf
+  have h2 : (odoTM d).orun O (d - 1) ⟨⟨emp0 d, l, c0, R⟩, buf ++ [true]⟩ =
+      ⟨⟨emp d (d - 1) hdm, l, c0, R⟩, buf ++ [true] ++ List.replicate (d - 1) true⟩ :=
+    emp_run_gen hd O l R (buf ++ [true]) (d - 1) hdm
+  have h3 : (odoTM d).orun O 1
+      ⟨⟨emp d (d - 1) hdm, l, c0, R⟩,
+        buf ++ [true] ++ List.replicate (d - 1) true⟩ =
+      ⟨⟨oQ29 d, l, c0, R⟩, buf ++ [true] ++ List.replicate (d - 1) true ++ [true]⟩ := by
+    rw [orun_one]; exact s_emp_last_gen hd O l R _
+  have h4 : (odoTM d).orun O 1
+      ⟨⟨oQ29 d, l, c0, R⟩, buf ++ [true] ++ List.replicate (d - 1) true ++ [true]⟩ =
+      ⟨⟨oQ26 d, l, c0, R⟩,
+        buf ++ [true] ++ List.replicate (d - 1) true ++ [true] ++ [false]⟩ := by
+    rw [orun_one]; exact s_oQ29 O l c0 R _
+  rw [show d + 2 = 1 + ((d - 1) + (1 + 1)) by omega]
+  rw [OTM.orun_add, h1, OTM.orun_add, h2, OTM.orun_add, h3, h4]
+  have hrep : List.replicate d true = List.replicate (d - 1) true ++ [true] := by
+    conv_lhs => rw [show d = (d - 1) + 1 by omega]
+    rw [List.replicate_succ']
+  rw [hrep]
+  simp only [List.cons_append, List.append_assoc, List.nil_append, List.singleton_append]
 
 end PvsNP
