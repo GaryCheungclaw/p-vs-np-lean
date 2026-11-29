@@ -487,3 +487,45 @@ orun (k*(3n+3) + (2b + (j+k)(n+1) + 2d + 6))
 ⇒ 剩余**唯一**硬缺口仍是 **`hcopy`（复制段 `oQ17 → oQ20`）**：
 补上它 → `odo_run`；再补 `odo_space` 的逐相位（`tickCfgJ_width` 只是配置点，扫描中途带宽不变但要
 「带子长度在移动下不变」的引理）；`_gen`（§E）→ `printsExactQueryAt_odo = odo_oseq_query ∘ odo_run`。
+
+## H.5 追加（L21h 接班，`af81f48`，EXIT=0）：复制段扫描引理已入库
+
+**本轮交给仓库的（全绿）**：
+
+| 名字 | 陈述 | 步数 |
+|---|---|---|
+| `rep_cons_append` | `replicate k x ++ (x :: R) = replicate (k+1) x ++ R`（通用 `α`） | — |
+| `walk15` | `⟨oQ15, l, g, W ++ cH :: b :: t⟩ → ⟨oQ10, cH :: (W.reverse ++ g :: l), b, t⟩`（`g ≠ cH`、`W` 全 `≠ cH`） | `\|W\|+2` |
+| `run_oQ13_oQ15` | 同上但入口是 `⟨oQ13, [], cC, W ++ cH :: b :: t⟩`（先吃 `cC` 转 `oQ15`） | `\|W\|+2` |
+| `run_oQ16_restore` | `⟨oQ16, replicate k cX ++ (cH :: a :: l0), cX, R⟩ → ⟨oQ17, l0, a, cH :: (replicate (k+1) c1 ++ R)⟩`（`k+1` 格 `cX` 复位成 `c1`） | `k+2` |
+| `run_oQ17_cXwalk` | `⟨oQ17, W ++ [cC], cX, R⟩ → ⟨oQ14, [], cC, W.reverse ++ cX :: R⟩`（`W` 全 `cX`） | `\|W\|+2` |
+
+🔴 **订正旧记录**：`run_oQ13_oQ15` 的代价是 **`|W|+2`**（`oQ13` 那一步把 `cC` 推到左边、head 落到 `W[0]`），
+不是之前写的 `|W|+3`。`walk15` 同样 `|W|+2`（含撞 `cH` 的那一步）。
+
+**Lean 工程坑（本轮踩到，务必记住）**：
+1. **`orun` 的加法方向**：`orun (n+1) c = orun n (ostep c)`，`orun_add` 给出的拆法是
+   `orun (a+b) c = orun b (orun a c)` ⇒ 拆 `1 + k` 时**第一条单步在 `ostep` 最里层**；
+   拆 `1 + 1` 时两次 `orun_one` 得到 `ostep (ostep c)`，先 rw 的是**内层**。
+   拆成 `1 + 1 + 1` 会变成 `orun (1+1) (orun 1 c)`，第二个 `orun_one` 找不到 → 必须先 `norm_num`/再拆。
+2. **`(a :: W') ++ X` 不会自动归约**：目标里出现的是**未归约**的 `HAppend`（打印成 `a :: W' ++ X`），
+   和引理里的 `a :: (W' ++ X)` 不匹配 ⇒ 单步 `rw` 前必须 `simp only [List.cons_append]`
+   （空表情形 `simp only [List.nil_append]`）。
+3. `subst h`（`h : a = cX`）会把列表模式变量 `a` **消掉**，后续语句引用 `a` 就报 `unknown identifier`；
+   改用 `rw [h]` 只重写目标。
+4. `List.replicate 0 x ++ Y` 也要 `simp only [List.replicate_zero, List.nil_append]`；
+   `replicate 1 x ++ Y` 需 `List.singleton_append`；`a :: b :: (replicate k ++ R)` 与
+   `replicate (k+2) ++ R` 的换形要用 `rep_cons_append`。
+5. `simp only [...]` 在**没有可改项**时报硬错 `simp made no progress`（不是 warning）。
+
+**仍未做（下一棒的硬缺口，顺序不变）**：
+1. **`copyRound` / `copyLast` / `copySeg_run`（复制段 `oQ17 → oQ20`，`C` 步）** —— §D.1 的 8 相位拆解
+   （P1..P8 代价：`1 / |right|+1 / N_j+1 / d+1 / 每次 2i+n+j(n+1)+N_j+d+5 / n+1 / n+1 / 1`，`N_j = d+n+1+j(n+1)`），
+   本轮只备好了三块扫描（`run_oQ13_oQ15`、`run_oQ16_restore`、`run_oQ17_cXwalk`）+ 既有的
+   `run_O5_X`/`s_O5_h`/`s_C1_*`/`s_CB_*`/`s_CU_*`/`s_CD*`/`s_C2_*`/`s_C3_*`。
+   **注意**：`odo_run_via_copy` 里的 `hcopy` 要求终点带 **尾 `c0`**，实际机器终点**没有**尾 `c0`
+   ⇒ 不要实例化 `odo_run_via_copy`，要新写 `odo_run`（可用 `orun_pad`/`padRel` 系列把无尾形态接上）。
+2. **`odo_run`** 显式步数上界 `≤ 4d(n+1)^{d+1} + 2`（**不能用** `tickSum_le`，它给 `≈4dn^{d+1}+2n^{d+1}` 超界；
+   两条可行路线见 §D 记录：进位计数 或 无除法全周期递归）。
+3. **`odo_space`**：`tickCfgJ_width` 已有，缺「带长在移动下不变」+ 复制段带形。
+4. **`printsExactQueryAt_odo`**：`odo_oseq_query ∘ odo_run`，前提 `d ≥ 1`；任意 `x` 需 §E 的 `_gen` 一般化。
