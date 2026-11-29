@@ -14,6 +14,8 @@
 * ❌ **不成（而且我判断它是假的）**：T22 §4 拟证的 `FlipAccept B j → ∀ s, OtmAccept j s`。
   理由见 §3：`OtmAccept` 恒假时「立刻接受」机、恒真时「永不接受」机**都满足** `FlipAccept`
   （两者都机器化了：`flipAccept_attains_false` / `flipAccept_attains_true`）。
+  更进一步，`flipAccept_does_not_force_all` 在**真实编号** `FlipAcceptSat.jReject` 上
+  把拟证**直接否掉**（`eagerTM` 满足 `FlipAccept`，而 `OtmAccept jReject []` 假）。
   所以「`homeAt` 逐字返回」不是被宽度守恒排除的形状，**hflip 形状没有被这一棒否掉**。
 
 ## 1. 为什么（语义，讲人话）
@@ -57,6 +59,8 @@ T22 的结论「轨迹上宽度恒等 ⇒ 一次也没走进新格」的确对�
 | **`flipAccept_attains_true`** | `(∀s, A s) ⇒ ∃ B, FlipAccept B j`（永不接受机） | ✅ |
 | **`flipAccept_attains_false`** | `(∀s, ¬A s) ⇒ ∃ B, FlipAccept B j`（立刻接受机） | ✅ |
 | **`hflip_shape_not_refuted`** | 上两条打包：`hflip` 形状两端都有机器 ⇒ 宽度/同步引理否不掉它 | ✅ |
+| `flipAccept_eagerTM` / `flipAccept_neverTM` | 两台极端机各自的 `FlipAccept`（显式 `B` 版，供 §9 用） | ✅ |
+| **`flipAccept_does_not_force_all`** | **T22 §4 拟证为假**（在 `jReject` 上用 `eagerTM` 反例；引 `FlipAcceptSat.not_otmAccept_jReject`） | ✅ |
 
 公理审计（文末 `#print axioms`）全部 ⊆ `{propext, Classical.choice, Quot.sound}`。
 

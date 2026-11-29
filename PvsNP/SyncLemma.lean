@@ -1,5 +1,6 @@
 import PvsNP.UniversalSim
 import PvsNP.HFlipReal
+import PvsNP.FlipAcceptSat
 
 /-!
 # T25 · 同步引理：输入末尾追加 `extra` 不改变前 `t` 步（`sync_prefix`）
@@ -323,24 +324,32 @@ theorem eagerTM_reach (s : List Bool) :
   rw [if_neg hnh]
   cases s <;> rfl
 
-/-- **`hflip` 形状在「`OtmAccept` 恒真」侧也满足**（`永不接受` 机）⇒ 拟证方向不成立。 -/
-theorem flipAccept_attains_true (j : ℕ) (h : ∀ s, OtmAccept j s) :
-    ∃ B : TM (Fin 3) (Option Bool), FlipAccept B j := by
-  refine ⟨neverTM, fun m s _ => ?_⟩
+/-- `永不接受` 机满足 `FlipAccept`（只要 `OtmAccept j` 恒真）。 -/
+theorem flipAccept_neverTM (j : ℕ) (h : ∀ s, OtmAccept j s) : FlipAccept neverTM j := by
+  intro m s _
   have htr : OtmAccept j s := h s
   simp only [htr, not_true]
   rw [iff_false]
   rintro ⟨t, ht⟩
   exact neverTM_never_accept s t ht
 
-/-- **`hflip` 形状在「`OtmAccept` 恒假」侧满足**（`立刻接受` 机）。 -/
-theorem flipAccept_attains_false (j : ℕ) (h : ∀ s, ¬ OtmAccept j s) :
-    ∃ B : TM (Fin 3) (Option Bool), FlipAccept B j := by
-  refine ⟨eagerTM, fun m s _ => ?_⟩
+/-- `立刻接受` 机满足 `FlipAccept`（只要 `OtmAccept j` 恒假）。 -/
+theorem flipAccept_eagerTM (j : ℕ) (h : ∀ s, ¬ OtmAccept j s) : FlipAccept eagerTM j := by
+  intro m s _
   have hfa : ¬ OtmAccept j s := h s
   simp only [hfa, not_false_eq_true]
   rw [iff_true]
   exact ⟨1, eagerTM_reach s⟩
+
+/-- **`hflip` 形状在「`OtmAccept` 恒真」侧也满足**（`永不接受` 机）⇒ 拟证方向不成立。 -/
+theorem flipAccept_attains_true (j : ℕ) (h : ∀ s, OtmAccept j s) :
+    ∃ B : TM (Fin 3) (Option Bool), FlipAccept B j :=
+  ⟨neverTM, flipAccept_neverTM j h⟩
+
+/-- **`hflip` 形状在「`OtmAccept` 恒假」侧满足**（`立刻接受` 机）。 -/
+theorem flipAccept_attains_false (j : ℕ) (h : ∀ s, ¬ OtmAccept j s) :
+    ∃ B : TM (Fin 3) (Option Bool), FlipAccept B j :=
+  ⟨eagerTM, flipAccept_eagerTM j h⟩
 
 /-- **总结论**：`FlipAccept` 的 `homeAt` 形状在 `OtmAccept` 两端都有机器见证
 （恒假：`立刻接受` 机；恒真：`永不接受` 机）⇒ 它不是被宽度/同步引理否掉的形状。 -/
@@ -348,6 +357,24 @@ theorem hflip_shape_not_refuted :
     (∀ j : ℕ, (∀ s, ¬ OtmAccept j s) → ∃ B : TM (Fin 3) (Option Bool), FlipAccept B j) ∧
       (∀ j : ℕ, (∀ s, OtmAccept j s) → ∃ B : TM (Fin 3) (Option Bool), FlipAccept B j) :=
   ⟨flipAccept_attains_false, flipAccept_attains_true⟩
+
+/-! ## §9 直接把 T22 §4 的拟证**否掉**（用 T19 的真实编号 `jReject`）
+
+`FlipAcceptSat.jReject` 是「一律拒绝」的编号（`OtmAccept jReject ≡ False`）。
+取 `eagerTM`（读一格就进 accept）：它满足 `FlipAccept eagerTM jReject`，
+而 `OtmAccept jReject []` 是假 ⇒ 拟证的 `FlipAccept B j → ∀ s, OtmAccept j s`
+**在实际编号上假**。 -/
+
+/-- **T22 §4 拟证方向为假**：`FlipAccept B jReject` 不强迫 `∀ s, OtmAccept jReject s`。 -/
+theorem flipAccept_does_not_force_all :
+    ¬ (∀ (Q : Type) (_ : DecidableEq Q) (B : TM Q (Option Bool)),
+        FlipAccept B PvsNP.FlipAcceptSat.jReject →
+          ∀ s : List Bool, OtmAccept PvsNP.FlipAcceptSat.jReject s) := by
+  intro h
+  have hall : ∀ s : List Bool, OtmAccept PvsNP.FlipAcceptSat.jReject s :=
+    h (Fin 3) inferInstance eagerTM
+      (flipAccept_eagerTM _ PvsNP.FlipAcceptSat.not_otmAccept_jReject)
+  exact PvsNP.FlipAcceptSat.not_otmAccept_jReject [] (hall [])
 
 end SyncLemma
 end PvsNP
@@ -368,6 +395,9 @@ end PvsNP
 #print axioms PvsNP.SyncLemma.neverTM_run
 #print axioms PvsNP.SyncLemma.neverTM_never_accept
 #print axioms PvsNP.SyncLemma.eagerTM_reach
+#print axioms PvsNP.SyncLemma.flipAccept_eagerTM
+#print axioms PvsNP.SyncLemma.flipAccept_neverTM
 #print axioms PvsNP.SyncLemma.flipAccept_attains_false
 #print axioms PvsNP.SyncLemma.flipAccept_attains_true
 #print axioms PvsNP.SyncLemma.hflip_shape_not_refuted
+#print axioms PvsNP.SyncLemma.flipAccept_does_not_force_all

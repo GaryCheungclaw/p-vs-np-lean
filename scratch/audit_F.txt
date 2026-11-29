@@ -639,3 +639,5 @@ PvsNP.SyncLemma.hflip_shape_not_refuted — 两条打包
   「状态到 accept + 带子只多接一段」＝已经到家（eq_homeAt_of_ahead）。hflip 形状未被宽度/同步引理否掉；
   真正白送的只有 OtmAccept 的前缀封闭（A(s++extra) → A(s)）。若要否掉 hflip 需 OtmAccept 非前缀封闭实例（机器工程）或改 init 形状。
 零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
+PvsNP.SyncLemma.flipAccept_eagerTM / flipAccept_neverTM — 立刻接受机/永不接受机满足 FlipAccept（显式 B 版）
+PvsNP.SyncLemma.flipAccept_does_not_force_all — T22 §4 拟证方向在真实编号 jReject 上为假（eagerTM 反例 + FlipAcceptSat.not_otmAccept_jReject）
