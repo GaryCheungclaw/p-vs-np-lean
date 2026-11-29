@@ -1730,4 +1730,82 @@ theorem odo_wrap_run {d : ℕ} (hd : 1 ≤ d) (O : List Bool → Bool) (l R : Li
   rw [hrep]
   simp only [List.cons_append, List.append_assoc, List.nil_append, List.singleton_append]
 
+/-! ## §11 `oQ17` / `oQ21` 的单步（tick 段入口用；下一步做不变量时直接用） -/
+
+/-- `oQ17` 消耗一格预算：`c1` → 写 `cX`，进 `oQ18`。 -/
+theorem s_oQ17_c1 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨oQ17 d, l, c1, b :: R⟩, buf⟩ = ⟨⟨oQ18 d, cX :: l, b, R⟩, buf⟩ := by
+  have hδ : (odoTM d).δ (oQ17 d) c1 = (oQ18 d, cX, Dir.right) := by
+    rw [d_const 17 c1 rfl (by decide)]
+    rfl
+  have hwr : (odoTM d).wr (oQ17 d) c1 = none := by
+    rw [wr_const 17 c1 rfl (by decide)]
+    rfl
+  rw [stepR O (n := 17) rfl (by decide) hδ hwr]
+  simp only [Option.toList_none, List.append_nil]
+
+/-- `oQ17` 在 `cX` 上左移。 -/
+theorem s_oQ17_cX {d : ℕ} (O : List Bool → Bool) (b : Γ₅) (l : List Γ₅) (R : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨oQ17 d, b :: l, cX, R⟩, buf⟩ = ⟨⟨oQ17 d, l, b, cX :: R⟩, buf⟩ := by
+  have hδ : (odoTM d).δ (oQ17 d) cX = (oQ17 d, cX, Dir.left) := by
+    rw [d_const 17 cX rfl (by decide)]
+    rfl
+  have hwr : (odoTM d).wr (oQ17 d) cX = none := by
+    rw [wr_const 17 cX rfl (by decide)]
+    rfl
+  rw [stepL O (n := 17) rfl (by decide) hδ hwr]
+  simp only [Option.toList_none, List.append_nil]
+
+/-- `oQ17` 在 `cC`（预算耗尽）：原地进 `oQ14`。 -/
+theorem s_oQ17_cC {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ₅) (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨oQ17 d, l, cC, R⟩, buf⟩ = ⟨⟨oQ14 d, l, cC, R⟩, buf⟩ := by
+  have hδ : (odoTM d).δ (oQ17 d) cC = (oQ14 d, cC, Dir.stay) := by
+    rw [d_const 17 cC rfl (by decide)]
+    rfl
+  have hwr : (odoTM d).wr (oQ17 d) cC = none := by
+    rw [wr_const 17 cC rfl (by decide)]
+    rfl
+  rw [stepS O (n := 17) rfl (by decide) hδ hwr]
+  simp only [Option.toList_none, List.append_nil]
+
+/-- `oQ17` 在 `cH` 上（`d = 1` 的入口）：右移进 `oQ20`。 -/
+theorem s_oQ17_cH {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨oQ17 d, l, cH, b :: R⟩, buf⟩ = ⟨⟨oQ20 d, cH :: l, b, R⟩, buf⟩ := by
+  have hδ : (odoTM d).δ (oQ17 d) cH = (oQ20 d, cH, Dir.right) := by
+    rw [d_const 17 cH rfl (by decide)]
+    rfl
+  have hwr : (odoTM d).wr (oQ17 d) cH = none := by
+    rw [wr_const 17 cH rfl (by decide)]
+    rfl
+  rw [stepR O (n := 17) rfl (by decide) hδ hwr]
+  simp only [Option.toList_none, List.append_nil]
+
+/-- `oQ21` 看到 `c1`：发 `true`，原地进 `oQ25`（本 tick 结束、不进位）。 -/
+theorem s_oQ21_c1 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ₅) (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨oQ21 d, l, c1, R⟩, buf⟩ = ⟨⟨oQ25 d, l, c1, R⟩, buf ++ [true]⟩ := by
+  have hδ : (odoTM d).δ (oQ21 d) c1 = (oQ25 d, c1, Dir.stay) := by
+    rw [d_const 21 c1 rfl (by decide)]
+    rfl
+  have hwr : (odoTM d).wr (oQ21 d) c1 = some true := by
+    rw [wr_const 21 c1 rfl (by decide)]
+    rfl
+  rw [stepS O (n := 21) rfl (by decide) hδ hwr]
+  simp only [Option.toList_none, List.append_nil, Option.toList_some]
+
+/-- `oQ21` 看到 `cH`：进位（不发），左移进 `oQ22`。 -/
+theorem s_oQ21_cH {d : ℕ} (O : List Bool → Bool) (b : Γ₅) (l : List Γ₅) (R : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨oQ21 d, b :: l, cH, R⟩, buf⟩ = ⟨⟨oQ22 d, l, b, cH :: R⟩, buf⟩ := by
+  have hδ : (odoTM d).δ (oQ21 d) cH = (oQ22 d, cH, Dir.left) := by
+    rw [d_const 21 cH rfl (by decide)]
+    rfl
+  have hwr : (odoTM d).wr (oQ21 d) cH = none := by
+    rw [wr_const 21 cH rfl (by decide)]
+    rfl
+  rw [stepL O (n := 21) rfl (by decide) hδ hwr]
+  simp only [Option.toList_none, List.append_nil]
+
 end PvsNP

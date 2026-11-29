@@ -201,3 +201,70 @@ while True:
   若两条线还要继续，**请派单方指定单一归属**，否则仍会撞车。
 * 参考：`NOTES_L17_BLOCKDN_SIMREVIEW.md` §7（里程表方案的原始建议与数值验证方法）、
   `PvsNP/ExactBlockD1.lean` §12–§13（`oseq` + `printsExactQueryAt_succ` 的出口模板）。
+
+---
+
+# 追加（L21c：设置段收口 + 空输入 + 绕回出口）— `5a346f9` / 见 git log
+
+`lake env lean PvsNP/ExactBlockOdo.lean` → **EXIT=0，零 sorry**（本轮新增 3 段）。
+`#print axioms odo_setup_run / odo_empty_run / odo_wrap_run` ⊆ `{propext, Classical.choice, Quot.sound}`。
+
+## A. 本轮入库（文件：`PvsNP/ExactBlockOdo.lean` §6–§10）
+
+| 段 | 引理 | 步数 | 入口 → 出口 |
+|---|---|---|---|
+| 第二遍扫描 | `w6_run` | `M.length+2` | `⟨oQ6,l,g,M++␣⟩` → `⟨oQ7, 1^{\|M\|}++l, c1, ␣⟩`，buf `+= (g::M).map bitOf` |
+| 第二遍总装 | `odo_p2_run` | `n+1` | `⟨oQ5,[␣],c1,1^{n-1}␣⟩` → `⟨oQ7, 1^{n-1}␣, c1, ␣⟩`，buf `+= 1^n` |
+| 回卷②扫描 | `w8_run` | `k+2` | `⟨oQ8, 1^k␣, g, r⟩` → `⟨oQ9, [], ␣, 1^k ++ (g::r)⟩` |
+| 回卷②总装 | `odo_rew2_run` | `n+1` | `⟨oQ7, 1^{n-1}␣, c1, ␣⟩` → `⟨oQ9, [], ␣, 1^n␣⟩` |
+| 预算链 δ/wr | `d_bud_step` / `d_bud_last` / `wr_bud` | — | `if h : i+1 < d` 形式，保持 `Fin` 良型 |
+| 预算链一步 | `s_bud` / `s_bud_last` / `s_bud_last_one` | 1 | `⟨bud i,[],␣,R⟩` → `⟨bud (i+1),[],␣,c1::R⟩`（末步 `cC` + 右移） |
+| 预算链前 k 步 | `bud_run` | `i` | `⟨bud0,[],␣,cH::R⟩` → `⟨bud i,[],␣,1^i++cH::R⟩` |
+| 预算链总装 | `bud_run_ge2` | `d` | `⟨bud0,...⟩` → `⟨oQ17,[cC],c1,1^{d-2}++cH::R⟩`（`d ≥ 2`） |
+| **设置段** | `odo_setup_run` | `4n+7+d` | `oQ0` → `oQ17`，带子 `cC 1^{d-1} cH 1^n ␣`，buf `1^n ␣ 1^n`（`d ≥ 2`） |
+| **设置段(d=1)** | `odo_setup_run_one` | `4n+8` | `oQ0` → `oQ17`，带子 `cC cH 1^n ␣` |
+| 空支链 | `d_emp`/`wr_emp`/`s_emp`/`s_emp_last`/`emp_run`（及 `_gen` 一般带子版） | `i` | `⟨emp j,...⟩` → `⟨emp (j+1),...⟩`（原地发 `true`） |
+| **空输入出口** | `odo_empty_run` | `d+2` | `x=[]`：`⟨oQ0,[],␣,[]⟩` → `⟨oQ26,[],␣,[]⟩`，buf `␣ 1^d ␣` |
+| **绕回出口** | `odo_wrap_run` | `d+2` | `⟨oQ21,l,␣,R⟩` → `⟨oQ26,l,␣,R⟩`，buf `+= 1^{d+1} ␣` |
+| 列表辅助 | `odo_rep_cons_append`、`odoAll_reverse`、`map_bitOf_odoAll`、`bitOf_c1` | — | — |
+
+## B. 仿真对照（Python 逐行转写 `δ`/`wr`，`n=1..5 × d=1..4`，20/20 例逐例等号）
+
+| 量 | 真值 | 实测 |
+|---|---|---|
+| 设置段步数 | `4n+7+d` | 20/20 ✓（`(d=1)` 时 `4n+8`） |
+| `oQ17` 带子 | `cC 1^{d-1} cH 1^n ␣` | 20/20 ✓ |
+| `oQ17` 缓冲 | `1^n ␣ 1^n`（`2n+1` 位） | 20/20 ✓ |
+| 空输入步数/缓冲 | `d+2` / `␣1^d␣` | 4/4 ✓ |
+| 绕回出口步数/缓冲 | `d+2` / `+= 1^{d+1}␣` | 20/20 ✓ |
+| 到 ask 的缓冲 | `1^n ␣ 1^n 1^{n^d} 1^d ␣`，即 `\|buf\| = 2n+n^d+d+2`、`#true = 2n+n^d+d` | 20/20 ✓ |
+| `oQ21` 发射的 `true` 数 | `n^d` | 20/20 ✓（stop+wrap；carry 不发） |
+| `oQ21` 进位次数 | `(n^d-n)/(n-1)`（`n ≥ 2`） | 20/20 ✓ |
+| 相邻 tick 步数最大值 | `≤ (d+1)n+3d+1`（`d ≥ 2`；`n=2` 时取等） | ✓（见 C.3 的例外） |
+
+## C. 三条对旧任务书/旧陈述的**更正**（照这个走，别按字面）
+
+1. 🔴 **`printsExactQueryAt_odo`（`d ≥ 1` 时 `PrintsExactQueryAt s g`）字面是假命题。**
+   `PrintsExactQueryAt` 要求缓冲逐字 `= codeQuery s x (g |x|) = unary |x| ++ x ++ unary (g |x|) ++ codeTail s`，
+   而本机只打到 `unary n ++ x ++ unary (n^d+d)`——**`codeTail s` 一位都没有**（`codeTail` 非空，见 `CodeOracleRoute.lean:48`）。
+   正确做法（与 `ExactBlockD1.printsExactQueryAt_succ` 同构）：把 `odoTM s.d` 与 `codeEmitOTM (codeTail s)`
+   用 `oseq` 拼起来再证 `PrintsExactQueryAt`。两者步数相加仍多项式（`odo_run + s.d+|codeTail s|`）。
+2. 🔴 **`odo_run ≤ 4d(n+1)^{d+1}` 在 `(n,d)=(1,1)` 是假**：实测 17 > 16。
+   建议口径：`≤ 4d(n+1)^{d+1} + 2`（或 `(4d+1)(n+2)^{d+1}`，20 例都成立）。
+3. 🔴 **「单 tick 最大步数 `= (d+1)n+3d+1`」只在 `d ≥ 2` 且部分参数取等，`d = 1` 时是假**：
+   `d=1,n=2` 实测最大 tick 间隔 **9** > 声明 8。建议只作为 `d ≥ 2` 的上界使用，或改用实测上界。
+
+## D. tick 段剩余缺口（未做；形状已按仿真核对，可直接照抄陈述）
+
+1. **复制阶段**（`oQ17` → 第一次进 `oQ21`）：`d-1` 轮「消耗 1 格预算 + CD 写 `cH` + C1/C2/C3/C6/CU 复制 `n` 格」；
+   每轮出口仍是 `oQ17`，直到 `g = cC` 时经 `oQ14/oQ24` 进 `oQ20`。
+2. **tick 段不变量**（要做成定理的那个）：
+   「带子 = `cC 1^{d-1} cH 1^n cH 1^n … cH 1^n ␣`（`d` 个块，每块长 `n`，块值 = 左侧 `cX` 个数）；
+   第 `k` 块（从最右数）每 `n^k` 次 tick 进位一次；总 tick 数 `n^d`」——
+   **块长全是 `n`**，不是 `n^k`；`n^k` 是**周期**。这条陈述用仿真实测过（见 B 表后两行）。
+3. **出口**：已入库 `odo_wrap_run`（最后 tick 撞空白 → `oQ26`，`d+2` 步）。
+4. **`odo_space`**（带宽；全部仿真实测，20/20 一致）：
+   * `oQ17` 处带子 `cC 1^{d-1} cH 1^n ␣` ⇒ 宽 `d + n + 1`；
+   * 最终（ask）带子 `cC cH 1^n cH 1^n … cH 1^n X^n ␣`（`d` 个块，最左块 `cH` 后紧跟）⇒ 宽 **`d*n + 2*d + 1`**
+     （例：`n=4,d=4` 宽 25、`n=2,d=3` 宽 13、`n=1,d=1` 宽 4）。
+   若要陈述成 `odo_space ≤ 2d+dn+1` 之类，注意右边是 `dn+2d+1 = d(n+2)+1`，故 `≤ d(n+2)+1` 恰好取等，别写成 `2d+dn+1`（多 0 没问题，但取等口径是 `d(n+2)+1`）。
