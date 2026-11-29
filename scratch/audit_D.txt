@@ -597,3 +597,16 @@ pitfall：iterStep_single' 的形参是 (n c a) 不是 (a n c) → 位置传参�
 - 接缝：①→② 逐字同形（0 步 0 重贴）；②→③ ferry 出口即 roundIn = ③ 入口（0 步）；①内部 pipeline_run_one
 - 坑：仓库无 TM 复合算子 → 「一条 run」= 逐段嵌套 run + coefSteps 名义步数；
   polyEvalArbitrary_run_out 步数走 polyEval 口径（非 accFK），需先 accFK_eq_polyEval
+
+## D50（2026-11-29）接缝 sh 消掉 —— seamIn ▸ seamSh ▸ 抹白 ▸ D 总装 = accept
+- SeamBridge.lean（新，381 行）：EXIT=0；零 sorry/admit；axioms ⊆ {propext, Quot.sound, Classical.choice}
+  * 形差钉死：eExitRight_eq / emb_eExitRight / seamIn_right（E 右带 = hw^a ++ hz^{mb+3} ++ (hw^a ++ 尾巴)）
+  * 真差结论：D 入口 roundIn 在 [hz] 收尾，E 侧块后还有整段数据；List 带无删除 → hsh 不可证
+  * 抹白相：bkR/chR/chL（状态 0 工作、7 停机）+ bkR_run / chL_run_hz / chL_run_gen / chR_run
+  * blankPhase_run ✅：⟨0,L,hw,p ++ (t₀::T)⟩ → roundInT 1 (mb+1) L (hz^{b+1})，2b+2mb+8 步
+  * sh_run ✅：seamSh 从 seamIn 出发 (W-mb-3)+2mb+9 步，块改写 + 读头 hw + 左侧归位（逐字）
+  * seamBridge_run ✅：seamSh ▸ 抹白 = roundInT 1 (mb+1) L' (hz^{b+1})
+  * bridgeThenEval_run' ✅：无条件 .state=9 ∧ halted（前提只有 1 ≤ W-mb-2 与 尾巴长度 < b）
+  * decide 小例：chL_decide（3 步）+ blankPhase_decide（mb=0,b=4 → roundInT 1 1 [] (hz^5)）
+- 坑：seamSh accept=reject=12 出口状态 0；抹白要留 1 格余量（T.length < b）；
+  chL 回走律只能用头=hz 版；replicate 挪位用 FerryCoef.rep_append_cons；方程编译器 pattern 要写全 6 个
