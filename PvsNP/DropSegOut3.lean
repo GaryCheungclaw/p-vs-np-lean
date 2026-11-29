@@ -758,5 +758,80 @@ theorem iter_run (k : ℕ) (A : List ΓH) (hA : hctr ∉ A) (hAk : hk1 ∉ A) :
     simpa [List.append_assoc, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
       using ih hM' hMk' (p₀ + 1) R₀
 
+/-- **落位后的右带形状**：`A` 是中间段（存序），垫片 `hz^m` 留在深端。 -/
+abbrev dropOut (A : List ΓH) (m p₀ : ℕ) : List ΓH :=
+  hz :: (A ++ hctr :: List.replicate (p₀ + m) hz)
+
+/-! ### 7.7 删格主定理（`m` 趟 + 收尾 2 步） -/
+
+theorem drop_run (A M : List ΓH) (hA : hctr ∉ A) (hAk : hk1 ∉ A)
+    (hM : hctr ∉ M) (hMk : hk1 ∉ M) (p₀ : ℕ) (x : ΓH) (r : List ΓH) :
+    dropTM.run (iterSteps M.length M.length A.length + 2)
+      ⟨(M.length, DPh.start), M ++ (A ++ hctr :: List.replicate p₀ hz), hk1, x :: r⟩
+    = ⟨(0, DPh.halt), dropOut A M.length p₀, x, r⟩ := by
+  have h1 := iter_run 0 A hA hAk M hM hMk p₀ (x :: r)
+  rw [Nat.zero_add] at h1
+  have h2 : dropTM.run 1
+      ⟨(0, DPh.start), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩
+      = ⟨(0, DPh.fin), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩ := by
+    rw [show dropTM.run 1
+        ⟨(0, DPh.start), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩
+        = dropTM.step
+        ⟨(0, DPh.start), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩ from rfl]
+    rw [step_start_mk]
+  have h3 : dropTM.run 1
+      ⟨(0, DPh.fin), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩
+      = ⟨(0, DPh.halt), dropOut A M.length p₀, x, r⟩ := by
+    rw [show dropTM.run 1
+        ⟨(0, DPh.fin), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩
+        = dropTM.step
+        ⟨(0, DPh.fin), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩ from rfl]
+    rw [step_fin]
+  rw [show iterSteps M.length M.length A.length + 2
+      = iterSteps M.length M.length A.length + (1 + 1) from by omega]
+  rw [TM.run_add (M := dropTM) (iterSteps M.length M.length A.length) (1 + 1),
+    TM.run_add (M := dropTM) 1 1, h1, h2, h3]
+
+/-- **不停机**：整段（不含终点 `iterSteps+2`）状态恒 `≠ (0, halt)`。 -/
+theorem drop_noHalt (A M : List ΓH) (hA : hctr ∉ A) (hAk : hk1 ∉ A)
+    (hM : hctr ∉ M) (hMk : hk1 ∉ M) (p₀ : ℕ) (x : ΓH) (r : List ΓH) :
+    ∀ i < iterSteps M.length M.length A.length + 2,
+      (dropTM.run i
+        ⟨(M.length, DPh.start), M ++ (A ++ hctr :: List.replicate p₀ hz), hk1, x :: r⟩).state
+        ≠ (0, DPh.halt) := by
+  have h1 := iter_run 0 A hA hAk M hM hMk p₀ (x :: r)
+  rw [Nat.zero_add] at h1
+  have hfin : dropTM.run (iterSteps M.length M.length A.length + 1)
+      ⟨(M.length, DPh.start), M ++ (A ++ hctr :: List.replicate p₀ hz), hk1, x :: r⟩
+      = ⟨(0, DPh.fin), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩ := by
+    rw [show iterSteps M.length M.length A.length + 1
+        = iterSteps M.length M.length A.length + 1 from rfl]
+    rw [TM.run_add (M := dropTM) (iterSteps M.length M.length A.length) 1, h1]
+    rw [show dropTM.run 1
+        ⟨(0, DPh.start), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩
+        = dropTM.step
+        ⟨(0, DPh.start), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, x :: r⟩ from rfl]
+    rw [step_start_mk]
+  have hk : ¬ dropTM.halted
+      (dropTM.run (iterSteps M.length M.length A.length + 1)
+        ⟨(M.length, DPh.start), M ++ (A ++ hctr :: List.replicate p₀ hz), hk1, x :: r⟩) := by
+    rw [hfin, drop_halted_iff]
+    exact fun h => DPh.noConfusion (Prod.mk.inj h).2
+  intro i hi
+  have hik : i ≤ iterSteps M.length M.length A.length + 1 := by omega
+  have hnh := TM.not_halted_run_le dropTM hik hk
+  intro hs
+  exact hnh (by rw [drop_halted_iff]; exact hs)
+
+/-- 小实例（`decide`）：1 格要删、无中间段、无垫片 → 7 步后抹成空白、标记改 `hz`、读头右移。 -/
+theorem drop_demo :
+    dropTM.run 7 ⟨(1, DPh.start), [hk2, hctr], hk1, hw :: []⟩
+      = ⟨(0, DPh.halt), [hz, hctr, hz], hw, []⟩ := by decide
+
+/-- 小实例（`decide`）：不删（`M = []`）→ 2 步就收尾，带子只多一个 `hz`。 -/
+theorem drop_demo_zero :
+    dropTM.run 2 ⟨(0, DPh.start), [hctr], hk1, hw :: [ho]⟩
+      = ⟨(0, DPh.halt), [hz, hctr], hw, [ho]⟩ := by decide
+
 end DropSegOut3
 end PvsNP
