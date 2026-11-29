@@ -9,7 +9,8 @@
 | 1 | `bitCounterTM` + `bitCounter_run/_at/_enum_complete/_space` | ✅ EXIT=0，零 sorry， axioms `[propext, Classical.choice, Quot.sound]` |
 | 2 | `certWriteTM`（计数器值 → 候选证书 → 跑内层判定 `p.eval m`） | ❌ 未造（见缺口 A/B） |
 | 3 | `certEnumTM` = 计数器 ▸ 内层机循环；两出口 | ✅ 前缀版已证：`certEnum_run_prefix` / `certEnum_run_found`（修复缺口 C）/ `certEnum_run_exhausted` / `certEnum_accepts_only_on_witness`；EXIT=0、零 sorry |
-| 4 | `certSearchable_codeOracle2` / `sliceGapStrictForO_full` | ❌ 未交付（依赖段 2 + 缺口 D） |
+| 4 | 语义核心 `certEnum_accepts_iff_exists_reject` | ✅ 已证（TM 层：接受 ⟺ 存在长度 m 的被拒候选） |
+| 4 | `certSearchable_codeOracle2` / `sliceGapStrictForO_full` | ❌ 未交付（依赖缺口 A/D 的机器层） |
 
 **`sliceGapStrictForO_full`：0 行，未证。** 不写 sorry、不加 axiom、不塞前提冒充。
 
@@ -87,7 +88,9 @@
 
 - 段 1 完成、可编译、公理干净（本文件既有产物）。
 - 段 3 的**组合核心**在旧库已经证了，但有缺口 C 这个「空前提」缺陷：
-  真正能用的「找到 → 接受」还没人证。修复很便宜（前缀版，~100 行），建议优先做。
+  **已修**（前缀版，`certEnum_run_prefix` / `certEnum_run_found`，~90 行）。
+- 段 4 的**语义核心已证**：`certEnum_accepts_iff_exists_reject`（接受 ⟺ 存在被拒候选，
+  用最小被拒候选编号 + `first_halt_reject`）。剩下的是机器层（A/D）。
 - 段 4 无条件形态**不是 1500–3000 行能收的**：现有三处硬缺口
   A（字母表桥）/ B（干净停机）/ D（一元打印机），每一处都是独立的中型机器构造。
   交接卡「1500–3000 行」只覆盖了段 1+3 的**重述**，没覆盖 A/D。

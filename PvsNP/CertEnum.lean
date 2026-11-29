@@ -201,6 +201,138 @@ theorem certEnum_accepts_only_on_witness (B : TM Qb (Option Bool)) (hblank : B.b
       B.run t (EnumLoop.homeAt B.start s) = EnumLoop.homeAt B.reject s :=
   EnumLoop.loop_accepts_only_on_reject B hblank hne hsA hsR m hc hK
 
+/-! ## 段 4 的语义核心：本机接受 ⟺ 存在被拒候选
+
+段 4 的机器层（OTM + 输入打印机 + 字母表桥）没有交付（缺口 A/D），
+但**语义这一步**可以证：给定内层机的「干净 + 有预算」接口，
+`certEnumTM` 接受 ⟺ 存在长度 `m` 的候选被内层机拒绝。
+这正是 `CertSearchable` 要的「接受 ⟺ 存在证书」在 TM 层的原样。 -/
+
+/-- 第 `k` 个候选（`k < 2^m`）；越界返回 `[]`（本文件只在界内使用）。 -/
+noncomputable def cand (m k : ℕ) : List Bool :=
+  if h : k < 2 ^ m then Classical.choose (Count.enum_candidates m k h) else []
+
+theorem cand_inc {m k : ℕ} (hk : k < 2 ^ m) :
+    Count.incN k (List.replicate m false) = some (cand m k) := by
+  unfold cand
+  rw [dif_pos hk]
+  exact (Classical.choose_spec (Count.enum_candidates m k hk)).1
+
+theorem cand_len {m k : ℕ} (hk : k < 2 ^ m) : (cand m k).length = m := by
+  unfold cand
+  rw [dif_pos hk]
+  exact (Classical.choose_spec (Count.enum_candidates m k hk)).2.2
+
+theorem cand_surj {m : ℕ} {bs : List Bool} (hlen : bs.length = m) :
+    ∃ k, k < 2 ^ m ∧ cand m k = bs := by
+  have hlt : Count.b2n bs < 2 ^ m := by
+    have h := Count.b2n_lt bs
+    rwa [hlen] at h
+  refine ⟨Count.b2n bs, hlt, ?_⟩
+  obtain ⟨s, hs, hval, hsl⟩ := Count.enum_candidates m (Count.b2n bs) hlt
+  have hinj : some s = some (cand m (Count.b2n bs)) := hs.symm.trans (cand_inc hlt)
+  have hsc : s = cand m (Count.b2n bs) := Option.some.inj hinj
+  have h1 : Count.b2n (cand m (Count.b2n bs)) = Count.b2n bs := by rw [← hsc]; exact hval
+  refine Count.b2n_inj (cand m (Count.b2n bs)) bs ?_ h1
+  rw [cand_len hlt, hlen]
+
+/-- 「内层机在候选 `bs` 上拒绝」：存在某时刻停在拒绝态。 -/
+def Rejects (B : TM Qb (Option Bool)) (bs : List Bool) : Prop :=
+  ∃ t, B.run t (EnumLoop.homeAt B.start bs) = EnumLoop.homeAt B.reject bs
+
+/-- **内层机的干净停机 + 预算**：每个 `m` 位候选在 `≤ b` 步**首次**停机，
+停在接受或拒绝、带子逐字回原位。 -/
+def InnerCleanBudget (B : TM Qb (Option Bool)) (b m : ℕ) : Prop :=
+  ∀ bs : List Bool, bs.length = m →
+    ∃ t, t ≤ b ∧
+      (B.run t (EnumLoop.homeAt B.start bs) = EnumLoop.homeAt B.accept bs ∨
+       B.run t (EnumLoop.homeAt B.start bs) = EnumLoop.homeAt B.reject bs) ∧
+      ∀ i < t, (B.run i (EnumLoop.homeAt B.start bs)).state ≠ B.accept ∧
+        (B.run i (EnumLoop.homeAt B.start bs)).state ≠ B.reject
+
+/-- `InnerCleanBudget` ⇒ 旧接口 `CleanHalts`。 -/
+theorem cleanHalts_of_innerCleanBudget {B : TM Qb (Option Bool)} {b m : ℕ}
+    (h : InnerCleanBudget B b m) : EnumLoop.CleanHalts B m := by
+  intro bs hlen
+  obtain ⟨t, -, hstop, hsafe⟩ := h bs hlen
+  exact ⟨t, hstop, hsafe⟩
+
+/-- **首次停机就是终局**：若某时刻拒绝、且 `t` 之前无停机，则 `t` 时刻也拒绝。 -/
+theorem first_halt_reject {B : TM Qb (Option Bool)} {bs : List Bool} {t : ℕ}
+    (hsafe : ∀ i < t, (B.run i (EnumLoop.homeAt B.start bs)).state ≠ B.accept ∧
+      (B.run i (EnumLoop.homeAt B.start bs)).state ≠ B.reject)
+    (hstop : B.run t (EnumLoop.homeAt B.start bs) = EnumLoop.homeAt B.accept bs ∨
+      B.run t (EnumLoop.homeAt B.start bs) = EnumLoop.homeAt B.reject bs)
+    {t' : ℕ} (hrej : B.run t' (EnumLoop.homeAt B.start bs) = EnumLoop.homeAt B.reject bs) :
+    B.run t (EnumLoop.homeAt B.start bs) = EnumLoop.homeAt B.reject bs := by
+  rcases Nat.lt_or_ge t' t with hlt | hge
+  · exfalso
+    have h1 := (hsafe t' hlt).2
+    rw [hrej] at h1
+    exact h1 (EnumLoop.homeAt_state_self B.reject bs)
+  · have hhalt : B.halted (B.run t (EnumLoop.homeAt B.start bs)) := by
+      rcases hstop with h | h
+      · exact Or.inl (by rw [h]; exact EnumLoop.homeAt_state_self B.accept bs)
+      · exact Or.inr (by rw [h]; exact EnumLoop.homeAt_state_self B.reject bs)
+    obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hge
+    rw [TM.run_add, TM.run_of_halted B hhalt d] at hrej
+    exact hrej
+
+/-- **语义出口（TM 层）**：`certEnumTM` 接受 ⟺ 存在长度 `m` 的被拒候选。
+
+证明两个方向：
+* ⇒：`certEnum_accepts_only_on_witness` 直接给出见证（其长度由 `incN_length`）；
+* ⇐：取**最小**被拒候选 `k₀`，其之前的候选都只能干净接受（否则更早就被拒），
+  于是 `certEnum_run_found` 的前缀假设成立。 -/
+theorem certEnum_accepts_iff_exists_reject (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (b m : ℕ) (hclean : InnerCleanBudget B b m) :
+    (∃ (K : ℕ) (s : List Bool),
+        (EnumLoop.loopTM B).run K (certEnumInit B m) = EnumLoop.homeAt (Sum.inr 4) s)
+      ↔ ∃ bs : List Bool, bs.length = m ∧ Rejects B bs := by
+  constructor
+  · rintro ⟨K, s, hK⟩
+    obtain ⟨k, t, hk, hinc, hbody⟩ :=
+      certEnum_accepts_only_on_witness B hblank hne hsA hsR m
+        (cleanHalts_of_innerCleanBudget hclean) hK
+    have hlen : s.length = m := by
+      have := Count.incN_length k (List.replicate m false) s hinc
+      simpa using this
+    exact ⟨s, hlen, t, hbody⟩
+  · rintro ⟨bs, hlen, t', hrej⟩
+    classical
+    -- 被拒候选的编号
+    have hex : ∃ k, k < 2 ^ m ∧ Rejects B (cand m k) := by
+      obtain ⟨k, hk, hc⟩ := cand_surj hlen
+      exact ⟨k, hk, by rw [hc]; exact ⟨t', hrej⟩⟩
+    set k₀ := Nat.find hex with hk₀def
+    have hspec : k₀ < 2 ^ m ∧ Rejects B (cand m k₀) := Nat.find_spec hex
+    have hmin : ∀ j < k₀, ¬(j < 2 ^ m ∧ Rejects B (cand m j)) :=
+      fun j hj => Nat.find_min hex hj
+    -- 前缀：k < k₀ 的候选都干净接受
+    have hpre : InnerAcceptPrefix B b m k₀ := by
+      intro k hk s hslen hinc
+      have hk2 : k < 2 ^ m := lt_trans hk hspec.1
+      have hsc : cand m k = s := by
+        have : some (cand m k) = some s := (cand_inc hk2).symm.trans hinc
+        exact Option.some.inj this
+      obtain ⟨t, ht, hstop, hsafe⟩ := hclean s hslen
+      rcases hstop with hacc | hrej'
+      · exact ⟨t, ht, hacc, hsafe⟩
+      · exfalso
+        exact hmin k hk ⟨hk2, by rw [hsc]; exact ⟨t, hrej'⟩⟩
+    -- 见证那一轮：hclean 的首次停机必是拒绝
+    obtain ⟨t, ht, hstop, hsafe⟩ := hclean (cand m k₀) (cand_len hspec.1)
+    obtain ⟨t'', hrej''⟩ := hspec.2
+    have hbody : B.run t (EnumLoop.homeAt B.start (cand m k₀))
+        = EnumLoop.homeAt B.reject (cand m k₀) :=
+      first_halt_reject hsafe hstop hrej''
+    obtain ⟨K1, -, hrun1, -⟩ :=
+      certEnum_run_prefix B hblank b m k₀ hpre k₀ (le_refl k₀) (cand m k₀) (cand_inc hspec.1)
+    exact ⟨K1 + (t + 1), cand m k₀,
+      by rw [TM.run_add, hrun1]
+         exact EnumLoop.loop_round_full_reject B hblank hne (cand m k₀) t hbody hsafe⟩
+
 end PvsNP
 
 #print axioms PvsNP.bitCounter_run
@@ -211,3 +343,5 @@ end PvsNP
 #print axioms PvsNP.certEnum_run_found
 #print axioms PvsNP.certEnum_run_exhausted
 #print axioms PvsNP.certEnum_accepts_only_on_witness
+#print axioms PvsNP.cand_inc
+#print axioms PvsNP.certEnum_accepts_iff_exists_reject
