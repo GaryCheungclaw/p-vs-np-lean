@@ -1030,5 +1030,70 @@ theorem copySpan_run (d : ℕ) (hd : 2 ≤ d) (b : Bool) (bs : List Bool)
   rw [show (src0 ++ [z]).map some = some b :: bs.map some from by rw [← hsrc, List.map_cons],
     List.append_assoc]
 
+/-- 把格局摊平成整条带子（左带翻转 + 头格 + 右带）。 -/
+def tapeOf {Q Γ : Type} (c : Cfg Q Γ) : List Γ := c.left.reverse ++ c.head :: c.right
+
+/-- `(A ++ B).drop (|A| + n) = B.drop n`。 -/
+theorem drop_append_length_add {α : Type} (A B : List α) (n : ℕ) :
+    (A ++ B).drop (A.length + n) = B.drop n := by
+  induction A with
+  | nil => simp
+  | cons a as ih =>
+      rw [List.cons_append, List.length_cons]
+      rw [show as.length + 1 + n = (as.length + n) + 1 from by omega]
+      rw [List.drop_succ_cons]
+      exact ih
+
+/-- `(replicate k none ++ X).drop k = X`。 -/
+theorem drop_replicate_none_append (k : ℕ) (X : List (Option Bool)) :
+    (List.replicate k none ++ X).drop k = X := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+      rw [List.replicate_succ, List.cons_append, List.drop_succ_cons]
+      exact ih
+
+/-- **搬运不占额外空间**：跑完 `(|bs|+1)·(2d+1)` 步后，左右带总长（`Cfg.width`）与起步时相等
+——机器只在已给出的格子上来回走。 -/
+theorem copySpan_space (d : ℕ) (hd : 2 ≤ d) (b : Bool) (bs : List Bool)
+    (l after : List (Option Bool)) (hlen : bs.length + 2 ≤ d) (ha : 1 ≤ after.length) :
+    (PvsNP.UniversalSim.Cfg.width) ((copySpanTM d).run ((bs.length + 1) * (2 * d + 1))
+        ⟨⟨0, by omega⟩, l, some b,
+          bs.map some ++ (List.replicate (d - (bs.length + 1)) none
+            ++ (List.replicate (bs.length + 1) none ++ after))⟩)
+      = (PvsNP.UniversalSim.Cfg.width) (⟨⟨0, by omega⟩, l, some b,
+          bs.map some ++ (List.replicate (d - (bs.length + 1)) none
+            ++ (List.replicate (bs.length + 1) none ++ after))⟩ :
+        Cfg (Fin (3 * d + 5)) (Option Bool)) := by
+  rw [copySpan_run d hd b bs l after hlen ha]
+  simp only [PvsNP.UniversalSim.Cfg.width, List.length_append, List.length_replicate, List.length_map,
+    List.length_reverse, List.length_cons]
+  omega
+
+/-- **搬运正确性（逐格）**：跑完之后，从源区起点量 `d` 格（`l.length + d`，左带、源区都算上）
+开始的那 `|bs|+1` 格，恰好就是源区 `some b :: bs.map some` 本身
+——即「目标区前 `n` 格 = 源区前 `n` 格」（`n = |bs|+1`）。 -/
+theorem copySpan_correct (d : ℕ) (hd : 2 ≤ d) (b : Bool) (bs : List Bool)
+    (l after : List (Option Bool)) (hlen : bs.length + 2 ≤ d) (ha : 1 ≤ after.length) :
+    (tapeOf ((copySpanTM d).run ((bs.length + 1) * (2 * d + 1))
+        ⟨⟨0, by omega⟩, l, some b,
+          bs.map some ++ (List.replicate (d - (bs.length + 1)) none
+            ++ (List.replicate (bs.length + 1) none ++ after))⟩)).drop (l.length + d)
+      = (some b :: bs.map some) ++ after := by
+  rw [copySpan_run d hd b bs l after hlen ha]
+  simp only [tapeOf, List.reverse_append, List.reverse_cons, List.reverse_nil, List.nil_append,
+    List.cons_append, List.reverse_reverse, List.append_assoc]
+  rw [show l.length + d = (List.reverse l).length + d from by rw [List.length_reverse]]
+  rw [drop_append_length_add]
+  rw [← List.cons_append]
+  nth_rewrite 1 [show d = (d - 1) + 1 from by omega]
+  rw [List.cons_append, List.drop_succ_cons]
+  rw [show d - 1 = (List.map some bs).length + (d - bs.length - 1) from by
+    simp only [List.length_map]; omega]
+  rw [drop_append_length_add]
+  rw [show d - bs.length - 1 = (d - bs.length - 2) + 1 from by omega]
+  rw [List.drop_succ_cons]
+  rw [drop_replicate_none_append]
+
 end UnivFinS4
 end PvsNP
