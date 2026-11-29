@@ -244,3 +244,15 @@ F17 (2026-11-29): 收尾 F16 三小件 —— PvsNP/SeqBranchKClose.lean（新�
     ③ OutWire：Ctl(k,Qs) 带 out : Fin k、hangHaltK（sub qs 按 nout 打标签）、hangHaltK_step_out/_out_idle/_out_notHalted、
        routeOut + wire_out_step（seqBranchK 在 inl(inr(out i)) 一步进第 i 路，走 step_bridge）
     公理 {propext,Quot.sound}（#print axioms 四条全查）。剩余：hangHaltK 的 run 闭式（S 停机态→nout 的映射）、askRoundB 的 k 版整机。
+F18 (2026-11-29): k 版整机 —— PvsNP/AskRoundK.lean（新，约 360 行，EXIT=0，零 sorry）：
+    ① hangHaltK 子机段闭式：step_sub_none（none 支一步 = 子机镜像，需 M.blank=S.blank 与「S 未停」两条）
+       + run_sub_prefix（j≤t 逐字 = mapSt subMap (S.run j c)）+ run_sub（t 步 + 1 步打标签 = out i）
+       + run_sub_not_halted（sub 段永不落停机态，喂外层 run_inl）
+    ② none 支语义缺口 = 接口条件 hnA/hnR：nout qs = none ⇒ qs ≠ S.accept/reject（「nout 必须在 S 停机态给标签」），
+       列为 run_sub / askRoundBK_run 的显式前提，不是偷懒
+    ③ ansLane（writeAnsK 在 Q⊕Ctl k Qs 上的抬版：入口 out i 一步写 v i，停 pending=accept，scan=reject，皆 idle）
+       + askRoundBK = seqBranchK k hangHaltK ansLane routeOut (fun i => inr (out i)) i0
+       + askRoundBK_run：run (t+3) = hangHaltK 闭式(t+1) + 派发 1 + 写回 1，出口 ⟨inr (i, inr pending), … , v i, …⟩
+       + askRoundBK_halted（i=i0）+ askRoundBK_init
+    ④ decide 小例：t=0（run 3，头 v 1 = false）、t=1 两态子机（run 4，头 v 0 = true，i=i0 停机）
+    公理 {propext,Quot.sound}（#print axioms 全查，无 Classical）。剩余：判机段（M→ask，1 步进 scan）、左扫段（scan→pending，k+2 步）。
