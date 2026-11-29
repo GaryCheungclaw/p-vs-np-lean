@@ -299,5 +299,172 @@ theorem sliceLang_jWalk_two :
       have h4 : 2 * 2 ≤ x.length * x.length := Nat.mul_le_mul hx hx
       omega
 
+
+/-! ## 5. 设备机：`{x | 2 ≤ |x|}` 的判定器（4 状态 / 3 字母表，两步判长度）
+
+状态：`0` = 还没数到格、`1` = 数到一格、`2` = 接受（≥ 2 格，停机）、`3` = 拒绝。
+字母表：`0` blank、`1` 读作 `true`、`2` 读作 `false`。
+时间 `T x = |x| + 1`：读两格就够（多出来的步数落在接受/拒绝驻点上）。 -/
+
+def twoTM : TM (Fin 4) (Fin 3) where
+  start := 0
+  accept := 2
+  reject := 3
+  blank := 0
+  inp := fun b => if b then 1 else 2
+  δ := fun q a =>
+    if q = 0 then (if a = 0 then (3, 0, Dir.stay) else (1, a, Dir.right))
+    else if q = 1 then (if a = 0 then (3, 0, Dir.stay) else (2, a, Dir.right))
+    else (q, a, Dir.stay)
+
+theorem two_inp_ne_zero (b : Bool) : twoTM.inp b ≠ (0 : Fin 3) := by
+  cases b <;> simp [twoTM]
+
+theorem two_init_nil : twoTM.init ([] : List Bool) = ⟨0, [], 0, []⟩ := rfl
+
+theorem two_init_cons (a : Bool) (l : List Bool) :
+    twoTM.init (a :: l) = ⟨0, [], twoTM.inp a, l.map twoTM.inp⟩ := rfl
+
+theorem run_two_eq {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    M.run 2 c = M.step (M.step c) := rfl
+
+theorem two_step_zero_nonblank_cons {a b : Fin 3} (ha : a ≠ 0) (l r : List (Fin 3)) :
+    twoTM.step ⟨0, l, a, b :: r⟩ = ⟨1, a :: l, b, r⟩ := by
+  simp [TM.step, TM.halted, TM.move, twoTM, ha]
+
+theorem two_step_zero_nonblank_nil {a : Fin 3} (ha : a ≠ 0) (l : List (Fin 3)) :
+    twoTM.step ⟨0, l, a, []⟩ = ⟨1, a :: l, 0, []⟩ := by
+  simp [TM.step, TM.halted, TM.move, twoTM, ha]
+
+theorem two_step_one_nonblank_cons {a b : Fin 3} (ha : a ≠ 0) (l r : List (Fin 3)) :
+    twoTM.step ⟨1, l, a, b :: r⟩ = ⟨2, a :: l, b, r⟩ := by
+  simp [TM.step, TM.halted, TM.move, twoTM, ha]
+
+theorem two_step_one_nonblank_state {a : Fin 3} (ha : a ≠ 0) (l r : List (Fin 3)) :
+    (twoTM.step ⟨1, l, a, r⟩).state = (2 : Fin 4) := by
+  cases r <;> simp [TM.step, TM.halted, TM.move, twoTM, ha]
+
+theorem two_step_zero_blank_nil :
+    twoTM.step ⟨0, [], 0, []⟩ = ⟨3, [], 0, []⟩ := by
+  simp [TM.step, TM.halted, TM.move, twoTM]
+
+theorem two_step_one_blank_nil (l : List (Fin 3)) :
+    twoTM.step ⟨1, l, 0, []⟩ = ⟨3, l, 0, []⟩ := by
+  simp [TM.step, TM.halted, TM.move, twoTM]
+
+/-- 长度 `≥ 2`：两步后进接受态。 -/
+theorem two_run_two_accept (a b : Bool) (rest : List Bool) :
+    (twoTM.run 2 (twoTM.init (a :: b :: rest))).state = (2 : Fin 4) := by
+  rw [run_two_eq, two_init_cons a (b :: rest), List.map_cons,
+    two_step_zero_nonblank_cons (two_inp_ne_zero a)]
+  exact two_step_one_nonblank_state (two_inp_ne_zero b) _ _
+
+/-- 长度 `0`：一步拒绝。 -/
+theorem two_run_one_nil : (twoTM.run 1 (twoTM.init [])).state = (3 : Fin 4) := by
+  rw [show twoTM.run 1 (twoTM.init []) = twoTM.step (twoTM.init []) from rfl,
+    two_init_nil, two_step_zero_blank_nil]
+
+/-- 长度 `1`：两步拒绝。 -/
+theorem two_run_two_single (a : Bool) :
+    (twoTM.run 2 (twoTM.init [a])).state = (3 : Fin 4) := by
+  rw [run_two_eq, two_init_cons a [], List.map_nil,
+    two_step_zero_nonblank_nil (two_inp_ne_zero a), two_step_one_blank_nil]
+
+/-- **设备判据**：跑 `|x| + 1` 步接受 ⟺ `2 ≤ |x|`。 -/
+theorem two_accept_iff (x : List Bool) :
+    ((twoTM.run (x.length + 1) (twoTM.init x)).state = (2 : Fin 4)) ↔ 2 ≤ x.length := by
+  constructor
+  · intro h
+    by_contra hc
+    have hle : x.length ≤ 1 := by omega
+    have hx : x = [] ∨ ∃ a, x = [a] := by
+      cases x with
+      | nil => exact Or.inl rfl
+      | cons a xs =>
+        right
+        refine ⟨a, ?_⟩
+        cases xs with
+        | nil => rfl
+        | cons b rest => simp at hle
+    rcases hx with rfl | ⟨a, rfl⟩
+    · simp only [List.length_nil] at h
+      norm_num at h
+      rw [two_run_one_nil] at h
+      exact absurd h (by decide)
+    · simp only [List.length_cons, List.length_nil, Nat.zero_add] at h
+      norm_num at h
+      rw [two_run_two_single] at h
+      exact absurd h (by decide)
+  · intro h
+    cases x with
+    | nil => simp at h
+    | cons a xs =>
+      cases xs with
+      | nil => simp at h
+      | cons b rest =>
+        have h2 := two_run_two_accept a b rest
+        have hhalt : twoTM.halted (twoTM.run 2 (twoTM.init (a :: b :: rest))) := Or.inl h2
+        have hT : (a :: b :: rest).length + 1 = 2 + ((a :: b :: rest).length - 1) := by
+          simp
+          omega
+        rw [hT, TM.run_add twoTM 2 ((a :: b :: rest).length - 1),
+          TM.run_of_halted twoTM hhalt]
+        exact h2
+
+/-- **`hsem` 在 `jWalk` 上为真**：`{x | 2 ≤ |x|}` 由 `twoTM` 在 `|x| + 1` 步内判定。 -/
+theorem hsem_jWalk_two :
+    HSem jWalk (Polynomial.X * Polynomial.X) twoTM (fun x => x.length + 1) := by
+  intro x
+  rw [sliceLang_jWalk_two]
+  simpa [twoTM] using two_accept_iff x
+
+/-! ## 6. `hsem` 装配路线在 `jWalk` 上的空转（`DeviceLayer` + `hflip` 不可同时成立） -/
+
+/-- **义务不可满足**：`jWalk` 上不存在「`DeviceLayer` + `hflip`」这套假设的实例。
+不是设备造不出（§5 就有一台判定同一语言的机器），而是 `hflip` 那条义务
+（`homeAt` 形状 / 前缀封闭）在该目标上**无解**。 -/
+theorem hsem_device_hflip_unsat :
+    ∀ (k K : ℕ) (M : TM (Fin k) (Fin K)) (T : List Bool → ℕ)
+      (Qb : Type) [DecidableEq Qb] (B : TM Qb (Option Bool)) (bb : ℕ → ℕ),
+      ¬ (PvsNP.HSemAssembly.DeviceLayer M T B (Polynomial.X * Polynomial.X) bb ∧ HFlip B jWalk) := by
+  intro k K M T Qb inst B bb h
+  obtain ⟨hD, hH⟩ := h
+  exact @flipAccept_needs_prefix_gap Qb inst B
+    (flipAccept_of_hflip (j := jWalk) hD.1 hH)
+
+/-- 连「去符号翻转」的剩余义务 `ResidualObligation` 在 `jWalk` 上都不存在。 -/
+theorem residualObligation_false_jWalk : ¬ ResidualObligation jWalk := by
+  rintro ⟨Q, inst, B, bb, -, h⟩
+  exact @flipAccept_needs_prefix_gap Q inst B h
+
+/-- **`hsem_counter`**：`jWalk` 这个目标上的三件事同时成立 ——
+
+1. 【**义务不可满足**】任何「`DeviceLayer` + `hflip`」组合都不成立
+   （`hsem_of_device` 的假设集在该目标是空集，定理对它永不可用）；
+2. 【整包空】连 `ResidualObligation`（`hflip` 去掉符号翻转、只剩「全的补判定器」）也没有；
+3. 【**结论却真**】`hsem` 的结论在 `jWalk` 上成立：一台 4 状态机两步判长度。
+
+所以问题不是「设备不存在」，而是「`hflip` 这套义务对这类目标无解」：
+它把 `OtmAccept` 的**前缀封闭性**当成了目标的性质，而 `jWalk` 恰好违反它（T26）。 -/
+theorem hsem_counter :
+    (∀ (k K : ℕ) (M : TM (Fin k) (Fin K)) (T : List Bool → ℕ)
+      (Qb : Type) [DecidableEq Qb] (B : TM Qb (Option Bool)) (bb : ℕ → ℕ),
+      ¬ (PvsNP.HSemAssembly.DeviceLayer M T B (Polynomial.X * Polynomial.X) bb ∧ HFlip B jWalk))
+    ∧ ¬ ResidualObligation jWalk
+    ∧ HSem jWalk (Polynomial.X * Polynomial.X) twoTM (fun x => x.length + 1) :=
+  ⟨hsem_device_hflip_unsat, residualObligation_false_jWalk, hsem_jWalk_two⟩
+
+/-! ## 7. 公理审计 -/
+
+#print axioms PvsNP.HsemCounter.walk_run_lt
+#print axioms PvsNP.HsemCounter.walk_accept_of_two_le
+#print axioms PvsNP.HsemCounter.otmAccept_walk_iff
+#print axioms PvsNP.HsemCounter.sliceLang_jWalk_two
+#print axioms PvsNP.HsemCounter.two_accept_iff
+#print axioms PvsNP.HsemCounter.hsem_jWalk_two
+#print axioms PvsNP.HsemCounter.hsem_device_hflip_unsat
+#print axioms PvsNP.HsemCounter.residualObligation_false_jWalk
+#print axioms PvsNP.HsemCounter.hsem_counter
+
 end HsemCounter
 end PvsNP

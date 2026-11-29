@@ -747,3 +747,10 @@ PvsNP.HsemInit.hsem_of_device_via_hflip — hflip 路线复现
   OtmAccept → LoopSem 要「真的停在 reject」，「从不到 accept」允许机器永不停机 → 不等价。
   即缺口不是带子形状（T30 已判死该桥），而是**补判定器必须在 reject 态停机**。
 公理 ⊆ {propext, Classical.choice, Quot.sound}；零 sorry/admit；未改任何已存在 .lean。
+[T28] hsem 层反例（PvsNP/HsemCounter.lean，470 行，零 sorry）：
+  sliceLang jWalk (X*X) = {x | 2 ≤ |x|}（显式形证死）。
+  设备：twoTM : TM (Fin 4) (Fin 3)，T = |x|+1 ⇒ HSem jWalk (X*X) twoTM T 为真（结论本身真）。
+  反例：¬ (DeviceLayer M T B (X*X) bb ∧ HFlip B jWalk) 对所有 B/bb 成立；且 ¬ ResidualObligation jWalk。
+  性质：属「义务不可满足」（hflip 隐含 OtmAccept 前缀封闭，jWalk 违反），不是「设备不存在」。
+  结论：hsem 该把 hflip 换成「按长度分级的内层机」或「只对前缀封闭 j 声明」；DeviceLayer 不动。
+  公理 ⊆ {propext, Classical.choice, Quot.sound}。
