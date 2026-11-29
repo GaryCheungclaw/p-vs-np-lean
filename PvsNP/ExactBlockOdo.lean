@@ -4775,4 +4775,30 @@ theorem copySeg_run {d n : ℕ} (hd : 3 ≤ d) (hn : 2 ≤ n) (O : List Bool →
   rw [hstate]
   rw [copy_exit (d := d) (n := n) (by omega) (by omega) O buf]
 
+/-- 复制段主引理（`d = 2`）：从 `entry(0)` 一轮到底 + 出口。 -/
+theorem copySeg_run_two {n : ℕ} (hn : 2 ≤ n) (O : List Bool → Bool) (buf : List Bool) :
+    (odoTM 2).orun O (2 * (2 + n - 1) + 5 + (2 + 1)
+        + (n * copyCellA 2 n 0 + n * (n - 1)) + 2 * (n + 1) + (2 * 2 + 1))
+      ⟨⟨oQ17 2, [cC], c1, List.replicate (2 - 2) c1 ++ cH :: (odoAll n ++ [c0])⟩, buf⟩
+      = ⟨⟨oQ20 2, tickL 2 n 0, c1,
+          List.replicate (n - 1) c1 ++ copyB n (2 - 1)⟩, buf⟩ := by
+  have hsplit : List.replicate (2 - 2) c1 ++ [cX, cC] = cX :: [cC] := by
+    rw [show (2 : ℕ) - 2 = 0 from by omega, List.replicate_zero]
+    rw [List.nil_append]
+  rw [show 2 * (2 + n - 1) + 5 + (2 + 1) + (n * copyCellA 2 n 0 + n * (n - 1))
+        + 2 * (n + 1) + (2 * 2 + 1)
+      = (2 * (2 + n - 1) + 5 + (2 + 1) + (n * copyCellA 2 n 0 + n * (n - 1))
+          + 2 * (n + 1)) + (2 * 2 + 1) from by
+    ring]
+  rw [OTM.orun_add]
+  rw [copy_round0 (d := 2) (n := n) (by omega) hn O cX [cC] buf hsplit]
+  rw [show cH :: (List.replicate n c1 ++ cH :: List.replicate n c1)
+        = cH :: (odoAll n ++ copyB n (2 - 1)) from by
+    rw [show (2 : ℕ) - 1 = 1 from by omega, odoAll, copyB_succ]
+    simp only [odoAll, copyB, List.append_nil]]
+  rw [show ([cC] : List Γ₅) = List.replicate (2 - 2) cX ++ [cC] from by
+    rw [show (2 : ℕ) - 2 = 0 from by omega, List.replicate_zero, List.nil_append]]
+  rw [show (2 : ℕ) - 1 = 1 from by omega]
+  rw [copy_exit (d := 2) (n := n) (by omega) (by omega) O buf]
+
 end PvsNP
