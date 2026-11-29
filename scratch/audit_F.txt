@@ -607,3 +607,18 @@ PvsNP.DevInstance2.hsem_inst' — 3 段机 fin 编码（DevFin.finTM）后的 HS
   未改任何已存在 .lean；未跑 lake build / tools/gate.sh）。
 残留：demoTM/3 段真机的 zoneTM2→loopTM 带子对齐的具体实例（nextCfg 传参仍显式）；
   finTM 整体 Fin k 嵌入受 CandZone.WS 含 ℕ 计数限制（真链需 EvalPolyTM materialize）。
+--- T22 (UniversalSim.lean) ---
+PvsNP.UniversalSim.bool_spec_iff — T21 字面量 UniversalSpaceSim ↔ ∃ U : TM Bool (Option Bool), SimSpecAt Bool U（Iff.rfl）
+PvsNP.UniversalSim.universalSpaceSimAt_of_fin — UniversalSpaceSimFin ⇒ UniversalSpaceSimAt（Q := Fin k）
+PvsNP.UniversalSim.universalSpaceSim_run — 复现机 simTM v：∀ w，到 accept ⟺ v w = true（任意 v！不只 tag oracle）
+PvsNP.UniversalSim.universalSpaceSimAt — UniversalSpaceSimAt 成立（Q := SimSt 无限状态集；⚠️ 规格空心，因 TM 不要求 Q 有限）
+PvsNP.UniversalSim.complementDeciderInit_all — ∀ j，FlipAccept 的 init 形状（只看状态到 accept）补判定器存在
+PvsNP.UniversalSim.step_width_ge — Cfg.width = |left|+|right| 一步只增（通用 TM）
+PvsNP.UniversalSim.homeAt_width — homeAt q s 的宽度 = max 1 |s|
+PvsNP.UniversalSim.home_run_width_ge — 从 homeAt start s 出发宽度恒 ≥ max 1 |s|
+判断：规格 3 条成；构造（无限状态集版）成；universalSpaceSim_run 成；complementDeciderInit_all 成。
+关键发现：TM 模型不要求状态集有限 ⇒ T21 的 UniversalSpaceSim 是空心规格（可满足）；
+  忠实版 UniversalSpaceSimFin（Fin k）仍缺（真 UTM）。
+FlipAccept 障碍：homeAt 与 start 同宽度 + 宽度单调 ⇒ 轨迹上不能走进新格 ⇒ 机器读不到输入末端；
+  拟证 flipAccept_ignores_extension（FlipAccept B j ⇒ ∀ s, OtmAccept j s），缺一条同步引理（Cfg.cellAt，估 150–250 行）。
+零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
