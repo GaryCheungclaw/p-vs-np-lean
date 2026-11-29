@@ -1,4 +1,6 @@
 import PvsNP.EnumChainFull
+import PvsNP.SpaceBoundTM
+import PvsNP.SpaceBoundTM
 
 /-!
 # L18 · 缺口 D：一元打印机（`writeTM` / `encInputTM`）
@@ -389,6 +391,163 @@ theorem tail_run (W : List Bool) (hW : W ≠ []) (q : ℕ) :
   rw [show 2 * W.length + 2 = 1 + ((W.length - 1) + (1 + (W.length + 1))) by omega]
   rw [TM.run_add]
   rw [e1, TM.run_add, e2, TM.run_add, e3, TM.run_add, e4, e5]
+
+/-! ## 8. 主定理：`T = 2|W| + 2|x| + 3` 步到理想出口 -/
+
+/-- **主定理**：`T` 步后读头在第 0 格、左边一格空白、右边是 `W` 的尾格，再往右全是空白。
+`W ≠ []` 时需要多走一格「右挪」（`step_writeR_nil`），所以左边正好一格空白。 -/
+theorem writeTM_run (W : List Bool) (hW : W ≠ []) (x : List Bool) :
+    ∃ Q ≤ x.length + 1,
+      (writeTM W).run (2 * W.length + 2 * x.length + 3) ((writeTM W).init x)
+        = ⟨.acc, [none], hdOf W, W.tail.map some ++ List.replicate Q none⟩ := by
+  refine ⟨x.length + 1 - W.length, le_trans (Nat.sub_le _ _) (le_refl _), ?_⟩
+  rw [show 2 * W.length + 2 * x.length + 3
+      = (2 * (x.length + 1) - 1) + (2 * W.length + 2) by omega, TM.run_add, back_end,
+    tail_run W hW x.length]
+
+/-- `W = []` 的退化情形（`back 0` 直接接受）。 -/
+theorem writeTM_run_nil (x : List Bool) :
+    (writeTM []).run (2 * x.length + 2) ((writeTM []).init x)
+      = ⟨.acc, [], none, List.replicate x.length none⟩ := by
+  have h1 : 2 * (x.length + 1) - 1 = 2 * x.length + 1 := by omega
+  rw [show 2 * x.length + 2 = (2 * (x.length + 1) - 1) + 1 by omega, TM.run_add, back_end]
+  show (writeTM []).step ⟨.back 0, [], none, List.replicate x.length none⟩
+    = ⟨.acc, [], none, List.replicate x.length none⟩
+  exact step_back_zero_nil [] none _
+
+/-- 停机后多走的步数被吸收。 -/
+theorem run_acc_absorb (x : List Bool) (k : ℕ) :
+    (writeTM []).run k ⟨.acc, [], none, List.replicate x.length none⟩
+      = ⟨.acc, [], none, List.replicate x.length none⟩ :=
+  TM.run_of_halted (writeTM []) (by simp [TM.halted, writeTM]) k
+
+/-! ## 9. 出口 ⟺ `PaddedTape`（「只差远端空白」） -/
+
+/-- **出口带形**：跑完的带子与理想出口 `exitTape W` 只差远端空白
+（`W ≠ []` 时左边多一格空白，右边多 `Q` 格空白；`W = []` 时左边不多）。 -/
+theorem writeTM_padded (W : List Bool) (x : List Bool) :
+    PaddedTape (exitTape W)
+      (tap ((writeTM W).run (2 * W.length + 2 * x.length + 3) ((writeTM W).init x))) := by
+  cases W with
+  | nil =>
+    rw [show 2 * ([] : List Bool).length + 2 * x.length + 3 = (2 * x.length + 2) + 1 by simp,
+      TM.run_add, writeTM_run_nil, run_acc_absorb]
+    exact ⟨rfl, 0, x.length, rfl, rfl⟩
+  | cons b bs =>
+    obtain ⟨Q, -, hrun⟩ := writeTM_run (b :: bs) (by simp) x
+    rw [hrun]
+    exact ⟨rfl, 1, Q, rfl, rfl⟩
+
+/-! ## 10. 空间界 -/
+
+/-- 终点占格 `≤ |W| + |x| + 2`。 -/
+theorem writeTM_final_space (W : List Bool) (x : List Bool) :
+    ((writeTM W).run (2 * W.length + 2 * x.length + 3) ((writeTM W).init x)).space
+      ≤ W.length + x.length + 2 := by
+  cases W with
+  | nil =>
+    rw [show 2 * ([] : List Bool).length + 2 * x.length + 3 = (2 * x.length + 2) + 1 by simp,
+      TM.run_add, writeTM_run_nil, run_acc_absorb]
+    simp [Cfg.space]
+    omega
+  | cons b bs =>
+    obtain ⟨Q, hQ, hrun⟩ := writeTM_run (b :: bs) (by simp) x
+    rw [hrun]
+    have hlen : ((b :: bs).tail.map some ++ List.replicate Q none).length = bs.length + Q := by
+      simp
+    simp only [hrun, Cfg.space, List.length_singleton, List.length_nil, hlen,
+      List.length_cons]
+    omega
+
+/-- **空间**：全程 `≤ |W| + |x| + 2`（带子只增不减，看终点）。 -/
+theorem writeTM_space (W : List Bool) (x : List Bool) :
+    ∀ j ≤ 2 * W.length + 2 * x.length + 3,
+      ((writeTM W).run j ((writeTM W).init x)).space ≤ W.length + x.length + 2 :=
+  init_run_space_le_of_final (writeTM W) x (writeTM_final_space W x)
+
+/-! ## 8. 主定理：整段跑完 -/
+
+/-- **主定理**：`T = 2|x| + 2|W| + 3` 步后到接受态，出口形
+`⟨acc, [none], hdOf W, W.tail ++ 空白⟩`。 -/
+theorem writeTM_run (W : List Bool) (hW : W ≠ []) (x : List Bool) :
+    (writeTM W).run (2 * x.length + 2 * W.length + 3) ((writeTM W).init x)
+      = ⟨.acc, [none], hdOf W,
+          W.tail.map some ++ List.replicate (x.length + 1 - W.length) none⟩ := by
+  rw [show 2 * x.length + 2 * W.length + 3
+      = (2 * (x.length + 1) - 1) + (2 * W.length + 2) by omega]
+  rw [TM.run_add, back_end, tail_run W hW x.length]
+
+/-- `W = []` 的退化情形：`2|x| + 2` 步到接受态（少一步，不写任何符号）。 -/
+theorem writeTM_run_nil (x : List Bool) :
+    (writeTM []).run (2 * x.length + 2) ((writeTM []).init x)
+      = ⟨.acc, [], none, List.replicate x.length none⟩ := by
+  rw [show 2 * x.length + 2 = (2 * (x.length + 1) - 1) + 1 by omega]
+  rw [TM.run_add, back_end]
+  exact step_back_zero_nil [] none (List.replicate x.length none)
+
+/-- 出口带形与理想形状 `exitTape W` 只差远端空白（`writeTM_padded`）。 -/
+theorem writeTM_padded (W : List Bool) (x : List Bool) :
+    PaddedTape (exitTape W)
+      ⟨[none], hdOf W, W.tail.map some ++ List.replicate (x.length + 1 - W.length) none⟩ :=
+  ⟨rfl, 1, x.length + 1 - W.length, by simp, rfl⟩
+
+/-- **全程空间**：`≤ |W| + |x| + 2`（终点装得下 ⇒ 全程装得下）。 -/
+theorem writeTM_space (W : List Bool) (hW : W ≠ []) (x : List Bool) :
+    ∀ i ≤ 2 * x.length + 2 * W.length + 3,
+      ((writeTM W).run i ((writeTM W).init x)).space ≤ W.length + x.length + 2 := by
+  refine init_run_space_le_of_final (writeTM W) x ?_
+  rw [writeTM_run W hW x]
+  simp only [Cfg.space, List.length_cons, List.length_nil, List.length_append,
+    List.length_map, List.length_tail, List.length_replicate, Nat.zero_add]
+  omega
+
+/-! ## 9. 目标字与入口机 `encInputTM` -/
+
+/-- 要打印的字：`m` 的一元段 + 表 + `m` 位全 0 候选区。 -/
+abbrev encWord (m : ℕ) (tab : List Bool) : List Bool :=
+  encInput m tab (List.replicate m false)
+
+/-- 目标字永远非空（一元段自带终止符 `false`）。 -/
+theorem encWord_ne_nil (m : ℕ) (tab : List Bool) : encWord m tab ≠ [] := by
+  simp [encWord, encInput, encM]
+
+/-- 步数账：`2m + 2|W| + 3`。 -/
+abbrev encSteps (m : ℕ) (tab : List Bool) : ℕ :=
+  2 * m + 2 * (encWord m tab).length + 3
+
+/-- **入口机**（无条件）：`|x| = m` 时把 `x` 变成 `encInput m tab (0^m)` 的带子。 -/
+abbrev encInputTM (m : ℕ) (tab : List Bool) : TM St (Option Bool) :=
+  writeTM (encWord m tab)
+
+/-- **入口机主定理**：`encSteps m tab` 步后到接受态，出口就是目标字。 -/
+theorem encInputTM_run (m : ℕ) (tab : List Bool) {x : List Bool} (hx : x.length = m) :
+    (encInputTM m tab).run (encSteps m tab) ((encInputTM m tab).init x)
+      = ⟨.acc, [none], hdOf (encWord m tab),
+          (encWord m tab).tail.map some
+            ++ List.replicate (m + 1 - (encWord m tab).length) none⟩ := by
+  rw [show encSteps m tab = 2 * x.length + 2 * (encWord m tab).length + 3 by
+    simp [encSteps, hx]]
+  exact writeTM_run (encWord m tab) (encWord_ne_nil m tab) x
+
+/-- **入口机空间**：全程 `≤ |W| + m + 2`。 -/
+theorem encInputTM_space (m : ℕ) (tab : List Bool) {x : List Bool} (hx : x.length = m) :
+    ∀ i ≤ encSteps m tab,
+      ((encInputTM m tab).run i ((encInputTM m tab).init x)).space
+        ≤ (encWord m tab).length + m + 2 := by
+  refine init_run_space_le_of_final (encInputTM m tab) x ?_
+  rw [show encSteps m tab = 2 * x.length + 2 * (encWord m tab).length + 3 by
+    simp [encSteps, hx]]
+  have h := writeTM_space (encWord m tab) (encWord_ne_nil m tab) x
+    (2 * x.length + 2 * (encWord m tab).length + 3) le_rfl
+  simpa [hx] using h
+
+/-- **入口机出口的空白化**：出口带形对 `exitTape (encWord m tab)` 只差远端空白。 -/
+theorem encInputTM_padded (m : ℕ) (tab : List Bool) {x : List Bool} (_hx : x.length = m) :
+    PaddedTape (exitTape (encWord m tab))
+      ⟨[none], hdOf (encWord m tab),
+        (encWord m tab).tail.map some
+          ++ List.replicate (m + 1 - (encWord m tab).length) none⟩ :=
+  writeTM_padded (encWord m tab) x
 
 end UnaryPrinter
 end PvsNP
