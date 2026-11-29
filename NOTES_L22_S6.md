@@ -1,6 +1,6 @@
 # L40b / L22-S6：模拟机带字母表 `Fin 3 → Fin 4`（第四符号当边界标记）
 
-> 文件：`PvsNP/UniversalFinS6.lean`（730 行，EXIT=0，零 sorry / 零 admit / 零新 axiom）
+> 文件：`PvsNP/UniversalFinS6.lean`（855 行，EXIT=0，零 sorry / 零 admit / 零新 axiom）
 > 不改任何已存在 `.lean`；`S1–S5b` 全部原样复用。
 
 ## §0 出口判词
@@ -10,7 +10,8 @@
 | 1. `Sym4` + `emb3 : Fin 3 → Fin 4`（单射、像不含标记） | ✅ | `Sym4` `mk4` `emb3` `emb3_injective` `emb3_ne_mk4` |
 | 2. `copySpan4`（带标记的搬运原语，双向遍历都有终止判据） | ✅ | `copySpan4` `copySpan4_run` + `scan_run`（右）/ `carry_run`（左） |
 | 3. **`shiftLeft`：变长左移（左带无界）** | ✅ **成** | `shiftTM` `scan_run` `carry_run` `back_run` `shiftLeft_run` `shiftLeft` |
-| 4. **`simStepTape4`：全 `dir` 的布局级一步** | ✅ **成** | `simStepTape4`（全 `dir`）/ `simStepTape4_machine`（`stay`，真机器 `run`） |
+| 4. **`simStepTape4`：全 `dir` 的布局级一步** | ✅ **成** | `simStepTape4`（全 `dir`）/ `simStepTape4_step`（`= U.step`，`stepByEntry_eq`）/ `simStepTape4_machine`（`stay`，真机器 `run`） |
+| 5. **`shiftRight_run`：变长右移（`shiftLeft_run` 的镜像）** | ✅ **成** | `rshiftTM = flipTM shiftTM` / `flipTM_step` / `flipTM_run` / `shiftRight_run` |
 
 ## §1 为什么必须加第四符号（路 B 的必要性）
 
@@ -112,3 +113,51 @@ theorem simStepTape4 (U : TM (Fin k) (Fin 3)) (q a l r w d)
 4. **入口块不被标记污染**：`shiftTM` 只碰「左标记与右标记之间」的块，入口在左标记之左，`decLay4` 的 `seek` 会丢弃它之前的所有格子 ⇒ 安全。
 
 结论：**第 3、4 条都成了，且第 1、2 条也在**（`copySpan4` + 双向终止判据 `scan_run`/`carry_run`）。剩下的是把「纯函数 `layStep`」换成「真机器（`copySpan4` ∘ `shiftLeft` ∘ 有界改写）」，即 §6.1，属于拼接而非新原理。
+
+## §7 状态总数与四符号的空间账
+
+### §7.1 状态总数（移位机 + 原整步机）
+
+全模拟机 = 三段机器用 disjoint union（`seqTM` 式相位串接）拼成，状态数是**各段之和 + 常数相位控制**：
+
+| 段 | 机器 | 状态数 | 来源 |
+|---|---|---|---|
+| 搬运/改写（S5b 原整步机） | `copySpan4 d = mapTM f3 dec4 (copySpanTM d)` | `3d + 5` | `mapTM` 状态不动 ⇒ 与 S5b 逐字同（`copySpanTM d : Fin (3d+5)`） |
+| **变长移位（本段新增）** | `shiftTM` / `rshiftTM` | **`8`** | `Fin 8`（0 右扫、1 回身、2–5 携带 4 符号、6 接受、7 拒绝） |
+| 有界改写（重写目标块） | 一趟 `copySpanTM` 量级，或常数状态 | `3d + 5`（复用）或 `O(1)` | 「目标块 5w 格逐字 = 入口」的常数偏移搬运 |
+| 相位控制 | 选择 `copySpan4` / `shiftTM` / `rshiftTM` 的 mux | `O(1)`（≤ 数相位） | 由 `dir` 决定走哪支 |
+
+所以状态总数 `K`：
+
+- **省着拼**（改写复用同一 `copySpanTM`）：`K = (3d+5) + 8 + O(1) = 3d + O(1)`；
+- **最坏拼**（搬运 + 改写各一台）：`K = 2(3d+5) + 8 + O(1) = 6d + O(1)`。
+
+两种都因 `d = O(w)`、`w = 3k+21` ⇒ `K = O(d) = O(w)` 仍**多项式**。**第四符号 / 变长移位对状态数的代价只是一个常数 `+8`**（加相位控制），渐近不变——这是本段相对 S5b 唯一的状态代价。
+
+### §7.2 四符号对空间账的常量因子
+
+**按格数（本项目的 `width` 口径）：因子 = 1，不涨。** 第四符号 `mk4` 是**格中的取值**，不是额外一格；`dec4 mk4 = none` 让被模拟机看不到它。于是：
+
+- 布局仍是 S5b 逐字：`[入口 5w][间隙 d-5w][目标 5w][|R| 块 w][R][|L| 块 w][L]` ⇒ 每条被模拟带子每格占 **`w` 格**，布局总长 `5w + (d-5w) + 5w + (|R|+|L|)·w + O(w) = O(w·(|R|+|L|) + d + w)`，**与 3 符号版相同**；
+- 变长移位**一次性**搬块（标记之间），标记不动 ⇒ 布局长度不变、间隙 `d` 不变，跨步复用 `hd : 5w+1 ≤ d`（`simStepTape4` 已验证）；
+- 左带无界带来的「每步左端 +1 格」被 `decLay4_left_extend` **吸收**（`seek` 丢弃左标记之前的全部格子），不写进布局。
+
+唯一新增的**时间**（非空间）代价：每次移位多 `2·|bs| + 4` 步，`|bs| < w` ⇒ `≤ 2w+4`；整步步数为
+`simStepSteps' w d |bs| = 5·roundSteps w d + (2|bs|+4) + 常数`，逐 `T` 步乘 `T`，仍 `O(T·w²)` 多项式。
+
+> 若按**比特**口径记（非本项目 `width`）：一格 `Fin 4` 用 `log₂4 = 2` bit，`Fin 3` 用 `log₂3 ≈ 1.585` bit，比值 `2/log₂3 ≈ 1.26`——但本仓库所有空间判词都用 `Cfg.width`（格数），故**常量因子取 1**。
+
+## §8 第 6 段清单（跑 `T` 步归纳 + `SimSpecAt` 落地，估行）
+
+前 5 段交清「一步」的布局级（全 `dir`）与机器级（`stay`）。第 6 段把它们接成 `SimSpecAt`。
+
+| # | 内容 | 依赖 | 估行 |
+|---|---|---|---|
+| 6-0 | **机器级全 `dir` 一步** `simStepTape4_machineAll`：`copySpan4`（五趟，`5·roundSteps`）∘ `shiftTM`/`rshiftTM`（`shiftLeft_run`/`shiftRight_run`，`2|bs|+4`）∘ 有界改写（常数偏移一趟）；步数 `5·roundSteps + (2|bs|+4) + c` | 本段 `shiftLeft_run`/`shiftRight_run` + S5b `simStepTape4_machine` | 120–200 |
+| 6-1 | **移位方向对齐**：把 `dirOfCode` 译成「右带首格并入左带」/「左带末格取出」，据此选 `shiftTM` 或 `rshiftTM`（右移 = 左移的镜像，`flipTM`） | 6-0 + `flipTM_run` | 40–70 |
+| 6-2 | **`T` 步归纳** `simRun_decode`：`decLay4 (run (T·simStepSteps') inv) = some (cfgSym (U.run T …))`；宽/间隙不变式跨步复用（`decLay4_left_extend` 吸收左带 +1、`hd` 复用），`inv` = `mk4 :: (布局.map f3)` 前置不变式 | 6-0/6-1 | 100–170 |
+| 6-3 | **接受判据**：`(∃ t, (U_total.run t (U_total.init w)).state = accept) ↔ upspaceOracleC w = true`——跑足 `T` 步后解码到 `U.run T` 的配置，读 `state = accept` | 6-2 | 60–110 |
+| 6-4 | **`SimSpecAt` 落地** + `UniversalSpaceSimFin` 见证：`⟨K, U_total, hspec⟩`（`K = O(d) = O(w)` 见 §7.1） | 6-3 | 50–90 |
+| 合计 | | | **370–640** |
+
+**收尾判据**：6-0 是本段已备齐原语后的纯拼接（`shiftLeft_run`/`shiftRight_run` + `copySpan4` + 有界改写），无新原理；6-2 是 `TM.run` 对 `T` 的 `Nat` 归纳（`run_add` 拆步）；6-3/6-4 接 `upspaceOracleC` 出 `SimSpecAt`。全程零 sorry / 零新公理。
