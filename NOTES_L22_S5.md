@@ -231,3 +231,17 @@ def UniversalSpaceSimFin : Prop := ∃ (k : ℕ) (U : TM (Fin k) (Option Bool)),
 2. `simStepTape` 的**严格**版本：补 §5.3 的「回位标记」或「反向遍终止判据」（+400~600 行）；
 3. `SimSpecAt` 的 `T` 归纳主体（§6 的四步）；
 4. 外层 `T` 计数器 + 带子编码机器（S1–S3 已有零件，主要是拼 `seqTM`——本段的 glue 直接可用）。
+
+### 8.1 第 6 段（跑 `T` 步 + 规格落地）拆解与估行
+
+| 子步 | 内容 | 依赖 | 估行 |
+|---|---|---|---|
+| 6-a | `decTape` + `Cfg` 布局 ↔ `List Bool`（头格 `some b` 往前取、`none` 停；`left.reverse ++ head :: right` 对齐） | 本段 `fixedStateCode_split` / `writeHeadCell` | 60~100 |
+| 6-b | **一趟**严格 `simStepTape`：解码带子走一步 = `simStepSpec c`（`copySpan_run` 代入 `simStep_firstPass`） | `simStep_firstPass` + S4 `simStepSpec_eq_step` | 120~200 |
+| 6-c | 五趟**串接**（本段缺口）：回位标记或反向遍终止判据，让第 2..5 趟从 `none` 头格重新定位 | 新原语 + 改 `copyD` 编码表 | +400~600（全段最贵，见 §5.3） |
+| 6-d | `SimSpecAt` 的 `T` 归纳主体（解码等式 ∘ 单步、接受判据、时间 `simStepSteps·T+O(1)`、空间 `≤ width + simStepSteps·T`） | 6-a/6-b/6-c + 本段 `simStep_run`/`simStep_space`/`run_width_le` | 150~250 |
+| 6-e | 外层 `T` 计数器 + 初始带子布局（`U.init` 与 `simStart` 对齐），拼 `seqTM` | S1–S3 零件 + 本段 `seqTM`/`seq_run` | 100~150 |
+
+**合计估行**：最小口径（6-c 只做「模布局」版，即拿 6-b 的 `simStep_firstPass` 当一步）≈ **430~700 行**；
+严格口径（6-c 补原语）≈ **830~1300 行**。
+两种情况都**不需要**新状态空间技巧：`seqTM` 的 `K = K1+K2` 足够，`simStepTM` 的 `6(3w+5)(w(2d+1)+1)` 已是本段封闭式。
