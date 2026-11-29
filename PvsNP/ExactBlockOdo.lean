@@ -2705,4 +2705,36 @@ theorem tick_end_step {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool �
       (List.replicate (n - 1) c1 ++ (tickQ n k ++ (cH :: (odoBlk n (b + 1) ++ odoSuf n bs))))
       (buf ++ [true])]
 
+/-- **进位链**：从层 `j` 起，连续 `k` 个满位（`n-1`）依次进位。buf 不变。 -/
+theorem tick_carry_k {d n : ℕ} (hn : 2 ≤ n) (O : List Bool → Bool) (j k b₂ : ℕ)
+    (hb₂ : b₂ < n) (bs : List ℕ) (buf : List Bool) :
+    (odoTM d).orun O (k * (3 * n + 3))
+        (tickCfgJ d n j (List.replicate k (n - 1) ++ b₂ :: bs) buf)
+      = tickCfgJ d n (j + k) (b₂ :: bs) buf := by
+  induction k generalizing j with
+  | zero =>
+    simp only [List.replicate_zero, List.nil_append, Nat.zero_mul, Nat.add_zero]
+    rfl
+  | succ k ih =>
+    rw [List.replicate_succ, List.cons_append]
+    rw [show (k + 1) * (3 * n + 3) = (3 * n + 3) + k * (3 * n + 3) from by ring]
+    rw [OTM.orun_add]
+    cases k with
+    | zero =>
+      simp only [List.replicate_zero, List.nil_append]
+      rw [show (odoTM d).orun O (3 * n + 3)
+            (tickCfgJ d n j ((n - 1) :: b₂ :: bs) buf)
+          = tickCfgJ d n (j + 1) (b₂ :: bs) buf from tick_carry_step hn O j b₂ hb₂ bs buf]
+      simp only [Nat.zero_mul, Nat.zero_add]
+      rfl
+    | succ k' =>
+      rw [List.replicate_succ, List.cons_append]
+      rw [show (odoTM d).orun O (3 * n + 3)
+            (tickCfgJ d n j ((n - 1) :: (n - 1) :: (List.replicate k' (n - 1) ++ b₂ :: bs)) buf)
+          = tickCfgJ d n (j + 1) ((n - 1) :: (List.replicate k' (n - 1) ++ b₂ :: bs)) buf from
+        tick_carry_step hn O j (n - 1) (by omega) (List.replicate k' (n - 1) ++ b₂ :: bs) buf]
+      rw [← List.cons_append, ← List.replicate_succ]
+      rw [ih (j + 1)]
+      rw [show j + 1 + (k' + 1) = j + (k' + 1 + 1) from by omega]
+
 end PvsNP
