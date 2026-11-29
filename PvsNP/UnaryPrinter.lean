@@ -834,5 +834,47 @@ theorem encInputTM_seq_space {Qb : Type} [DecidableEq Qb] (N : TM Qb (Option Boo
     have hb := hNspace (i - (T + 1)) hj
     simpa [Cfg.space, handoff] using le_trans hb (le_max_right _ _)
 
+/-! ## 16. 条目 4 的落地形式：`ChainFront` 实例（出口直接接整链入口） -/
+
+/-- **`unaryPrinter_ready`**：本机就是 D1 前端接口 `ChainFront` 的一个实例 ——
+`m` 是显式参数（真正实现里是 `q.eval |x|`），定义域取全集，`p x = encSteps`。
+出口带形对 `entryTape` 只差远端空白，且交接前不停机。 -/
+theorem unaryPrinter_ready {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) :
+    ChainFront B l (fun _ => m) (fun _ => True)
+      (encInputTM m (l.flatMap CodeBits.unary))
+      (fun x => encSteps m (l.flatMap CodeBits.unary) x.length) := by
+  refine ⟨rfl, ?_⟩
+  intro x _
+  have hW : encWord m (l.flatMap CodeBits.unary) ≠ [] := encWord_ne_nil m _
+  obtain ⟨Q, -, hrun⟩ := encInputTM_run m (l.flatMap CodeBits.unary) x
+  refine ⟨[none], hdOf (encWord m (l.flatMap CodeBits.unary)),
+    (List.map some (encWord m (l.flatMap CodeBits.unary))).tail ++ List.replicate Q none,
+    ?_, ?_, ?_⟩
+  · have hacc : (encInputTM m (l.flatMap CodeBits.unary)).accept = St.acc := rfl
+    rw [hacc]
+    show ((encInputTM m (l.flatMap CodeBits.unary)).run
+        (encSteps m (l.flatMap CodeBits.unary) x.length)
+        ((encInputTM m (l.flatMap CodeBits.unary)).init x)) =
+      ⟨St.acc, [none], hdOf (encWord m (l.flatMap CodeBits.unary)),
+        (List.map some (encWord m (l.flatMap CodeBits.unary))).tail ++ List.replicate Q none⟩
+    simpa only [tail_map_some] using hrun
+  · have hinit : entryTape B l m
+        = tap ((PvsNP.EnumChain.chainTM B l.length).init
+            (encWord m (l.flatMap CodeBits.unary))) := rfl
+    rw [hinit]
+    have hinp : (PvsNP.EnumChain.chainTM B l.length).inp = some := rfl
+    have hbl : (PvsNP.EnumChain.chainTM B l.length).blank = none :=
+      PvsNP.EnumChain.chainTM_blank B l.length
+    cases hW' : encWord m (l.flatMap CodeBits.unary) with
+    | nil => exact absurd hW' hW
+    | cons b bs =>
+      rw [tap_init_cons (PvsNP.EnumChain.chainTM B l.length) hbl hinp b bs]
+      refine ⟨rfl, 1, Q, rfl, ?_⟩
+      simp only [exitTape]
+      rw [tail_map_some]
+  · intro j hj
+    exact writeTM_noHalt (encWord m (l.flatMap CodeBits.unary)) hW x j hj
+
 end UnaryPrinter
 end PvsNP
