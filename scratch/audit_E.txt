@@ -79,3 +79,21 @@ PvsNP.BridgeFull.stageE1 — 修：签名加 (hkn : kn+2≤W)；hta pe 改定向
 PvsNP.BridgeFull.oneStepOut_right_eq_brIn — 入口带子逐字对账
 PvsNP.BridgeFull.brOutRight_eq_oneStepIn — 出口带子逐字对账（A' = A ++ [(a,false)]）
 decide — backLen 4 0 0 = 24；bridgeSteps 4 0 0 = 54；54 步真跑落接受态
+
+# ---- E6 · PvsNP/BridgeDet.lean 审计（2026-11-29，接 d839fc1） ----
+# 格式：名字 — 说明
+
+PvsNP.BridgeDet.Qdet — 定机状态空间 = Qone ⊕ Qbr（闭，不含任何参数）
+PvsNP.BridgeDet.bridgeDet — 定机 oneStep.seq bridge；bridgeDet_noParams : 定义里零参数
+PvsNP.BridgeDet.bridgeDet_run — 整趟逐字（oneStepIn 带形 → 下一趟 oneStepIn 带形），步数 oneStepSteps+1+brT
+PvsNP.BridgeDet.bridgeDet_safe — 全程不撞 bridgeDet.accept/reject（seq_round .2）
+PvsNP.BridgeDet.decodeCell + decodeCell_rep/encCellW/encHeadW/first_cell/tSeg — 格值从带子读回（= v+1）
+PvsNP.BridgeDet.readHdr_run — 查表机 navR：W+1 步从状态槽扫到格子区第一格（步数由带子定）
+PvsNP.BridgeDet.next_hdr_m/a/k — 出口带子上解出来的 = 下一趟参数（参数由带子提供）
+PvsNP.BridgeDet.invA_len — |Aof i| = |A₀| + i（迭代不变量 |A| = i 的加初值版）
+PvsNP.BridgeDet.invA_run — 值界逐趟保持（p.2=false ∧ p.1+2≤W）
+PvsNP.BridgeDet.invA_cells — 显式界 |encCellsW W (Aof i)| = W*(|A₀|+i)
+PvsNP.BridgeDet.grow_pres / grow_len_nA — 一趟之内 hA / hAn 的传递
+实测 — E5 说「参数族 vs 定机」：其实 oneStep/bridge 的状态空间本来就闭；参数族只属于 E5 物理六段（K 进状态）
+实测坑 — navR_run 的 left 参数是「整段左文」（含分隔 s），漏了会让输出多/少一个 s
+decide — decodeCell (encCellW 4 2)=3；Aof 长度 0/1/4；encCellsW 4 (Aof [] 1 3) 长 12
