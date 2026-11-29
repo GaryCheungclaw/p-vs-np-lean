@@ -269,3 +269,240 @@ theorem walk_run (p : List Bool) :
       rw [List.length_cons]
       omega
     rw [hidx, hlist, hfin]
+
+/-- **向右挪一步**（一般形：队首匹配、且后面还有符号要核对）。 -/
+theorem step_right_ne (p : List Bool) (i : ℕ) (b : Option Bool)
+    (tail : List (Option Bool)) (hne : tail ≠ [])
+    (l T : List (Option Bool)) :
+    (kPrefixTM p).step (zc (Sum.inr (i, b :: tail) : KState) l (b :: T))
+      = zc (Sum.inr (i + 1, tail) : KState) (b :: l) T := by
+  have hnh := inr_not_halted p i (b :: tail) l (b :: T)
+  simp only [TM.step, zc_state, zc_head, zc_left, zc_right,
+    List.headD_cons, List.tail_cons]
+  rw [if_neg hnh]
+  cases tail with
+  | nil => exact absurd rfl hne
+  | cons c rest' =>
+    cases T with
+    | nil => simp [kPrefixTM, TM.move, zc]
+    | cons d T' => simp [kPrefixTM, TM.move, zc]
+
+/-- 非空列表去尾补末元素：`l.dropLast ++ l.getLastD d :: X = l ++ X`。 -/
+theorem dropLast_cons_getLastD {α : Type} (d : α) (X : List α) :
+    ∀ (l : List α), l ≠ [] → l.dropLast ++ l.getLastD d :: X = l ++ X
+  | [], h => absurd rfl h
+  | _ :: [], _ => rfl
+  | _ :: _ :: r, _ => by
+    rw [List.dropLast_cons_of_ne_nil (show _ :: r ≠ [] from by simp),
+      getLastD_cons_cons, List.cons_append, List.cons_append,
+      dropLast_cons_getLastD d X (_ :: r) (by simp)]
+
+/-! ## §5 命中 ⇒ 能回家（正向轨迹：扫描 + 回程 + 接受） -/
+
+/-- 最后一步：位置 0 上的一步就是接受。 -/
+theorem accept_step_run (p : List Bool) (l T : List (Option Bool)) :
+    (kPrefixTM p).run 1 (zc (Sum.inr (0, []) : KState) l T)
+      = zc (Sum.inl 0 : KState) l T := by
+  show (kPrefixTM p).step (zc (Sum.inr (0, []) : KState) l T) = _
+  rw [step_acc]
+
+/-- **命中 ⇒ 能逐字回到出口**。总步数 `2 * k`（`k = p.length`）。 -/
+theorem reach_of_take_eq (p : List Bool) (s : List Bool) (hs : s.take p.length = p) :
+    ∃ t, (kPrefixTM p).run t (homeAt (kPrefixTM p).start s)
+      = homeAt (kPrefixTM p).accept s := by
+  have hsp : s.map some = p.map some ++ (s.drop p.length).map some := by
+    conv_lhs => rw [← List.take_append_drop p.length s]
+    rw [List.map_append, hs]
+  cases p with
+  | nil =>
+    refine ⟨1, ?_⟩
+    show (kPrefixTM []).step (homeAt (kPrefixTM []).start s) = homeAt (kPrefixTM []).accept s
+    rw [show homeAt (kPrefixTM []).start s
+        = zc (Sum.inr (0, []) : KState) [none] (s.map some) from by rw [zc_home]; rfl]
+    rw [step_acc, zc_home]
+    simp [kPrefixTM]
+  | cons b p' =>
+    have hX : s.map some = (b :: p').map some ++ (s.drop (b :: p').length).map some := hsp
+    refine ⟨((b :: p').map some).length
+      + ((((b :: p').map some).dropLast.reverse).length + 1), ?_⟩
+    rw [TM.run_add, TM.run_add]
+    rw [show homeAt (kPrefixTM (b :: p')).start s
+        = zc (Sum.inr (0, (b :: p').map some) : KState) [none]
+            ((b :: p').map some ++ (s.drop (b :: p').length).map some) from by
+      rw [← hX, ← zc_home]; rfl]
+    rw [scan_run (b :: p') ((b :: p').map some) 0 [none]
+      ((s.drop (b :: p').length).map some) (by simp)]
+    rw [walk_run (b :: p') (((b :: p').map some).dropLast.reverse)
+      (0 + ((b :: p').map some).length - 1) [none] (((b :: p').map some).getLastD none)
+      ((s.drop (b :: p').length).map some) (by
+        rw [List.length_reverse, List.length_dropLast]
+        omega)]
+    rw [show (0 + ((b :: p').map some).length - 1)
+        - ((((b :: p').map some).dropLast.reverse).length) = 0 from by
+      rw [List.length_reverse, List.length_dropLast, Nat.zero_add, Nat.sub_self]]
+    rw [accept_step_run]
+    have htape : (((b :: p').map some).dropLast.reverse).reverse
+        ++ ((b :: p').map some).getLastD none
+          :: ((s.drop (b :: p').length).map some) = s.map some := by
+      rw [List.reverse_reverse,
+        dropLast_cons_getLastD none ((s.drop (b :: p').length).map some) ((b :: p').map some)
+          (by simp),
+        ← hX]
+    rw [htape, ← zc_home]
+    simp [kPrefixTM]
+
+/-! ## §6 未命中 ⇒ 永远回不了家（扫描轨迹 + 拒绝驻点） -/
+
+/-- **扫描轨迹**：还没出错时，每一刻都在 `inr` 态，位置与带子按 `take`/`drop` 推进。 -/
+theorem scan_traj (p : List Bool) :
+    ∀ (pre rest T'' : List (Option Bool)) (b : Option Bool) (i : ℕ)
+      (l : List (Option Bool)) (j : ℕ), j ≤ pre.length →
+      (kPrefixTM p).run j (zc (Sum.inr (i, pre ++ b :: rest) : KState) l (pre ++ T''))
+        = zc (Sum.inr (i + j, pre.drop j ++ b :: rest) : KState)
+            ((pre.take j).reverse ++ l) (pre.drop j ++ T'') := by
+  intro pre
+  induction pre with
+  | nil =>
+    intro rest T'' b i l j hj
+    have hj0 : j = 0 := by simpa using hj
+    subst hj0
+    rfl
+  | cons a pre' ih =>
+    intro rest T'' b i l j hj
+    cases j with
+    | zero => rfl
+    | succ j' =>
+      have hlen : (a :: pre').length = pre'.length + 1 := rfl
+      rw [hlen] at hj
+      have hj' : j' ≤ pre'.length := by omega
+      simp only [List.cons_append]
+      have h1' : (kPrefixTM p).run (j' + 1)
+          (zc (Sum.inr (i, a :: (pre' ++ b :: rest)) : KState) l (a :: (pre' ++ T'')))
+          = (kPrefixTM p).run j'
+              (zc (Sum.inr (i + 1, pre' ++ b :: rest) : KState) (a :: l) (pre' ++ T'')) := by
+        show (kPrefixTM p).run j' ((kPrefixTM p).step
+          (zc (Sum.inr (i, a :: (pre' ++ b :: rest)) : KState) l (a :: (pre' ++ T'')))) = _
+        rw [step_right_ne p i a (pre' ++ b :: rest) (by simp) l (pre' ++ T'')]
+      rw [h1', ih rest T'' b (i + 1) (a :: l) j' hj']
+      have hdrop : (a :: pre').drop (j' + 1) = pre'.drop j' := rfl
+      have htake : (a :: pre').take (j' + 1) = a :: pre'.take j' := rfl
+      have hidx : i + (j' + 1) = i + 1 + j' := by omega
+      rw [hdrop, htake, hidx]
+      rw [List.reverse_cons, List.append_assoc]
+      rfl
+
+/-- **扫描段结束的那一步就是拒绝**（头格符号与期望不符）。 -/
+theorem scan_reject (p : List Bool) (pre rest T'' : List (Option Bool)) (b : Option Bool)
+    (i : ℕ) (l : List (Option Bool)) (h : T''.headD none ≠ b) :
+    (kPrefixTM p).run (pre.length + 1)
+        (zc (Sum.inr (i, pre ++ b :: rest) : KState) l (pre ++ T''))
+      = zc (Sum.inl 1 : KState) (pre.reverse ++ l) T'' := by
+  rw [show pre.length + 1 = pre.length + 1 from rfl, TM.run_add,
+    scan_traj p pre rest T'' b i l pre.length (by omega)]
+  simp only [List.drop_length, List.take_length, List.nil_append, List.append_nil]
+  show (kPrefixTM p).step (zc (Sum.inr (i + pre.length, b :: rest)) (pre.reverse ++ l)
+    (T''.headD none :: T''.tail)) = zc (Sum.inl 1) (pre.reverse ++ l) T''
+  rw [step_rej p (i + pre.length) (T''.headD none) b rest (pre.reverse ++ l) T''.tail h]
+  rfl
+
+/-- **未命中 ⇒ 永不回家**：前 `pre.length` 步都在扫描态（状态是 `inr`），
+之后在 `inl 1` 驻点；两者都不是 `inl 0`，而出口状态是 `inl 0`。 -/
+theorem not_reach_of_mismatch (p s : List Bool) (pre rest T'' : List (Option Bool))
+    (b : Option Bool) (hp : p.map some = pre ++ b :: rest)
+    (hs : s.map some = pre ++ T'') (h : T''.headD none ≠ b) :
+    ∀ t, (kPrefixTM p).run t (homeAt (kPrefixTM p).start s)
+      ≠ homeAt (kPrefixTM p).accept s := by
+  have hstart : homeAt (kPrefixTM p).start s
+      = zc (Sum.inr (0, pre ++ b :: rest) : KState) [none] (pre ++ T'') := by
+    rw [← hs, ← hp, ← zc_home]
+    rfl
+  intro t heq
+  have hstate : ((kPrefixTM p).run t (homeAt (kPrefixTM p).start s)).state
+      = (Sum.inl 0 : KState) := by
+    rw [heq]
+    exact PvsNP.EnumLoop.homeAt_state_self _ s
+  by_cases hle : t ≤ pre.length
+  · rw [hstart, scan_traj p pre rest T'' b 0 [none] t hle] at hstate
+    simp only [zc_state] at hstate
+    exact Sum.inr_ne_inl hstate
+  · obtain ⟨m, hm⟩ : ∃ m, t = (pre.length + 1) + m := ⟨t - (pre.length + 1), by omega⟩
+    subst hm
+    rw [TM.run_add, hstart, scan_reject p pre rest T'' b 0 [none] h] at hstate
+    have hhalt : (kPrefixTM p).halted (zc (Sum.inl 1 : KState) (pre.reverse ++ [none]) T'') :=
+      Or.inr rfl
+    rw [TM.run_of_halted _ hhalt m] at hstate
+    simp only [zc_state] at hstate
+    exact absurd hstate (by simp)
+
+/-! ## §7 把 `s.take k ≠ p` 化成「扫描到某一格不符」 -/
+
+/-- **不匹配的结构**：要么某一位上 `s` 与 `p` 不同（`pre` 是已匹配部分），
+要么 `s` 在 `p` 之前就用完了。 -/
+theorem mismatch_structure :
+    ∀ (p s : List Bool), s.take p.length ≠ p →
+      (∃ (pre : List Bool) (b c : Bool) (X rest : List Bool),
+        p = pre ++ b :: rest ∧ s = pre ++ c :: X ∧ b ≠ c) ∨
+      (∃ (pre : List Bool) (b : Bool) (rest : List Bool), p = pre ++ b :: rest ∧ s = pre) := by
+  intro p s
+  revert p
+  induction s with
+  | nil =>
+    intro p h
+    rcases p with _ | ⟨b, rest⟩
+    · exact absurd rfl h
+    · exact Or.inr ⟨[], b, rest, rfl, rfl⟩
+  | cons a s' ih =>
+    intro p h
+    rcases p with _ | ⟨b, rest⟩
+    · exact absurd rfl h
+    · by_cases hab : a = b
+      · have h' : s'.take rest.length ≠ rest := by
+          intro hh
+          apply h
+          rw [← hab, List.length_cons, List.take_succ_cons, hh]
+        rcases ih rest h' with ⟨pre, b₂, c, X, rest₂, hp, hs, hbc⟩ | ⟨pre, b₂, rest₂, hp, hs⟩
+        · exact Or.inl ⟨a :: pre, b₂, c, X, rest₂, by simp [hp, hab], by simp [hs], hbc⟩
+        · exact Or.inr ⟨a :: pre, b₂, rest₂, by simp [hp, hab], by simp [hs]⟩
+      · exact Or.inl ⟨[], b, a, s', rest, rfl, rfl, fun hh => hab hh.symm⟩
+
+/-- 上一行定理的 `Option Bool` 版（直接喂 `not_reach_of_mismatch`）。 -/
+theorem mismatch_structure_some (p s : List Bool) (h : s.take p.length ≠ p) :
+    ∃ (pre : List (Option Bool)) (b : Option Bool) (rest T'' : List (Option Bool)),
+      p.map some = pre ++ b :: rest ∧ s.map some = pre ++ T'' ∧ T''.headD none ≠ b := by
+  rcases mismatch_structure p s h with ⟨pre, b, c, X, rest, hp, hs, hbc⟩ | ⟨pre, b, rest, hp, hs⟩
+  · refine ⟨pre.map some, some b, rest.map some, some c :: X.map some, ?_, ?_, ?_⟩
+    · rw [hp, List.map_append]; rfl
+    · rw [hs, List.map_append]; rfl
+    · simp only [List.headD_cons]
+      intro hh
+      exact hbc (Option.some.inj hh).symm
+  · refine ⟨pre.map some, some b, rest.map some, [], ?_, ?_, ?_⟩
+    · rw [hp, List.map_append]; rfl
+    · rw [hs]; simp
+    · simp
+
+/-! ## §8 主定理：`kPrefixTM` 能回家 ⟺ `p` 是 `s` 的前缀 -/
+
+/-- **逐字落点定理**：`kPrefixTM p` 在 `s` 上能回到 `homeAt accept s` ⟺ `s.take k = p`。 -/
+theorem kPrefixTM_reach_iff (p : List Bool) (s : List Bool) :
+    (∃ t, (kPrefixTM p).run t (homeAt (kPrefixTM p).start s)
+        = homeAt (kPrefixTM p).accept s) ↔ s.take p.length = p := by
+  constructor
+  · rintro ⟨t, ht⟩
+    by_contra hne
+    obtain ⟨pre, b, rest, T'', hp, hs, hbad⟩ := mismatch_structure_some p s hne
+    exact not_reach_of_mismatch p s pre rest T'' b hp hs hbad t ht
+  · exact reach_of_take_eq p s
+
+/-- 「`p` 是 `s` 的前缀」（显式存在形，避免依赖 Mathlib 的 `<+:` 记法）。 -/
+def PrefixOf (p s : List Bool) : Prop := ∃ y : List Bool, s = p ++ y
+
+/-- 前缀类就是 `take` 落点。 -/
+theorem prefixOf_iff_take (p s : List Bool) : PrefixOf p s ↔ s.take p.length = p := by
+  constructor
+  · rintro ⟨y, rfl⟩
+    rw [List.take_left]
+  · intro h
+    refine ⟨s.drop p.length, ?_⟩
+    calc s = s.take p.length ++ s.drop p.length := (List.take_append_drop p.length s).symm
+      _ = p ++ s.drop p.length := by rw [h]
