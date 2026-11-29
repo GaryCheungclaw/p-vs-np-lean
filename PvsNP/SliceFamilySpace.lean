@@ -401,5 +401,197 @@ theorem sliceMachineForAll_space_all
 
 end SliceMachineSpace
 
+/-! ## 10. `sliceFamilyCorrect_all`：装配（能填的填满，缺的逐字写清）
+
+`SliceFamilyCorrect A sel`（`FinalBGS.lean:135`）是**双向**：
+
+* 右⇒左（`OAccepts ⇒ ∈ sliceOf`）：**已填**，`SliceFamilyCoeffs.mem_sliceOf_of_OAccepts`
+  （全 `q`、任意 `S`/`T`，不需要空间半）；
+* 左⇒右（`∈ sliceOf ⇒ OAccepts`）：要两块 ——
+  * **C**：接受步数上界 `T0 ≤ T = configCount k 3 S`（本文件前提 `hT0`）；
+  * **D**：全程空间 `≤ S`（§9，本文件前提 `hspace`）；
+* `q.eval |x| = 0` 的退化格：`sliceOf W 0 = ∅`，机也不能接受。**缺**（前提 `hzero`，
+  两条**语义事实**，不是把结论抄一遍）。
+
+下面把「已知两块」的装配做掉，退化格与两条数值义务原样显式写出。 -/
+
+section Correct
+
+variable {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+  [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+
+/-- `sliceMachineForAll` 的**裸机**（`otmOfTM` 之前）：前端 ▸ 枚举链。 -/
+noncomputable abbrev rawChain (B : TM Qb (Option Bool)) (l : List ℕ)
+    (H : TM QH (Option Bool)) (CT : TM QCT (Option Bool)) :
+    TM (SliceFamilyFront.FrontState QH QCT Qb l) (Option Bool) :=
+  (frontTM H CT).seq (EnumChain.chainTM B l.length)
+
+/-- **`sliceFamilyCorrect_all`（装配版）**：`sel := sliceMachineForAll B l Hof CT d`，
+在
+
+* `hH`/`hCT`（前端两站规格）、`hbr`（`B` 干净拒绝 ⟺ 属于 `W`）、`hclean`（`B` 按长度的干净停机界）
+  —— 这些是**语言半**的已知件；
+* `hT0`：**C**（接受见证可压进 `configCount`，缺）；
+* `hspace`：**D**（全程空间 ≤ `|x|^d + d`，§9 给了从「两块终点账」造它的路，缺实例化）；
+* `hzero`：退化格 `q.eval |x| = 0`（缺，两条语义事实）
+
+之下，`x ∈ sliceOf W q ↔ OAcceptsInSpace (sel W q).M A x S T` 对**每个** `q, x` 成立。
+
+⚠️ `W ∈ OracleP A` **没用上**：`sel` 造的是纯 `TM`，问 oracle 的步数为 0，
+`A` 完全不影响轨迹。所以这是比 `SliceFamilyCorrect` **更强**的逐 `W` 陈述。 -/
+theorem sliceFamilyCorrect_all
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (d : ℕ) (A : List Bool → Bool) {W : Language}
+    {hsteps : List ℕ → ℕ → ℕ} {ctsteps : ℕ → ℕ}
+    (hH : ∀ coeffs : List ℕ, SliceFamilyFront.Station (Hof coeffs) (fun n => SliceFamilyFront.oneEntry n)
+      (fun n => SliceFamilyFront.oneEntry (EvalPolyTM.polyEval coeffs n)) (hsteps coeffs))
+    (hCT : SliceFamilyFront.Station CT (fun m => SliceFamilyFront.oneEntry m)
+      (fun m => entryTape B l m) ctsteps)
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject) (hl : l ≠ [])
+    (hbr : ∀ (m : ℕ) (y : List Bool), y.length = m → (SliceFamilyLang.RejB B y ↔ y ∈ W))
+    (b : ℕ → ℕ) (hclean : ∀ m : ℕ, PvsNP.EnumLoop.CleanHaltsPTB B m (b m) 1)
+    (hT0 : ∀ (q : ℕ[X]) (x : List Bool), 1 ≤ q.eval x.length →
+      ∃ T0 ≤ (sliceMachineForAll B l Hof CT d q).T x.length,
+        ((rawChain B l (Hof (coeffsOf q)) CT).run T0
+          ((rawChain B l (Hof (coeffsOf q)) CT).init x)).state
+            = (rawChain B l (Hof (coeffsOf q)) CT).accept)
+    (hspace : ∀ (q : ℕ[X]) (x : List Bool), 1 ≤ q.eval x.length →
+      ∀ t ≤ (sliceMachineForAll B l Hof CT d q).T x.length,
+        ((rawChain B l (Hof (coeffsOf q)) CT).run t
+          ((rawChain B l (Hof (coeffsOf q)) CT).init x)).space
+            ≤ (sliceMachineForAll B l Hof CT d q).S x.length)
+    (hzero : ∀ (q : ℕ[X]) (x : List Bool), q.eval x.length = 0 →
+      x ∉ sliceOf W q ∧
+        ¬ ∃ T0, ((rawChain B l (Hof (coeffsOf q)) CT).run T0
+          ((rawChain B l (Hof (coeffsOf q)) CT).init x)).state
+            = (rawChain B l (Hof (coeffsOf q)) CT).accept) :
+    ∀ (q : ℕ[X]) (x : List Bool),
+      (x ∈ sliceOf W q ↔
+        OAcceptsInSpace (sliceMachineForAll B l Hof CT d q).M A x
+          ((sliceMachineForAll B l Hof CT d q).S x.length)
+          ((sliceMachineForAll B l Hof CT d q).T x.length)) := by
+  intro q x
+  by_cases hm : 1 ≤ q.eval x.length
+  · -- 非退化：两块都填得动
+    constructor
+    · -- 左 ⇒ 右：`∈ sliceOf` ⇒ 跑 `T` 步到接受，且全程装进 `S`
+      intro hx
+      obtain ⟨T0, hT0, hacc0⟩ := hT0 q x hm
+      have hstab : (rawChain B l (Hof (coeffsOf q)) CT).run
+            ((sliceMachineForAll B l Hof CT d q).T x.length)
+            ((rawChain B l (Hof (coeffsOf q)) CT).init x)
+          = (rawChain B l (Hof (coeffsOf q)) CT).run T0
+            ((rawChain B l (Hof (coeffsOf q)) CT).init x) :=
+        TM.run_stable (M := rawChain B l (Hof (coeffsOf q)) CT) (Or.inl hacc0) hT0
+      refine (sliceMachineForAll_OAccepts_iff B l Hof CT d q A x
+        ((sliceMachineForAll B l Hof CT d q).S x.length)
+        ((sliceMachineForAll B l Hof CT d q).T x.length)).mpr ⟨?_, ?_⟩
+      · rw [hstab]; exact hacc0
+      · intro t ht
+        rcases Nat.lt_or_ge T0 t with hlt | hle
+        · obtain ⟨e, he⟩ : ∃ e, t = T0 + e := ⟨t - T0, by omega⟩
+          subst he
+          rw [TM.run_add, TM.run_of_halted (M := rawChain B l (Hof (coeffsOf q)) CT)
+            (Or.inl hacc0) e]
+          exact hspace q x hm T0 hT0
+        · exact hspace q x hm t (le_trans hle hT0)
+    · -- 右 ⇒ 左：已有的 `mem_sliceOf_of_OAccepts`（全 `q`）
+      intro hO
+      exact mem_sliceOf_of_OAccepts (hsteps := hsteps) (ctsteps := ctsteps)
+        B l Hof CT d hH hCT hblank hne hsA hsR hl hbr b hclean q x hm A _ _ hO
+  · -- 退化格 `q.eval |x| = 0`：前提 `hzero`
+    have h0 : q.eval x.length = 0 := by omega
+    obtain ⟨hnmem, hnacc⟩ := hzero q x h0
+    constructor
+    · intro hx; exact absurd hx hnmem
+    · intro hO
+      have hraw := ((sliceMachineForAll_OAccepts_iff B l Hof CT d q A x
+        ((sliceMachineForAll B l Hof CT d q).S x.length)
+        ((sliceMachineForAll B l Hof CT d q).T x.length)).mp hO).1
+      exact absurd ⟨_, hraw⟩ hnacc
+
+end Correct
+
+/-! ## 11. C：`d` 的反向账（放大单调）
+
+`SliceFamilyCoeffs.exists_d_frontSteps_coeffsOf` 给的是「**存在** `d`」。
+C 要的反方向是：「这个 `d` 可以**任意放大**」—— 因为预算 `configCount k mw (n^d + d)`
+在 `d` 上单调。于是「找一个 `d`」的任务就退化成一个**显式下界**：
+任何 `D ≥ d` 都行，`d` 本身只由 `q` 的次数决定（`polyStep_eval q`）。
+
+这一步不依赖任何新机器事实，纯算术；**真正的缺口**是下面 `hPigeonhole`
+（「空间 ≤ S 的机器若接受，则 `configCount k m S` 步内就接受」）——
+仓库里没有它（各处都是把它当**前提**吃，见 `SpaceAccount.lean:79` 的 `ht`），
+所以本文件不假装证了它，只把它**逐字**摆出来。 -/
+
+section Budget
+
+/-- `configCount` 在空间预算上单调。 -/
+theorem configCount_mono {k m : ℕ} {S S' : ℕ} (h : S ≤ S') :
+    configCount k m S ≤ configCount k m S' := by
+  unfold configCount
+  have h1 : S + 1 ≤ S' + 1 := by omega
+  have h2 : (m + 1) ^ S ≤ (m + 1) ^ S' := Nat.pow_le_pow_right (by omega) h
+  have h3 : k * (S + 1) ≤ k * (S' + 1) := Nat.mul_le_mul_left k h1
+  have h4 : k * (S + 1) * (m + 1) ^ S ≤ k * (S' + 1) * (m + 1) ^ S' :=
+    Nat.mul_le_mul h3 h2
+  omega
+
+/-- `n^d + d` 在 `d` 上单调（`n ≥ 1` 时；`n = 0` 时 `0^d` 对正指数是 0，也单调）。 -/
+theorem pow_budget_mono {n d D : ℕ} (h : d ≤ D) : n ^ d + d ≤ n ^ D + D := by
+  rcases Nat.eq_zero_or_pos n with hn | hn
+  · subst hn
+    rcases Nat.eq_zero_or_pos d with hd | hd
+    · subst hd
+      rcases Nat.eq_zero_or_pos D with hD | hD
+      · subst hD; simp
+      · rw [Nat.zero_pow hD]; omega
+    · have h1 : (0 : ℕ) ^ d = 0 := Nat.zero_pow (by omega)
+      have h2 : (0 : ℕ) ^ D = 0 := Nat.zero_pow (by omega)
+      omega
+  · have h1 : n ^ d ≤ n ^ D := Nat.pow_le_pow_right hn h
+    omega
+
+/-- **C（放大版）**：L52 的 `∃d` 见证可以任意放大。
+
+`d` 的**显式下界**不在这里重算（由 `polyStep_eval q` 给出，见 L52 文件）；
+这里补的是「一旦有了一个 `d`，更大的 `D` 都成立」这半 —— 也就是
+「`d` 只需大于某个由 `q` 决定的数」这句话的**右半边**。 -/
+theorem exists_d_frontSteps_mono {k mw : ℕ} {q : ℕ[X]} {hsteps ctsteps : ℕ → ℕ}
+    {d : ℕ}
+    (h : ∀ x : List Bool,
+      frontSteps (coeffsOf q) hsteps ctsteps x ≤ configCount k mw (x.length ^ d + d))
+    {D : ℕ} (hdD : d ≤ D) :
+    ∀ x : List Bool,
+      frontSteps (coeffsOf q) hsteps ctsteps x ≤ configCount k mw (x.length ^ D + D) :=
+  fun x => le_trans (h x) (configCount_mono (pow_budget_mono hdD))
+
+/-- **`hPigeonhole` 的逐字陈述**（缺的定理，不是假设已填）：
+空间预算 `S` 的机器若**某处**接受，则 `configCount k m S` 步内接受。
+
+这是 C 的**唯一**真正缺的机器事实：仓库里没有鸽笼计数
+（`configCount k m S = k·(S+1)·(m+1)^S + 1` 正是「空间 ≤ S 的格局数 + 1」），
+各处（`SpaceAccount.lean:79`、`Budget.lean`）都是把它当**前提** `ht` 吃。
+本文件把它命名成 `PigeonholeAccept`，供后续直接引用，不当定理用。 -/
+def PigeonholeAccept (k m : ℕ) : Prop :=
+  ∀ (M : TM (Fin k) (Fin m)) (x : List Bool) (S : ℕ),
+    (∃ t : ℕ, (M.run t (M.init x)).state = M.accept) →
+    (∀ t : ℕ, (M.run t (M.init x)).space ≤ S) →
+    ∃ t ≤ configCount k m S, (M.run t (M.init x)).state = M.accept
+
+end Budget
+
 end SliceFamilySpace
 end PvsNP
+
+#print axioms PvsNP.SliceFamilySpace.seq_run_inr_space_le
+#print axioms PvsNP.SliceFamilySpace.seq_space_le_of_end
+#print axioms PvsNP.SliceFamilySpace.frontChain_space_le
+#print axioms PvsNP.SliceFamilySpace.three_mul_pow_le
+#print axioms PvsNP.SliceFamilySpace.sliceMachineForAll_space
+#print axioms PvsNP.SliceFamilySpace.sliceMachineForAll_space_all
+#print axioms PvsNP.SliceFamilySpace.sliceFamilyCorrect_all
+#print axioms PvsNP.SliceFamilySpace.configCount_mono
+#print axioms PvsNP.SliceFamilySpace.pow_budget_mono
+#print axioms PvsNP.SliceFamilySpace.exists_d_frontSteps_mono
