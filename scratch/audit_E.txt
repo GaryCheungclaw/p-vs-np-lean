@@ -97,3 +97,15 @@ PvsNP.BridgeDet.grow_pres / grow_len_nA — 一趟之内 hA / hAn 的传递
 实测 — E5 说「参数族 vs 定机」：其实 oneStep/bridge 的状态空间本来就闭；参数族只属于 E5 物理六段（K 进状态）
 实测坑 — navR_run 的 left 参数是「整段左文」（含分隔 s），漏了会让输出多/少一个 s
 decide — decodeCell (encCellW 4 2)=3；Aof 长度 0/1/4；encCellsW 4 (Aof [] 1 3) 长 12
+
+=== E7 (2026-11-29, WriteBack.lean) ===
+PvsNP.WriteBack.navL — 4 态符号驱动左行：0 跨 s / 1 走到槽首标记 x 停（无计数器，步数=|U|+3）
+PvsNP.WriteBack.navL_run — (s::U)++x::s::L --|U|+3--> ⟨2, s::L, x, U.reverse ++ s::a::R⟩
+PvsNP.WriteBack.navL_noHalt / writeBack_safe — 左行段 W+2 步内不撞 2/3
+PvsNP.WriteBack.writeValue = StepCopy2.copyRun — 入口 x|w^pad|s|o^(k+1)|z（copyRun 的入口头写死为 x，正好等于 navL 落点）
+PvsNP.WriteBack.writeBack_run — navL ▸ copyRun 逐字成立，步数 (W-1)+3+1+((k+1)*(2(W-1)+8)+(W-1)+2k+8)，固定 k 对 W 线性
+实测坑 — copyRun 出口多一个 s、源块还留一份（x::o^(k+1)），不是干净定宽格 ⇒ 「槽 → encCellW W v」未证
+实测坑 — seq_run_inl_from/rw 对 ⟨Sum.inl c.state, c.left,…⟩ 投影不匹配：要显式传 c 并 exact hrun.trans
+实测坑 — 结构投影下的 rw 匹配不上：把 run 的步数先 rw 成 writeValueSteps k (W-1) 再 rw [hcopy]
+口径差 — bridgeDetFull_run 没做：BridgeFull §B 自带参数化写格器，出口形状 ≠ 本文件要求的「x w^(W-1) + s + 源块」；最小补法=换写格器 或 让计数器留带上
+环境坑 — 274b44d 时 BridgeDet.olean 缺失；用 `lake env lean -o …BridgeDet.olean PvsNP/BridgeDet.lean` 单点生成（非 lake build）
