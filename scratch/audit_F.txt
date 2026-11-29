@@ -404,3 +404,20 @@ hsem 整体：**未证**。剩余 = ①（算 m 的机器，缺 materialize-k �
   (a) 任意 k 份（c=(k-1)m）需要标记式外循环机，O(k m^2)，约 300–500 行；
   (b) padTM_run 的 hm: 2≤m 可降到 1≤m（补 m=1 分支，约 15 行）；
   (c) noHalt 紧致版 ∀t<2(m+c)+1（相位引理改写成 ∀k≤K 状态形，约 60–80 行）。
+
+=== T9 · SelfRefEnum.lean（EXIT=0，零 sorry，公理 ⊆ 3 个标准公理）===
+判断：编码路线能一步拿到 homeAt 形（eraseTM，1 步，代价=吃一个 dummy 输入符号），
+     但不能字面套 hsem（hsem 吃裸 init x；字母表 Bool 写不出 none，块只能来自输入/自己长）。
+新增绿件：
+  sliceLang_length_only            成员资格只看 |x|
+  hsem_of_encoding                 编码输入 false::x 版 ⟺ 字面 hsem（账=List.tail）
+  block_free_via_encoding          0^m 块编进输入 ⇒ T=1（idTM）
+  idTM_content_any / block_false_via_encoding
+  eraseTM + eraseTM_step + eraseTM_run_cons
+  enumEnc_run                      init (false::0^m) --1步--> homeAt (inl B.start) 0^m
+  init_head_not_blank / init_left_nil' / init_ne_home（引用式）
+剩余（精确）：
+  (1) 「n 格右移」机：init x → 位置0空白+位置1起是 x（O(n) 一步往返，约 100–200 行）——
+      本轮把 T8 的「materialize k 份 O(k m^2)」缩小到这里；
+  (2) 0^(q.eval n) 的生产：可与 (1) 解耦——输入改成 1^n，用反复倍增长二进制计数器；
+  (3) T8 遗留：m=1 分支（~15 行）、padTM_noHalt 紧致版（~60–80 行），与 hsem 无关。
