@@ -354,7 +354,8 @@ abbrev DSt : Type := ℕ × DPh
 撞 `hm` 后写 `hz`、右移，带 `hm` 进 `sweep`；`sweep c` 右行逐格写 `c`、把读到的新值继续带着；
 读到标记 `hk1` 即一趟结束（计数 `k ↦ k-1`），`k = 0` 时进 `fin`；`fin` 把标记改写 `hz` 右移即停。 -/
 def dropδ : DSt → ΓH → DSt × ΓH × Dir
-  | (k, DPh.start), g => ((k, DPh.walk), g, Dir.left)
+  | (k, DPh.start), g =>
+      if k = 0 ∧ g = hk1 then ((0, DPh.fin), hk1, Dir.stay) else ((k, DPh.walk), g, Dir.left)
   | (k, DPh.walk), g =>
       if g = hctr then ((k, DPh.sweep hctr), hz, Dir.right) else ((k, DPh.walk), g, Dir.left)
   | (k, DPh.sweep c), g =>
@@ -397,8 +398,17 @@ theorem not_halt (k : ℕ) (p : DPh) (hp : p ≠ DPh.halt) : ((k, p) : DSt) ≠ 
 
 /-! ### 7.1 δ 分方程 -/
 
-theorem dropδ_start (k : ℕ) (g : ΓH) :
-    dropδ (k, DPh.start) g = ((k, DPh.walk), g, Dir.left) := rfl
+theorem dropδ_start_mk :
+    dropδ (0, DPh.start) hk1 = ((0, DPh.fin), hk1, Dir.stay) := by
+  show (if (0 : ℕ) = 0 ∧ hk1 = hk1 then (((0 : ℕ), DPh.fin), hk1, Dir.stay)
+      else (((0 : ℕ), DPh.walk), hk1, Dir.left)) = _
+  rw [ite_eq_left (by simp)]
+
+theorem dropδ_start (k : ℕ) (g : ΓH) (h : ¬ (k = 0 ∧ g = hk1)) :
+    dropδ (k, DPh.start) g = ((k, DPh.walk), g, Dir.left) := by
+  show (if k = 0 ∧ g = hk1 then (((0 : ℕ), DPh.fin), hk1, Dir.stay)
+      else (((k : ℕ), DPh.walk), g, Dir.left)) = _
+  rw [ite_eq_right h]
 
 theorem dropδ_walk_hit (k : ℕ) :
     dropδ (k, DPh.walk) hctr = ((k, DPh.sweep hctr), hz, Dir.right) := rfl
@@ -431,12 +441,18 @@ theorem dropδ_halt (k : ℕ) (g : ΓH) :
 
 /-! ### 7.2 单步形态 -/
 
-theorem step_start (k : ℕ) (l : List ΓH) (g : ΓH) (r : List ΓH) :
+theorem step_start_mk (l : List ΓH) (r : List ΓH) :
+    dropTM.step ⟨(0, DPh.start), l, hk1, r⟩ = ⟨(0, DPh.fin), l, hk1, r⟩ := by
+  rw [drop_step_of 0 DPh.start l hk1 r (not_halt 0 DPh.start (by decide)), dropδ_start_mk]
+  rfl
+
+theorem step_start (k : ℕ) (l : List ΓH) (g : ΓH) (r : List ΓH)
+    (h : ¬ (k = 0 ∧ g = hk1)) :
     dropTM.step ⟨(k, DPh.start), l, g, r⟩
       = (match l with
         | [] => ⟨(k, DPh.walk), [], hz, g :: r⟩
         | b :: l' => ⟨(k, DPh.walk), l', b, g :: r⟩) := by
-  rw [drop_step_of k DPh.start l g r (not_halt k DPh.start (by decide)), dropδ_start]
+  rw [drop_step_of k DPh.start l g r (not_halt k DPh.start (by decide)), dropδ_start k g h]
   cases l with
   | nil => simp [TM.move, dropTM_blank]
   | cons b l' => simp [TM.move]
