@@ -678,5 +678,133 @@ theorem fetchTM_entry {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ)
     (by simpa [rowItems_length] using a.isLt)]
   rw [rowItems_get]
 
-end UnivFinS2
-end PvsNP
+/-! ## §3 定宽代码对象 + `refixTM`（把码写成定宽形式的机器） -/
+
+/-- 定宽代码：一份 `Code` + 定宽宽度。 -/
+structure FixedCode where
+  w : ℕ
+  code : Code
+
+/-- 定宽代码的位串。 -/
+def FixedCode.bits (f : FixedCode) : List Bool := fixedEnc f.code f.w
+
+theorem FixedCode.decode_bits (f : FixedCode) (hrows : f.code.rows.length = f.code.k)
+    (hfit : PadFits f.w f.code) : decodeW f.w f.bits = some f.code :=
+  decodeW_fixedEnc f.code f.w hrows hfit
+
+/-- 被模拟机 `M` 的定宽代码。 -/
+def fixedCodeOf {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ) : FixedCode := ⟨w, codeOf M⟩
+
+theorem fixedCodeOf_decode {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ)
+    (hfit : PadFits w (codeOf M)) :
+    decodeW w (fixedCodeOf M w).bits = some (codeOf M) :=
+  FixedCode.decode_bits _ (codeOf_wellFormed M) hfit
+
+/-- **`codeOf` 装得进 `w`**（`w` 比 `k`、`m`、3 都大）。 -/
+theorem padFits_codeOf {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ)
+    (hw1 : k + 1 < w) (hw2 : m + 1 < w) (hw3 : 3 < w) : PadFits w (codeOf M) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro n hn
+    have hle : n ≤ max k m := by
+      simp only [Code.header, codeOf, List.mem_cons, List.not_mem_nil, or_false] at hn ⊢
+      rcases hn with h | h | h | h | h | h | h | h <;> rw [h] <;> simp
+    omega
+  · intro r hr
+    obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hr
+    rw [List.length_ofFn]
+    omega
+  · intro r hr e he
+    obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hr
+    exact rowItems_fits M q w hw1 hw2 hw3 e he
+
+/-! ### §3.1 `writeBitsTM`：往空白区写常数位串 -/
+
+/-- 写常数位串（状态 `3+j` 写 `bs[j]`），`K = |bs| + 4`。 -/
+def writeBitsTM (bs : List Bool) : TM (Fin (bs.length + 4)) (Option Bool) where
+  start := ⟨3, by omega⟩
+  accept := ⟨1, by omega⟩
+  reject := ⟨2, by omega⟩
+  blank := none
+  inp := some
+  δ := fun q a =>
+    let i : ℕ := (q : ℕ)
+    if h : i < 3 + bs.length ∧ 3 ≤ i then
+      match bs[i - 3]? with
+      | some b => (⟨3 + (i - 3) + 1, by omega⟩, some b, Dir.right)
+      | none => (⟨1, by omega⟩, a, Dir.stay)
+    else if 3 ≤ i then (⟨1, by omega⟩, a, Dir.stay)
+    else (⟨2, by omega⟩, a, Dir.stay)
+
+/-- 一步：状态 `3+j`（`j < |bs|`）写下 `bs[j]` 并右移。 -/
+theorem writeBits_step (bs : List Bool) (j : ℕ) (hj : j < bs.length)
+    (l : List (Option Bool)) (a : Option Bool) (c' : Option Bool) (r' : List (Option Bool)) :
+    (writeBitsTM bs).step ⟨⟨3 + j, by omega⟩, l, a, c' :: r'⟩
+      = ⟨⟨3 + (j + 1), by omega⟩, some (bs[j]) :: l, c', r'⟩ := by
+  have hh : ¬ (writeBitsTM bs).halted ⟨⟨3 + j, by omega⟩, l, a, c' :: r'⟩ := by
+    simp only [TM.halted, writeBitsTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [if_neg hh]
+  rw [show (writeBitsTM bs).δ ⟨3 + j, by omega⟩ a
+        = (⟨3 + (j + 1), by omega⟩, some (bs[j]), Dir.right) from by
+    simp only [writeBitsTM]
+    rw [dite_eq_left (show 3 + j < 3 + bs.length ∧ 3 ≤ 3 + j from ⟨by omega, by omega⟩)]
+    simp only [Nat.add_sub_cancel_left, List.getElem?_eq_getElem hj, Nat.add_assoc]]
+  simp only [TM.move]
+
+/-- 收尾一步：状态 `3+|bs|` 进接受态。 -/
+theorem writeBits_accept (bs : List Bool) (l : List (Option Bool)) (a : Option Bool)
+    (r : List (Option Bool)) :
+    (writeBitsTM bs).step ⟨⟨3 + bs.length, by omega⟩, l, a, r⟩ = ⟨⟨1, by omega⟩, l, a, r⟩ := by
+  have hh : ¬ (writeBitsTM bs).halted ⟨⟨3 + bs.length, by omega⟩, l, a, r⟩ := by
+    simp only [TM.halted, writeBitsTM, Fin.mk.injEq]
+    omega
+  have hδ : (writeBitsTM bs).δ ⟨3 + bs.length, by omega⟩ a = (⟨1, by omega⟩, a, Dir.stay) := by
+    simp only [writeBitsTM]
+    rw [dite_eq_right (show ¬ (3 + bs.length < 3 + bs.length ∧ 3 ≤ 3 + bs.length) from by omega)]
+    rw [if_pos (show 3 ≤ 3 + bs.length by omega)]
+  unfold TM.step
+  rw [if_neg hh]
+  rw [hδ]
+  simp only [TM.move]
+
+/-! ### §3.2 `refixTM`：写定宽码的机器（单步已证；多步 `run` 见 `NOTES_L22_S2.md` §4） -/
+
+/-- **定宽重编码机器**：把定宽码写进空白区（`K = |定宽码| + 4`）。 -/
+def refixTM (c : Code) (w : ℕ) : TM (Fin ((fixedEnc c w).length + 4)) (Option Bool) :=
+  writeBitsTM (fixedEnc c w)
+
+/-- **`refixTM` 的步数（一步）**：写 `bs[j]` 并右移。 -/
+theorem refixTM_step (c : Code) (w : ℕ) (j : ℕ) (hj : j < (fixedEnc c w).length)
+    (l : List (Option Bool)) (a c' : Option Bool) (r' : List (Option Bool)) :
+    (refixTM c w).step ⟨⟨3 + j, by omega⟩, l, a, c' :: r'⟩
+      = ⟨⟨3 + (j + 1), by omega⟩, some ((fixedEnc c w)[j]) :: l, c', r'⟩ :=
+  writeBits_step (fixedEnc c w) j hj l a c' r'
+
+/-- **`refixTM` 收尾（一步）**：写完进接受态。 -/
+theorem refixTM_accept (c : Code) (w : ℕ) (l : List (Option Bool)) (a : Option Bool)
+    (r : List (Option Bool)) :
+    (refixTM c w).step ⟨⟨3 + (fixedEnc c w).length, by omega⟩, l, a, r⟩
+      = ⟨⟨1, by omega⟩, l, a, r⟩ :=
+  writeBits_accept (fixedEnc c w) l a r
+
+/-! ## §4 公理白名单核对 -/
+
+#print axioms PvsNP.UnivFinS2.readUw_padU
+#print axioms PvsNP.UnivFinS2.readEntW_padEnt
+#print axioms PvsNP.UnivFinS2.readRowsW_flatten
+#print axioms PvsNP.UnivFinS2.readNW_flatten
+#print axioms PvsNP.UnivFinS2.decodeW_fixedEnc
+#print axioms PvsNP.UnivFinS2.fixed_iff_orig
+#print axioms PvsNP.UnivFinS2.fixedEnc_length
+#print axioms PvsNP.UnivFinS2.walk_some_go
+#print axioms PvsNP.UnivFinS2.skipOne_go
+#print axioms PvsNP.UnivFinS2.skipItems_go
+#print axioms PvsNP.UnivFinS2.fetchTM_run
+#print axioms PvsNP.UnivFinS2.fetchTM_steps_eq
+#print axioms PvsNP.UnivFinS2.fetchTM_space_le
+#print axioms PvsNP.UnivFinS2.fetchTM_run_codeOf
+#print axioms PvsNP.UnivFinS2.fetchTM_entry
+#print axioms PvsNP.UnivFinS2.padFits_codeOf
+#print axioms PvsNP.UnivFinS2.writeBits_step
+#print axioms PvsNP.UnivFinS2.writeBits_accept
