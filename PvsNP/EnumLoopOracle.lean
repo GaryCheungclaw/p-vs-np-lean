@@ -117,6 +117,13 @@ theorem wrapOCfg_ohomeAt {Q : Type} (q : Q) (bs : List Bool) (buf : List Bool) :
       = (ohomeAt (Sum.inl q) bs buf : OCfg (Q ⊕ Fin 6) (Option Bool)) := by
   cases bs <;> rfl
 
+/-- 「在家」的 OCfg 与包装形（空缓冲）相等。 -/
+theorem home_OCfg_eq_wrap {Q : Type} (q : Q) (bs : List Bool) :
+    (⟨homeAt (Sum.inl q) bs, []⟩ : OCfg (Q ⊕ Fin 6) (Option Bool))
+      = wrapOCfg (ohomeAt q bs []) := by
+  rw [wrapOCfg_ohomeAt]
+  rfl
+
 /-! ## 2. 内层那半边：单步对应 -/
 
 /-- 内层机没停机（不在接受/拒绝态）时，`loopOTM` 的单步 = 内层机自己的 `ostep` 再套 `Sum.inl`。 -/
@@ -281,7 +288,7 @@ theorem loop_home_left_states (B : TM Qb (Option Bool)) :
 /-- 计数器一轮沿途状态：`k₁` 步里前 `k₁` 个格局都是 `inr 0/1/3`。 -/
 theorem loop_counter_states (B : TM Qb (Option Bool)) (bs s : List Bool)
     (hinc : inc bs = some s) :
-    ∃ k₁, k₁ ≤ 2 * bs.length + 6 ∧
+    ∃ k₁, k₁ ≤ 2 * bs.length + 6 ∧ 0 < k₁ ∧
       (loopTM B).run k₁ (homeAt (Sum.inr 1) bs) = homeAt (Sum.inl B.start) s ∧
       ∀ i < k₁, ∃ qc : Fin 6, qc ≠ 4 ∧ qc ≠ 2 ∧
         ((loopTM B).run i (homeAt (Sum.inr 1) bs)).state = Sum.inr qc := by
@@ -292,7 +299,7 @@ theorem loop_counter_states (B : TM Qb (Option Bool)) (bs s : List Bool)
     | false =>
       simp only [inc, Option.some.injEq] at hinc
       subst hinc
-      refine ⟨4, by simp only [List.length_cons]; omega, ?_, ?_⟩
+      refine ⟨4, by simp only [List.length_cons]; omega, by omega, ?_, ?_⟩
       · simpa [homeAt, homeT, pack, List.map] using EnumLoop.loop_cycle_zero B (pack rest)
       · intro i hi
         have hcfg : homeAt (Sum.inr 1) (false :: rest)
@@ -303,7 +310,7 @@ theorem loop_counter_states (B : TM Qb (Option Bool)) (bs s : List Bool)
           simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
     | true =>
       obtain ⟨j, R', hR, hs⟩ := inc_true_split rest s hinc
-      refine ⟨2 * j + 6, ?_, ?_, ?_⟩
+      refine ⟨2 * j + 6, ?_, by omega, ?_, ?_⟩
       · rw [hR]; simp [List.length_append, List.length_replicate]; omega
       · rw [hR, hs]
         simpa [homeAt, homeT, pack, List.map, pack_append, pack_replicate, List.replicate_succ,
@@ -346,7 +353,7 @@ theorem loopOTM_orun_counter (B : OTM Qb (Option Bool)) (O : List Bool → Bool)
       (loopOTM B).orun O k₁ (⟨homeAt (Sum.inr 1) bs, buf⟩ :
           OCfg (Qb ⊕ Fin 6) (Option Bool))
         = ⟨homeAt (Sum.inl B.start) s, buf⟩ := by
-  obtain ⟨k₁, hk₁, hrun, hstates⟩ := loop_counter_states B.toTM bs s hinc
+  obtain ⟨k₁, hk₁, _, hrun, hstates⟩ := loop_counter_states B.toTM bs s hinc
   refine ⟨k₁, hk₁, ?_⟩
   have := loopOTM_orun_inr B O (homeAt (Sum.inr 1) bs) buf k₁ (fun i hi => by
     obtain ⟨qc, h4, h2, hst⟩ := hstates i hi
@@ -771,5 +778,240 @@ theorem loopOTM_halts_space (B : OTM Qb (Option Bool)) (A : List Bool → Bool) 
       · simp only [ospc]
         rw [loopRejectCfg_space m]
     exact orun_ospc_le_of_final (loopOTM B) A _ hfin
+
+/-! ## 11. 反向：接受 ⟹ 某一轮内层机拒绝 -/
+
+/-- 内层机接口（OTM 版）：每个长度 `m` 的候选从「在家」+空缓冲出发，`b` 步内首次停在
+接受/拒绝态、带子回原位、**缓冲清空**。 -/
+def CleanHaltsB_O (B : OTM Qb (Option Bool)) (A : List Bool → Bool) (m b : ℕ) : Prop :=
+  ∀ (bs : List Bool), bs.length = m →
+    ∃ t, t ≤ b ∧ (B.orun A t (ohomeAt B.start bs []) = ohomeAt B.accept bs [] ∨
+          B.orun A t (ohomeAt B.start bs []) = ohomeAt B.reject bs []) ∧
+      ∀ i < t, (B.orun A i (ohomeAt B.start bs [])).cfg.state ≠ B.accept ∧
+               (B.orun A i (ohomeAt B.start bs [])).cfg.state ≠ B.reject
+
+/-- 停机格的单步恒等（`ostep` 的第一分支）。 -/
+theorem ostep_of_halted {Q Γ : Type} [DecidableEq Q] (M : OTM Q Γ) (O : List Bool → Bool)
+    {c : OCfg Q Γ} (h : M.toTM.halted c.cfg) : M.ostep O c = c := by
+  rw [OTM.ostep, if_pos h]
+
+/-- 只换状态那一格的格局还原（`Cfg` 的 eta）。 -/
+theorem cfg_eta_of_state {Q Γ : Type} (c : Cfg Q Γ) {q : Q} (h : c.state = q) :
+    c = ⟨q, c.left, c.head, c.right⟩ := by
+  obtain ⟨q', l, a, r⟩ := c
+  simp only [Cfg.state] at h
+  subst h
+  rfl
+
+/-- 反向不变量（OTM 版，四种形态）：
+
+1. 内层机那半边正在跑某个候选（`wrapOCfg (B.orun i …)`，`i ≤ t`，`t` 是首次停机时刻，
+   接受或拒绝都可能）；
+2. 计数器那半边正在自增（`run j (homeAt (inr 1) bs)`，`j < k₁`，沿途状态都是 `inr 0/1/3`）；
+3. 本机已接受（`homeAt (inr 4) bs`，且**带着见证**：内层机在这个候选上拒绝）；
+4. 本机已拒绝（`inr 2`，溢出）。 -/
+def oreInv (B : OTM Qb (Option Bool)) (A : List Bool → Bool) (m : ℕ)
+    (c : OCfg (Qb ⊕ Fin 6) (Option Bool)) : Prop :=
+  (∃ (bs : List Bool) (t i : ℕ), bs.length = m ∧ i ≤ t ∧
+      (B.orun A t (ohomeAt B.start bs []) = ohomeAt B.accept bs [] ∨
+       B.orun A t (ohomeAt B.start bs []) = ohomeAt B.reject bs []) ∧
+      (∀ j < t, (B.orun A j (ohomeAt B.start bs [])).cfg.state ≠ B.accept ∧
+                (B.orun A j (ohomeAt B.start bs [])).cfg.state ≠ B.reject) ∧
+      c = wrapOCfg (B.orun A i (ohomeAt B.start bs [])))
+  ∨ (∃ (bs : List Bool) (j k₁ : ℕ), bs.length = m ∧ j < k₁ ∧
+      c = (⟨(loopTM B.toTM).run j (homeAt (Sum.inr 1) bs), []⟩ :
+            OCfg (Qb ⊕ Fin 6) (Option Bool)) ∧
+      (∀ i < k₁, ∃ qc : Fin 6, qc ≠ 4 ∧ qc ≠ 2 ∧
+        ((loopTM B.toTM).run i (homeAt (Sum.inr 1) bs)).state = Sum.inr qc) ∧
+      ((∃ bs', bs'.length = m ∧
+          (loopTM B.toTM).run k₁ (homeAt (Sum.inr 1) bs) = homeAt (Sum.inl B.start) bs')
+       ∨ ((loopTM B.toTM).run k₁ (homeAt (Sum.inr 1) bs)).state = Sum.inr 2))
+  ∨ (∃ (bs : List Bool) (t : ℕ), bs.length = m ∧ c.cfg = homeAt (Sum.inr 4) bs ∧
+      B.orun A t (ohomeAt B.start bs []) = ohomeAt B.reject bs [])
+  ∨ c.cfg.state = (Sum.inr 2 : Qb ⊕ Fin 6)
+
+/-- 起点满足不变量。 -/
+theorem oreInv_zero (B : OTM Qb (Option Bool)) (A : List Bool → Bool) (m b : ℕ)
+    (hc : CleanHaltsB_O B A m b) :
+    oreInv B A m (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+      OCfg (Qb ⊕ Fin 6) (Option Bool)) := by
+  obtain ⟨t, _, hstop, hsafe⟩ := hc (List.replicate m false) (by simp)
+  refine Or.inl ⟨List.replicate m false, t, 0, by simp, Nat.zero_le t, hstop, hsafe, ?_⟩
+  rw [show B.orun A 0 (ohomeAt B.start (List.replicate m false) [])
+      = ohomeAt B.start (List.replicate m false) [] from rfl, wrapOCfg_ohomeAt]
+  rfl
+
+/-- 不变量一步保持。 -/
+theorem oreInv_step (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (hwrR : ∀ g : Option Bool, B.wr B.reject g = none)
+    (A : List Bool → Bool) (m b : ℕ) (hc : CleanHaltsB_O B A m b)
+    {c : OCfg (Qb ⊕ Fin 6) (Option Bool)} (hinv : oreInv B A m c) :
+    oreInv B A m ((loopOTM B).ostep A c) := by
+  rcases hinv with ⟨bs, t, i, hlen, hit, hstop, hsafe, heq⟩
+    | ⟨bs, j, k₁, hlen, hjk, heq, hshape, hend⟩
+    | ⟨bs, t, hlen, heq, hbody⟩
+    | hstate
+  · -- 形态 1：内层机那半边
+    by_cases hlt : i < t
+    · have hA := (hsafe i hlt).1
+      have hR := (hsafe i hlt).2
+      refine Or.inl ⟨bs, t, i + 1, hlen, by omega, hstop, hsafe, ?_⟩
+      rw [heq, loopOTM_ostep_wrap B hblank A _ hA hR,
+        OTM.orun_succ (M := B) A i (ohomeAt B.start bs [])]
+    · have hit' : i = t := by omega
+      subst hit'
+      rcases hstop with hacc | hrej
+      · -- 内层接受 ⇒ 进计数器
+        have hc_eq : c = (⟨homeAt (Sum.inl B.accept) bs, []⟩ :
+            OCfg (Qb ⊕ Fin 6) (Option Bool)) := by
+          rw [heq, hacc, wrapOCfg_ohomeAt]
+          rfl
+        rcases hinc : inc bs with _ | bs'
+        · -- 全 1：溢出
+          have hrep : bs = List.replicate m true := inc_none_eq_replicate hlen hinc
+          subst hrep
+          have hst1 : ∀ i < m + 1, ∃ qc : Fin 6, qc ≠ 4 ∧ qc ≠ 2 ∧
+              ((loopTM B.toTM).run i (homeAt (Sum.inr 1) (List.replicate m true))).state
+                = Sum.inr qc := by
+            intro i hi
+            cases m with
+            | zero =>
+              have hi0 : i = 0 := by omega
+              subst hi0
+              exact ⟨1, by decide, by decide, rfl⟩
+            | succ k =>
+              have hcfg : homeAt (Sum.inr 1) (List.replicate (k + 1) true)
+                  = (⟨Sum.inr 1, [none], some true, List.replicate k (some true)⟩ :
+                      Cfg (Qb ⊕ Fin 6) (Option Bool)) := by
+                rw [List.replicate_succ]
+                simp [homeAt, homeT, pack, List.map]
+              rw [hcfg]
+              exact loop_overflow_states B.toTM [none] k i (by omega)
+          have hk₁pos : 0 < m + 1 := by omega
+          refine Or.inr (Or.inl ⟨List.replicate m true, 0, m + 1, by simp, hk₁pos, ?_, hst1,
+            Or.inr ?_⟩)
+          · rw [hc_eq, loopOTM_ostep_accept B A haskA hwrA (List.replicate m true) []]
+            rfl
+          · rw [EnumLoop.loop_overflow B.toTM m]
+        · -- 进位：交回下一轮起点
+          obtain ⟨k₁, hk₁, hkpos, hrun, hshape'⟩ := loop_counter_states B.toTM bs bs' hinc
+          have hlen' : bs'.length = m := by
+            rw [← hlen]; exact inc_length bs bs' hinc
+          refine Or.inr (Or.inl ⟨bs, 0, k₁, hlen, hkpos, ?_, hshape',
+            Or.inl ⟨bs', hlen', by simpa using hrun⟩⟩)
+          rw [hc_eq, loopOTM_ostep_accept B A haskA hwrA bs []]
+          rfl
+      · -- 内层拒绝 ⇒ 本机接受（带见证）
+        refine Or.inr (Or.inr (Or.inl ⟨bs, i, hlen, ?_, hrej⟩))
+        rw [heq, hrej, wrapOCfg_ohomeAt]
+        simp only [ohomeAt]
+        rw [loopOTM_ostep_reject B A hne haskR hwrR bs []]
+  · -- 形态 2：计数器那半边
+    obtain ⟨qc, h4, h2, hst⟩ := hshape j hjk
+    have heta := cfg_eta_of_state ((loopTM B.toTM).run j (homeAt (Sum.inr 1) bs)) hst
+    have hstepc : (loopOTM B).ostep A c
+        = (⟨(loopTM B.toTM).run (j + 1) (homeAt (Sum.inr 1) bs), []⟩ :
+            OCfg (Qb ⊕ Fin 6) (Option Bool)) := by
+      rw [heq, heta,
+        loopOTM_ostep_inr B A qc h4 h2 ((loopTM B.toTM).run j (homeAt (Sum.inr 1) bs)).left
+          ((loopTM B.toTM).run j (homeAt (Sum.inr 1) bs)).head
+          ((loopTM B.toTM).run j (homeAt (Sum.inr 1) bs)).right [],
+        TM.run_succ (loopTM B.toTM) j (homeAt (Sum.inr 1) bs)]
+      rw [← heta]
+    by_cases hlt : j + 1 < k₁
+    · refine Or.inr (Or.inl ⟨bs, j + 1, k₁, hlen, hlt, hstepc, hshape, hend⟩)
+    · have hjeq : j + 1 = k₁ := by omega
+      subst hjeq
+      rcases hend with ⟨bs', hlen', hk₁⟩ | hst2
+      · -- 终点是下一轮起点 ⇒ 转入形态 1（`i = 0`）
+        obtain ⟨t', _, hstop', hsafe'⟩ := hc bs' hlen'
+        refine Or.inl ⟨bs', t', 0, hlen', Nat.zero_le _, hstop', hsafe', ?_⟩
+        rw [hstepc, hk₁, home_OCfg_eq_wrap]
+        rfl
+      · -- 终点是溢出 ⇒ 形态 4
+        refine Or.inr (Or.inr (Or.inr ?_))
+        rw [hstepc]
+        exact hst2
+  · -- 形态 3：已接受，永驻
+    have hhalt : (loopOTM B).toTM.halted c.cfg := by
+      rw [heq]
+      exact Or.inl (EnumLoop.homeAt_state_self (Sum.inr 4) bs)
+    refine Or.inr (Or.inr (Or.inl ⟨bs, t, hlen, ?_, hbody⟩))
+    rw [ostep_of_halted (loopOTM B) A hhalt]
+    exact heq
+  · -- 形态 4：已拒绝（溢出），永驻
+    have hhalt : (loopOTM B).toTM.halted c.cfg := Or.inr hstate
+    refine Or.inr (Or.inr (Or.inr ?_))
+    rw [ostep_of_halted (loopOTM B) A hhalt]
+    exact hstate
+
+/-- 不变量沿轨迹不变。 -/
+theorem oreInv_all (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (hwrR : ∀ g : Option Bool, B.wr B.reject g = none)
+    (A : List Bool → Bool) (m b : ℕ) (hc : CleanHaltsB_O B A m b) (K : ℕ) :
+    oreInv B A m ((loopOTM B).orun A K
+      (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+        OCfg (Qb ⊕ Fin 6) (Option Bool))) := by
+  induction K with
+  | zero => exact oreInv_zero B A m b hc
+  | succ K ih =>
+    rw [OTM.orun_succ]
+    exact oreInv_step B hblank hne hsA hsR haskA haskR hwrA hwrR A m b hc ih
+
+/-- **反向定理：本机停在接受态 ⇒ 某个长度 `m` 的候选上内层机拒绝**。 -/
+theorem loopOTM_accepts_only_on_reject (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g : Option Bool, B.wr B.accept g = none)
+    (hwrR : ∀ g : Option Bool, B.wr B.reject g = none)
+    (A : List Bool → Bool) (m b : ℕ) (hc : CleanHaltsB_O B A m b)
+    {K : ℕ} {s : List Bool}
+    (hK : (loopOTM B).orun A K
+        (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool)) = ⟨homeAt (Sum.inr 4) s, []⟩) :
+    ∃ (k t : ℕ), k < 2 ^ m ∧ incN k (List.replicate m false) = some s ∧
+      B.orun A t (ohomeAt B.start s []) = ohomeAt B.reject s [] := by
+  have hinv := oreInv_all B hblank hne hsA hsR haskA haskR hwrA hwrR A m b hc K
+  rw [hK] at hinv
+  rcases hinv with ⟨bs, t, i, hlen, hit, hstop, hsafe, heq⟩
+    | ⟨bs, j, k₁, hlen, hjk, heq, hshape, hend⟩
+    | ⟨bs, t, hlen, heq, hbody⟩
+    | hstate
+  · -- 形态 1：状态在 `inl` 半边，与终点 `inr 4` 冲突
+    have h := congrArg (fun x => x.cfg.state) heq
+    simp [wrapOCfg, EnumLoop.wrapInl, EnumLoop.homeAt_state_self] at h
+  · -- 形态 2：计数器段的状态是 `inr qc`（`qc ≠ 4`），与 `inr 4` 冲突
+    exfalso
+    obtain ⟨qc, h4, h2, hst⟩ := hshape j hjk
+    have hcong := congrArg (fun x => x.cfg.state) heq
+    simp only [EnumLoop.homeAt_state_self] at hcong
+    rw [hst] at hcong
+    exact h4 (Sum.inr.inj hcong).symm
+  · -- 形态 3：见证就在手边
+    have hs : s = bs := (EnumLoop.homeAt_inj heq).2
+    have hlt : b2n bs < 2 ^ m := by
+      have := b2n_lt bs
+      rwa [hlen] at this
+    obtain ⟨s', hinc', hval', hlen'⟩ := enum_candidates m (b2n bs) hlt
+    have hs' : s' = bs := b2n_inj s' bs (by rw [hlen', hlen]) hval'
+    have hinc'' : incN (b2n bs) (List.replicate m false) = some bs := by
+      rw [hs'] at hinc'; exact hinc'
+    refine ⟨b2n bs, t, hlt, ?_, ?_⟩
+    · rw [hs]; exact hinc''
+    · rw [hs]; exact hbody
+  · -- 形态 4：状态是 `inr 2`，与 `inr 4` 冲突
+    exfalso
+    have h1 : ({ cfg := homeAt (Sum.inr 4) s, buf := [] } :
+        OCfg (Qb ⊕ Fin 6) (Option Bool)).cfg.state = (Sum.inr 4 : Qb ⊕ Fin 6) :=
+      EnumLoop.homeAt_state_self (Sum.inr 4) s
+    have hbad : (Sum.inr 4 : Qb ⊕ Fin 6) = Sum.inr 2 := h1.symm.trans hstate
+    exact absurd (Sum.inr.inj hbad) (by decide)
+
 end EnumLoopOracle
 end PvsNP
