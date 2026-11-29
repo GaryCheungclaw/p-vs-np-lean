@@ -404,3 +404,12 @@ E27 完成（2026-11-29）：mulU_cnt 解析证明 全绿
   提交：6014a07
   剩余（需授权，要动 PadCountMulU.lean）：Eiter 三段闭式化 / cntFull 写成显式 a*n
     （不动旧文件的替代路径见 NOTES_E27_MULUCNT.md §5(a)）
+
+[E28 · 2026-11-29]
+  lake env lean PvsNP/MulUCnt.lean → EXIT=0（零 sorry/admit）
+  #print axioms PvsNP.MulUCnt.mulU_cnt → [propext, Classical.choice, Quot.sound]
+  #print axioms PvsNP.MulUCnt.cntFullMulU_eq → [propext, Classical.choice, Quot.sound]
+  cnt_finalize 已绿（9 段；hmap 用 `rw [rev_cons_map, hL]`，段 8 前补 `.length+1-1` 归一化）
+  mulU_cnt 已绿：cnt mulU (mulSteps a b) (roundIn a b L) = a*b（a=0 / b=0 / 一般）
+  cntFullMulU / cntFullMulU_eq / mulU_cnt_eq_cntFullMulU 已绿（三段显式和 = a*b）
+  剩余（需授权动 PadCountMulU.lean）：cntFull（cntFK+streamEnd）显式化 a*n，见 NOTES_E27_MULUCNT §5

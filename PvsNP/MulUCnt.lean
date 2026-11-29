@@ -1235,5 +1235,28 @@ theorem mulU_cnt (a b : ℕ) (L : List ΓH) :
       rw [Nat.mul_comm]
       omega
 
+/-! ## 12. `cntFullMulU`：`mulU` 整趟计数的显式分段式 -/
+
+/-- 整趟（`phase0` + 外层循环 + `finalize`）的危险步计数，显式分段和。 -/
+noncomputable def cntFullMulU (a b : ℕ) (L : List ΓH) : ℕ :=
+  cnt mulU (a + 2) (HornerPoly.roundIn a b L)
+    + cnt mulU (loopChain a b 0 b) (S a b 0 L)
+    + cnt mulU (finSteps a b) (S a b b L)
+
+/-- **`cntFullMulU` 的显式值**：三段各算清后 `= a*b`。 -/
+theorem cntFullMulU_eq (a b : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hb : 1 ≤ b) :
+    cntFullMulU a b L = a * b := by
+  have h1 : cnt mulU (a + 2) (HornerPoly.roundIn a b L) = 0 := by
+    rw [show HornerPoly.roundIn a b L
+        = cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))) from rfl]
+    exact cnt_phase0 a b L ha
+  rw [cntFullMulU, h1, cnt_loop_aux a b 0 L ha b (by omega), cnt_finalize a b L ha hb]
+  ring
+
+/-- 分段和 = 整跑：`cnt mulU (mulSteps a b)` 与 `cntFullMulU` 相等。 -/
+theorem mulU_cnt_eq_cntFullMulU (a b : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hb : 1 ≤ b) :
+    cnt mulU (mulSteps a b) (HornerPoly.roundIn a b L) = cntFullMulU a b L := by
+  rw [mulU_cnt a b L, cntFullMulU_eq a b L ha hb]
+
 end MulUCnt
 end PvsNP
