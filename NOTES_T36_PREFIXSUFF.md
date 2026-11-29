@@ -22,12 +22,16 @@ T30 留下的开放格是 `ResidualMachine j`（∃ 机器 `B`，`FlipAccept B j
 | `prefixClosed_iff_reject_extension` | 等价写法：补集对追加封闭（拒绝向上遗传） |
 | `prefixClosed_snoc` | 只追加一位的版本 |
 | `prefixClosed_of_residual` | **必要性**：`ResidualMachine j → PrefixClosed j`（T25 的直接读法） |
+| `flipAccept_width_conservation` | **宽度守恒（定理化 §3 机制）**：接受侧输入上每步宽度恰 `max 1 \|s\|` |
+| `no_reach_of_width_gt` | 某步宽度超 `max 1 \|s\|` ⇒ 此后永不等于出口（「靠死掉拒绝」的标准机制） |
 | `headSym` / `homeAt_head` | `homeAt q s` 的头符号 = `headSym s` |
 | `headClassTM f` | **首格机**：读一格按 `f` 跳出口，带子与头位一格不动 |
 | `headClassTM_step` / `_state_at` | 显式轨迹：一步只换状态；`t ≥ 1` 后状态恒为 `if f (headSym s) then 1 else 2` |
 | `headClassTM_reach_iff` | **主引理**：能回家 ⟺ `f (headSym s) = true` |
 | `flipAccept_headClassTM` | 首格可观察 ⇒ `FlipAccept (headClassTM f) j` |
 | **`residualMachine_of_headClass`** | **充分方向（首格类，主定理）** |
+| `prefix_sufficient` | 主定理的任务名别名（首格类版，可验收形式） |
+| `residual_iff_prefix_closed` | 双向的任务名别名（首格类版） |
 | `modelLang` / `modelLang_prefixClosed` / `modelLang_compl_iff` | 具体语言：前缀封闭、补 = 头位 `true` |
 | `residualMachine_of_modelLang` / `prefixClosed_of_modelLang` | 落地版：同一目标上两者都成立 |
 | **`residual_iff_prefixClosed_of_headClass`** | **双向刻画（首格类）** — T30 那一格在这一类上闭合 |

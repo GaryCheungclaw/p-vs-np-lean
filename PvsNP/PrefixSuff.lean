@@ -93,6 +93,42 @@ theorem prefixClosed_of_residual {j : ℕ} (h : ResidualMachine j) : PrefixClose
   intro s extra hs hacc
   exact PvsNP.SyncLemma.flipAccept_otmAccept_prefix_closed B j hB hs hacc
 
+/-! ## §2.5 宽度守恒（把 §3 的机制论证变成机器核过的定理）
+
+这一节只搬 T21/T22 的宽度工具到 `FlipAccept` 的语言里，得到两条可直接引用的约束：
+
+* `flipAccept_width_conservation`：补判定器在「接受侧」输入上，**每一步**宽度都恰为
+  `max 1 |s|` —— 它一次也没踏进未记录的新格，所以**读不到输入末尾**、也放不下超线性草稿。
+* `no_reach_of_width_gt`：某步宽度一旦超过 `max 1 |s|`，此后**永远**到不了出口。
+  这是「靠死掉表达拒绕」的机器的标准拒绝机制（下一类充分性会用到）。 -/
+
+/-- **宽度守恒（`FlipAccept` 版）**。 -/
+theorem flipAccept_width_conservation {Q : Type} [DecidableEq Q] (B : TM Q (Option Bool))
+    {j : ℕ} (hB : FlipAccept B j) {s : List Bool} (hns : ¬ OtmAccept j s)
+    {t : ℕ} (ht : B.run t (homeAt B.start s) = homeAt B.accept s) :
+    ∀ i ≤ t, PvsNP.UniversalSim.Cfg.width (B.run i (homeAt B.start s)) = max 1 s.length :=
+  PvsNP.UniversalSim.width_eq_of_home_reach B ht
+
+/-- **走进新格 ⇒ 到不了出口**：某步宽度已超过 `max 1 |s|`，则此后永不等于出口格局。 -/
+theorem no_reach_of_width_gt {Q : Type} [DecidableEq Q] (B : TM Q (Option Bool))
+    {s : List Bool} {t : ℕ}
+    (h : max 1 s.length < PvsNP.UniversalSim.Cfg.width (B.run t (homeAt B.start s))) :
+    ∀ t' : ℕ, t ≤ t' → B.run t' (homeAt B.start s) ≠ homeAt B.accept s := by
+  intro t' ht' heq
+  have hrw : B.run t' (homeAt B.start s)
+      = B.run (t' - t) (B.run t (homeAt B.start s)) := by
+    rw [← TM.run_add]
+    congr 1
+    omega
+  have hmono : PvsNP.UniversalSim.Cfg.width (B.run t (homeAt B.start s))
+      ≤ PvsNP.UniversalSim.Cfg.width (B.run t' (homeAt B.start s)) := by
+    rw [hrw]
+    exact PvsNP.UniversalSim.run_width_ge B (t' - t) _
+  have hval : PvsNP.UniversalSim.Cfg.width (B.run t' (homeAt B.start s)) = max 1 s.length := by
+    rw [heq]
+    exact PvsNP.UniversalSim.homeAt_width _ _
+  omega
+
 /-! ## §3 首格可观察的机器族（充分方向的第一类非平凡目标）
 
 `homeAt q s` 的头符号是 `headSym s`（`[] ↦ none`，`b :: _ ↦ some b`）。
@@ -279,6 +315,18 @@ theorem residual_iff_prefixClosed_of_modelLang {j : ℕ}
     ResidualMachine j ↔ PrefixClosed j :=
   ⟨fun hr => prefixClosed_of_residual hr, fun _ => residualMachine_of_modelLang h⟩
 
+/-- **`prefix_sufficient`（本棒能证的最强形式：首格类）**。
+任务里那条全称形式的可验收版本：`¬OtmAccept j` 只依赖首位符号 ⇒ `ResidualMachine j`。 -/
+theorem prefix_sufficient {j : ℕ} (f : Option Bool → Bool)
+    (h : ∀ s : List Bool, ¬ OtmAccept j s ↔ f (headSym s) = true) : ResidualMachine j :=
+  residualMachine_of_headClass f h
+
+/-- **`residual_iff_prefix_closed`（首格类上的双向）**。 -/
+theorem residual_iff_prefix_closed {j : ℕ} (f : Option Bool → Bool)
+    (h : ∀ s : List Bool, ¬ OtmAccept j s ↔ f (headSym s) = true) :
+    ResidualMachine j ↔ PrefixClosed j :=
+  residual_iff_prefixClosed_of_headClass f h
+
 /-! ## §6 全称充分性：精确残余命题（**本文件不证**，并说明为什么不是「差一条引理」）
 
 下面这条 `PrefixSuffGap j` 就是 T30 那一格的反方向，逐字：
@@ -362,6 +410,8 @@ end PvsNP
 #print axioms PvsNP.PrefixSuff.prefixClosed_iff_reject_extension
 #print axioms PvsNP.PrefixSuff.prefixClosed_snoc
 #print axioms PvsNP.PrefixSuff.prefixClosed_of_residual
+#print axioms PvsNP.PrefixSuff.flipAccept_width_conservation
+#print axioms PvsNP.PrefixSuff.no_reach_of_width_gt
 #print axioms PvsNP.PrefixSuff.homeAt_head
 #print axioms PvsNP.PrefixSuff.headClassTM_step
 #print axioms PvsNP.PrefixSuff.headClassTM_state_at
@@ -377,5 +427,7 @@ end PvsNP
 #print axioms PvsNP.PrefixSuff.prefixSuffGap_of_headClass
 #print axioms PvsNP.PrefixSuff.prefixSuffGap_of_no_otm
 #print axioms PvsNP.PrefixSuff.prefixSuffGap_of_all_otm
+#print axioms PvsNP.PrefixSuff.prefix_sufficient
+#print axioms PvsNP.PrefixSuff.residual_iff_prefix_closed
 #print axioms PvsNP.PrefixSuff.prefixClosed_jWalk_false
 #print axioms PvsNP.PrefixSuff.prefixSuffGap_jWalk
