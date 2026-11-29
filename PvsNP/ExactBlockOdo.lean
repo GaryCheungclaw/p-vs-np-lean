@@ -3485,4 +3485,122 @@ theorem walkR_cH {d : ℕ} (O : List Bool → Bool) {q q' : Fin (2 * d + 31)} {n
       simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
         List.nil_append]
 
+/-! ## §19 复制段（`oQ17` → `oQ20`）预备：扫描引理 -/
+
+/-- `oQ15` 右扫过 `W`（全 `≠ cH`）撞上 `cH` 后转 `oQ10`：`|W|+2` 步。 -/
+theorem walk15 {d : ℕ} (O : List Bool → Bool) :
+    ∀ (l : List Γ₅) (g : Γ₅) (W : List Γ₅) (b : Γ₅) (t : List Γ₅) (buf : List Bool),
+      g ≠ cH → (∀ y ∈ W, y ≠ cH) →
+      (odoTM d).orun O (W.length + 2) ⟨⟨oQ15 d, l, g, W ++ cH :: b :: t⟩, buf⟩ =
+        ⟨⟨oQ10 d, cH :: (W.reverse ++ g :: l), b, t⟩, buf⟩ := by
+  intro l g W
+  induction W generalizing l g with
+  | nil =>
+      intro b t buf hg _
+      rw [show (([].length : ℕ) + 2) = 1 + 1 by norm_num, OTM.orun_add]
+      rw [orun_one, orun_one]
+      simp only [List.nil_append]
+      rw [s_C6_cons O l g cH (b :: t) buf hg]
+      rw [s_C6_cH O (g :: l) b t buf]
+      simp only [List.reverse_nil, List.nil_append]
+  | cons a W' ih =>
+      intro b t buf hg hW
+      have ha : a ≠ cH := hW a (List.mem_cons_self ..)
+      have hW' : ∀ y ∈ W', y ≠ cH := fun y hy => hW y (List.mem_cons_of_mem a hy)
+      rw [show ((a :: W').length + 2) = 1 + (W'.length + 2) by
+        simp only [List.length_cons]; omega, OTM.orun_add]
+      rw [orun_one]
+      simp only [List.cons_append]
+      rw [s_C6_cons O l g a (W' ++ cH :: b :: t) buf hg]
+      rw [ih (g :: l) a b t buf ha hW']
+      simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
+        List.nil_append]
+
+/-- `oQ13` 读 `cC` 转 `oQ15`，再右扫 `W`（全 `≠ cH`）到 `cH` 后进 `oQ10`：`|W|+2` 步。 -/
+theorem run_oQ13_oQ15 {d : ℕ} (O : List Bool → Bool) (W : List Γ₅) (b : Γ₅) (t : List Γ₅)
+    (buf : List Bool) (hW : ∀ y ∈ W, y ≠ cH) :
+    (odoTM d).orun O (W.length + 2) ⟨⟨oQ13 d, [], cC, W ++ cH :: b :: t⟩, buf⟩ =
+      ⟨⟨oQ10 d, cH :: (W.reverse ++ [cC]), b, t⟩, buf⟩ := by
+  cases W with
+  | nil =>
+      rw [show (([].length : ℕ) + 2) = 1 + 1 by norm_num, OTM.orun_add]
+      rw [orun_one, orun_one]
+      simp only [List.nil_append]
+      rw [s_C4a O ([] : List Γ₅) cC cH (b :: t) buf (by decide)]
+      rw [s_C6_cH O [cC] b t buf]
+      simp only [List.reverse_nil, List.nil_append]
+  | cons a W' =>
+      have ha : a ≠ cH := hW a (List.mem_cons_self ..)
+      have hW' : ∀ y ∈ W', y ≠ cH := fun y hy => hW y (List.mem_cons_of_mem a hy)
+      rw [show ((a :: W').length + 2) = 1 + (W'.length + 2) by
+        simp only [List.length_cons]; omega, OTM.orun_add]
+      rw [orun_one]
+      simp only [List.cons_append]
+      rw [s_C4a O ([] : List Γ₅) cC a (W' ++ cH :: b :: t) buf (by decide)]
+      rw [walk15 O ([cC] : List Γ₅) a W' b t buf ha hW']
+      simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
+        List.nil_append]
+
+/-- 块内 `c1` 缓冲左移一格：`x^k ++ (x :: R) = x^{k+1} ++ R`。 -/
+theorem rep_cons_append {α : Type} (k : ℕ) (x : α) (R : List α) :
+    List.replicate k x ++ (x :: R) = List.replicate (k + 1) x ++ R := by
+  induction k generalizing R with
+  | zero => simp
+  | succ k ih =>
+      rw [List.replicate_succ, List.cons_append, ih R, List.replicate_succ]
+      simp only [List.replicate_succ, List.cons_append]
+
+/-- `oQ16` 左扫复位一个块（`k+1` 格 `cX` 全改回 `c1`），落到分隔 `cH` 左边进 `oQ17`：`k+2` 步。 -/
+theorem run_oQ16_restore {d : ℕ} (O : List Bool → Bool) :
+    ∀ (k : ℕ) (l0 : List Γ₅) (a : Γ₅) (R : List Γ₅) (buf : List Bool),
+      (odoTM d).orun O (k + 2) ⟨⟨oQ16 d, List.replicate k cX ++ (cH :: a :: l0), cX, R⟩, buf⟩ =
+        ⟨⟨oQ17 d, l0, a, cH :: (List.replicate (k + 1) c1 ++ R)⟩, buf⟩ := by
+  intro k
+  induction k with
+  | zero =>
+      intro l0 a R buf
+      rw [show (0 + 2 : ℕ) = 1 + 1 by norm_num, OTM.orun_add]
+      rw [orun_one, orun_one]
+      simp only [List.replicate_zero, List.nil_append]
+      rw [s_CU_X O (a :: l0) cH R buf]
+      rw [s_CU_h O l0 a (c1 :: R) buf]
+      simp only [List.replicate_succ, List.replicate_zero, List.nil_append, List.singleton_append]
+  | succ k ih =>
+      intro l0 a R buf
+      rw [show (k + 1 + 2 : ℕ) = 1 + (k + 2) by omega, OTM.orun_add]
+      rw [orun_one]
+      simp only [List.replicate_succ, List.cons_append]
+      rw [s_CU_X O (List.replicate k cX ++ (cH :: a :: l0)) cX R buf]
+      rw [ih l0 a (c1 :: R) buf]
+      rw [rep_cons_append (k + 1) c1 R]
+      simp only [List.replicate_succ, List.cons_append]
+
+/-- `oQ17` 左扫过 `W`（全 `cX`）撞 `cC` 转 `oQ14`：`|W|+2` 步。 -/
+theorem run_oQ17_cXwalk {d : ℕ} (O : List Bool → Bool) :
+    ∀ (W : List Γ₅) (R : List Γ₅) (buf : List Bool), (∀ y ∈ W, y = cX) →
+      (odoTM d).orun O (W.length + 2) ⟨⟨oQ17 d, W ++ [cC], cX, R⟩, buf⟩ =
+        ⟨⟨oQ14 d, [], cC, W.reverse ++ cX :: R⟩, buf⟩ := by
+  intro W
+  induction W with
+  | nil =>
+      intro R buf _
+      rw [show (([].length : ℕ) + 2) = 1 + 1 by norm_num, OTM.orun_add]
+      rw [orun_one, orun_one]
+      simp only [List.nil_append, List.reverse_nil]
+      rw [s_CB_X O ([] : List Γ₅) cC R buf]
+      rw [s_CB_c O ([] : List Γ₅) (cX :: R) buf]
+  | cons a W' ih =>
+      intro R buf hW
+      have ha : a = cX := hW a (List.mem_cons_self ..)
+      have hW' : ∀ y ∈ W', y = cX := fun y hy => hW y (List.mem_cons_of_mem a hy)
+      rw [show ((a :: W').length + 2) = 1 + (W'.length + 2) by
+        simp only [List.length_cons]; omega, OTM.orun_add]
+      rw [orun_one]
+      simp only [List.cons_append]
+      rw [s_CB_X O (W' ++ [cC]) a R buf]
+      rw [ha]
+      rw [ih (cX :: R) buf hW']
+      simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
+        List.nil_append]
+
 end PvsNP
