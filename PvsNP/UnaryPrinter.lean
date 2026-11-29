@@ -465,89 +465,86 @@ theorem writeTM_space (W : List Bool) (x : List Bool) :
       ((writeTM W).run j ((writeTM W).init x)).space ≤ W.length + x.length + 2 :=
   init_run_space_le_of_final (writeTM W) x (writeTM_final_space W x)
 
-/-! ## 8. 主定理：整段跑完 -/
+/-! ## 11. 目标字 `encWord` 与入口机 `encInputTM`（无条件） -/
 
-/-- **主定理**：`T = 2|x| + 2|W| + 3` 步后到接受态，出口形
-`⟨acc, [none], hdOf W, W.tail ++ 空白⟩`。 -/
-theorem writeTM_run (W : List Bool) (hW : W ≠ []) (x : List Bool) :
-    (writeTM W).run (2 * x.length + 2 * W.length + 3) ((writeTM W).init x)
-      = ⟨.acc, [none], hdOf W,
-          W.tail.map some ++ List.replicate (x.length + 1 - W.length) none⟩ := by
-  rw [show 2 * x.length + 2 * W.length + 3
-      = (2 * (x.length + 1) - 1) + (2 * W.length + 2) by omega]
-  rw [TM.run_add, back_end, tail_run W hW x.length]
-
-/-- `W = []` 的退化情形：`2|x| + 2` 步到接受态（少一步，不写任何符号）。 -/
-theorem writeTM_run_nil (x : List Bool) :
-    (writeTM []).run (2 * x.length + 2) ((writeTM []).init x)
-      = ⟨.acc, [], none, List.replicate x.length none⟩ := by
-  rw [show 2 * x.length + 2 = (2 * (x.length + 1) - 1) + 1 by omega]
-  rw [TM.run_add, back_end]
-  exact step_back_zero_nil [] none (List.replicate x.length none)
-
-/-- 出口带形与理想形状 `exitTape W` 只差远端空白（`writeTM_padded`）。 -/
-theorem writeTM_padded (W : List Bool) (x : List Bool) :
-    PaddedTape (exitTape W)
-      ⟨[none], hdOf W, W.tail.map some ++ List.replicate (x.length + 1 - W.length) none⟩ :=
-  ⟨rfl, 1, x.length + 1 - W.length, by simp, rfl⟩
-
-/-- **全程空间**：`≤ |W| + |x| + 2`（终点装得下 ⇒ 全程装得下）。 -/
-theorem writeTM_space (W : List Bool) (hW : W ≠ []) (x : List Bool) :
-    ∀ i ≤ 2 * x.length + 2 * W.length + 3,
-      ((writeTM W).run i ((writeTM W).init x)).space ≤ W.length + x.length + 2 := by
-  refine init_run_space_le_of_final (writeTM W) x ?_
-  rw [writeTM_run W hW x]
-  simp only [Cfg.space, List.length_cons, List.length_nil, List.length_append,
-    List.length_map, List.length_tail, List.length_replicate, Nat.zero_add]
-  omega
-
-/-! ## 9. 目标字与入口机 `encInputTM` -/
-
-/-- 要打印的字：`m` 的一元段 + 表 + `m` 位全 0 候选区。 -/
+/-- 要打印的字：`m` 的一元段 + 表 + `m` 位全 `false` 候选区，即整链入口字
+`encInput m tab (0^m)`。 -/
 abbrev encWord (m : ℕ) (tab : List Bool) : List Bool :=
   encInput m tab (List.replicate m false)
 
-/-- 目标字永远非空（一元段自带终止符 `false`）。 -/
+/-- 目标字非空（一元段自带终止符 `false`）。 -/
 theorem encWord_ne_nil (m : ℕ) (tab : List Bool) : encWord m tab ≠ [] := by
   simp [encWord, encInput, encM]
 
-/-- 步数账：`2m + 2|W| + 3`。 -/
-abbrev encSteps (m : ℕ) (tab : List Bool) : ℕ :=
-  2 * m + 2 * (encWord m tab).length + 3
-
-/-- **入口机**（无条件）：`|x| = m` 时把 `x` 变成 `encInput m tab (0^m)` 的带子。 -/
+/-- **入口机**：`x ↦ encInput m tab (0^m)`。`m`、`tab` 都是显式参数，对 `x` **无任何前提**。 -/
 abbrev encInputTM (m : ℕ) (tab : List Bool) : TM St (Option Bool) :=
   writeTM (encWord m tab)
 
-/-- **入口机主定理**：`encSteps m tab` 步后到接受态，出口就是目标字。 -/
-theorem encInputTM_run (m : ℕ) (tab : List Bool) {x : List Bool} (hx : x.length = m) :
-    (encInputTM m tab).run (encSteps m tab) ((encInputTM m tab).init x)
-      = ⟨.acc, [none], hdOf (encWord m tab),
-          (encWord m tab).tail.map some
-            ++ List.replicate (m + 1 - (encWord m tab).length) none⟩ := by
-  rw [show encSteps m tab = 2 * x.length + 2 * (encWord m tab).length + 3 by
-    simp [encSteps, hx]]
-  exact writeTM_run (encWord m tab) (encWord_ne_nil m tab) x
+/-- 入口机的步数：`2|W| + 2|x| + 3`。 -/
+def encSteps (m : ℕ) (tab : List Bool) (n : ℕ) : ℕ :=
+  2 * (encWord m tab).length + 2 * n + 3
 
-/-- **入口机空间**：全程 `≤ |W| + m + 2`。 -/
-theorem encInputTM_space (m : ℕ) (tab : List Bool) {x : List Bool} (hx : x.length = m) :
-    ∀ i ≤ encSteps m tab,
-      ((encInputTM m tab).run i ((encInputTM m tab).init x)).space
-        ≤ (encWord m tab).length + m + 2 := by
-  refine init_run_space_le_of_final (encInputTM m tab) x ?_
-  rw [show encSteps m tab = 2 * x.length + 2 * (encWord m tab).length + 3 by
-    simp [encSteps, hx]]
-  have h := writeTM_space (encWord m tab) (encWord_ne_nil m tab) x
-    (2 * x.length + 2 * (encWord m tab).length + 3) le_rfl
-  simpa [hx] using h
+/-- **条目 2（无条件）**：任意 `x`，`encSteps` 步后出口带形就是目标字（只差远端空白）。 -/
+theorem encInputTM_run (m : ℕ) (tab : List Bool) (x : List Bool) :
+    ∃ Q ≤ x.length + 1,
+      (encInputTM m tab).run (encSteps m tab x.length) ((encInputTM m tab).init x)
+        = ⟨.acc, [none], hdOf (encWord m tab),
+            (encWord m tab).tail.map some ++ List.replicate Q none⟩ :=
+  writeTM_run (encWord m tab) (encWord_ne_nil m tab) x
 
-/-- **入口机出口的空白化**：出口带形对 `exitTape (encWord m tab)` 只差远端空白。 -/
-theorem encInputTM_padded (m : ℕ) (tab : List Bool) {x : List Bool} (_hx : x.length = m) :
+/-- **入口机出口**：与理想形状 `exitTape (encWord m tab)` 只差远端空白。 -/
+theorem encInputTM_padded (m : ℕ) (tab : List Bool) (x : List Bool) :
     PaddedTape (exitTape (encWord m tab))
-      ⟨[none], hdOf (encWord m tab),
-        (encWord m tab).tail.map some
-          ++ List.replicate (m + 1 - (encWord m tab).length) none⟩ :=
+      (tap ((encInputTM m tab).run (encSteps m tab x.length) ((encInputTM m tab).init x))) :=
   writeTM_padded (encWord m tab) x
+
+/-- **入口机空间**：全程 `≤ |W| + |x| + 2`。 -/
+theorem encInputTM_space (m : ℕ) (tab : List Bool) (x : List Bool) :
+    ∀ i ≤ encSteps m tab x.length,
+      ((encInputTM m tab).run i ((encInputTM m tab).init x)).space
+        ≤ (encWord m tab).length + x.length + 2 :=
+  writeTM_space (encWord m tab) x
+
+/-- **空输入守卫**：`x = []` 时擦除相只有 1 步，出口照样是目标字。 -/
+theorem encInputTM_run_nil_input (m : ℕ) (tab : List Bool) :
+    ∃ Q ≤ 1,
+      (encInputTM m tab).run (encSteps m tab 0) ((encInputTM m tab).init [])
+        = ⟨.acc, [none], hdOf (encWord m tab),
+            (encWord m tab).tail.map some ++ List.replicate Q none⟩ := by
+  simpa using encInputTM_run m tab []
+
+/-- 入口字是 `encInput` 的展开（给下游对齐用）。 -/
+theorem encWord_eq (m : ℕ) (tab : List Bool) :
+    encWord m tab = encM m ++ tab ++ List.replicate m false := rfl
+
+/-! ## 12. 条目 1 的退化情形：`q.eval` 取常数 -/
+
+/-- 常数多项式 `q = C a` 的一元打印机：打印 `1^a`。
+**注意**：`q.eval |x|` 的一般求值机不存在（见 `NOTES_L18_UNARY.md`），这里只交付
+多项式取常数的退化情形。 -/
+def evalLenTM (a : ℕ) : TM St (Option Bool) := writeTM (List.replicate a true)
+
+/-- `C a` 在 `|x|` 处的值就是 `a`。 -/
+theorem eval_const (a : ℕ) (x : List Bool) :
+    (Polynomial.C a).eval (x.length : ℕ) = a := Polynomial.eval_C
+
+/-- `evalLenTM` 的出口（`a ≥ 1`）。 -/
+theorem evalLenTM_run (a : ℕ) (ha : 1 ≤ a) (x : List Bool) :
+    ∃ Q ≤ x.length + 1,
+      (evalLenTM a).run (2 * a + 2 * x.length + 3) ((evalLenTM a).init x)
+        = ⟨.acc, [none], hdOf (List.replicate a true),
+            (List.replicate a true).tail.map some ++ List.replicate Q none⟩ := by
+  have hne : List.replicate a true ≠ [] := by
+    cases a with
+    | zero => omega
+    | succ k => simp
+  simpa [evalLenTM] using writeTM_run (List.replicate a true) hne x
+
+/-- `a = 0` 的退化出口：`2|x| + 2` 步直接接受，一个符号都不打。 -/
+theorem evalLenTM_run_zero (x : List Bool) :
+    (evalLenTM 0).run (2 * x.length + 2) ((evalLenTM 0).init x)
+      = ⟨.acc, [], none, List.replicate x.length none⟩ :=
+  writeTM_run_nil x
 
 end UnaryPrinter
 end PvsNP
