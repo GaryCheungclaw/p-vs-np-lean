@@ -300,5 +300,151 @@ theorem cw_exit_frozen (M : OTM Q (Option Bool)) (A : List Bool → Bool) (i : F
   · exact Or.inl rfl
   · exact Or.inr rfl
 
+/-! ## 6. 停机那一刻：包装机下一步进出口（缓冲一字不改） -/
+
+/-- `M` 在 `t` 步首次停在接受 ⇒ 包装机在 `t+1` 步进新接受态（带子、缓冲逐字照拄）。 -/
+theorem cw_orun_exit_acc (M : OTM Q (Option Bool)) (A : List Bool → Bool)
+    (haskA : M.ask ≠ M.accept) (c : OCfg Q (Option Bool)) (t : ℕ)
+    (hsafe : ∀ i < t, (M.orun A i c).cfg.state ≠ M.accept ∧
+      (M.orun A i c).cfg.state ≠ M.reject)
+    (h : (M.orun A t c).cfg.state = M.accept) :
+    (cleanWrap M).orun A (t + 1) (cwOCfg c) = cwExit (Sum.inr 0) (M.orun A t c) := by
+  rw [OTM.orun_succ (M := cleanWrap M) A t (cwOCfg c),
+    cw_orun_sim M A c t hsafe t le_rfl]
+  exact cw_ostep_acc M A haskA h
+
+/-- `M` 在 `t` 步首次停在拒绝 ⇒ 包装机在 `t+1` 步进新拒绝态。 -/
+theorem cw_orun_exit_rej (M : OTM Q (Option Bool)) (A : List Bool → Bool)
+    (haskR : M.ask ≠ M.reject) (hne : M.reject ≠ M.accept) (c : OCfg Q (Option Bool)) (t : ℕ)
+    (hsafe : ∀ i < t, (M.orun A i c).cfg.state ≠ M.accept ∧
+      (M.orun A i c).cfg.state ≠ M.reject)
+    (h : (M.orun A t c).cfg.state = M.reject) :
+    (cleanWrap M).orun A (t + 1) (cwOCfg c) = cwExit (Sum.inr 1) (M.orun A t c) := by
+  rw [OTM.orun_succ (M := cleanWrap M) A t (cwOCfg c),
+    cw_orun_sim M A c t hsafe t le_rfl]
+  exact cw_ostep_rej M A haskR hne h
+
+/-- `oinit` 抬高：包装机的 `oinit` = 仿真形。 -/
+theorem cleanWrap_oinit (M : OTM Q (Option Bool)) (x : List Bool) :
+    (cleanWrap M).oinit x = cwOCfg (M.oinit x) := by
+  cases x <;> rfl
+
+/-! ## 7. 语言不变 -/
+
+/-- **语言不变**：`M` 在 `p|x|` 步决定 `L`，则包装机在 `p|x| + 1` 步也在同一个接受态上
+决定 `L`（只多一步，两个新出口态不改变任何语义）。 -/
+theorem cleanWrap_decides (M : OTM Q (Option Bool)) (A : List Bool → Bool) (L : Language)
+    (p : ℕ → ℕ) (haskA : M.ask ≠ M.accept) (haskR : M.ask ≠ M.reject)
+    (hne : M.reject ≠ M.accept) (h : ODecidesInTime M A L p) :
+    ∀ x : List Bool,
+      ((cleanWrap M).orun A (p x.length + 1) ((cleanWrap M).oinit x)).cfg.state
+        = (cleanWrap M).accept ↔ x ∈ L := by
+  intro x
+  obtain ⟨hhalt, hiff⟩ := h x
+  let c : OCfg Q (Option Bool) := M.oinit x
+  -- 首次停机时刻
+  let t₀ := Nat.find (p := fun i => M.toTM.halted (M.orun A i c).cfg) ⟨p x.length, hhalt⟩
+  have hspec : M.toTM.halted (M.orun A t₀ c).cfg :=
+    Nat.find_spec (p := fun i => M.toTM.halted (M.orun A i c).cfg) ⟨p x.length, hhalt⟩
+  have hmin : ∀ i < t₀, ¬M.toTM.halted (M.orun A i c).cfg :=
+    fun i hi => Nat.find_min (p := fun i => M.toTM.halted (M.orun A i c).cfg)
+      ⟨p x.length, hhalt⟩ hi
+  have hle : t₀ ≤ p x.length :=
+    Nat.find_min' (H := ⟨p x.length, hhalt⟩) hhalt
+  have hsafe : ∀ i < t₀, (M.orun A i c).cfg.state ≠ M.accept ∧
+      (M.orun A i c).cfg.state ≠ M.reject := by
+    intro i hi
+    have hh := hmin i hi
+    exact ⟨fun h1 => hh (Or.inl h1), fun h2 => hh (Or.inr h2)⟩
+  -- 最终格局 = 首次停机格局（停机后不动）
+  have hstab : M.orun A (p x.length) c = M.orun A t₀ c := by
+    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le hle
+    rw [hk, OTM.orun_add]
+    exact OTM.orun_of_halted M A hspec k
+  have hstiff : (M.orun A t₀ c).cfg.state = M.accept ↔ x ∈ L := by
+    rw [← hstab]; exact hiff
+  -- 包装机在末刻的状态 ⇔ `M` 首次停机的状态
+  have hstate : ((cleanWrap M).orun A (p x.length + 1) ((cleanWrap M).oinit x)).cfg.state
+      = (cleanWrap M).accept ↔ (M.orun A t₀ c).cfg.state = M.accept := by
+    rw [cleanWrap_oinit]
+    obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (Nat.succ_le_succ hle)
+    have hk' : p x.length + 1 = (t₀ + 1) + k := by omega
+    by_cases hacc : (M.orun A t₀ c).cfg.state = M.accept
+    · rw [hk', OTM.orun_add, cw_orun_exit_acc M A haskA c t₀ hsafe hacc,
+        cw_exit_frozen M A 0 (M.orun A t₀ c) k]
+      simp [cwExit, hacc]
+    · have hrej : (M.orun A t₀ c).cfg.state = M.reject := by
+        rcases hspec with hh | hh
+        · exact absurd hh hacc
+        · exact hh
+      rw [hk', OTM.orun_add, cw_orun_exit_rej M A haskR hne c t₀ hsafe hrej,
+        cw_exit_frozen M A 1 (M.orun A t₀ c) k]
+      simp [cwExit, hrej, hne]
+  rw [hstate, hstiff]
+
+/-! ## 8. 对干净内层机透明 -/
+
+/-- 出口形的「在家」：`cwExit qq (ohomeAt q bs buf) = ohomeAt qq bs buf`。 -/
+theorem cwExit_ohomeAt_state {Q : Type} (q : Q) (bs buf : List Bool) (qq : Q ⊕ Fin 2) :
+    cwExit qq (ohomeAt q bs buf) = ohomeAt qq bs buf := by
+  cases bs <;> rfl
+
+/-- `CleanHaltsB_O` 起点格局的对照。 -/
+theorem cleanWrap_ohomeAt_start (M : OTM Q (Option Bool)) (bs : List Bool) :
+    (ohomeAt (cleanWrap M).start bs [] : OCfg (Q ⊕ Fin 2) (Option Bool))
+      = cwOCfg (ohomeAt M.start bs []) := by
+  rw [cleanWrap_start, ← cwOCfg_ohomeAt]
+
+/-- `CleanHaltsB_O` 接受出口的对照。 -/
+theorem cleanWrap_ohomeAt_acc (M : OTM Q (Option Bool)) (bs : List Bool) :
+    (ohomeAt (cleanWrap M).accept bs [] : OCfg (Q ⊕ Fin 2) (Option Bool))
+      = cwExit (Sum.inr 0) (ohomeAt M.accept bs []) := by
+  rw [cleanWrap_accept, ← cwExit_ohomeAt_state]
+
+/-- `CleanHaltsB_O` 拒绝出口的对照。 -/
+theorem cleanWrap_ohomeAt_rej (M : OTM Q (Option Bool)) (bs : List Bool) :
+    (ohomeAt (cleanWrap M).reject bs [] : OCfg (Q ⊕ Fin 2) (Option Bool))
+      = cwExit (Sum.inr 1) (ohomeAt M.reject bs []) := by
+  rw [cleanWrap_reject, ← cwExit_ohomeAt_state]
+
+/-- **对干净内层机透明**：`M` 已满足 `CleanHaltsB_O` ⇒ 包装机也满足（只多 1 步）。
+这是第 6 条在「清空缓冲与语言不变冲突」下能拿到的最强真形式：包装机**不改变**内层机
+的干净性质，故枚举循环用 `cleanWrap M` 与用 `M` 接口等价。 -/
+theorem cleanWrap_clean_of_clean (M : OTM Q (Option Bool)) (A : List Bool → Bool) (m b : ℕ)
+    (hc : CleanHaltsB_O M A m b) (haskA : M.ask ≠ M.accept) (haskR : M.ask ≠ M.reject)
+    (hne : M.reject ≠ M.accept) :
+    CleanHaltsB_O (cleanWrap M) A m (b + 1) := by
+  intro bs hlen
+  obtain ⟨t, htle, hstop, hs⟩ := hc bs hlen
+  refine ⟨t + 1, by omega, ?_, ?_⟩
+  · rw [cleanWrap_ohomeAt_start]
+    rcases hstop with hstop | hstop
+    · have hacc : (M.orun A t (ohomeAt M.start bs [])).cfg.state = M.accept := by
+        rw [hstop]; cases bs <;> rfl
+      rw [cw_orun_exit_acc M A haskA (ohomeAt M.start bs []) t hs hacc, hstop]
+      exact Or.inl (cleanWrap_ohomeAt_acc M bs).symm
+    · have hrej : (M.orun A t (ohomeAt M.start bs [])).cfg.state = M.reject := by
+        rw [hstop]; cases bs <;> rfl
+      rw [cw_orun_exit_rej M A haskR hne (ohomeAt M.start bs []) t hs hrej, hstop]
+      exact Or.inr (cleanWrap_ohomeAt_rej M bs).symm
+  · rw [cleanWrap_ohomeAt_start]
+    intro i hi
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | heq
+    · rw [cw_orun_sim M A (ohomeAt M.start bs []) t hs i (le_of_lt hlt)]
+      exact ⟨Sum.inl_ne_inr, Sum.inl_ne_inr⟩
+    · subst heq
+      rw [cw_orun_sim M A (ohomeAt M.start bs []) i hs i le_rfl]
+      exact ⟨Sum.inl_ne_inr, Sum.inl_ne_inr⟩
+
+/-! ## 9. 出口的 `wr`：两个新停机态永不写缓冲（`hwrA` / `hwrR` 逐字接口） -/
+
+theorem cleanWrap_hwrA (M : OTM Q (Option Bool)) :
+    ∀ g : Option Bool, (cleanWrap M).wr (cleanWrap M).accept g = none :=
+  fun g => cleanWrap_wr_inr M 0 g
+
+theorem cleanWrap_hwrR (M : OTM Q (Option Bool)) :
+    ∀ g : Option Bool, (cleanWrap M).wr (cleanWrap M).reject g = none :=
+  fun g => cleanWrap_wr_inr M 1 g
+
 end CleanVerifier
 end PvsNP
