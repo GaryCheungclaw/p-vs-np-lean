@@ -597,5 +597,170 @@ theorem brP6_run (W kb kn nA : ℕ) (hW : 1 ≤ W) (hkn : kn + 2 ≤ W)
         omega
       exact h1)
 
+
+/-! ### 5.2 `brP5 = E1 ▸ brP6` -/
+
+def brP5 (W kb kn nA : ℕ) :
+    TM (Fin (W + 2) ⊕ (Fin (kn + 3 + 2) ⊕ Fin (backLen W nA kn + 2))) ΓL :=
+  (fillW W (encCellW W kn)).seq (brP6 W kb kn nA)
+
+theorem brP5_run (W kb kn nA : ℕ) (hW : 1 ≤ W) (hkn : kn + 2 ≤ W)
+    (J : List ΓL) (y : ΓL) (R6s : List ΓL) (L_D : List ΓL)
+    (hJ : J.length + kb = W + kn)
+    (Xd : List ΓL) (L : List ΓL) (hLD : L_D = Xd.reverse ++ (o :: (s :: L)))
+    (hXd : Xd.length + W + (kn + 3) + 1 = backLen W nA kn) :
+    (brP5 W kb kn nA).run (W + 1 + ((kn + 3) + 1 + backLen W nA kn))
+        ⟨Sum.inl (0 : Fin (W + 2)), L_D, s, (tSeg kb).tail ++ (J ++ (y :: R6s))⟩
+      = ⟨Sum.inr (Sum.inr ⟨backLen W nA kn, by omega⟩), s :: L, o,
+          ((Xd ++ encCellW W kn) ++ tSeg kn) ++ (y :: R6s)⟩ ∧
+    ∀ i < W + 1 + ((kn + 3) + 1 + backLen W nA kn),
+        ((brP5 W kb kn nA).run i
+          ⟨Sum.inl (0 : Fin (W + 2)), L_D, s, (tSeg kb).tail ++ (J ++ (y :: R6s))⟩).state
+          ≠ Sum.inr (Sum.inr (leftBy (backLen W nA kn)).accept)
+        ∧ ((brP5 W kb kn nA).run i
+          ⟨Sum.inl (0 : Fin (W + 2)), L_D, s, (tSeg kb).tail ++ (J ++ (y :: R6s))⟩).state
+          ≠ Sum.inr (Sum.inr (leftBy (backLen W nA kn)).reject) := by
+  have hcw : (encCellW W kn).length = W := encCellW_length W kn hkn
+  have hLE' : (encCellW W kn).reverse ++ L_D
+      = (Xd ++ encCellW W kn).reverse ++ (o :: (s :: L)) := by
+    rw [hLD, List.reverse_append, List.append_assoc]
+  have hXd' : (Xd ++ encCellW W kn).length + (kn + 3) + 1 = backLen W nA kn := by
+    rw [List.length_append, hcw]
+    omega
+  exact seq_round (fillW W (encCellW W kn)) (brP6 W kb kn nA) rfl
+    ⟨(0 : Fin (W + 2)), L_D, s, (tSeg kb).tail ++ (J ++ (y :: R6s))⟩
+    W
+    ⟨⟨W, by omega⟩, (encCellW W kn).reverse ++ L_D,
+      ((tSeg kb).tail ++ (J ++ (y :: R6s))).getD (W - 1) z,
+      ((tSeg kb ++ J).drop (W + 1)) ++ (y :: R6s)⟩
+    (stageE1 W kb kn hW J y R6s L_D hkn hJ)
+    (by intro i hi
+        exact fillW_run_state W (encCellW W kn) i hi L_D s
+          ((tSeg kb).tail ++ (J ++ (y :: R6s))))
+    rfl
+    ((kn + 3) + 1 + backLen W nA kn)
+    ⟨Sum.inr ⟨backLen W nA kn, by omega⟩, s :: L, o,
+      ((Xd ++ encCellW W kn) ++ tSeg kn) ++ (y :: R6s)⟩
+    ((brP6_run W kb kn nA hW hkn J y R6s ((encCellW W kn).reverse ++ L_D) hJ
+      (Xd ++ encCellW W kn) L hLE' hXd').1)
+    ((brP6_run W kb kn nA hW hkn J y R6s ((encCellW W kn).reverse ++ L_D) hJ
+      (Xd ++ encCellW W kn) L hLE' hXd').2)
+
+/-! ### 5.3 `brP4 = D ▸ brP5` -/
+
+def brP4 (W kb kn nA : ℕ) :
+    TM (Fin (W + 2) ⊕ (Fin (W + 2) ⊕ (Fin (kn + 3 + 2) ⊕ Fin (backLen W nA kn + 2)))) ΓL :=
+  (rightBy W).seq (brP5 W kb kn nA)
+
+theorem brP4_run (W kb kn nA : ℕ) (hW : 1 ≤ W) (hkb : kb + 2 ≤ W) (hkn : kn + 2 ≤ W)
+    (J : List ΓL) (y : ΓL) (R6s : List ΓL) (L_C : List ΓL)
+    (hJ : J.length + kb = W + kn)
+    (Xd : List ΓL) (L : List ΓL) (hLC : L_C = Xd.reverse ++ (o :: (s :: L)))
+    (hXd : Xd.length + W + W + (kn + 3) + 1 = backLen W nA kn) :
+    (brP4 W kb kn nA).run (W + 1 + (W + 1 + ((kn + 3) + 1 + backLen W nA kn)))
+        ⟨Sum.inl (0 : Fin (W + 2)), L_C, o,
+          (encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))⟩
+      = ⟨Sum.inr (Sum.inr (Sum.inr ⟨backLen W nA kn, by omega⟩)), s :: L, o,
+          ((Xd ++ encHeadW W kb) ++ encCellW W kn ++ tSeg kn) ++ (y :: R6s)⟩ ∧
+    ∀ i < W + 1 + (W + 1 + ((kn + 3) + 1 + backLen W nA kn)),
+        ((brP4 W kb kn nA).run i
+          ⟨Sum.inl (0 : Fin (W + 2)), L_C, o,
+            (encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))⟩).state
+          ≠ Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).accept))
+        ∧ ((brP4 W kb kn nA).run i
+          ⟨Sum.inl (0 : Fin (W + 2)), L_C, o,
+            (encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))⟩).state
+          ≠ Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).reject)) := by
+  have hhw : (encHeadW W kb).length = W := encHeadW_length W kb hkb
+  have hLD' : (encHeadW W kb).reverse ++ L_C
+      = (Xd ++ encHeadW W kb).reverse ++ (o :: (s :: L)) := by
+    rw [hLC, List.reverse_append, List.append_assoc]
+  have hXd' : (Xd ++ encHeadW W kb).length + W + (kn + 3) + 1 = backLen W nA kn := by
+    rw [List.length_append, hhw]
+    omega
+  exact seq_round (rightBy W) (brP5 W kb kn nA) rfl
+    ⟨(0 : Fin (W + 2)), L_C, o,
+      (encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))⟩
+    W
+    ⟨⟨W, by omega⟩, (encHeadW W kb).reverse ++ L_C, s,
+      (tSeg kb).tail ++ (J ++ (y :: R6s))⟩
+    (stageD W kb hkb J y R6s L_C)
+    (by intro i hi
+        exact rightBy_run_state W i hi L_C o
+          ((encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))))
+    rfl
+    (W + 1 + ((kn + 3) + 1 + backLen W nA kn))
+    ⟨Sum.inr (Sum.inr ⟨backLen W nA kn, by omega⟩), s :: L, o,
+      ((Xd ++ encHeadW W kb) ++ encCellW W kn ++ tSeg kn) ++ (y :: R6s)⟩
+    ((brP5_run W kb kn nA hW hkn J y R6s ((encHeadW W kb).reverse ++ L_C) hJ
+      (Xd ++ encHeadW W kb) L hLD' hXd').1)
+    ((brP5_run W kb kn nA hW hkn J y R6s ((encHeadW W kb).reverse ++ L_C) hJ
+      (Xd ++ encHeadW W kb) L hLD' hXd').2)
+
+/-! ### 5.4 `brP3 = C ▸ brP4` -/
+
+def brP3 (W kb kn nA a : ℕ) :
+    TM (Fin (W * nA + W + 2) ⊕ (Fin (W + 2) ⊕ (Fin (W + 2) ⊕
+      (Fin (kn + 3 + 2) ⊕ Fin (backLen W nA kn + 2))))) ΓL :=
+  (rightBy (W * nA + W)).seq (brP4 W kb kn nA)
+
+theorem brP3_run (W kb kn nA a : ℕ) (hW : 1 ≤ W) (hkb : kb + 2 ≤ W) (hkn : kn + 2 ≤ W)
+    (A : List (ℕ × Bool)) (ha : a + 2 ≤ W) (hA : ∀ p ∈ A, p.1 + 2 ≤ W)
+    (hAn : A.length = nA)
+    (J : List ΓL) (y : ΓL) (R6s : List ΓL) (L_B : List ΓL)
+    (hJ : J.length + kb = W + kn)
+    (Xd : List ΓL) (L : List ΓL) (hLB : L_B = Xd.reverse ++ (o :: (s :: L)))
+    (hXd : Xd.length + (W * nA + W) + W + W + (kn + 3) + 1 = backLen W nA kn) :
+    (brP3 W kb kn nA a).run ((W * nA + W) + 1 + (W + 1 + (W + 1 + ((kn + 3) + 1 +
+        backLen W nA kn))))
+        ⟨Sum.inl (0 : Fin (W * nA + W + 2)), L_B, o,
+          (encCellsW W A ++ encCellW W a).tail ++
+            (o :: ((encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))))⟩
+      = ⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr ⟨backLen W nA kn, by omega⟩))), s :: L, o,
+          (((Xd ++ (encCellsW W A ++ encCellW W a)) ++ encHeadW W kb) ++ encCellW W kn ++
+            tSeg kn) ++ (y :: R6s)⟩ ∧
+    ∀ i < (W * nA + W) + 1 + (W + 1 + (W + 1 + ((kn + 3) + 1 + backLen W nA kn))),
+        ((brP3 W kb kn nA a).run i
+          ⟨Sum.inl (0 : Fin (W * nA + W + 2)), L_B, o,
+            (encCellsW W A ++ encCellW W a).tail ++
+              (o :: ((encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))))⟩).state
+          ≠ Sum.inr (Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).accept)))
+        ∧ ((brP3 W kb kn nA a).run i
+          ⟨Sum.inl (0 : Fin (W * nA + W + 2)), L_B, o,
+            (encCellsW W A ++ encCellW W a).tail ++
+              (o :: ((encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))))⟩).state
+          ≠ Sum.inr (Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).reject))) := by
+  have hXn : (encCellsW W A ++ encCellW W a).length = W * nA + W := by
+    rw [List.length_append, encCellsW_length W A hA, encCellW_length W a ha, hAn]
+  have hLC' : (encCellsW W A ++ encCellW W a).reverse ++ L_B
+      = (Xd ++ (encCellsW W A ++ encCellW W a)).reverse ++ (o :: (s :: L)) := by
+    simp only [hLB, List.reverse_append, List.append_assoc]
+  have hXd' : (Xd ++ (encCellsW W A ++ encCellW W a)).length + W + W + (kn + 3) + 1
+      = backLen W nA kn := by
+    rw [List.length_append, hXn]
+    omega
+  exact seq_round (rightBy (W * nA + W)) (brP4 W kb kn nA) rfl
+    ⟨(0 : Fin (W * nA + W + 2)), L_B, o,
+      (encCellsW W A ++ encCellW W a).tail ++
+        (o :: ((encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))))⟩
+    (W * nA + W)
+    ⟨⟨W * nA + W, by omega⟩, (encCellsW W A ++ encCellW W a).reverse ++ L_B, o,
+      (encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))⟩
+    (stageC W nA a A o ((encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s)))))
+      L_B ha hA hAn)
+    (by intro i hi
+        exact rightBy_run_state (W * nA + W) i hi L_B o _)
+    rfl
+    (W + 1 + (W + 1 + ((kn + 3) + 1 + backLen W nA kn)))
+    ⟨Sum.inr (Sum.inr (Sum.inr ⟨backLen W nA kn, by omega⟩)), s :: L, o,
+      ((Xd ++ (encCellsW W A ++ encCellW W a) ++ encHeadW W kb) ++ encCellW W kn ++
+        tSeg kn) ++ (y :: R6s)⟩
+    ((brP4_run W kb kn nA hW hkb hkn J y R6s
+      ((encCellsW W A ++ encCellW W a).reverse ++ L_B) hJ
+      (Xd ++ (encCellsW W A ++ encCellW W a)) L hLC' hXd').1)
+    ((brP4_run W kb kn nA hW hkb hkn J y R6s
+      ((encCellsW W A ++ encCellW W a).reverse ++ L_B) hJ
+      (Xd ++ (encCellsW W A ++ encCellW W a)) L hLC' hXd').2)
+
 end BridgeFull
 end PvsNP
