@@ -268,3 +268,26 @@ while True:
    * 最终（ask）带子 `cC cH 1^n cH 1^n … cH 1^n X^n ␣`（`d` 个块，最左块 `cH` 后紧跟）⇒ 宽 **`d*n + 2*d + 1`**
      （例：`n=4,d=4` 宽 25、`n=2,d=3` 宽 13、`n=1,d=1` 宽 4）。
    若要陈述成 `odo_space ≤ 2d+dn+1` 之类，注意右边是 `dn+2d+1 = d(n+2)+1`，故 `≤ d(n+2)+1` 恰好取等，别写成 `2d+dn+1`（多 0 没问题，但取等口径是 `d(n+2)+1`）。
+
+## E. 一条必须知道的适用范围（下一棒必读）
+
+本轮的 `odo_setup_run` / `odo_setup_run_one` **只对全 `1` 输入块**成立
+（`⟨oQ0, [], c1, odoAll (n-1)⟩`）。`PrintsExactQueryAt` 要对**任意 `x`**，
+此时输入块是 `x.map inp`（`inp false = cX`），块里有 `cX` 不是 `1`。
+
+好消息：机器**不依赖块内容**——`δ` 在 `oQ0..oQ9` 上对任意非空白格都走同一条路，
+只有**发射位**变成 `map bitOf`。要做的一般化（形状已核对，机械照抄）：
+
+| 引理 | 陈述（`g₀` = 块首格，`T` = 块尾，`n = T.length+1`） | 步数 |
+|---|---|---|
+| `odo_p1_run_gen` | `⟨oQ0,[],g₀,T⟩` → `⟨oQ2, T.reverse++[g₀], c0, []⟩`，buf `+= 1^{n}␣` | `T.length+2` |
+| `odo_rew1_run_gen` | `⟨oQ2, T.reverse++[g₀], c0, []⟩` → `⟨oQ5,[c0],g₀, T++[c0]⟩` | `T.length+4` |
+| `odo_p2_run_gen` | `⟨oQ5,[c0],g₀, b::(T'++[c0])⟩` → `⟨oQ7, 1^{n-1}++[c0], c1, [c0]⟩`，buf `+= (g₀::T).map bitOf` | `T'.length+3` |
+| 之后 | `odo_rew2_run` / `s_oQ9` / `bud_run_ge2` **原样可用**（第二遍把块全改写成 `1^n`） | — |
+
+* `odo_p1_run_gen` 的证明只需把 `s_oQ0_nil/s_oQ0_cons` 的 `(by decide)` 换成 `hg : g ≠ c0`，
+  `p1_walk` 本来就是一般头。
+* 注意 `n = 1`（块只有一格）时 `T = []`，`oQ5` 的右邻直接是空白 ⇒ 第二遍只有 2 步，
+  要单独一支（和 `odo_p2_run` 的 `n=1` 支同构）。
+* 出口缓冲：`1^n ␣` ++ `x` ++ `1^{n^d+d} ␣`（`x = (g₀::T).map bitOf`）——即
+  `unary n ++ x ++ unary (n^d+d)`，**不含 `codeTail s`**（见 C.1）。
