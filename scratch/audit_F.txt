@@ -792,3 +792,22 @@ PvsNP.HsemInit.hsem_of_device_via_hflip — hflip 路线复现
   一致性：prefixClosed_jWalk_false（PrefixClosed jWalk 假）⇒ prefixSuffGap_jWalk 平凡真（反例打不到充分性）。
   验证：lake env lean PvsNP/PrefixSuff.lean → EXIT=0，0 error，0 sorryAx。
   公理 ⊆ {propext, Classical.choice, Quot.sound}。
+
+[T37 · 2026-11-29] 分级设备层的机器级装配（PvsNP/DeviceGradedInst.lean）
+  前置：补 olean HsemGraded / DeviceFull2（lake env lean -o …，单文件）。
+  前缀段（搬成）：TpPrefix x = 2|x|+1（[]→1）；TpPrefix_spec : run (TpPrefix x) → homeAt (inl q) 1^{|x|}；
+    TpPrefix_poly : TpPrefix x ≤ (tpPrefix := 2X+3).eval|x|。前缀不碰环 ⇒ 位置与 m 无关。
+  编码段（搬成）：graded_sim_run / graded_sim_accept_run —— DevCodec.sim_run 对 N 通用，
+    N := loopTM (B m) 逐 m 取，一行套用（单步同步 ⇒ 每 j 步）。
+  分段段（搬成）：graded_three_run —— threeTM M₁ M₂ (loopTM (B m))，n₁+n₂+n₃+2 步到 encR d₃；
+    前提只多 (loopTM (B m)).blank = M₂.blank（rfl 级）。
+  步数公式：loopBudget_at（展开，m = q.eval|x|）；LoopBudget_mono_b；
+    graded_time_poly : T x ≤ tp.eval|x| + LoopBudget b (q.eval|x|)（Tp ≤ tp、bb ≤ b）。
+  收口（新增）：sim := ∃ x, simx x；deviceLayerGraded_of_stepsync：
+    逐 x 单步同步 + 前缀命中 + 验收（loopTM.accept 与 m 无关，rfl）⇒ DeviceLayerGraded；
+    hsemGraded_from_stepsync ⇒ HSem。即 T35 §6 的「每 j 步同步」义务消掉（降到单步 codec）。
+  参数版：deviceLayerGraded_param / hsemGraded_from_param（逐字对应老 deviceLayer_param / hsem_from_param）。
+  实例（成）：qFixed t = X+C(2(t+1))：deviceLayerGraded_inst / hsem_graded_inst / hsem_graded_inst_stepsync。
+  验证：lake env lean PvsNP/DeviceGradedInst.lean → EXIT=0，0 error，0 sorryAx。
+  公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
+  还剩：具体 M 的 codec（simx/hstep/hpre）未造（工程，非逻辑缺口）；具体 j 的 HFlipGraded 无（jWalk 已可满足）。
