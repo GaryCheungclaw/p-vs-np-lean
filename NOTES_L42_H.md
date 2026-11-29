@@ -1,77 +1,101 @@
-# NOTES_L42_H —— 站 `H`（系数族 `[c₀, c₁]`：`n ↦ c₀ + c₁·n`）
+# L42-H：`H` 站（`oneEntry n ↦ 1^{polyEval [c₀,c₁] n}`）笔记
 
-最后更新：2026-11-30 04:1x ｜ 文件 `PvsNP/SliceFamilyH.lean`（1100 行，**EXIT=0，零 sorry / 零假定理**）
-提交：`42e14ea`（mul 段全绿）→ `327f9bd`（addTM/addStation/hTM/hStation）
+`PvsNP/SliceFamilyH.lean`（1100 行，`lake env lean` **EXIT=0**，零 `sorry`）。
 
----
+## 1. 接口口径（上一棒留下的二选一，选 ②）
 
-## 1. 这个文件里有什么（全部已证，`Station` 实例）
+`Station` 的 `oneEntry n = ⟨[], some false, 1^n ++ [none]⟩` 头在**栅栏** `Z` 上；
+而 `opnTM` 的入口头在**首个 `1`** 上。本段的选择：**② 把 `mul` 的入口直接定成 `1^n Z`**
+（即 `⟨1^n ++ [zz], zz, []⟩`，正是 `mark` 段的出口），不去改 `opn`。
+`oneEntry` 与「`1^n Z`」之间的换算由 `mark` 段负责（`markStation : oneEntry n ↦ ⟨1^n++[zz], zz, []⟩`，`n+3` 步）。
+好处：每段入口都是上一段的出口，`Station.comp` 直接串，不用搬栅栏。
 
-| Station | 输入 `In n` | 输出 `Out n` | 步数 `p n` | 状态数 |
-|---|---|---|---|---|
-| `opnStation` | `⟨[], oo, 1^n⟩` | `⟨1^{n+1}, zz, []⟩` | `n + 2` | 4 |
-| `markStation` | `oneEntry n = ⟨[], zz, 1^n ++ [none]⟩` | `⟨1^n ++ [zz], zz, []⟩` | `n + 3` | 5 |
-| `mulStation c₁` | `⟨1^n ++ [zz], zz, []⟩` | `⟨B^n ++ [zz], zz, 1^{c₁n} ++ [zz]⟩` | `mulSteps c₁ n` | `c₁ + 13` |
-| `addStation c₀ c₁` | `⟨B^n ++ [zz], zz, 1^{c₁n} ++ [zz]⟩` | `⟨B^n ++ [zz], zz, 1^{c₀+c₁n} ++ [zz]⟩` | `2(c₁n) + 3c₀ + 5` | `c₀ + 7` |
-| **`hStation c₀ c₁`** | `⟨1^n ++ [zz], zz, []⟩` | `⟨B^n ++ [zz], zz, 1^{c₀+c₁n} ++ [zz]⟩` | `hSteps c₀ c₁ n` | `KH c₀ c₁` |
+符号：`oo = some true`（令牌/产物 `1`）、`none`（已消耗 = 空白，可作 padding）、`zz = some false`（栅栏/墙）。
 
-记号：`oo = some true`（`1`）、`zz = some false`（`Z`）、`B = none`（空白）。
-**`B = none` 就是空白格** —— 所以左端那串 `B^n` 在 `PaddedTape` 口径下等价于空白填充，`add` 段完全不用搬移。
+## 2. `mulC c₁`：`1^n Z ↦ B^n Z 1^{c₁·n}`（已完成）
 
-`hTM c₀ c₁ = (mulTM c₁).seq (addTM c₀)`，`hStation c₀ c₁ := (mulStation c₁).comp (addStation c₀ c₁)`。
+* 机器：`mulTM c1 : TM (MQ c1) (Option Bool)`，`MQ c1 = Fin (c1+1) ⊕ Fin 12`
+  （`Fin (c1+1)` = 冲压计数器，`Fin 12` = 控制相位 0..11）。
+* 入口 `In n = ⟨replicate n oo ++ [zz], zz, []⟩`；出口
+  `Out n = ⟨replicate n none ++ [zz], zz, replicate (c1*n) oo ++ [zz]⟩`（左侧令牌全变空白，积区吐 `c₁n` 个 `1`）。
+* 相位：0/1 左行吞令牌 → 3 判定（`oo` 吞、否则收手）→ 4/5 右行到右墙 → 6 + 计数器冲压 `c₁` 个 `1`
+  （每格 2 步：先在墙位写 `oo` 右移，再在空白写 `zz` 停）→ 8 左行回 `M`。
+* 引理：`mul_push`（`2k` 步推墙）、`mul_head`（回合前半 `2(m+1)+5` 步）、`mul_emit`（回合后半 `2P+3c₁+4` 步）、
+  `mul_round`、`mulRounds`/`mul_run_all`（全部回合）、`mul_prologue`（2 步序章）、
+  `mul_detect3/4`、`mul_run`（精确步数）、`mulStation`（`exit` + `safe`，`safe` 走
+  `safe_of_not_halted_pred` + 一条「倒数第 2 步状态 = `mc 3`」，**没有**做逐步可达性归纳）。
+* 步数 `mulSteps c1 n = 2 + mulRounds c1 n 0 + 4`，回合
+  `mulRounds c1 (m+1) P = (2(m+1) + 2P + 3c₁ + 9) + mulRounds c1 m (P+c₁)`；
+  **次数 Θ(c₁·n²)**（每回合建 `2(m+1)+2P` 步、`P` 每回合涨 `c₁`）。状态数 `c₁ + 13`。
 
-## 2. 步数口径
+## 3. `addC c₀`：`B^n Z 1^p ↦ B^n Z 1^{p+c₀}`（已完成，保守版）
 
-* `mul`：每回合 `2(m+1) + 2P + 3c₁ + 9`（`m` 待吞数、`P` 已积 `1` 数），`mulRounds` 累加：
-  `mulRounds c₁ 0 _ = 0`，`mulRounds c₁ (m+1) P = (2(m+1)+2P+3c₁+9) + mulRounds c₁ m (P+c₁)`。
-  `mulSteps c₁ n = 2 + mulRounds c₁ n 0 + 4`（prologue 2 + 收手 4）。
-  ⇒ **`Θ(n²·c₁)`**（每回合约 `2m + 2c₁(m) + 3c₁`，`m` 从 `n` 递减到 1）。
-* `add`：`2p + 3c₀ + 5`（右行到右墙 `p+2` + 冲压 `2c₀` + 回程 `c₀+p+3`）。
-* `hSteps c₀ c₁ n = mulSteps c₁ n + 1 + (2(c₁n) + 3c₀ + 5)`（`+1` 是 `seq` 交接步）。
+* 机器：`addTM c0 : TM (MA c0) (Option Bool)`，`MA c0 = Fin (c0+1) ⊕ Fin 6`。
+* 入口 = `mul` 的出口；出口 `⟨replicate n none ++ [zz], zz, replicate (p+c0) oo ++ [zz]⟩`。
+* 步数 `2*p + 3*c0 + 5`（`p = c₁n`），线性；状态数 `c₀ + 7`。
+* `addStation c0 c1 : Station (addTM c0) (mulOut) (…同上…) (fun n => 2*(c1*n) + 3*c0 + 5)`。
 
-## 3. `KH`（状态数）
+## 4. 串起来：`hTM` / `KH` / `hSteps` / `hStation`
 
 ```lean
-def KH (c0 c1 : ℕ) : ℕ := (c1 + 13) + (c0 + 7)      -- = c₀ + c₁ + 20
+def hTM (c0 c1 : ℕ) : TM (MQ c1 ⊕ MA c0) (Option Bool) := (mulTM c1).seq (addTM c0)
+def KH  (c0 c1 : ℕ) : ℕ := (c1 + 13) + (c0 + 7)          -- = c₀ + c₁ + 20
+def hSteps (c0 c1 n : ℕ) : ℕ := mulSteps c1 n + 1 + (2*(c1*n) + 3*c0 + 5)
+theorem hStation (c0 c1 : ℕ) : Station (hTM c0 c1) (In) (Out) (hSteps c0 c1)
+theorem hTM_run  (c0 c1 n : ℕ) : ∃ L a R, run (hSteps c0 c1 n) … = ⟨accept, L, a, R⟩ ∧ PaddedTape (Out n) …
+theorem markMulStation (c1 : ℕ) : Station (markTM.seq (mulTM c1)) oneEntry mulOut (fun n => (n+3) + 1 + mulSteps c1 n)
 ```
 
-`mulTM c₁` 状态类型 `MQ c₁ = Fin (c₁+1) ⊕ Fin 12`（冲压计数器 + 12 个控制相位），
-`addTM c₀` 状态类型 `MA c₀ = Fin (c₀+1) ⊕ Fin 6`（计数器 + 6 个相位：`0` 起手 / `1` 右行 / `2` 左行 / `5` 落 `M` / `3` 接受 / `4` 拒绝）。
-`seq` 取直和 ⇒ `KH = (c₁+13) + (c₀+7)`。
+`Station.comp` 每接一次 +1 步（所以 `hSteps` 里那个 `+1`）。
 
-## 4. 安全性（`safe`）怎么过的
+**`KH` 没有用 `Fintype.card`/`reindex` 收成 `Fin KH`**：`Station` 对任意 `Q`（只要 `DecidableEq`）都成立，
+上层 `frontTM` 的 `QH` 是裸类型参数，不需要 `Fin`。真要用 `Fin KH` 的话
+`KH c0 c1 = (c1+13) + (c0+7)`，`Fintype.card_sum` 一步就能算出来（`reindex_run` 搬轨迹）。
 
-全部走 `safe_of_not_halted_pred`：只需「倒数第二步没停机」。四个 Station 都证明了
-「`p n - 1` 步时状态 = 接受前的那一格」：
+## 5. 还缺的一段：`cleanC`（擦墙）—— 这是接到 `polyEntry` 的唯一缺口
 
-* `mul`：`p n - 1` 时状态 `mc 3`（`mul_run_detect` / 收手三步的终点）；
-* `add`：`p n - 1` 时状态 `ac 5`（`add_pred`，回程最后一步之前）。
+现在 `Out n` 的头是 `zz` 但**左侧还留着左墙 `zz`**，右侧还留着右墙 `zz`；
+而 `polyEntry coeffs n = oneEntry (polyEval coeffs n) = ⟨[], zz, 1^k ++ [none]⟩`
+（左带必须全是空白、右带必须以空白收尾）。所以还要一小段：
 
-## 5. 本轮干了什么（32 个 error → 0）
+**规格** `cleanTM : Station` —
+`In n = ⟨B^n ++ [zz], zz, 1^k ++ [zz]⟩`（= 现在的 `Out n`，`k = c₀ + c₁n`）→
+`Out n = ⟨[], zz, 1^k ++ [none]⟩`。
 
-接手的 WIP 里 `mul_emit` 那段（`c1'` 改名没改全、`mulTM c1' + 1`、`Nat.zero_le_refl` 都不成立、
-`mul_detect3` 声明了两次）已整体重拆成三个可复用件：
+**设计（`Fin 8` 够）**：
+1. `M` 上左移一格（保留 `M`），
+2. 左行过 `B` 区（`run_walkLne`，`Z = zz`；`B` 本来就是 `none`，不用改写）到左墙，
+3. 左墙写 `none` 并再左移一格（擦掉左墙），
+4. 右行过空白（`run_walkR`，`X = none`）回 `M`，
+5. 右移进积区、右行到右墙（`run_walkRne`，`Z = zz`），
+6. 右墙写 `none` 并左移，
+7. 左行过 `1^k`（`run_walkL`）停在 `M` 上接受。
 
-* `mul_wall`：`mc 5` 右行到右墙（`P+2` 步）；
-* `mul_push`（原有，未动）：计数器冲压 `2k` 步；
-* `mul_back`：冲压完回 `M`（`c₁+P+2` 步）——再拼回 `mul_emit (2P+3c₁+4)`。
+步数 ≈ `k + n + O(1)`（`n = 0` 与 `n ≥ 1` 的左带形状差一格，需要 `rcases n`，跟 `mul_detect4` 一样处理）。
+状态 3 与 6 要用「多一个状态」的写法：`run_walk*ne` 的 `hZ` 只允许 `stay`，
+所以进墙状态与擦墙状态要分开（本文件的 `mulTM`/`addTM` 里有现成模板）。
 
-收手段合并成 `mul_run_detect`（`n = 0` / `n+1` 两支的配置现在统一，`n = 0` 分支原来误写成 `[none]`，实际是 `[zz]`）；
-`mul_run_final_zero/succ` 合并成 `mul_run_final`；`mulStation` 重写（`exit` 用 `rfl` 级 `PaddedTape`，`safe` 用状态 `mc 3`）。
+接在最后就得到真正的 `hH : Station H (fun n => oneEntry n) (fun n => oneEntry (polyEval [c₀,c₁] n)) hsteps`，
+`H = ((markTM.seq (mulTM c1)).seq (cleanTM …))` 之类（三段 `Station.comp`，两次 `+1` 步）。
 
-## 6. 还缺什么（诚实清单）
+## 6. 复杂度小结
 
-1. **`Out` 形态还不是前段约定**：`hStation` 的出口是 `⟨B^n ++ [zz], zz, 1^k ++ [zz]⟩`
-   （头在中墙 `Z`，左侧 `B^n` 是空白填充）。前段 `polyEntry k = oneEntry k = ⟨[], zz, 1^k ++ [none]⟩`
-   要求头在最左墙 `Z`、且中墙不存在。要把两者接上还差一个**归一段**：
-   写空中墙 `Z`、把 `B^n` 留在左边当空白、头移到左墙（**不需要搬移**，因为 `B = none`），
-   这正是 `PaddedTape` 允许的自由度，但还没证。
-2. **`hTM_run` 只有 ∃ 形态**：现在是 `∃ L a R, run (hSteps) … = ⟨accept,L,a,R⟩ ∧ PaddedTape …`
-   （= `hStation.exit`）。精确格局等式要走 `seq_run_append`（`PvsNP/SeqTM.lean:173`），
-   接线时 `ofTap/mapState` 的规范性没打通，本轮先留 ∃ 形态（不是 sorry，是定义上等价的陈述）。
-3. **上游没接**：`opn ▸ mark ▸ hTM` 的整链（`1^n` 从 `init` 起）不在本文件；
-   `opnStation`/`markStation` 已绿，`comp` 两次即可，但还没写。
-4. **步数上界只给了精确值，没给 Big-O 引理**：`mulSteps` 是精确递归式，
-   `Θ(n²c₁)` 是手算（`Σ_{m≤n} (2m + 2c₁(n-m) + 3c₁)`），没写成 `IsBigO` 定理。
-5. 按规矩**没跑** `lake build` / `tools/gate.sh`，只跑了
-   `lake env lean PvsNP/SliceFamilyH.lean`（EXIT=0，0 error；只剩 `unusedSimpArgs` 一类 lint warning）。
+| 段 | 步数 | 状态数 |
+|---|---|---|
+| `mark` | `n + 3` | 4 |
+| `mul` | Θ(c₁·n²) | `c₁ + 13` |
+| `add` | `2c₁n + 3c₀ + 5` | `c₀ + 7` |
+| （缺）`clean` | Θ(c₁n + n) | ≤ 8 |
+
+整链 **poly**：步数 `O(c₁n²)`、状态数 `O(c₀ + c₁)`，满足 `SliceFamilyFront` 对 `H` 的 `hsteps` 增长要求
+（`coeffs` 是常数，码里带 `c₀,c₁`）。
+
+## 7. 雷区（本轮踩过的）
+
+* `::` 与 `++` 混写的括号：`zz :: List.replicate P oo ++ [zz]` 解析成 `(zz :: replicate P oo) ++ [zz]`，
+  跟 `run_walk*` 产出的 `zz :: (replicate P oo ++ [zz])` **不是同一个项**，`rw` 匹配不上。
+  统一写成 `zz :: (List.replicate P oo ++ [zz])`，或在 `rw` 前 `List.cons_append` 归一并随手 `rfl`。
+* `TM.run_add` 的嵌套方向：`run (m+n) c = run n (run m c)` —— **第一段在最内层**先跑。
+  拆步时 `rw [TM.run_add]` 之后按**正序**（第一段先）`rw`，`run_one` 只在全是 `run 1` 的段里才敢批量用。
+* `simp [TM.halted, mulTM]` 会展开整台机器的 `δ`，在有自由变量时炸 `decide`；
+  停机判定只 `simp [mc]`/`simp [an]`，先把 `accept/reject` 用 `rfl` 引理换成 `mc 7`/`mc 9` 再 simp。

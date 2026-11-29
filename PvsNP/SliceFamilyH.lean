@@ -1097,4 +1097,13 @@ theorem hTM_run (c0 c1 n : ℕ) :
         List.replicate (c0 + c1 * n) oo ++ [zz]⟩ ⟨L, a, R⟩ :=
   (hStation c0 c1).exit n
 
+/-! ## 6. 再往前接一站：`mark ▸ mul`（`oneEntry n ↦ ⟨B^n ++ [zz], zz, 1^{c₁n} ++ [zz]⟩`） -/
+
+/-- `mark ▸ mul`：入口就是 `Station` 要的 `oneEntry`，为后面接 `add`/擦墙留口。 -/
+theorem markMulStation (c1 : ℕ) :
+    Station (markTM.seq (mulTM c1)) (fun n => oneEntry n)
+      (fun n => ⟨List.replicate n none ++ [zz], zz, List.replicate (c1 * n) oo ++ [zz]⟩)
+      (fun n => (n + 3) + 1 + mulSteps c1 n) :=
+  Station.comp markStation (mulStation c1)
+
 end SliceFamilyH
