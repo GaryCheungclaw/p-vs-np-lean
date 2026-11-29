@@ -3148,4 +3148,52 @@ theorem tick_segment {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool �
   rw [hbuf]
   rw [List.append_assoc]
 
+/-! ## §17 出口：`oseq` 接 `codeEmitOTM (codeTail s)`
+
+到询问态时缓冲是 `1^n ␣ x 1^{n^d+d} ␣`（**无尾段**）。把尾段用 `oseq` 接上，
+缓冲就成 `codeQuery s x (|x|^d + d)`。这里把「跑到询问态」当**前提**：
+它需要设置段 + 复制段（`oQ17 → oQ20`）+ `tick_segment`，复制段尚未入库（见 NOTES §H）。 -/
+
+/-- 复合机初始格局 = 左嵌入。 -/
+theorem odo_oseq_oinit {Q₁ Q₂ Γ : Type} [DecidableEq Q₁] [DecidableEq Q₂]
+    (M : OTM Q₁ Γ) (N : OTM Q₂ Γ) (x : List Bool) :
+    (M.oseq N).oinit x = OSeq.embL (Q₂ := Q₂) (M.oinit x) := by
+  cases x with
+  | nil => rfl
+  | cons b bs => rfl
+
+/-- **出口连接器**：`odoTM d` 若在 `K` 步内到询问态、缓冲 `1^n ␣ x 1^{n^d+d} ␣`，
+则与 `codeEmitOTM (codeTail s)` 复合后（`K + 1 + |codeTail s|` 步）缓冲恰为
+`codeQuery s x (|x|^d + d)`——即 `PrintsExactQueryAt s (·^d + ·)` 的逐点尾巴。 -/
+theorem odo_oseq_query {d : ℕ} (s : SpaceDecider) (x : List Bool) (K : ℕ)
+    (l : List Γ₅) (a : Γ₅) (r : List Γ₅)
+    (hcore : (odoTM d).orun codeOracle2 K ((odoTM d).oinit x)
+      = ⟨⟨(odoTM d).ask, l, a, r⟩,
+          CodeBits.unary x.length ++ x ++ CodeBits.unary (x.length ^ d + d)⟩) :
+    ∃ (l' : List Γ₅) (a' : Γ₅) (r' : List Γ₅),
+      ((odoTM d).oseq (codeEmitOTM (codeTail s))).orun codeOracle2
+          (K + 1 + (codeTail s).length)
+          (((odoTM d).oseq (codeEmitOTM (codeTail s))).oinit x) =
+        ⟨⟨((odoTM d).oseq (codeEmitOTM (codeTail s))).ask, l', a', r'⟩,
+          codeQuery s x (x.length ^ d + d)⟩ := by
+  have hstate : ((odoTM d).orun codeOracle2 K ((odoTM d).oinit x)).cfg.state
+      = (odoTM d).ask := by
+    rw [hcore]
+  have hgood := OTM.good_of_endpoint_ask (odoTM d) codeOracle2
+    (odo_ask_ne_accept d) (odo_ask_ne_reject d) (odo_yes d) (odo_no d) hstate
+  have hbl : (odoTM d).blank = (codeEmitOTM (codeTail s)).blank := rfl
+  have hrun := OSeqProof.run_oseq (M := odoTM d) (N := codeEmitOTM (codeTail s)) hbl
+    codeOracle2 ((odoTM d).oinit x) K hgood hstate (codeTail s).length
+  rw [hcore] at hrun
+  have hE := codeEmit_run (codeTail s) codeOracle2
+    (CodeBits.unary x.length ++ x ++ CodeBits.unary (x.length ^ d + d)) l a r
+  rw [hE] at hrun
+  have hbuf : (CodeBits.unary x.length ++ x ++ CodeBits.unary (x.length ^ d + d))
+      ++ codeTail s = codeQuery s x (x.length ^ d + d) := by
+    rw [codeQuery]
+  rw [hbuf] at hrun
+  refine ⟨l, a, r, ?_⟩
+  rw [odo_oseq_oinit]
+  exact hrun
+
 end PvsNP
