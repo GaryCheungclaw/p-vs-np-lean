@@ -3841,4 +3841,329 @@ theorem rep_c1_succ_append (j : ℕ) :
       conv_lhs => rw [List.replicate_succ, ih]
       conv_rhs => rw [List.replicate_succ, List.cons_append]
 
+/-- P5 复制第 `j` 格（`j ≥ 1`）：把块1第 `j` 格 `c1` 标成 `cX`、带尾追加一个 `c1`，回到块1首格。
+`2|budget| + 2|U| + 2n + 2j + 8` 步。 -/
+theorem copy_cell {d : ℕ} (O : List Bool → Bool) (budget U : List Γ₅) (n j : ℕ)
+    (b : Γ₅) (R : List Γ₅) (buf : List Bool)
+    (hbudC : ∀ y ∈ budget, y ≠ cC) (hbudH : ∀ y ∈ budget, y ≠ cH)
+    (hBR0 : ∀ y ∈ (b :: R), y ≠ c0) (hBRC : ∀ y ∈ (b :: R), y ≠ cC)
+    (hsplit : b :: R = List.replicate (n - j - 1) c1 ++ U ++ [cH] ++ List.replicate j c1)
+    (hj : 1 ≤ j) (hjn : j ≤ n - 1) :
+    (odoTM d).orun O (2 * budget.length + 2 * U.length + 2 * n + 2 * j + 8)
+      ⟨⟨oQ10 d, cH :: (budget.reverse ++ [cC]), cX,
+          List.replicate (j - 1) cX ++ List.replicate (n - j) c1 ++ U ++ [cH]
+            ++ List.replicate j c1⟩, buf⟩
+      = ⟨⟨oQ10 d, cH :: (budget.reverse ++ [cC]), cX,
+          List.replicate j cX ++ List.replicate (n - j - 1) c1 ++ U ++ [cH]
+            ++ List.replicate (j + 1) c1⟩, buf⟩ := by
+  have hb0 : b ≠ c0 := hBR0 b (List.mem_cons_self ..)
+  have hbC : b ≠ cC := hBRC b (List.mem_cons_self ..)
+  have hR0 : ∀ y ∈ R, y ≠ c0 := fun y hy => hBR0 y (List.mem_cons_of_mem b hy)
+  have hRC : ∀ y ∈ R, y ≠ cC := fun y hy => hBRC y (List.mem_cons_of_mem b hy)
+  have hRlen : R.length = U.length + n - 1 := by
+    have hl := congrArg List.length hsplit
+    simp only [List.length_cons, List.length_append, List.length_replicate,
+      List.length_nil] at hl
+    omega
+  have h1 : List.replicate (n - j) c1 = c1 :: List.replicate (n - j - 1) c1 := by
+    conv_lhs => rw [show n - j = (n - j - 1) + 1 by omega, List.replicate_succ]
+  have hin : List.replicate (j - 1) cX ++ List.replicate (n - j) c1 ++ U ++ [cH]
+        ++ List.replicate j c1 = List.replicate (j - 1) cX ++ c1 :: b :: R := by
+    rw [h1]
+    simp only [List.cons_append, List.append_assoc]
+    rw [hsplit]
+    simp only [List.append_assoc, List.nil_append, List.singleton_append, List.cons_append]
+  have hcost : 2 * budget.length + 2 * U.length + 2 * n + 2 * j + 8
+      = (j + 1) + ((R.length + 2)
+          + ((R.length + budget.length + j + 5) + (budget.length + 2))) := by
+    rw [hRlen]; omega
+  rw [hin, hcost, OTM.orun_add]
+  rw [show j + 1 = j - 1 + 2 by omega]
+  rw [copy_consumeX (d := d) O (j - 1) (cH :: (budget.reverse ++ [cC])) b R buf]
+  rw [show j - 1 + 2 = j + 1 by omega]
+  rw [OTM.orun_add]
+  rw [walkR_stop (d := d) O (q := oQ11 d) (q' := oQ12 d) (n := 11) rfl (by decide)
+    (g' := c1)
+    (hδ1 := by intro y hy; rw [d_const 11 y rfl (by decide)]; simp only [constD, if_neg hy])
+    (hwr1 := by intro y _; rw [wr_const 11 y rfl (by decide)]; simp only [constW])
+    (hδ0 := by rw [d_const 11 c0 rfl (by decide)]; simp only [constD]; simp)
+    (hwr0 := by rw [wr_const 11 c0 rfl (by decide)]; simp only [constW])
+    (l := List.replicate (j + 1) cX ++ (cH :: (budget.reverse ++ [cC]))) (g := b) (W := R) (buf := buf)
+    hb0 hR0]
+  set W : List Γ₅ := R.reverse ++ b :: (List.replicate (j + 1) cX ++ (cH :: budget.reverse)) with hWdef
+  have hWeq : R.reverse ++ b :: (List.replicate (j + 1) cX ++ (cH :: (budget.reverse ++ [cC])))
+      = W ++ [cC] := by
+    rw [hWdef]
+    simp only [List.cons_append, List.append_assoc, List.singleton_append]
+  have hWlen : W.length = R.length + budget.length + j + 3 := by
+    rw [hWdef]
+    simp only [List.length_append, List.length_cons, List.length_reverse,
+      List.length_replicate, List.length_singleton]
+    omega
+  have hWne : ∀ y ∈ W, y ≠ cC := by
+    intro y hy
+    rw [hWdef] at hy
+    rcases List.mem_append.mp hy with h | h
+    · exact hRC y (by simpa using h)
+    · rcases List.mem_cons.mp h with h1 | h2
+      · rw [h1]; exact hbC
+      · rcases List.mem_append.mp h2 with h3 | h3
+        · have hy3 : y = cX := (List.mem_replicate.mp h3).2
+          rw [hy3]; decide
+        · rcases List.mem_cons.mp h3 with h4 | h4
+          · rw [h4]; decide
+          · exact hbudC y (by simpa using h4)
+  rw [hWeq]
+  rw [show ((R.length + budget.length + j + 5) + (budget.length + 2))
+        = (W.length + 2) + (budget.length + 2) by rw [hWlen], OTM.orun_add]
+  rw [walkL_cC (d := d) O (q := oQ12 d) (q' := oQ13 d) (n := 12) rfl (by decide)
+    (W := W) (g := c1) (R := []) (buf := buf) (by decide) hWne
+    (hδ1 := by intro y hy; rw [d_const 12 y rfl (by decide)]; simp only [constD, if_neg hy])
+    (hwr1 := by intro y _; rw [wr_const 12 y rfl (by decide)]; simp only [constW])
+    (hδc := by rw [d_const 12 cC rfl (by decide)]; simp only [constD]; simp)
+    (hwrc := by rw [wr_const 12 cC rfl (by decide)]; simp only [constW])]
+  have hWrev : W.reverse = budget ++ cH :: (List.replicate (j + 1) cX ++ b :: R) := by
+    rw [hWdef]
+    simp only [List.reverse_append, List.reverse_cons, List.reverse_reverse,
+      List.reverse_replicate, List.singleton_append, List.cons_append, List.append_assoc,
+      List.nil_append]
+  have hright3 : W.reverse ++ c1 :: []
+      = budget ++ cH :: cX :: (List.replicate j cX ++ b :: R ++ [c1]) := by
+    rw [hWrev]
+    simp only [List.replicate_succ, List.cons_append, List.append_assoc,
+      List.singleton_append, List.nil_append]
+  rw [hright3]
+  rw [run_oQ13_oQ15 (d := d) O budget cX (List.replicate j cX ++ b :: R ++ [c1]) buf hbudH]
+  have htarget : List.replicate j cX ++ b :: R ++ [c1]
+      = List.replicate j cX ++ List.replicate (n - j - 1) c1 ++ U ++ [cH]
+          ++ List.replicate (j + 1) c1 := by
+    rw [hsplit]
+    simp only [List.append_assoc]
+    rw [show List.replicate j c1 ++ [c1] = List.replicate (j + 1) c1 from
+      (rep_c1_succ_append j).symm]
+  rw [htarget]
+
+/-! ### 18.7 P5 逐格复制的第 0 格与归纳 -/
+
+/-- P5 复制第 `0` 格（入口头 = `c1`）：标记块1首格为 `cX`，带尾追加一个 `c1`，回到块1首格。
+`2|budget| + 2|U| + 2n + 8` 步。 -/
+theorem copy_cell0 {d : ℕ} (O : List Bool → Bool) (budget U : List Γ₅) (n : ℕ) (buf : List Bool)
+    (hbudC : ∀ y ∈ budget, y ≠ cC) (hbudH : ∀ y ∈ budget, y ≠ cH)
+    (hU0 : ∀ y ∈ U, y ≠ c0) (hUc : ∀ y ∈ U, y ≠ cC)
+    (hn : 2 ≤ n) :
+    (odoTM d).orun O (2 * budget.length + 2 * U.length + 2 * n + 8)
+      ⟨⟨oQ10 d, cH :: (budget.reverse ++ [cC]), c1,
+          List.replicate (n - 1) c1 ++ U ++ [cH]⟩, buf⟩
+      = ⟨⟨oQ10 d, cH :: (budget.reverse ++ [cC]), cX,
+          (List.replicate (n - 1) c1 ++ U ++ [cH]) ++ [c1]⟩, buf⟩ := by
+  have hn1 : n - 1 = (n - 2) + 1 := by omega
+  set R : List Γ₅ := List.replicate (n - 2) c1 ++ U ++ [cH] with hRdef
+  have hR0 : ∀ y ∈ R, y ≠ c0 := by
+    intro y hy
+    rw [hRdef] at hy
+    rcases List.mem_append.mp hy with h | h
+    · rcases List.mem_append.mp h with h2 | h2
+      · have hy1 : y = c1 := (List.mem_replicate.mp h2).2
+        rw [hy1]; decide
+      · exact hU0 y h2
+    · have hy1 : y = cH := List.mem_singleton.mp h
+      rw [hy1]; decide
+  have hRc : ∀ y ∈ R, y ≠ cC := by
+    intro y hy
+    rw [hRdef] at hy
+    rcases List.mem_append.mp hy with h | h
+    · rcases List.mem_append.mp h with h2 | h2
+      · have hy1 : y = c1 := (List.mem_replicate.mp h2).2
+        rw [hy1]; decide
+      · exact hUc y h2
+    · have hy1 : y = cH := List.mem_singleton.mp h
+      rw [hy1]; decide
+  have hRlen : R.length = U.length + n - 1 := by
+    rw [hRdef]
+    simp only [List.length_append, List.length_replicate, List.length_singleton]
+    omega
+  have hsplit : List.replicate (n - 1) c1 ++ U ++ [cH] = c1 :: R := by
+    rw [hRdef, hn1, List.replicate_succ]
+    simp only [List.cons_append, List.append_assoc]
+  set W : List Γ₅ := R.reverse ++ c1 :: (cX :: (cH :: budget.reverse)) with hWdef
+  have hWlen : W.length = R.length + budget.length + 3 := by
+    rw [hWdef]
+    simp only [List.length_append, List.length_cons, List.length_reverse]
+    omega
+  have hWne : ∀ y ∈ W, y ≠ cC := by
+    intro y hy
+    rw [hWdef] at hy
+    rcases List.mem_append.mp hy with h | h
+    · exact hRc y (by simpa using h)
+    · rcases List.mem_cons.mp h with h1 | h2
+      · rw [h1]; decide
+      · rcases List.mem_cons.mp h2 with h3 | h3
+        · rw [h3]; decide
+        · rcases List.mem_cons.mp h3 with h4 | h4
+          · rw [h4]; decide
+          · exact hbudC y (by simpa using h4)
+  have hcost : 2 * budget.length + 2 * U.length + 2 * n + 8
+      = 1 + ((R.length + 2) + ((W.length + 2) + (budget.length + 2))) := by
+    rw [hWlen, hRlen]; omega
+  rw [hsplit, hcost, OTM.orun_add, orun_one]
+  rw [s_C1_1 O (cH :: (budget.reverse ++ [cC])) c1 R buf]
+  rw [OTM.orun_add]
+  rw [walkR_stop (d := d) O (q := oQ11 d) (q' := oQ12 d) (n := 11) rfl (by decide)
+    (g' := c1)
+    (hδ1 := by intro y hy; rw [d_const 11 y rfl (by decide)]; simp only [constD, if_neg hy])
+    (hwr1 := by intro y _; rw [wr_const 11 y rfl (by decide)]; simp only [constW])
+    (hδ0 := by rw [d_const 11 c0 rfl (by decide)]; simp only [constD]; simp)
+    (hwr0 := by rw [wr_const 11 c0 rfl (by decide)]; simp only [constW])
+    (l := cX :: (cH :: (budget.reverse ++ [cC]))) (g := c1) (W := R) (buf := buf)
+    (by decide) hR0]
+  rw [show (R.reverse ++ c1 :: (cX :: (cH :: (budget.reverse ++ [cC]))))
+        = W ++ [cC] from by
+    rw [hWdef]
+    simp only [List.cons_append, List.append_assoc, List.singleton_append]]
+  rw [OTM.orun_add]
+  rw [walkL_cC (d := d) O (q := oQ12 d) (q' := oQ13 d) (n := 12) rfl (by decide)
+    (W := W) (g := c1) (R := []) (buf := buf) (by decide) hWne
+    (hδ1 := by intro y hy; rw [d_const 12 y rfl (by decide)]; simp only [constD, if_neg hy])
+    (hwr1 := by intro y _; rw [wr_const 12 y rfl (by decide)]; simp only [constW])
+    (hδc := by rw [d_const 12 cC rfl (by decide)]; simp only [constD]; simp)
+    (hwrc := by rw [wr_const 12 cC rfl (by decide)]; simp only [constW])]
+  have hWrev : W.reverse = budget ++ cH :: (cX :: (c1 :: R)) := by
+    rw [hWdef]
+    simp only [List.reverse_append, List.reverse_cons, List.reverse_reverse,
+      List.reverse_replicate, List.singleton_append, List.cons_append, List.append_assoc,
+      List.nil_append]
+  have hright3 : W.reverse ++ c1 :: []
+      = budget ++ cH :: cX :: ((c1 :: R) ++ [c1]) := by
+    rw [hWrev]
+    simp only [List.singleton_append, List.cons_append, List.append_assoc]
+  rw [hright3]
+  rw [run_oQ13_oQ15 (d := d) O budget cX ((c1 :: R) ++ [c1]) buf hbudH]
+
+/-- P5 复制第 `1..t` 格累计（`t ≤ n-2`）：`t(2|budget|+2|U|+2n+8) + t(t+1)` 步。 -/
+theorem copy_cells {d : ℕ} (O : List Bool → Bool) (budget U : List Γ₅) (n : ℕ) (buf : List Bool)
+    (hbudC : ∀ y ∈ budget, y ≠ cC) (hbudH : ∀ y ∈ budget, y ≠ cH)
+    (hU0 : ∀ y ∈ U, y ≠ c0) (hUc : ∀ y ∈ U, y ≠ cC) :
+    ∀ t : ℕ, t ≤ n - 2 →
+      (odoTM d).orun O (t * (2 * budget.length + 2 * U.length + 2 * n + 8) + t * (t + 1))
+        ⟨⟨oQ10 d, cH :: (budget.reverse ++ [cC]), cX,
+            List.replicate 0 cX ++ List.replicate (n - 1) c1 ++ U ++ [cH]
+              ++ List.replicate 1 c1⟩, buf⟩
+        = ⟨⟨oQ10 d, cH :: (budget.reverse ++ [cC]), cX,
+            List.replicate t cX ++ List.replicate (n - 1 - t) c1 ++ U ++ [cH]
+              ++ List.replicate (t + 1) c1⟩, buf⟩ := by
+  intro t
+  induction t with
+  | zero =>
+      intro _
+      have h0 : (0:ℕ) * (2 * budget.length + 2 * U.length + 2 * n + 8) + 0 * (0 + 1) = 0 := by ring
+      rw [h0]
+      rfl
+  | succ t ih =>
+      intro ht
+      have ht' : t ≤ n - 2 := by omega
+      have hA : 2 * budget.length + 2 * U.length + 2 * n + 8 + (2 * t + 2)
+          = 2 * budget.length + 2 * U.length + 2 * n + 2 * (t + 1) + 8 := by ring
+      rw [show (t + 1) * (2 * budget.length + 2 * U.length + 2 * n + 8) + (t + 1) * (t + 1 + 1)
+            = (t * (2 * budget.length + 2 * U.length + 2 * n + 8) + t * (t + 1))
+              + (2 * budget.length + 2 * U.length + 2 * n + 8 + (2 * t + 2)) from by ring]
+      rw [OTM.orun_add, ih ht', hA]
+      rw [show List.replicate t cX = List.replicate (t + 1 - 1) cX from by
+        rw [show t + 1 - 1 = t by omega]]
+      rw [show List.replicate (n - 1 - t) c1 = List.replicate (n - (t + 1)) c1 from by
+        rw [show n - 1 - t = n - (t + 1) by omega]]
+      rw [show List.replicate (n - 1 - (t + 1)) c1 = List.replicate (n - (t + 1) - 1) c1 from by
+        rw [show n - 1 - (t + 1) = n - (t + 1) - 1 by omega]]
+      rw [copy_cell (d := d) O budget U n (t + 1) c1
+        (List.replicate (n - (t + 1) - 1 - 1) c1 ++ U ++ [cH] ++ List.replicate (t + 1) c1) buf
+        hbudC hbudH ?_ ?_ ?_ (by omega) (by omega)]
+      · intro y hy
+        rcases List.mem_cons.mp hy with h1 | h1
+        · rw [h1]; decide
+        · rcases List.mem_append.mp h1 with h2 | h2
+          · rcases List.mem_append.mp h2 with h3 | h3
+            · rcases List.mem_append.mp h3 with h5 | h5
+              · have hy1 : y = c1 := (List.mem_replicate.mp h5).2
+                rw [hy1]; decide
+              · exact hU0 y h5
+            · have hy1 : y = cH := List.mem_singleton.mp h3
+              rw [hy1]; decide
+          · have hy1 : y = c1 := (List.mem_replicate.mp h2).2
+            rw [hy1]; decide
+      · intro y hy
+        rcases List.mem_cons.mp hy with h1 | h1
+        · rw [h1]; decide
+        · rcases List.mem_append.mp h1 with h2 | h2
+          · rcases List.mem_append.mp h2 with h3 | h3
+            · rcases List.mem_append.mp h3 with h5 | h5
+              · have hy1 : y = c1 := (List.mem_replicate.mp h5).2
+                rw [hy1]; decide
+              · exact hUc y h5
+            · have hy1 : y = cH := List.mem_singleton.mp h3
+              rw [hy1]; decide
+          · have hy1 : y = c1 := (List.mem_replicate.mp h2).2
+            rw [hy1]; decide
+      · obtain ⟨m, hm⟩ : ∃ m, n - (t + 1) - 1 = m + 1 := ⟨n - (t + 1) - 1 - 1, by omega⟩
+        rw [hm]
+        rw [show m + 1 - 1 = m by omega]
+        rw [show List.replicate (m + 1) c1 = c1 :: List.replicate m c1 from
+          List.replicate_succ (a := c1) (n := m)]
+        rw [List.cons_append]
+        rfl
+
+/-- P5 复制的最后一格（`j = n-1`，`U` 为空或以 `cH` 打头）。 -/
+theorem copy_last {d : ℕ} (O : List Bool → Bool) (budget U : List Γ₅) (n : ℕ) (buf : List Bool)
+    (hbudC : ∀ y ∈ budget, y ≠ cC) (hbudH : ∀ y ∈ budget, y ≠ cH)
+    (hU0 : ∀ y ∈ U, y ≠ c0) (hUc : ∀ y ∈ U, y ≠ cC)
+    (hU : U = [] ∨ ∃ U', U = cH :: U')
+    (hn : 2 ≤ n) :
+    (odoTM d).orun O (2 * budget.length + 2 * U.length + 2 * n + 2 * (n - 1) + 8)
+      ⟨⟨oQ10 d, cH :: (budget.reverse ++ [cC]), cX,
+          List.replicate (n - 1 - 1) cX ++ List.replicate (n - (n - 1)) c1 ++ U ++ [cH]
+            ++ List.replicate (n - 1) c1⟩, buf⟩
+      = ⟨⟨oQ10 d, cH :: (budget.reverse ++ [cC]), cX,
+          List.replicate (n - 1) cX ++ List.replicate (n - (n - 1) - 1) c1 ++ U ++ [cH]
+            ++ List.replicate (n - 1 + 1) c1⟩, buf⟩ := by
+  have hz : n - (n - 1) - 1 = 0 := by omega
+  rcases hU with h1 | ⟨U', h2⟩
+  · subst h1
+    refine copy_cell (d := d) O budget [] n (n - 1) cH (List.replicate (n - 1) c1) buf
+      hbudC hbudH ?_ ?_ ?_ (by omega) (by omega)
+    · intro y hy
+      rcases List.mem_cons.mp hy with h1 | h1
+      · rw [h1]; decide
+      · have hy1 : y = c1 := (List.mem_replicate.mp h1).2
+        rw [hy1]; decide
+    · intro y hy
+      rcases List.mem_cons.mp hy with h1 | h1
+      · rw [h1]; decide
+      · have hy1 : y = c1 := (List.mem_replicate.mp h1).2
+        rw [hy1]; decide
+    · rw [hz]
+      simp only [List.replicate_zero, List.nil_append, List.singleton_append]
+  · subst h2
+    refine copy_cell (d := d) O budget (cH :: U') n (n - 1) cH
+      (U' ++ [cH] ++ List.replicate (n - 1) c1) buf hbudC hbudH ?_ ?_ ?_ (by omega) (by omega)
+    · intro y hy
+      rcases List.mem_cons.mp hy with h1 | h1
+      · rw [h1]; decide
+      · rcases List.mem_append.mp h1 with h2 | h2
+        · rcases List.mem_append.mp h2 with h3 | h3
+          · exact hU0 y (List.mem_cons_of_mem cH h3)
+          · have hy1 : y = cH := List.mem_singleton.mp h3
+            rw [hy1]; decide
+        · have hy1 : y = c1 := (List.mem_replicate.mp h2).2
+          rw [hy1]; decide
+    · intro y hy
+      rcases List.mem_cons.mp hy with h1 | h1
+      · rw [h1]; decide
+      · rcases List.mem_append.mp h1 with h2 | h2
+        · rcases List.mem_append.mp h2 with h3 | h3
+          · exact hUc y (List.mem_cons_of_mem cH h3)
+          · have hy1 : y = cH := List.mem_singleton.mp h3
+            rw [hy1]; decide
+        · have hy1 : y = c1 := (List.mem_replicate.mp h2).2
+          rw [hy1]; decide
+    · rw [hz]
+      simp only [List.replicate_zero, List.nil_append, List.cons_append, List.append_assoc]
+
 end PvsNP
