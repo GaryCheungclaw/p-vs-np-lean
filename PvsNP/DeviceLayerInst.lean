@@ -376,13 +376,215 @@ theorem sim_accept_run {Q Γ Q' Γ' : Type} [DecidableEq Q] [DecidableEq Q']
 
 end DevCodec
 
-/-! ## 9. 参数版装配：`deviceLayer_param` + `hsem_from_param`
+/-! ## 9. (c) 分段机 `segmentTM`：两相位 δ（左段跑 `M₁`，停机后一步重贴进 `M₂`）
+
+这是 `DeviceLayer` 里「`M` 在 zone 段按 `zδ2`、在环段按 `loopTM.δ`」的**通用核**：
+状态空间取 `Q₁ ⊕ Q₂`（左段的态全在 `Sum.inl`、右段在 `Sum.inr`），
+δ 在左段的**停机态**（`M₁.accept` / `M₁.reject`）上不跑 `M₁.δ`，而是**一步**重贴到
+`Sum.inr M₂.start`（`Dir.stay`，带子不动）—— 这就是「接缝」（比 `ChainWire` 的 0 步接缝多 1 步，
+换取单一 δ 的可定义性）。
+
+`simp` 级的交付：
+
+| 定理 | 内容 |
+|---|---|
+| `segment_step_inl` | 左段未停机时：`step` = `M₁.step` 的编码像 |
+| `segment_step_inr` | 右段：`step` = `M₂.step` 的编码像 |
+| `segment_seam` | 左段停机态：**1 步**重贴到 `Sum.inr M₂.start`，带子不动 |
+| `segment_run_left` | 左段未停机 ⇒ 跑 `n` 步 = `encL (M₁.run n)` |
+| `segment_run_right` | 右段：`run n (encR c) = encR (M₂.run n c)`（`encode_run` 直接套） |
+| `segment_run_to_M₂` | 左段跑满 + 接缝：`run (n+1) (encL c)` = `encR ⟨M₂.start, 带子(M₁.run n c)⟩` |
+
+前提只有一条：`M₂.blank = M₁.blank`（字母表相同、空白一致）。 -/
+
+namespace DevStage
+
+open TM
+
+variable {Q₁ Q₂ Γ : Type} [DecidableEq Q₁] [DecidableEq Q₂]
+
+/-- 未停机 ⇒ `step` 就是 `δ` 的三元组 + `move`（仓库缺的小件）。 -/
+theorem step_of_not_halted {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ)
+    (h : ¬ M.halted c) :
+    M.step c = M.move (M.δ c.state c.head).1 c.left (M.δ c.state c.head).2.1 c.right
+      (M.δ c.state c.head).2.2 := by
+  unfold TM.step
+  rw [if_neg h]
+
+/-- 字面格局的 `step` 展开（无投影，喂 `move` 引理用）。 -/
+theorem step_mk {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ)
+    (r : List Γ) (h : ¬ M.halted ⟨s, l, a, r⟩) :
+    M.step ⟨s, l, a, r⟩ = M.move (M.δ s a).1 l (M.δ s a).2.1 r (M.δ s a).2.2 := by
+  unfold TM.step
+  rw [if_neg h]
+
+/-- 左段格局的编码像。 -/
+def encL (c : Cfg Q₁ Γ) : Cfg (Q₁ ⊕ Q₂) Γ := ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+
+/-- 右段格局的编码像。 -/
+def encR (c : Cfg Q₂ Γ) : Cfg (Q₁ ⊕ Q₂) Γ := ⟨Sum.inr c.state, c.left, c.head, c.right⟩
+
+/-- 两相位 δ。左段停机态 ⇒ 一步重贴到 `M₂.start`（带子不动）。 -/
+def sδ (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) : Q₁ ⊕ Q₂ → Γ → (Q₁ ⊕ Q₂) × Γ × Dir
+  | Sum.inl s, a =>
+      if s = M₁.accept ∨ s = M₁.reject then (Sum.inr M₂.start, a, Dir.stay)
+      else let p := M₁.δ s a; (Sum.inl p.1, p.2.1, p.2.2)
+  | Sum.inr s, a => let p := M₂.δ s a; (Sum.inr p.1, p.2.1, p.2.2)
+
+/-- **分段机**：左段 `M₁` 跑完（停机态）→ 一步进右段 `M₂`。 -/
+def segmentTM (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) : TM (Q₁ ⊕ Q₂) Γ where
+  start := Sum.inl M₁.start
+  accept := Sum.inr M₂.accept
+  reject := Sum.inr M₂.reject
+  blank := M₂.blank
+  inp := M₂.inp
+  δ := sδ M₁ M₂
+
+theorem sδ_inl (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (s : Q₁)
+    (h : ¬ (s = M₁.accept ∨ s = M₁.reject)) (a : Γ) :
+    sδ M₁ M₂ (Sum.inl s) a
+      = (Sum.inl (M₁.δ s a).1, (M₁.δ s a).2.1, (M₁.δ s a).2.2) := by
+  simp only [sδ, if_neg h]
+
+theorem sδ_inr (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (s : Q₂) (a : Γ) :
+    sδ M₁ M₂ (Sum.inr s) a
+      = (Sum.inr (M₂.δ s a).1, (M₂.δ s a).2.1, (M₂.δ s a).2.2) := by
+  simp only [sδ]
+
+theorem sδ_seam (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (s : Q₁)
+    (h : s = M₁.accept ∨ s = M₁.reject) (a : Γ) :
+    sδ M₁ M₂ (Sum.inl s) a = (Sum.inr M₂.start, a, Dir.stay) := by
+  simp only [sδ, if_pos h]
+
+theorem not_halted_inl (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (s : Q₁) (l r : List Γ) (a : Γ) :
+    ¬ (segmentTM M₁ M₂).halted ⟨Sum.inl s, l, a, r⟩ := by
+  simp only [TM.halted, segmentTM]
+  rintro (hx | hx) <;> exact Sum.inl_ne_inr hx
+
+theorem halted_inr (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (s : Q₂) (l r : List Γ) (a : Γ) :
+    (segmentTM M₁ M₂).halted ⟨Sum.inr s, l, a, r⟩ ↔ M₂.halted ⟨s, l, a, r⟩ := by
+  simp only [TM.halted, segmentTM]
+  constructor
+  · rintro (hx | hx)
+    · exact Or.inl (Sum.inr.inj hx)
+    · exact Or.inr (Sum.inr.inj hx)
+  · rintro (hx | hx)
+    · exact Or.inl (by rw [hx])
+    · exact Or.inr (by rw [hx])
+
+/-- `move` 的编码像（左段）：带子搬法逐字相同，只有空白一致要 `hblank`。 -/
+theorem move_encL (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (hblank : M₂.blank = M₁.blank)
+    (l : List Γ) (r : List Γ) (p : Q₁ × Γ × Dir) :
+    (segmentTM M₁ M₂).move (Sum.inl p.1) l p.2.1 r p.2.2
+      = encL (M₁.move p.1 l p.2.1 r p.2.2) := by
+  obtain ⟨s', a', d⟩ := p
+  cases d <;> cases l <;> cases r <;> simp [TM.move, encL, segmentTM, hblank]
+
+/-- `move` 的编码像（右段）。 -/
+theorem move_encR (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ)
+    (l : List Γ) (r : List Γ) (p : Q₂ × Γ × Dir) :
+    (segmentTM M₁ M₂).move (Sum.inr p.1) l p.2.1 r p.2.2
+      = encR (M₂.move p.1 l p.2.1 r p.2.2) := by
+  obtain ⟨s', a', d⟩ := p
+  cases d <;> cases l <;> cases r <;> simp [TM.move, encR, segmentTM]
+
+/-- 左段未停机 ⇒ `step` 就是 `M₁.step` 的编码像。 -/
+theorem segment_step_inl (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (hblank : M₂.blank = M₁.blank)
+    (s : Q₁) (l r : List Γ) (a : Γ) (hh₁ : ¬ M₁.halted ⟨s, l, a, r⟩) :
+    (segmentTM M₁ M₂).step ⟨Sum.inl s, l, a, r⟩ = encL (M₁.step ⟨s, l, a, r⟩) := by
+  have hh : ¬ (segmentTM M₁ M₂).halted (⟨Sum.inl s, l, a, r⟩ : Cfg (Q₁ ⊕ Q₂) Γ) :=
+    not_halted_inl M₁ M₂ s l r a
+  rw [step_mk (segmentTM M₁ M₂) (Sum.inl s) l a r hh, step_mk M₁ s l a r hh₁]
+  rw [show (segmentTM M₁ M₂).δ (Sum.inl s) a
+      = (Sum.inl (M₁.δ s a).1, (M₁.δ s a).2.1, (M₁.δ s a).2.2) from
+    sδ_inl M₁ M₂ s (fun hx => hh₁ hx) a]
+  exact move_encL M₁ M₂ hblank l r (M₁.δ s a)
+
+/-- 右段 ⇒ `step` 是 `M₂.step` 的编码像。 -/
+theorem segment_step_inr (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (hblank : M₂.blank = M₁.blank)
+    (c : Cfg Q₂ Γ) :
+    (segmentTM M₁ M₂).step (encR c) = encR (M₂.step c) := by
+  obtain ⟨s, l, a, r⟩ := c
+  change (segmentTM M₁ M₂).step ⟨Sum.inr s, l, a, r⟩
+    = encR (M₂.step ⟨s, l, a, r⟩)
+  by_cases hM : M₂.halted ⟨s, l, a, r⟩
+  · have hh : (segmentTM M₁ M₂).halted ⟨Sum.inr s, l, a, r⟩ := (halted_inr M₁ M₂ s l r a).mpr hM
+    rw [TM.step_of_halted _ hh, TM.step_of_halted (Q := Q₂) _ hM]
+    rfl
+  · have hh : ¬ (segmentTM M₁ M₂).halted ⟨Sum.inr s, l, a, r⟩ :=
+      fun hx => hM ((halted_inr M₁ M₂ s l r a).mp hx)
+    rw [step_mk (segmentTM M₁ M₂) (Sum.inr s) l a r hh, step_mk M₂ s l a r hM]
+    rw [show (segmentTM M₁ M₂).δ (Sum.inr s) a
+        = (Sum.inr (M₂.δ s a).1, (M₂.δ s a).2.1, (M₂.δ s a).2.2) from sδ_inr M₁ M₂ s a]
+    exact move_encR M₁ M₂ l r (M₂.δ s a)
+
+/-- **接缝**：左段停机态 ⇒ 1 步重贴到 `Sum.inr M₂.start`，带子逐字不动。 -/
+theorem segment_seam (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (s : Q₁) (l r : List Γ) (a : Γ)
+    (h : M₁.halted ⟨s, l, a, r⟩) :
+    (segmentTM M₁ M₂).step ⟨Sum.inl s, l, a, r⟩ = ⟨Sum.inr M₂.start, l, a, r⟩ := by
+  have hh : ¬ (segmentTM M₁ M₂).halted (⟨Sum.inl s, l, a, r⟩ : Cfg (Q₁ ⊕ Q₂) Γ) :=
+    not_halted_inl M₁ M₂ s l r a
+  rw [step_mk (segmentTM M₁ M₂) (Sum.inl s) l a r hh]
+  rw [show (segmentTM M₁ M₂).δ (Sum.inl s) a = (Sum.inr M₂.start, a, Dir.stay) from
+    sδ_seam M₁ M₂ s (by simpa only [TM.halted] using h) a]
+  simp [TM.move]
+
+/-- **左段跑 `n` 步**（沿途不停机）⇒ 等于 `M₁` 的 `n` 步结果。 -/
+theorem segment_run_left (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (hblank : M₂.blank = M₁.blank) :
+    ∀ (n : ℕ) (c : Cfg Q₁ Γ), (∀ j < n, ¬ M₁.halted (M₁.run j c)) →
+      (segmentTM M₁ M₂).run n (encL c) = encL (M₁.run n c)
+  | 0, c, _ => rfl
+  | n + 1, c, h => by
+    have h0 : ¬ M₁.halted c := by
+      have := h 0 (Nat.succ_pos n)
+      rwa [TM.run] at this
+    obtain ⟨s, l, a, r⟩ := c
+    change (segmentTM M₁ M₂).run (n + 1) ⟨Sum.inl s, l, a, r⟩
+      = encL (M₁.run (n + 1) ⟨s, l, a, r⟩)
+    rw [TM.run]
+    rw [show M₁.run (n + 1) ⟨s, l, a, r⟩ = M₁.run n (M₁.step ⟨s, l, a, r⟩) from rfl]
+    rw [segment_step_inl M₁ M₂ hblank s l r a h0]
+    cases hstep : M₁.step ⟨s, l, a, r⟩ with
+    | mk s₁ l₁ a₁ r₁ =>
+      refine segment_run_left M₁ M₂ hblank n ⟨s₁, l₁, a₁, r₁⟩ ?_
+      intro j hj
+      have hh := h (j + 1) (by omega)
+      rw [TM.run, hstep] at hh
+      exact hh
+
+/-- **右段跑 `n` 步**：`encode_run` 直接套。 -/
+theorem segment_run_right (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (hblank : M₂.blank = M₁.blank)
+    (n : ℕ) (c : Cfg Q₂ Γ) :
+    (segmentTM M₁ M₂).run n (encR c) = encR (M₂.run n c) :=
+  DevCodec.encode_run M₂ (segmentTM M₁ M₂) encR (segment_step_inr M₁ M₂ hblank) n c
+
+/-- **左段跑满 + 接缝**：`n+1` 步后到右段起点（带子 = `M₁` 跑满后的带子）。 -/
+theorem segment_run_to_M₂ (M₁ : TM Q₁ Γ) (M₂ : TM Q₂ Γ) (hblank : M₂.blank = M₁.blank)
+    (n : ℕ) (c : Cfg Q₁ Γ)
+    (h : ∀ j < n, ¬ M₁.halted (M₁.run j c)) (hn : M₁.halted (M₁.run n c)) :
+    (segmentTM M₁ M₂).run (n + 1) (encL c)
+      = encR ⟨M₂.start, (M₁.run n c).left, (M₁.run n c).head, (M₁.run n c).right⟩ := by
+  rw [TM.run_add, segment_run_left M₁ M₂ hblank n c h]
+  cases hrun : M₁.run n c with
+  | mk s₁ l₁ a₁ r₁ =>
+    have hn' : M₁.halted ⟨s₁, l₁, a₁, r₁⟩ := by rwa [hrun] at hn
+    change (segmentTM M₁ M₂).run 1 ⟨Sum.inl s₁, l₁, a₁, r₁⟩
+      = encR ⟨M₂.start, l₁, a₁, r₁⟩
+    rw [show (segmentTM M₁ M₂).run 1 ⟨Sum.inl s₁, l₁, a₁, r₁⟩
+        = (segmentTM M₁ M₂).step ⟨Sum.inl s₁, l₁, a₁, r₁⟩ from rfl,
+      segment_seam M₁ M₂ s₁ l₁ r₁ a₁ hn']
+    rfl
+
+
+end DevStage
+
+/-! ## 10. 参数版装配：`deviceLayer_param` + `hsem_from_param`
 
 `DeviceLayer` 的九个字段在 `deviceLayer_param` 里逐条对上：(a) 的落点形由 `prefix_run` /
-`homeCfg_eq` 给（下游把 `M` 的 prefix 段接上即可）；(c) 的轨迹同步由 `sim_run` 把
-「单步 `sim`」升级成「每 `j` 步 `sim`」；(b) 的 `q.eval n = n+2(t+1)` 以显式参数
-`t` + `hfit` 传入（不硬凑：`ChainWire` 已证死 `q = X`、`X+1` 不可能，通吃需 `EvalPolyTM`
-的 materialize，见 NOTES）。 -/
+`homeCfg_eq` 给（下游把 `M` 的前缀段接上即可）；(c) 的轨迹同步由 `DevCodec.sim_run` 把
+「单步 `sim`」升级成「每 `j` 步 `sim`」、分段 δ 由 `DevStage.segmentTM` 提供；
+(b) 的 `q.eval n = n+2(t+1)` 以显式参数 `t` + `hfit` 传入（不硬凑：`ChainWire` 已证死
+`q = X`、`X+1` 不可能，通吃需 `EvalPolyTM` 的 materialize）。 -/
 
 namespace DevLayer
 
@@ -391,7 +593,7 @@ open Polynomial
 
 variable {k K : ℕ} {Q : Type} [DecidableEq Q]
 
-/-- **`DeviceLayer` 的参数版实例**：逐字段装配（`hfit` 是 (b) 的显式参数）。 -/
+/-- **`DeviceLayer` 的参数版实例**：逐字段装配。 -/
 theorem deviceLayer_param (M : TM (Fin k) (Fin K)) (T : List Bool → ℕ)
     (B : TM Q (Option Bool)) (q : ℕ[X]) (bb : ℕ → ℕ)
     (hInner : ∀ m : ℕ, EnumLoop.InnerOK B m (bb m))
@@ -432,16 +634,12 @@ theorem hsem_from_param {j : ℕ} (M : TM (Fin k) (Fin K)) (T : List Bool → �
     (deviceLayer_param M T B q bb hInner Tp tp hTp sim hpre hsim hacc hT)
 
 end DevLayer
-end PvsNP
 
-#print axioms PvsNP.DevPrefix.prefix_run
-#print axioms PvsNP.DevPrefix.homeCfg_eq
-#print axioms PvsNP.DevPrefix.prefix_zone_entry
-#print axioms PvsNP.DevTime.prefix_time_poly
-#print axioms PvsNP.DevTime.chainSteps_poly
-#print axioms PvsNP.DevCodec.encode_run
-#print axioms PvsNP.DevCodec.encode_run_init
-#print axioms PvsNP.DevCodec.sim_run
-#print axioms PvsNP.DevCodec.sim_accept_run
+#print axioms PvsNP.DevStage.segment_step_inl
+#print axioms PvsNP.DevStage.segment_step_inr
+#print axioms PvsNP.DevStage.segment_seam
+#print axioms PvsNP.DevStage.segment_run_left
+#print axioms PvsNP.DevStage.segment_run_right
+#print axioms PvsNP.DevStage.segment_run_to_M₂
 #print axioms PvsNP.DevLayer.deviceLayer_param
 #print axioms PvsNP.DevLayer.hsem_from_param
