@@ -585,3 +585,15 @@ pitfall：iterStep_single' 的形参是 (n c a) 不是 (a n c) → 位置传参�
   * decide 小例：(1,1)/(0,2)/(2,0)；零 sorry；axioms ⊆ {propext, choice, Quot.sound}
 - 坑：本仓库 ++ 是左结合（结合律非 defeq）；rep 0 模式会被 elaboration 缩掉；
   TM.run_add 的 M 是显式参数；rw[replicate_succ] 后要跟 cons_append
+
+## D49（2026-11-29）系数路线总装 —— 一条链入口 → accept
+- CoefAssemble.lean（新，162 行）：EXIT=0；零 sorry/admit；axioms ⊆ {propext, Quot.sound, Classical.choice}
+  * coefSteps n cs a = entryTotal a n + ferrySteps a n + (accFK n cs a + n + 3)（名义总步数）
+  * coefFront_run / coefFront_run_steps ✅：①入口桥 ▸ ②搬运 = 恒等回 roundIn a n L
+  * coefRun_run ✅：整条逐字（roundIn a n L → cfH 9 (hz :: hw^n ++ hx :: hw^accFK ++ (hzPrefixFK ++ L)) []）
+  * coefRun_out ✅：acc 块 = polyEval (cs.reverse ++ [a]) n（先 accFK_eq_polyEval 换口径）
+  * coefRun_halted ✅：整条跑到 streamEnd.halted（自动 accept）
+  * decide 小例：(0,0) 整条 11 步（4+4+3）落 cfH 9 [hz,hx]
+- 接缝：①→② 逐字同形（0 步 0 重贴）；②→③ ferry 出口即 roundIn = ③ 入口（0 步）；①内部 pipeline_run_one
+- 坑：仓库无 TM 复合算子 → 「一条 run」= 逐段嵌套 run + coefSteps 名义步数；
+  polyEvalArbitrary_run_out 步数走 polyEval 口径（非 accFK），需先 accFK_eq_polyEval
