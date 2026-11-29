@@ -789,6 +789,142 @@ theorem serialTM_run (ph : List Phase) :
           show (serialTM ph).run 1 (emb i Z) = (serialTM ph).step (emb i Z) from rfl, hstep]
       rw [show T1 + 1 + T'' = T1 + (1 + T'') by omega, h1, hrun]
 
+/-! ### 8.4 具体相位：Horner 各段 + `decU` 与「不早停」不变量 -/
+
+/-- `mulU` 的转移值域避开拒绝态 `99`。 -/
+theorem mulU_state_ne_reject (q : ℕ) (g : ΓH) (hq : q ≠ 99) : (MulU.mulU.δ q g).1 ≠ 99 := by
+  simp only [MulU.mulU]
+  split <;> (try split_ifs) <;> simp_all <;> try omega
+
+/-- `addU` 的转移值域避开拒绝态 `99`。 -/
+theorem addU_state_ne_reject (q : ℕ) (g : ΓH) (hq : q ≠ 99) : (AddU.addU.δ q g).1 ≠ 99 := by
+  simp only [AddU.addU]
+  split <;> (try split_ifs) <;> simp_all <;> try omega
+
+/-- `trTM s t` 的转移值域避开拒绝态 `5`。 -/
+theorem trTM_state_ne_reject (s t : ΓH) (q : ℕ) (g : ΓH) (hq : q ≠ 5) :
+    ((TranscodeU.trTM s t).δ q g).1 ≠ 5 := by
+  simp only [TranscodeU.trTM]
+  split <;> (try split_ifs) <;> simp_all <;> try omega
+
+/-- `roundMove` 的转移值域在 `{0} ∪ [9,∞)` 里。 -/
+theorem rmδ_state_range (c q : ℕ) (g : ΓH) :
+    (RoundMove.rmδ c q g).1 = 0 ∨ 9 ≤ (RoundMove.rmδ c q g).1 := by
+  simp only [RoundMove.rmδ]
+  split <;> (try split_ifs) <;> simp_all <;> try omega
+
+/-- `move` 不改状态。 -/
+theorem move_state {Q Γ : Type} (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ)
+    (r : List Γ) (d : Dir) : (M.move s l a r d).state = s := by
+  cases d <;> cases l <;> cases r <;> rfl
+
+/-- 状态不进 `bad`：一步的转移值域避开 `bad` 就够了。 -/
+theorem run_state_ne {M : TM ℕ ΓH} {bad : ℕ} (hδ : ∀ q g, q ≠ bad → (M.δ q g).1 ≠ bad) :
+    ∀ (t : ℕ) (X : Cfg ℕ ΓH), X.state ≠ bad → (M.run t X).state ≠ bad
+  | 0, X, hX => hX
+  | t + 1, X, hX => by
+      show (M.run t (M.step X)).state ≠ bad
+      refine run_state_ne hδ t (M.step X) ?_
+      rw [TM.step]
+      by_cases hh : M.halted X
+      · rw [if_pos hh]; exact hX
+      · rw [if_neg hh]
+        rw [move_state]
+        exact hδ X.state X.head hX
+
+/-- 状态留在 `{0} ∪ [9,∞)`：专给 `roundMove`。 -/
+theorem run_state_rm {M : TM ℕ ΓH}
+    (hδ : ∀ q g, (M.δ q g).1 = 0 ∨ 9 ≤ (M.δ q g).1) :
+    ∀ (t : ℕ) (X : Cfg ℕ ΓH), (X.state = 0 ∨ 9 ≤ X.state) →
+      ((M.run t X).state = 0 ∨ 9 ≤ (M.run t X).state)
+  | 0, X, hX => hX
+  | t + 1, X, hX => by
+      show (M.run t (M.step X)).state = 0 ∨ 9 ≤ (M.run t (M.step X)).state
+      refine run_state_rm hδ t (M.step X) ?_
+      rw [TM.step]
+      by_cases hh : M.halted X
+      · rw [if_pos hh]; exact hX
+      · rw [if_neg hh]
+        rw [move_state]
+        exact hδ X.state X.head
+
+/-- `mulU` 在非交接态（`9`）上不停机（`99` 不可达）。 -/
+theorem mulU_not_halted (X : Cfg ℕ ΓH) (hX : X.state ≠ 99) (j : ℕ)
+    (h9 : (MulU.mulU.run j X).state ≠ 9) : ¬ MulU.mulU.halted (MulU.mulU.run j X) := by
+  simp only [TM.halted, MulU.mulU]
+  rintro (h | h)
+  · exact h9 h
+  · exact run_state_ne (fun q g => mulU_state_ne_reject q g) j X hX h
+
+/-- `addU` 在非交接态（`9`）上不停机。 -/
+theorem addU_not_halted (X : Cfg ℕ ΓH) (hX : X.state ≠ 99) (j : ℕ)
+    (h9 : (AddU.addU.run j X).state ≠ 9) : ¬ AddU.addU.halted (AddU.addU.run j X) := by
+  simp only [TM.halted, AddU.addU]
+  rintro (h | h)
+  · exact h9 h
+  · exact run_state_ne (fun q g => addU_state_ne_reject q g) j X hX h
+
+/-- `decU` 在非交接态（`4`）上不停机（`5` 不可达）。 -/
+theorem decU_not_halted (X : Cfg ℕ ΓH) (hX : X.state ≠ 5) (j : ℕ)
+    (h4 : (TranscodeU.decU.run j X).state ≠ 4) : ¬ TranscodeU.decU.halted (TranscodeU.decU.run j X) := by
+  simp only [TM.halted, TranscodeU.decU, TranscodeU.trTM]
+  rintro (h | h)
+  · exact h4 h
+  · exact run_state_ne (fun q g => trTM_state_ne_reject hw ho q g) j X hX h
+
+/-- `roundMove` 在非交接态（`0`）上不停机（状态留在 `{0} ∪ [9,∞)`）。 -/
+theorem roundMove_not_halted (c : ℕ) (X : Cfg ℕ ΓH)
+    (hX : X.state = 0 ∨ 9 ≤ X.state) (j : ℕ)
+    (h0 : ((RoundMove.roundMove c).run j X).state ≠ 0) :
+    ¬ (RoundMove.roundMove c).halted ((RoundMove.roundMove c).run j X) := by
+  have hmem := run_state_rm (M := RoundMove.roundMove c) (rmδ_state_range c) j X hX
+  simp only [TM.halted, RoundMove.roundMove]
+  rcases hmem with h0' | h9
+  · exact absurd h0' h0
+  · have hh : ¬ (((RoundMove.roundMove c).run j X).state = 1
+        ∨ ((RoundMove.roundMove c).run j X).state = 2) := by omega
+    simpa only [TM.halted, RoundMove.roundMove] using hh
+
+/-- `mulU` 相位（交接态 `9` = 接受态）。 -/
+def phMul : Phase where
+  M := MulU.mulU
+  out := 9
+  hblank := rfl
+  idle := fun L g R => TM.step_of_halted MulU.mulU (Or.inl rfl)
+
+/-- `roundMove c` 相位（交接态 `0`，在 `0` 上自旋）。 -/
+def phMove (c : ℕ) : Phase where
+  M := RoundMove.roundMove c
+  out := 0
+  hblank := rfl
+  idle := fun L g R => by
+    have hδ : (RoundMove.roundMove c).δ 0 g = (0, g, Dir.stay) := by
+      have h1 : ¬ ((0 : ℕ) = 9) := by decide
+      have h2 : (0 : ℕ) < 10 := by decide
+      simp only [RoundMove.roundMove, RoundMove.rmδ, h1, h2, if_false, if_true]
+    have hnh : ¬ (RoundMove.roundMove c).halted ⟨0, L, g, R⟩ := by
+      simp only [TM.halted, RoundMove.roundMove]; omega
+    rw [TM.step, if_neg hnh, hδ]
+    show (RoundMove.roundMove c).move 0 L g R Dir.stay = ⟨0, L, g, R⟩
+    simp [TM.move]
+
+/-- `addU` 相位（交接态 `9` = 接受态）。 -/
+def phAdd : Phase where
+  M := AddU.addU
+  out := 9
+  hblank := rfl
+  idle := fun L g R => TM.step_of_halted AddU.addU (Or.inl rfl)
+
+/-- 模板重发相位（= `roundMove n`，交接态 `0`）。 -/
+def phReemit (n : ℕ) : Phase := phMove n
+
+/-- `decU` 相位（交接态 `4` = 接受态）。 -/
+def phDec : Phase where
+  M := TranscodeU.decU
+  out := 4
+  hblank := rfl
+  idle := fun L g R => TM.step_of_halted TranscodeU.decU (Or.inl rfl)
+
 end EvalPolyChain
 end PvsNP
 
