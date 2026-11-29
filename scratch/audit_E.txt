@@ -67,3 +67,15 @@ example ×3 — unit=4 / cost=10 / run 10 步逐格核对（真跑）
   用 lake env lean -o 重建该模块 olean 后解决。
 * 实测坑：嵌套 Sum 状态空间要 set_option synthInstance.maxSize 2000，否则 DecidableEq StepB.Qone 合成失败。
 * E3 五段方案漏「走回锚点」一段 → 记入 scratch/diff_E4.md。
+
+# ---- E5 · PvsNP/BridgeFull.lean 审计（2026-11-29，接 3a9340a） ----
+# 格式：名字 — 说明
+
+PvsNP.BridgeFull.bridge_run — 逐字（入口 oneStepOut 带子 → 出口 oneStepIn 带子），步数 oneStepSteps+1+bridgeSteps；不需要 PadEq
+PvsNP.BridgeFull.bridge_noHalt — bridge_run 第二分量；整趟不撞 bridgeTM 停机态
+PvsNP.BridgeFull.bridge_hlink — LoopSpec.step_run/step_safe 形状；⚠ 参数族 vs 定机：真循环还需查表机把 (mn,kn) 从带子解出
+PvsNP.BridgeFull.brP1..brP6 + *_run — 六段阶梯（A..F），全部 run ∧ nohalt
+PvsNP.BridgeFull.stageE1 — 修：签名加 (hkn : kn+2≤W)；hta pe 改定向 congrArg（原 rw [← htape] 两边都重写）
+PvsNP.BridgeFull.oneStepOut_right_eq_brIn — 入口带子逐字对账
+PvsNP.BridgeFull.brOutRight_eq_oneStepIn — 出口带子逐字对账（A' = A ++ [(a,false)]）
+decide — backLen 4 0 0 = 24；bridgeSteps 4 0 0 = 54；54 步真跑落接受态

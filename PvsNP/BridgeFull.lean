@@ -474,7 +474,7 @@ theorem leftBy_run_state (K : ℕ) (i : ℕ) (hi : i < K) (L : List ΓL) (a : Γ
     have hc : (leftBy K).reject.val = K + 1 := rfl
     rw [h, hc] at hst; omega
 
-/-! ## 5. 串机：从最里层（E2 ▸ F）往上"
+/-! ## 5. 串机：从最里层（E2 ▸ F）往上
 
 台阶口径：每层引理都带「累计左文」参数 `Xd`（第 F 段入口时头左侧、`o` 以左的那段），
 总长度都是 `backLen`；出口右文逐层长出一段。最外层（`brP1`）不需要任何左文前提。 -/
