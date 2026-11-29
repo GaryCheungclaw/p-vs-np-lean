@@ -876,5 +876,36 @@ theorem unaryPrinter_ready {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool)
   · intro j hj
     exact writeTM_noHalt (encWord m (l.flatMap CodeBits.unary)) hW x j hj
 
+/-- **整链判定（一元打印机版）**：把 `unaryPrinter_ready` 喂进 D1 的
+`chainFront_accept_iff` —— 复合机「打印机 ▸ 整链」从 `TM.init x` 能到接受态
+⟺ 存在长度 `m` 的候选被 `B` 拒绝。 -/
+theorem unaryPrinter_chain_accept_iff {Qb : Type} [DecidableEq Qb]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (m : ℕ)
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (hl : l ≠ []) {x : List Bool} (hm : 1 ≤ m)
+    {b : ℕ} (hclean : PvsNP.EnumLoop.CleanHaltsPTB B m b 1) :
+    (∃ T : ℕ,
+        (((encInputTM m (l.flatMap CodeBits.unary)).seq
+          (PvsNP.EnumChain.chainTM B l.length)).run T
+          (((encInputTM m (l.flatMap CodeBits.unary)).seq
+            (PvsNP.EnumChain.chainTM B l.length)).init x)).state
+        = ((encInputTM m (l.flatMap CodeBits.unary)).seq
+            (PvsNP.EnumChain.chainTM B l.length)).accept)
+      ↔ (∃ (t : ℕ) (s : List Bool), s.length = m ∧
+          B.run t (PvsNP.EnumLoop.homeBlanks B.start s 1) = PvsNP.EnumLoop.homeBlanks B.reject s 1) :=
+  chainFront_accept_iff (unaryPrinter_ready B l m) hblank hne hsA hsR hl trivial hm hclean
+
+/-! ## 17. 判据输出（公理白名单） -/
+
+#print axioms writeTM_run
+#print axioms writeTM_run_exact
+#print axioms writeTM_noHalt
+#print axioms encInputTM_run
+#print axioms encInputTM_seq_run
+#print axioms encInputTM_seq_space
+#print axioms unaryPrinter_ready
+#print axioms unaryPrinter_chain_accept_iff
+
 end UnaryPrinter
 end PvsNP
