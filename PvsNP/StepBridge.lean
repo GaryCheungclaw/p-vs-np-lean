@@ -589,7 +589,7 @@ theorem fillW_run (W : ℕ) (hW : 0 < W) (c : List ΓL) (hc : c.length = W) (tai
       = ⟨⟨W, by omega⟩, c.reverse ++ L, b, R⟩ := by
   have h := fillW_run_ge W hW c hc 0 tail (by omega) L a b R
   have hWc : W = c.length := hc.symm
-  have h0 : (0 : Fin (W + 2)) = ⟨0, by omega⟩ := rfl
+  have h0 : (0 : Fin (W + 2)) = ⟨0, by omega⟩ := Fin.ext rfl
   simpa only [Nat.sub_zero, List.take_zero, List.reverse_nil, List.nil_append,
     hWc, List.take_length, h0] using h
 
@@ -638,7 +638,7 @@ theorem fillL_run (W : ℕ) (hW : 0 < W) (c : List ΓL) (hc : c.length = W) (Ys 
       = ⟨⟨W, by omega⟩, L, t, c.reverse ++ R⟩ := by
   have h := fillL_run_ge W hW c hc 0 Ys (by omega) t L a R
   have hWc : W = c.length := hc.symm
-  have h0 : (0 : Fin (W + 2)) = ⟨0, by omega⟩ := rfl
+  have h0 : (0 : Fin (W + 2)) = ⟨0, by omega⟩ := Fin.ext rfl
   simpa only [Nat.sub_zero, List.take_zero, List.reverse_nil, List.nil_append,
     hWc, List.take_length, h0] using h
 
