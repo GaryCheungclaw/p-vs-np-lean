@@ -38,6 +38,20 @@ D26 的断点：`fuseTM` 是 `iterStep` 的逐字复合，缺一台**真状态�
   * `d=2, c=2`：`hz hz hw hw` → `hw hw hz hz`（ferry 16 + fin 6）
   * 中途 7 步不停机。
 
+## 2b. 一般定理（本轮后段补上，全绿）
+
+* `ferry_run P K Q hd T`：**一个 ferry**，任意已交付前缀 `P`（全 `hk1`）、任意空白段
+  `K`（全 `hz`）、`Q ≠ []`：`⟨0, P ++ hz :: hz :: K ++ hw :: Q⟩` →
+  `⟨0, P ++ hk1 :: hz :: K ++ hz :: Q⟩`，步数 `2|P| + 2|K| + 7 = 2j + 2d + 3`
+  （`d = |K|+2`）。
+* `fin_run P Z'`：`⟨3, hk1 :: P ++ hz :: Z'⟩` → `⟨4, hw^{|P|+1} ++ hz :: Z'⟩`，`2|P| + 4` 步。
+* `cross_run_c1 K Q`：**`c = 1`、任意距离 `d = |K|+2` 的整趟**：
+  `hz^{d} ++ hw :: Q` → `hw :: hz^{d} ++ Q`（`fin_run ∘ ferry_run`，经 `enterFin` 换相）。
+  **这是任务里"跨空白搬块"的可证一般形**：块从深 `d` 处搬到近端，中间空白一格不动、
+  总格数不变、读头回原位。
+* 辅：`stepA_hz_run` / `stepC_hd_run` / `run_one`（一格的 `run 1` 版）、
+  `walkB_rep` / `walkD_rep` / `walkE_rep`（`replicate` 步数版）。
+
 ## 3. 步数（诚实口径：`O(c² + c·d)`，不是 `O(c+d)`）
 
 * ferry（`j` = 已交付格数、`d` = 距离）= `2j + 2d + 3`（**两遍**走距离：去 + 回）；
@@ -96,8 +110,13 @@ eraseWalk : ∀ (K : List ΓH), (∀ x ∈ K, x = hz) → ∀ (P : List ΓH) (hd
 
 ## 6. 剩下什么（下一棒）
 
-1. `seek_run` + `eraseWalk` + 6 相拼接 ⇒ 一般位的 `ferry_run`（`j`、`d` 任意，`d ≥ 2`）
-   与 `c` 条迭代 `ferryN`（`c ≤ m`），再 `cross_fin_run`，合成 `cross_run`；
+1. **`c` 条迭代 `ferryN`**（`ferry_run` 已证，只差把 `j` 条串起来）：`ferry_run` 的出口
+   `P ++ hk1 :: hz :: K ++ hz :: Q` 要当下一条的入口 `P' ++ hz :: hz :: K' ++ hw :: Q'`
+   —— 需要把 `K ++ hz :: Q` 泛成 `hz :: K' ++ hw :: Q'`（`K' = K`、`Q' = Q`、`P' = P ++ [hk1]`），
+   即一次 `List.append_assoc`/`replicate` 规范化。之后 `cross_run` = `fin_run ∘ ferryN^{c}`。
+   **注意**：ferry 出口状态是 0、finalize 入口是 3，所以整趟是 `fin_run ∘ enterFin ∘ ferry^c`
+   （`enterFin` 换相，见 `cross_run_c1` 的写法）；写成"一条 `run` 到底"需要机器自己在
+   最后一条 ferry 后切相（现在的 5 态表做不到区分"最后一条"，故用显式换相）。
 2. `singleTM`：把 `fuseTM` 三相（`mulU` / `roundMove`+`addU` / `tmplReemit`）+ 本相
    合成一台单状态表。状态数估计：`mulU` 10（`accept 9 / reject 99`）、`addU` 10、
    `roundMove` ~7（`accept 1 / reject 2`）、`tmplReemit` ~6，加本机 5 ⇒ **约 40–45 个状态**；

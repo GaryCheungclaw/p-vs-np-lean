@@ -361,3 +361,9 @@ delta_lt（q<5 → δ 状态<5）+ run_lt + cross_noHalt（不误停）
 decide：d=2,c=1（ferry 7 + fin 4）/ d=3,c=1（ferry 9 + fin 4）/ d=2,c=2（ferry 16 + fin 6）→ 块搬到近端、格数不变
 步数（诚实）：ferry j = 2j+2d+3；c 条 = c²+2cd+2c；finalize = 2c+2；总 = c²+2cd+4c+2 = O(c²+cd)
 剩：①一般 j/d 的 ferry 定理（相序已定，见 NOTES_D27_CROSS.md §4 表；障碍只剩 eraseWalk 的 append 形状）②singleTM 单状态表合并（相表 + 状态数估计）③d=1 的省一步变体
+== D27 追加 ==
+ferry_run（一般 |P|、|K|，2|P|+2|K|+7 步）+ fin_run（2|P|+4 步）+ cross_run_c1（c=1 任意距离整趟）全绿
+关键踩坑（记给下一棒）：rw 匹配是**语法级**的，`a ++ b :: c ++ d` 会解析成 `a ++ ((b::c) ++ d)`，
+所以定理语句里的括号形态必须和相表推导出来的形态逐字一致；`show` 里改写 `j+1` 会误伤 RHS 的
+`replicate (j+1)`；一格的相用 `run_one`（= rfl）+ 单步引理。
+剩：ferryN 的 c 条串接（形状泛化一次即可）+ singleTM 单状态表合并

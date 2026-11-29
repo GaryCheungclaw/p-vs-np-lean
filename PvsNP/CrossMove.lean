@@ -355,5 +355,165 @@ theorem decide_cross_noHalt :
     ¬ crossTM.halted (crossTM.run 7 ⟨0, [hz, hz, hw], hx, []⟩) := by
   decide
 
+/-! ## 6. 一般位的 ferry（相表 §4 的证明骨架） -/
+
+/-- 相一（seek）：从读头原位上往深走，跳过已交付的 `hk1^j`，停在第一格空白 `hz`。 -/
+theorem seek_run : ∀ (P : List ΓH), (∀ x ∈ P, x = hk1) →
+    ∀ (y : ΓH) (S : List ΓH) (hd : ΓH) (T : List ΓH),
+      hd ≠ hk1 → hd ≠ hz →
+      crossTM.run (P.length + 1) ⟨0, P ++ y :: S, hd, T⟩
+        = ⟨0, S, y, P.reverse ++ hd :: T⟩
+  | [], _, y, S, hd, T, h1, h2 => by
+    show crossTM.step ⟨0, y :: S, hd, T⟩ = ⟨0, S, y, hd :: T⟩
+    rw [stepA_hd _ _ _ _ h1 h2]
+  | a :: P', hP, y, S, hd, T, h1, h2 => by
+    have ha : a = hk1 := hP a (by simp)
+    subst ha
+    show crossTM.run (P'.length + 1) (crossTM.step ⟨0, hk1 :: (P' ++ y :: S), hd, T⟩)
+      = ⟨0, S, y, (hk1 :: P').reverse ++ hd :: T⟩
+    rw [stepA_hd _ _ _ _ h1 h2]
+    rw [walk0 P' (fun x hx => hP x (by simp [hx])) y S (hd :: T)]
+    simp [List.reverse_cons, List.append_assoc]
+
+/-- 相四（擦 + 回程的空白段）：带一方块上，读头在块头 `hw`，右带前方是一段 `hz`。
+擦掉块头（`hw ↦ hz`，格还在），然后带着它右行穿过那段空白，落位在 `hd` 前。 -/
+theorem eraseWalk : ∀ (K : List ΓH), (∀ x ∈ K, x = hz) →
+    ∀ (P : List ΓH) (hd : ΓH) (T : List ΓH),
+      crossTM.run (K.length + 1) ⟨1, P, hw, K ++ hd :: T⟩
+        = ⟨2, K.reverse ++ hz :: P, hd, T⟩
+  | [], _, P, hd, T => by
+    show crossTM.step ⟨1, P, hw, hd :: T⟩ = ⟨2, hz :: P, hd, T⟩
+    rw [stepB_hw]
+  | a :: K', hK, P, hd, T => by
+    have ha : a = hz := hK a (by simp)
+    subst ha
+    show crossTM.run (K'.length + 1) (crossTM.step ⟨1, P, hw, hz :: (K' ++ hd :: T)⟩)
+      = ⟨2, (hz :: K').reverse ++ hz :: P, hd, T⟩
+    rw [stepB_hw]
+    rw [walkC_hz K' (fun x hx => hK x (by simp [hx])) (hz :: P) hd T]
+    simp [List.reverse_cons, List.append_assoc]
+
+/-- 一格的 `run 1` 版（方便按相拼接）。 -/
+theorem stepA_hz_run (b : ΓH) (P : List ΓH) (T : List ΓH) :
+    crossTM.run 1 ⟨0, b :: P, hz, T⟩ = ⟨1, P, b, hk1 :: T⟩ := by
+  rw [TM.run]; rw [TM.run]; exact stepA_hz b P T
+
+theorem stepC_hd_run (P : List ΓH) (hd : ΓH) (T : List ΓH)
+    (h1 : hd ≠ hz) (h2 : hd ≠ hk1) :
+    crossTM.run 1 ⟨2, P, hd, T⟩ = ⟨0, P, hd, T⟩ := by
+  rw [TM.run]; rw [TM.run]; exact stepC_hd P hd T h1 h2
+
+/-- 一段列表全是 `hk1` / `hz` / `hw`。 -/
+theorem mem_hk1 (j : ℕ) : ∀ x, x ∈ List.replicate j hk1 → x = hk1 := by
+  intro x hx; rw [List.mem_replicate] at hx; exact hx.2
+
+theorem mem_hz (j : ℕ) : ∀ x, x ∈ List.replicate j hz → x = hz := by
+  intro x hx; rw [List.mem_replicate] at hx; exact hx.2
+
+theorem mem_hw (j : ℕ) : ∀ x, x ∈ List.replicate j hw → x = hw := by
+  intro x hx; rw [List.mem_replicate] at hx; exact hx.2
+
+/-- **一个 ferry**（列表步数版）：把深 `d = |K|+2` 处的块打印一格到近端（`hk1`），
+块少一格、空白段原样保留。步数 `2|P| + 2|K| + 7 = 2j + 2d + 3`。 -/
+theorem ferry_run (P K : List ΓH) (hP : ∀ x, x ∈ P → x = hk1) (hK : ∀ x, x ∈ K → x = hz)
+    (Q : List ΓH) (hd : ΓH) (T : List ΓH)
+    (h1 : hd ≠ hk1) (h2 : hd ≠ hz) (h3 : hd ≠ hw) (hQ : Q ≠ []) :
+    crossTM.run ((P.length + 1) + (1 + ((K.length + 1)
+        + (((K.reverse ++ [hz]).length + 1) + ((P.reverse.length + 1) + 1)))))
+      ⟨0, P ++ hz :: (hz :: (K ++ hw :: Q)), hd, T⟩
+      = ⟨0, P ++ hk1 :: (hz :: (K ++ hz :: Q)), hd, T⟩ := by
+  -- 相一：seek
+  rw [TM.run_add]
+  rw [seek_run P hP hz (hz :: (K ++ hw :: Q)) hd T h1 h2]
+  -- 相二：交付
+  rw [TM.run_add]
+  rw [stepA_hz_run]
+  -- 相三：walkB 到块头
+  rw [TM.run_add]
+  rw [walkB K hK Q (hk1 :: (P.reverse ++ hd :: T))]
+  -- 相四：擦块 + 空白段回程
+  rw [show K.reverse ++ hz :: (hk1 :: (P.reverse ++ hd :: T))
+      = (K.reverse ++ [hz]) ++ (hk1 :: (P.reverse ++ hd :: T)) from by simp]
+  rw [TM.run_add]
+  rw [eraseWalk (K.reverse ++ [hz]) (fun x hx => by
+        rw [List.mem_append] at hx
+        rcases hx with h | h
+        · simp only [List.mem_reverse] at h; exact hK x h
+        · simp only [List.mem_singleton] at h; exact h) Q hk1 (P.reverse ++ hd :: T)]
+  simp only [List.reverse_append, List.reverse_singleton, List.reverse_reverse, List.singleton_append]
+  -- 相五：跳过已交付区
+  rw [show ((hz :: K) ++ (hz :: Q)) = hz :: (K ++ hz :: Q) from by simp]
+  rw [TM.run_add]
+  rw [walkC_hk1 P.reverse (fun x hx => hP x (by simpa using hx)) (hz :: (K ++ hz :: Q)) hd T]
+  simp only [List.reverse_reverse]
+  -- 相六：落位
+  rw [stepC_hd_run (P ++ hk1 :: (hz :: (K ++ hz :: Q))) hd T h2 h1]
+
+/-- `walkE` 的 `replicate` 版（步数直接 `n + 1`）。 -/
+theorem walkE_rep (n : ℕ) (P : List ΓH) (hd : ΓH) (T : List ΓH) :
+    crossTM.run (n + 1) ⟨4, P, hw, List.replicate n hw ++ hd :: T⟩
+      = ⟨4, List.replicate n hw ++ hw :: P, hd, T⟩ := by
+  have h := walkE (List.replicate n hw) (mem_hw n) P hd T
+  simpa using h
+
+/-- `walkD` 的 `replicate` 版（步数直接 `n + 1`）。 -/
+theorem walkD_rep (n : ℕ) (x : ΓH) (S T : List ΓH) :
+    crossTM.run (n + 1) ⟨3, List.replicate n hk1 ++ x :: S, hk1, T⟩
+      = ⟨3, S, x, List.replicate (n + 1) hw ++ T⟩ := by
+  have h := walkD (List.replicate n hk1) (mem_hk1 n) x S T
+  simpa using h
+
+/-- `walkB` 的 `replicate` 版。 -/
+theorem walkB_rep (n : ℕ) (S T : List ΓH) :
+    crossTM.run (n + 1) ⟨1, List.replicate n hz ++ hw :: S, hz, T⟩
+      = ⟨1, S, hw, List.replicate n hz ++ hz :: T⟩ := by
+  have h := walkB (List.replicate n hz) (mem_hz n) S T
+  simpa using h
+
+/-- `run 1 = step`。 -/
+theorem run_one (c : Cfg ℕ ΓH) : crossTM.run 1 c = crossTM.step c := rfl
+
+/-- **finalize**：把 `hk1^{|P|+1}` 洗回 `hw^{|P|+1}`，空白段 `hz :: Z'` 原样，回位。
+步数 `2|P| + 4 = 2c + 2`。 -/
+theorem fin_run (P : List ΓH) (hP : ∀ x, x ∈ P → x = hk1) (Z' : List ΓH)
+    (hd : ΓH) (T : List ΓH) (h1 : hd ≠ hk1) (h2 : hd ≠ hz) :
+    crossTM.run (1 + ((P.length + 1) + (1 + (P.length + 1))))
+      ⟨3, hk1 :: (P ++ hz :: Z'), hd, T⟩
+      = ⟨4, List.replicate (P.length + 1) hw ++ hz :: Z', hd, T⟩ := by
+  rw [TM.run_add, run_one]
+  rw [stepD_hd _ _ _ _ h1 h2]
+  rw [TM.run_add]
+  rw [walkD P hP hz Z' (hd :: T)]
+  rw [TM.run_add]
+  rw [show List.replicate (P.length + 1) hw ++ hd :: T
+      = hw :: (List.replicate P.length hw ++ hd :: T) from by
+    rw [List.replicate_succ, List.cons_append]]
+  rw [run_one, stepD_hz]
+  rw [walkE_rep P.length (hz :: Z') hd T]
+  rw [rep_append_cons P.length hw (hz :: Z')]
+
+/-- 相位切换（ferry → finalize）：只改状态。 -/
+def enterFin (X : Cfg ℕ ΓH) : Cfg ℕ ΓH := ⟨3, X.left, X.head, X.right⟩
+
+/-- **`cross_run`（`c = 1`，距离 `d = |K| + 2` 的一般形）**：
+`hz^{|K|+2} ++ hw :: Q` → `hw :: hz^{|K|+2} ++ Q`，**中间空白一格不动、格数不变**；
+步数 `2|K| + 7 + 4 = 2d + 3 + (2·1+2)`。 -/
+theorem cross_run_c1 (K : List ΓH) (hK : ∀ x, x ∈ K → x = hz) (Q : List ΓH)
+    (hd : ΓH) (T : List ΓH) (h1 : hd ≠ hk1) (h2 : hd ≠ hz) (h3 : hd ≠ hw)
+    (hQ : Q ≠ []) :
+    crossTM.run (1 + ((([] : List ΓH).length + 1) + (1 + (([] : List ΓH).length + 1))))
+        (enterFin (crossTM.run ((([] : List ΓH).length + 1) + (1 + ((K.length + 1)
+            + (((K.reverse ++ [hz]).length + 1)
+              + ((([] : List ΓH).reverse.length + 1) + 1)))))
+          ⟨0, ([] : List ΓH) ++ hz :: (hz :: (K ++ hw :: Q)), hd, T⟩))
+      = ⟨4, hw :: (hz :: (K ++ hz :: Q)), hd, T⟩ := by
+  have e1 := ferry_run ([] : List ΓH) K (by intro x hx; simp at hx) hK Q hd T h1 h2 h3 hQ
+  have e2 := fin_run ([] : List ΓH) (by intro x hx; simp at hx) (K ++ hz :: Q) hd T h1 h2
+  rw [e1]
+  show crossTM.run (1 + ((([] : List ΓH).length + 1) + (1 + (([] : List ΓH).length + 1))))
+      ⟨3, hk1 :: (([] : List ΓH) ++ hz :: (K ++ hz :: Q)), hd, T⟩ = _
+  rw [e2]
+  rfl
+
 end CrossMove
 end PvsNP
