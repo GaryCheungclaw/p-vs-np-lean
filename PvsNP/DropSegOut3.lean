@@ -833,5 +833,74 @@ theorem drop_demo_zero :
     dropTM.run 2 ⟨(0, DPh.start), [hctr], hk1, hw :: [ho]⟩
       = ⟨(0, DPh.halt), [hz, hctr], hw, [ho]⟩ := by decide
 
+/-! ## 8. 落位：`dcode`/`g'` 两块从 `q'` 块外侧删掉（落地形） -/
+
+theorem hctr_ne_ho : hctr ≠ ho := by decide
+
+theorem hctr_ne_hz : hctr ≠ hz := by decide
+
+theorem hk1_ne_ho : hk1 ≠ ho := by decide
+
+theorem hk1_ne_hz : hk1 ≠ hz := by decide
+
+theorem hctr_ne_hw : hctr ≠ hw := by decide
+
+theorem hk1_ne_hw : hk1 ≠ hw := by decide
+
+theorem hctr_notMem_delBlk (dcode g' : ℕ) : hctr ∉ delBlk dcode g' := by
+  simp [delBlk, hctr_ne_ho, hctr_ne_hz]
+
+theorem hk1_notMem_delBlk (dcode g' : ℕ) : hk1 ∉ delBlk dcode g' := by
+  simp [delBlk, hk1_ne_ho, hk1_ne_hz]
+
+theorem hctr_notMem_ho (n : ℕ) : hctr ∉ List.replicate n ho := by
+  simp [hctr_ne_ho]
+
+theorem hk1_notMem_ho (n : ℕ) : hk1 ∉ List.replicate n ho := by
+  simp [hk1_ne_ho]
+
+theorem hctr_notMem_regionRight (W g' q' : ℕ) (d : Dir) (rest : List ΓH)
+    (h : hctr ∉ rest) : hctr ∉ regionRight W g' q' d rest := by
+  cases d <;> simp [regionRight, h, hctr_ne_ho, hctr_ne_hz, hctr_ne_hw]
+
+theorem hk1_notMem_regionRight (W g' q' : ℕ) (d : Dir) (rest : List ΓH)
+    (h : hk1 ∉ rest) : hk1 ∉ regionRight W g' q' d rest := by
+  cases d <;> simp [regionRight, h, hk1_ne_ho, hk1_ne_hz, hk1_ne_hw]
+
+/-- **删格落地形**：`out3` 出口带上（`out3_split`：整带 = `hz :: delBlk ++ (ho^q' ++ T)`），
+`dcode`、`g'` 两块（连同两个 `z` 分隔，共 `dcode+g'+2` 格）被抹成空白；
+`q'` 块及其外侧（`ho^q' ++ T`）**一字不动**，空白 `hz^m` 落在 `hctr` 之外（带子深端）。
+读头不动、右带原样 —— 即「交给 `regionRight` 要的形」的那一步。 -/
+theorem drop_out3_landing (q' g' dcode p₀ : ℕ) (T : List ΓH)
+    (hT : hctr ∉ T) (hTk : hk1 ∉ T) (x : ΓH) (r : List ΓH) :
+    dropTM.run (iterSteps (delBlk dcode g').length (delBlk dcode g').length
+        (List.replicate q' ho ++ T).length + 2)
+      ⟨((delBlk dcode g').length, DPh.start),
+        delBlk dcode g' ++ (List.replicate q' ho ++ T ++ hctr :: List.replicate p₀ hz),
+        hk1, x :: r⟩
+      = ⟨(0, DPh.halt),
+          hz :: (List.replicate q' ho ++ T
+            ++ hctr :: List.replicate (p₀ + (delBlk dcode g').length) hz), x, r⟩ := by
+  have hA : hctr ∉ List.replicate q' ho ++ T := by
+    simp only [List.mem_append, not_or]
+    exact ⟨hctr_notMem_ho q', hT⟩
+  have hAk : hk1 ∉ List.replicate q' ho ++ T := by
+    simp only [List.mem_append, not_or]
+    exact ⟨hk1_notMem_ho q', hTk⟩
+  exact drop_run _ _ hA hAk (hctr_notMem_delBlk dcode g') (hk1_notMem_delBlk dcode g') p₀ x r
+
+/-- 落地形 + 右带：`A` 直接取 `regionRight W g' q' d rest`（参数区一字不动）。 -/
+theorem drop_regionRight_landing (W g' q' m p₀ : ℕ) (d : Dir) (rest M : List ΓH)
+    (hrest : hctr ∉ rest) (hrestk : hk1 ∉ rest)
+    (hM : hctr ∉ M) (hMk : hk1 ∉ M) (x : ΓH) (r : List ΓH) :
+    dropTM.run (iterSteps M.length M.length (regionRight W g' q' d rest).length + 2)
+      ⟨(M.length, DPh.start),
+        M ++ (regionRight W g' q' d rest ++ hctr :: List.replicate p₀ hz), hk1, x :: r⟩
+      = ⟨(0, DPh.halt),
+          hz :: (regionRight W g' q' d rest
+            ++ hctr :: List.replicate (p₀ + M.length) hz), x, r⟩ :=
+  drop_run _ _ (hctr_notMem_regionRight W g' q' d rest hrest)
+    (hk1_notMem_regionRight W g' q' d rest hrestk) hM hMk p₀ x r
+
 end DropSegOut3
 end PvsNP
