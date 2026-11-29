@@ -218,4 +218,67 @@ theorem chainL_aux (d : ℕ) (O : List Bool → Bool) :
       simp only [Fin.mk.injEq]; exact h1
     rw [h2, hst]
 
+/-- 写 cnt 链一步（`d ≤ q.val < 2d` 且 `q.val + 1 < 2d`）：写 `c1` 右移。 -/
+theorem chainW_step (d : ℕ) (q : Fin (3 * d + 46)) (h1 : d ≤ q.val) (h2 : q.val < 2 * d)
+    (h3 : q.val + 1 < 2 * d) (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) :
+    (emitPowTM d).ostep O ⟨⟨q, l, c0, b :: R⟩, []⟩
+      = ⟨⟨⟨q.val + 1, by omega⟩, c1 :: l, b, R⟩, []⟩ := by
+  have hacc : ((emitPowTM d).accept).val = 2 * d + 41 := rfl
+  have hrj : ((emitPowTM d).reject).val = 2 * d + 42 := rfl
+  have hask : ((emitPowTM d).ask).val = 2 * d + 40 := rfl
+  have hne1 : q ≠ (emitPowTM d).accept := by
+    intro he; have h := congrArg Fin.val he; simp only [hacc] at h; omega
+  have hne2 : q ≠ (emitPowTM d).reject := by
+    intro he; have h := congrArg Fin.val he; simp only [hrj] at h; omega
+  have hne3 : q ≠ (emitPowTM d).ask := by
+    intro he; have h := congrArg Fin.val he; simp only [hask] at h; omega
+  have hh : ¬ (emitPowTM d).halted ⟨q, l, c0, b :: R⟩ := by
+    simp only [TM.halted]
+    rintro (h | h)
+    · exact hne1 h
+    · exact hne2 h
+  have hδ : (emitPowTM d).δ q c0 = (⟨q.val + 1, by omega⟩, c1, Dir.right) := by
+    simp only [emitPowTM]
+    rw [dif_neg (by omega : ¬ q.val < d), dif_pos h2, if_neg (by omega : q.val + 1 ≠ 2 * d)]
+  have hwr : (emitPowTM d).wr q c0 = none := by
+    simp only [emitPowTM]
+    rw [if_pos (by omega : q.val < 2 * d + 45), if_neg (by omega : q.val ≠ 2 * d + 38),
+      if_neg (by omega : q.val ≠ 2 * d + 39)]
+  simp only [OTM.ostep, hh, hne3, if_false, OTM.plain, TM.step, hδ, hwr,
+    Option.toList_none, List.append_nil]
+  rfl
+
+/-- 写 cnt 链：从 `⟨d+i⟩` 走 `j` 步（`i+j+1 ≤ d`），把 `c1` 写到左边。 -/
+theorem chainW_aux (d : ℕ) (O : List Bool → Bool) :
+    ∀ (j i : ℕ) (hij : i + j + 1 ≤ d) (hz : d + i + j < 3 * d + 46)
+      (q : Fin (3 * d + 46)) (hq : q.val = d + i) (l R : List Γ₅),
+      (emitPowTM d).orun O j ⟨⟨q, l, c0, List.replicate (j + 1) c0 ++ R⟩, []⟩
+        = ⟨⟨⟨d + i + j, hz⟩, List.replicate j c1 ++ l, c0, c0 :: R⟩, []⟩ := by
+  intro j
+  induction j with
+  | zero =>
+    intro i _ hz q hq l R
+    exact congrArg (fun z => (⟨⟨z, l, c0, c0 :: R⟩, []⟩ : OCfg (Fin (3 * d + 46)) Γ₅))
+      (Fin.ext (by simp only [Fin.val_mk]; omega))
+  | succ n ih =>
+    intro i hi hz q hq l R
+    have hq1 : q.val + 1 < 2 * d := by omega
+    have hq2 : d ≤ q.val := by omega
+    have hq3 : q.val < 2 * d := by omega
+    have hr : List.replicate (n + 1 + 1) c0 ++ R = c0 :: (List.replicate (n + 1) c0 ++ R) := by
+      simp [List.replicate_succ]
+    rw [hr]
+    show (emitPowTM d).orun O n
+      ((emitPowTM d).ostep O ⟨⟨q, l, c0, c0 :: (List.replicate (n + 1) c0 ++ R)⟩, []⟩) = _
+    rw [chainW_step d q hq2 hq3 hq1 O l c0 (List.replicate (n + 1) c0 ++ R)]
+    have hz' : d + (i + 1) + n < 3 * d + 46 := by omega
+    rw [ih (i + 1) (by omega) hz' ⟨q.val + 1, by omega⟩ (by simp only [Fin.val_mk]; omega) (c1 :: l) R]
+    have hst : (⟨d + (i + 1) + n, hz'⟩ : Fin (3 * d + 46)) = ⟨d + i + (n + 1), hz⟩ :=
+      Fin.ext (by simp only [Fin.val_mk]; omega)
+    have h2 : List.replicate n c1 ++ c1 :: l = List.replicate (n + 1) c1 ++ l := by
+      rw [List.replicate_succ']
+      simp [List.append_assoc]
+    rw [hst, h2]
+
 end PvsNP
+
