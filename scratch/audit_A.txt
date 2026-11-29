@@ -84,3 +84,33 @@ PvsNP.RoundLoopFull.loopRound_demo  -- decide 真机复验（W=2,a=b=0，18 步�
 #print axioms PvsNP.RoundLoopFull.loopRound_swap
 #print axioms PvsNP.RoundLoopFull.loopK_run
 #print axioms PvsNP.RoundLoopFull.loopRound_demo
+
+-- ============================================================================
+-- A4 线登记行（2026-11-29，P33）：区域复位机 RoundRegionReset
+-- 文件：PvsNP/RoundRegionReset.lean（只 lake env lean 验过：零 error/零 sorry/零 admit）
+-- ============================================================================
+PvsNP.RoundRegionReset.rstTM            -- 9 态复位机：headcell a ++ cell b ↦ cell a ++ headcell b（W/a/b 不进状态）
+PvsNP.RoundRegionReset.reset_run        -- ① 主定理（逐字搬区，头回墙 hs、左带 L 不变）
+PvsNP.RoundRegionReset.reset_out_shape  -- ①′ 出口带形
+PvsNP.RoundRegionReset.reset_noWrite    -- ①″ 复位机不写任何新符号（只抹旧标记、补新标记）
+PvsNP.RoundRegionReset.rst_noHalt       -- ② 全程不停机（rstSteps 之内状态 ≠ fin/≠ bad）
+PvsNP.RoundRegionReset.reset_noHalt     -- ②′ 对外名
+PvsNP.RoundRegionReset.reset_space      -- ③ 空间中性
+PvsNP.RoundRegionReset.reset_demo       -- ④ W=2 的 decide 小实例（12 步真跑）
+PvsNP.RoundRegionReset.seqTripTM        -- ⑤ TM.seq 直连：swapRigTM.seq rstTM
+PvsNP.RoundRegionReset.seqTrip_run      -- ⑤′ 一圈：入口区逐字回到入口区，落 inr fin
+PvsNP.RoundRegionReset.loop2TM          -- ⑥ 单台接缝机（回合 accept → 复位起点；复位 accept → 回合起点）
+PvsNP.RoundRegionReset.trip2_run        -- ⑥′ 一圈真机：trip2Steps 步后带回入口形与入口标签
+PvsNP.RoundRegionReset.trip2Steps_eq    -- ⑥″ 步数闭式 4·nL + 6·W + 19
+PvsNP.RoundRegionReset.loopK_family_run -- ⑦ k 圈族版（右带 reg : ℕ → List ΓH 逐圈给）
+PvsNP.RoundRegionReset.loopK_trip2_run  -- ⑦′ K 圈真机：K·trip2Steps 步后带子逐字不动
+PvsNP.RoundRegionReset.loopK_trip2_family -- ⑦″ 族版实例
+PvsNP.RoundRegionReset.swapRig_nh       -- ⑧ 自带副本（本 checkout 的 RoundLoopFull.olean 落后于源码）
+
+#print axioms PvsNP.RoundRegionReset.reset_run
+#print axioms PvsNP.RoundRegionReset.reset_noHalt
+#print axioms PvsNP.RoundRegionReset.trip2_run
+#print axioms PvsNP.RoundRegionReset.loopK_family_run
+#print axioms PvsNP.RoundRegionReset.loopK_trip2_run
+#print axioms PvsNP.RoundRegionReset.seqTrip_run
+#print axioms PvsNP.RoundRegionReset.reset_demo
