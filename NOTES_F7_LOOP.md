@@ -29,42 +29,62 @@ F6 的 `askSingle` 整趟落 `⟨Sum.inr 1, [], ans, r'⟩`：状态 `1` 是写�
 
 公理：`{propext, Quot.sound, Classical.choice}`。
 
-## 3. 多 ask：能接上，但**每圈长一格**（重要）
+## 3. 多 ask：真做了**两圈**（`askPair_run`），且发现每圈 +1 格
 
-`askRound.seq askRound` 真能跑：`decide` 小例（`oneAsk` + `idleAcc`，输入 `[true]`）
+**接缝**：`askRound.accept = 写回可续态 1`，所以 `TM.seq` 能交接 ——
+`askPair := askRound.seq askRound`，`seq` 在第 8 步接受后 1 步把带子交给第二台机入口
+`Sum.inr (Sum.inl (Sum.inl 0))`。
 
-* 第 8 步：第一问完（`Sum.inr 1`，带子 `⟨[], true, [true]⟩`）；
-* 第 9 步：`seq` 交接进第二台机入口 `Sum.inr (Sum.inl (Sum.inl 0))`；
-* 第 17 步：第二问也完，落 `Sum.inr (Sum.inr 1)`，带子 `⟨[], true, [true, true]⟩`。
+**任意起始格局版**（这一棒的关键新增，之前 F6 全链都是 `M.init x` 入口）：
 
-⚠️ **带子每圈涨 1 格**：一轮的语义是「把 `头格 + 右带` 当查询块搬到右边、跑子机、写回」，
-所以一轮把 `⟨[], a, r⟩` 变成 `⟨[], ans, a :: r⟩` —— `|right|` +1。N 圈后
-`cells = 1 + |x| + N`（线性，仍可入 PSPACE 账，但**不能再说「循环不涨格」**）。
+| 名字 | 内容 |
+|---|---|
+| `hang_detect_prov_from` | 检测段出处（`c : Cfg Q Γ` 任意起步） |
+| `hang_pre_run_from` / `hangHalt_pre_run_from` | `t+1+(k+2)` 步到 `pending`（任意起步） |
+| `hangHalt_run_from` | `t+1+(k+2)+(1+b+1)` 步落 `Ctl.acc`（任意起步） |
+| `hangHalt_noHalt_from` | 到 `t+1+(k+2)+(1+b)` 步都不落停机态（任意起步） |
+| `askRound_run_from` | **一问整趟（任意起步）**：`⟨inl (inl c.state), c.left, c.head, c.right⟩` → `⟨inr 1, [], ans, r'⟩` |
+| `askRound_noHalt_from` | 一问在 `T-1` 步内不落 accept/reject |
+| `askRound_init_eq` | `(askRound).init x = ⟨inl (inl (M.init x).state), ...⟩` |
+| **`askPair_run`** | **两圈一台机**：总步数 `T₁ + 1 + T₂`（`Tⱼ = (tⱼ+1+(kⱼ+2)+(1+bⱼ+1))+1+1`）落 `⟨inr (inr 1), [], ans, r''⟩` |
+| **`askPair_space`** | 两圈出口格数 `= 1 + |r''|` |
 
-**循环的精确不变量（给下一棒）**：每圈
-`⟨inl (inl M.start), [], a, r⟩ --T--> ⟨inl (inr 1), [], ans, a :: r⟩`，
-`T = (t+1+(k+2)+(1+b+1))+1+1`，其中 `t` 是内层机从 `⟨M.start,[],a,r⟩` 首进 `ask` 的步数、
-`k = 0`（左带空）、`b` 子机步数。
+第二圈的假设用 `∀ r'` 打包（`h₂ : ∀ r', (M 从 ⟨M.start,[],ans,r'⟩ 起 t₂ 步进 ask 的全部前提) ∧ ...`），
+因为 `r'` 是第一圈跑完才知道的余带。
+
+### ⚠️ 带子每圈涨 1 格（重要发现）
+
+一轮的语义是「把 `头格 + 右带` 当查询块搬到右边、跑子机、写回」，所以一轮把
+`⟨[], a, r⟩` 变成 `⟨[], ans, a :: r⟩` —— `|right|` +1。N 圈后 `cells = 1 + |x| + N`
+（线性，仍可入 PSPACE 账，但**不能再说「循环不涨格」**——`askLoop_space` 那种说法是错的，
+所以这一棒**没有**写它，只给精确的 `1 + |r''|` + decide 小例里看得见的 +1）。
+
+`decide` 小例（`oneAsk` + `idleAcc`，输入 `[true]`）：
+第 8 步 `Sum.inr 1` / 带子 `⟨[], true, [true]⟩`；第 9 步交接；第 17 步 `Sum.inr (Sum.inr 1)` /
+带子 `⟨[], true, [true, true]⟩`。
 
 ## 4. 还剩什么（诚实）
 
-- ❌ **`askRound_run_from`（任意起始格局版）没做**：`askRound_run` 及 F6 全链都以 `M.init x`
-  为入口，第 2 圈的入口是 `⟨[], ans, a::r⟩`，**不是** `M.init` 形（`init` 要求头是 `M.inp b`）。
-  需要的引理：把 `hang_detect_prov` / `hangHalt_pre_run` / `hangHalt_noHalt` 三处的
-  `(M.init x)` 换成任意 `c`（`c.state = M.start`、`c.left = []`）。
-  好消息：**底层全是任意格局版**（`AskHang.run_mirror` / `run_to_scan` / `scan_run` /
-  `run_emb` / `run_dispatch_sub` 都吃 `c` 或 `r'`），只有 `AskHang.hang_pre_run` 是 init 形，
-  它自己的证明里 init 只用了一次平凡的 `cases x <;> rfl`。所以这三处是**机械换壳**（~130 行），
-  不涉及新数学。
-- ❌ N 圈（`N > 2`）没做：接缝公式已对上（每圈 `T` + 交接 1），缺的就是上面那条 `_from`。
-- ❌ 自指那步（decider 喂回自己）、`SliceGap`/`CollapseFinal` 接线没碰（同 F5/F6 §7）。
+- ❌ **N 圈通用**（`N > 2`）没做：两圈的所有零件都齐了，剩下的只是「按 ℕ 递归把 `seq` 叠起来」
+  的簿记——状态类型随 `N` 嵌套（`loopState 0 = S₀`、`loopState (n+1) = loopState n ⊕ S₀`），
+  递归定理要带一族 `(tⱼ, kⱼ, bⱼ)` 数据。**没有新数学**，是纯工程。
+  更省事的做法：单状态空间 + 圈数计数（`Fin (N+1) × ((Q ⊕ Ctl Qs) ⊕ Fin 4)`，`δ` 在
+  `Sum.inr 1` 处把计数 +1 并回到 `inl (inl M.start)`，计数满则接受），
+  需要补「跨半步」的单步引理。
 - ❌ `|z| ≤ n^e + e`（查询长有界）仍是调用方假设（同 F5/F6 §7）。
+- ❌ 自指那步（decider 喂回自己）、`SliceGap`/`CollapseFinal` 接线没碰（同 F5/F6 §7）。
+- ⚠️ `askSingleDecider` 的 `_accepts` 是「界够就判真」+「换名不改判定」两条，
+  **不是** F5 `askDecider_accepts` 那种「无 ask 分支与内层机逐位相同」——因为 `askRound`
+  的语义是「问一答就接受」，不问就永远不接受，跟内层机的判定本来就不是一回事。
 
 ## 5. 名字清单（给下一棒 grep）
 
 `PvsNP.AskLoop`：`writeAnsAcc` · `writeAnsAcc_run_one` · `writeAnsAcc_noHalt_zero` · `askRound` ·
 `askRound_run` · `askRound_space` · `eState` · `askSingleDecider` · `askSingleDecider_k/m` ·
 `askSingleDecider_run` · `askSingleDecider_accepts_reindex` · `acceptsInSpaceBound_of_run` ·
-`askSingleDecider_accepts` · `Smoke`（4 条 decide 小例）
+`askSingleDecider_accepts` · `mapEmb_inl_cfg` · `hang_detect_prov_from` · `hang_pre_run_from` ·
+`hangHalt_pre_run_from` · `hangHalt_run_from` · `hangHalt_noHalt_from` · `askRound_run_from` ·
+`askRound_init_eq` · `askRound_noHalt_from` · `askPair_run` · `askPair_space` · `Smoke`（4 条 decide）
 
 验证：`export PATH="$HOME/.elan/bin:$PATH" && lake env lean PvsNP/AskLoop.lean`（零报错）。
+公理：`propext` / `Quot.sound` / `Classical.choice`（无 sorryAx）。

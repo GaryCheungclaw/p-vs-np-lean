@@ -335,6 +335,420 @@ example : ((askRound AskDevice.Smoke.oneAsk 2 AskWriteBack.Smoke.idleAcc true).s
 
 end Smoke
 
+/-! ## 4. 任意起始格局版（多 ask 循环的接缝：第二圈入口不是 `init` 形） -/
+
+section FromConfig
+
+variable {Q Γ Qs : Type} [DecidableEq Q] [DecidableEq Γ] [DecidableEq Qs]
+variable (M : TM Q Γ) (ask : Q) (S : TM Qs Γ)
+
+/-- `mapEmb` 在 `Sum.inl` 起点上就是恒等（带子原样）。 -/
+theorem mapEmb_inl_cfg (c : Cfg Q Γ) :
+    AskSingle.mapEmb (⟨Sum.inl c.state, c.left, c.head, c.right⟩ : Cfg (Q ⊕ AskHang.Ctl Qs) Γ)
+      = ⟨Sum.inl c.state, c.left, c.head, c.right⟩ := rfl
+
+/-- 检测段出处（任意起始格局）：到 `t+1+(k+2)` 步为止 `hang` 避开四个换相点。 -/
+theorem hang_detect_prov_from (c : Cfg Q Γ) (t k : ℕ)
+    (h : ∀ i < t, (M.run i c).state ≠ ask ∧ ¬ M.halted (M.run i c))
+    (hask : (M.run t c).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t c).left, a ≠ M.blank)
+    (hlen : (M.run t c).left.length = k)
+    (hhead : (M.run t c).head ≠ M.blank) :
+    ∀ i < t + 1 + (k + 2),
+      ((AskHang.hang M ask S).run i ⟨Sum.inl c.state, c.left, c.head, c.right⟩).state
+        ≠ Sum.inl M.accept ∧
+      ((AskHang.hang M ask S).run i ⟨Sum.inl c.state, c.left, c.head, c.right⟩).state
+        ≠ Sum.inl M.reject ∧
+      ((AskHang.hang M ask S).run i ⟨Sum.inl c.state, c.left, c.head, c.right⟩).state
+        ≠ Sum.inr (AskHang.Ctl.sub S.accept) ∧
+      ((AskHang.hang M ask S).run i ⟨Sum.inl c.state, c.left, c.head, c.right⟩).state
+        ≠ Sum.inr (AskHang.Ctl.sub S.reject) := by
+  intro i hi
+  have hmir := AskHang.run_to_scan M ask S t c h hask hacc hrej
+  by_cases hit : i ≤ t
+  · have hrun := AskHang.run_mirror M ask S i c (fun j hj => h j (by omega))
+    have hacc_i : (M.run i c).state ≠ M.accept := by
+      rcases Nat.lt_or_eq_of_le hit with hlt | heq
+      · exact fun hh => (h i hlt).2 (Or.inl hh)
+      · subst heq; rw [hask]; exact hacc
+    have hrej_i : (M.run i c).state ≠ M.reject := by
+      rcases Nat.lt_or_eq_of_le hit with hlt | heq
+      · exact fun hh => (h i hlt).2 (Or.inr hh)
+      · subst heq; rw [hask]; exact hrej
+    rw [hrun]
+    exact ⟨fun hh => hacc_i (Sum.inl.inj hh), fun hh => hrej_i (Sum.inl.inj hh),
+      fun hh => Sum.inl_ne_inr hh, fun hh => Sum.inl_ne_inr hh⟩
+  · have ht1 : t + 1 ≤ i := by omega
+    have hscan : ((AskHang.hang M ask S).run i
+        ⟨Sum.inl c.state, c.left, c.head, c.right⟩).state = Sum.inr AskHang.Ctl.scan := by
+      rcases Nat.eq_or_lt_of_le ht1 with heq | hlt
+      · subst heq; rw [hmir]
+      · obtain ⟨j, hj⟩ : ∃ j, i = (t + 1) + j := ⟨i - (t + 1), by omega⟩
+        subst hj
+        rw [TM.run_add (M := AskHang.hang M ask S) (t + 1) j, hmir]
+        have hjl : j ≤ (M.run t c).left.length + 1 := by rw [hlen]; omega
+        exact AskSingle.scan_state_le M ask S (M.run t c).left (M.run t c).head
+          (M.run t c).right hbuf hhead j hjl
+    rw [hscan]
+    exact ⟨fun hh => Sum.inr_ne_inl hh, fun hh => Sum.inr_ne_inl hh,
+      fun hh => AskSingle.scan_ne_sub S.accept hh, fun hh => AskSingle.scan_ne_sub S.reject hh⟩
+
+/-- 检测段（`hang`，任意起始格局）：`t+1+(k+2)` 步后停在 `pending`。 -/
+theorem hang_pre_run_from (c : Cfg Q Γ) (t k : ℕ)
+    (h : ∀ i < t, (M.run i c).state ≠ ask ∧ ¬ M.halted (M.run i c))
+    (hask : (M.run t c).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t c).left, a ≠ M.blank)
+    (hlen : (M.run t c).left.length = k)
+    (hhead : (M.run t c).head ≠ M.blank) :
+    ∃ r', (AskHang.hang M ask S).run (t + 1 + (k + 2))
+        ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = ⟨Sum.inr AskHang.Ctl.pending, [], M.blank, r'⟩ := by
+  have hs := AskHang.run_to_scan M ask S t c h hask hacc hrej
+  rw [TM.run_add (M := AskHang.hang M ask S) (t + 1) (k + 2), hs, ← hlen]
+  exact AskHang.scan_run M ask S _ _ _ hbuf hhead
+
+/-- 检测段（`hangHalt`，任意起始格局）：`t+1+(k+2)` 步后停在 `Ctl.pending`。 -/
+theorem hangHalt_pre_run_from (hbl : M.blank = S.blank) (c : Cfg Q Γ) (t k : ℕ)
+    (h : ∀ i < t, (M.run i c).state ≠ ask ∧ ¬ M.halted (M.run i c))
+    (hask : (M.run t c).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t c).left, a ≠ M.blank)
+    (hlen : (M.run t c).left.length = k)
+    (hhead : (M.run t c).head ≠ M.blank) :
+    ∃ r', (AskSingle.hangHalt M ask S).run (t + 1 + (k + 2))
+        ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+      = ⟨Sum.inr AskSingle.Ctl.pending, [], M.blank, r'⟩ := by
+  obtain ⟨r', hpre⟩ := hang_pre_run_from M ask S c t k h hask hacc hrej hbuf hlen hhead
+  refine ⟨r', ?_⟩
+  rw [show (⟨Sum.inl c.state, c.left, c.head, c.right⟩ : Cfg (Q ⊕ AskSingle.Ctl Qs) Γ)
+      = AskSingle.mapEmb (⟨Sum.inl c.state, c.left, c.head, c.right⟩ :
+          Cfg (Q ⊕ AskHang.Ctl Qs) Γ) from (mapEmb_inl_cfg c).symm,
+    AskSingle.run_emb M ask S hbl ⟨Sum.inl c.state, c.left, c.head, c.right⟩ (t + 1 + (k + 2))
+      (fun j hj => hang_detect_prov_from M ask S c t k h hask hacc hrej hbuf hlen hhead j hj),
+    hpre]
+  rfl
+
+/-- **主定理（任意起始格局）**：`t+1+(k+2)+(1+b+1)` 步落 `Ctl.acc`。 -/
+theorem hangHalt_run_from (hbl : M.blank = S.blank) (c : Cfg Q Γ) (t k b : ℕ)
+    (h : ∀ i < t, (M.run i c).state ≠ ask ∧ ¬ M.halted (M.run i c))
+    (hask : (M.run t c).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t c).left, a ≠ M.blank)
+    (hlen : (M.run t c).left.length = k)
+    (hhead : (M.run t c).head ≠ M.blank)
+    (hb : ∀ (r' : List Γ) (i : ℕ), i < b →
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.accept ∧
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.reject)
+    (hbacc : ∀ r' : List Γ, (S.run b ⟨S.start, [], M.blank, r'⟩).state = S.accept) :
+    ∃ r' : List Γ,
+      (AskSingle.hangHalt M ask S).run (t + 1 + (k + 2) + (1 + b + 1))
+          ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+        = ⟨Sum.inr AskSingle.Ctl.acc, (S.run b ⟨S.start, [], M.blank, r'⟩).left,
+            (S.run b ⟨S.start, [], M.blank, r'⟩).head,
+            (S.run b ⟨S.start, [], M.blank, r'⟩).right⟩ := by
+  obtain ⟨r', hpre⟩ :=
+    hangHalt_pre_run_from M ask S hbl c t k h hask hacc hrej hbuf hlen hhead
+  refine ⟨r', ?_⟩
+  rw [show t + 1 + (k + 2) + (1 + b + 1) = (t + 1 + (k + 2)) + (1 + b + 1) by omega,
+    TM.run_add, hpre]
+  rw [show 1 + b + 1 = (1 + b) + 1 by omega,
+    AskHang.run_succ (M := AskSingle.hangHalt M ask S) (1 + b),
+    AskSingle.run_dispatch_sub M ask S hbl r' b (hb r'), hbacc r', AskSingle.step_accept M ask S]
+
+/-- 不停机（任意起始格局，不含最后换相）。 -/
+theorem hangHalt_noHalt_from (hbl : M.blank = S.blank) (c : Cfg Q Γ) (t k b : ℕ)
+    (h : ∀ i < t, (M.run i c).state ≠ ask ∧ ¬ M.halted (M.run i c))
+    (hask : (M.run t c).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t c).left, a ≠ M.blank)
+    (hlen : (M.run t c).left.length = k)
+    (hhead : (M.run t c).head ≠ M.blank)
+    (hb : ∀ (r' : List Γ) (i : ℕ), i < b →
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.accept ∧
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.reject) :
+    ∀ i ≤ t + 1 + (k + 2) + (1 + b),
+      ¬ (AskSingle.hangHalt M ask S).halted
+        ((AskSingle.hangHalt M ask S).run i ⟨Sum.inl c.state, c.left, c.head, c.right⟩) := by
+  intro i hi
+  by_cases hi1 : i ≤ t + 1 + (k + 2)
+  · rw [show (⟨Sum.inl c.state, c.left, c.head, c.right⟩ : Cfg (Q ⊕ AskSingle.Ctl Qs) Γ)
+        = AskSingle.mapEmb (⟨Sum.inl c.state, c.left, c.head, c.right⟩ :
+            Cfg (Q ⊕ AskHang.Ctl Qs) Γ) from (mapEmb_inl_cfg c).symm,
+      AskSingle.run_emb M ask S hbl ⟨Sum.inl c.state, c.left, c.head, c.right⟩ i
+        (fun j hj => hang_detect_prov_from M ask S c t k h hask hacc hrej hbuf hlen hhead j (by omega))]
+    rintro (hh | hh)
+    · exact AskSingle.emb_ne_acc _ hh
+    · exact AskSingle.emb_ne_rej _ hh
+  · obtain ⟨r', hpre⟩ :=
+      hangHalt_pre_run_from M ask S hbl c t k h hask hacc hrej hbuf hlen hhead
+    have hpreM : (AskSingle.hangHalt M ask S).run (t + 1 + (k + 2))
+        ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+        = ⟨Sum.inr AskSingle.Ctl.pending, [], M.blank, r'⟩ := hpre
+    obtain ⟨j, hj⟩ : ∃ j, i = (t + 1 + (k + 2)) + (1 + j) :=
+      ⟨i - (t + 1 + (k + 2)) - 1, by omega⟩
+    subst hj
+    rw [TM.run_add, hpreM]
+    have hjle : j ≤ b := by omega
+    rw [AskSingle.run_dispatch_sub M ask S hbl r' j (fun m hm => hb r' m (by omega))]
+    exact AskSingle.not_halted_sub M ask S (S.run j ⟨S.start, [], M.blank, r'⟩).state _ _ _
+
+/-- **一问整趟（任意起始格局）**：多 ask 循环每圈的接缝。 -/
+theorem askRound_run_from (c : Cfg Q Γ) (t k b : ℕ) (ans : Γ)
+    (h : ∀ i < t, (M.run i c).state ≠ ask ∧ ¬ M.halted (M.run i c))
+    (hask : (M.run t c).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t c).left, a ≠ M.blank)
+    (hlen : (M.run t c).left.length = k)
+    (hhead : (M.run t c).head ≠ M.blank)
+    (hbl : M.blank = S.blank)
+    (hb : ∀ (r' : List Γ) (i : ℕ), i < b →
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.accept ∧
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.reject)
+    (hrest : ∀ r' : List Γ, S.run b ⟨S.start, [], M.blank, r'⟩ = ⟨S.accept, [], M.blank, r'⟩) :
+    ∃ r' : List Γ,
+      (askRound M ask S ans).run ((t + 1 + (k + 2) + (1 + b + 1)) + 1 + 1)
+          ⟨Sum.inl (Sum.inl c.state), c.left, c.head, c.right⟩
+        = ⟨Sum.inr (1 : Fin 4), [], ans, r'⟩ := by
+  obtain ⟨r', hrun⟩ :=
+    hangHalt_run_from M ask S hbl c t k b h hask hacc hrej hbuf hlen hhead hb
+      (fun r' => by rw [hrest r'])
+  have hexit : (AskSingle.hangHalt M ask S).run (t + 1 + (k + 2) + (1 + b + 1))
+      ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+        = ⟨Sum.inr AskSingle.Ctl.acc, [], M.blank, r'⟩ := by
+    rw [hrun]
+    simp only [hrest r']
+  have hnoHalt :=
+    hangHalt_noHalt_from M ask S hbl c t k b h hask hacc hrej hbuf hlen hhead hb
+  have hM : ∀ i < t + 1 + (k + 2) + (1 + b + 1),
+      ((AskSingle.hangHalt M ask S).run i ⟨Sum.inl c.state, c.left, c.head, c.right⟩).state
+        ≠ (AskSingle.hangHalt M ask S).accept ∧
+      ((AskSingle.hangHalt M ask S).run i ⟨Sum.inl c.state, c.left, c.head, c.right⟩).state
+        ≠ (AskSingle.hangHalt M ask S).reject := by
+    intro i hi
+    have hi' : i ≤ t + 1 + (k + 2) + (1 + b) := by omega
+    exact ⟨fun hh => hnoHalt i hi' (Or.inl hh), fun hh => hnoHalt i hi' (Or.inr hh)⟩
+  have hN : ∀ i < 1,
+      ((writeAnsAcc ans M.blank).run i
+        ⟨(writeAnsAcc ans M.blank).start, [], M.blank, r'⟩).state
+          ≠ (writeAnsAcc ans M.blank).accept ∧
+      ((writeAnsAcc ans M.blank).run i
+        ⟨(writeAnsAcc ans M.blank).start, [], M.blank, r'⟩).state
+          ≠ (writeAnsAcc ans M.blank).reject := by
+    intro i hi
+    have hi0 : i = 0 := by omega
+    subst hi0
+    exact ⟨fun hh => writeAnsAcc_noHalt_zero ans M.blank [] M.blank r' (Or.inl hh),
+      fun hh => writeAnsAcc_noHalt_zero ans M.blank [] M.blank r' (Or.inr hh)⟩
+  have hseq := TM.seq_run_accept_from' (M := AskSingle.hangHalt M ask S)
+    (N := writeAnsAcc ans M.blank) (hbl := rfl)
+    (⟨Sum.inl c.state, c.left, c.head, c.right⟩ : Cfg (Q ⊕ AskSingle.Ctl Qs) Γ)
+    ⟨Sum.inr AskSingle.Ctl.acc, [], M.blank, r'⟩ hexit hM rfl 1 hN
+  refine ⟨r', ?_⟩
+  simp only [askRound]
+  exact hseq
+
+end FromConfig
+
+/-! ## 5. 循环（两圈版）：`askPair = askRound.seq askRound` + 真步数 -/
+
+section Pair
+
+variable {Q Γ Qs : Type} [DecidableEq Q] [DecidableEq Γ] [DecidableEq Qs]
+variable (M : TM Q Γ) (ask : Q) (S : TM Qs Γ)
+
+/-- `askRound` 的入口形（`init` 之于 `M.init x`）。 -/
+theorem askRound_init_eq (x : List Bool) (ans : Γ) :
+    (askRound M ask S ans).init x
+      = ⟨Sum.inl (Sum.inl (M.init x).state), (M.init x).left, (M.init x).head,
+          (M.init x).right⟩ := by
+  cases x <;> rfl
+
+/-- **一问的不停机（任意起始格局）**：`T-1` 步内不落 `inr 1`（accept）/`inr 3`（reject）。 -/
+theorem askRound_noHalt_from (c : Cfg Q Γ) (t k b : ℕ) (ans : Γ)
+    (h : ∀ i < t, (M.run i c).state ≠ ask ∧ ¬ M.halted (M.run i c))
+    (hask : (M.run t c).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf : ∀ a ∈ (M.run t c).left, a ≠ M.blank)
+    (hlen : (M.run t c).left.length = k)
+    (hhead : (M.run t c).head ≠ M.blank)
+    (hbl : M.blank = S.blank)
+    (hb : ∀ (r' : List Γ) (i : ℕ), i < b →
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.accept ∧
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.reject)
+    (hrest : ∀ r' : List Γ, S.run b ⟨S.start, [], M.blank, r'⟩ = ⟨S.accept, [], M.blank, r'⟩) :
+    ∀ i < (t + 1 + (k + 2) + (1 + b + 1)) + 1 + 1,
+      ((askRound M ask S ans).run i
+        ⟨Sum.inl (Sum.inl c.state), c.left, c.head, c.right⟩).state
+        ≠ (askRound M ask S ans).accept ∧
+      ((askRound M ask S ans).run i
+        ⟨Sum.inl (Sum.inl c.state), c.left, c.head, c.right⟩).state
+        ≠ (askRound M ask S ans).reject := by
+  intro i hi
+  have hnoHalt := hangHalt_noHalt_from M ask S hbl c t k b h hask hacc hrej hbuf hlen hhead hb
+  simp only [askRound]
+  by_cases h1 : i ≤ t + 1 + (k + 2) + (1 + b + 1)
+  · rw [TM.seq_run_inl_from (M := AskSingle.hangHalt M ask S) (N := writeAnsAcc ans M.blank)
+      ⟨Sum.inl c.state, c.left, c.head, c.right⟩ i
+      (fun j hj => ⟨fun hh => hnoHalt j (by omega) (Or.inl hh),
+        fun hh => hnoHalt j (by omega) (Or.inr hh)⟩)]
+    exact ⟨fun hh => Sum.inl_ne_inr hh, fun hh => Sum.inl_ne_inr hh⟩
+  · have hi2 : i = (t + 1 + (k + 2) + (1 + b + 1)) + 1 := by omega
+    subst hi2
+    obtain ⟨r₀, hrun₀⟩ :=
+      hangHalt_run_from M ask S hbl c t k b h hask hacc hrej hbuf hlen hhead hb
+        (fun r' => by rw [hrest r'])
+    have hexit : (AskSingle.hangHalt M ask S).run (t + 1 + (k + 2) + (1 + b + 1))
+        ⟨Sum.inl c.state, c.left, c.head, c.right⟩ = ⟨Sum.inr AskSingle.Ctl.acc, [], M.blank, r₀⟩ := by
+      rw [hrun₀]
+      simp only [hrest r₀]
+    have hrun' : ((AskSingle.hangHalt M ask S).seq (writeAnsAcc ans M.blank)).run
+        (t + 1 + (k + 2) + (1 + b + 1))
+        ⟨Sum.inl (Sum.inl c.state), c.left, c.head, c.right⟩
+        = ⟨Sum.inl (Sum.inr AskSingle.Ctl.acc), [], M.blank, r₀⟩ := by
+      rw [TM.seq_run_inl_from (M := AskSingle.hangHalt M ask S) (N := writeAnsAcc ans M.blank)
+        ⟨Sum.inl c.state, c.left, c.head, c.right⟩ (t + 1 + (k + 2) + (1 + b + 1))
+        (fun j hj => ⟨fun hh => hnoHalt j (by omega) (Or.inl hh),
+          fun hh => hnoHalt j (by omega) (Or.inr hh)⟩)]
+      simp only [hexit]
+    rw [TM.run_succ (M := (AskSingle.hangHalt M ask S).seq (writeAnsAcc ans M.blank)) _, hrun',
+      show (⟨Sum.inl (Sum.inr AskSingle.Ctl.acc), [], M.blank, r₀⟩ :
+          Cfg ((Q ⊕ AskSingle.Ctl Qs) ⊕ Fin 4) Γ)
+        = ⟨Sum.inl (AskSingle.hangHalt M ask S).accept, [], M.blank, r₀⟩ from rfl,
+      TM.seq_step_accept]
+    exact ⟨by simp [TM.seq, writeAnsAcc], by simp [TM.seq, writeAnsAcc]⟩
+
+end Pair
+
+section PairRun
+
+variable {Q Γ Qs : Type} [DecidableEq Q] [DecidableEq Γ] [DecidableEq Qs]
+variable (M : TM Q Γ) (ask : Q) (S : TM Qs Γ)
+
+set_option maxHeartbeats 1000000 in
+/-- **两圈循环（一台机器真跑）**：第一圈从 `init x` 起（`askRound_run`）、
+`seq` 交接 1 步、第二圈从「答案格 + 余带」起（`askRound_run_from`）。
+总步数 `T₁ + 1 + T₂`，`Tⱼ = (tⱼ+1+(kⱼ+2)+(1+bⱼ+1))+1+1`。 -/
+theorem askPair_run (x : List Bool) (t₁ k₁ b₁ : ℕ) (ans : Γ)
+    (h₁ : ∀ i < t₁, (M.run i (M.init x)).state ≠ ask ∧ ¬ M.halted (M.run i (M.init x)))
+    (hask₁ : (M.run t₁ (M.init x)).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf₁ : ∀ a ∈ (M.run t₁ (M.init x)).left, a ≠ M.blank)
+    (hlen₁ : (M.run t₁ (M.init x)).left.length = k₁)
+    (hhead₁ : (M.run t₁ (M.init x)).head ≠ M.blank)
+    (hbl : M.blank = S.blank)
+    (hb₁ : ∀ (r' : List Γ) (i : ℕ), i < b₁ →
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.accept ∧
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.reject)
+    (hrest₁ : ∀ r' : List Γ, S.run b₁ ⟨S.start, [], M.blank, r'⟩ = ⟨S.accept, [], M.blank, r'⟩)
+    (t₂ k₂ b₂ : ℕ)
+    (h₂ : ∀ r' : List Γ,
+      (∀ i < t₂, (M.run i ⟨M.start, [], ans, r'⟩).state ≠ ask ∧
+        ¬ M.halted (M.run i ⟨M.start, [], ans, r'⟩)) ∧
+      (M.run t₂ ⟨M.start, [], ans, r'⟩).state = ask ∧
+      (∀ a ∈ (M.run t₂ ⟨M.start, [], ans, r'⟩).left, a ≠ M.blank) ∧
+      (M.run t₂ ⟨M.start, [], ans, r'⟩).left.length = k₂ ∧
+      (M.run t₂ ⟨M.start, [], ans, r'⟩).head ≠ M.blank)
+    (hb₂ : ∀ (r' : List Γ) (i : ℕ), i < b₂ →
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.accept ∧
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.reject)
+    (hrest₂ : ∀ r' : List Γ, S.run b₂ ⟨S.start, [], M.blank, r'⟩ = ⟨S.accept, [], M.blank, r'⟩) :
+    ∃ r'' : List Γ,
+      ((askRound M ask S ans).seq (askRound M ask S ans)).run
+          ((((t₁ + 1 + (k₁ + 2) + (1 + b₁ + 1)) + 1 + 1)) + 1 +
+            (((t₂ + 1 + (k₂ + 2) + (1 + b₂ + 1)) + 1 + 1)))
+          (((askRound M ask S ans).seq (askRound M ask S ans)).init x)
+        = ⟨Sum.inr (Sum.inr (1 : Fin 4)), [], ans, r''⟩ := by
+  -- 第一圈
+  obtain ⟨r', hrun₁⟩ :=
+    askRound_run M ask S x t₁ k₁ b₁ h₁ hask₁ hacc hrej hbuf₁ hlen₁ hhead₁ hbl hb₁ hrest₁ ans
+  -- 第二圈（入口 = 答案格 + 余带）
+  obtain ⟨r'', hrun₂⟩ :=
+    askRound_run_from M ask S ⟨M.start, [], ans, r'⟩ t₂ k₂ b₂ ans (h₂ r').1 (h₂ r').2.1
+      hacc hrej (h₂ r').2.2.1 (h₂ r').2.2.2.1 (h₂ r').2.2.2.2 hbl hb₂ hrest₂
+  have hrun₂' : (askRound M ask S ans).run (((t₂ + 1 + (k₂ + 2) + (1 + b₂ + 1)) + 1 + 1))
+      ⟨(askRound M ask S ans).start, [], ans, r'⟩ = ⟨Sum.inr (1 : Fin 4), [], ans, r''⟩ := hrun₂
+  -- 第一圈不停机
+  have hM : ∀ i < ((t₁ + 1 + (k₁ + 2) + (1 + b₁ + 1)) + 1 + 1),
+      ((askRound M ask S ans).run i ((askRound M ask S ans).init x)).state
+        ≠ (askRound M ask S ans).accept ∧
+      ((askRound M ask S ans).run i ((askRound M ask S ans).init x)).state
+        ≠ (askRound M ask S ans).reject := by
+    intro i hi
+    rw [askRound_init_eq M ask S x ans]
+    exact askRound_noHalt_from M ask S (M.init x) t₁ k₁ b₁ ans h₁ hask₁ hacc hrej hbuf₁ hlen₁
+      hhead₁ hbl hb₁ hrest₁ i hi
+  -- 第二圈不停机
+  have hN : ∀ i < ((t₂ + 1 + (k₂ + 2) + (1 + b₂ + 1)) + 1 + 1),
+      ((askRound M ask S ans).run i ⟨(askRound M ask S ans).start, [], ans, r'⟩).state
+        ≠ (askRound M ask S ans).accept ∧
+      ((askRound M ask S ans).run i ⟨(askRound M ask S ans).start, [], ans, r'⟩).state
+        ≠ (askRound M ask S ans).reject := by
+    intro i hi
+    exact askRound_noHalt_from M ask S ⟨M.start, [], ans, r'⟩ t₂ k₂ b₂ ans (h₂ r').1
+      (h₂ r').2.1 hacc hrej (h₂ r').2.2.1 (h₂ r').2.2.2.1 (h₂ r').2.2.2.2 hbl hb₂ hrest₂ i hi
+  have hseq := TM.seq_run_accept_from' (M := askRound M ask S ans) (N := askRound M ask S ans)
+    (hbl := rfl) ((askRound M ask S ans).init x) ⟨Sum.inr (1 : Fin 4), [], ans, r'⟩
+    hrun₁ hM rfl (((t₂ + 1 + (k₂ + 2) + (1 + b₂ + 1)) + 1 + 1)) hN
+  refine ⟨r'', ?_⟩
+  have hstart : ((askRound M ask S ans).seq (askRound M ask S ans)).init x
+      = ⟨Sum.inl ((askRound M ask S ans).init x).state, ((askRound M ask S ans).init x).left,
+          ((askRound M ask S ans).init x).head, ((askRound M ask S ans).init x).right⟩ := by
+    cases x <;> rfl
+  rw [hstart, hseq]
+  simp only [hrun₂']
+
+end PairRun
+
+section PairSpace
+
+variable {Q Γ Qs : Type} [DecidableEq Q] [DecidableEq Γ] [DecidableEq Qs]
+variable (M : TM Q Γ) (ask : Q) (S : TM Qs Γ)
+
+set_option maxHeartbeats 1000000 in
+/-- **两圈的空间账**：出口格数 `= 1 + |r''|`，且 `|r''| = |r'| + 1`（第二圈把答案格留下）——
+即**每圈 +1 格**。这里只给「出口格数 = 1 + |r''|」与「第二圈入口右带 = 第一圈出口右带」两条。 -/
+theorem askPair_space (x : List Bool) (t₁ k₁ b₁ : ℕ) (ans : Γ)
+    (h₁ : ∀ i < t₁, (M.run i (M.init x)).state ≠ ask ∧ ¬ M.halted (M.run i (M.init x)))
+    (hask₁ : (M.run t₁ (M.init x)).state = ask)
+    (hacc : ask ≠ M.accept) (hrej : ask ≠ M.reject)
+    (hbuf₁ : ∀ a ∈ (M.run t₁ (M.init x)).left, a ≠ M.blank)
+    (hlen₁ : (M.run t₁ (M.init x)).left.length = k₁)
+    (hhead₁ : (M.run t₁ (M.init x)).head ≠ M.blank)
+    (hbl : M.blank = S.blank)
+    (hb₁ : ∀ (r' : List Γ) (i : ℕ), i < b₁ →
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.accept ∧
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.reject)
+    (hrest₁ : ∀ r' : List Γ, S.run b₁ ⟨S.start, [], M.blank, r'⟩ = ⟨S.accept, [], M.blank, r'⟩)
+    (t₂ k₂ b₂ : ℕ)
+    (h₂ : ∀ r' : List Γ,
+      (∀ i < t₂, (M.run i ⟨M.start, [], ans, r'⟩).state ≠ ask ∧
+        ¬ M.halted (M.run i ⟨M.start, [], ans, r'⟩)) ∧
+      (M.run t₂ ⟨M.start, [], ans, r'⟩).state = ask ∧
+      (∀ a ∈ (M.run t₂ ⟨M.start, [], ans, r'⟩).left, a ≠ M.blank) ∧
+      (M.run t₂ ⟨M.start, [], ans, r'⟩).left.length = k₂ ∧
+      (M.run t₂ ⟨M.start, [], ans, r'⟩).head ≠ M.blank)
+    (hb₂ : ∀ (r' : List Γ) (i : ℕ), i < b₂ →
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.accept ∧
+      (S.run i ⟨S.start, [], M.blank, r'⟩).state ≠ S.reject)
+    (hrest₂ : ∀ r' : List Γ, S.run b₂ ⟨S.start, [], M.blank, r'⟩ = ⟨S.accept, [], M.blank, r'⟩) :
+    ∃ r'' : List Γ,
+      ((askRound M ask S ans).seq (askRound M ask S ans)).run
+          ((((t₁ + 1 + (k₁ + 2) + (1 + b₁ + 1)) + 1 + 1)) + 1 +
+            (((t₂ + 1 + (k₂ + 2) + (1 + b₂ + 1)) + 1 + 1)))
+          (((askRound M ask S ans).seq (askRound M ask S ans)).init x)
+        = ⟨Sum.inr (Sum.inr (1 : Fin 4)), [], ans, r''⟩ ∧
+      AskSpace.cells (((askRound M ask S ans).seq (askRound M ask S ans)).run
+          ((((t₁ + 1 + (k₁ + 2) + (1 + b₁ + 1)) + 1 + 1)) + 1 +
+            (((t₂ + 1 + (k₂ + 2) + (1 + b₂ + 1)) + 1 + 1)))
+          (((askRound M ask S ans).seq (askRound M ask S ans)).init x)) = 1 + r''.length := by
+  obtain ⟨r'', hrun⟩ := askPair_run M ask S x t₁ k₁ b₁ ans h₁ hask₁ hacc hrej hbuf₁ hlen₁ hhead₁
+    hbl hb₁ hrest₁ t₂ k₂ b₂ h₂ hb₂ hrest₂
+  exact ⟨r'', hrun, by rw [hrun]; simp [AskSpace.cells]⟩
+
+end PairSpace
+
 end AskLoop
 
 end PvsNP
@@ -342,4 +756,9 @@ end PvsNP
 #print axioms PvsNP.AskLoop.askRound_run
 #print axioms PvsNP.AskLoop.askRound_space
 #print axioms PvsNP.AskLoop.askSingleDecider_run
+#print axioms PvsNP.AskLoop.hangHalt_run_from
+#print axioms PvsNP.AskLoop.askRound_run_from
+#print axioms PvsNP.AskLoop.askRound_noHalt_from
+#print axioms PvsNP.AskLoop.askPair_run
+#print axioms PvsNP.AskLoop.askPair_space
 #print axioms PvsNP.AskLoop.askSingleDecider_accepts

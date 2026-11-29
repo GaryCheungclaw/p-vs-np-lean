@@ -106,4 +106,5 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
 - askSingleDecider = askRound.reindex eState 装进 SpaceDecider；askSingleDecider_run + asks 换名不改判定 + acceptsInSpaceBound_of_run + askSingleDecider_accepts
 - 公理：propext / Quot.sound / Classical.choice（无 sorryAx）
 - 发现：一轮把 ⟨[],a,r⟩ → ⟨[],ans,a::r⟩，多 ask 每圈 +1 格（N 圈 cells=1+|x|+N）
-- 剩：askRound_run_from（任意起始格局）→ N 圈循环；只需把三处 (M.init x) 换 c（机械换壳）
+- 已补：hang_detect_prov_from / hang_pre_run_from / hangHalt_pre_run_from / hangHalt_run_from / hangHalt_noHalt_from / askRound_run_from / askRound_noHalt_from（任意起始格局）
+- 已交：askPair_run（两圈 T1+1+T2 步）+ askPair_space（cells=1+|r|）；剩 N>2 的纯工程递归 + 单状态空间计数方案
