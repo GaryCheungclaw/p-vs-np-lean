@@ -1,4 +1,5 @@
 import PvsNP.ChainWire
+import PvsNP.HSemAssembly
 
 /-!
 # T17 · `DeviceLayer` 实例：(a) 内容无关前缀机 `x ↦ 1^n`
@@ -282,8 +283,165 @@ theorem prefix_zone_entry (q : Q) (t n : ℕ) (hn : 1 ≤ n) :
   rw [homeCfg_eq q n hn]
 
 end DevPrefix
+
+/-! ## 7. (b) 时间多项式：前缀 `2n+1`、链 `chainSteps n t` 都是 `n` 的多项式
+
+链的步数 `chainSteps n t = 4n + 2tn + 2t² + 6t + 6`（`t` 固定，`n` 是变量）。
+这正是 `DeviceLayer` 里 `tp` 要的「多项式上界」在 (b) 上的形式：
+`q.eval n = n + 2(t+1)` 一旦成立（`t` 固定），链的段长就被 `C (2t²+6t+6) + C (4+2t) · X` 压住。 -/
+
+namespace DevTime
+
+open Polynomial
+
+/-- 前缀步数被 `2X + 3` 压住（`x = []` 时 1 步也满足）。 -/
+theorem prefix_time_poly (x : List Bool) :
+    (if x = [] then 1 else 2 * x.length + 1)
+      ≤ ((Polynomial.C 2 * Polynomial.X + Polynomial.C 3 : ℕ[X])).eval x.length := by
+  by_cases h : x = []
+  · simp [h]
+  · simp only [h, if_false]
+    have : ((Polynomial.C 2 * Polynomial.X + Polynomial.C 3 : ℕ[X])).eval x.length
+        = 2 * x.length + 3 := by simp
+    omega
+
+/-- **链段步数的多项式上界**（`t` 固定）：`chainSteps n t ≤ (2t²+6t+6) + (4+2t)·n`。 -/
+theorem chainSteps_poly (t : ℕ) :
+    ∃ tp : ℕ[X], ∀ n : ℕ, PvsNP.ChainWire.chainSteps n t ≤ tp.eval n := by
+  refine ⟨Polynomial.C (2 * t * t + 6 * t + 6) + Polynomial.C (4 + 2 * t) * Polynomial.X,
+    fun n => ?_⟩
+  rw [PvsNP.ChainWire.chainSteps_eq]
+  have h1 : (Polynomial.C (2 * t * t + 6 * t + 6)
+        + Polynomial.C (4 + 2 * t) * Polynomial.X : ℕ[X]).eval n
+      = (2 * t * t + 6 * t + 6) + (4 + 2 * t) * n := by simp
+  rw [h1]
+  nlinarith
+
+end DevTime
+
+/-! ## 8. (c) 的核：codec 的两条 `run` 同步引擎
+
+`DeviceLayer` 的第三条字段（「每个时刻 `j` 都 `sim` 到环的第 `j` 步」）不是逐点硬证出来的，
+而是**从一条「单步同步」推出全轨迹**。两个版本：
+
+* `encode_run`：`sim` 是**函数** `enc`（codec 的编码侧），单步满足 `N.step (enc c) = enc (M.step c)`；
+* `sim_run`：`sim` 是**关系**（`DeviceLayer` 用的形状），单步满足 `sim c c' → sim (M.step c) (N.step c')`。
+
+两者都是 `run` 的归纳，跟 `HSemAssembly.run_eq_of_step_eq` 同一套路。 -/
+
+namespace DevCodec
+
+open TM
+
+/-- **编码侧的 `run` 同步**：单步同步 ⇒ 全轨迹同步。 -/
+theorem encode_run {Q Γ Q' Γ' : Type} [DecidableEq Q] [DecidableEq Q']
+    (M : TM Q Γ) (N : TM Q' Γ') (enc : Cfg Q Γ → Cfg Q' Γ')
+    (hstep : ∀ c : Cfg Q Γ, N.step (enc c) = enc (M.step c)) :
+    ∀ (n : ℕ) (c : Cfg Q Γ), N.run n (enc c) = enc (M.run n c)
+  | 0, c => rfl
+  | n + 1, c => by
+    rw [TM.run, TM.run, hstep, encode_run M N enc hstep n (M.step c)]
+
+/-- **初始形同步**：`enc (M.init x) = N.init x` ⇒ `enc (M.run n (init x)) = N.run n (init x)`。 -/
+theorem encode_run_init {Q Γ Q' Γ' : Type} [DecidableEq Q] [DecidableEq Q']
+    (M : TM Q Γ) (N : TM Q' Γ') (enc : Cfg Q Γ → Cfg Q' Γ')
+    (hstep : ∀ c : Cfg Q Γ, N.step (enc c) = enc (M.step c))
+    (hinit : ∀ x : List Bool, enc (M.init x) = N.init x) (x : List Bool) :
+    ∀ n : ℕ, N.run n (N.init x) = enc (M.run n (M.init x)) := by
+  intro n
+  rw [← hinit x]
+  exact encode_run M N enc hstep n (M.init x)
+
+/-- **关系版的轨迹同步**（`DeviceLayer` 的 `hsim` 就是它）：单步保 `sim` ⇒ 任意步保 `sim`。 -/
+theorem sim_run {Q Γ Q' Γ' : Type} [DecidableEq Q] [DecidableEq Q']
+    (M : TM Q Γ) (N : TM Q' Γ')
+    (sim : Cfg Q Γ → Cfg Q' Γ' → Prop)
+    (hstep : ∀ (c : Cfg Q Γ) (c' : Cfg Q' Γ'), sim c c' → sim (M.step c) (N.step c')) :
+    ∀ (n : ℕ) (c : Cfg Q Γ) (c' : Cfg Q' Γ'), sim c c' → sim (M.run n c) (N.run n c')
+  | 0, c, c', h => h
+  | n + 1, c, c', h => by
+    rw [TM.run, TM.run]
+    exact sim_run M N sim hstep n _ _ (hstep c c' h)
+
+/-- **接受保持的单点形** ⇒ 全轨迹形（`DeviceLayer` 的 `hacc` 若在单步处给，这里升级到 `run`）。 -/
+theorem sim_accept_run {Q Γ Q' Γ' : Type} [DecidableEq Q] [DecidableEq Q']
+    (M : TM Q Γ) (N : TM Q' Γ')
+    (sim : Cfg Q Γ → Cfg Q' Γ' → Prop)
+    (hstep : ∀ (c : Cfg Q Γ) (c' : Cfg Q' Γ'), sim c c' → sim (M.step c) (N.step c'))
+    (hacc : ∀ (c : Cfg Q Γ) (c' : Cfg Q' Γ'), sim c c' →
+      (c.state = M.accept ↔ c'.state = N.accept))
+    (n : ℕ) (c : Cfg Q Γ) (c' : Cfg Q' Γ') (h : sim c c') :
+    ((M.run n c).state = M.accept ↔ (N.run n c').state = N.accept) :=
+  hacc _ _ (sim_run M N sim hstep n c c' h)
+
+end DevCodec
+
+/-! ## 9. 参数版装配：`deviceLayer_param` + `hsem_from_param`
+
+`DeviceLayer` 的九个字段在 `deviceLayer_param` 里逐条对上：(a) 的落点形由 `prefix_run` /
+`homeCfg_eq` 给（下游把 `M` 的 prefix 段接上即可）；(c) 的轨迹同步由 `sim_run` 把
+「单步 `sim`」升级成「每 `j` 步 `sim`」；(b) 的 `q.eval n = n+2(t+1)` 以显式参数
+`t` + `hfit` 传入（不硬凑：`ChainWire` 已证死 `q = X`、`X+1` 不可能，通吃需 `EvalPolyTM`
+的 materialize，见 NOTES）。 -/
+
+namespace DevLayer
+
+open TM
+open Polynomial
+
+variable {k K : ℕ} {Q : Type} [DecidableEq Q]
+
+/-- **`DeviceLayer` 的参数版实例**：逐字段装配（`hfit` 是 (b) 的显式参数）。 -/
+theorem deviceLayer_param (M : TM (Fin k) (Fin K)) (T : List Bool → ℕ)
+    (B : TM Q (Option Bool)) (q : ℕ[X]) (bb : ℕ → ℕ)
+    (hInner : ∀ m : ℕ, EnumLoop.InnerOK B m (bb m))
+    (Tp : List Bool → ℕ) (tp : ℕ[X]) (hTp : ∀ x : List Bool, Tp x ≤ tp.eval x.length)
+    (sim : Cfg (Fin k) (Fin K) → Cfg (Q ⊕ Fin 6) (Option Bool) → Prop)
+    (hpre : ∀ x : List Bool, sim (M.run (Tp x) (M.init x))
+      (EnumLoop.homeAt (EnumLoop.loopTM B).start (List.replicate (q.eval x.length) false)))
+    (hsim : ∀ (x : List Bool) (j : ℕ), sim (M.run (Tp x + j) (M.init x))
+      ((EnumLoop.loopTM B).run j
+        (EnumLoop.homeAt (EnumLoop.loopTM B).start (List.replicate (q.eval x.length) false))))
+    (hacc : ∀ (c : Cfg (Fin k) (Fin K)) (c' : Cfg (Q ⊕ Fin 6) (Option Bool)), sim c c' →
+      (c.state = M.accept ↔ c'.state = (EnumLoop.loopTM B).accept))
+    (hT : ∀ x : List Bool,
+      T x = Tp x + HSemAssembly.LoopBudget (bb (q.eval x.length)) (q.eval x.length)) :
+    HSemAssembly.DeviceLayer M T B q bb :=
+  ⟨hInner, Tp, tp, sim, hTp, hpre, hsim, hacc, hT⟩
+
+/-- **`hsem`（参数版）**：`deviceLayer_param` + `HSemAssembly.hsem_of_device`。 -/
+theorem hsem_from_param {j : ℕ} (M : TM (Fin k) (Fin K)) (T : List Bool → ℕ)
+    (B : TM Q (Option Bool)) (q : ℕ[X]) (bb : ℕ → ℕ)
+    (hflip : ∀ m : ℕ, ∀ s : List Bool, s.length = m →
+      ((∃ t : ℕ, B.run t (EnumLoop.homeAt B.start s) = EnumLoop.homeAt B.reject s)
+        ↔ SelfRefSem.OtmAccept j s))
+    (hInner : ∀ m : ℕ, EnumLoop.InnerOK B m (bb m))
+    (Tp : List Bool → ℕ) (tp : ℕ[X]) (hTp : ∀ x : List Bool, Tp x ≤ tp.eval x.length)
+    (sim : Cfg (Fin k) (Fin K) → Cfg (Q ⊕ Fin 6) (Option Bool) → Prop)
+    (hpre : ∀ x : List Bool, sim (M.run (Tp x) (M.init x))
+      (EnumLoop.homeAt (EnumLoop.loopTM B).start (List.replicate (q.eval x.length) false)))
+    (hsim : ∀ (x : List Bool) (j : ℕ), sim (M.run (Tp x + j) (M.init x))
+      ((EnumLoop.loopTM B).run j
+        (EnumLoop.homeAt (EnumLoop.loopTM B).start (List.replicate (q.eval x.length) false))))
+    (hacc : ∀ (c : Cfg (Fin k) (Fin K)) (c' : Cfg (Q ⊕ Fin 6) (Option Bool)), sim c c' →
+      (c.state = M.accept ↔ c'.state = (EnumLoop.loopTM B).accept))
+    (hT : ∀ x : List Bool,
+      T x = Tp x + HSemAssembly.LoopBudget (bb (q.eval x.length)) (q.eval x.length)) :
+    SelfRefSem.HSem j q M T :=
+  HSemAssembly.hsem_of_device M T B bb hflip
+    (deviceLayer_param M T B q bb hInner Tp tp hTp sim hpre hsim hacc hT)
+
+end DevLayer
 end PvsNP
 
 #print axioms PvsNP.DevPrefix.prefix_run
 #print axioms PvsNP.DevPrefix.homeCfg_eq
 #print axioms PvsNP.DevPrefix.prefix_zone_entry
+#print axioms PvsNP.DevTime.prefix_time_poly
+#print axioms PvsNP.DevTime.chainSteps_poly
+#print axioms PvsNP.DevCodec.encode_run
+#print axioms PvsNP.DevCodec.encode_run_init
+#print axioms PvsNP.DevCodec.sim_run
+#print axioms PvsNP.DevCodec.sim_accept_run
+#print axioms PvsNP.DevLayer.deviceLayer_param
+#print axioms PvsNP.DevLayer.hsem_from_param
