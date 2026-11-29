@@ -338,5 +338,198 @@ example : cellCount (⟨0, [ho, hz], hw, []⟩ : Cfg ℕ ΓH) = 2 := by decide
 theorem demo_impossible :
     (⟨0, [ho], hz, []⟩ : Cfg ℕ ΓH) ≠ ⟨1, [], hz, []⟩ := by decide
 
+/-! ## 7. 删格机 `dropTM`：抹成空白并整体左移，空白留在深端 -/
+
+inductive DPh where
+  | start
+  | walk
+  | sweep (c : ΓH)
+  | fin
+  | halt
+  deriving DecidableEq, Repr
+
+abbrev DSt : Type := ℕ × DPh
+
+/-- 转移：`start` 起步左移；`walk` 左行找计数器哨兵 `hm`（= `hctr`，深端）；
+撞 `hm` 后写 `hz`、右移，带 `hm` 进 `sweep`；`sweep c` 右行逐格写 `c`、把读到的新值继续带着；
+读到标记 `hk1` 即一趟结束（计数 `k ↦ k-1`），`k = 0` 时进 `fin`；`fin` 把标记改写 `hz` 右移即停。 -/
+def dropδ : DSt → ΓH → DSt × ΓH × Dir
+  | (k, DPh.start), g => ((k, DPh.walk), g, Dir.left)
+  | (k, DPh.walk), g =>
+      if g = hctr then ((k, DPh.sweep hctr), hz, Dir.right) else ((k, DPh.walk), g, Dir.left)
+  | (k, DPh.sweep c), g =>
+      if g = hk1 then
+        (if k = 0 then ((0, DPh.fin), g, Dir.stay) else ((k - 1, DPh.start), g, Dir.stay))
+      else ((k, DPh.sweep g), c, Dir.right)
+  | (k, DPh.fin), _ => ((0, DPh.halt), hz, Dir.right)
+  | (k, DPh.halt), g => ((k, DPh.halt), g, Dir.stay)
+
+/-- 弃置区删格机：`m` 趟「整段左移一格」，把 `delBlk dcode g'` 抹成深端空白。 -/
+def dropTM : TM DSt ΓH where
+  start := (0, DPh.start)
+  accept := (0, DPh.halt)
+  reject := (0, DPh.halt)
+  blank := hz
+  inp := inpB
+  δ := dropδ
+
+theorem dropTM_blank : dropTM.blank = hz := rfl
+
+/-- 非停机态的第一步（δ 三件套写成投影，省去反复展开 `halted`）。 -/
+theorem drop_step_of (k : ℕ) (p : DPh) (l : List ΓH) (a : ΓH) (r : List ΓH)
+    (h : ((k, p) : DSt) ≠ (0, DPh.halt)) :
+    dropTM.step ⟨(k, p), l, a, r⟩
+      = dropTM.move (dropδ (k, p) a).1 l (dropδ (k, p) a).2.1 r (dropδ (k, p) a).2.2 := by
+  have h1 : ¬ ((k, p) = (0, DPh.halt) ∨ (k, p) = (0, DPh.halt)) := by
+    rintro (e | e) <;> exact h e
+  simp only [TM.step, TM.halted, dropTM, h1, reduceIte]
+
+/-- `halt` 的判定：只有 `(0, halt)` 是停机态。 -/
+theorem drop_halted_iff (c : Cfg DSt ΓH) :
+    dropTM.halted c ↔ c.state = (0, DPh.halt) := by
+  simp only [TM.halted, dropTM]
+  constructor
+  · rintro (h | h) <;> exact h
+  · intro h; exact Or.inl h
+
+theorem not_halt (k : ℕ) (p : DPh) (hp : p ≠ DPh.halt) : ((k, p) : DSt) ≠ (0, DPh.halt) :=
+  fun h => hp (Prod.mk.inj h).2
+
+/-! ### 7.1 δ 分方程 -/
+
+theorem dropδ_start (k : ℕ) (g : ΓH) :
+    dropδ (k, DPh.start) g = ((k, DPh.walk), g, Dir.left) := rfl
+
+theorem dropδ_walk_hit (k : ℕ) :
+    dropδ (k, DPh.walk) hctr = ((k, DPh.sweep hctr), hz, Dir.right) := rfl
+
+theorem dropδ_walk_left (k : ℕ) (g : ΓH) (hg : g ≠ hctr) :
+    dropδ (k, DPh.walk) g = ((k, DPh.walk), g, Dir.left) := by
+  show (if g = hctr then _ else _) = _
+  rw [ite_eq_right hg]
+
+theorem dropδ_sweep_left (k : ℕ) (c g : ΓH) (hg : g ≠ hk1) :
+    dropδ (k, DPh.sweep c) g = ((k, DPh.sweep g), c, Dir.right) := by
+  show (if g = hk1 then _ else _) = _
+  rw [ite_eq_right hg]
+
+theorem dropδ_sweep_mk_zero (c : ΓH) :
+    dropδ (0, DPh.sweep c) hk1 = ((0, DPh.fin), hk1, Dir.stay) := by
+  show (if hk1 = hk1 then (if (0:ℕ) = 0 then _ else _) else _) = _
+  rw [ite_eq_left rfl, ite_eq_left rfl]
+
+theorem dropδ_sweep_mk_succ (k : ℕ) (c : ΓH) (hk : k ≠ 0) :
+    dropδ (k, DPh.sweep c) hk1 = ((k - 1, DPh.start), hk1, Dir.stay) := by
+  show (if hk1 = hk1 then (if k = 0 then _ else _) else _) = _
+  rw [ite_eq_left rfl, ite_eq_right hk]
+
+theorem dropδ_fin (k : ℕ) (g : ΓH) :
+    dropδ (k, DPh.fin) g = ((0, DPh.halt), hz, Dir.right) := rfl
+
+theorem dropδ_halt (k : ℕ) (g : ΓH) :
+    dropδ (k, DPh.halt) g = ((k, DPh.halt), g, Dir.stay) := rfl
+
+/-! ### 7.2 单步形态 -/
+
+theorem step_start (k : ℕ) (l : List ΓH) (g : ΓH) (r : List ΓH) :
+    dropTM.step ⟨(k, DPh.start), l, g, r⟩
+      = (match l with
+        | [] => ⟨(k, DPh.walk), [], hz, g :: r⟩
+        | b :: l' => ⟨(k, DPh.walk), l', b, g :: r⟩) := by
+  rw [drop_step_of k DPh.start l g r (not_halt k DPh.start (by decide)), dropδ_start]
+  cases l with
+  | nil => simp [TM.move, dropTM_blank]
+  | cons b l' => simp [TM.move]
+
+theorem step_walk_hit (k : ℕ) (l : List ΓH) (r : List ΓH) :
+    dropTM.step ⟨(k, DPh.walk), l, hctr, r⟩
+      = ⟨(k, DPh.sweep hctr), hz :: l, (match r with | [] => hz | b :: _ => b),
+          (match r with | [] => [] | _ :: r' => r')⟩ := by
+  rw [drop_step_of k DPh.walk l hctr r (not_halt k DPh.walk (by decide)), dropδ_walk_hit]
+  cases r with
+  | nil => simp [TM.move, dropTM_blank]
+  | cons b r' => simp [TM.move]
+
+theorem step_walk_left (k : ℕ) (l : List ΓH) (g : ΓH) (r : List ΓH) (hg : g ≠ hctr) :
+    dropTM.step ⟨(k, DPh.walk), l, g, r⟩
+      = (match l with
+        | [] => ⟨(k, DPh.walk), [], hz, g :: r⟩
+        | b :: l' => ⟨(k, DPh.walk), l', b, g :: r⟩) := by
+  rw [drop_step_of k DPh.walk l g r (not_halt k DPh.walk (by decide)),
+    dropδ_walk_left k g hg]
+  cases l with
+  | nil => simp [TM.move, dropTM_blank]
+  | cons b l' => simp [TM.move]
+
+theorem step_sweep_left (k : ℕ) (c : ΓH) (l : List ΓH) (g : ΓH) (r : List ΓH) (hg : g ≠ hk1) :
+    dropTM.step ⟨(k, DPh.sweep c), l, g, r⟩
+      = (match r with
+        | [] => ⟨(k, DPh.sweep g), c :: l, hz, []⟩
+        | b :: r' => ⟨(k, DPh.sweep g), c :: l, b, r'⟩) := by
+  rw [drop_step_of k (DPh.sweep c) l g r (not_halt k (DPh.sweep c) (fun h => DPh.noConfusion h)),
+    dropδ_sweep_left k c g hg]
+  cases r with
+  | nil => simp [TM.move, dropTM_blank]
+  | cons b r' => simp [TM.move]
+
+theorem step_sweep_mk_zero (c : ΓH) (l : List ΓH) (r : List ΓH) :
+    dropTM.step ⟨(0, DPh.sweep c), l, hk1, r⟩ = ⟨(0, DPh.fin), l, hk1, r⟩ := by
+  rw [drop_step_of 0 (DPh.sweep c) l hk1 r
+      (not_halt 0 (DPh.sweep c) (fun h => DPh.noConfusion h)), dropδ_sweep_mk_zero]
+  rfl
+
+theorem step_sweep_mk_succ (k : ℕ) (c : ΓH) (l : List ΓH) (r : List ΓH) (hk : k ≠ 0) :
+    dropTM.step ⟨(k, DPh.sweep c), l, hk1, r⟩ = ⟨(k - 1, DPh.start), l, hk1, r⟩ := by
+  rw [drop_step_of k (DPh.sweep c) l hk1 r
+      (not_halt k (DPh.sweep c) (fun h => DPh.noConfusion h)), dropδ_sweep_mk_succ k c hk]
+  rfl
+
+theorem step_fin (k : ℕ) (l : List ΓH) (g : ΓH) (r : List ΓH) :
+    dropTM.step ⟨(k, DPh.fin), l, g, r⟩
+      = (match r with
+        | [] => ⟨(0, DPh.halt), hz :: l, hz, []⟩
+        | b :: r' => ⟨(0, DPh.halt), hz :: l, b, r'⟩) := by
+  rw [drop_step_of k DPh.fin l g r (not_halt k DPh.fin (by decide)), dropδ_fin]
+  cases r with
+  | nil => simp [TM.move, dropTM_blank]
+  | cons b r' => simp [TM.move]
+
+theorem step_halt (k : ℕ) (l : List ΓH) (g : ΓH) (r : List ΓH) :
+    dropTM.step ⟨(k, DPh.halt), l, g, r⟩ = ⟨(k, DPh.halt), l, g, r⟩ := by
+  by_cases hk : k = 0
+  · rw [TM.step_of_halted dropTM (by rw [drop_halted_iff]; simp [hk])]
+  · rw [drop_step_of k DPh.halt l g r (fun h => hk (Prod.mk.inj h).1), dropδ_halt]
+    rfl
+
+/-! ### 7.3 左行扫（走到深端 `hm`） -/
+
+theorem walk_scan (k : ℕ) :
+    ∀ (B : List ΓH), hctr ∉ B → ∀ (last : ΓH) (c : ΓH), c ≠ hctr → ∀ (P r : List ΓH),
+      dropTM.run (B.length + 1) ⟨(k, DPh.walk), B ++ (last :: P), c, r⟩
+        = ⟨(k, DPh.walk), P, last, B.reverse ++ c :: r⟩ := by
+  intro B
+  induction B with
+  | nil =>
+    intro _ last c hc P r
+    show dropTM.run 1 ⟨(k, DPh.walk), last :: P, c, r⟩
+      = ⟨(k, DPh.walk), P, last, c :: r⟩
+    rw [show dropTM.run 1 ⟨(k, DPh.walk), last :: P, c, r⟩
+        = dropTM.step ⟨(k, DPh.walk), last :: P, c, r⟩ from rfl]
+    rw [step_walk_left k (last :: P) c r hc]
+  | cons b B' ih =>
+    intro hB last c hc P r
+    have hb : b ≠ hctr := fun h => hB (by simp [h])
+    have hB' : hctr ∉ B' := fun h => hB (by simp [h])
+    have hstep : dropTM.step ⟨(k, DPh.walk), b :: (B' ++ (last :: P)), c, r⟩
+        = ⟨(k, DPh.walk), B' ++ (last :: P), b, c :: r⟩ := by
+      rw [step_walk_left k (b :: (B' ++ (last :: P))) c r hc]
+    have hdef : dropTM.run (B'.length + 2)
+        ⟨(k, DPh.walk), (b :: B') ++ (last :: P), c, r⟩
+        = dropTM.run (B'.length + 1)
+            (dropTM.step ⟨(k, DPh.walk), b :: (B' ++ (last :: P)), c, r⟩) := rfl
+    rw [show (b :: B').length + 1 = B'.length + 2 from by simp, hdef, hstep,
+      ih hB' last b hb P (c :: r)]
+    simp only [List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
+
 end DropSegOut3
 end PvsNP
