@@ -40,6 +40,7 @@ namespace PvsNP
 namespace EnumLoopOracle
 
 open PvsNP.EnumLoop
+open PvsNP.Count
 
 variable {Qb : Type} [DecidableEq Qb]
 
@@ -165,6 +166,186 @@ theorem loopOTM_orun_wrap (B : OTM Qb (Option Bool)) (hblank : B.blank = none)
     have hs := hsafe i (by omega)
     rw [OTM.orun_succ (M := loopOTM B) O i (wrapOCfg c), hprev,
       loopOTM_ostep_wrap B hblank O _ hs.1 hs.2, OTM.orun_succ (M := B) O i c]
+
+/-! ## 4. 计数器那半边：不问 oracle，与 `loopTM` 逐步相同 -/
+
+/-- `inr` 态（且不是本机两个停机态）的单步：`ostep` 就是 `loopTM` 的 `step`，缓冲原样。 -/
+theorem loopOTM_ostep_inr (B : OTM Qb (Option Bool)) (O : List Bool → Bool)
+    (qc : Fin 6) (h4 : qc ≠ 4) (h2 : qc ≠ 2)
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) (buf : List Bool) :
+    (loopOTM B).ostep O (⟨⟨Sum.inr qc, l, a, r⟩, buf⟩ : OCfg (Qb ⊕ Fin 6) (Option Bool))
+      = ⟨(loopTM B.toTM).step (⟨Sum.inr qc, l, a, r⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool)), buf⟩ := by
+  have hnh : ¬(loopOTM B).toTM.halted (⟨Sum.inr qc, l, a, r⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool)) := by
+    rintro (h | h)
+    · exact h4 (Sum.inr.inj h)
+    · exact h2 (Sum.inr.inj h)
+  have hns : ¬((⟨Sum.inr qc, l, a, r⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool)).state
+      = (loopOTM B).ask) := by
+    rw [loopOTM_ask]
+    exact fun h => Sum.inr_ne_inl h
+  rw [OTM.ostep, if_neg hnh, if_neg hns, OTM.plain, loopOTM_toTM]
+  simp only [Cfg.state, Cfg.head, loopOTM_wr_inr, Option.toList, List.append_nil]
+
+/-- 计数器那半边整段：沿途都是 `inr` 态（且不是 4/2）⇒ 与 `loopTM` 的 `run` 逐字相同。 -/
+theorem loopOTM_orun_inr (B : OTM Qb (Option Bool)) (O : List Bool → Bool)
+    (c : Cfg (Qb ⊕ Fin 6) (Option Bool)) (buf : List Bool) :
+    ∀ j : ℕ,
+      (∀ i < j, ∃ qc : Fin 6, qc ≠ 4 ∧ qc ≠ 2 ∧
+        ((loopTM B.toTM).run i c).state = Sum.inr qc) →
+      (loopOTM B).orun O j (⟨c, buf⟩ : OCfg (Qb ⊕ Fin 6) (Option Bool))
+        = ⟨(loopTM B.toTM).run j c, buf⟩
+  | 0, _ => rfl
+  | j + 1, h => by
+    obtain ⟨qc, h4, h2, hst⟩ := h j (by omega)
+    have hprev := loopOTM_orun_inr B O c buf j (fun i hi => h i (by omega))
+    rw [OTM.orun_succ, hprev]
+    cases hcj : (loopTM B.toTM).run j c with
+    | mk q' l' a' r' =>
+      rw [hcj] at hst
+      simp only [Cfg.state] at hst
+      have hq' : q' = (Sum.inr qc : Qb ⊕ Fin 6) := hst
+      subst hq'
+      rw [TM.run_succ (loopTM B.toTM) j c, hcj]
+      exact loopOTM_ostep_inr B O qc h4 h2 l' a' r' buf
+
+/-! ## 5. 计数器沿途状态：只有 `inr 0/1/3` -/
+
+/-- 进位主链沿途状态是 `inr 1` 或 `inr 3`（故不是本机停机态，也不是 `ask`）。 -/
+theorem loop_carry_states (B : TM Qb (Option Bool)) (L R : List (Option Bool)) :
+    ∀ (j i : ℕ), i < j + 2 →
+      ∃ qc : Fin 6, qc ≠ 4 ∧ qc ≠ 2 ∧
+        ((loopTM B).run i ⟨Sum.inr 1, L, some true,
+          List.replicate j (some true) ++ some false :: R⟩).state = Sum.inr qc
+  | 0, i, hi => by
+    rw [Nat.zero_add] at hi
+    rcases Nat.eq_zero_or_pos i with rfl | hpos
+    · exact ⟨1, by decide, by decide, rfl⟩
+    · obtain ⟨i', hi'⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp hpos)
+      subst hi'
+      have hi2 : i' = 0 := by omega
+      subst hi2
+      have hstep : (loopTM B).run 1 ⟨Sum.inr 1, L, some true,
+          List.replicate 0 (some true) ++ some false :: R⟩
+          = ⟨Sum.inr 1, some false :: L, some false, R⟩ := by
+        simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+      rw [hstep]
+      exact ⟨1, by decide, by decide, rfl⟩
+  | j + 1, i, hi => by
+    rcases Nat.eq_zero_or_pos i with rfl | hpos
+    · exact ⟨1, by decide, by decide, rfl⟩
+    · obtain ⟨i', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp hpos)
+      have hstep : (loopTM B).run 1 ⟨Sum.inr 1, L, some true,
+          List.replicate (j + 1) (some true) ++ some false :: R⟩
+          = ⟨Sum.inr 1, some false :: L, some true,
+            List.replicate j (some true) ++ some false :: R⟩ := by
+        rw [List.replicate_succ, List.cons_append]
+        simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+      rw [show i'.succ = 1 + i' by omega, TM.run_add, hstep]
+      exact loop_carry_states B (some false :: L) R j i' (by omega)
+
+/-- 回最低位沿途状态恒为 `inr 0`（`|L|+2` 步，最后一步才交回内层机）。 -/
+theorem loop_home_left_states (B : TM Qb (Option Bool)) :
+    ∀ (L : List (Option Bool)) (g : Option Bool) (R : List (Option Bool)),
+      (∀ x ∈ L, x ≠ none) → g ≠ none → ∀ i < L.length + 2,
+        ((loopTM B).run i ⟨Sum.inr 0, L ++ [none], g, R⟩).state = (Sum.inr 0 : Qb ⊕ Fin 6)
+  | [], g, R, _, hg, i, hi => by
+    rcases Nat.eq_zero_or_pos i with rfl | hpos
+    · rfl
+    · have h1 : i = 1 := by simp at hi; omega
+      subst h1
+      have hstep : (loopTM B).run 1 ⟨Sum.inr 0, ([] : List (Option Bool)) ++ [none], g, R⟩
+          = ⟨Sum.inr 0, [], none, g :: R⟩ := by
+        cases g with
+        | none => exact absurd rfl hg
+        | some v => simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+      rw [hstep]
+  | c :: L, g, R, hL, hg, i, hi => by
+    rcases Nat.eq_zero_or_pos i with rfl | hpos
+    · rfl
+    · obtain ⟨i', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp hpos)
+      have hc : c ≠ none := hL c (by simp)
+      have hstep : (loopTM B).run 1 ⟨Sum.inr 0, (c :: L) ++ [none], g, R⟩
+          = ⟨Sum.inr 0, L ++ [none], c, g :: R⟩ := by
+        rw [List.cons_append]
+        exact EnumLoop.loop_seek_step B (L ++ [none]) R c g hg
+      rw [show i'.succ = 1 + i' by omega, TM.run_add, hstep]
+      exact loop_home_left_states B L c (g :: R) (fun x hx => hL x (by simp [hx])) hc i'
+        (by simp only [List.length_cons] at hi ⊢; omega)
+
+/-- 计数器一轮沿途状态：`k₁` 步里前 `k₁` 个格局都是 `inr 0/1/3`。 -/
+theorem loop_counter_states (B : TM Qb (Option Bool)) (bs s : List Bool)
+    (hinc : inc bs = some s) :
+    ∃ k₁, k₁ ≤ 2 * bs.length + 6 ∧
+      (loopTM B).run k₁ (homeAt (Sum.inr 1) bs) = homeAt (Sum.inl B.start) s ∧
+      ∀ i < k₁, ∃ qc : Fin 6, qc ≠ 4 ∧ qc ≠ 2 ∧
+        ((loopTM B).run i (homeAt (Sum.inr 1) bs)).state = Sum.inr qc := by
+  cases bs with
+  | nil => simp [inc] at hinc
+  | cons w rest =>
+    cases w with
+    | false =>
+      simp only [inc, Option.some.injEq] at hinc
+      subst hinc
+      refine ⟨4, by simp only [List.length_cons]; omega, ?_, ?_⟩
+      · simpa [homeAt, homeT, pack, List.map] using EnumLoop.loop_cycle_zero B (pack rest)
+      · intro i hi
+        have hcfg : homeAt (Sum.inr 1) (false :: rest)
+            = (⟨Sum.inr 1, [none], some false, pack rest⟩ :
+                Cfg (Qb ⊕ Fin 6) (Option Bool)) := rfl
+        rw [hcfg]
+        interval_cases i <;>
+          simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+    | true =>
+      obtain ⟨j, R', hR, hs⟩ := inc_true_split rest s hinc
+      refine ⟨2 * j + 6, ?_, ?_, ?_⟩
+      · rw [hR]; simp [List.length_append, List.length_replicate]; omega
+      · rw [hR, hs]
+        simpa [homeAt, homeT, pack, List.map, pack_append, pack_replicate, List.replicate_succ,
+          List.cons_append] using EnumLoop.loop_cycle_carry B j (pack R')
+      · intro i hi
+        rw [hR]
+        have hcfg : homeAt (Sum.inr 1) (true :: (List.replicate j true ++ false :: R'))
+            = (⟨Sum.inr 1, [none], some true,
+                List.replicate j (some true) ++ some false :: pack R'⟩ :
+                Cfg (Qb ⊕ Fin 6) (Option Bool)) := by
+          simp [homeAt, homeT, pack, List.map]
+        rw [hcfg]
+        rcases lt_trichotomy i (j + 2) with hlt | heq | hgt
+        · exact loop_carry_states B [none] (pack R') j i hlt
+        · subst heq
+          refine ⟨3, by decide, by decide, ?_⟩
+          rw [show j + 2 = (j + 2) + 0 by omega]
+          rw [EnumLoop.loop_carry_chain B [none] (pack R') j]
+        · -- `i > j+2`：`i = (j+2) + 1 + i''`，走找边界
+          obtain ⟨i'', rfl⟩ := Nat.exists_eq_add_of_lt hgt
+          refine ⟨0, by decide, by decide, ?_⟩
+          have hbase : (loopTM B).run (j + 3) ⟨Sum.inr 1, [none], some true,
+              List.replicate j (some true) ++ some false :: pack R'⟩
+              = ⟨Sum.inr 0, List.replicate (j + 1) (some false) ++ [none], some true, pack R'⟩ := by
+            have h1 : (loopTM B).run 1 ⟨Sum.inr 3,
+                List.replicate (j + 1) (some false) ++ [none], some true, pack R'⟩
+                = ⟨Sum.inr 0, List.replicate (j + 1) (some false) ++ [none], some true, pack R'⟩ := by
+              simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+            rw [show j + 3 = (j + 2) + 1 by omega, TM.run_add,
+              EnumLoop.loop_carry_chain B [none] (pack R') j, h1]
+          rw [show j + 2 + i'' + 1 = (j + 3) + i'' by omega, TM.run_add, hbase]
+          exact loop_home_left_states B (List.replicate (j + 1) (some false)) (some true) (pack R')
+            (by intro x hx; obtain ⟨k, _, rfl⟩ := List.mem_replicate.mp hx; simp) (by simp)
+            i'' (by simp only [List.length_replicate] at hi ⊢; omega)
+
+/-- 计数器段的 `orun`：`loopOTM` 在这段上就是 `loopTM`（缓冲不变、不问 oracle）。 -/
+theorem loopOTM_orun_counter (B : OTM Qb (Option Bool)) (O : List Bool → Bool)
+    (bs s : List Bool) (hinc : inc bs = some s) (buf : List Bool) :
+    ∃ k₁, k₁ ≤ 2 * bs.length + 6 ∧
+      (loopOTM B).orun O k₁ (⟨homeAt (Sum.inr 1) bs, buf⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool))
+        = ⟨homeAt (Sum.inl B.start) s, buf⟩ := by
+  obtain ⟨k₁, hk₁, hrun, hstates⟩ := loop_counter_states B.toTM bs s hinc
+  refine ⟨k₁, hk₁, ?_⟩
+  have := loopOTM_orun_inr B O (homeAt (Sum.inr 1) bs) buf k₁ (fun i hi => by
+    obtain ⟨qc, h4, h2, hst⟩ := hstates i hi
+    exact ⟨qc, h4, h2, hst⟩)
+  rw [this, hrun]
 
 end EnumLoopOracle
 end PvsNP
