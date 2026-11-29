@@ -506,6 +506,160 @@ theorem evalPoly_mOf (coeffs : List ℕ) (x : List Bool) (L : List ΓH) (hne : c
       = cfH 9 (exitLeft x.length coeffs.reverse 0 L)
           (List.replicate (mOf (toPoly coeffs) x) hw ++ [hz]) := by
   rw [evalPoly_run coeffs x.length L hne, mOf_eval]
+
+/-! ## 8. 相位串联组合子 `serialTM`（把 Cfg 层组合压成单台 `TM`） -/
+
+/-- **`cap M h`**：把接受态改指到 `h`（其余原样）。 -/
+def cap (M : TM ℕ ΓH) (h : ℕ) : TM ℕ ΓH := { M with accept := h }
+
+/-- `cap` 的 `move` 与 `M.move` 一致（只动了接受态）。 -/
+theorem cap_move (M : TM ℕ ΓH) (h : ℕ) (s : ℕ) (L : List ΓH) (a : ΓH)
+    (R : List ΓH) (d : Dir) :
+    (cap M h).move s L a R d = M.move s L a R d := by
+  cases d <;> rfl
+
+/-- `cap` 与 `M` 同步（前提：前 `t` 步既不碰 `h` 也不碰 `M` 的原接受态）。 -/
+theorem cap_run (M : TM ℕ ΓH) (h : ℕ) :
+    ∀ (t : ℕ) (c : Cfg ℕ ΓH),
+      (∀ j < t, (M.run j c).state ≠ h ∧ (M.run j c).state ≠ M.accept) →
+      (cap M h).run t c = M.run t c
+  | 0, c, _ => rfl
+  | t + 1, c, hh => by
+      have hc : c.state ≠ h ∧ c.state ≠ M.accept := hh 0 (Nat.succ_pos t)
+      have hcap : (cap M h).halted c ↔ M.halted c := by
+        simp only [TM.halted, cap]
+        constructor
+        · rintro (h | h)
+          · exact absurd h hc.1
+          · exact Or.inr h
+        · rintro (h | h)
+          · exact absurd h hc.2
+          · exact Or.inr h
+      have hstep : (cap M h).step c = M.step c := by
+        by_cases hM : M.halted c
+        · have hc2 : (cap M h).halted c := hcap.mpr hM
+          rw [TM.step, TM.step, if_pos hc2, if_pos hM]
+        · have hc2 : ¬ (cap M h).halted c := fun hh' => hM (hcap.mp hh')
+          rw [TM.step, TM.step, if_neg hc2, if_neg hM]
+          exact cap_move M h _ c.left _ c.right _
+      show (cap M h).run t ((cap M h).step c) = M.run t (M.step c)
+      rw [hstep]
+      exact cap_run M h t (M.step c) (fun j hj => by
+        have := hh (j + 1) (Nat.succ_lt_succ hj)
+        simpa [TM.run] using this)
+
+/-- 步数账：`cap` 不额外花步（`+0`）。 -/
+theorem cap_steps (M : TM ℕ ΓH) (h : ℕ) (t : ℕ) (c : Cfg ℕ ΓH)
+    (hh : ∀ j < t, (M.run j c).state ≠ h ∧ (M.run j c).state ≠ M.accept) :
+    (cap M h).run t c = M.run t c := cap_run M h t c hh
+
+/-- 空间账：`cap` 不额外占格。 -/
+theorem cap_space (M : TM ℕ ΓH) (h : ℕ) (t : ℕ) (c : Cfg ℕ ΓH)
+    (hh : ∀ j < t, (M.run j c).state ≠ h ∧ (M.run j c).state ≠ M.accept) :
+    ((cap M h).run t c).space = (M.run t c).space := by
+  rw [cap_run M h t c hh]
+
+/-- **相位**：一台 `ΓH` 机器 + 一个「交接态」`out`（机器在 `out` 上一步不动）。 -/
+structure Phase where
+  M : TM ℕ ΓH
+  out : ℕ
+  hblank : M.blank = hz
+  idle : ∀ (L : List ΓH) (g : ΓH) (R : List ΓH), M.step ⟨out, L, g, R⟩ = ⟨out, L, g, R⟩
+
+/-- 默认相（列表越界兜底）。 -/
+def Phase.dflt : Phase where
+  M := MulU.mulU
+  out := 9
+  hblank := rfl
+  idle := fun L g R => TM.step_of_halted MulU.mulU (Or.inl rfl)
+
+/-- 第 `i` 相。 -/
+def phaseAt : List Phase → ℕ → Phase
+  | [], _ => Phase.dflt
+  | p :: _, 0 => p
+  | _ :: ps, n + 1 => phaseAt ps n
+
+/-- **串联机**：状态 = `(相号, 相内状态)`；相内跑，到 `out` 交给下一相。 -/
+def serialTM (ph : List Phase) : TM (ℕ × ℕ) ΓH where
+  start := (0, (phaseAt ph 0).M.start)
+  accept := (ph.length, 0)
+  reject := (ph.length, 1)
+  blank := hz
+  inp := fun b => PvsNP.TranscodeU.c2h (some b)
+  δ := fun s g =>
+    let P := phaseAt ph s.1
+    if s.2 = P.out then
+      (if h : s.1 + 1 < ph.length then
+        ((s.1 + 1, (phaseAt ph (s.1 + 1)).M.start), g, Dir.stay)
+       else ((ph.length, 0), g, Dir.stay))
+    else
+      let r := P.M.δ s.2 g
+      ((s.1, r.1), r.2.1, r.2.2)
+
+/-- 把一格相内配置嵌进串联机。 -/
+def emb (i : ℕ) (c : Cfg ℕ ΓH) : Cfg (ℕ × ℕ) ΓH :=
+  ⟨(i, c.state), c.left, c.head, c.right⟩
+
+theorem emb_space (i : ℕ) (c : Cfg ℕ ΓH) : (emb i c).space = c.space := rfl
+
+theorem emb_state_fst (i : ℕ) (c : Cfg ℕ ΓH) : (emb i c).state.1 = i := rfl
+
+theorem emb_inj {i j : ℕ} {c d : Cfg ℕ ΓH} (h : emb i c = emb j d) : i = j :=
+  congrArg (fun x => x.state.1) h
+
+/-- `move` 与嵌入交换（靠相机的 `blank = hz`）。 -/
+theorem emb_move (ph : List Phase) (i : ℕ) (q : ℕ) (L : List ΓH) (a : ΓH)
+    (R : List ΓH) (d : Dir) :
+    (serialTM ph).move (i, q) L a R d = emb i ((phaseAt ph i).M.move q L a R d) := by
+  cases d <;> cases L <;> cases R <;>
+    simp [TM.move, emb, serialTM, (phaseAt ph i).hblank]
+
+/-- 相内单步：串联机在相内与该相机器同步。 -/
+theorem phase_step (ph : List Phase) (i : ℕ) (c : Cfg ℕ ΓH)
+    (hi : i < ph.length)
+    (hout : c.state ≠ (phaseAt ph i).out)
+    (hnh : ¬ (phaseAt ph i).M.halted c) :
+    (serialTM ph).step (emb i c) = emb i ((phaseAt ph i).M.step c) := by
+  have hhalt : ¬ (serialTM ph).halted (emb i c) := by
+    simp only [TM.halted, serialTM, emb]
+    rintro (h | h) <;> (have := congrArg Prod.fst h; omega)
+  rw [TM.step, if_neg hhalt, TM.step, if_neg hnh]
+  simp only [serialTM, emb]
+  rw [if_neg (by simpa using hout)]
+  exact emb_move ph i ((phaseAt ph i).M.δ c.state c.head).1 c.left
+    ((phaseAt ph i).M.δ c.state c.head).2.1 c.right ((phaseAt ph i).M.δ c.state c.head).2.2
+
+/-- 相内 `t` 步归约（前提：前 `t` 步既不到交接态也不停机）。 -/
+theorem phase_run (ph : List Phase) (i : ℕ) (hi : i < ph.length)
+    (t : ℕ) (X : Cfg ℕ ΓH)
+    (h : ∀ j < t, ((phaseAt ph i).M.run j X).state ≠ (phaseAt ph i).out
+        ∧ ¬ (phaseAt ph i).M.halted ((phaseAt ph i).M.run j X)) :
+    (serialTM ph).run t (emb i X) = emb i ((phaseAt ph i).M.run t X) := by
+  induction t generalizing X with
+  | zero => rfl
+  | succ t ih =>
+      show (serialTM ph).run t ((serialTM ph).step (emb i X))
+        = emb i ((phaseAt ph i).M.run t ((phaseAt ph i).M.step X))
+      rw [phase_step ph i X hi (h 0 (Nat.succ_pos t)).1 (h 0 (Nat.succ_pos t)).2]
+      exact ih (X := (phaseAt ph i).M.step X) (fun j hj => by
+        have hh := h (j + 1) (Nat.succ_lt_succ hj)
+        simpa [TM.run] using hh)
+
+/-- 交接一步：在 `out` 上把状态换成下一相的起点（同格、不动头）。 -/
+theorem handoff (ph : List Phase) (i : ℕ) (c : Cfg ℕ ΓH)
+    (hi : i < ph.length) (hout : c.state = (phaseAt ph i).out)
+    (hnext : i + 1 < ph.length) :
+    (serialTM ph).step (emb i c)
+      = emb (i + 1) ⟨(phaseAt ph i.succ).M.start, c.left, c.head, c.right⟩ := by
+  have hhalt : ¬ (serialTM ph).halted (emb i c) := by
+    simp only [TM.halted, serialTM, emb]
+    rintro (h | h) <;> (have := congrArg Prod.fst h; omega)
+  rw [TM.step, if_neg hhalt]
+  simp only [serialTM, emb]
+  rw [if_pos hout]
+  rw [dif_pos hnext]
+  rfl
+
 end EvalPolyChain
 end PvsNP
 
