@@ -24,14 +24,31 @@ T24 留的两件里第 1 件**已完成**：调用方不再需要手交 `(n₃, 
 
 公理（`#print axioms` 实测）：四条全部 ⊆ {propext, Classical.choice, Quot.sound}。
 
-## 第 2 件（4 段 `demoTM` retag）：未做
+## 第 2 件（4 段 `demoTM`）：半成（retag 已证），剩余卡点已定死
 
-差的东西写清了：
-- 目标：`demoTM = fourTM prefixTM shiftOneTM zoneTM2 loopTM`（`DeviceFull.lean:288`）在裸 `init x`
-  上整趟落到 `encR (encR (encR …)) (homeAt (inr 4) s)`，把 T24/T29 这套「段语义 + 接缝 retag」
-  从 3 段推广到 4 段。
-- 缺的件：`ShiftOne.shiftOneTM` 段的**真输入语义**（`init (1^n) → homeAt (inl q) (1^n)`，`2n+2` 步）
-  在 `ChainWire.lean` 里已有形状（`shiftOne_run`），但**接到 prefix 落点**（`homeAt (inl q) 1^{|x|}`）
-  的入口 retag 与「`shiftOne` 输出带子 = zone 入口带子」两处需要新证；另外 `four_run` 需要
-  `hNH₃`（三层复合机沿途不停机）这种新形状，不是把 3 段的 `segment_noHalt` 直接套。
-- 工作量估计：~120–180 行，需先补 `shiftOne` 的 noHalt（`p1/c/back` 三态）再拼 retag，属中等活。
+**已证**（`DevFourPack`，零 sorry）：
+
+| 定理 | 内容 |
+|---|---|
+| `demoTM_init` | `(demoTM q t B).init x = encL (encL (encL (prefixTM q).init x))`（四段 `inp/blank` 一致） |
+| **`seam_prefix_shift`** | `nextCfg (shiftOneTM q0).start (prefix 落点)` **=** `homeAt (Sum.inr .p1) (1^|x|)` —— 即「前缀落点 = `shiftOne` 入口」这处 retag，逐字成立（带子不动） |
+
+**卡在哪（实测，不是猜）**：`shiftOne` 从「在家形」入口（左文 `[none]`）起跑，落点左文会变成
+`[none, none]`（多一格空白）。实测（`#eval`，Q=Unit）：
+- `shiftOneTM ()` 从 `⟨p1, [none], some true, [some true]⟩` 跑 8 / 10 步 → `([none,none], some true, [some true])`；
+  而从裸 `init (1^2)` 起是 `([none], some true, [some true])`（`shiftOne_run`）。**只多左文那一格空白。**
+- 于是 `zoneTM2` 的入口左文变成 `[none,none]`。而 `ZoneCtl2.all_run` 的入口前提写死
+  `hP₀ : P₀ = [] ∨ P₀ = [none]`（`ZoneControl2.lean:222`），`round_run` 的核心就是靠这条做左走停位；
+  实测 `zoneTM2 0 ()` 从 `⟨g 1, [none,none], some true, pack [true]⟩` 跑 10 步落
+  `([none,none], some false, [some false, some false, some false])`，与规范落点
+  `homeAt (inl ()) 0^3 = ([none], some false, [some false, some false])` **不等**（多一格空白）。
+
+所以 4 段整趟剩下的两件活：
+1. `shiftOne_run_fromHome`：`shiftOne` 从 `⟨p1, [none], ·⟩` 起跑，`2n+2` 步落 `⟨inl q0, [none,none], ·⟩`
+   —— 中等活，现成小件（`p1_step` / `c_run` / `back_run`）都对 `P₀` 是通用的，照抄 `shiftOne_run` 的归纳即可，~50 行；
+2. `zone_run_from_home₂`：`zoneTM2` 入口左文允许 `[none,none]` —— **贵**：`all_run`/`round_run`
+   的 `hP₀` 是写死的，要重证 `round_run` 核心（或改 `all_run` 的接口），属 T 级工作量；
+   或者绕开：给「前缀→迁移」接缝换一条**不产生多余空白**的路线（例如把 `shiftOne` 段换成
+   ChainWire 已证的「裸 `init (1^n)` → `homeAt`」，但那要求前缀落点带子 = `init` 形，现证不到）。
+
+结论：**只差上面 1+2 两块**，不是「接缝 retag」的问题（那处已经证光了）。

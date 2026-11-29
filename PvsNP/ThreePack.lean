@@ -1,4 +1,6 @@
 import PvsNP.ThreeSemantic
+import PvsNP.DeviceFull
+import PvsNP.ShiftOne
 
 /-!
 # T29 · 三段整趟打包（`n₃`/`s` 自动取见证）
@@ -119,9 +121,51 @@ theorem three_run_accept_of_loop (q : Q) (t : ℕ) (B : TM Qb (Option Bool)) (x 
 
 end DevThreePack
 
+/-! ## 第 2 件（4 段 `demoTM`）：前缀落点 = `shiftOne` 入口的 retag（已证） -/
+
+namespace DevFourPack
+
+open TM
+open PvsNP.CandZone (WS)
+
+variable {Q Qb : Type} [DecidableEq Q] [DecidableEq Qb]
+
+/-- `demoTM` 的裸输入就是三层 `encL` 包住 `prefixTM.init x`（四段 `inp`/`blank` 全一致）。 -/
+theorem demoTM_init (q : Q) (t : ℕ) (B : TM Qb (Option Bool)) (x : List Bool) :
+    (PvsNP.DevFour.demoTM q t B).init x
+      = PvsNP.DevStage.encL (PvsNP.DevStage.encL (PvsNP.DevStage.encL
+          ((PvsNP.DevPrefix.prefixTM q).init x))) := by
+  cases x <;> rfl
+
+/-- **前缀落点 = `shiftOne` 入口**（T29 第 2 件的那处 retag）：
+`prefixTM` 从裸 `init x` 跑 `3S1 x` 步后落 `homeAt (inl q) 1^|x|`；
+接缝把它重贴成 `Sum.inr .p1` 就**逐字**是 `shiftOne` 的在家入口形
+（带子不动，位置 0 的空白也在）。 -/
+theorem seam_prefix_shift (q q0 : Q) (x : List Bool) :
+    PvsNP.DevFour.nextCfg (PvsNP.ShiftOne.shiftOneTM q0).start
+        ((PvsNP.DevPrefix.prefixTM q).run (PvsNP.DevThree4.threeS1 x)
+          ((PvsNP.DevPrefix.prefixTM q).init x))
+      = PvsNP.EnumLoop.homeAt (Sum.inr PvsNP.ShiftOne.WS.p1)
+          (List.replicate x.length true) := by
+  have hpre : (PvsNP.DevPrefix.prefixTM q).run (PvsNP.DevThree4.threeS1 x)
+      ((PvsNP.DevPrefix.prefixTM q).init x)
+      = PvsNP.EnumLoop.homeAt (Sum.inl q) (List.replicate x.length true) := by
+    rw [PvsNP.DevThree4.threeS1]
+    exact PvsNP.DevPrefix.prefix_run q x
+  rw [hpre]
+  cases x <;> rfl
+
+/-- `shiftOne` 的入口就是它的 `start`（`Sum.inr .p1`），与「在家形」同带子。 -/
+theorem shiftEntry_is_start (q0 : Q) (x : List Bool) :
+    (PvsNP.ShiftOne.shiftOneTM q0).start = Sum.inr PvsNP.ShiftOne.WS.p1 := rfl
+
+end DevFourPack
+
 #print axioms PvsNP.DevThreePack.three_run_exists_of_loop
 #print axioms PvsNP.DevThreePack.three_run_exists
 #print axioms PvsNP.DevThreePack.three_run_accept
 #print axioms PvsNP.DevThreePack.three_run_accept_of_loop
+#print axioms PvsNP.DevFourPack.demoTM_init
+#print axioms PvsNP.DevFourPack.seam_prefix_shift
 
 end PvsNP

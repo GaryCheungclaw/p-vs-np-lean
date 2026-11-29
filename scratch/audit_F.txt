@@ -722,3 +722,12 @@ PvsNP.DevThreePack.three_run_accept_of_loop — loop 级见证版（落点 + 停
 对 T27 判词的修正：「表示层问题」改为**语义严格强弱**（FlipAccept 强加前缀封闭），不可修。
 剩余：前缀封闭的 j 上 ResidualMachine 是否成立（未触及）；UniversalSpaceSimFin 仍缺（正交）。
 EXIT=0；零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
+
+# T29 追加 · 4 段 demoTM 的 retag（DevFourPack）
+PvsNP.DevFourPack.demoTM_init — (demoTM q t B).init x = encL(encL(encL(prefixTM.init x)))
+PvsNP.DevFourPack.seam_prefix_shift — nextCfg shift.start (prefix 落点) = homeAt (inr .p1) (1^|x|)（前缀落点 = shiftOne 入口，已证）
+PvsNP.DevFourPack.shiftEntry_is_start — shiftOneTM.start = Sum.inr .p1
+判断：4 段整趟的接缝 retag 本身**不是**难点（已证）；真卡点实测为「shiftOne 从在家形入口（左文 [none]）
+  落点左文 => [none,none]（多一格空白）」，而 ZoneCtl2.all_run 的入口前提写死 P₀ = [] ∨ P₀ = [none]。
+  剩余 = shiftOne_run_fromHome（~50 行，小件通用）+ zone 的 P₀=[none,none] 容忍（要重证 round_run 核心，T 级）。
+公理 ⊆ {propext, Classical.choice, Quot.sound}（demoTM_init / seam_prefix_shift 只吃 propext）。
