@@ -858,3 +858,16 @@ T33（RejectDecider.lean，lake env lean EXIT=0，0 error/0 sorryAx，公理 ⊆
   codec_hacc（eQ injective + Sum.inr.injEq）；收口 hsem_graded_full（hB : ∀m, B m = B 0 下无条件 HSem j (X+1) M T）。
   公理 ⊆ {propext, Quot.sound, Classical.choice}；零 sorry。坑：headD/tailD 不按定义归约（一律写 [] / x::xs 两形）；
   replicate (n+1) 与 x::replicate n 定义等但 rw 要 zrep_succ；devTM 要写 abbrev 才能 show/rw 展开。
+[T40] PvsNP/PrefixClassK.lean（608 行）
+    - 拉链形 zc q l T = ⟨q, l, T.headD none, T.tail⟩；homeAt q s = zc q [none] (s.map some)。
+    - kPrefixTM p：KState = Sum (Fin 2) (ℕ × List (Option Bool))；右走核对前 k 格 → 原地转回程 → 左走回来 → 接受；
+      任一格不符（含撞空白 none）⇒ inl 1（reject）驻点。零宽度撞死、零 sorry。
+    - 轨迹三段：scan_run（rest.length 步）、walk_run（mid.length 步）、accept_step_run（1 步）；
+      合并 reach_of_take_eq：s.take k = p ⇒ 2k 步逐字回 homeAt accept s。
+    - 反方向：scan_traj（扫描期状态恒 inr）+ scan_reject（pre.length+1 步进 inl 1）+ 驻点 ⇒ 永不 accept；
+      mismatch_structure / mismatch_structure_some 把 ¬(s.take k = p) 化成「某格不符」或「输入先耗尽」。
+    - 主定理 kPrefixTM_reach_iff : (∃ t, run t (homeAt start s) = homeAt accept s) ↔ s.take p.length = p。
+    - 剩余义务：prefixOf_iff_take、flipAccept_kPrefixTM、residualMachine_of_kPrefix、
+      prefixClosed_of_prefixOf、residual_iff_prefixClosed_of_kPrefix（该格在固定前缀类上双向闭合）。
+    - k=1 一致：headClass_is_kPrefix_one、flipAccept_kPrefix_one（与 T36 的 headClassTM 同一判据）。
+    - 公理：#print axioms 全部 ⊆ {propext, Classical.choice, Quot.sound}（zc_home 零公理）。

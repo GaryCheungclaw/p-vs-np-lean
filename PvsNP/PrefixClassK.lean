@@ -45,7 +45,8 @@ open PvsNP.EnumLoop (homeAt)
 open PvsNP.HFlipReal (FlipAccept)
 open PvsNP.SelfRefSem (OtmAccept)
 open PvsNP.FinalStatement (ResidualMachine)
-open PvsNP.PrefixSuff (PrefixClosed prefixClosed_of_residual headSym)
+open PvsNP.PrefixSuff (PrefixClosed prefixClosed_of_residual headSym headClassTM
+  headClassTM_reach_iff)
 
 /-! ## §1 拉链形配置 + 机器
 
@@ -506,3 +507,102 @@ theorem prefixOf_iff_take (p s : List Bool) : PrefixOf p s ↔ s.take p.length =
     refine ⟨s.drop p.length, ?_⟩
     calc s = s.take p.length ++ s.drop p.length := (List.take_append_drop p.length s).symm
       _ = p ++ s.drop p.length := by rw [h]
+
+/-- 前缀对追加封闭。 -/
+theorem prefixOf_append {p s : List Bool} (h : PrefixOf p s) (extra : List Bool) :
+    PrefixOf p (s ++ extra) := by
+  obtain ⟨y, rfl⟩ := h
+  exact ⟨y ++ extra, by rw [List.append_assoc]⟩
+
+/-! ## §9 剩余义务：充分性 + 双向（`¬OtmAccept = {p 的前缀}` 类） -/
+
+/-- **`FlipAccept` 的可满足族（固定前缀类）**。 -/
+theorem flipAccept_kPrefixTM {j : ℕ} (p : List Bool)
+    (h : ∀ s : List Bool, ¬ OtmAccept j s ↔ PrefixOf p s) :
+    FlipAccept (kPrefixTM p) j := by
+  intro m s _
+  rw [kPrefixTM_reach_iff, ← prefixOf_iff_take]
+  exact (h s).symm
+
+/-- **充分方向（固定前缀类，主定理）**：`¬OtmAccept` 判「`p` 是不是前缀」⇒ `ResidualMachine j`。 -/
+theorem residualMachine_of_kPrefix {j : ℕ} (p : List Bool)
+    (h : ∀ s : List Bool, ¬ OtmAccept j s ↔ PrefixOf p s) : ResidualMachine j :=
+  ⟨KState, inferInstance, kPrefixTM p, flipAccept_kPrefixTM p h⟩
+
+/-- 同一目标上前缀封闭成立（这类目标本身是前缀封闭的，不是空假设）。 -/
+theorem prefixClosed_of_prefixOf {j : ℕ} (p : List Bool)
+    (h : ∀ s : List Bool, OtmAccept j s ↔ ¬ PrefixOf p s) : PrefixClosed j := by
+  intro s extra _ hacc
+  rw [h] at hacc ⊢
+  intro hpre
+  exact hacc (prefixOf_append hpre extra)
+
+/-- **双向（固定前缀类）**：T30 那一格在这一类上闭合：`ResidualMachine j ↔ PrefixClosed j`。 -/
+theorem residual_iff_prefixClosed_of_kPrefix {j : ℕ} (p : List Bool)
+    (h : ∀ s : List Bool, ¬ OtmAccept j s ↔ PrefixOf p s) :
+    ResidualMachine j ↔ PrefixClosed j :=
+  ⟨fun hr => prefixClosed_of_residual hr, fun _ => residualMachine_of_kPrefix p h⟩
+
+/-! ## §10 `k = 1` 与 T36 的「首格族」一致（说明是真推广） -/
+
+/-- **`k = 1` 就是首格族**：`kPrefixTM [b]` 与 T36 的
+`headClassTM (fun a => decide (a = some b))` 在每条输入上的「能否回家」完全相同。 -/
+theorem headClass_is_kPrefix_one (b : Bool) (s : List Bool) :
+    (∃ t, (kPrefixTM [b]).run t (homeAt (kPrefixTM [b]).start s)
+        = homeAt (kPrefixTM [b]).accept s) ↔
+      (∃ t, (headClassTM (fun a => decide (a = some b))).run t
+          (homeAt (headClassTM (fun a => decide (a = some b))).start s)
+        = homeAt (headClassTM (fun a => decide (a = some b))).accept s) := by
+  rw [kPrefixTM_reach_iff, headClassTM_reach_iff]
+  cases s with
+  | nil => simp [headSym]
+  | cons a r =>
+    show ([a] = [b]) ↔ decide (headSym (a :: r) = some b) = true
+    simp [headSym]
+
+/-- 于是 `k = 1` 时两台机器满足的是**同一条** `FlipAccept` 判据（不是换题）。 -/
+theorem flipAccept_kPrefix_one {j : ℕ} (b : Bool) :
+    FlipAccept (kPrefixTM [b]) j ↔
+      FlipAccept (headClassTM (fun a => decide (a = some b))) j := by
+  constructor
+  · intro h m s hm
+    rw [← headClass_is_kPrefix_one b s]
+    exact h m s hm
+  · intro h m s hm
+    rw [headClass_is_kPrefix_one b s]
+    exact h m s hm
+
+end PrefixClassK
+end PvsNP
+
+/-! ## 11. 公理审计 -/
+
+#print axioms PvsNP.PrefixClassK.zc_home
+#print axioms PvsNP.PrefixClassK.inr_not_halted
+#print axioms PvsNP.PrefixClassK.step_right
+#print axioms PvsNP.PrefixClassK.step_right_ne
+#print axioms PvsNP.PrefixClassK.step_last
+#print axioms PvsNP.PrefixClassK.step_left
+#print axioms PvsNP.PrefixClassK.step_acc
+#print axioms PvsNP.PrefixClassK.step_rej
+#print axioms PvsNP.PrefixClassK.getLastD_eq_of_ne_nil
+#print axioms PvsNP.PrefixClassK.getLastD_cons_cons
+#print axioms PvsNP.PrefixClassK.dropLast_cons_getLastD
+#print axioms PvsNP.PrefixClassK.scan_run
+#print axioms PvsNP.PrefixClassK.walk_run
+#print axioms PvsNP.PrefixClassK.accept_step_run
+#print axioms PvsNP.PrefixClassK.reach_of_take_eq
+#print axioms PvsNP.PrefixClassK.scan_traj
+#print axioms PvsNP.PrefixClassK.scan_reject
+#print axioms PvsNP.PrefixClassK.not_reach_of_mismatch
+#print axioms PvsNP.PrefixClassK.mismatch_structure
+#print axioms PvsNP.PrefixClassK.mismatch_structure_some
+#print axioms PvsNP.PrefixClassK.kPrefixTM_reach_iff
+#print axioms PvsNP.PrefixClassK.prefixOf_iff_take
+#print axioms PvsNP.PrefixClassK.prefixOf_append
+#print axioms PvsNP.PrefixClassK.flipAccept_kPrefixTM
+#print axioms PvsNP.PrefixClassK.residualMachine_of_kPrefix
+#print axioms PvsNP.PrefixClassK.prefixClosed_of_prefixOf
+#print axioms PvsNP.PrefixClassK.residual_iff_prefixClosed_of_kPrefix
+#print axioms PvsNP.PrefixClassK.headClass_is_kPrefix_one
+#print axioms PvsNP.PrefixClassK.flipAccept_kPrefix_one
