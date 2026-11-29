@@ -1366,5 +1366,42 @@ theorem brP4 (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y : ΓL
       = (Ys₃.reverse ++ [y]) ++ (s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)) from by
     simp only [List.append_assoc, List.singleton_append], hrev]
 
+
+/-! ### 7.4 出口整形的几条小等式 -/
+
+/-- `brX3` 的倒序：`(o^a ++ cA.rev ++ 状态格.rev).reverse = 状态格 ++ cA ++ o^a`。 -/
+theorem brX3_reverse (W m a : ℕ) (A : List (ℕ × Bool)) :
+    (brX3 W m a A).reverse
+      = encCellW W m ++ encCellsW W A ++ List.replicate a o := by
+  simp only [brX3, List.reverse_append, List.reverse_reverse, List.reverse_replicate,
+    List.append_assoc]
+
+/-- `o^k ++ o :: X = o^(k+1) ++ X`。 -/
+theorem rep_o_append_cons (k : ℕ) (X : List ΓL) :
+    List.replicate k o ++ o :: X = List.replicate (k + 1) o ++ X := by
+  induction k with
+  | zero => rfl
+  | succ k ih =>
+    rw [List.replicate_succ (n := k) (a := o), List.cons_append,
+      List.replicate_succ (n := k + 1) (a := o), List.cons_append, ih]
+
+/-- `brR2` 里 `x` 之后的尾巴：`w^(W-a-2) ++ o^(k+1) ++ z :: brR1`
+就是 `encHeadW W a` 的尾巴接 `encCellW W k` 的尾巴。 -/
+theorem brR2_tail (W k a : ℕ) (R6 : List ΓL) :
+    List.replicate a o ++ o :: brR2 W k a R6
+      = encHeadW W a ++ encCellW W k ++ s :: (List.replicate (k + 1) o ++ z :: R6) := by
+  simp only [brR2, brY2, encHeadW, encCellW, brR1, List.reverse_append, List.reverse_replicate,
+    List.append_assoc, rep_o_append_cons]
+  rfl
+
+/-- 第 4 段出口 = 桥出口（`brRout`）。 -/
+theorem brP4_out (W m k a : ℕ) (A : List (ℕ × Bool)) (R6 : List ΓL) :
+    (encCellW W m).tail ++ s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)
+      = brRout W m k a A R6 := by
+  rw [brX3_reverse]
+  simp only [List.append_assoc]
+  rw [brR2_tail]
+  simp only [brRout, List.append_assoc]
+
 end StepBridge
 end PvsNP
