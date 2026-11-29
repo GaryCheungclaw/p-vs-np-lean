@@ -731,3 +731,19 @@ PvsNP.DevFourPack.shiftEntry_is_start — shiftOneTM.start = Sum.inr .p1
   落点左文 => [none,none]（多一格空白）」，而 ZoneCtl2.all_run 的入口前提写死 P₀ = [] ∨ P₀ = [none]。
   剩余 = shiftOne_run_fromHome（~50 行，小件通用）+ zone 的 P₀=[none,none] 容忍（要重证 round_run 核心，T 级）。
 公理 ⊆ {propext, Classical.choice, Quot.sound}（demoTM_init / seam_prefix_shift 只吃 propext）。
+
+# T31 追加 · hsem 装配里 hflip 的真实用途（PvsNP/HsemInit.lean）
+结论：hflip 只在 SelfRefSem.loopSem_iff_exists_otm（SelfRefSem.lean:141-161）被消费，两条方向都只要**状态层**：
+  - LoopSem → OtmAccept：hflip.1 拿到逐字 `B.run t (homeAt B.start s) = homeAt B.reject s`，随后只用 .state = B.reject；
+  - OtmAccept → LoopSem：hflip.2 给一次真实 reject 停机（ht 是逐字式，但用途是喂 loop_head_run_reject 拿到可构造的 K/t/s）。
+新的最小前提（状态级，无带子形状）：
+  hS : ∀ m s, s.length = m → ((∃t, (B.run t (homeAt B.start s)).state = B.reject) ↔ OtmAccept j s)
+PvsNP.HsemInit.config_of_state_reject — InnerOK(clean: CleanHaltsB 逐字回位) ⇒ 状态到 reject 即逐字 homeAt B.reject（这是 hS ⟹ hflip 形状的一半，反向不需要）
+PvsNP.HsemInit.loopSem_iff_exists_otm_state — hS 版 LoopSem ⟺ ∃y(|y|=m ∧ OtmAccept)
+PvsNP.HsemInit.hsem_of_device_init — DeviceLayer → hS → HSem（无 FlipAccept）
+PvsNP.HsemInit.hstate_of_hflip — InnerOK 下 hflip ⇒ hS（所以新定理严格覆盖 hsem_of_device）
+PvsNP.HsemInit.hsem_of_device_via_hflip — hflip 路线复现
+钉死的坑：ComplementDeciderInit（accept 态 ⟺ ¬OtmAccept）**不能**直接替换 hflip。
+  OtmAccept → LoopSem 要「真的停在 reject」，「从不到 accept」允许机器永不停机 → 不等价。
+  即缺口不是带子形状（T30 已判死该桥），而是**补判定器必须在 reject 态停机**。
+公理 ⊆ {propext, Classical.choice, Quot.sound}；零 sorry/admit；未改任何已存在 .lean。
