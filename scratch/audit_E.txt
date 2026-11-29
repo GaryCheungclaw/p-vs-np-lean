@@ -37,3 +37,21 @@ PvsNP.SimLoop.Toy.STEP — 一步仿真机（o→写 o 右移，x→原地接受
 PvsNP.SimLoop.Toy.entry — 内层第 i 步后带子（i=0,1 头在 o；i=2 头在 x）
 PvsNP.SimLoop.Toy.spec — LoopSpec 实例（b=2，每格 decide/rfl 真证）
 example ×3 — unit=4 / cost=10 / run 10 步逐格核对（真跑）
+
+=== E2 (bridge) · 2026-11-29 ===
+文件: PvsNP/StepBridge.lean（新增，未改任何既有 .lean）
+验证: lake env lean PvsNP/StepBridge.lean → 0 error
+零 sorry / 零 admit；公理集合未增（只 propext / Quot.sound / Classical.choice）
+公理审计:
+  #print axioms PvsNP.StepBridge.bridge_run
+  #print axioms PvsNP.StepBridge.bridge_run_full
+  #print axioms PvsNP.StepBridge.bridge_noHalt
+  #print axioms PvsNP.StepBridge.brT_eq
+新增机件: toX（右扫 x→z）、toZ（左扫 z→x），各带 run0/run/run_state
+复用: navLpass / navLthenR（上一棒已绿）
+桥: bridge = ((toX.seq toZ).seq navLpass).seq navLthenR
+主定理: bridge_run（入口 oneStepOut 带形 → 出口 oneStepIn 带形，逐字）、bridge_noHalt、
+        brT_eq（闭式 6W + 2W|A| + 2k + 9）、decide 小实例（W=3，27 步停在 accept）
+选型: scratch/diff_E2.md（选 oneStepOut 出口：③④ 免费，只需翻两格标记位）
+未完成: bridge_hlink（需 import PvsNP.StepOneStep + 两条带形等式 (A)(B) + 一次 seq_round）
+        —— 精确配方见 NOTES_E2_BRIDGE.md §3.1
