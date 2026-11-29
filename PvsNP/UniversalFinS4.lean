@@ -415,5 +415,139 @@ theorem copySpan_step_L_last {d i : ℕ} (hd : 1 ≤ d) (hi : i = 2 + 3 * d) (l 
   | nil => simp [TM.move, copySpanTM]
   | cons b l' => simp [TM.move]
 
+/-! ### §2.3 分段走带：去程 `d` 格 / 回程 `d` 格 -/
+
+/-- 非空表拆成「首格 + 尾」。 -/
+theorem cons_headD_tail {α : Type} (d : α) {l : List α} (h : l ≠ []) :
+    l = l.headD d :: l.tail := by
+  cases l with
+  | nil => exact absurd rfl h
+  | cons a l => rfl
+
+/-- **去程走带（持 `false` 块）**：从 `i` 右走 `n` 格（`i + n = j`、`3 ≤ i`、`j ≤ 2+d`）。 -/
+theorem copySpan_walk (d : ℕ) :
+    ∀ (n : ℕ) (i j : ℕ) (hij : i + n = j) (hlo : 3 ≤ i) (hj : j ≤ 2 + d)
+      (l : List (Option Bool)) (a : Option Bool) (cells : List (Option Bool))
+      (hlen : n ≤ cells.length),
+      (copySpanTM d).run n ⟨⟨i, by omega⟩, l, a, cells⟩
+        = ⟨⟨j, by omega⟩, ((a :: cells).take n).reverse ++ l,
+            ((a :: cells).drop n).headD none, ((a :: cells).drop n).tail⟩ := by
+  intro n
+  induction n with
+  | zero =>
+      intro i j hij _ hj l a cells _
+      have hji : j = i := by omega
+      subst hji
+      rfl
+  | succ n ih =>
+      intro i j hij hlo hj l a cells hlen
+      obtain ⟨c, cs, rfl⟩ : ∃ c cs, cells = c :: cs := by
+        cases cells with
+        | nil => simp at hlen
+        | cons c cs => exact ⟨c, cs, rfl⟩
+      have hlen' : n ≤ cs.length := by simpa using hlen
+      have hr : (copySpanTM d).run (n + 1) ⟨⟨i, by omega⟩, l, a, c :: cs⟩
+          = (copySpanTM d).run n ⟨⟨i + 1, by omega⟩, a :: l, c, cs⟩ := by
+        rw [show (copySpanTM d).run (n + 1) ⟨⟨i, by omega⟩, l, a, c :: cs⟩
+              = (copySpanTM d).run n
+                  ((copySpanTM d).step ⟨⟨i, by omega⟩, l, a, c :: cs⟩) from rfl]
+        rw [copySpan_step_R (d := d) hlo (by omega) l a c cs]
+      rw [hr, ih (i + 1) j (by omega) (by omega) hj (a :: l) c cs hlen']
+      simp only [List.take_succ_cons, List.reverse_cons, List.append_assoc, List.nil_append,
+        List.drop_succ_cons, List.cons_append]
+
+/-- **去程走带（持 `true` 块）**：`i + n = j`、`3+d ≤ i`、`j ≤ 2+2d`。 -/
+theorem copySpan_walk_true (d : ℕ) :
+    ∀ (n : ℕ) (i j : ℕ) (hij : i + n = j) (hlo : 3 + d ≤ i) (hj : j ≤ 2 + 2 * d)
+      (l : List (Option Bool)) (a : Option Bool) (cells : List (Option Bool))
+      (hlen : n ≤ cells.length),
+      (copySpanTM d).run n ⟨⟨i, by omega⟩, l, a, cells⟩
+        = ⟨⟨j, by omega⟩, ((a :: cells).take n).reverse ++ l,
+            ((a :: cells).drop n).headD none, ((a :: cells).drop n).tail⟩ := by
+  intro n
+  induction n with
+  | zero =>
+      intro i j hij _ hj l a cells _
+      have hji : j = i := by omega
+      subst hji
+      rfl
+  | succ n ih =>
+      intro i j hij hlo hj l a cells hlen
+      obtain ⟨c, cs, rfl⟩ : ∃ c cs, cells = c :: cs := by
+        cases cells with
+        | nil => simp at hlen
+        | cons c cs => exact ⟨c, cs, rfl⟩
+      have hlen' : n ≤ cs.length := by simpa using hlen
+      have hr : (copySpanTM d).run (n + 1) ⟨⟨i, by omega⟩, l, a, c :: cs⟩
+          = (copySpanTM d).run n ⟨⟨i + 1, by omega⟩, a :: l, c, cs⟩ := by
+        rw [show (copySpanTM d).run (n + 1) ⟨⟨i, by omega⟩, l, a, c :: cs⟩
+              = (copySpanTM d).run n
+                  ((copySpanTM d).step ⟨⟨i, by omega⟩, l, a, c :: cs⟩) from rfl]
+        rw [copySpan_step_R_true (d := d) hlo (by omega) l a c cs]
+      rw [hr, ih (i + 1) j (by omega) (by omega) hj (a :: l) c cs hlen']
+      simp only [List.take_succ_cons, List.reverse_cons, List.append_assoc, List.nil_append,
+        List.drop_succ_cons, List.cons_append]
+
+/-- 非空表后接一格：`headD` 取首格（后接的格子不影响首格）。 -/
+theorem headD_append_singleton {α : Type} (X : List α) (c a : α) (h : X ≠ []) :
+    (X ++ [c]).headD a = X.headD c := by
+  cases X with
+  | nil => exact absurd rfl h
+  | cons x xs => rfl
+
+/-- 非空表后接一格：`tail` 只去掉首格。 -/
+theorem tail_append_singleton {α : Type} (X : List α) (c a : α) (r : List α) (h : X ≠ []) :
+    (X ++ [c]).tail ++ a :: r = X.tail ++ c :: a :: r := by
+  cases X with
+  | nil => exact absurd rfl h
+  | cons x xs => simp
+
+/-- **回程走带**：`i + (n+1) = j`、`3+2d ≤ i`、`j ≤ 2+3d`，左走 `n+1` 格。 -/
+theorem copySpan_walkL (d : ℕ) :
+    ∀ (n : ℕ) (i j : ℕ) (hij : i + (n + 1) = j) (hlo : 3 + 2 * d ≤ i) (hj : j ≤ 2 + 3 * d)
+      (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool))
+      (hlen : n + 1 ≤ l.length),
+      (copySpanTM d).run (n + 1) ⟨⟨i, by omega⟩, l, a, r⟩
+        = ⟨⟨j, by omega⟩, l.drop (n + 1), (l.take (n + 1)).reverse.headD a,
+            (l.take (n + 1)).reverse.tail ++ a :: r⟩ := by
+  intro n
+  induction n with
+  | zero =>
+      intro i j hij hlo hj l a r hlen
+      obtain ⟨c, cs, rfl⟩ : ∃ c cs, l = c :: cs := by
+        cases l with
+        | nil => simp at hlen
+        | cons c cs => exact ⟨c, cs, rfl⟩
+      have hji : j = i + 1 := by omega
+      subst hji
+      rw [show (copySpanTM d).run 1 ⟨⟨i, by omega⟩, c :: cs, a, r⟩
+            = (copySpanTM d).step ⟨⟨i, by omega⟩, c :: cs, a, r⟩ from rfl]
+      rw [copySpan_step_L (d := d) hlo (by omega) (c :: cs) a r]
+      simp
+  | succ n ih =>
+      intro i j hij hlo hj l a r hlen
+      obtain ⟨c, cs, rfl⟩ : ∃ c cs, l = c :: cs := by
+        cases l with
+        | nil => simp at hlen
+        | cons c cs => exact ⟨c, cs, rfl⟩
+      have hlen' : n + 1 ≤ cs.length := by simpa using hlen
+      have hr : (copySpanTM d).run (n + 1 + 1) ⟨⟨i, by omega⟩, c :: cs, a, r⟩
+          = (copySpanTM d).run (n + 1) ⟨⟨i + 1, by omega⟩, cs, c, a :: r⟩ := by
+        rw [show (copySpanTM d).run (n + 1 + 1) ⟨⟨i, by omega⟩, c :: cs, a, r⟩
+              = (copySpanTM d).run (n + 1)
+                  ((copySpanTM d).step ⟨⟨i, by omega⟩, c :: cs, a, r⟩) from rfl]
+        rw [copySpan_step_L (d := d) hlo (by omega) (c :: cs) a r]
+        simp only [List.tail_cons, List.headD_cons]
+      have hne : (List.take (n + 1) cs).reverse ≠ [] := by
+        intro h0
+        have h2 : (List.take (n + 1) cs).length = 0 := by
+          rw [← List.length_reverse, h0]; rfl
+        rw [List.length_take] at h2
+        omega
+      rw [hr, ih (i + 1) j (by omega) (by omega) hj cs c (a :: r) hlen']
+      simp only [List.take_succ_cons, List.reverse_cons, List.append_assoc, List.nil_append,
+        List.drop_succ_cons, List.cons_append]
+      rw [headD_append_singleton _ c a hne, tail_append_singleton _ c a r hne]
+
 end UnivFinS4
 end PvsNP
