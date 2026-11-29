@@ -3802,4 +3802,43 @@ theorem copy_scan {d : ℕ} (O : List Bool → Bool) :
       rw [ih (cX :: L) U buf]
       rw [rep_cons_cX]
 
+/-! ### 18.6 P5 逐格复制（`oQ10` 标记一格并回到块1第1格）
+
+一格复制 = 消费（把本格标成 `cX`，`j+1` 步）→ 右扫到空白写 `c1`（`walkR_stop`）
+→ 左扫回 `cC`（`walkL_cC`）→ 过预算段回到块1首格（`run_oQ13_oQ15`）。 -/
+
+/-- `oQ10` 从块1第1格（已 `cX`）右移 `k` 个 `cX`，再吃掉一格 `c1`（写 `cX`）转 `oQ11`：`k+2` 步。
+`k = j-1` 即第 `j` 格（`j ≥ 1`）。 -/
+theorem copy_consumeX {d : ℕ} (O : List Bool → Bool) :
+    ∀ (k : ℕ) (L : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool),
+      (odoTM d).orun O (k + 2)
+        ⟨⟨oQ10 d, L, cX, List.replicate k cX ++ c1 :: b :: R⟩, buf⟩ =
+        ⟨⟨oQ11 d, List.replicate (k + 2) cX ++ L, b, R⟩, buf⟩ := by
+  intro k
+  induction k with
+  | zero =>
+      intro L b R buf
+      rw [show (0 + 2 : ℕ) = 1 + 1 by norm_num, OTM.orun_add, orun_one, orun_one]
+      simp only [List.replicate_zero, List.nil_append]
+      rw [s_C1_X O L c1 (b :: R) buf]
+      rw [s_C1_1 O (cX :: L) b R buf]
+      simp only [List.replicate_succ, List.replicate_zero, List.nil_append, List.cons_append]
+  | succ k ih =>
+      intro L b R buf
+      rw [show (k + 1 + 2 : ℕ) = 1 + (k + 2) by omega, OTM.orun_add, orun_one]
+      simp only [List.replicate_succ, List.cons_append]
+      rw [s_C1_X O L cX (List.replicate k cX ++ c1 :: b :: R) buf]
+      rw [ih (cX :: L) b R buf]
+      rw [replicate_append_self_cons (k + 2) cX L]
+      rw [show k + 2 + 1 = 1 + (k + 2) by omega]
+
+/-- `replicate (j+1) c1 = replicate j c1 ++ [c1]`（尾接形式）。 -/
+theorem rep_c1_succ_append (j : ℕ) :
+    List.replicate (j + 1) c1 = List.replicate j c1 ++ [c1] := by
+  induction j with
+  | zero => rfl
+  | succ j ih =>
+      conv_lhs => rw [List.replicate_succ, ih]
+      conv_rhs => rw [List.replicate_succ, List.cons_append]
+
 end PvsNP
