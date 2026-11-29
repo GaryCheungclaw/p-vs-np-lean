@@ -148,3 +148,23 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
 - 公理：全部 ⊆ {propext, Quot.sound, Classical.choice}；零 sorry / 零 admit。
 - 剩：①自指接线（S 写回符号 → M 下一轮读入）；②通用解释器（证/否 `SubAnswerSpec (boundedOracle D) D`）；
   ③TM 写符号层 ↔ OTM 问口层的口径桥。
+
+=== F11 (2026-11-29) · AskBranch —— 按子机结论分流写回 ===
+- 新文件 PvsNP/AskBranch.lean（532 行，零 sorry/admit）。
+- writeAnsB：双入口写回（自定义 inductive WB 四态，绕开 Fin 4 数值 if 化简）；
+  writeAnsB_run_one_true / _false 绿，noHalt 两条绿，decide 小例绿。
+- seqBranch M1 M2 eA eR：分流串接（M1.accept ⇒ eA、M1.reject ⇒ eR，二者在分流机里都不停机）；
+  step_inl/bridgeA/bridgeR/step_inr + run_inl + run_bridgeA/run_bridgeR 全绿。
+  坑①：Cfg.mapState 在 PvsNP.Cfg（SeqTM.lean，未 import）⇒ 本文件自定义 mapSt + 4 条 simp 引理。
+  坑②：bridge* 与 step_inr 必须带 hblank : M1.blank = M2.blank（M2.move 会用其 blank）。
+- hangHalt_run_rej：AskSingle 只有接受版；本文件补拒绝版（多要 hne : S.accept ≠ S.reject，
+  step_reject 需要），证明与 hangHalt_run 同构。
+- askRoundB = seqBranch hangHalt (writeAnsB tru fal M.blank) entryT entryF。
+  askRoundB_run_accept（接受 ⇒ 出口 tru）、askRoundB_run_reject（拒绝 ⇒ 出口 fal）**两条分开**，全绿；
+  「前段不停机」由 hangHalt_noHalt 覆盖 i ≤ t+1+(k+2)+(1+b) = N-1 直接喂。
+- askRoundB_depends：同一台 M₀、同一输入 [true]、同一对符号，idleAcc ⇒ head=true、idleRej ⇒ head=false
+  （run_accept_demo ∧ run_reject_demo），另两条 by decide 内核直算 7 步。
+- 公理实测：#print axioms askRoundB_run_accept/_reject/depends/seqBranch_run_bridgeA
+  ⊆ {propext, Quot.sound}（未用 Classical.choice）。验证：lake env lean PvsNP/AskBranch.lean EXIT=0。
+- 剩：①N 圈循环（askRoundB 接成多问）；②逐查询依赖（现有 run 定理假设 ∀r' 同一子机结论，
+  要随输入变得让 S 扫进 r' 并给逐 r' 结论）；③SliceGap / SubAnswerSpec 接线。
