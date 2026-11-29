@@ -862,5 +862,33 @@ theorem deltaEngine_run {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fi
   rw [wr_run U q a he' (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) 0 pre post (some true) _ (by rw [hlen]; ring) hshape]
   simp only [List.drop_zero]
 
+/-- **步数**：引擎在 `7w+3` 步后停机（进入接受态）。 -/
+theorem deltaEngine_steps {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3) (d0 : ℕ)
+    (he : EntFits w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) (he' : EntFits w (entryOf U q a))
+    (hq : (q:ℕ) + 2 < w) (ha : (a:ℕ) + 2 < w) (pre post : List (Option Bool)) :
+    (deltaEngineTM U w).halted
+      ((deltaEngineTM U w).run (7 * w + 3)
+        ⟨DSt.go1 0, pre, some true,
+          (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).tail ++ (none : Option Bool) :: post⟩) := by
+  rw [deltaEngine_run U q a d0 he he' hq ha pre post]
+  simp [TM.halted, deltaEngineTM]
+
+/-- **空间**：`7w+3` 步后整条带子长度 = `|pre| + 3w + 1 + |post|`（引擎只在前 `3w` 格内改写，不越界）。 -/
+theorem deltaEngine_space {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3) (d0 : ℕ)
+    (he : EntFits w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) (he' : EntFits w (entryOf U q a))
+    (hq : (q:ℕ) + 2 < w) (ha : (a:ℕ) + 2 < w) (pre post : List (Option Bool)) :
+    ((deltaEngineTM U w).run (7 * w + 3)
+        ⟨DSt.go1 0, pre, some true,
+          (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).tail ++ (none : Option Bool) :: post⟩).left.length + 1
+      + ((deltaEngineTM U w).run (7 * w + 3)
+        ⟨DSt.go1 0, pre, some true,
+          (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).tail ++ (none : Option Bool) :: post⟩).right.length
+      = pre.length + 3 * w + 1 + post.length := by
+  rw [deltaEngine_run U q a d0 he he' hq ha pre post]
+  simp only [List.length_append, List.length_reverse]
+  rw [show (bitsList w (entryOf U q a)).length = 3 * w from by
+        rw [bitsList, List.length_map, padEnt_length w _ he']]
+  omega
+
 end UnivDelta
 end PvsNP
