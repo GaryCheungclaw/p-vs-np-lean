@@ -470,3 +470,15 @@ zone_run_all / zone_contract2 对**所有** n（含 0）成立；奇偶实例 q 
 zone_contract2_threeX 落地。验证 lake env lean → EXIT=0，零 sorry/admit。
 公理：g_blank_start/zone_empty_start [propext]；其余 [propext,Classical.choice,Quot.sound]。
 未改任何已存在 .lean。剩余：zoneTM2 空输入路径严格 noHalt（非阻塞）；合并进 zδ 为可选收口。
+
+--- T14 (2026-11-29) ChainWire.lean ---
+PvsNP/ChainWire.lean（新文件，未改已存在 .lean）：zone2_not_halted_inr（zoneTM2 版）；
+zone_empty_nh = NH (zoneTM2 t q) (init []) 4 —— **所有 t 含 t=0**（t=0 时第 4 步才 accep，前 4 入口态 g/w/b/b 全非停机）；
+zone_run_from_home：B 段从 A 落点形状 ⟨g(t+1),[none],some true,pack(1^(n-1))⟩ 跑 2n+2tn+2t²+6t+4 步 → homeAt(inl q)(0^m)（= all_run 在 P₀=[none] 实例化，12 行）；
+seam_shift_zone（A→B：带子逐字相同，仅状态重贴，0 步）、seam_zone_enum（B→C：= EnumLoop.homeAt_inl 的 .symm，0 步、零公理）；
+chainSteps = 4n+2tn+2t²+6t+6；chain_run（A方程 ∧ B方程 ∧ C入口等式，右嵌套）；
+decide 小例 n=1,t=0（6步→0^3）/ n=1,t=1（16步→0^5）。
+验证 lake env lean PvsNP/ChainWire.lean → EXIT=0，零 sorry/admit。
+公理：zone2_not_halted_inr/zone_empty_lands/chainSteps_eq [propext]；zone_empty_nh [propext,Quot.sound]；seam_zone_enum 无公理；其余 [propext,Classical.choice,Quot.sound]。
+需先补 olean：lake env lean -o .lake/build/lib/lean/PvsNP/ZoneControl2.olean PvsNP/ZoneControl2.lean（EXIT=0）。
+剩余（非阻塞）：1) zoneTM2 全趟严格 noHalt 需重放 round_nh/all_nh（~100-130 行）；2) n=0 时 A 段接不上（无第一个 1），走 zone_empty_run2 独立腿；3) C 段只到入口等式，枚举本体在 EnumLoop 已有。
