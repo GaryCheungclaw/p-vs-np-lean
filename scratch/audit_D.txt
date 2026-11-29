@@ -259,3 +259,18 @@ tentry_spec : 正形 ∧ 正形下游 ∧ 退化A ∧ 退化B 的合取规格
 公理：cycleKTM_runT/streamEnd_accepts_after_cycleT ⊆ {propext,Classical.choice,Quot.sound}；其余 ⊆ {propext,Quot.sound}
 注：cfH q L R 的 head=R.head、right=R.tail；退化边「多一格」在 .left/.right 拼接上不成立，必须写成 hz :: hz :: .right
 另：为 import 重建了 StreamEnd.olean（lean -o），未改 StreamEnd.lean
+
+— D21 补：第 5 项总装（PvsNP/TEntryD21.lean，全绿，0 error/0 warning） —
+scan_list_single (l)(hl)(L) : streamEnd.run (l.length+2) (cfH 0 L (l ++ [hz])) = cfH 9 (hz :: (l.reverse ++ L)) []   -- 单空白变体（R = []）
+streamEnd_run_single (a n)(L) : run (a+n+3) (cfH 0 L (hw^a ++ hx :: (hw^n ++ [hz]))) = cfH 9 (hz :: (hw^n ++ hx :: hw^a ++ L)) []
+streamEnd_accepts_roundIn (a n)(L) : streamEnd.halted (streamEnd.run (a+n+3) (roundIn a n L))                      -- 单空白出口直接 accept
+polyEval_rep_shift (c n)(k a) : polyEval (c^k ++ [a*n+c]) n = polyEval (c^k ++ [a]) n * n + c
+accK_eq_polyEval (n c K a) : accK n c K a = polyEval (c^K ++ [a]) n                                                -- 出口带子 = 多项式结果
+polySteps (n c K a) := cycleKSteps n c (K+1) a + (accK n c (K+1) a + n + 3)                                        -- 总步数（两段显式和）
+polyEval_full_run_out (n c K a)(L) : run (accK (K+1) a + n + 3) (cycleKTM n c (K+1) a (roundIn a n L)) = cfH 9 (hz :: (hw^n ++ (hx :: (hw^{accK (K+1) a} ++ (hzPrefixK (K+1) a ++ L))))) [hz]   -- 出口逐字
+polyEval_full_run (n c K a)(L) : streamEnd.halted (run (accK (K+1) a + n + 3) (cycleKTM n c (K+1) a (roundIn a n L)))   -- 交卷：自动 accept，无前提
+polyEval_full_run_poly (n c K a)(L) : 同上，步数/出口换 polyEval 字样
+polyEval_full_run_T (n c K a)(L)(1≤n)(1≤a) : streamEnd.halted (run (accK (K+2) a + n + 3) (cycleKTM n c (K+2) a (roundInT a n L)))   -- D20 T 入口版总装
+断点（语义，非证明）：cycleKTM 的 c 在 K 拍内不变 ⇒ 落地多项式只有 polyEval (c^K ++ [a]) n；逐拍换系数（initTM ▸ coeffTM per-round）没接进 cycleKTM；initBridge 段(o/z 流)与 roundInT(hw 块)之间的 coeffTM 读回+重编码那一环就是缺口 ⇒ 总装不含 2(a+n)+3。
+公理：scan_list_single/streamEnd_accepts_roundIn ⊆ {propext,Quot.sound}；accK_eq_polyEval ⊆ {propext}；total ⊆ {propext,Classical.choice,Quot.sound}；零 sorry/admit
+未改任何已有 .lean（新文件 PvsNP/TEntryD21.lean；为 import 重建了 TEntryD20.olean，正文未动）
