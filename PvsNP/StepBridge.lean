@@ -1403,5 +1403,117 @@ theorem brP4_out (W m k a : ℕ) (A : List (ℕ × Bool)) (R6 : List ΓL) :
   rw [brR2_tail]
   simp only [brRout, List.append_assoc]
 
+
+
+/-! ### 7.5 主定理：`bridge_run`（四段串联 + 全程不停机） -/
+
+/-- 第 1 段步数（`toX`）。 -/
+def brT1 (W m k a : ℕ) (A : List (ℕ × Bool)) : ℕ := (brY1 W m k a A).length + 3
+
+/-- 第 2 段步数（`toZ`）。 -/
+def brT2 (W k a : ℕ) : ℕ := (brY2 W k a).length + 2
+
+/-- 第 3 段步数（`navLpass`）。 -/
+def brT3 (W m a : ℕ) (A : List (ℕ × Bool)) : ℕ := (brX3 W m a A).length + 2
+
+/-- 第 4 段步数（`navLthenR`）。 -/
+def brT4 (Ys₃ : List ΓL) : ℕ := Ys₃.length + 3
+
+/-- 桥的总步数（四段 + 三个缝各 1 步）。 -/
+def brT (W m k a : ℕ) (A : List (ℕ × Bool)) (Ys₃ : List ΓL) : ℕ :=
+  ((brT1 W m k a A + 1 + brT2 W k a) + 1 + brT3 W m a A) + 1 + brT4 Ys₃
+
+/-- **`bridge_run`**：`toX ▸ toZ ▸ navLpass ▸ navLthenR` 四段串起来，
+出口逐字 = `bridgeOut`（`oneStepIn` 的带形）。 -/
+theorem bridge_run (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y : ΓL)
+    (Ys₃ : List ΓL) (hA : ∀ p ∈ A, p.2 = false)
+    (hy : (encCellW W m).tail.reverse = y :: Ys₃)
+    (hYs : ∀ c ∈ Ys₃, c ≠ s) (hyne : y ≠ s) :
+    bridge.run (brT W m k a A Ys₃) (bridgeIn W m k a A L R6)
+      = bridgeOut W m k a A L R6 := by
+  -- 第 1 段（`toX`）
+  have h1run : toX.run ((brY1 W m k a A).length + 3)
+      ⟨(0 : Fin 3), s :: L, o, brRin W m k a A R6⟩
+      = ⟨(1 : Fin 3), (brY1 W m k a A).reverse ++ o :: (s :: L), o, z :: brR1 W k R6⟩ :=
+    brP1 W m k a A L R6 hA
+  have h1safe : ∀ i < (brY1 W m k a A).length + 3,
+      (toX.run i ⟨(0 : Fin 3), s :: L, o, brRin W m k a A R6⟩).state ≠ (1 : Fin 3) ∧
+      (toX.run i ⟨(0 : Fin 3), s :: L, o, brRin W m k a A R6⟩).state ≠ (2 : Fin 3) :=
+    fun i hi => toX_run_state (brY1 W m k a A) (brY1_ne_x W m k a A hA) o (by decide)
+      (s :: L) o (by decide) (brR1 W k R6) i hi
+  -- 第 2 段（`toZ`）
+  have hnoZ : ∀ c ∈ brY2 W k a, c ≠ z :=
+    app_ne_z (rep_o_ne_z k) (rep_w_ne_z (W - (a + 2)))
+  have h2run : toZ.run ((brY2 W k a).length + 2)
+      ⟨(0 : Fin 3), (brY1 W m k a A).reverse ++ o :: (s :: L), o, z :: brR1 W k R6⟩
+      = ⟨(1 : Fin 3), brL2 W m a A L, o, brR2 W k a R6⟩ := brP2 W m k a A L R6
+  have h2safe : ∀ i < (brY2 W k a).length + 2,
+      (toZ.run i ⟨(0 : Fin 3), (brY1 W m k a A).reverse ++ o :: (s :: L), o,
+        z :: brR1 W k R6⟩).state ≠ (1 : Fin 3) ∧
+      (toZ.run i ⟨(0 : Fin 3), (brY1 W m k a A).reverse ++ o :: (s :: L), o,
+        z :: brR1 W k R6⟩).state ≠ (2 : Fin 3) := by
+    intro i hi
+    rw [brY1_reverse_eq]
+    exact toZ_run_state (brY2 W k a) hnoZ o (brL2 W m a A L) o (by decide)
+      (z :: brR1 W k R6) i hi
+  obtain ⟨h12run, h12safe⟩ := seq_round toX toZ (show toX.blank = toZ.blank from rfl)
+    ⟨(0 : Fin 3), s :: L, o, brRin W m k a A R6⟩ ((brY1 W m k a A).length + 3)
+    ⟨(1 : Fin 3), (brY1 W m k a A).reverse ++ o :: (s :: L), o, z :: brR1 W k R6⟩
+    h1run h1safe rfl ((brY2 W k a).length + 2)
+    ⟨(1 : Fin 3), brL2 W m a A L, o, brR2 W k a R6⟩ h2run h2safe
+  -- 第 3 段（`navLpass`）
+  have hL3 : brL2 W m a A L = brX3 W m a A ++ s :: (y :: (Ys₃ ++ o :: (s :: L))) := by
+    simp only [brL2, hy, List.cons_append]
+  have h3run : navLpass.run ((brX3 W m a A).length + 2)
+      ⟨(0 : Fin 3), brL2 W m a A L, o, brR2 W k a R6⟩
+      = ⟨(1 : Fin 3), Ys₃ ++ o :: (s :: L), y,
+          s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩ :=
+    brP3 W m k a A L R6 y Ys₃ hy hYs hyne
+  have h3safe : ∀ i < (brX3 W m a A).length + 2,
+      (navLpass.run i ⟨(0 : Fin 3), brL2 W m a A L, o, brR2 W k a R6⟩).state ≠ (1 : Fin 3) ∧
+      (navLpass.run i ⟨(0 : Fin 3), brL2 W m a A L, o, brR2 W k a R6⟩).state ≠ (2 : Fin 3) := by
+    intro i hi
+    rw [hL3]
+    exact navLpass_run_state (brX3 W m a A) (brX3_ne_s W m a A) (Ys₃ ++ o :: (s :: L)) y o
+      (by decide) (brR2 W k a R6) i hi
+  obtain ⟨h123run, h123safe⟩ := seq_round (toX.seq toZ) navLpass
+    (show (toX.seq toZ).blank = navLpass.blank from rfl)
+    ⟨Sum.inl (0 : Fin 3), s :: L, o, brRin W m k a A R6⟩
+    (((brY1 W m k a A).length + 3) + 1 + ((brY2 W k a).length + 2))
+    ⟨Sum.inr (1 : Fin 3), brL2 W m a A L, o, brR2 W k a R6⟩
+    h12run h12safe rfl ((brX3 W m a A).length + 2)
+    ⟨(1 : Fin 3), Ys₃ ++ o :: (s :: L), y,
+      s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩ h3run h3safe
+  -- 第 4 段（`navLthenR`）
+  have h4run : navLthenR.run (Ys₃.length + 3)
+      ⟨(0 : Fin 3), Ys₃ ++ o :: (s :: L), y,
+        s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩
+      = ⟨(1 : Fin 3), s :: L, o,
+          (encCellW W m).tail ++ s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩ :=
+    brP4 W m k a A L R6 y Ys₃ hy hYs hyne
+  have h4safe : ∀ i < Ys₃.length + 3,
+      (navLthenR.run i ⟨(0 : Fin 3), Ys₃ ++ o :: (s :: L), y,
+        s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩).state ≠ (1 : Fin 3) ∧
+      (navLthenR.run i ⟨(0 : Fin 3), Ys₃ ++ o :: (s :: L), y,
+        s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩).state ≠ (2 : Fin 3) :=
+    fun i hi => navLthenR_run_state Ys₃ hYs o (by decide) L y hyne
+      (s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)) i hi
+  obtain ⟨hfin, _⟩ := seq_round ((toX.seq toZ).seq navLpass) navLthenR
+    (show ((toX.seq toZ).seq navLpass).blank = navLthenR.blank from rfl)
+    ⟨Sum.inl (Sum.inl (0 : Fin 3)), s :: L, o, brRin W m k a A R6⟩
+    ((brT1 W m k a A + 1 + brT2 W k a) + 1 + brT3 W m a A)
+    ⟨Sum.inr (1 : Fin 3), Ys₃ ++ o :: (s :: L), y,
+      s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩
+    h123run h123safe rfl (Ys₃.length + 3)
+    ⟨(1 : Fin 3), s :: L, o,
+      (encCellW W m).tail ++ s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩
+    h4run h4safe
+  have hstep : (⟨Sum.inr (1 : Fin 3), s :: L, o,
+      (encCellW W m).tail ++ s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩
+      : Cfg Qbr ΓL) = bridgeOut W m k a A L R6 := by
+    simp only [bridgeOut, brP4_out]
+  rw [hstep] at hfin
+  exact hfin
+
 end StepBridge
 end PvsNP
