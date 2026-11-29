@@ -1,6 +1,6 @@
 # L18 · 缺口 D（一元打印机）— 出口规格与剩余缺口
 
-文件：`PvsNP/UnaryPrinter.lean`（911 行，`lake env lean` EXIT=0，零 error，零 sorry/admit）。
+文件：`PvsNP/UnaryPrinter.lean`（916 行，`lake env lean` EXIT=0，零 error，零 sorry/admit）。
 判据：`#print axioms` 输出 —— `writeTM_run` / `writeTM_run_exact` / `writeTM_noHalt` /
 `encInputTM_run` / `encInputTM_seq_run` / `encInputTM_seq_space` / `unaryPrinter_ready` /
 `unaryPrinter_chain_accept_iff` 全部只依赖 `[propext, Classical.choice, Quot.sound]`。
