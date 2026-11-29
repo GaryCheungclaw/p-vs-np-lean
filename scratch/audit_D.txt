@@ -415,3 +415,17 @@ CrossR.lean 全绿（EXIT=0；#print axioms: crossR_run / rm2_out_eq_crossR_in /
   只剩 "状态≠9" 半边，仍需带子形状（兜底 (9,g,stay)）。
 - 差: mulU_hsafe（需 walkX_state 泛化 + 各相形状不变量，数小时级）; addU 退化 p=0/q=0;
       singleTM2_run（被 mulU_hsafe 阻塞）
+
+=== D35 (mulU_hsafe + addU_hsafe 绿) ===
+- 文件: PvsNP/MulUHsafe.lean / PvsNP/AddUHsafe.lean（均已 -o 出 olean）
+- 验证: lake env lean PvsNP/MulUHsafe.lean -> EXIT=0 ; AddUHsafe -> EXIT=0
+- 公理: mulU_hsafe [propext, Classical.choice, Quot.sound]; addU_hsafe [propext, Quot.sound]
+- 零 sorry/admit; 未改已有 .lean
+- ★核心: 停机冻结(step_of_halted/run_of_halted) => no_halt_upto: 若 run n c 状态非 9/99 则 ∀j≤n 不停。
+  => hsafe 只要「最后一格之前」一个非停机状态；D34 的「带子形状不变量」整条不需要。
+- 成: no_halt_upto; finalize_pred(state 13)/zero_a_pred(30)/zero_b_pred(21); mulU_hsafe;
+      AddUHsafe.phaseB_pred(state 2); addU_hsafe（含 p=0/q=0 退化，~45 行，D34 估 60-80）
+- 踩坑: run_add 只认字面加法（其余直接喂 walkX_rep 的显式 n）; rw 不展 def(entry 要 simp only [entry]);
+      replicate(n+1) vs x::replicate n 要显式 rw [List.replicate_succ, List.cons_append];
+      omega 不认 a*b = b*a（先 Nat.mul_comm）; loop_aux 给 S a b (0+b)（收尾 simp only [Nat.zero_add]）
+- 差: singleTM2_run 的 hsafe 半边（同法可省形状：拿 run (N-1) 状态即可）
