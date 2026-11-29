@@ -34,9 +34,10 @@ SliceFamilyCorrect A sel : ∀ W q, W ∈ OracleP A → ∀ x,
   它钉成单点接口 `ChainFront`，本体不在仓库。
 * **G-O**：带 oracle 的枚举循环。`EnumLoop.loopTM` 是**纯** `TM`，内层验证器要查 `A`
   （因为 `W ∈ OracleP A`），现有零件没有 OTM 版枚举循环。
-* **G-K**：把 `TM (St ⊕ (Qb ⊕ Fin 6)) (Option Bool)` 搬成 `OTM (Fin k) (Fin 3)`。
-  这一段**有现成件**（`CollapseFinal.exists_fin_form` 的做法：`reindex` + `optBoolToFin` + `TM.toOTM`），
-  本轮没接（只差胶水，不差定理）。
+* **G-K**：把 `TM (St ⊕ …) (Option Bool)` 搬成 `OTM (Fin k) (Fin 3)`。
+  **本轮查清：这条不是纯胶水** —— `UnaryPrinter.St` 带 `writeR (r : List Bool)`，状态集**无限**
+  （`St_infinite`），`CollapseFinal.exists_fin_form` 那条 `Fintype.equivFin` 路线对它不适用；
+  搬进 `Fin k` 必须先把 `writeR` 的深度有界化（改状态空间 = 造机器）。
 
 判据：零 sorry / 零 admit；`#print axioms` 见文件末尾。
 -/
@@ -287,10 +288,26 @@ theorem enum_budget_fits (b k mw : ℕ) (hk : 1 ≤ k) (hmw : 1 ≤ mw) (q : ℕ
     §2b 给出机器可检的必要性：固定 `m` 的复合机认出的语言与 `x` 无关，非常数切片必然认不出。
   + **G-O 带 oracle 的枚举**：`EnumLoop.loopTM : TM Qb (Option Bool)`，`B.run` 是纯 `TM` 运行；
     `W ∈ OracleP A` 的内层验证器要查 `A`，现有零件没有 OTM 版枚举循环。
-  + **G-K 形态搬运**：`TM (St ⊕ (Qb ⊕ Fin 6)) (Option Bool) → OTM (Fin k) (Fin 3)`。
-    做法在 `CollapseFinal.exists_fin_form` 里已机检（`TM.reindex` + `optBoolToFin` + `TM.toOTM`），
-    本轮只差把它接到 `sliceChainTM` 上（纯胶水，`NOTES_L26_SLICEFAM.md` 列了逐条清单）。
+  + **G-K 形态搬运**（**本轮查清：不是纯胶水**）：`SliceMachine.M : OTM (Fin k) (Fin 3)` 要求状态集**有限**。
+    `CollapseFinal.exists_fin_form` 的 `reindex` + `Fintype.equivFin` 只对有限状态型（`Qb ⊕ Fin 6`）成立；
+    而整链的打印机半边 `UnaryPrinter.St` 带 `writeR (r : List Bool)`，状态集**无限**
+    （`St_infinite`），所以这条搬运对 `sliceChainTM` **不适用**。要搬进 `Fin k` 必须先把
+    `writeR` 的深度**有界化**（改那台机的状态空间 = 造机器，不在本轮预算）。
+    障碍只在打印机那半：整链侧 `chainTM` 的状态是
+    `Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))`，`Qb` 有限时它就有限。
 -/
+
+/-! ## §5 「G-K 不是纯胶水」的机检依据：`UnaryPrinter.St` 无限
+
+`SliceMachine` 的 `k` 是 `Fin k` 的界，也就是状态数断言。任何 `Fintype` 路线
+（`Fintype.equivFin`）都要求状态型有限。这一节证明打印机状态型**不是**有限的，
+因此那条现成搬运对 `sliceChainTM` 这个复合机不适用 —— 必须先把 `writeR` 的有穷深度参数化。 -/
+
+/-- `UnaryPrinter.St` 的基数无界（`writeR` 把 `List Bool` 单射进来）。
+于是 `Fintype UnaryPrinter.St` 不可能存在，`Fintype.equivFin` 那条搬运用不上。 -/
+theorem St_infinite : Infinite UnaryPrinter.St :=
+  Infinite.of_injective UnaryPrinter.St.writeR
+    (fun _ _ h => UnaryPrinter.St.writeR.inj h)
 
 end PvsNP
 
@@ -307,3 +324,4 @@ end PvsNP
 #print axioms PvsNP.exists_d_le_of_polyStep
 #print axioms PvsNP.polyStep_eval
 #print axioms PvsNP.enum_budget_fits
+#print axioms PvsNP.St_infinite
