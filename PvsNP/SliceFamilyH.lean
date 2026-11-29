@@ -1328,6 +1328,58 @@ theorem hStation (c0 c1 : ℕ) :
       (fun n => hSteps c0 c1 n) :=
   (mulStation c1).comp (addStation c0 c1)
 
+/-- **`hTM` 的精确最终格局**（不止 `∃`）：`hSteps` 步后状态是后半段的接受态、
+带子正好是 `B^n Z 1^{c₀+c₁n} Z`（`mul` 段的精确出口 + `add_run` 的精确出口）。
+
+走 `TM.seq_run_append_cfg_free`：前半 `mul` 在 `mulSteps` 步内不停机（`mulStation.safe`）、
+第 `mulSteps` 步到 `mc 7`（`mul_run_final`），交接后 `add` 的入口就是它 `Station` 的 `In`
+（无空白加宽），于是 `addStation.safe` 直接可用。 -/
+theorem hTM_run_exact (c0 c1 n : ℕ) :
+    (hTM c0 c1).run (hSteps c0 c1 n)
+      (ofTap (hTM c0 c1).start ⟨List.replicate n oo ++ [zz], zz, []⟩)
+      = ⟨(hTM c0 c1).accept, List.replicate n none ++ [zz], zz,
+          List.replicate (c0 + c1 * n) oo ++ [zz]⟩ := by
+  have hmid : (mulTM c1).run (mulSteps c1 n)
+      ⟨(mulTM c1).start, List.replicate n oo ++ [zz], zz, []⟩
+      = ⟨(mulTM c1).accept, List.replicate n none ++ [zz], zz,
+          List.replicate (c1 * n) oo ++ [zz]⟩ := mul_run_final c1 n
+  have hMsafe : ∀ j < mulSteps c1 n,
+      ¬ (mulTM c1).halted
+        ((mulTM c1).run j ⟨(mulTM c1).start, List.replicate n oo ++ [zz], zz, []⟩) := by
+    intro j hj
+    obtain ⟨h1, h2⟩ := (mulStation c1).safe n j hj
+    exact fun h => h.elim h1 h2
+  have hadd : (addTM c0).run (2 * (c1 * n) + 3 * c0 + 5)
+      ⟨(addTM c0).start, List.replicate n none ++ [zz], zz,
+        List.replicate (c1 * n) oo ++ [zz]⟩
+      = ⟨(addTM c0).accept, List.replicate n none ++ [zz], zz,
+          List.replicate (c1 * n + c0) oo ++ [zz]⟩ :=
+    add_run c0 (c1 * n) (List.replicate n none ++ [zz])
+  show (hTM c0 c1).run (mulSteps c1 n + 1 + (2 * (c1 * n) + 3 * c0 + 5))
+      ⟨Sum.inl (mulTM c1).start, List.replicate n oo ++ [zz], zz, []⟩
+      = ⟨Sum.inr (addTM c0).accept, List.replicate n none ++ [zz], zz,
+          List.replicate (c0 + c1 * n) oo ++ [zz]⟩
+  have hseq := TM.seq_run_append_cfg_free (M := mulTM c1) (N := addTM c0) rfl
+    ⟨(mulTM c1).start, List.replicate n oo ++ [zz], zz, []⟩ (mulSteps c1 n)
+    (2 * (c1 * n) + 3 * c0 + 5) hMsafe (congrArg Cfg.state hmid)
+  rw [hmid] at hseq
+  rw [show (hTM c0 c1).run (mulSteps c1 n + 1 + (2 * (c1 * n) + 3 * c0 + 5))
+      ⟨Sum.inl (mulTM c1).start, List.replicate n oo ++ [zz], zz, []⟩
+      = ⟨Sum.inr ((addTM c0).run (2 * (c1 * n) + 3 * c0 + 5)
+            ⟨(addTM c0).start, List.replicate n none ++ [zz], zz,
+              List.replicate (c1 * n) oo ++ [zz]⟩).state,
+          ((addTM c0).run (2 * (c1 * n) + 3 * c0 + 5)
+            ⟨(addTM c0).start, List.replicate n none ++ [zz], zz,
+              List.replicate (c1 * n) oo ++ [zz]⟩).left,
+          ((addTM c0).run (2 * (c1 * n) + 3 * c0 + 5)
+            ⟨(addTM c0).start, List.replicate n none ++ [zz], zz,
+              List.replicate (c1 * n) oo ++ [zz]⟩).head,
+          ((addTM c0).run (2 * (c1 * n) + 3 * c0 + 5)
+            ⟨(addTM c0).start, List.replicate n none ++ [zz], zz,
+              List.replicate (c1 * n) oo ++ [zz]⟩).right⟩ from hseq]
+  rw [hadd]
+  simp only [Nat.add_comm (c1 * n) c0]
+
 /-- `hTM` 的精确轨迹：`hSteps` 步进接受，出口带子就是 `1^{c₀+c₁n}`（带空白加宽）。 -/
 theorem hTM_run (c0 c1 n : ℕ) :
     ∃ L a R, (hTM c0 c1).run (hSteps c0 c1 n)
