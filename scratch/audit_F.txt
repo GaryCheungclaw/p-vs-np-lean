@@ -538,3 +538,21 @@ orun 吃显式 oracle（Relativization.lean:50）；FlipAccept : TM Qb (Option B
 边界：query_space_unbounded 只否定固定空间预算款（OracleAsk.lean:60/104），FlipAccept 无 D、无空间上界
 ⇒ 不能写「FlipAccept 不可满足」。
 零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；已存在 .lean 未改。
+
+──── T21（2026-11-29）· DeciderExists.lean ────
+PvsNP.DeciderExists.tagOracle — 任意枚举 e 诱导的 tag oracle（@decide + Classical.propDecidable，同 upspaceOracle 款）
+PvsNP.DeciderExists.tagOracle_true_iff — 展开成 ∃ i x 形式（classical + of_decide_eq_true/decide_eq_true）
+PvsNP.DeciderExists.upspaceOracle_eq_tagOracle — upspaceOracle = tagOracle enumSpaceDecider（rfl）
+PvsNP.DeciderExists.upspaceOracleC_eq_tagOracle — upspaceOracleC = tagOracle spaceDeciderOf（走 upspaceOracleC_iff）
+PvsNP.DeciderExists.accAllSD / rejAllSD / accAllSD_accepts_nil / rejAllSD_rejects — 空输入上真/假的两台哑机
+PvsNP.DeciderExists.shiftEnum / shiftEnum_surjective — 0 号塞指定机器、其后接 spaceDeciderOf，仍满射
+PvsNP.DeciderExists.tagOracle_shift_acc_nil / _rej_nil — 同一 tag（tagEncode 0 []）上 true / false
+PvsNP.DeciderExists.tagOracle_enum_dependent — ∃ 两条满射，tagOracle 不同（枚举相对性）
+PvsNP.DeciderExists.tagOracle_not_canonical — ¬ ∀ 满射 e, tagOracle e = tagOracle spaceDeciderOf
+
+判断：方向 1（可构造）。B 数学上存在（通用模拟机，标准定理），但规格有前置问题：
+upspaceOracle 走 Classical.choose 的任意满射 ⇒ tag oracle 非唯一（上面两条定理证死）。
+残留义务（Prop，非定理）：UniversalSpaceSim（TM Bool (Option Bool) 在 tag 上复现 upspaceOracleC，无步数/空间上界）
++ 「OTM 的 orun 调用内联成跑 U」组合引理 ⇒ ∀ j, DeciderExistsFor j。
+边界重申：query_space_unbounded 只打固定预算款（OracleAsk.lean:60/104），FlipAccept 无 D、无空间上界。
+零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；已存在 .lean 未改。
