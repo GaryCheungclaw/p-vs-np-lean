@@ -28,6 +28,7 @@ open PvsNP.SingleChain
 open PvsNP.SingleFull
 open PvsNP.SingleFull2
 open PvsNP.MulUHsafe
+open PvsNP.AddUHsafe
 
 set_option synthInstance.maxSize 4000
 set_option maxHeartbeats 4000000
@@ -513,6 +514,123 @@ theorem phase2_run3 (n c a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (L : List ΓH)
       = cfH 32 (hz :: (List.replicate (a+b) hz ++ L))
           (hw :: (List.replicate (a*b - 1) hw ++ hx :: (List.replicate c hw ++ [hz]))) from rfl,
     PvsNP.SingleFull.rep_succ' (a*b) hab, List.cons_append]
+
+
+/-! ## 6. 相接（`32 → 43+c`）与相三（`addU`） -/
+
+/-- `singleTM2` 在 `32` 上一步到 `43+c`（带子不动）。 -/
+theorem step_switch32 (n c : ℕ) (L R : List ΓH) :
+    (singleTM2 n c).step (cfH 32 L R) = cfH (43 + c) L R := by
+  have ha : (singleTM2 n c).accept = 70 + c + n := rfl
+  have hb : (singleTM2 n c).reject = 70 + c + n := rfl
+  have hh : ¬ (singleTM2 n c).halted (cfH 32 L R) := by
+    simp only [TM.halted, ha, hb, PvsNP.RoundMove.cfH_state]
+    omega
+  cases R with
+  | nil =>
+    rw [TM.step, if_neg hh]
+    show (singleTM2 n c).move (singleδ2 n c 32 hz).1 L (singleδ2 n c 32 hz).2.1 []
+        (singleδ2 n c 32 hz).2.2 = cfH (43 + c) L []
+    rw [PvsNP.SingleFix.switch_rm1_2 n c hz]
+    rfl
+  | cons b R' =>
+    rw [TM.step, if_neg hh]
+    show (singleTM2 n c).move (singleδ2 n c 32 b).1 L (singleδ2 n c 32 b).2.1 R'
+        (singleδ2 n c 32 b).2.2 = cfH (43 + c) L (b :: R')
+    rw [PvsNP.SingleFix.switch_rm1_2 n c b]
+    rfl
+
+/-- 相接一步（D38 版）：`32 → 43+c`。 -/
+theorem switch32_3 (n c : ℕ) (L R : List ΓH) :
+    (singleTM3 n c).run 1 (cfH 32 L R) = cfH (43 + c) L R := by
+  have h1 : (cfH 32 L R).state ≠ 31 := by
+    rw [PvsNP.RoundMove.cfH_state]; omega
+  have h2 : (cfH 32 L R).state ≠ 53 + c := by
+    rw [PvsNP.RoundMove.cfH_state]; omega
+  have hstep : (singleTM3 n c).step (cfH 32 L R) = cfH (43 + c) L R := by
+    rw [step_agree n c (cfH 32 L R) h1 h2, step_switch32]
+  exact hstep
+
+/-- 相三的移位式（任意 `j ≤ addSteps`）：`singleTM2` 的 `j` 步 = `43+c +` 子机 `j` 步。 -/
+theorem phase3_shift (n c p q j : ℕ) (hj : j ≤ AddU.addSteps p q) (L : List ΓH) :
+    (singleTM2 n c).run j
+        (cfH (43 + c) L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))
+      = ⟨43 + c + (AddU.addU.run j
+            (cfH 0 L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))).state,
+         (AddU.addU.run j
+            (cfH 0 L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))).left,
+         (AddU.addU.run j
+            (cfH 0 L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))).head,
+         (AddU.addU.run j
+            (cfH 0 L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))).right⟩ := by
+  have h := run_shift2_lt_cfH AddU.addU rfl n c (43 + c) (53 + c) (by omega)
+    (fun q' g hb' hr h1 h2 => PvsNP.SingleFix.step_addU2 n c q' (by omega) h1 g (by omega))
+    (fun q' g hb' h1 h2 => by
+      have := PvsNP.SingleFix.addUδ_lt q' g (by omega)
+      show 43 + c + (AddU.addU.δ q' g).1 < 53 + c
+      omega)
+    j 0 L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz])))
+    (by
+      have h0 := PvsNP.RoundMove.cfH_state (43 + c + 0) L
+        (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz])))
+      omega)
+    (fun i hi => by
+      have hnh := addU_hsafe p q L i (by omega)
+      obtain ⟨h1, h2⟩ := PvsNP.SingleFull.not_halted_ne AddU.addU _ hnh
+      have hlt : (AddU.addU.run i
+          (cfH 0 L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))).state < 10 :=
+        run_state_lt AddU.addU 10 (fun q' g hq => PvsNP.SingleFix.addUδ_lt q' g hq) i
+          (cfH 0 L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))
+          (by
+            have h0 := PvsNP.RoundMove.cfH_state 0 L
+              (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz])))
+            omega)
+      exact ⟨by omega, h1, h2⟩)
+  rw [show (43 : ℕ) + c + 0 = 43 + c from by omega] at h
+  rw [h]
+
+/-- **相三（`singleTM2` 逐字）**：`addU` 段跑完 = `cfH (52+c) (hz :: L) (hw^{p+q} ++ [hz])`。 -/
+theorem phase3_exit2 (n c p q : ℕ) (L : List ΓH) :
+    (singleTM2 n c).run (AddU.addSteps p q)
+        (cfH (43 + c) L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))
+      = cfH (52 + c) (hz :: L) (List.replicate (p+q) hw ++ [hz]) := by
+  rw [phase3_shift n c p q (AddU.addSteps p q) (by omega) L, AddU.addU_run]
+  cases List.replicate (p+q) hw ++ [hz] with
+  | nil =>
+    rw [PvsNP.RoundMove.cfH_state, PvsNP.SingleFull.cfH_left,
+      show 43 + c + 9 = 52 + c from by omega]
+    rfl
+  | cons x R' =>
+    rw [PvsNP.RoundMove.cfH_state, PvsNP.SingleFull.cfH_left,
+      show 43 + c + 9 = 52 + c from by omega]
+    rfl
+
+/-- **相三（D38 版）**：`singleTM3` 跑 `addU` 段（块内状态 `[43+c, 53+c)`，两机同步）。 -/
+theorem phase3_run3 (n c p q : ℕ) (L : List ΓH) :
+    (singleTM3 n c).run (AddU.addSteps p q)
+        (cfH (43 + c) L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))
+      = cfH (52 + c) (hz :: L) (List.replicate (p+q) hw ++ [hz]) := by
+  refine (run_agree n c (AddU.addSteps p q) _ ?_ ?_).trans (phase3_exit2 n c p q L)
+  · intro i hi
+    rw [phase3_shift n c p q i (by omega) L]
+    show 43 + c + (AddU.addU.run i _).state ≠ 31
+    have := run_state_lt AddU.addU 10 (fun q' g hq => PvsNP.SingleFix.addUδ_lt q' g hq) i
+      (cfH 0 L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))
+      (by
+        have h0 := PvsNP.RoundMove.cfH_state 0 L
+          (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz])))
+        omega)
+    omega
+  · intro i hi
+    rw [phase3_shift n c p q i (by omega) L]
+    show 43 + c + (AddU.addU.run i _).state ≠ 53 + c
+    have := run_state_lt AddU.addU 10 (fun q' g hq => PvsNP.SingleFix.addUδ_lt q' g hq) i
+      (cfH 0 L (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz]))))
+      (by
+        have h0 := PvsNP.RoundMove.cfH_state 0 L
+          (List.replicate p hw ++ (hx :: (List.replicate q hw ++ [hz])))
+        omega)
+    omega
 
 end SingleFull3
 end PvsNP
