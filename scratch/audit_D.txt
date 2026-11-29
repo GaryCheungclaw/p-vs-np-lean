@@ -44,3 +44,9 @@ PvsNP.HornerUnary.horner_run_three — decide 真跑：n=3 整条链
   - 零 sorry; #print axioms: [propext, Quot.sound]
 D6 mulU: machine+phase0+inner_step+inner_aux+pre_walk+reset_step+round_step+loop_aux green; finalize/zeros/mulU_run 未证（见 NOTES_D6_MULU.md §5）
 D6 修正: 文件里保留到 pre_walk 全绿；reset/round/loop 撤出（挡点：状态5 hx 是 left 移需 a=1/a≥2 分家）
+PvsNP.MulU.mulU_run — 主定理（a=0 / b=0 / 一般三分，零 sorry）
+PvsNP.MulU.finalize — 收尾相 S a b b → cfH 9 (hz^{a+b+1}) (hw^{a*b} ++ [hz])
+PvsNP.MulU.finSteps_eq — finSteps a b = 2*a*b + 2*a + 2*b + 4
+PvsNP.MulU.reset_step — 归零相 E (a-1) → S (k+1)（含机器修订 δ7 hy = (7,hy,left)）
+PvsNP.MulU.mulU_run_{0,1,2,3}_{0,1,2,3} — 16 个 decide 真跑（含 a*b=0）
+PvsNP.MulU.walkL_gen' / d8_first / rev_cons_map / rep_append_single / walkR_rep_map — 新零件

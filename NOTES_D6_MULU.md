@@ -95,3 +95,61 @@ loopChain a b k   = Σ_{j<b-k} roundSteps a b (k+j)   （递归定义）
 * 同一目标里出现多个 `run 1` 时 `rw [run_one]` 会咬错那个：先 `run_add` 再 `run_one`。
 * `omega` 对 `a - 1 - (j+1) = a - 1 - j - 1` 这类要 a/j 关系的式子时好时坏；用
   `have hj0 : … := by omega` 单独拿出来最稳。
+
+---
+
+## 第二棒（2026-11-29，D6 收尾）
+
+### 🔴 机器修订（先把设计 bug 修掉，否则归零相根本证不出来）
+原稿 `δ 7 hy = (7, hw, left)`：状态 7 左行**顺手**把 `hy → hw`。但状态 8 的规则是
+「过 `hy/hx/hm`，见 `hw` 停（转 2）」，它靠 `hw` 认「下一个未消耗计数器」。
+模板被 7 提前改成 `hw` 之后，状态 8 撞到的第一个 `hw` 是**模板格**，于是把模板当计数器吃 ——
+实跑 `a=2,b=2` 会在第 37 步提前接受，带子 `hs hm hx hm hw ho ho hz`（垃圾）。
+
+改成 `δ 7 hy = (7, hy, left)`（7 只负责左行找 `hs`），`hy → hw` 的还原交给状态 8 的
+`δ 8 hy = (8, hw, right)`。改完实跑全部正确（见 `/tmp` 里的 Python 机器，或下表的 `decide`）。
+`d7_hy` 引理随之改述。**这条只影响归零相，先前绿的 起始/内层/走回模板 一字未动。**
+
+### 归零相分段（新）
+`E (a-1) → S (k+1)`，四段（右嵌套写在 `resetSteps` 里，顺序即 `rw` 顺序）：
+1. `d5_hs` 右移 + `walkR_rep 5 hy (a-1)` 停在 `hx`；
+2. `d5_hx` 左移 + `walkL_gen 7 hy (a-2 个)`（原样）+ `d7_hs` 转 8；
+3. 状态 8：`walkR_rep_map 8 hy hw (a-1)` 还原模板、`d8_hx`、`walkR_rep 8 hm (k+1)`；
+4. 停在首个 `hw`（未消耗计数器，`d8_first_hw`）或 `ho`（计数器用完，`d8_first_ho`）转 2。
+
+步数闭式：`resetSteps a k = 3a + k + 3`（`a ≥ 1`）。
+
+### 收尾相（新）
+`S a b b → cfH 9 (hz^{a+b+1} ++ L) (hw^{a*b} ++ [hz])`，九段（顺序即 `rw` 顺序）：
+`d2_ho`(1) → `rwL_map 10 hz`(`a+b`) → `d10_hs`(1) → `walkR_rep 11 hz`(`a+b`) →
+`d11_ho`(1) → `walkR_rep_map 12 ho hw`(`ab-1`) → `d12_hz`(1) → `walkL_gen 13 hw`(`ab`) →
+`d13_hz`(1)。合计 `finSteps a b = 2ab + 2a + 2b + 4`（`finSteps_eq` 已证）。
+
+左行段用 `rwL_map`（任意改字符）+ 两条自备引理：
+* `rev_cons_map : (x :: X).reverse.map (fun _ => y) = y^{|X|+1}`，
+* `rep_append_single : x^n ++ [x] = x^{n+1}`，
+* `walkR_rep_map`（`walkR_rep` 的「每格改写成另一个字符」版），
+* `d8_first` / `d8_first_ho` / `d8_first_hw`（状态 8 停在首格一步回 2，带子不变），
+* `walkL_gen'`（`walkL_gen` 的显式步数版，步数只需与 `l.length + 1` 数值相等）。
+
+### 主定理
+```lean
+theorem mulU_run (a b : ℕ) (L : List ΓH) :
+    mulU.run (mulSteps a b)
+      (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+      = cfH 9 (List.replicate (a+b+1) hz ++ L) (List.replicate (a*b) hw ++ [hz])
+```
+`mulSteps`：`a = 0` → `b + 2`；`b = 0` → `(a+2) + zeroBSteps a`；否则
+`(a+2) + (loopChain a b 0 b + finSteps a b)`。
+两条边角（`zero_a` / `zero_b`）与一般路都覆盖 `a*b = 0`。
+
+### `decide` 真跑
+`a, b ∈ {0,1,2,3}` 全 16 例（`mulU_run_0_0` … `mulU_run_3_3`），`by decide` 直接算
+`mulSteps a b` 步，不是走主定理 —— 等于顺带校验机器本身。
+
+### 还没做
+* `mulU_noHalt`：所有相位引理都逐条走 `step_*`（`hq : q ≠ 9`、`hq' : q ≠ 99`），
+  「跑的过程中不会提前停」是副产，但写成 `NoHalt` 需要「半段行走状态不变」那套
+  （`NoHaltExtra` 里是 accept = 0 版本，本机 accept = 9，得重抄一份）。
+  本轮预算没做，`mulU_run` 的相等式已经能在串联里代替它。
+* Horner 一般化（`acc := acc*n + c`）只留下了接口段（见文件末尾注释），没证。
