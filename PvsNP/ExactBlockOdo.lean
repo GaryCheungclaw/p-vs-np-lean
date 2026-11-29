@@ -1234,4 +1234,287 @@ theorem odo_rew1_run {d : ℕ} (O : List Bool → Bool) {n : ℕ} (hn : 1 ≤ n)
     show (odoAll (n - 1)).length + 2 + 1 = ((odoAll (n - 1)).length + 2) + 1 by omega,
     OTM.orun_add, h2, h3]
 
+/-! ## §6 第二遍 `oQ5 → oQ7`、回卷② `oQ7 → oQ9` -/
+
+/-- `replicate k a ++ (a :: l) = replicate (k+1) a ++ l`（左上下文搬运）。 -/
+theorem odo_rep_cons_append (k : ℕ) (a : Γ₅) (l : List Γ₅) :
+    List.replicate k a ++ (a :: l) = List.replicate (k + 1) a ++ l := by
+  induction k generalizing l with
+  | zero => rfl
+  | succ k ih =>
+    show a :: (List.replicate k a ++ (a :: l)) = a :: (List.replicate (k + 1) a ++ l)
+    rw [ih]
+
+/-- 全 `1` 块反转不变。 -/
+theorem odoAll_reverse (n : ℕ) : (odoAll n).reverse = odoAll n := by
+  simp only [odoAll, List.reverse_replicate]
+
+@[simp] theorem bitOf_c1 : bitOf c1 = true := rfl
+
+/-- 全 `1` 块发射全 `true`。 -/
+theorem map_bitOf_odoAll (k : ℕ) : (odoAll k).map bitOf = List.replicate k true := by
+  simp only [odoAll, List.map_replicate, bitOf_c1]
+
+/-- 第二遍扫描：`oQ6` 右扫 `g :: M`，`M.length + 2` 步，停在 `oQ7`。 -/
+theorem w6_run {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (M : List Γ₅)
+    (buf : List Bool) (hg : g ≠ c0) (hM : ∀ y ∈ M, y ≠ c0) :
+    (odoTM d).orun O (M.length + 2) ⟨⟨oQ6 d, l, g, M ++ [c0]⟩, buf⟩ =
+      ⟨⟨oQ7 d, List.replicate M.length c1 ++ l, c1, [c0]⟩, buf ++ (g :: M).map bitOf⟩ := by
+  induction M generalizing l g buf with
+  | nil =>
+    simp only [List.length_nil, List.nil_append, List.map_cons, List.map_nil]
+    rw [show (0 + 2 : ℕ) = 1 + 1 by norm_num, OTM.orun_add, orun_one, orun_one]
+    rw [s_oQ6_cons (d := d) O l g c0 [] buf hg]
+    rw [s_oQ6_blank (d := d) O l c1 [] (buf ++ [bitOf g])]
+    simp
+  | cons x M' ih =>
+    have hx : x ≠ c0 := hM x (List.mem_cons_self ..)
+    have hM' : ∀ y ∈ M', y ≠ c0 := fun y hy => hM y (List.mem_cons_of_mem x hy)
+    simp only [List.length_cons]
+    rw [show (M'.length + 1 + 2 : ℕ) = 1 + (M'.length + 2) by omega, OTM.orun_add, orun_one]
+    rw [show (x :: M') ++ [c0] = x :: (M' ++ [c0]) from List.cons_append ..]
+    rw [s_oQ6_cons (d := d) O l g x (M' ++ [c0]) buf hg]
+    rw [ih (c1 :: l) x (buf ++ [bitOf g]) hx hM']
+    simp only [List.map_cons, List.cons_append, List.append_assoc, List.singleton_append,
+      List.nil_append, odo_rep_cons_append]
+
+/-- 第二遍总装：`oQ5 → oQ7`，`n+1` 步（`n ≥ 1`），发 `x`。 -/
+theorem odo_p2_run {d : ℕ} (O : List Bool → Bool) {n : ℕ} (hn : 1 ≤ n) (buf : List Bool) :
+    (odoTM d).orun O (n + 1) ⟨⟨oQ5 d, [c0], c1, odoAll (n - 1) ++ [c0]⟩, buf⟩ =
+      ⟨⟨oQ7 d, odoAll (n - 1) ++ [c0], c1, [c0]⟩, buf ++ List.replicate n true⟩ := by
+  rcases eq_or_lt_of_le hn with h | h
+  · subst h
+    rw [show (1 + 1 : ℕ) = 1 + 1 from rfl, OTM.orun_add, orun_one, orun_one]
+    rw [show odoAll (1 - 1) = [] from rfl]
+    simp only [List.nil_append]
+    rw [s_oQ5_cons (d := d) O [c0] c1 c0 [] buf (by decide)]
+    rw [s_oQ6_blank (d := d) O [c0] c1 [] (buf ++ [bitOf c1])]
+    rfl
+  · have h1 : n - 1 = (n - 2) + 1 := by omega
+    rw [show n + 1 = 1 + ((n - 2) + 2) by omega, OTM.orun_add, orun_one]
+    rw [show odoAll (n - 1) ++ [c0] = c1 :: (odoAll (n - 2) ++ [c0]) from by
+      rw [h1, odoAll_succ, List.cons_append]]
+    rw [s_oQ5_cons (d := d) O [c0] c1 c1 (odoAll (n - 2) ++ [c0]) buf (by decide)]
+    simp only [odoAll]
+    rw [show n - 2 + 2 = (List.replicate (n - 2) c1).length + 2 by
+      rw [List.length_replicate]]
+    rw [w6_run (d := d) O (c1 :: [c0]) c1 (List.replicate (n - 2) c1) (buf ++ [bitOf c1])
+      (by decide) (fun y hy => odoAll_ne y hy)]
+    rw [List.length_replicate]
+    simp only [odoAll, List.map_cons, List.map_replicate, bitOf_c1]
+    have hbuf : buf ++ [true] ++ true :: List.replicate (n - 2) true
+        = buf ++ List.replicate n true := by
+      conv_rhs =>
+        rw [show n = (n - 2) + 1 + 1 by omega, List.replicate_succ, List.replicate_succ]
+      simp only [List.cons_append, List.nil_append, List.singleton_append, List.append_assoc]
+    rw [odo_rep_cons_append, List.replicate_succ, List.cons_append, hbuf]
+
+/-- 回卷②的扫描：`oQ8` 左扫到左端空白，`k+2` 步，`oQ8 → oQ9`。 -/
+theorem w8_run {d : ℕ} (O : List Bool → Bool) (k : ℕ) (g : Γ₅) (r : List Γ₅) (buf : List Bool)
+    (hg : g ≠ c0) :
+    (odoTM d).orun O (k + 2) ⟨⟨oQ8 d, List.replicate k c1 ++ [c0], g, r⟩, buf⟩ =
+      ⟨⟨oQ9 d, [], c0, List.replicate k c1 ++ (g :: r)⟩, buf⟩ := by
+  induction k generalizing g r buf with
+  | zero =>
+    simp only [List.replicate_zero, List.nil_append]
+    rw [show (0 + 2 : ℕ) = 1 + 1 by norm_num, OTM.orun_add, orun_one, orun_one]
+    rw [s_oQ8_cons (d := d) O [] g c0 r buf hg]
+    rw [s_oQ8_blank (d := d) O [] (g :: r) buf]
+  | succ k ih =>
+    rw [show (k + 1 + 2 : ℕ) = 1 + (k + 2) by omega, OTM.orun_add, orun_one]
+    rw [show List.replicate (k + 1) c1 ++ [c0] = c1 :: (List.replicate k c1 ++ [c0]) from by
+      rw [List.replicate_succ, List.cons_append]]
+    rw [s_oQ8_cons (d := d) O (List.replicate k c1 ++ [c0]) g c1 r buf hg]
+    rw [ih c1 (g :: r) buf (by decide)]
+    simp only [List.cons_append, odo_rep_cons_append]
+
+/-- 回卷②总装：`oQ7 → oQ9`，`n+1` 步（`n ≥ 1`），无发射。 -/
+theorem odo_rew2_run {d : ℕ} (O : List Bool → Bool) {n : ℕ} (hn : 1 ≤ n) (buf : List Bool) :
+    (odoTM d).orun O (n + 1) ⟨⟨oQ7 d, odoAll (n - 1) ++ [c0], c1, [c0]⟩, buf⟩ =
+      ⟨⟨oQ9 d, [], c0, odoAll n ++ [c0]⟩, buf⟩ := by
+  rcases eq_or_lt_of_le hn with h | h
+  · subst h
+    rw [show (1 + 1 : ℕ) = 1 + 1 from rfl, OTM.orun_add, orun_one, orun_one]
+    rw [show odoAll (1 - 1) = [] from rfl]
+    simp only [List.nil_append]
+    rw [s_oQ7 (d := d) O [] c1 c0 [c0] buf (by decide)]
+    rw [s_oQ8_blank (d := d) O [] (c1 :: [c0]) buf]
+    rfl
+  · have h1 : n - 1 = (n - 2) + 1 := by omega
+    rw [show n + 1 = 1 + ((n - 2) + 2) by omega, OTM.orun_add, orun_one]
+    rw [show odoAll (n - 1) ++ [c0] = c1 :: (odoAll (n - 2) ++ [c0]) from by
+      rw [h1, odoAll_succ, List.cons_append]]
+    rw [s_oQ7 (d := d) O (odoAll (n - 2) ++ [c0]) c1 c1 [c0] buf (by decide)]
+    simp only [odoAll]
+    rw [w8_run (d := d) O (n - 2) c1 (c1 :: [c0]) buf (by decide)]
+    simp only [odo_rep_cons_append]
+    rw [show n - 2 + 1 + 1 = n by omega]
+
+/-! ## §7 预算链 `bud0 → oQ17`（`d` 步） -/
+
+/-- 预算链上的一步 `δ`（非最后一步）。 -/
+theorem d_bud_step {d : ℕ} (i : ℕ) (hi : i < d) (h : i + 1 < d) (g : Γ₅) :
+    (odoTM d).δ (bud d i hi) g = (bud d (i + 1) h, c1, Dir.left) := by
+  have hA : ¬ ((bud d i hi).val < 30) := by rw [bud_val]; omega
+  have hB : (bud d i hi).val < 30 + d := by rw [bud_val]; omega
+  have hE : ¬ ((bud d i hi).val + 1 = 30 + d) := by rw [bud_val]; omega
+  simp only [odoTM]
+  rw [if_neg hA, dif_pos hB, if_neg hE]
+  rfl
+
+/-- 预算链上的一步 `δ`（最后一步）。 -/
+theorem d_bud_last {d : ℕ} (i : ℕ) (hi : i < d) (h : i + 1 = d) (g : Γ₅) :
+    (odoTM d).δ (bud d i hi) g = (oQ17 d, cC, Dir.right) := by
+  have hA : ¬ ((bud d i hi).val < 30) := by rw [bud_val]; omega
+  have hB : (bud d i hi).val < 30 + d := by rw [bud_val]; omega
+  have hE : (bud d i hi).val + 1 = 30 + d := by rw [bud_val]; omega
+  simp only [odoTM]
+  rw [if_neg hA, dif_pos hB, if_pos hE]
+
+/-- 预算链不发射。 -/
+theorem wr_bud {d : ℕ} (i : ℕ) (hi : i < d) (g : Γ₅) :
+    (odoTM d).wr (bud d i hi) g = none := by
+  have hA : ¬ ((bud d i hi).val < 30) := by rw [bud_val]; omega
+  have hB : (bud d i hi).val < 30 + d := by rw [bud_val]; omega
+  simp only [odoTM]
+  rw [if_neg hA, if_pos hB]
+
+/-- 预算链一步（非最后一步）。 -/
+theorem s_bud {d : ℕ} (O : List Bool → Bool) (i : ℕ) (hi : i < d) (R : List Γ₅) (buf : List Bool)
+    (h : i + 1 ≠ d) :
+    (odoTM d).ostep O ⟨⟨bud d i hi, [], c0, R⟩, buf⟩ =
+      ⟨⟨bud d (i + 1) (by omega), [], c0, c1 :: R⟩, buf⟩ := by
+  have hδ := d_bud_step i hi (by omega) c0
+  rw [hstep O (by rw [bud_val]; omega) (by rw [bud_val]; omega) (by rw [bud_val]; omega)
+    hδ (wr_bud i hi c0)]
+  simp only [Option.toList_none, List.append_nil]
+  rfl
+
+/-- 预算链一步（最后一步，`d ≥ 2`：右邻是 `c1`）。 -/
+theorem s_bud_last {d : ℕ} (hd : 2 ≤ d) (O : List Bool → Bool) (R' : List Γ₅) (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨bud d (d - 1) (by omega), [], c0, c1 :: R'⟩, buf⟩ =
+      ⟨⟨oQ17 d, [cC], c1, R'⟩, buf⟩ := by
+  have hδ := d_bud_last (d := d) (d - 1) (by omega) (by omega) c0
+  rw [hstep O (by rw [bud_val]; omega) (by rw [bud_val]; omega) (by rw [bud_val]; omega)
+    hδ (wr_bud (d - 1) (by omega) c0)]
+  simp only [Option.toList_none, List.append_nil]
+  rfl
+
+/-- 预算链前 `i` 步的形状。 -/
+theorem bud_run {d : ℕ} (O : List Bool → Bool) (R : List Γ₅) (buf : List Bool) :
+    ∀ (i : ℕ) (hi : i < d),
+      (odoTM d).orun O i ⟨⟨bud0 d, [], c0, cH :: R⟩, buf⟩ =
+        ⟨⟨bud d i hi, [], c0, List.replicate i c1 ++ cH :: R⟩, buf⟩ := by
+  intro i
+  induction i with
+  | zero => intro _; rfl
+  | succ k ih =>
+    intro hk
+    have hk' : k < d := by omega
+    calc (odoTM d).orun O (k + 1) ⟨⟨bud0 d, [], c0, cH :: R⟩, buf⟩
+        = (odoTM d).orun O 1
+            ((odoTM d).orun O k ⟨⟨bud0 d, [], c0, cH :: R⟩, buf⟩) := by
+          rw [OTM.orun_add]
+      _ = (odoTM d).orun O 1
+            ⟨⟨bud d k hk', [], c0, List.replicate k c1 ++ cH :: R⟩, buf⟩ := by
+          rw [ih hk']
+      _ = ⟨⟨bud d (k + 1) hk, [], c0, List.replicate (k + 1) c1 ++ cH :: R⟩, buf⟩ := by
+          rw [orun_one, s_bud (d := d) O k hk' (List.replicate k c1 ++ cH :: R) buf (by omega)]
+          simp only [List.replicate_succ, List.cons_append]
+
+/-- 预算链总装（`d ≥ 2`）：`bud0 → oQ17`，`d` 步。 -/
+theorem bud_run_ge2 {d : ℕ} (hd : 2 ≤ d) (O : List Bool → Bool) (R : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).orun O d ⟨⟨bud0 d, [], c0, cH :: R⟩, buf⟩ =
+      ⟨⟨oQ17 d, [cC], c1, List.replicate (d - 2) c1 ++ cH :: R⟩, buf⟩ := by
+  obtain ⟨e, rfl⟩ : ∃ e, d = e + 1 := ⟨d - 1, by omega⟩
+  calc (odoTM (e + 1)).orun O (e + 1) ⟨⟨bud0 (e + 1), [], c0, cH :: R⟩, buf⟩
+      = (odoTM (e + 1)).orun O 1
+          ((odoTM (e + 1)).orun O e ⟨⟨bud0 (e + 1), [], c0, cH :: R⟩, buf⟩) := by
+        rw [OTM.orun_add]
+    _ = (odoTM (e + 1)).orun O 1
+          ⟨⟨bud (e + 1) e (by omega), [], c0, List.replicate e c1 ++ cH :: R⟩, buf⟩ := by
+        rw [bud_run O R buf e (by omega)]
+    _ = ⟨⟨oQ17 (e + 1), [cC], c1, List.replicate (e + 1 - 2) c1 ++ cH :: R⟩, buf⟩ := by
+        have hrep : List.replicate e c1 = c1 :: List.replicate (e + 1 - 2) c1 := by
+          conv_lhs => rw [show e = (e + 1 - 2) + 1 by omega]
+          rw [List.replicate_succ]
+        rw [orun_one, hrep, List.cons_append]
+        exact s_bud_last (by omega : 2 ≤ e + 1) O (List.replicate (e + 1 - 2) c1 ++ cH :: R) buf
+
+/-- 预算链一步（`d = 1`：右邻是 `cH`）。 -/
+theorem s_bud_last_one {d : ℕ} (hd : d = 1) (O : List Bool → Bool) (R : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨bud0 d, [], c0, cH :: R⟩, buf⟩ =
+      ⟨⟨oQ17 d, [cC], cH, R⟩, buf⟩ := by
+  subst hd
+  have hb : (bud0 1) = bud 1 0 (by omega) := rfl
+  have hv : (bud0 1).val = 30 := rfl
+  have hδ : (odoTM 1).δ (bud0 1) c0 = (oQ17 1, cC, Dir.right) := by
+    rw [hb]; exact d_bud_last (d := 1) 0 (by omega) (by omega) c0
+  have hwr : (odoTM 1).wr (bud0 1) c0 = none := by
+    rw [hb]; exact wr_bud (d := 1) 0 (by omega) c0
+  rw [hstep O (by omega) (by omega) (by omega) hδ hwr]
+  simp only [Option.toList_none, List.append_nil]
+  rfl
+
+/-! ## §8 设置段总装 `oQ0 → oQ17`：`4n+7+d` 步
+
+输入块 `1^n`。出口带子 `cC 1^{d-1} cH 1^n ␣`，缓冲 `1^n ␣ 1^n`。 -/
+
+/-- 设置段（`d ≥ 2`）：`4n+7+d` 步，`oQ0 → oQ17`。 -/
+theorem odo_setup_run {d : ℕ} (hd : 2 ≤ d) (O : List Bool → Bool) {n : ℕ} (hn : 1 ≤ n) :
+    (odoTM d).orun O (4 * n + 7 + d) ⟨⟨oQ0 d, [], c1, odoAll (n - 1)⟩, []⟩ =
+      ⟨⟨oQ17 d, [cC], c1, List.replicate (d - 2) c1 ++ cH :: (odoAll n ++ [c0])⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ := by
+  have h1 : (odoTM d).orun O (n + 1) ⟨⟨oQ0 d, [], c1, odoAll (n - 1)⟩, []⟩ =
+      ⟨⟨oQ2 d, odoAll n, c0, []⟩, List.replicate n true ++ [false]⟩ := by
+    have hp := odo_p1_run (d := d) O (odoAll (n - 1)) [] odoAll_ne
+    rw [odoAll_length, show n - 1 + 2 = n + 1 by omega, odoAll_reverse, odoAll_append_c1,
+      ← odoAll_succ, show n - 1 + 1 = n by omega] at hp
+    exact hp
+  have h2 := odo_rew1_run (d := d) O hn (List.replicate n true ++ [false])
+  have h3 := odo_p2_run (d := d) O hn (List.replicate n true ++ [false])
+  have h4 := odo_rew2_run (d := d) O hn (List.replicate n true ++ [false] ++ List.replicate n true)
+  have h5 : (odoTM d).orun O 1
+      ⟨⟨oQ9 d, [], c0, odoAll n ++ [c0]⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ =
+      ⟨⟨bud0 d, [], c0, cH :: (odoAll n ++ [c0])⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ := by
+    rw [orun_one, s_oQ9 (d := d)]
+  have h6 := bud_run_ge2 hd O (odoAll n ++ [c0])
+    (List.replicate n true ++ [false] ++ List.replicate n true)
+  rw [show 4 * n + 7 + d
+      = (n + 1) + ((n + 3) + ((n + 1) + ((n + 1) + (1 + d)))) by omega]
+  rw [OTM.orun_add, h1, OTM.orun_add, h2, OTM.orun_add, h3, OTM.orun_add, h4,
+    OTM.orun_add, h5]
+  exact h6
+
+/-- 设置段（`d = 1`）：`4n+8` 步，`oQ0 → oQ17`。 -/
+theorem odo_setup_run_one {d : ℕ} (hd : d = 1) (O : List Bool → Bool) {n : ℕ} (hn : 1 ≤ n) :
+    (odoTM d).orun O (4 * n + 7 + d) ⟨⟨oQ0 d, [], c1, odoAll (n - 1)⟩, []⟩ =
+      ⟨⟨oQ17 d, [cC], cH, odoAll n ++ [c0]⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ := by
+  have h1 : (odoTM d).orun O (n + 1) ⟨⟨oQ0 d, [], c1, odoAll (n - 1)⟩, []⟩ =
+      ⟨⟨oQ2 d, odoAll n, c0, []⟩, List.replicate n true ++ [false]⟩ := by
+    have hp := odo_p1_run (d := d) O (odoAll (n - 1)) [] odoAll_ne
+    rw [odoAll_length, show n - 1 + 2 = n + 1 by omega, odoAll_reverse, odoAll_append_c1,
+      ← odoAll_succ, show n - 1 + 1 = n by omega] at hp
+    exact hp
+  have h2 := odo_rew1_run (d := d) O hn (List.replicate n true ++ [false])
+  have h3 := odo_p2_run (d := d) O hn (List.replicate n true ++ [false])
+  have h4 := odo_rew2_run (d := d) O hn (List.replicate n true ++ [false] ++ List.replicate n true)
+  have h5 : (odoTM d).orun O 1
+      ⟨⟨oQ9 d, [], c0, odoAll n ++ [c0]⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ =
+      ⟨⟨bud0 d, [], c0, cH :: (odoAll n ++ [c0])⟩,
+        List.replicate n true ++ [false] ++ List.replicate n true⟩ := by
+    rw [orun_one, s_oQ9 (d := d)]
+  have h6 := s_bud_last_one hd O (odoAll n ++ [c0])
+    (List.replicate n true ++ [false] ++ List.replicate n true)
+  rw [show 4 * n + 7 + d
+      = (n + 1) + ((n + 3) + ((n + 1) + ((n + 1) + (1 + 1)))) by omega]
+  rw [OTM.orun_add, h1, OTM.orun_add, h2, OTM.orun_add, h3, OTM.orun_add, h4,
+    OTM.orun_add, h5, orun_one, h6]
+
 end PvsNP
