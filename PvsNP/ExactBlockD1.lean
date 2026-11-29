@@ -1137,261 +1137,29 @@ theorem pspace_subset_oracleP_codeOracle2_d1
   pspace_subset_oracleP_codeOracle2_of_prints (fun s => printsExactQuery_of_one s (h s))
 
 
-/-! ## §9 组装：`d = 1` 的精确预算打印机
-
-把核机器与 `codeEmitOTM (codeTail s)` 串起来，再 `reindex` 到 `Fin k`，
-就是 `PrintsExactQueryAt s (fun n => n + 1)` 的机器。
-`d = 1` 时 `n^1 + 1 = n + 1`，于是 `PrintsExactQuery s` 无条件成立。 -/
-
-/-- 询问态 ≠ 接受态。 -/
-theorem core_ask_ne_accept : exactBlockCore.ask ≠ exactBlockCore.accept := by
-  intro h
-  have hv : (11 : ℕ) = 21 := congrArg Fin.val h
-  omega
-
-/-- 询问态 ≠ 拒绝态。 -/
-theorem core_ask_ne_reject : exactBlockCore.ask ≠ exactBlockCore.reject := by
-  intro h
-  have hv : (11 : ℕ) = 22 := congrArg Fin.val h
-  omega
-
-/-- 接受态 ≠ 拒绝态。 -/
-theorem core_accept_ne_reject : exactBlockCore.accept ≠ exactBlockCore.reject := by
-  intro h
-  have hv : (21 : ℕ) = 22 := congrArg Fin.val h
-  omega
-
-theorem core_yes : exactBlockCore.yes = exactBlockCore.accept := rfl
-
-theorem core_no : exactBlockCore.no = exactBlockCore.reject := rfl
-
-/-- 起点：读头在 `blkOf x` 的第一格（空输入时是空白）。 -/
-theorem core_oinit (x : List Bool) :
-    exactBlockCore.oinit x
-      = (⟨⟨⟨0, by decide⟩, [], (blkOf x).headD 0, (blkOf x).tail⟩, []⟩ :
-          OCfg (Fin 23) Γ₅) := by
-  cases x with
-  | nil => rfl
-  | cons b bs => rfl
-
-/-- 核机器的缓冲：`unary|x| ++ x ++ unary(|x|+1)`。 -/
-theorem core_buf_eq (x : List Bool) :
-    (blkOf x).map (fun _ => true) ++ [false] ++ (blkOf x).map bitOf
-        ++ (blkOf x).map (fun _ => true) ++ [true] ++ [false]
-      = CodeBits.unary x.length ++ x ++ CodeBits.unary (x.length + 1) := by
-  have hl : ∀ k : ℕ, true :: List.replicate k true = List.replicate k true ++ [true] := by
-    intro k
-    induction k with
-    | zero => rfl
-    | succ j ih => rw [List.replicate_succ, ih]; rfl
-  have hr : ∀ n : ℕ, List.replicate (n + 1) true = List.replicate n true ++ [true] := by
-    intro n
-    rw [List.replicate_succ]
-    exact hl n
-  rw [map_true_eq_replicate, map_true_eq_replicate, map_bitOf_blkOf, blkOf_length, hr]
-  simp only [CodeBits.unary, List.append_assoc]
-
-/-- 左带上的块非空（`x` 非空）。 -/
-theorem blkOf_ne_nil {x : List Bool} (h : x ≠ []) : blkOf x ≠ [] := by
-  intro hc
-  apply h
-  have hlen : (blkOf x).length = x.length := blkOf_length x
-  rw [hc] at hlen
-  exact List.eq_nil_of_length_eq_zero hlen.symm
-
-/-- 核机器跑完停在询问态。 -/
-theorem core_run_state (x : List Bool) :
-    (exactBlockCore.orun codeOracle2 (5 * x.length + 10) (exactBlockCore.oinit x)).cfg.state
-      = exactBlockCore.ask := by
-  rw [core_oinit]
-  cases x with
-  | nil => rw [core_run_nil]; rfl
-  | cons b bs =>
-    have hd : (blkOf (b :: bs)).headD (0 : Γ₅) ≠ 0 := by
-      cases b with
-      | true => show c1 ≠ (0 : Γ₅); decide
-      | false => show cX ≠ (0 : Γ₅); decide
-    have ht : ∀ y ∈ (blkOf (b :: bs)).tail, y ≠ 0 :=
-      fun y hy => blkOf_ne_zero (b :: bs) y (List.mem_of_mem_tail hy)
-    rw [show 5 * (b :: bs).length + 10
-        = 5 * (blkOf (b :: bs)).length + 10 from by rw [blkOf_length],
-      core_run_cons (A := codeOracle2) ((blkOf (b :: bs)).headD 0) ((blkOf (b :: bs)).tail) hd ht]
-    rfl
-
-/-- 核机器跑完缓冲 = `unary|x| ++ x ++ unary(|x|+1)`。 -/
-theorem core_run_buf (x : List Bool) :
-    (exactBlockCore.orun codeOracle2 (5 * x.length + 10) (exactBlockCore.oinit x)).buf
-      = CodeBits.unary x.length ++ x ++ CodeBits.unary (x.length + 1) := by
-  rw [core_oinit]
-  cases x with
-  | nil => rw [core_run_nil]; rfl
-  | cons b bs =>
-    have hd : (blkOf (b :: bs)).headD (0 : Γ₅) ≠ 0 := by
-      cases b with
-      | true => show c1 ≠ (0 : Γ₅); decide
-      | false => show cX ≠ (0 : Γ₅); decide
-    have ht : ∀ y ∈ (blkOf (b :: bs)).tail, y ≠ 0 :=
-      fun y hy => blkOf_ne_zero (b :: bs) y (List.mem_of_mem_tail hy)
-    have hne : blkOf (b :: bs) ≠ [] := blkOf_ne_nil (by simp)
-    have hcons : (blkOf (b :: bs)).headD (0 : Γ₅) :: (blkOf (b :: bs)).tail
-        = blkOf (b :: bs) := core_cons_headD_tail 0 hne
-    rw [show 5 * (b :: bs).length + 10
-        = 5 * (blkOf (b :: bs)).length + 10 from by rw [blkOf_length],
-      core_run_cons (A := codeOracle2) ((blkOf (b :: bs)).headD 0) ((blkOf (b :: bs)).tail) hd ht,
-      hcons, core_buf_eq]
-
-/-- 核机器的「前缀无害」证书（终点在询问态 ⇒ 全程无停机、无询问）。 -/
-theorem core_good (x : List Bool) :
-    OTM.Good codeOracle2 exactBlockCore (exactBlockCore.oinit x) (5 * x.length + 10) :=
-  OTM.good_of_endpoint_ask exactBlockCore codeOracle2 core_ask_ne_accept core_ask_ne_reject
-    core_yes core_no (core_run_state x)
-
-/-! ### 与 `codeEmitOTM` 串联 -/
-
-/-- 复合机：核机器打印 `unary|x| ++ x ++ unary(|x|+1)`，再把 `codeTail s` 接上。 -/
-def exactBlockOTM (s : SpaceDecider) : OTM (Fin 23 ⊕ Fin ((codeTail s).length + 3)) Γ₅ :=
-  OTM.oseq exactBlockCore (codeEmitOTM (codeTail s))
-
-/-- 复合机的起点 = 核机器起点的左嵌入。 -/
-theorem exactBlockOTM_oinit (s : SpaceDecider) (x : List Bool) :
-    (exactBlockOTM s).oinit x = OSeq.embL (exactBlockCore.oinit x) := by
-  cases x with
-  | nil => rfl
-  | cons b bs => rfl
-
-/-- **复合机整段 run**：`5|x| + 11 + |codeTail s|` 步停在复合询问态，
-缓冲 = `codeQuery s x (|x|+1)`。 -/
-theorem exactBlockOTM_run (s : SpaceDecider) (x : List Bool) :
-    ∃ (l : List Γ₅),
-      (exactBlockOTM s).orun codeOracle2 (5 * x.length + 10 + 1 + (codeTail s).length)
-          ((exactBlockOTM s).oinit x)
-        = OSeq.embR (⟨⟨(codeEmitOTM (codeTail s)).ask, l, 0, []⟩,
-            codeQuery s x (x.length + 1)⟩) := by
-  have hgood := core_good x
-  have hstate := core_run_state x
-  have hbuf := core_run_buf x
-  have hrun := OSeqProof.run_oseq (M := exactBlockCore) (N := codeEmitOTM (codeTail s))
-    (by rfl) codeOracle2 (exactBlockCore.oinit x) (5 * x.length + 10) hgood hstate
-    (codeTail s).length
-  refine ⟨(exactBlockCore.orun codeOracle2 (5 * x.length + 10)
-    (exactBlockCore.oinit x)).cfg.left, ?_⟩
-  rw [exactBlockOTM_oinit, hrun, hbuf]
-  rw [codeEmit_run (codeTail s) codeOracle2 _ _ _ _]
-  rfl
-
-/-! ### 搬到 `Fin k` -/
-
-/-- `PrintsExactQueryAt` 要的状态集形状（`Fin k`）。 -/
-def exactBlockFin (s : SpaceDecider) :
-    OTM (Fin (Fintype.card (Fin 23 ⊕ Fin ((codeTail s).length + 3)))) Γ₅ :=
-  OTM.reindex (Fintype.equivFin _) (exactBlockOTM s)
-
-theorem exactBlock_run_state (s : SpaceDecider) (x : List Bool) :
-    ((exactBlockFin s).orun codeOracle2 (5 * x.length + 11 + (codeTail s).length)
-      ((exactBlockFin s).oinit x)).cfg.state = (exactBlockFin s).ask := by
-  obtain ⟨l, hl⟩ := exactBlockOTM_run s x
-  rw [OTMProof.reindex_oinit, OTMProof.reindex_orun]
-  rw [show 5 * x.length + 11 + (codeTail s).length
-      = 5 * x.length + 10 + 1 + (codeTail s).length from by omega, hl]
-  rfl
-
-theorem exactBlock_run_buf (s : SpaceDecider) (x : List Bool) :
-    ((exactBlockFin s).orun codeOracle2 (5 * x.length + 11 + (codeTail s).length)
-      ((exactBlockFin s).oinit x)).buf = codeQuery s x (x.length + 1) := by
-  obtain ⟨l, hl⟩ := exactBlockOTM_run s x
-  rw [OTMProof.reindex_oinit, OTMProof.reindex_orun]
-  rw [show 5 * x.length + 11 + (codeTail s).length
-      = 5 * x.length + 10 + 1 + (codeTail s).length from by omega, hl]
-  rfl
-
-theorem codeEmit_ask_ne_accept (C : List Bool) :
-    (codeEmitOTM C).ask ≠ (codeEmitOTM C).accept := by
-  intro h
-  have hv : C.length = C.length + 1 := congrArg Fin.val h
-  omega
-
-theorem codeEmit_ask_ne_reject (C : List Bool) :
-    (codeEmitOTM C).ask ≠ (codeEmitOTM C).reject := by
-  intro h
-  have hv : C.length = C.length + 2 := congrArg Fin.val h
-  omega
-
-theorem codeEmit_accept_ne_reject (C : List Bool) :
-    (codeEmitOTM C).accept ≠ (codeEmitOTM C).reject := by
-  intro h
-  have hv : C.length + 1 = C.length + 2 := congrArg Fin.val h
-  omega
-
-theorem exactBlock_ask_ne_accept (s : SpaceDecider) :
-    (exactBlockFin s).ask ≠ (exactBlockFin s).accept := by
-  intro h
-  have h2 : (Sum.inr (codeEmitOTM (codeTail s)).ask : _ ⊕ _)
-      = Sum.inr (codeEmitOTM (codeTail s)).accept := (Fintype.equivFin _).injective h
-  exact codeEmit_ask_ne_accept (codeTail s) (Sum.inr.inj h2)
-
-theorem exactBlock_ask_ne_reject (s : SpaceDecider) :
-    (exactBlockFin s).ask ≠ (exactBlockFin s).reject := by
-  intro h
-  have h2 : (Sum.inr (codeEmitOTM (codeTail s)).ask : _ ⊕ _)
-      = Sum.inr (codeEmitOTM (codeTail s)).reject := (Fintype.equivFin _).injective h
-  exact codeEmit_ask_ne_reject (codeTail s) (Sum.inr.inj h2)
-
-theorem exactBlock_accept_ne_reject (s : SpaceDecider) :
-    (exactBlockFin s).accept ≠ (exactBlockFin s).reject := by
-  intro h
-  have h2 : (Sum.inr (codeEmitOTM (codeTail s)).accept : _ ⊕ _)
-      = Sum.inr (codeEmitOTM (codeTail s)).reject := (Fintype.equivFin _).injective h
-  exact codeEmit_accept_ne_reject (codeTail s) (Sum.inr.inj h2)
-
-/-! ### 主定理：`d = 1` 时打印机义务无条件成立 -/
-
-/-- **第 4 条**：`PrintsExactQueryAt s (fun n => n + 1)` 无条件。 -/
-theorem printsExactQueryAt_one (s : SpaceDecider) :
-    PrintsExactQueryAt s (fun n => n + 1) := by
-  refine ⟨Fintype.card (Fin 23 ⊕ Fin ((codeTail s).length + 3)), 5, exactBlockFin s,
-    fun n => 5 * n + 11 + (codeTail s).length, ?_, exactBlock_ask_ne_accept s,
-    exactBlock_ask_ne_reject s, rfl, rfl, exactBlock_accept_ne_reject s, ?_⟩
-  · -- 步数多项式：`5n + 11 + |C| ≤ (5 + |C| + 11)·(n+1)`
-    refine ⟨5 + (codeTail s).length + 11, 1, fun n => ?_⟩
-    have hp : (n + 1) ^ 1 = n + 1 := Nat.pow_one (n + 1)
-    rw [hp]
-    have hm : (5 + (codeTail s).length + 11) * (n + 1)
-        = (5 + (codeTail s).length + 11) * n + (5 + (codeTail s).length + 11) :=
-      Nat.mul_succ _ _
-    omega
-  · -- 终点：询问态 + `codeQuery`
-    intro x
-    exact ⟨exactBlock_run_state s x, exactBlock_run_buf s x⟩
-
-/-- `d = 1` 时预算函数 `n^d + d` 就是 `n + 1`。 -/
-theorem budget_of_one (s : SpaceDecider) (h : s.d = 1) :
-    (fun n => n ^ s.d + s.d) = (fun n => n + 1) := by
-  funext n
-  rw [h]
-  simp
-
-/-- **第 4 条（目标口径）**：`s.d = 1` ⇒ `PrintsExactQuery s`，**无条件**。 -/
-theorem printsExactQuery_of_one (s : SpaceDecider) (h : s.d = 1) :
-    PrintsExactQuery s := by
-  rw [PrintsExactQuery, budget_of_one s h]
-  exact printsExactQueryAt_one s
-
-/-- **第 5 条的前半**：`s.d = 1` ⇒ `ExactQueryPrinter s`（接 `ExactPrinter.lean` 条件版）。 -/
-theorem exactQueryPrinter_of_one (s : SpaceDecider) (h : s.d = 1) :
-    ExactQueryPrinter s :=
-  exactQueryPrinter_holds s (printsExactQuery_of_one s h)
-
-/-- **第 5 条**：`d = 1` 那一片 `PSPACE` 无条件落在 `P^codeOracle2` 里。 -/
-theorem pspace_subset_oracleP_codeOracle2_d1 :
+/-- **`d = 1` 片（集合口径）**：只要某个 `s.d = 1` 的判定机在 `|x|+1` 空间判 `L`，
+就有 `L ∈ P^codeOracle2` —— 前提只有 `s.d = 1` 本身。 -/
+theorem pspace_d1_slice_subset_oracleP_codeOracle2 :
     {L : Language | ∃ s : SpaceDecider, s.d = 1 ∧
       ∀ x, x ∈ L ↔ acceptsInSpace s.M x (x.length + 1) = true} ⊆ OracleP codeOracle2 := by
   rintro L ⟨s, hd, hL⟩
-  obtain ⟨k, m, M, p, hM⟩ := exactQueryPrinter_of_one s hd
+  obtain ⟨k, m, M, p, hM⟩ := exactQueryPrinterAt_of_prints s (fun n => n + 1)
+    (exactQueryPrinter_of_one s (fun n => n + 1) (fun n => rfl) hd)
   have hset : L = {x : List Bool | acceptsInSpace s.M x (x.length + 1) = true} := Set.ext hL
   refine ⟨k, m, M, p, ?_⟩
   rw [hset]
-  convert hM using 2
-  ext x
-  rw [budget_of_one s hd]
+  exact hM
 
 end PvsNP
+
+
+#print axioms PvsNP.core_tail_run
+#print axioms PvsNP.core_run_cons
+#print axioms PvsNP.core_run_nil
+#print axioms PvsNP.exactBlock_run
+#print axioms PvsNP.exactBlockOTM_run
+#print axioms PvsNP.printsExactQueryAt_succ
+#print axioms PvsNP.exactQueryPrinter_of_one
+#print axioms PvsNP.printsExactQuery_of_one
+#print axioms PvsNP.pspace_subset_oracleP_codeOracle2_d1
+#print axioms PvsNP.pspace_d1_slice_subset_oracleP_codeOracle2

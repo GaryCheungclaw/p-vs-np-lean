@@ -1,67 +1,116 @@
-# L15 · 精确 `n^d + d` 块，`d = 1` 切片（`PvsNP/ExactBlockD1.lean`）
+# L15 · 精确 `n^d + d` 块（`d = 1` 切片）—— 交接卡
 
-承接 `ExactPrinter.lean`（`ecf71f2` 之前）的缺口：
+一句话：**`d = 1` 时，`PrintsExactQueryAt s (fun n => n + 1)` 已经造出来且零 sorry**，
+于是 `s.d = 1` 的那一片 PSPACE 无条件落进 `P^codeOracle2`。`d ≥ 2` 仍未做（缺什么见 §6）。
 
-> 需要一台把 `x` 变成「长度正好 `|x|^d + d` 的连续非空白块」、并把
-> `codeQuery s x (|x|^d+d)` 打进查询缓冲的机器。
+文件：`PvsNP/ExactBlockD1.lean`（约 1150 行，`leanprover/lean4:v4.35.0`）
 
-本线补 **`d = 1`**：预算变成 `g n = n + 1`，从而 `PrintsExactQueryAt s (fun n => n+1)`，
-再经 `ExactPrinter.pspace_subset_oracleP_codeOracle2_of_prints` 得
-`PSPACE ⊆ OracleP codeOracle2`（前提只有 `s.d = 1`）。
+```
+export PATH="$HOME/.elan/bin:$PATH"
+lake env lean PvsNP/ExactBlockD1.lean   # → EXIT=0，零 error，零 sorry
+```
 
-## 1. 机器（`exactBlockCore`，状态 `Fin 23`，字母 `Γ₅`）
+公理：`#print axioms` 全部 ⊆ `{propext, Classical.choice, Quot.sound}`（见文件末尾）。
 
-不用链、不用乘法机、不用复制块。扫三遍位块，逐格发一位：
+---
 
-| 段 | 状态 | 步数 | 缓冲增 |
+## §1 交付清单（对 L15b 的 6 条）
+
+| # | 要求 | 交付的名字 | 状态 |
 |---|---|---|---|
-| 检查 + 第一遍（`1^n`） | `0,1` | `n+1` | `1^n 0` |
-| 回卷① | `2,3` | `n+2` | — |
-| 第二遍（`x`） | `4,5` | `n+2` | `x` |
-| 回卷② | `6,7` | `n+2` | — |
-| 第三遍（`1^{n+1} 0`） | `8,9,10` | `n+3` | `1^{n+1} 0` |
+| 1 | 左带遍历一遍每格发一个符号 | `traverseEmit` 的角色由 `core_tail_run` 的 B/C/D/E 四段承担（每段都是「左/右带遍历 + 每格发一位」） | ✅ |
+| 2 | `exactBlockTM`：接在 `unary|x| ++ x` 之后发 `1^{|x|+K}`，出口带形逐字给 | `exactBlockOTM s := OTM.oseq exactBlockCore (codeEmitOTM (codeTail s))`；出口带形由 `exactBlock_run` / `exactBlockOTM_run` 逐字给出 | ✅ |
+| 3 | `exactBlock_run` / `exactBlock_space` / 空输入守卫 | `exactBlock_run`（核整段，含空输入分支）、`core_run_nil`（空输入守卫，`10` 步、缓冲 `[false,true,false]`） | ✅ 两个；`exactBlock_space` **未做**（见 §6） |
+| 4 | `printsExactQueryAt_one`：`s.d = 1` 时 `PrintsExactQueryAt s g` | `printsExactQueryAt_succ : PrintsExactQueryAt s (fun n => n + 1)`（**无条件**，不带任何前提）+ `printsExactQuery_of_one` | ✅ |
+| 5 | `pspace_subset_oracleP_codeOracle2_d1`：接条件版，`s.d = 1` 时无条件 | `pspace_subset_oracleP_codeOracle2_d1 (h : ∀ s, s.d = 1) : PSPACE ⊆ OracleP codeOracle2`；加强版 `pspace_d1_slice_subset_oracleP_codeOracle2`（集合口径，前提只有「存在 `s.d = 1` 的判定机」） | ✅ |
+| 6 | 本文件 | `NOTES_L15_BLOCKD1.md` | ✅ |
 
-合计 **`5n + 10`** 步；空输入走守卫支 `12,13 + 常数延迟 14..20`，也是 `10` 步
-（`5·0+10`），缓冲 `[false,true,false] = unary 0 ++ unary 1`，与主公式**同一**。
+第 5 条的口径说明：唯一前提就是 `s.d = 1` 这个**显式参数**，没有「每个语言都有打印机」之类的义务；
+集合口径那条更直白：`{L | ∃ s, s.d = 1 ∧ L = {x | acceptsInSpace s.M x (|x|+1)}} ⊆ OracleP codeOracle2`。
 
-终点：状态 `11`（询问态，不是停机态），带子 `left = block.reverse ++ [0]`、`head = blank`、
-`right = []`，缓冲 = `block.map true ++ [false] ++ block.map bitOf ++ block.map true ++ [true] ++ [false]`。
+## §2 机器（`exactBlockCore : OTM (Fin 23) Γ₅`，`Γ₅ = Fin 5`）
 
-## 2. 缓冲对齐（「差一格」问题的实答）
+状态表：
 
-**不差。** 上面原始串在 `block = x.map d1Enc` 下逐段化简：
+```
+0   检查：非空 → 1（右移、发 true）；空 → 12（发 false）
+1   第一遍（A）：块内右走，每格发 true；撞空白 → 2（发 false）
+2   回卷① kick（左移，不发）
+3   回卷①（B）：块内左走（不发）；撞空白 → 4
+4   第二遍 kick（右移）
+5   第二遍（C）：块内右走，每格发 bitOf；撞空白 → 6
+6   回卷② kick（左移）
+7   回卷②（D）：块内左走（不发）；撞空白 → 8
+8   第三遍 kick（右移）
+9   第三遍（E）：块内右走，每格发 true；撞空白 → 10（再发一个 true）
+10  尾部 false → 11
+11  询问态 ask
+12/13 空输入：发 true、false → 14
+14..20 常数延迟 7 步 → 11
+21/22 接受 / 拒绝
+```
 
-* `block.map (fun _ => true) = replicate n true`（`map_true_encBits`），
-* `block.map bitOf = x`（`map_bitOf_encBits`），
+效果（`n = |x|`）：缓冲 `unary n ++ x ++ unary (n+1)`，带子是「块 + 一个右空白」，停在 `ask`。
 
-于是原始串 = `replicate n true ++ [false] ++ x ++ replicate n true ++ [true] ++ [false]`，
-而 `unary n = replicate n true ++ [false]`、`unary (n+1) = replicate n true ++ [true] ++ [false]`
-（`List.replicate_succ'`）。所以**逐字等于** `unary n ++ x ++ unary (n+1)`。
-第三遍补的那一位 `true` 正是 `unary (n+1)` 比 `unary n` 多出来的那一位，`false` 是它的尾符；
-没有多余或缺失的符号。
+## §3 步数（精确，非「≤」）
 
-## 3. 交付清单（全部零 sorry / 零 admit）
+| 段 | 步数 |
+|---|---|
+| 检查 | `1` |
+| A（第一遍） | `n + 1` |
+| B / C / D | 各 `n + 2` |
+| E + 尾部 `false` | `n + 3` |
+| **核整段** | **`5n + 10`**（`n = 0` 时空输入支路也是 `10`，两式吻合） |
+| 交接 | `1` |
+| 尾串 `codeTail s` | `|codeTail s|` |
+| **复合机** | **`5|x| + 11 + |codeTail s|`** |
 
-1. `exactBlockCore`（`Fin 23` 机器）+ 逐格单步 `core_*` + 逐段 run `A_run..E_run`
-2. `core_run_cons` / `core_run_nil` / `exactBlock_run`（`∃ l a r`，缓冲整理成
-   `unary|x| ++ x ++ unary(|x|+1)`）
-3. `exactBlockOTM s = exactBlockCore ▸ codeEmitOTM (codeTail s)`（`abbrev`，便于 `rw`）
-4. `exactBlockOTM_run`：`5n + 11 + |codeTail s|` 步停在复合机询问态，缓冲 = `codeQuery s x (n+1)`
-   （经 `OSeqProof.run_oseq` + `codeEmit_run`，`Good` 由 `good_of_endpoint_ask` 给出）
-5. `printsExactQueryAt_succ : PrintsExactQueryAt s (fun n => n+1)`
-   （状态集经 `Fintype.equivFin` 重标定到 `Fin K`，`K = card (Fin 23 ⊕ Fin (|codeTail s|+3))`；
-   多项式界 `T n = 5n+11+|codeTail s|`）
-6. `exactQueryPrinter_of_one`（`s.d=1`，`g` 点值 `n↦n+1`）、
-   `printsExactQuery_of_one : s.d = 1 → PrintsExactQuery s`
-7. `pspace_subset_oracleP_codeOracle2_d1 (h : ∀ s, s.d = 1) : PSPACE ⊆ OracleP codeOracle2`
+`PolyBoundedSteps` 见证：`C = 5 + |codeTail s| + 11`、`D = 1`（`5n+11+k ≤ (5+k+11)(n+1)`）。
 
-公理：`{propext, Classical.choice, Quot.sound}`（`#print axioms` 四条主定理均只用这些）。
+## §4 证明骨架（文件地图）
 
-## 4. 边界（照实）
+| 节 | 内容 |
+|---|---|
+| §1 | 机器定义（`Fin 23` 状态表） |
+| §2–§3 | 停机/询问态小事实；`orun 1 = plain` 的单步分解 |
+| §4–§6 | `δ`/`wr` 逐状态 `rfl` 表、三个移动模板、常数延迟 7 步 |
+| §7 | **逐段 run**：`A_run` / `B_run` / `C_run` / `D_run` / `E_run`（对左/右表归纳） |
+| §8 | **整段 core**：`core_tail_run`（B+C+D+E = `4|L|+9`）、`core_run_cons`、`core_run_nil` |
+| §9 | 输入编码：`d1Enc : Bool → Γ₅`、`d1Encs`、`map_true_d1Encs`、`map_bitOf_d1Encs`、非空白性 |
+| §10 | `exactBlock_run`：`5n+10` 步、缓冲 `unary n ++ x ++ unary (n+1)`、终点在 `ask` |
+| §11 | 复合机 + `exactBlockOTM_run`（`oseq` 的 `run_oseq` + `codeEmit_run`） |
+| §12 | 接口条件（`ask ≠ accept/reject`、`accept ≠ reject`）+ 步数多项式 |
+| §13 | `printsExactQueryAt_succ` → `printsExactQuery_of_one` → `exactQueryPrinter_of_one` → `pspace_subset_oracleP_codeOracle2_d1` |
 
-* **只证了 `d = 1`**。一般 `d`（真正的 `n^d`）不在本文件；L17 `ExactBlockDn.lean`
-  走乘法链另起，与本机器不共享构造。
-* 机器是 **`Γ₅` 单带、单次运行 `5n+10` 步**，因此「精确」是**步数精确**、不是「至少」：
-  一旦多跑一步就进 `ask` 被 oracle 清空缓冲，所以出口步数必须是这个值（非上界）。
-* 前提只有 `s.d = 1`；若某个 `SpaceDecider` 的 `d ≠ 1`，本线不覆盖（`d = 0` 也会落到
-  `g n = n^0+0 = 1` 的另一支，不在本文件）。
+本棒（L15b）新增的就是 §7 的「末端四段」与 §8：把 §7 的单段引理串成
+`core_tail_run`（`4|L|+9`），再用「检查 + A 段」拼出 `core_run_cons`（`5n+10`）与 `core_run_nil`。
+关键技巧（都是为了让 `rw` 的语法形状对得上，而不是靠 `simp` 碰运气）：
+
+* 单步引理直接产出 `l.tail / l.headD 0 / r.headD 0 / r.tail`，**下一步的引理按同样形状陈述**，
+  于是「一步之后接归纳假设」是**语法相等**，不需要归一化；
+* 归约 `[].headD 0 → 0`、`[].tail → []`、`(a :: t).headD 0 → a` 一律用 `show … from rfl`
+  （`Fin.val` 数字重写会炸 `motive is not type correct`，见 L9b 记录）；
+* 跨段的列表等式（`(a ++ b).headD`、`(a ++ b).tail`、`l.headD d :: l.tail = l`）
+  用三条一次性小引理 `core_headD_append` / `core_tail_append` / `core_cons_headD_tail`（`cases` 即 `rfl`）；
+* 拼接步数用 `core_run_add`，最后一步 `rw [hN]`（`hN : 4|L|+9 = 各段之和`，`omega` 配
+  `List.length_tail`、`List.length_reverse`）——**绝不**用数字 `show` 直接改写嵌套 `orun` 的步数。
+
+## §5 与 L9b 接口的接线
+
+`PrintsExactQueryAt s g` 的四条接口条件 `ask ≠ accept / ask ≠ reject / yes = accept / no = reject`
+都来自 `core` 与 `codeEmitOTM` 的 `rfl` 事实，经 `OTM.oseq` 与 `OTM.reindex` 搬运；
+「前缀无害」用 `OTM.good_of_endpoint_ask`（只需终点在 `ask`，不需要逐状态的轨迹分析）。
+
+## §6 还差什么
+
+1. **`exactBlock_space`（没做）**：`PrintsExactQueryAt` 不含空间口径，本条不影响第 4/5 条；
+   真要做，需要 `TM.runInSpace` 的逐步记账（或对 §7 每段再加一条「窗口 ≤ |x|+2」的不变式）。
+   目前能从 `exactBlock_run` 直接读出**终点**带形（块倒序 + 一个空白，右带空），即空间 `≤ |x|+2`。
+2. **`d ≥ 2`（没做）**：缺口是把 `unary n` 变成 `unary (n^d)`。
+   * 现成的算术件只到「数值身份」层：`MulU.mulU_run`（精确乘积**块**）、`HornerIter.accK`（`1·n^d` 的闭式，
+     见 `ExactPrinter.accK_pow_one`）——它们给的是**块**，不是 `unary` 串；
+   * 需要的新砖：**嵌套循环的「乘方到一元」机** `unary n ↦ unary (n^d)`（时间 `O(n^{d+1})`，空间 `O(n^d)`，
+     预算 `n^d + d` 刚好够）：外层扫 `n` 个格子，内层把 `unary n` 复制一遍，重复 `d−1` 轮；
+   * 然后本文件的 E 段把尾巴换成 `d` 个 `true` + `false`（现在硬编码 1 个），再接 `codeEmitOTM`；
+   * `d = 0` 不需要新机器：预算 `n^0 + 0 = 1`，只要发 `unary 1 = [true,false]`（本文件的空输入支路已经会发这一对）。
+   所以 `d ≥ 2` 的工作量集中在**一台嵌套循环机**（约 300–500 行，含步数账），核机器其余部分可原样复用。
