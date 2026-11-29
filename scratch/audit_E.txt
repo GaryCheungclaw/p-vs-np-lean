@@ -299,3 +299,18 @@ axioms: 全 ⊆ [propext, Quot.sound, Classical.choice]；零 sorry 零 admit。
 axioms: 全 ⊆ [propext, Quot.sound, Classical.choice]；零 sorry 零 admit。
 结论：hIter 的 T≠[] 支**不能**照 E20 的四条补（命题假）；建议改走空白尾巴契约
      （T = replicate k hz），工具已在 TailForms §3/§6 备好。
+
+=== E22 2026-11-29 空白尾巴契约 (PvsNP/BlankContract.lean) ===
+转空白机 blankHead（BH/ΓH，只写读头格 + Dir.stay）：step/run/run_succ/noHalt/step_pad + 2 个 decide 例 —— 绿
+  · 安全用法：只在「相之间」（preprocess 相）；塞进迭代内部 = E21 §5 的假命题，禁止
+iterStep_pad / runFK_pad：空白尾巴下出口 = 无尾出口 ++ 一串空白（∃ j ≤ k）—— 绿
+hIter_blank_pad：T = replicate k hz 的 hIter —— 绿，但只是 pad 松弛版（∃ j ≤ k）
+  · 逐字版仍缺「跑程不越出右带末格」的不变量（run_pad_rep 只给 ≤）
+polyEvalFull_run：hIter 全消、零前提；收尾走 EvalTail.streamEndTail_run（无条件）——
+  迭代+收尾+accept+步数账(arbSteps = iterStepsFK + (accFK+n+3)) 全落地 —— 绿
+polyEvalFull_accept：状态 = 9 且 halted —— 绿；decide 小例 n=1,cs=[],a=1,k=1 真跑 5 步到 9
+seamThenEval_blank_run：**未做**。卡点：seamSh 出口尾巴必为 hw :: r（首格 hw，非空白），
+  必须补 walkToTail_blank（扫到块尾 hz 右一格做 blankHead，再走回左端；走回需计数器）。
+  建议计数器版 (2k 步)，不动 seamSh。
+验证：lake env lean PvsNP/BlankContract.lean -> EXIT=0
+axioms: {propext, Quot.sound, Classical.choice}；零 sorry / 零 admit。
