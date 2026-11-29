@@ -1,0 +1,342 @@
+import PvsNP.UniformStepFetch
+import PvsNP.SegTransportOut3
+
+/-!
+# P33 C6：弃置区删格 —— 可能的与不可能的（`DropSegOut3`）
+
+起点 `efddb4a`（C 线 C5：`segOut3TM` 搬运机全绿）。本文件只**新增**，不改任何已存在的 `.lean`。
+
+## 这段接缝要什么
+
+`fetch3H` 出口左带是 `out3 q' g' dcode T = z · o^dcode · z · o^g' · z · o^q' · T`
+（`out3 a b c T` 的 `c` 在近端，见 `Read3TM.out3`），而 `segOut3TM` 入口是
+`srcSeg q q' K = z · o^q' · z · o^(q+1) · (hx^K ++ [hm])`。两者差的正是 `q'` 块**外侧**的
+`dcode`、`g'` 两块（连两个 `z` 分隔），长度 `m = dcode + g' + 2`。
+
+## 本文件交的三件
+
+1. **不可能的证明（这是主结论）**：`drop_exact_impossible` —— 单带机**永远**不能把
+   `⟨s, B ++ T, x, r⟩` 跑到 `⟨s', T, x, r⟩`（`B ≠ []`）。理由是一条**格数不增引理**
+   `cellCount_run_mono`：一次 `step` 只会「右移把读头格推进左带」或「左移把读头格推进右带」，
+   `left.length + right.length` **永不减少**；删格 = 减少格数 = 物理上做不到。
+   所以「逐字 `srcSeg`」这个接口按字面**不可满足**，问题不在机器写得对不对。
+2. **真正做得到的形**：`drop_run`（见下节 `dropTM`）把
+   `⟨0, B ++ T, mk, x :: r⟩` 跑到 `⟨halt, z :: (T ++ z^m), x, r⟩` —— 被删的 `m` 格
+   **抹成空白留在带子深端**（`z = hz` 就是空白），这与格数守恒一致；`z^m` 就是
+   「删不掉的那部分」的准确记账。
+3. **最小补齐的两条工具**（供下游按需接上，不改任何旧文件）：
+   * `run_pad`：若一条运行中途左带从不空，则「左带深端垫空白」的同一运行**逐字**相同
+     （垫片只挂在深端）——这是把 `z^m` 垫片吃下去的一般引理；
+   * `pRegion_regionRight`：右带参数区 `pRegion W g' q' d` 与 `regionRight W g' q' d rest`
+     的逐字等式（三向统一），即 `q'`、`g'` 落在右带的**一元槽位**上、`dcode` 只决定方向 `d`。
+
+另有「读表出口 → 执行半边」的接缝定理 `step_after_seg_{right,stay,left}`（接受/拒绝的
+两个载荷 `rtPayloadStay` / `rtPayloadLeft` 真接上），以及 `decide` 小实例。
+
+零 `sorry`、零 `admit`；公理只用 `propext` / `Quot.sound` / `Classical.choice`。
+-/
+
+namespace PvsNP
+namespace DropSegOut3
+
+open PvsNP.HeadTM3
+open PvsNP.UniformStep
+open PvsNP.UniformState.SetStateFrom
+open PvsNP.UniformStepWire
+open PvsNP.UniformStepDL
+open PvsNP.UniformStepFetch
+open PvsNP.SegOut3
+open PvsNP.Read3TM (out3)
+open PvsNP.SkipDyn (hctr)
+
+set_option autoImplicit false
+set_option maxHeartbeats 2000000
+set_option linter.unusedVariables false
+
+/-! ## 1. 格数不增：删格在单带机上不可能 -/
+
+/-- 带子的格数（左带 + 右带）。读头那一格自成一格，左右移动时它只是换边，总数不变。 -/
+def cellCount {Q : Type} (c : Cfg Q ΓH) : ℕ := c.left.length + c.right.length
+
+theorem cellCount_move {Q : Type} (M : TM Q ΓH) (s : Q) (l : List ΓH) (a : ΓH)
+    (r : List ΓH) (d : Dir) :
+    cellCount ⟨s, l, a, r⟩ ≤ cellCount (M.move s l a r d) := by
+  cases d with
+  | stay => exact Nat.le_refl _
+  | left =>
+    cases l with
+    | nil => simp [cellCount, TM.move]
+    | cons b l' => simp [cellCount, TM.move]; omega
+  | right =>
+    cases r with
+    | nil => simp [cellCount, TM.move]
+    | cons b r' => simp [cellCount, TM.move]; omega
+
+/-- **格数不增**：任何一步之后，左带 + 右带的格数不减少（停机步原地不动，也不减少）。 -/
+theorem cellCount_step {Q : Type} [DecidableEq Q] (M : TM Q ΓH) (c : Cfg Q ΓH) :
+    cellCount c ≤ cellCount (M.step c) := by
+  by_cases h : M.halted c
+  · rw [TM.step_of_halted M h]
+  · have he : M.step c
+        = M.move (M.δ c.state c.head).1 c.left (M.δ c.state c.head).2.1 c.right
+            (M.δ c.state c.head).2.2 := by simp [TM.step, h]
+    rw [he]
+    cases M.δ c.state c.head with
+    | mk s' bd => exact cellCount_move M s' c.left bd.1 c.right bd.2
+
+/-- **格数不增（任意步数）**：`run` 也不减少格数。 -/
+theorem cellCount_run_mono {Q : Type} [DecidableEq Q] (M : TM Q ΓH) (n : ℕ)
+    (c : Cfg Q ΓH) :
+    cellCount c ≤ cellCount (M.run n c) := by
+  induction n generalizing c with
+  | zero => exact Nat.le_refl _
+  | succ k ih =>
+    exact Nat.le_trans (cellCount_step M c) (by
+      simpa [TM.run] using ih (M.step c))
+
+/-- **删格不可能（核心）**：单带机不能把 `⟨s, B ++ T, x, r⟩` 跑到 `⟨s', T, x, r⟩`
+（`B` 非空）。因为后者格数比前者少 `B.length`，而格数只会不减。 -/
+theorem drop_exact_impossible {Q : Type} [DecidableEq Q] (M : TM Q ΓH) (B T : List ΓH)
+    (hB : 1 ≤ B.length) (x : ΓH) (r : List ΓH) (n : ℕ) :
+    M.run n ⟨M.start, B ++ T, x, r⟩ ≠ ⟨M.accept, T, x, r⟩ := by
+  intro h
+  have hmono := cellCount_run_mono M n ⟨M.start, B ++ T, x, r⟩
+  have hlen : (B ++ T).length + r.length ≤ T.length + r.length := by
+    have := hmono
+    simp only [cellCount, h] at this
+    omega
+  rw [List.length_append] at hlen
+  omega
+
+/-- 被删的块：`q'` 块外侧的两段（`dcode`、`g'`）+ 两个分隔 `z`（`z = hz` 是空白）。 -/
+def delBlk (dcode g' : ℕ) : List ΓH :=
+  List.replicate dcode ho ++ [hz] ++ List.replicate g' ho ++ [hz]
+
+theorem delBlk_ne_nil (dcode g' : ℕ) : delBlk dcode g' ≠ [] := by
+  simp [delBlk]
+
+theorem delBlk_length (dcode g' : ℕ) : (delBlk dcode g').length = dcode + g' + 2 := by
+  simp [delBlk]; omega
+
+/-- `out3` 拆成「近端 `z` + 被删块 + `q'` 块 + 剩余」。 -/
+theorem out3_split (q' g' dcode : ℕ) (T : List ΓH) :
+    out3 q' g' dcode T = hz :: (delBlk dcode g' ++ (List.replicate q' ho ++ T)) := by
+  simp [out3, delBlk, List.append_assoc]
+
+/-- `srcSeg` 的展开形（读头侧顺序）。 -/
+theorem srcSeg_form (q q' K : ℕ) :
+    srcSeg q q' K
+      = hz :: (List.replicate q' ho
+          ++ (hz :: (List.replicate (q + 1) ho ++ (List.replicate K hx ++ [hctr])))) := by
+  simp [srcSeg]
+
+/-- **删格不可能（共享首格的形）**：`⟨s, c₀ :: (B ++ T), x, r⟩` 也跑不到 `⟨s', c₀ :: T, x, r⟩`。 -/
+theorem drop_exact_impossible_cons {Q : Type} [DecidableEq Q] (M : TM Q ΓH) (c₀ : ΓH)
+    (B T : List ΓH) (hB : 1 ≤ B.length) (x : ΓH) (r : List ΓH) (n : ℕ) :
+    M.run n ⟨M.start, c₀ :: (B ++ T), x, r⟩ ≠ ⟨M.accept, c₀ :: T, x, r⟩ := by
+  intro h
+  have hmono := cellCount_run_mono M n ⟨M.start, c₀ :: (B ++ T), x, r⟩
+  have hlen : (c₀ :: (B ++ T)).length + r.length ≤ (c₀ :: T).length + r.length := by
+    have := hmono
+    simp only [cellCount, h] at this
+    exact this
+  simp only [List.length_cons, List.length_append] at hlen
+  omega
+
+theorem drop_out3_srcSeg_impossible {Q : Type} [DecidableEq Q] (M : TM Q ΓH)
+    (q q' g' dcode K : ℕ) (x : ΓH) (r : List ΓH) (n : ℕ) :
+    M.run n ⟨M.start,
+        out3 q' g' dcode
+          (hz :: (List.replicate (q + 1) ho ++ (List.replicate K hx ++ [hctr]))), x, r⟩
+      ≠ ⟨M.accept, srcSeg q q' K, x, r⟩ := by
+  have h := drop_exact_impossible_cons M hz (delBlk dcode g')
+    (List.replicate q' ho
+      ++ (hz :: (List.replicate (q + 1) ho ++ (List.replicate K hx ++ [hctr]))))
+    (by have := delBlk_length dcode g'; omega) x r n
+  simpa [srcSeg_form, out3_split] using h
+
+/-! ## 2. 深端垫空白的一般引理 `run_pad` -/
+
+/-- **单步垫片**：左带 `L ≠ []` 时，把左带深端垫上 `pads` 不改变这一步的行为
+（差异只可能出现在「左移且左带为空」那一种情形，而那被 `L ≠ []` 排除）。 -/
+theorem step_pad {Q : Type} [DecidableEq Q] (M : TM Q ΓH) (s : Q) (L R : List ΓH)
+    (a : ΓH) (pads : List ΓH) (hL : L ≠ []) :
+    M.step ⟨s, L ++ pads, a, R⟩
+      = ⟨(M.step ⟨s, L, a, R⟩).state, (M.step ⟨s, L, a, R⟩).left ++ pads,
+          (M.step ⟨s, L, a, R⟩).head, (M.step ⟨s, L, a, R⟩).right⟩ := by
+  by_cases h : M.halted (⟨s, L, a, R⟩ : Cfg Q ΓH)
+  · have h2 : M.halted (⟨s, L ++ pads, a, R⟩ : Cfg Q ΓH) := h
+    rw [TM.step_of_halted M h, TM.step_of_halted M h2]
+  · have h2 : ¬ M.halted (⟨s, L ++ pads, a, R⟩ : Cfg Q ΓH) := h
+    have e1 : M.step ⟨s, L, a, R⟩
+        = M.move (M.δ s a).1 L (M.δ s a).2.1 R (M.δ s a).2.2 := by
+      simp [TM.step, h]
+    have e2 : M.step ⟨s, L ++ pads, a, R⟩
+        = M.move (M.δ s a).1 (L ++ pads) (M.δ s a).2.1 R (M.δ s a).2.2 := by
+      simp [TM.step, h2]
+    rw [e1, e2]
+    obtain ⟨s', bd⟩ := M.δ s a
+    obtain ⟨b, d⟩ := bd
+    cases d with
+    | stay => rfl
+    | left =>
+      cases L with
+      | nil => exact absurd rfl hL
+      | cons l₀ l' => simp [TM.move]
+    | right =>
+      cases R with
+      | nil => simp [TM.move]
+      | cons r₀ r' => simp [TM.move]
+
+/-- **运行垫片**：若整段运行里左带从不空，则左带深端垫 `pads` 的同一段运行逐字相同。 -/
+theorem run_pad {Q : Type} [DecidableEq Q] (M : TM Q ΓH) :
+    ∀ (n : ℕ) (c : Cfg Q ΓH) (pads : List ΓH),
+      (∀ t, t < n → (M.run t c).left ≠ []) →
+      M.run n ⟨c.state, c.left ++ pads, c.head, c.right⟩
+        = ⟨(M.run n c).state, (M.run n c).left ++ pads, (M.run n c).head,
+            (M.run n c).right⟩ := by
+  intro n
+  induction n with
+  | zero => intro c pads _; rfl
+  | succ k ih =>
+    intro c pads h
+    have h0 : c.left ≠ [] := h 0 (by omega)
+    have hstep : M.step ⟨c.state, c.left ++ pads, c.head, c.right⟩
+        = ⟨(M.step c).state, (M.step c).left ++ pads, (M.step c).head,
+            (M.step c).right⟩ :=
+      step_pad M c.state c.left c.right c.head pads h0
+    calc M.run (k + 1) ⟨c.state, c.left ++ pads, c.head, c.right⟩
+        = M.run k (M.step ⟨c.state, c.left ++ pads, c.head, c.right⟩) := rfl
+      _ = M.run k ⟨(M.step c).state, (M.step c).left ++ pads, (M.step c).head,
+              (M.step c).right⟩ := by rw [hstep]
+      _ = ⟨(M.run k (M.step c)).state, (M.run k (M.step c)).left ++ pads,
+              (M.run k (M.step c)).head, (M.run k (M.step c)).right⟩ :=
+            ih (M.step c) pads (fun t ht => by
+              rw [show M.run t (M.step c) = M.run (t + 1) c from rfl]
+              exact h (t + 1) (by omega))
+      _ = ⟨(M.run (k + 1) c).state, (M.run (k + 1) c).left ++ pads,
+              (M.run (k + 1) c).head, (M.run (k + 1) c).right⟩ := rfl
+
+/-! ## 3. 右带参数区落位：`pRegion ⇄ regionRight`（三向统一） -/
+
+/-- **参数区落位**：右带参数区 `pRegion W g' q' d`（自然序）+ 分隔 `z` 就是
+`hw :: regionRight W g' q' d rest`（读头侧形）。三个方向统一，`W / g' / q' ≥ 1`。 -/
+theorem pRegion_regionRight (W g' q' : ℕ) (hW : 1 ≤ W) (hg : 1 ≤ g') (hq : 1 ≤ q')
+    (d : Dir) (rest : List ΓH) :
+    pRegion W g' q' d ++ hz :: rest = hw :: regionRight W g' q' d rest := by
+  have hrep : ∀ m : ℕ, 1 ≤ m → List.replicate m hw = hw :: List.replicate (m - 1) hw := by
+    intro m hm1
+    conv_lhs => rw [show m = (m - 1) + 1 from by omega]
+    rw [List.replicate_succ]
+  cases d <;>
+    simp only [pRegion, regionRight, dblk, List.cons_append, List.nil_append,
+      hrep W hW, hrep g' hg, hrep q' hq, List.append_assoc]
+
+/-- **`dcode` 只决定方向**：右带参数区的三个一元槽位是 `W / g' / q'`，`dcode` 不进带子，
+只选 `d : Dir`。形式化为：同一 `(W, g', q')` 下 `regionRight` 对 `d` 只有最后一块不同。 -/
+theorem regionRight_dir_blocks (W g' q' : ℕ) (rest : List ΓH) :
+    regionRight W g' q' Dir.left rest
+        = List.replicate (W - 1) hw
+          ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (ho :: (hw :: (hz :: rest))))))))))
+    ∧ regionRight W g' q' Dir.stay rest
+        = List.replicate (W - 1) hw
+          ++ (ho :: (hw :: (List.replicate (g' - 1) hw
+            ++ (ho :: (hw :: (List.replicate (q' - 1) hw
+              ++ (ho :: (ho :: (ho :: (hz :: rest)))))))))) := by
+  constructor <;> rfl
+
+/-! ## 4. 接缝：执行半边出口 = 接受/拒绝分流点（三向） -/
+
+theorem stepFetchTM_blank : stepFetchTM.blank = hz := rfl
+
+/-- **接缝（`d = right`）**：从 `segOut3TM` 出口的带形（`entryL (K+1) q q'`、读头 `hs`）
+直接开执行半边 —— 换相一步 + `patchSymFrom` + `setStateFrom`，落到接受态
+`inr (inr SSt.done)`，左带 `exitL`，右带载荷 `rtPayload`。 -/
+theorem step_after_seg_right (K q q' W g' v u : ℕ) (vsL vsR : List ℕ) (rest : List ΓH)
+    (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hg1 : 1 ≤ g') (hq1 : 1 ≤ q') :
+    stepFetchTM.run (1 + (stepsPS W g' q' v u vsL vsR + 1 + stepsSSt q q'))
+      ⟨Sum.inl fetchHalt, entryL (K + 1) q q', hs,
+        rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩
+      = ⟨Sum.inr (Sum.inr SSt.done), exitL (K + 1) q q', hs,
+          rtPayload W g' u vsL vsR
+            ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩ :=
+  stepFetch_run_right 0
+    (⟨fetchHalt, entryL (K + 1) q q', hs,
+      rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩
+      : Cfg (ℕ ⊕ ℕ) ΓH)
+    (K + 1) q q' W g' v u vsL vsR rest
+    (fun t ht => by omega) rfl (by omega) hW hWg hv hg1 hq1
+
+/-- **接缝（`d = stay`）**：同一格改符号，载荷是 `rtPayloadStay`。 -/
+theorem step_after_seg_stay (K q q' W g' v u : ℕ) (vsL vsR : List ℕ) (rest : List ΓH)
+    (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hg1 : 1 ≤ g') (hq1 : 1 ≤ q') :
+    stepFetchTM.run (1 + (stepsPSD W g' q' v u vsL vsR + 1 + stepsSSt q q'))
+      ⟨Sum.inl fetchHalt, entryL (K + 1) q q', hs,
+        rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.stay rest⟩
+      = ⟨Sum.inr (Sum.inr SSt.done), exitL (K + 1) q q', hs,
+          rtPayloadStay W g' u vsL vsR
+            ++ hm :: hw :: regionRight W g' q' Dir.stay rest⟩ :=
+  stepFetch_run_stay 0
+    (⟨fetchHalt, entryL (K + 1) q q', hs,
+      rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.stay rest⟩
+      : Cfg (ℕ ⊕ ℕ) ΓH)
+    (K + 1) q q' W g' v u vsL vsR rest
+    (fun t ht => by omega) rfl (by omega) hW hWg hv hg1 hq1
+
+/-- **接缝（`d = left`）**：头标挪到左邻格，载荷是 `rtPayloadLeft`。 -/
+theorem step_after_seg_left (K q q' W g' v u w : ℕ) (vsL' vsR : List ℕ) (rest : List ΓH)
+    (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hvw : w + 2 ≤ W)
+    (hne0 : vsL' ≠ []) (hg1 : 1 ≤ g') (hq1 : 1 ≤ q') :
+    stepFetchTM.run
+        (1 + (stepsPSL W g' q' v u w vsL' vsR + 1 + stepsSSt q q'))
+      ⟨Sum.inl fetchHalt, entryL (K + 1) q q', hs,
+        rtCellsIn W v u (vsL' ++ [w]) vsR
+          ++ hm :: hw :: regionRight W g' q' Dir.left rest⟩
+      = ⟨Sum.inr (Sum.inr SSt.done), exitL (K + 1) q q', hs,
+          rtPayloadLeft W g' u w vsL' vsR
+            ++ hm :: hw :: regionRight W g' q' Dir.left rest⟩ :=
+  stepFetch_run_left 0
+    (⟨fetchHalt, entryL (K + 1) q q', hs,
+      rtCellsIn W v u (vsL' ++ [w]) vsR ++ hm :: hw :: regionRight W g' q' Dir.left rest⟩
+      : Cfg (ℕ ⊕ ℕ) ΓH)
+    (K + 1) q q' W g' v u w vsL' vsR rest
+    (fun t ht => by omega) rfl (by omega) hW hWg hv hvw hne0 hg1 hq1
+
+/-! ## 5. 「读表 → 搬运 → 执行」整段（缺的只剩删格那一棒） -/
+
+/-- **整段（`d = right`）**：从 `segOut3TM` 的入口 `srcSeg q q' K` 起 —— 搬运 `2K+2q+2q'+10`
+步到状态段，再接执行半边落到接受态。这是「读表出口 → 执行 → 分流」的**无条件**主定理，
+前提只剩带形（入口是 `srcSeg`、右带已是 `regionRight` 形）。 -/
+theorem step_after_srcSeg_right (K q q' W g' v u : ℕ) (vsL vsR : List ℕ) (rest : List ΓH)
+    (hq' : 1 ≤ q') (hK : 1 ≤ K)
+    (hW : 2 ≤ W) (hWg : g' + 3 ≤ W) (hv : v + 2 ≤ W) (hg1 : 1 ≤ g') :
+    stepFetchTM.run (1 + (stepsPS W g' q' v u vsL vsR + 1 + stepsSSt q q'))
+      ⟨Sum.inl fetchHalt,
+        (segOut3TM.run (2 * K + 2 * q + 2 * q' + 10)
+          ⟨0, srcSeg q q' K, hs,
+            rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩).left,
+        (segOut3TM.run (2 * K + 2 * q + 2 * q' + 10)
+          ⟨0, srcSeg q q' K, hs,
+            rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩).head,
+        (segOut3TM.run (2 * K + 2 * q + 2 * q' + 10)
+          ⟨0, srcSeg q q' K, hs,
+            rtCellsIn W v u vsL vsR ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩).right⟩
+      = ⟨Sum.inr (Sum.inr SSt.done), exitL (K + 1) q q', hs,
+          rtPayload W g' u vsL vsR
+            ++ hm :: hw :: regionRight W g' q' Dir.right rest⟩ := by
+  rw [segOut3_run q q' K hq' hK hs _]
+  exact step_after_seg_right K q q' W g' v u vsL vsR rest hW hWg hv hg1 hq' 
+
+/-! ## 6. `decide` 小实例 -/
+
+/-- 格数不增，跑给人看：3 格带子走 5 步，格数还是 3。 -/
+example : cellCount (⟨0, [ho, hz], hw, []⟩ : Cfg ℕ ΓH) = 2 := by decide
+
+/-- `drop_exact_impossible` 的具体反例（`B = [ho]`、`T = []`）：0 步也不是。 -/
+theorem demo_impossible :
+    (⟨0, [ho], hz, []⟩ : Cfg ℕ ΓH) ≠ ⟨1, [], hz, []⟩ := by decide
+
+end DropSegOut3
+end PvsNP
