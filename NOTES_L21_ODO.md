@@ -718,3 +718,18 @@ def delta(d,q,g):
 - `orun_add` 是 `orun (a+b) c = orun b (orun a c)`（a 先跑、在内层）。
 - 相位成本的**括号分组**要和 `copyCoreCost` 的嵌套一致；`copy_cells` 的 `t(t+1)` 与数值式 `(n-2)(n-1)`
   需 `rw [show (n-2)*(n-1) = (n-2)*(n-2+1) by rw [show n-2+1 = n-1 by omega]]`。
+
+### H.7.4 交接：本轮未完成的点（诚实清单）
+1. **`copy_roundCore` 未过**（已在本地试了一版后回滚，仓里没有半成品）。唯一卡点是 phase 6 的**形状改写**：
+   `copy_last` 出来是 `replicate (n-1) cX ++ U ++ [cH] ++ replicate n c1`（左结合），
+   而 `copy_scan` 要 `replicate k cX ++ cH :: U'`。先把 `U` 用定义拆成 `cH :: U₀`，再把
+   `(A ++ (cH :: U₀)) ++ [cH] ++ 1^n` 化到 `A ++ cH :: (U₀ ++ [cH] ++ 1^n)` —— **必须先 `rw [List.append_assoc]` 全右结合**，
+   我上一版在 `simp only` 里混了 `cons_append` 导致没收敛；建议改成
+   `simp only [List.append_assoc]` → `rw [List.cons_append]` → `rfl` 三步走，或直接 `have` 出这条等式再 `rw`。
+2. ⚠️ **口径待复核（重要，先做）**：`run_oQ13_oQ15` 的输入右带是 `W ++ cH :: b :: t`、成本 `|W| + 2`，
+   出来左带 `cH :: (W.reverse ++ [cC])`（长度 `|W|+2`）。而 `copy_cell0/copy_cell` 的成本项用的是 **`2·|budget|`**。
+   `|budget|` 到底等于 `|W|`、`|W|+2` 还是别的，§H.7.2 里没钉死；上一棒 `copyCellA := 2*(d-1)+…` 与模拟器
+   总步数对过一次，但**逐相位没对**。下一棒先跑 `/tmp/trace_odo.py` 把「进 copy_cell0 时左带长度」直接打出来，钉死后再写成本，
+   否则会重演「手算差 ±1/±4」。
+3. `copy_round0` / `copy_bridge` / `copy_exit` / `copySeg_run` / `odo_run` / `odo_space` **均未开始**。
+4. `copy_cells` 只证到 `t ≤ n-2`，最后一格必须走 `copy_last`（`copy_cell` 的 `hsplit` 要求 `b :: R` 非空）。
