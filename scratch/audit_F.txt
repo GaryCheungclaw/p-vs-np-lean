@@ -40,3 +40,22 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
 接口细节：子机 `S` 必须与外层同空白符（hbl : M.blank = S.blank），否则补格不一致。
 没做：写回答案位（第三段）、自指空间账定理、与 SliceGap/CollapseFinal 接线
 零 sorry/admit；公理 ⊆ {propext, Quot.sound}（本例没用到 Classical.choice）；已存在 .lean 未改。
+
+=== F3 · AskWriteBack.lean（写回答案位 + 整段合成）===
+验证：lake env lean PvsNP/AskWriteBack.lean（干净，无 error / 无 warning）
+零 sorry/admit；公理 ⊆ {propext, Quot.sound}（本文件没用到 Classical.choice）。
+只新增 PvsNP/AskWriteBack.lean；AskHang.lean / AskDevice.lean 一字未改。
+
+新增：
+- writeAns ans blank : TM (Fin 4) Γ —— 1 步把当前头格写成 ans，进状态 1（不动点、非 halt ⇒ 可续）
+- writeAns_step / writeAns_step_fixed / writeAns_run_fixed / writeAns_run（常数 1 步 + 任意 m 步停住）/ writeAns_noHalt
+- Restores S b blank st := ∀ r', S.run b ⟨S.start,[],blank,r'⟩ = ⟨st,[],blank,r'⟩（子机归位规格）
+- hang_run_st：通用收尾版 hang_run（终端态 st，st = S.accept ∨ st = S.reject；accept 侧退化为 AskHang.hang_run）
+- askAnswer_run：整段合成。∃ r'，N = t+1+(k+2)+(1+b+1) 步后 = ⟨after,[],blank,r'⟩ 且写回 1 步后 = ⟨1,[],ans,r'⟩
+- askAnswer_continue：出口 ⟨1,[],ans,r'⟩ 再跑任意 m 步原样（可续）
+- askAnswer_noHalt：挂接段（1+b+1 步内）不撞 hang 的 halt ∧ 写回段任意步不撞写回机 halt
+- Smoke: idleAcc / idleRej + 5 条 decide 小例（accept→写 true；reject→写 false；可续；不停机）
+
+缺口（诚实记账）：hang 把 accept/reject 都收敛到 after，未把那一比特带进状态 ⇒
+答案字母由调用方按 hst 选（accept ⇒ 1 字母，reject ⇒ 0 字母）。要「从状态读出比特」须改 F2 的 after，
+本棒不许改。没做：自指空间账定理、与 SliceGap/CollapseFinal 接线。
