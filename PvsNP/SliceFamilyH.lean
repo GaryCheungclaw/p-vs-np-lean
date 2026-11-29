@@ -1069,6 +1069,246 @@ theorem addStation (c0 c1 : ℕ) :
     rw [TM.halted, hst]
     simp [addTM, ac]
 
+/-! ## 4.5 收尾段 `cleanTM`：`B^n Z 1^k Z ↦ ⟨B^{n+1}, Z, 1^k ␣⟩`
+
+`hStation` 的出口左边还留着「令牌残迹 `B^n` + 左墙 `Z`」、右边留着右墙 `Z`；
+而 `polyEntry coeffs n = oneEntry (polyEval coeffs n)` 要的是「左带全空、右带 `1^k` 接空白」。
+左带 `B^n` 本来全是空白，只需把**最左那堵墙**擦成空白（`PaddedTape` 允许远端空白）；
+右带只需把右墙擦成空白（正好成为 `oneEntry` 的收尾空白）。积区的 `1` 一个都不搬。
+
+两趟「出门—擦墙—回家」，每趟都靠「扫到下一个 `Z` 就停」认路（墙擦掉后中墙是唯一的 `Z`）：
+
+| 相位 | 状态 | 动作 | 步数 |
+|---|---|---|---|
+| 左出 | `0` | 左移一格离开中墙 | 1 |
+| 左扫 | `1` | 左行 while `≠ Z`，落左墙，转 `2` | `n + 1` |
+| 擦左墙 | `2` | 写 `none`、右移 | 1 |
+| 回中 | `3` | 右行 while `≠ Z`（全是空白），落中墙，转 `4` | `n + 1` |
+| 右出 | `4` | 右移一格离开中墙 | 1 |
+| 右扫 | `5` | 右行 while `≠ Z`，落右墙，转 `6` | `k + 1` |
+| 擦右墙 | `6` | 写 `none`、左移 | 1 |
+| 回中 | `7` | 左行 while `≠ Z`（全是 `1`/空白），落中墙，转 `8` | `k + 1` |
+
+合计 `(2n + 4) + (2k + 4)`（`k = c₀ + c₁n`）。`8` 接受、`9` 拒绝。 -/
+
+/-- 单带「左移 `pre.length + 1` 步」：左带 `pre`（近邻优先、全是非 `Z`）之后是 `Z`，
+头落 `Z` 上（状态不变）。这是 `run_walkLne` 去掉最后那个 `hZ` 步的版本。 -/
+theorem walkL_plain {Q : Type} [DecidableEq Q] {M : TM Q (Option Bool)} (q : Q) (Z : Option Bool)
+    (hacc : q ≠ M.accept) (hrej : q ≠ M.reject)
+    (hS : ∀ g, g ≠ Z → M.δ q g = (q, g, Dir.left)) :
+    ∀ (pre : List (Option Bool)) (L' : List (Option Bool)) (h : Option Bool) (R : List (Option Bool)),
+      h ≠ Z → (∀ g ∈ pre, g ≠ Z) →
+      M.run (pre.length + 1) ⟨q, pre ++ Z :: L', h, R⟩
+        = ⟨q, L', Z, pre.reverse ++ (h :: R)⟩ := by
+  intro pre
+  induction pre with
+  | nil =>
+    intro L' h R hh _
+    have h1 : M.step ⟨q, Z :: L', h, R⟩ = ⟨q, L', Z, h :: R⟩ := by
+      simp [TM.step, TM.halted, hacc, hrej, hS h hh, TM.move]
+    rw [show ([] : List (Option Bool)).length + 1 = 1 by simp, List.nil_append, List.reverse_nil,
+      run_one, h1]
+    simp
+  | cons a pre ih =>
+    intro L' h R hh hpre
+    obtain ⟨ha, hpre'⟩ := List.forall_mem_cons.mp hpre
+    have h1 : M.step ⟨q, a :: (pre ++ Z :: L'), h, R⟩ = ⟨q, pre ++ Z :: L', a, h :: R⟩ := by
+      simp [TM.step, TM.halted, hacc, hrej, hS h hh, TM.move]
+    rw [show (a :: pre).length + 1 = 1 + (pre.length + 1) by
+        simp [List.length_cons]; omega,
+      List.cons_append, TM.run_add, run_one, h1]
+    rw [ih L' a (h :: R) ha hpre']
+    simp
+
+/-- `clean` 机器（`Fin 10`）：两趟「出门—擦墙—回家」，把中墙两侧的墙擦成空白。 -/
+def cleanTM : TM (Fin 10) (Option Bool) where
+  start := 0
+  accept := 8
+  reject := 9
+  blank := none
+  inp := some
+  δ := fun q g =>
+    if q = 0 then (1, g, Dir.left)
+    else if q = 1 then (if g = zz then (2, zz, Dir.stay) else (1, g, Dir.left))
+    else if q = 2 then (3, none, Dir.right)
+    else if q = 3 then (if g = zz then (4, zz, Dir.stay) else (3, g, Dir.right))
+    else if q = 4 then (5, g, Dir.right)
+    else if q = 5 then (if g = zz then (6, zz, Dir.stay) else (5, g, Dir.right))
+    else if q = 6 then (7, none, Dir.left)
+    else if q = 7 then (if g = zz then (8, zz, Dir.stay) else (7, g, Dir.left))
+    else (q, g, Dir.stay)
+
+theorem clean_δ0 (g : Option Bool) : cleanTM.δ 0 g = (1, g, Dir.left) := by simp [cleanTM]
+
+theorem clean_δ1_walk {g : Option Bool} (hg : g ≠ zz) :
+    cleanTM.δ 1 g = (1, g, Dir.left) := by simp [cleanTM, hg]
+
+theorem clean_δ1_zz : cleanTM.δ 1 zz = (2, zz, Dir.stay) := by simp [cleanTM]
+
+theorem clean_δ2 (g : Option Bool) : cleanTM.δ 2 g = (3, none, Dir.right) := by simp [cleanTM]
+
+theorem clean_δ3_walk {g : Option Bool} (hg : g ≠ zz) :
+    cleanTM.δ 3 g = (3, g, Dir.right) := by simp [cleanTM, hg]
+
+theorem clean_δ3_zz : cleanTM.δ 3 zz = (4, zz, Dir.stay) := by simp [cleanTM]
+
+theorem clean_δ4 (g : Option Bool) : cleanTM.δ 4 g = (5, g, Dir.right) := by simp [cleanTM]
+
+theorem clean_δ5_walk {g : Option Bool} (hg : g ≠ zz) :
+    cleanTM.δ 5 g = (5, g, Dir.right) := by simp [cleanTM, hg]
+
+theorem clean_δ5_zz : cleanTM.δ 5 zz = (6, zz, Dir.stay) := by simp [cleanTM]
+
+theorem clean_δ6 (g : Option Bool) : cleanTM.δ 6 g = (7, none, Dir.left) := by simp [cleanTM]
+
+theorem clean_δ7_walk {g : Option Bool} (hg : g ≠ zz) :
+    cleanTM.δ 7 g = (7, g, Dir.left) := by simp [cleanTM, hg]
+
+theorem clean_δ7_zz : cleanTM.δ 7 zz = (8, zz, Dir.stay) := by simp [cleanTM]
+
+/-- 左趟：`⟨Z(w)...Z(head), zz, R⟩ ↦ ⟨B^{n+1}, Z(head), R⟩`（左墙已擦、头回到中墙，状态 `4`）。`2n + 4` 步。 -/
+theorem clean_left (R : List (Option Bool)) (n : ℕ) :
+    cleanTM.run (2 * n + 4) ⟨0, List.replicate n none ++ [zz], zz, R⟩
+      = ⟨4, List.replicate (n + 1) none, zz, R⟩ := by
+  rcases n with _ | n'
+  · simp only [List.replicate_zero, List.nil_append, Nat.mul_zero, Nat.zero_add]
+    show cleanTM.step (cleanTM.step (cleanTM.step (cleanTM.step ⟨0, [zz], zz, R⟩)))
+      = ⟨4, List.replicate 1 none, zz, R⟩
+    simp [TM.step, TM.halted, cleanTM, TM.move]
+  · have h1 : cleanTM.step ⟨0, List.replicate (n' + 1) none ++ [zz], zz, R⟩
+        = ⟨1, List.replicate n' none ++ [zz], none, zz :: R⟩ := by
+      simp [TM.step, TM.halted, cleanTM, TM.move, List.replicate_succ]
+    have hw : cleanTM.run (n' + 2) ⟨1, List.replicate n' none ++ [zz], none, zz :: R⟩
+        = ⟨2, [], zz, List.replicate n' none ++ (none :: zz :: R)⟩ := by
+      simpa [List.length_replicate, List.reverse_replicate] using
+        (run_walkLne (M := cleanTM) 1 2 zz (by decide) (by decide)
+          (fun g hg => clean_δ1_walk hg) (by rw [clean_δ1_zz])
+          (List.replicate n' none) [] none (zz :: R) (by decide) (by simp))
+    have h2 : cleanTM.step ⟨2, [], zz, List.replicate n' none ++ (none :: zz :: R)⟩
+        = ⟨3, [none], none, List.replicate n' none ++ (zz :: R)⟩ := by
+      rw [cons_replicate_append]
+      simp [TM.step, TM.halted, cleanTM, TM.move]
+    have hw2 : cleanTM.run (n' + 2) ⟨3, [none], none, List.replicate n' none ++ (zz :: R)⟩
+        = ⟨4, List.replicate (n' + 1 + 1) none, zz, R⟩ := by
+      have := run_walkRne (M := cleanTM) 3 4 zz (by decide) (by decide)
+        (fun g hg => clean_δ3_walk hg) (by rw [clean_δ3_zz])
+        (List.replicate n' none) [none] none R (by decide) (by simp)
+      simpa [List.length_replicate, List.reverse_replicate, List.replicate_add] using this
+    have hA : cleanTM.run 1 ⟨0, List.replicate (n' + 1) none ++ [zz], zz, R⟩
+        = ⟨1, List.replicate n' none ++ [zz], none, zz :: R⟩ := by
+      rw [run_one]; exact h1
+    have hC : cleanTM.run 1 ⟨2, [], zz, List.replicate n' none ++ (none :: zz :: R)⟩
+        = ⟨3, [none], none, List.replicate n' none ++ (zz :: R)⟩ := by
+      rw [run_one]; exact h2
+    rw [show 2 * (n' + 1) + 4 = 1 + (n' + 2 + (1 + (n' + 2))) by omega]
+    rw [TM.run_add, hA, TM.run_add, hw, TM.run_add, hC, hw2]
+
+/-- 右趟的前 `2k + 3` 步：擦掉右墙、头回到中墙（状态 `7`，还没接受）。 -/
+theorem clean_right_pre (Lb : List (Option Bool)) (k : ℕ) :
+    cleanTM.run (2 * k + 3) ⟨4, Lb, zz, List.replicate k oo ++ [zz]⟩
+      = ⟨7, Lb, zz, List.replicate k oo ++ [none]⟩ := by
+  rcases k with _ | k'
+  · simp only [List.replicate_zero, List.nil_append, Nat.mul_zero, Nat.zero_add]
+    show cleanTM.step (cleanTM.step (cleanTM.step ⟨4, Lb, zz, [zz]⟩))
+      = ⟨7, Lb, zz, [none]⟩
+    simp [TM.step, TM.halted, cleanTM, TM.move]
+  · have h1 : cleanTM.step ⟨4, Lb, zz, List.replicate (k' + 1) oo ++ [zz]⟩
+        = ⟨5, zz :: Lb, oo, List.replicate k' oo ++ [zz]⟩ := by
+      simp [TM.step, TM.halted, cleanTM, TM.move, List.replicate_succ]
+    have hw : cleanTM.run (k' + 2) ⟨5, zz :: Lb, oo, List.replicate k' oo ++ [zz]⟩
+        = ⟨6, List.replicate k' oo ++ (oo :: (zz :: Lb)), zz, []⟩ := by
+      simpa [List.length_replicate, List.reverse_replicate] using
+        (run_walkRne (M := cleanTM) 5 6 zz (by decide) (by decide)
+          (fun g hg => clean_δ5_walk hg) (by rw [clean_δ5_zz])
+          (List.replicate k' oo) (zz :: Lb) oo [] (by decide) (by simp))
+    have h2 : cleanTM.step ⟨6, List.replicate k' oo ++ (oo :: (zz :: Lb)), zz, []⟩
+        = ⟨7, List.replicate k' oo ++ (zz :: Lb), oo, [none]⟩ := by
+      rw [cons_replicate_append]
+      simp [TM.step, TM.halted, cleanTM, TM.move]
+    have hw2 : cleanTM.run (k' + 1) ⟨7, List.replicate k' oo ++ (zz :: Lb), oo, [none]⟩
+        = ⟨7, Lb, zz, List.replicate (k' + 1) oo ++ [none]⟩ := by
+      have := walkL_plain (M := cleanTM) 7 zz (by decide) (by decide)
+        (fun g hg => clean_δ7_walk hg) (List.replicate k' oo) Lb oo [none] (by decide) (by simp)
+      simpa [List.replicate_add] using this
+    have hA : cleanTM.run 1 ⟨4, Lb, zz, List.replicate (k' + 1) oo ++ [zz]⟩
+        = ⟨5, zz :: Lb, oo, List.replicate k' oo ++ [zz]⟩ := by
+      rw [run_one]; exact h1
+    have hC : cleanTM.run 1 ⟨6, List.replicate k' oo ++ (oo :: (zz :: Lb)), zz, []⟩
+        = ⟨7, List.replicate k' oo ++ (zz :: Lb), oo, [none]⟩ := by
+      rw [run_one]; exact h2
+    rw [show 2 * (k' + 1) + 3 = 1 + (k' + 2 + (1 + (k' + 1))) by omega]
+    rw [TM.run_add, hA, TM.run_add, hw, TM.run_add, hC, hw2]
+
+/-- 右趟整段（`2k + 4`）：擦右墙、回中墙后接受。 -/
+theorem clean_right (Lb : List (Option Bool)) (k : ℕ) :
+    cleanTM.run (2 * k + 4) ⟨4, Lb, zz, List.replicate k oo ++ [zz]⟩
+      = ⟨8, Lb, zz, List.replicate k oo ++ [none]⟩ := by
+  have hlast : cleanTM.step ⟨7, Lb, zz, List.replicate k oo ++ [none]⟩
+      = ⟨8, Lb, zz, List.replicate k oo ++ [none]⟩ := by
+    simp [TM.step, TM.halted, cleanTM, TM.move]
+  rw [show 2 * k + 4 = (2 * k + 3) + 1 by omega, TM.run_add, clean_right_pre Lb k, run_one,
+    hlast]
+
+/-- 整段 `2n + 4 + (2k + 4)` 步：`B^n Z 1^k Z ↦ ⟨B^{n+1}, Z, 1^k ␣⟩`（左带全空白）。 -/
+theorem cleanTM_run (n k : ℕ) :
+    cleanTM.run (2 * n + 4 + (2 * k + 4))
+      ⟨0, List.replicate n none ++ [zz], zz, List.replicate k oo ++ [zz]⟩
+      = ⟨8, List.replicate (n + 1) none, zz, List.replicate k oo ++ [none]⟩ := by
+  rw [TM.run_add, clean_left (List.replicate k oo ++ [zz]) n,
+    clean_right (List.replicate (n + 1) none) k]
+
+/-- `polyEval [c₀, c₁] n = c₀ + c₁n`（`foldr` 展开）。 -/
+theorem polyEval_pair (c0 c1 n : ℕ) : polyEval [c0, c1] n = c0 + c1 * n := by
+  show (0 * n + c1) * n + c0 = c0 + c1 * n
+  simp only [Nat.zero_mul, Nat.zero_add]
+  omega
+
+/-- **`clean` 的 `Station`**：`B^n Z 1^k Z ↦ oneEntry k`，`2n + 4 + (2k + 4)` 步（`k = c₀ + c₁n`）。 -/
+theorem cleanStation (c0 c1 : ℕ) :
+    Station cleanTM
+      (fun n => ⟨List.replicate n none ++ [zz], zz,
+        List.replicate (c0 + c1 * n) oo ++ [zz]⟩)
+      (fun n => oneEntry (polyEval [c0, c1] n))
+      (fun n => 2 * n + 4 + (2 * (c0 + c1 * n) + 4)) where
+  blank_none := rfl
+  exit := by
+    intro n
+    refine ⟨none :: List.replicate n none, zz,
+      List.replicate (c0 + c1 * n) oo ++ [none], ?_, ?_⟩
+    · show cleanTM.run (2 * n + 4 + (2 * (c0 + c1 * n) + 4))
+        (ofTap cleanTM.start (⟨List.replicate n none ++ [zz], zz,
+          List.replicate (c0 + c1 * n) oo ++ [zz]⟩ : Triple))
+        = ⟨cleanTM.accept, none :: List.replicate n none, zz,
+          List.replicate (c0 + c1 * n) oo ++ [none]⟩
+      simpa [ofTap, cleanTM, List.replicate_succ] using cleanTM_run n (c0 + c1 * n)
+    · rw [show polyEval [c0, c1] n = c0 + c1 * n from polyEval_pair c0 c1 n]
+      refine ⟨rfl, n + 1, 0, ?_, ?_⟩
+      · show none :: List.replicate n none = [] ++ List.replicate (n + 1) none
+        rw [List.nil_append, List.replicate_succ]
+      · show List.replicate (c0 + c1 * n) oo ++ [none]
+          = (List.replicate (c0 + c1 * n) oo ++ [none]) ++ []
+        simp
+  safe := by
+    refine safe_of_not_halted_pred (M := cleanTM)
+      (In := fun n => ⟨List.replicate n none ++ [zz], zz,
+        List.replicate (c0 + c1 * n) oo ++ [zz]⟩)
+      (p := fun n => 2 * n + 4 + (2 * (c0 + c1 * n) + 4)) ?_
+    intro n
+    rw [show 2 * n + 4 + (2 * (c0 + c1 * n) + 4) - 1
+        = 2 * n + 4 + (2 * (c0 + c1 * n) + 3) by omega]
+    have hcfg : cleanTM.run (2 * n + 4 + (2 * (c0 + c1 * n) + 3))
+        ⟨0, List.replicate n none ++ [zz], zz, List.replicate (c0 + c1 * n) oo ++ [zz]⟩
+        = ⟨7, List.replicate (n + 1) none, zz,
+          List.replicate (c0 + c1 * n) oo ++ [none]⟩ := by
+      rw [TM.run_add, clean_left (List.replicate (c0 + c1 * n) oo ++ [zz]) n,
+        clean_right_pre (List.replicate (n + 1) none) (c0 + c1 * n)]
+    have hst : (cleanTM.run (2 * n + 4 + (2 * (c0 + c1 * n) + 3))
+        (ofTap cleanTM.start (⟨List.replicate n none ++ [zz], zz,
+          List.replicate (c0 + c1 * n) oo ++ [zz]⟩ : Triple))).state = 7 := by
+      simpa [ofTap, cleanTM] using congrArg Cfg.state hcfg
+    rw [TM.halted, hst]
+    decide
+
 /-! ## 5. 串成 `hTM`：`mulTM c₁ ▸ addTM c₀`（系数 `[c₀, c₁]`） -/
 
 /-- 系数族 `[c₀, c₁]` 的机器：先 `mul` 把 `1^n` 变成积区 `1^{c₁n}`，再 `add` 补上常数项 `c₀`。 -/
