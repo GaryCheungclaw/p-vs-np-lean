@@ -269,61 +269,64 @@ K    := (|phasesOfFin coeffs.reverse| + 1) * B
 
 ---
 
-## 11. 第 3 条**没做完**的部分（精确交底）
+## 11. 第 3 条：**做完了**（`evalPolyFinTM : TM (Fin K)`）
 
-`fin_form_of_fintype` 的签名是
+### 11.1 结论与 `K`
 
 ```lean
-theorem fin_form_of_fintype {Q Γ} [Fintype Q] [DecidableEq Q] (M : TM Q Γ) :
-    ∃ N : TM (Fin (Fintype.card Q)) Γ, ∀ x t,
-      N.run t (N.init x) = (M.run t (M.init x)).reindex (Fintype.equivFin Q)
+noncomputable def evalPolyFinTM (cs : List ℕ) :
+    TM (Fin (((phasesOfFin cs).length + 1) * lB cs)) ΓH
 ```
+其中
+* `lCmax cs := cs.foldr max 0`，`lB cs := 128 + lCmax cs`（`cs = coeffs.reverse`）；
+* **`K = (|phasesOfFin cs| + 1) × B`**，`B = 128 + max 系数`。
+  `|phasesOfFin cs| = 4·|cs| + 1`（空相表补 1），所以 `K = (4·(|coeffs|+1)) × (128 + max)`。
+  **`K` 只依赖 `coeffs`，与 `n` 无关** —— 这是第 3 条的全部要点。
 
-它要求**状态类型本身已经是有限的**。`serialTM` 的状态是 `ℕ × ℕ`，**无穷**，
-所以它**不能**直接套在 `serialTM` 上（L31b 的原文说「用 `serialTM` + `fin_form_of_fintype` 重标定」，
-那一步必须先在有限状态型上重建 `serialTM`，不是一条 `exact` 能过的）。
+### 11.2 ⚠️ 真正的坑：`Fin` 里的**依赖证明项**
 
-剩下的是三件事，**每件都有现成工具，但都是实打实的引理**：
+第一版把状态写成 `Fin (l+1) × Fin B`，`δ` 的返回值里 `Fin.mk r.1 (h : r.1 < B)` 的
+`h` 依赖 `δ` 的值本身。后果：所有 `rw/cases` 都报
+`motive is not type correct` / `Dependent elimination failed`，`split_ifs` 也炸。
+**教训：凡是「状态 = Fin 包一层 Nat 对」的构造，别在 `Fin` 证明项上做重写。**
 
-**(a) 五个内态上界**（`B = 128 + Cmax`）
-```lean
-theorem mulU_bound  (Cmax) : ∀ q < 128 + Cmax, ∀ g, (MulU.mulU.δ q g).1 < 128 + Cmax
-theorem addU_bound  …      -- addU 3 态
-theorem decU_bound  …      -- decU 5 态
-theorem rehead_bound …     -- rehead 1 态
-theorem rm_bound (c) (hc : c ≤ Cmax) : ∀ q < 128 + Cmax, ∀ g, (roundMove c).δ q g).1 < 128 + Cmax
-                           -- 由 rmδ_state_range：态 ≤ 11 + c ≤ 11 + Cmax
-theorem reemit_bound …     -- 已有（本文件 §3）
-```
-打法：`by_cases h : q < 128` ⇒ `interval_cases q <;> fin_cases g <;> …`（`decide` 只能证**无 `Cmax`**
-的命题，所以先证 `(δ q g).1 = 数字`，再 `omega` 收 `< 128 + Cmax`；`q ≥ 128` 走各机器的
-`else (q, g, stay)` 兜底分支，直接 `q < B`）。
+### 11.3 走通的写法（可复用）
 
-**(b) `serialTM_finite`（不变量）**
-```lean
-theorem serialTM_finite (ph : List Phase) (B : ℕ)
-    (hB : ∀ P ∈ ph, P.M.start < B ∧ P.out < B ∧ ∀ q < B, ∀ g, (P.M.δ q g).1 < B) :
-    ∀ t (i q : ℕ), i ≤ ph.length → q < B →
-      ∃ i' q', (serialTM ph).run t ⟨(i,q), L, g, R⟩ = ⟨(i',q'), L', g', R'⟩ ∧ i' ≤ ph.length ∧ q' < B
-```
-即 `serialTM.δ` 的每个分支（交接 `(i+1, out)`、越界 `(len, 0)`、相内 `(i, r.1)`）都不出盒。
+1. **状态用子类型**：`Qbox ph B := {s : ℕ × ℕ // s.1 ≤ ph.length ∧ s.2 < B}`；
+   δ 返回 `⟨(r.1.1, r.1.2), ⟨next_fst_le …, next_snd_lt …⟩⟩`（证明项只出现在
+   `Subtype.val` 里，`decCfg` 一投影就全丢了）。
+2. **解码 `decCfg`**：`decCfg c := ⟨c.state.val, c.left, c.head, c.right⟩`（`ℕ × ℕ` 状态）。
+3. **一步对应**用一个通用引理把 `match` 用积的 η 消掉：
+   ```lean
+   theorem TM.step_eq {Q Γ} [DecidableEq Q] (M : TM Q Γ) (c) (h : ¬ M.halted c) :
+       M.step c = M.move (M.δ c.state c.head).1 c.left (M.δ c.state c.head).2.1 c.right
+         (M.δ c.state c.head).2.2            -- 证明 = rw [TM.step, if_neg h]（η 收尾）
+   ```
+   再加上三条 `rfl` 引理 `decCfg_move / decCfg_δ / decCfg_δ2`（`cases d <;> cases L <;> cases R <;> rfl`），
+   `serialTMsub_step_dec` 就只剩 `rw` 了。
+4. **跑动**：`serialTMsub_run_dec : decCfg (Msub.run t c) = (serialTM ph).run t (decCfg c)`（归纳）。
+5. **换名**：`qboxProd : Qbox ≃ Fin (l+1) × Fin B`（`rfl` 双向），
+   再 `finProdFinEquiv : Fin m × Fin n ≃ Fin (m*n)` ⇒ `qboxFin : Qbox ≃ Fin K`；
+   `evalPolyFinTM := (serialTMsub …).reindex (qboxFin …)`。
+6. **传输**：`TM.reindex_run` + `reindex_eq_of_dec`（`decCfg` 相同 ⇒ 换名后相同）。
 
-**(c) 有限机 + 传输**
-```lean
-def serialTMFin (ph : List Phase) (B : ℕ) : TM (Fin (ph.length + 1) × Fin B) ΓH := …   -- δ 走 Fin.val
-theorem serialTMFin_run (…) :
-    (serialTMFin ph B).run t ⌜c⌝ = ⌜(serialTM ph).run t c⌝                            -- ⌜·⌝ 是状态嵌入
--- 然后
-def evalPolyFinTM (coeffs : List ℕ) : TM (Fin K) ΓH :=
-  (serialTMFin (phasesOfFin coeffs.reverse) B).reindex (Fintype.equivFin _)
-theorem evalPolyFinTM_run …                                                            -- 由 (b)(c) 转写 evalPolyFin_run
-```
+### 11.4 交付的四条定理（都在 `EvalPolyFin.lean`）
 
-`Fintype.card (Fin (l+1) × Fin B) = (l+1) * B = K` ✓。
+| 定理 | 内容 |
+|---|---|
+| `serialTMsub_step_dec` / `_run_dec` | 盒内单步 / `t` 步解码 = 原机 |
+| `evalPolyFinTM_run` | `∃ T ≤ chainFinBudget … + 2·|phases|`，出口带形与 `evalPolyFin_run` **逐字相同**（`exitLeft`、`hdH (ho^polyEval …)`、`.tail`） |
+| `evalPolyFinTM_space` | `space ≤ 入口 space + T`（带子同构，`space_run_le` 直接用） |
+| `phasesOfFin_good` | 每个相的 start/out/δ 都封在 `lB cs` 里（`mulU/addU/decU/rehead` 全 `split … <;> simp_all <;> omega`，`reemitTM` 用 §3 的 `reemitTM_bound` + `reδ_ge` 兜底） |
 
-**为什么这一轮没做完**：这三条加起来 ≈ 180–220 行，且 (a) 的 `interval_cases` 分支数
-（`mulU` 撑到百来态 × 10 个符号）在 `maxHeartbeats 1000000` 下要反复试；
-本轮上下文已经耗尽，硬凑会写出一堆 `sorry` 或假定理 —— 按规矩**停下来交底**，不污染文件。
+`B` 的取值来源：所有固定小常量（`0/4/9/15`）`< 128`；`roundMove c` 的态 `≤ 11 + c ≤ 11 + Cmax`；
+`reemitTM` 的态 `< 15`。所以 `128 + Cmax` 封闭，且 `1 < B` 给 `reject = (len, 1)` 用。
+
+### 11.5 下一步（如果要把 `evalPolyTM_run` 也换成 Fin 机）
+
+`evalPolyTM`（老机）还有 `phReemit n = roundMove n` 的旧相；本文件的 `evalPolyFinM` 用的是
+`phasesOfFin`（`reemitTM` 相），两者出口带形相同，所以把 `evalPolyTM_run` 的消费者直接换成
+`evalPolyFinTM_run` 即可，不需要再动老机。
 
 ---
 
@@ -361,6 +364,14 @@ T ≲ |coeffs| · [ n·(polyEval + n + D) + polyEval·n + polyEval ]
 ⇒ 空间 = `入口 space + poly`，入口 space = `d + n + 1 + m + 1` 量级。
 **这一条没写"多项式"的闭式**，只给了 `≤ 入口 + 步数` —— 因为步数已是多项式，复合起来就是多项式，
 但没把常数算出来（第 5 条允许「多项式量级 + 常数未收紧」）。
+
+### 12.1 Fin 机的界（§11 做完后的状态）
+
+`evalPolyFinTM_run` 的 `T` 界与 `evalPolyFin_run` **逐字相同**
+（`chainFinBudget n coeffs.reverse 0 0 + 2·|phases|`），所以上面的次数结论原样搬运：
+对固定的 `coeffs`，`T` 是 `n` 的多项式（次数 `≈ 2|coeffs| + 2`）；
+`evalPolyFinTM_space` 给 `space ≤ 入口 space + T`，同样是 `n` 的多项式。
+**换名（`reindex`）不产生任何额外步数或格子** —— 状态编号换了个名字，带子一格没动。
 
 ---
 
