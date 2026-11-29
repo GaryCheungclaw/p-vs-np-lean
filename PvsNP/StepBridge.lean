@@ -95,6 +95,17 @@ def fillW (W : ℕ) (c : List ΓL) : TM (Fin (W + 2)) ΓL where
     if h : (q : ℕ) < W then (⟨q.val + 1, by omega⟩, c.getD q.val o, Dir.right)
     else (q, g, Dir.stay)
 
+/-- **`fillL W c`**：左向版 —— 把头上 `W` 格改写成 `c`，**从右往左**写（带子读序是 `c.reverse`）。 -/
+def fillL (W : ℕ) (c : List ΓL) : TM (Fin (W + 2)) ΓL where
+  start := 0
+  accept := ⟨W, by omega⟩
+  reject := ⟨W + 1, by omega⟩
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if h : (q : ℕ) < W then (⟨q.val + 1, by omega⟩, c.getD q.val o, Dir.left)
+    else (q, g, Dir.stay)
+
 /-- 一步展开（从前端剥）：`run (k+1) c = run k (step c)`，`rfl` 级。 -/
 theorem run_succ_eq {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (k : ℕ) (c : Cfg Q Γ) :
     M.run (k + 1) c = M.run k (M.step c) := rfl
@@ -399,6 +410,237 @@ theorem navLthenR_run_state (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ s) (t : �
   · have hi' : i = Ys.length + 2 := by omega
     rw [hi', navLthenR_run0 Ys hYs t ht L a ha R]
     exact ⟨by simp, by simp⟩
+
+/-! ## 5b. `take`/`getD` 粘合 + 两条定宽改写的整趟定理 -/
+
+/-- 逐格改写的前缀粘合：`k < |c|` 时 `(c.take (k+1)).reverse = c[k] :: (c.take k).reverse`。 -/
+theorem take_succ_reverse (c : List ΓL) (k : ℕ) (hk : k < c.length) :
+    c.getD k o :: (c.take k).reverse = (c.take (k + 1)).reverse := by
+  induction c generalizing k with
+  | nil => simp at hk
+  | cons c0 c' ih =>
+    cases k with
+    | zero => rfl
+    | succ k =>
+      have hk' : k < c'.length := by simpa using hk
+      simp only [List.getD_cons_succ, List.take_succ_cons, List.reverse_cons]
+      rw [← List.cons_append, ih k hk']
+
+theorem fillW_not_halted (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ¬ (fillW W c).halted ⟨q, L, a, R⟩ := by
+  intro h
+  simp only [TM.halted, fillW] at h
+  rcases h with h | h
+  · have h2 := congrArg Fin.val h; simp only at h2; omega
+  · have h2 := congrArg Fin.val h; simp only at h2; omega
+
+theorem fillL_not_halted (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ¬ (fillL W c).halted ⟨q, L, a, R⟩ := by
+  intro h
+  simp only [TM.halted, fillL] at h
+  rcases h with h | h
+  · have h2 := congrArg Fin.val h; simp only at h2; omega
+  · have h2 := congrArg Fin.val h; simp only at h2; omega
+
+theorem fillW_delta (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W) (a : ΓL) :
+    (fillW W c).δ q a = (⟨q.val + 1, by omega⟩, c.getD q.val o, Dir.right) := by
+  simp only [fillW, dif_pos hq]
+
+theorem fillL_delta (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W) (a : ΓL) :
+    (fillL W c).δ q a = (⟨q.val + 1, by omega⟩, c.getD q.val o, Dir.left) := by
+  simp only [fillL, dif_pos hq]
+
+theorem fillW_step (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W)
+    (L : List ΓL) (a b : ΓL) (R : List ΓL) :
+    (fillW W c).step ⟨q, L, a, b :: R⟩
+      = ⟨⟨q.val + 1, by omega⟩, c.getD q.val o :: L, b, R⟩ := by
+  simp only [TM.step, if_neg (fillW_not_halted W c q hq L a (b :: R)),
+    fillW_delta W c q hq a, TM.move]
+
+theorem fillW_step_all (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ((fillW W c).step ⟨q, L, a, R⟩).state.val = q.val + 1 := by
+  simp only [TM.step, if_neg (fillW_not_halted W c q hq L a R),
+    fillW_delta W c q hq a, TM.move]
+  cases R with
+  | nil => rfl
+  | cons b R => rfl
+
+theorem fillL_step (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W)
+    (L : List ΓL) (a b : ΓL) (R : List ΓL) :
+    (fillL W c).step ⟨q, a :: L, b, R⟩
+      = ⟨⟨q.val + 1, by omega⟩, L, a, c.getD q.val o :: R⟩ := by
+  simp only [TM.step, if_neg (fillL_not_halted W c q hq (a :: L) b R),
+    fillL_delta W c q hq b, TM.move]
+
+theorem fillL_step_all (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ((fillL W c).step ⟨q, L, a, R⟩).state.val = q.val + 1 := by
+  simp only [TM.step, if_neg (fillL_not_halted W c q hq L a R),
+    fillL_delta W c q hq a, TM.move]
+  cases L with
+  | nil => rfl
+  | cons b L => rfl
+
+theorem fillW_state_ge (W : ℕ) (c : List ΓL) :
+    ∀ (i : ℕ) (q : Fin (W + 2)) (L : List ΓL) (a : ΓL) (R : List ΓL),
+      q.val + i ≤ W → ((fillW W c).run i ⟨q, L, a, R⟩).state.val = q.val + i := by
+  intro i
+  induction i with
+  | zero => intro q L a R _; show q.val = q.val + 0; omega
+  | succ i ih =>
+    intro q L a R h
+    have hq : (q : ℕ) < W := by omega
+    have h2 := fillW_step_all W c q hq L a R
+    rw [run_succ_eq]
+    generalize hstep : (fillW W c).step ⟨q, L, a, R⟩ = c1 at h2 ⊢
+    have hc1 : c1.state.val = q.val + 1 := h2
+    rw [show q.val + (i + 1) = c1.state.val + i from by omega]
+    exact ih c1.state c1.left c1.head c1.right (by omega)
+
+theorem fillL_state_ge (W : ℕ) (c : List ΓL) :
+    ∀ (i : ℕ) (q : Fin (W + 2)) (L : List ΓL) (a : ΓL) (R : List ΓL),
+      q.val + i ≤ W → ((fillL W c).run i ⟨q, L, a, R⟩).state.val = q.val + i := by
+  intro i
+  induction i with
+  | zero => intro q L a R _; show q.val = q.val + 0; omega
+  | succ i ih =>
+    intro q L a R h
+    have hq : (q : ℕ) < W := by omega
+    have h2 := fillL_step_all W c q hq L a R
+    rw [run_succ_eq]
+    generalize hstep : (fillL W c).step ⟨q, L, a, R⟩ = c1 at h2 ⊢
+    have hc1 : c1.state.val = q.val + 1 := h2
+    rw [show q.val + (i + 1) = c1.state.val + i from by omega]
+    exact ih c1.state c1.left c1.head c1.right (by omega)
+
+theorem fillW_run_state (W : ℕ) (c : List ΓL) (i : ℕ) (hi : i < W)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ((fillW W c).run i ⟨(0 : Fin (W + 2)), L, a, R⟩).state ≠ (fillW W c).accept ∧
+    ((fillW W c).run i ⟨(0 : Fin (W + 2)), L, a, R⟩).state ≠ (fillW W c).reject := by
+  have hst : ((fillW W c).run i ⟨(0 : Fin (W + 2)), L, a, R⟩).state.val = i := by
+    simpa using fillW_state_ge W c i 0 L a R (by simpa using hi.le)
+  constructor
+  · intro h
+    have hc : (fillW W c).accept.val = W := rfl
+    rw [h, hc] at hst; omega
+  · intro h
+    have hc : (fillW W c).reject.val = W + 1 := rfl
+    rw [h, hc] at hst; omega
+
+theorem fillL_run_state (W : ℕ) (c : List ΓL) (i : ℕ) (hi : i < W)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ((fillL W c).run i ⟨(0 : Fin (W + 2)), L, a, R⟩).state ≠ (fillL W c).accept ∧
+    ((fillL W c).run i ⟨(0 : Fin (W + 2)), L, a, R⟩).state ≠ (fillL W c).reject := by
+  have hst : ((fillL W c).run i ⟨(0 : Fin (W + 2)), L, a, R⟩).state.val = i := by
+    simpa using fillL_state_ge W c i 0 L a R (by simpa using hi.le)
+  constructor
+  · intro h
+    have hc : (fillL W c).accept.val = W := rfl
+    rw [h, hc] at hst; omega
+  · intro h
+    have hc : (fillL W c).reject.val = W + 1 := rfl
+    rw [h, hc] at hst; omega
+
+theorem fillW_run_ge (W : ℕ) (hW : 0 < W) (c : List ΓL) (hc : c.length = W)
+    (k : ℕ) (Xs : List ΓL) (hXs : Xs.length + k = W - 1) :
+    ∀ (L : List ΓL) (a b : ΓL) (R : List ΓL),
+      (fillW W c).run (W - k) ⟨⟨k, by omega⟩, (c.take k).reverse ++ L, a, Xs ++ b :: R⟩
+        = ⟨⟨W, by omega⟩, (c.take W).reverse ++ L, b, R⟩ := by
+  revert hXs
+  induction Xs generalizing k with
+  | nil =>
+    intro hXs L a b R
+    have hk : k = W - 1 := by simpa using hXs
+    have hW1 : W - 1 + 1 = W := by omega
+    subst hk
+    have hcl : W - 1 < c.length := by rw [hc]; omega
+    simp only [List.nil_append]
+    rw [show W - (W - 1) = 1 from by omega, run_one,
+      fillW_step W c ⟨W - 1, by omega⟩ (by simp only [Fin.val_mk]; omega) _ a b R]
+    rw [show c.getD (W - 1) o :: ((c.take (W - 1)).reverse ++ L) = (c.take W).reverse ++ L from by
+      rw [← List.cons_append, take_succ_reverse c (W - 1) hcl, hW1]]
+    simp only [hW1]
+  | cons y Xs ih =>
+    intro hXs L a b R
+    have hX' : Xs.length + (k + 1) = W - 1 := by
+      simp only [List.length_cons] at hXs; omega
+    have hkW : W - (k + 1) + 1 = W - k := by
+      simp only [List.length_cons] at hXs; omega
+    have hk : k < W := by
+      simp only [List.length_cons] at hXs; omega
+    rw [show W - k = W - (k + 1) + 1 from hkW.symm, run_succ_eq]
+    rw [show (⟨⟨k, by omega⟩, (c.take k).reverse ++ L, a, (y :: Xs) ++ b :: R⟩ : Cfg (Fin (W + 2)) ΓL)
+      = ⟨⟨k, by omega⟩, (c.take k).reverse ++ L, a, y :: (Xs ++ b :: R)⟩ from rfl]
+    have hkcl : k < c.length := by rw [hc]; exact hk
+    rw [fillW_step W c ⟨k, by omega⟩ (by simp only [Fin.val_mk]; omega) _ a y (Xs ++ b :: R)]
+    simp only [Fin.val_mk]
+    have hlist : c.getD k o :: ((c.take k).reverse ++ L) = (c.take (k + 1)).reverse ++ L := by
+      rw [← List.cons_append, take_succ_reverse c k hkcl]
+    rw [hlist]
+    exact ih (k + 1) hX' L y b R
+
+/-- **`fillW` 主定理**：把头上 `W` 格改写成 `c`（`|c| = W`），头停在第 `W+1` 格。 -/
+theorem fillW_run (W : ℕ) (hW : 0 < W) (c : List ΓL) (hc : c.length = W) (tail : List ΓL)
+    (ht : tail.length + 1 = W) (L : List ΓL) (a b : ΓL) (R : List ΓL) :
+    (fillW W c).run W ⟨(0 : Fin (W + 2)), L, a, tail ++ b :: R⟩
+      = ⟨⟨W, by omega⟩, c.reverse ++ L, b, R⟩ := by
+  have h := fillW_run_ge W hW c hc 0 tail (by omega) L a b R
+  have hWc : W = c.length := hc.symm
+  have h0 : (0 : Fin (W + 2)) = ⟨0, by omega⟩ := rfl
+  simpa only [Nat.sub_zero, List.take_zero, List.reverse_nil, List.nil_append,
+    hWc, List.take_length, h0] using h
+
+theorem fillL_run_ge (W : ℕ) (hW : 0 < W) (c : List ΓL) (hc : c.length = W)
+    (k : ℕ) (Ys : List ΓL) (hYs : Ys.length + k = W - 1) :
+    ∀ (t : ΓL) (L : List ΓL) (a : ΓL) (R : List ΓL),
+      (fillL W c).run (W - k) ⟨⟨k, by omega⟩, Ys ++ t :: L, a, (c.take k).reverse ++ R⟩
+        = ⟨⟨W, by omega⟩, L, t, (c.take W).reverse ++ R⟩ := by
+  revert hYs
+  induction Ys generalizing k with
+  | nil =>
+    intro hYs t L a R
+    have hk : k = W - 1 := by simpa using hYs
+    have hW1 : W - 1 + 1 = W := by omega
+    subst hk
+    have hcl : W - 1 < c.length := by rw [hc]; omega
+    simp only [List.nil_append]
+    rw [show W - (W - 1) = 1 from by omega, run_one,
+      fillL_step W c ⟨W - 1, by omega⟩ (by simp only [Fin.val_mk]; omega) L t a ((c.take (W - 1)).reverse ++ R)]
+    rw [show c.getD (W - 1) o :: ((c.take (W - 1)).reverse ++ R) = (c.take W).reverse ++ R from by
+      rw [← List.cons_append, take_succ_reverse c (W - 1) hcl, hW1]]
+    simp only [hW1]
+  | cons y Ys ih =>
+    intro hYs t L a R
+    have hY' : Ys.length + (k + 1) = W - 1 := by
+      simp only [List.length_cons] at hYs; omega
+    have hkW : W - (k + 1) + 1 = W - k := by
+      simp only [List.length_cons] at hYs; omega
+    have hk : k < W := by
+      simp only [List.length_cons] at hYs; omega
+    rw [show W - k = W - (k + 1) + 1 from hkW.symm, run_succ_eq]
+    rw [show (⟨⟨k, by omega⟩, (y :: Ys) ++ t :: L, a, (c.take k).reverse ++ R⟩ : Cfg (Fin (W + 2)) ΓL)
+      = ⟨⟨k, by omega⟩, y :: (Ys ++ t :: L), a, (c.take k).reverse ++ R⟩ from rfl]
+    have hkcl : k < c.length := by rw [hc]; exact hk
+    rw [fillL_step W c ⟨k, by omega⟩ (by simp only [Fin.val_mk]; omega) (Ys ++ t :: L) y a ((c.take k).reverse ++ R)]
+    simp only [Fin.val_mk]
+    have hlist : c.getD k o :: ((c.take k).reverse ++ R) = (c.take (k + 1)).reverse ++ R := by
+      rw [← List.cons_append, take_succ_reverse c k hkcl]
+    rw [hlist]
+    exact ih (k + 1) hY' t L y R
+
+/-- **`fillL` 主定理**：把头上 `W` 格改写成 `c`（**从右往左**写 ⇒ 带子读序是 `c.reverse`）。 -/
+theorem fillL_run (W : ℕ) (hW : 0 < W) (c : List ΓL) (hc : c.length = W) (Ys : List ΓL)
+    (hY : Ys.length + 1 = W) (t : ΓL) (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    (fillL W c).run W ⟨(0 : Fin (W + 2)), Ys ++ t :: L, a, R⟩
+      = ⟨⟨W, by omega⟩, L, t, c.reverse ++ R⟩ := by
+  have h := fillL_run_ge W hW c hc 0 Ys (by omega) t L a R
+  have hWc : W = c.length := hc.symm
+  have h0 : (0 : Fin (W + 2)) = ⟨0, by omega⟩ := rfl
+  simpa only [Nat.sub_zero, List.take_zero, List.reverse_nil, List.nil_append,
+    hWc, List.take_length, h0] using h
 
 end StepBridge
 end PvsNP
