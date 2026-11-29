@@ -575,3 +575,13 @@ pitfall: rw 顺手 rfl 收掉目标后紧接 omega 会 "No goals" → 用 `; all
 - iterStepsSingle_le'：roundSteps5 ≤ Cs ⟹ ≤ K*Cs（直接归纳）
 剩余：D 线（单机 step 账）清零。
 pitfall：iterStep_single' 的形参是 (n c a) 不是 (a n c) → 位置传参会报「ha 期望 1 ≤ c」→ 用命名参数。
+
+## D48（2026-11-29）系数路线搬运机 —— D22 老账收官
+- FerryCoef.lean（新）：ferryTM a：cfH 2 (hread :: hw^a ++ L) (o^n ++ [hz]) → roundIn a n L
+  * ferrySteps a n = 2n+4（a=0）/ 2n+a+3（a≥1）；ferry_run ✅ 逐字 + 显式步数
+  * ferry_run_noHalt ✅（accept=1/reject=5 永不进入）
+  * ferry_to_addIn ✅：ferry ▸ mulU ▸ roundMove c = addIn a n c L（条目 4 的最省补法）
+  * entryWire_ferry_run ✅：initTM▸coeffTM（D41 入口桥）串 ferryTM = 恒等回 roundIn a n L
+  * decide 小例：(1,1)/(0,2)/(2,0)；零 sorry；axioms ⊆ {propext, choice, Quot.sound}
+- 坑：本仓库 ++ 是左结合（结合律非 defeq）；rep 0 模式会被 elaboration 缩掉；
+  TM.run_add 的 M 是显式参数；rw[replicate_succ] 后要跟 cons_append
