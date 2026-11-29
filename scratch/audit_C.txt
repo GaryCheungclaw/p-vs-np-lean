@@ -61,3 +61,8 @@ PvsNP.FetchPhaseNoHalt.fetchPhase_noHalt —— fetch3H 整段闸门：cntSteps+
 PvsNP.FetchPhaseNoHalt.stepFetch_noHalt_right —— 整步不停机（right）
 PvsNP.FetchPhaseNoHalt.stepFetch_noHalt_stay —— 整步不停机（stay）
 PvsNP.FetchPhaseNoHalt.stepFetch_noHalt_left —— 整步不停机（left）
+PvsNP.SegOut3.segOut3_run_pre —— srcSeg q q' (n+1) 跑 2(n+1)+2q+2q'+9 步到 ⟨5, entryL (n+2) q q', hs, r0⟩（停机前一步）
+PvsNP.SegOut3.segOut3_run_succ —— 主定理：…+10 步逐字到 ⟨6, entryL (n+2) q q', hs, r0⟩
+PvsNP.SegOut3.segOut3_run —— 一般 K ≥ 1：2K+2q+2q'+10 步 → entryL (K+1) q q'（长度全在带上）
+PvsNP.SegOut3.segOut3_noHalt —— 整段 2(n+1)+2q+2q'+10 步内状态恒 ≠ 6
+PvsNP.SegOut3.segOut3_NoHaltG' —— 同上，NoHaltG 口径（一般 K ≥ 1）

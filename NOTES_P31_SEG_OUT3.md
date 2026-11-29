@@ -3,7 +3,7 @@
 仓库 `projects/frontier/p-vs-np-lean`，HEAD 起点 `f443c19`。
 本棒只**新增**两个文件：
 
-- `PvsNP/SegTransportOut3.lean`（~470 行，**零 error / 零 sorry / 零 admit**）
+- `PvsNP/SegTransportOut3.lean`（484 行，**零 error / 零 sorry / 零 admit**）
 - `PvsNP/FetchPhaseNoHalt.lean`（上一棒写的读表相位闸门 + 整步不停机，本棒复核编译绿，一并提交）
 
 没改任何已存在的 `.lean`（`UniformStepFetch` / `UniformStepWire` / `UniformStepDL` /
@@ -57,6 +57,22 @@ theorem segOut3_run_succ (q q' n : ℕ) (hq' : 1 ≤ q') (x : ΓH) (r0 : List Γ
 - 读头压着 `hs`（`stepRTM` 入口就读头在 `hs`）。
 - 闭式步数：`2·(n+1) + 2q + 2q' + 10`；停机前一步（状态 `5`）是 `−1` 那版（`segOut3_run_pre`）。
 
+### 2b. 一般 `K ≥ 1` 形（计数器长度不进状态）
+
+`K = n+1` 只是 `obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero` 一层包装：
+
+```lean
+theorem segOut3_run (q q' K : ℕ) (hq' : 1 ≤ q') (hK : 1 ≤ K) (x : ΓH) (r0 : List ΓH) :
+    segOut3TM.run (2 * K + 2 * q + 2 * q' + 10) ⟨0, srcSeg q q' K, x, r0⟩
+      = ⟨6, entryL (K + 1) q q', hs, r0⟩
+
+theorem segOut3_NoHaltG' (q q' K : ℕ) (hq' : 1 ≤ q') (hK : 1 ≤ K) (x : ΓH) (r0 : List ΓH) :
+    NoHaltG segOut3TM ⟨0, srcSeg q q' K, x, r0⟩ (2 * K + 2 * q + 2 * q' + 10)
+```
+
+`K = 0`（目标 `entryL 1`）没做：那格相位账要多算一层（`s4 0` + 回扫长度只差 1），
+要单独一条链；本棒按 `1 ≤ K` 交付，`hK` 摆在签名里不藏。
+
 ## 3. 出口逐字 / 步数拆解
 
 | 段 | 步数 | 定理 |
@@ -84,7 +100,12 @@ theorem segOut3_noHalt (q q' n : ℕ) (hq' : 1 ≤ q') (x : ΓH) (r0 : List ΓH)
 
 `noHaltG_iff_state : halted c ↔ c.state = 6`（只有 `6` 停）；手法是「停机前一步状态是 `5`」
 （`segOut3_run_pre`）+ `TM.not_halted_run_le` 倒推全段——与 `FetchPhaseNoHalt` 同一手法。
-上界 `2(n+1)+2q+2q'+10`（不含终点）。
+上界 `2(n+1)+2q+2q'+10`（不含终点）。仓库口径的 `NoHaltG` 包装：
+
+```lean
+theorem segOut3_NoHaltG (q q' n : ℕ) (hq' : 1 ≤ q') (x : ΓH) (r0 : List ΓH) :
+    NoHaltG segOut3TM ⟨0, srcSeg q q' (n + 1), x, r0⟩ (2 * (n + 1) + 2 * q + 2 * q' + 10)
+```
 
 ## 5. `decide` 实例（真跑，逐字对照）
 
@@ -109,4 +130,5 @@ theorem segOut3_noHalt (q q' n : ℕ) (hq' : 1 ≤ q') (x : ΓH) (r0 : List ΓH)
 3. **好/坏分支**：本机是单出口（无条件搬到 `entryL`）；`setStateFrom` 的上层分流（接受/拒绝）
    仍未接（那在 `stepRTM` 里）。
 4. 整步 `NoHalt` 已由 `FetchPhaseNoHalt.stepFetch_noHalt_{right,stay,left}` 交出（本棒复核绿，
-   未改一字）；本文件只补 `segOut3_noHalt`。
+   未改一字）；本文件补 `segOut3_noHalt` + `NoHaltG` 包装。
+5. **`K = 0`**（`entryL 1`）没做，见 §2b。

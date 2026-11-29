@@ -254,7 +254,7 @@ def retCells (K q q' : ℕ) : List ΓH :=
 
 /-! ## 5. 主定理（`K ≥ 1`：计数器非空） -/
 
-theorem noHaltG_iff_state {n : ℕ} (c : Cfg ℕ ΓH) :
+theorem noHaltG_iff_state (c : Cfg ℕ ΓH) :
     segOut3TM.halted c ↔ c.state = 6 := by
   simp [TM.halted, segOut3TM_accept, segOut3TM_reject]
 
@@ -432,22 +432,20 @@ theorem segOut3_noHalt (q q' n : ℕ) (hq' : 1 ≤ q') (x : ΓH) (r0 : List ΓH)
 /-- **不停机（`NoHaltG` 形）**：`K = n+1` 的主定理出口前，全程不进停机态。 -/
 theorem segOut3_NoHaltG (q q' n : ℕ) (hq' : 1 ≤ q') (x : ΓH) (r0 : List ΓH) :
     NoHaltG segOut3TM ⟨0, srcSeg q q' (n + 1), x, r0⟩
-      (2 * (n + 1) + 2 * q + 2 * q' + 10) := by
-  intro i hi
-  rw [noHaltG_iff_state]
-  exact segOut3_noHalt q q' n hq' x r0 i hi
+      (2 * (n + 1) + 2 * q + 2 * q' + 10) :=
+  fun i hi h => segOut3_noHalt q q' n hq' x r0 i hi ((noHaltG_iff_state _).mp h)
 
 /-! ## 5b. 一般 `K ≥ 1` 形（计数器长度不烧进状态） -/
 
 /-- **主定理（一般 `K ≥ 1`）**：`srcSeg q q' K` 段跑 `2K + 2q + 2q' + 10` 步，
 出口左带逐字是 `entryL (K+1) q q'`、读头在 `hs`、右带原样。 -/
-theorem segOut3_run (q q' K : ℕ) (hK : 1 ≤ K) (x : ΓH) (r0 : List ΓH) :
+theorem segOut3_run (q q' K : ℕ) (hq' : 1 ≤ q') (hK : 1 ≤ K) (x : ΓH) (r0 : List ΓH) :
     segOut3TM.run (2 * K + 2 * q + 2 * q' + 10) ⟨0, srcSeg q q' K, x, r0⟩
       = ⟨6, entryL (K + 1) q q', hs, r0⟩ := by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : K ≠ 0)
   exact segOut3_run_succ q q' n hq' x r0
 
-theorem segOut3_NoHaltG' (q q' K : ℕ) (hK : 1 ≤ K) (x : ΓH) (r0 : List ΓH) :
+theorem segOut3_NoHaltG' (q q' K : ℕ) (hq' : 1 ≤ q') (hK : 1 ≤ K) (x : ΓH) (r0 : List ΓH) :
     NoHaltG segOut3TM ⟨0, srcSeg q q' K, x, r0⟩ (2 * K + 2 * q + 2 * q' + 10) := by
   obtain ⟨n, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : K ≠ 0)
   exact segOut3_NoHaltG q q' n hq' x r0
