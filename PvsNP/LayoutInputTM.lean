@@ -181,12 +181,328 @@ theorem parseInput_right_length {Ej Eq : ℕ} {x : List Bool} {cj cq : List ℕ}
     rw [hcq]
     exact decNats_length hq
 
-end LayoutInput
-end PvsNP
+/-! ## 2. 机器骨架：一个转移函数、四个相位入口态
+
+一台机器、一个 `liδ`（只依赖空间格数 `sw`）：
+
+```
+擦相  er c next   c 格还没擦；擦完进 `next`（坏格全写 hz）
+回相  bk c w      c 格还没往回走；走完进写相 `wr w`
+写相  wr rest     还要写的代码词
+空间相 sp k       还要往右走 k 格空白（`sp 0` 是接受态）
+坟    done        拒绝态（不可达）
+```
+
+* 按**长度**驱动（`er`/`bk`/`sp` 的计数都在状态里）：`ΓH` 上 `hz` 与「0」不可区分，
+  不能靠撞符号判断输入结束。
+* 写相把词放在状态里（`LI.wr rest`），不需要 `List.getD` 索引。
+* 擦相/空间相在 `cf` 形（`t` = 读头及右侧）上推进：`hz` 与「0」不可区分，
+  但输入带上的 `ho`（`inpB true`）要能被**冲掉**，`cf` 形里 `t.drop c` 正好表达这一点。 -/
+
+/-- 状态。 -/
+inductive LI
+  | er (c : ℕ) (next : LI)
+  | bk (c : ℕ) (w : List ΓH)
+  | wr (rest : List ΓH)
+  | sp (k : ℕ)
+  | done
+deriving DecidableEq
+
+/-- **转移函数**（唯一的一份；三个入口态只是 `liTM` 的 `start` 不同）。 -/
+def liδ (sw : ℕ) : LI → ΓH → LI × ΓH × Dir
+  | LI.er 0 next, g => (next, g, Dir.stay)
+  | LI.er (c + 1) next, _ => (LI.er c next, hz, Dir.right)
+  | LI.bk 0 w, g => (LI.wr w, g, Dir.stay)
+  | LI.bk (c + 1) w, _ => (LI.bk c w, hz, Dir.left)
+  | LI.wr [], g => (LI.sp sw, g, Dir.stay)
+  | LI.wr (a :: as), _ =>
+    if as = [] then (LI.sp sw, a, Dir.right) else (LI.wr as, a, Dir.right)
+  | LI.sp 0, g => (LI.sp 0, g, Dir.stay)
+  | LI.sp (k + 1), _ => (LI.sp k, hz, Dir.right)
+  | LI.done, g => (LI.done, g, Dir.stay)
+
+/-- 布局机（入口态 `st`、空间格数 `sw`）。 -/
+def liTM (st : LI) (sw : ℕ) : TM LI ΓH where
+  start := st
+  accept := LI.sp 0
+  reject := LI.done
+  blank := hz
+  inp := inpB
+  δ := liδ sw
+
+/-! ### 2.1 配置构造器 `cf` 与基本引理 -/
+
+/-- `t` = 读头及其右侧；`[]` 时读空白（与 `WReadTM.cf`、`TabTM.cfH` 同）。 -/
+def cf (q : LI) (L : List ΓH) : List ΓH → Cfg LI ΓH
+  | [] => ⟨q, L, hz, []⟩
+  | a :: r => ⟨q, L, a, r⟩
+
+theorem cf_nil (q : LI) (L : List ΓH) : cf q L [] = ⟨q, L, hz, []⟩ := rfl
+
+theorem cf_cons (q : LI) (L : List ΓH) (a : ΓH) (r : List ΓH) :
+    cf q L (a :: r) = ⟨q, L, a, r⟩ := rfl
+
+/-- 入口 `TM.init x` 就是 `cf start [] (map inpB x)`。 -/
+theorem li_init (st : LI) (sw : ℕ) (x : List Bool) :
+    (liTM st sw).init x = cf st [] (x.map inpB) := by
+  cases x with
+  | nil => rfl
+  | cons b bs => rfl
+
+/-- 单步模板（与 `WReadTM.step_run` 同型）。 -/
+theorem li_step (sw : ℕ) (st0 st : LI) (hst : st ≠ LI.sp 0) (hst' : st ≠ LI.done)
+    (l : List ΓH) (a : ΓH) (r : List ΓH) (q' : LI) (a' : ΓH) (dd : Dir)
+    (h : liδ sw st a = (q', a', dd)) :
+    (liTM st0 sw).run 1 ⟨st, l, a, r⟩ = (liTM st0 sw).move q' l a' r dd := by
+  have hh : ¬(liTM st0 sw).halted ⟨st, l, a, r⟩ := by
+    rintro (h1 | h2)
+    · exact hst h1
+    · exact hst' h2
+  have hhh : ¬(st = LI.sp 0 ∨ st = LI.done) := hh
+  have hstep : (liTM st0 sw).step ⟨st, l, a, r⟩ = (liTM st0 sw).move q' l a' r dd := by
+    simp only [TM.step, TM.halted, liTM, hhh, ite_false, h]
+  rw [show (liTM st0 sw).run 1 ⟨st, l, a, r⟩ = (liTM st0 sw).step ⟨st, l, a, r⟩ from rfl, hstep]
+
+/-- `run (t+1) = run t ∘ run 1`（定义即得）。 -/
+theorem li_run_succ (st : LI) (sw : ℕ) (t : ℕ) (c : Cfg LI ΓH) :
+    (liTM st sw).run (t + 1) c = (liTM st sw).run t ((liTM st sw).run 1 c) := rfl
+
+/-- `start` 不进计算（`run` 只用 `accept`/`reject`/`δ`/`blank`，都由 `sw` 决定）。 -/
+theorem li_run_start_irrel (st st' : LI) (sw : ℕ) :
+    ∀ (t : ℕ) (c : Cfg LI ΓH), (liTM st sw).run t c = (liTM st' sw).run t c
+  | 0, _ => rfl
+  | t + 1, c => by
+    rw [TM.run_succ (M := liTM st sw) t, TM.run_succ (M := liTM st' sw) t,
+      li_run_start_irrel st st' sw t c]
+    rfl
+
+/-! ### 2.2 转移表逐条 -/
+
+theorem liδ_er_zero (sw : ℕ) (next : LI) (g : ΓH) :
+    liδ sw (LI.er 0 next) g = (next, g, Dir.stay) := by simp [liδ]
+
+theorem liδ_er_succ (sw c : ℕ) (next : LI) (g : ΓH) :
+    liδ sw (LI.er (c + 1) next) g = (LI.er c next, hz, Dir.right) := by simp [liδ]
+
+theorem liδ_bk_zero (sw : ℕ) (w : List ΓH) (g : ΓH) :
+    liδ sw (LI.bk 0 w) g = (LI.wr w, g, Dir.stay) := by simp [liδ]
+
+theorem liδ_bk_succ (sw c : ℕ) (w : List ΓH) (g : ΓH) :
+    liδ sw (LI.bk (c + 1) w) g = (LI.bk c w, hz, Dir.left) := by simp [liδ]
+
+theorem liδ_sp_zero (sw : ℕ) (g : ΓH) :
+    liδ sw (LI.sp 0) g = (LI.sp 0, g, Dir.stay) := by simp [liδ]
+
+theorem liδ_sp_succ (sw k : ℕ) (g : ΓH) :
+    liδ sw (LI.sp (k + 1)) g = (LI.sp k, hz, Dir.right) := by simp [liδ]
+
+theorem liδ_wr_nil (sw : ℕ) (g : ΓH) :
+    liδ sw (LI.wr []) g = (LI.sp sw, g, Dir.stay) := by simp [liδ]
+
+theorem liδ_wr_single (sw : ℕ) (a : ΓH) (g : ΓH) :
+    liδ sw (LI.wr [a]) g = (LI.sp sw, a, Dir.right) := by simp [liδ]
+
+theorem liδ_wr_cons (sw : ℕ) (a b : ΓH) (bs : List ΓH) (g : ΓH) :
+    liδ sw (LI.wr (a :: b :: bs)) g = (LI.wr (b :: bs), a, Dir.right) := by
+  have h : (b :: bs) ≠ [] := by simp
+  simp [liδ, h]
+
+/-! ### 2.3 擦相（`cf` 形：输入带上的 `ho` 要被冲掉，按 `t.drop c` 推进） -/
+
+/-- `drop 1` 再 `drop c` = `drop (c+1)`。 -/
+theorem drop_one_drop (c : ℕ) (t : List ΓH) : (t.drop 1).drop c = t.drop (c + 1) := by
+  rw [List.drop_drop, Nat.add_comm]
+
+/-- 输入带全用完：`(map inpB x).drop |x| = []`。 -/
+theorem drop_map_inpB (x : List Bool) : (x.map inpB).drop x.length = [] := by
+  apply List.drop_eq_nil_of_le
+  simp
+
+/-- `hz` 长条的两段拼法：`hz^c ++ (hz :: L) = hz :: (hz^c ++ L)`。 -/
+theorem replicate_append_cons (c : ℕ) (L : List ΓH) :
+    List.replicate c hz ++ hz :: L = hz :: (List.replicate c hz ++ L) := by
+  induction c with
+  | zero => rfl
+  | succ j ih =>
+    rw [List.replicate_succ, List.cons_append, List.cons_append, ih]
+
+/-- 擦相单步：写 `hz`、右行、`t` 掉一格。 -/
+theorem er_step (st : LI) (sw c : ℕ) (next : LI) (L t : List ΓH) :
+    (liTM st sw).run 1 (cf (LI.er (c + 1) next) L t)
+      = cf (LI.er c next) (hz :: L) (t.drop 1) := by
+  cases t with
+  | nil =>
+    rw [cf_nil, li_step sw st (LI.er (c + 1) next) (by simp) (by simp) L hz [] (LI.er c next) hz
+      Dir.right (liδ_er_succ sw c next hz)]
+    simp only [TM.move, cf] <;> rfl
+  | cons a r =>
+    rw [cf_cons, li_step sw st (LI.er (c + 1) next) (by simp) (by simp) L a r (LI.er c next) hz
+      Dir.right (liδ_er_succ sw c next a)]
+    cases r with
+    | nil => simp only [TM.move, cf] <;> rfl
+    | cons b r' => simp only [TM.move, cf] <;> rfl
+
+/-- **擦相**：`c` 步把 `t` 前 `c` 格冲成 `hz`（左带长 `c`），停在 `er 0 next`。 -/
+theorem er_run (st : LI) (sw : ℕ) (next : LI) :
+    ∀ (c : ℕ) (L t : List ΓH),
+      (liTM st sw).run c (cf (LI.er c next) L t)
+      = cf (LI.er 0 next) (List.replicate c hz ++ L) (t.drop c)
+  | 0, L, t => rfl
+  | c + 1, L, t => by
+    rw [li_run_succ, er_step st sw c next L t, er_run st sw next c (hz :: L) (t.drop 1)]
+    rw [drop_one_drop]
+    exact congrArg (cf (LI.er 0 next) · (t.drop (c + 1))) (replicate_append_cons c L)
+
+/-- 擦相收尾：`er 0 next` 一步进 `next`（带子不动）。 -/
+theorem er_enter (st : LI) (sw : ℕ) (next : LI) (L t : List ΓH) :
+    (liTM st sw).run 1 (cf (LI.er 0 next) L t) = cf next L t := by
+  cases t with
+  | nil =>
+    rw [cf_nil, li_step sw st (LI.er 0 next) (by simp) (by simp) L hz [] next hz Dir.stay
+      (liδ_er_zero sw next hz)]
+    simp only [TM.move, cf] <;> rfl
+  | cons a r =>
+    rw [cf_cons, li_step sw st (LI.er 0 next) (by simp) (by simp) L a r next a Dir.stay
+      (liδ_er_zero sw next a)]
+    simp only [TM.move, cf] <;> rfl
+
+/-- 擦相收尾（`⟨⟩` 形，右带空）。 -/
+theorem er_enter' (st : LI) (sw : ℕ) (next : LI) (L : List ΓH) :
+    (liTM st sw).run 1 ⟨LI.er 0 next, L, hz, []⟩ = ⟨next, L, hz, []⟩ := by
+  have h := er_enter st sw next L []
+  rwa [cf_nil, cf_nil] at h
+
+/-! ### 2.4 回相 -/
+
+/-- 回相单步：把左带头的 `hz` 挪到右带，左行。 -/
+theorem bk_step (st : LI) (sw c : ℕ) (w : List ΓH) (L' : List ΓH) (r : List ΓH) :
+    (liTM st sw).run 1 ⟨LI.bk (c + 1) w, List.replicate (c + 1) hz ++ L', hz, r⟩
+      = ⟨LI.bk c w, List.replicate c hz ++ L', hz, hz :: r⟩ := by
+  rw [List.replicate_succ, List.cons_append]
+  rw [li_step sw st (LI.bk (c + 1) w) (by simp) (by simp)
+    (hz :: (List.replicate c hz ++ L')) hz r (LI.bk c w) hz Dir.left (liδ_bk_succ sw c w hz)]
+  simp only [TM.move] <;> rfl
+
+/-- **回相**：`c` 步把 `c` 格空白从左带到右带，停回段首（左带 `L'`）。 -/
+theorem bk_run (st : LI) (sw : ℕ) (w : List ΓH) :
+    ∀ (c : ℕ) (L' r : List ΓH),
+      (liTM st sw).run c ⟨LI.bk c w, List.replicate c hz ++ L', hz, r⟩
+      = ⟨LI.bk 0 w, L', hz, List.replicate c hz ++ r⟩
+  | 0, L', r => rfl
+  | c + 1, L', r => by
+    rw [li_run_succ, bk_step st sw c w L' r, bk_run st sw w c L' (hz :: r)]
+    rw [replicate_append_cons, List.replicate_succ, List.cons_append]
+
+/-- 回相收尾：`bk 0 w` 一步进写相（带子不动）。 -/
+theorem bk_enter (st : LI) (sw : ℕ) (w : List ΓH) (L' r : List ΓH) :
+    (liTM st sw).run 1 ⟨LI.bk 0 w, L', hz, r⟩ = ⟨LI.wr w, L', hz, r⟩ := by
+  rw [li_step sw st (LI.bk 0 w) (by simp) (by simp) L' hz r (LI.wr w) hz Dir.stay
+    (liδ_bk_zero sw w hz)]
+  simp only [TM.move] <;> rfl
+
+/-! ## 3. 写相（`layoutCode`）：把代码词写到固定形状的代码区
+
+`codeWord s = map inpB (codeTail s)`：`codeTail` 是 `CodeOracleRoute.lean:57-66` 的常数尾
+（`unary k, unary m, unary d, unary start, unary accept, unary reject, unary blank,
+unary inp false, unary inp true, encNats (tableFlat s)`），`map inpB` 把位串搬到 `ΓH`。
+**第二段就是 `W = s.m`** —— 与 `WReadTM` 运行期重读的位置（`CodeOracleRoute.lean:48-49`）一致。 -/
+
+/-- 代码词：`codeTail s` 的 `ΓH` 像。 -/
+def codeWord (s : SpaceDecider) : List ΓH := (codeTail s).map inpB
+
+/-- 代码区**固定形状**：逐段写出（每段一元 `ho^n hz`），第二段是 `W = s.m`。 -/
+theorem codeWord_eq (s : SpaceDecider) :
+    codeWord s
+      = List.replicate s.k ho ++ hz ::
+        (List.replicate s.m ho ++ hz ::
+        (List.replicate s.d ho ++ hz ::
+        (List.replicate s.M.start.val ho ++ hz ::
+        (List.replicate s.M.accept.val ho ++ hz ::
+        (List.replicate s.M.reject.val ho ++ hz ::
+        (List.replicate s.M.blank.val ho ++ hz ::
+        (List.replicate (s.M.inp false).val ho ++ hz ::
+        (List.replicate (s.M.inp true).val ho ++ hz ::
+          PvsNP.TabTM.segs (tableFlat s))))))))) := by
+  simp [codeWord, codeTail, List.map_append, PvsNP.TabTM.map_inpB_unary,
+    PvsNP.TabTM.map_inpB_encNats, PvsNP.CodeBits.unary, inpB, List.map_replicate]
+
+/-- 代码区**长度**（每段一元 `n` 贡献 `n+1`，共 9 段，再接表段）。 -/
+theorem codeWord_length (s : SpaceDecider) :
+    (codeWord s).length
+      = s.k + s.m + s.d + s.M.start.val + s.M.accept.val + s.M.reject.val
+        + s.M.blank.val + (s.M.inp false).val + (s.M.inp true).val + 9
+        + (PvsNP.CodeBits.encNats (tableFlat s)).length := by
+  simp [codeWord, codeTail, PvsNP.CodeBits.unary_length, PvsNP.CodeBits.encNats_length,
+    List.length_append]
+  omega
+
+/-- 代码词非空（第一段 `unary s.k` 至少一格）。 -/
+theorem codeWord_ne_nil (s : SpaceDecider) : codeWord s ≠ [] := by
+  intro h
+  have h1 : (codeWord s).length = 0 := by rw [h]; rfl
+  rw [codeWord_length] at h1
+  omega
+
+/-- 写相单步（词里还有两个以上符号）：写 `a`、右行。 -/
+theorem wr_step_cons (st : LI) (sw : ℕ) (a b : ΓH) (bs L : List ΓH) (m : ℕ) :
+    (liTM st sw).run 1 ⟨LI.wr (a :: b :: bs), L, hz, List.replicate m hz⟩
+      = ⟨LI.wr (b :: bs), a :: L, hz, List.replicate (m - 1) hz⟩ := by
+  rw [li_step sw st (LI.wr (a :: b :: bs)) (by simp) (by simp) L hz (List.replicate m hz)
+    (LI.wr (b :: bs)) a Dir.right (liδ_wr_cons sw a b bs hz)]
+  cases m with
+  | zero => simp only [TM.move] <;> rfl
+  | succ j => simp only [TM.move] <;> rfl
+
+/-- 写相最后一步（词只剩一个符号）：写完直接进空间相。 -/
+theorem wr_step_single (st : LI) (sw : ℕ) (a : ΓH) (L : List ΓH) (m : ℕ) :
+    (liTM st sw).run 1 ⟨LI.wr [a], L, hz, List.replicate m hz⟩
+      = ⟨LI.sp sw, a :: L, hz, List.replicate (m - 1) hz⟩ := by
+  rw [li_step sw st (LI.wr [a]) (by simp) (by simp) L hz (List.replicate m hz)
+    (LI.sp sw) a Dir.right (liδ_wr_single sw a hz)]
+  cases m with
+  | zero => simp only [TM.move] <;> rfl
+  | succ j => simp only [TM.move] <;> rfl
+
+/-- **写相（第 2 件）**：`|w|` 步把非空词 `w` 逐格写上（左带变 `w.reverse ++ L`），
+进空间相 `sp sw`；右带缩短 `|w|` 格（写不下由带子自动延伸，截断到 `[]`）。 -/
+theorem wr_run (st : LI) (sw : ℕ) (a : ΓH) (as : List ΓH) :
+    ∀ (L : List ΓH) (m : ℕ),
+      (liTM st sw).run (as.length + 1) ⟨LI.wr (a :: as), L, hz, List.replicate m hz⟩
+      = ⟨LI.sp sw, (a :: as).reverse ++ L, hz, List.replicate (m - (as.length + 1)) hz⟩
+  | L, m => by
+    cases as with
+    | nil => exact wr_step_single st sw a L m
+    | cons b bs =>
+      simp only [List.length_cons]
+      rw [li_run_succ, wr_step_cons st sw a b bs L m, wr_run st sw b bs (a :: L) (m - 1)]
+      rw [show (m - 1) - (bs.length + 1) = m - ((bs.length + 1) + 1) from by omega]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-- **`layoutCode` 整机定理（第 2 件，验收）**：空白代码区 → 代码区写好，
+步数 `|codeWord s|`，出口是接受态 `sp 0`（独立写码机取 `sw = 0`）。 -/
+theorem layoutCode_run (s : SpaceDecider) (n : ℕ) (L : List ΓH) (m : ℕ) :
+    (liTM (LI.wr (codeWord s)) 0).run (codeWord s).length
+        ⟨LI.wr (codeWord s), L, hz, List.replicate m hz⟩
+      = ⟨LI.sp 0, (codeWord s).reverse ++ L, hz,
+          List.replicate (m - (codeWord s).length) hz⟩ := by
+  have hne := codeWord_ne_nil s
+  cases hcw : codeWord s with
+  | nil => exact absurd hcw hne
+  | cons a as =>
+    simp only [List.length_cons]
+    exact wr_run (LI.wr (a :: as)) 0 a as L m
+
+/-- 代码区读法（左→右）：出口左带倒序就是 `codeWord s ++ L`。 -/
+theorem layoutCode_tape (s : SpaceDecider) :
+    (⟨LI.sp 0, (codeWord s).reverse, hz, []⟩ : Cfg LI ΓH).left.reverse = codeWord s := by
+  simp
 
 /-! ## 公理体检 -/
 
 #print axioms PvsNP.LayoutInput.parseInput_spec
-#print axioms PvsNP.LayoutInput.decNats_length
-#print axioms PvsNP.LayoutInput.parseInput_left_length
-#print axioms PvsNP.LayoutInput.parseInput_right_length
+#print axioms PvsNP.LayoutInput.layoutCode_run
+#print axioms PvsNP.LayoutInput.codeWord_eq
+#print axioms PvsNP.LayoutInput.codeWord_length
+
+end LayoutInput
+end PvsNP
