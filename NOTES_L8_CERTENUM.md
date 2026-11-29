@@ -8,7 +8,7 @@
 |---|---|---|
 | 1 | `bitCounterTM` + `bitCounter_run/_at/_enum_complete/_space` | ✅ EXIT=0，零 sorry， axioms `[propext, Classical.choice, Quot.sound]` |
 | 2 | `certWriteTM`（计数器值 → 候选证书 → 跑内层判定 `p.eval m`） | ❌ 未造（见缺口 A/B） |
-| 3 | `certEnumTM` = 计数器 ▸ 内层机循环；两出口 | ⚠️ 部分：旧库 `loopTM` 的**找到分支定理有缺陷**（缺口 C），本文件给前缀版修复；空间/停机族定理可用 |
+| 3 | `certEnumTM` = 计数器 ▸ 内层机循环；两出口 | ✅ 前缀版已证：`certEnum_run_prefix` / `certEnum_run_found`（修复缺口 C）/ `certEnum_run_exhausted` / `certEnum_accepts_only_on_witness`；EXIT=0、零 sorry |
 | 4 | `certSearchable_codeOracle2` / `sliceGapStrictForO_full` | ❌ 未交付（依赖段 2 + 缺口 D） |
 
 **`sliceGapStrictForO_full`：0 行，未证。** 不写 sorry、不加 axiom、不塞前提冒充。
@@ -66,8 +66,8 @@
 （证明本身没用到 `hacc s₀`，只用前 `k₀` 个候选，所以定理仍真，但是**空的**）。
 
 修法：把 `hacc` 换成「只对第 `0..k₀-1` 个候选」的前缀形。
-`CertEnum.certEnum_run_found_prefix`（下一段提交）就是这个修复：对前缀归纳，
-第 `k` 步用 `enum_candidates` 取出第 k 个候选再喂前缀假设。
+**已修**：`CertEnum.certEnum_run_prefix`（前缀归纳：第 `k` 轮只喂第 `k` 个候选的前缀假设）
++ `CertEnum.certEnum_run_found`（见证轮用 `hbody`，不再要求见证候选接受）。
 `certEnum_run_exhausted`（全接受 ⇒ 拒绝）不受影响，可直接用旧 `loop_none`。
 
 ## 缺口 D：输入打印机缺失（段 3/4 的总闸）
