@@ -850,3 +850,8 @@ theorem sliceMachineOracle_OAccepts_iff {Qb : Type} [DecidableEq Qb] [Fintype Qb
 
 end SliceFamilyOracle
 end PvsNP
+
+#print axioms PvsNP.SliceFamilyOracle.chainOTM_accepts_iff
+#print axioms PvsNP.SliceFamilyOracle.chainOTMRaw_orun_decomp
+#print axioms PvsNP.SliceFamilyOracle.chainOTMRaw_space
+#print axioms PvsNP.SliceFamilyOracle.sliceMachineOracle_OAccepts_iff
