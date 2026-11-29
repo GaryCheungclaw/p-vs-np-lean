@@ -285,6 +285,66 @@ theorem complementDeciderInit_all (j : ℕ) : ComplementDeciderInit j := by
   rw [universalSpaceSim_run]
   by_cases h : OtmAccept j s <;> simp [h]
 
+/-! ## §4 「最小窗」守恒律（通用 TM 引理）
+
+上面 §3 的论证用到一条关于**任何** TM 的守恒律：`|left| + |right|`（记 `Cfg.width`）
+沿轨迹**单调不减**（`stay`/带内左右移都不变，只有「走进没记录过的新格」才 +1）。
+`homeAt q s` 的宽度是 `max 1 |s|`，所以从 `homeAt start s` 到达 `homeAt accept s`
+（同一宽度）的那条轨迹上，**每一步都必须是宽度不变的**——机器一次也不能走进
+「未记录的新格」。这是 §3 结论（读不到输入末端）的机器层根据。 -/
+
+/-- 带子「已记录长度」：头左边记了几个格 + 右边记了几个格（`= space - 1`）。 -/
+def Cfg.width {Q Γ : Type} (c : Cfg Q Γ) : ℕ := c.left.length + c.right.length
+
+/-- **宽度单调不减**：一步要么保持宽度要么 +1。 -/
+theorem step_width_ge {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    Cfg.width c ≤ Cfg.width (M.step c) := by
+  by_cases h : M.halted c
+  · simp [TM.step, h]
+  · unfold TM.step
+    rw [if_neg h]
+    obtain ⟨s, a, d⟩ := M.δ c.state c.head
+    cases d with
+    | stay => simp [TM.move, Cfg.width]
+    | left =>
+      cases hl : c.left with
+      | nil => simp [TM.move, Cfg.width, hl]
+      | cons b l' => simp [TM.move, Cfg.width, hl] <;> omega
+    | right =>
+      cases hr : c.right with
+      | nil => simp [TM.move, Cfg.width, hr]
+      | cons b r' => simp [TM.move, Cfg.width, hr] <;> omega
+
+/-- 跑 `t` 步：宽度只增。 -/
+theorem run_width_ge {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) :
+    ∀ (t : ℕ) (c : Cfg Q Γ), Cfg.width c ≤ Cfg.width (M.run t c) := by
+  intro t
+  induction t with
+  | zero => intro c; exact le_rfl
+  | succ t ih =>
+    intro c
+    exact le_trans (step_width_ge M c) (ih (M.step c))
+
+/-- 「在家」格局的宽度：`max 1 |s|`。 -/
+theorem homeAt_width {Q : Type} (q : Q) (s : List Bool) :
+    Cfg.width (EnumLoop.homeAt q s) = max 1 s.length := by
+  cases s with
+  | nil => simp [Cfg.width, EnumLoop.homeAt, EnumLoop.homeT, Count.pack]
+  | cons b bs =>
+    have hm : max 1 (bs.length + 1) = bs.length + 1 := max_eq_right (by omega)
+    simp [Cfg.width, EnumLoop.homeAt_cons, Count.pack, hm]
+    omega
+
+/-- **推论（守恒）**：从 `homeAt start s` 出发，宽度永远 ≥ `max 1 |s|`；
+而 `homeAt accept s` 的宽度恰是 `max 1 |s|` —— 所以「到达出口」这条轨迹上
+宽度必须**恒等**，每一步都是「带内步」（没有走进新格）。 -/
+theorem home_run_width_ge {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool))
+    (s : List Bool) (t : ℕ) :
+    max 1 s.length ≤ Cfg.width (M.run t (EnumLoop.homeAt M.start s)) := by
+  have h := run_width_ge M t (EnumLoop.homeAt M.start s)
+  rw [homeAt_width] at h
+  exact h
+
 end UniversalSim
 end PvsNP
 
@@ -293,3 +353,7 @@ end PvsNP
 #print axioms PvsNP.UniversalSim.universalSpaceSim_run
 #print axioms PvsNP.UniversalSim.universalSpaceSimAt
 #print axioms PvsNP.UniversalSim.complementDeciderInit_all
+#print axioms PvsNP.UniversalSim.step_width_ge
+#print axioms PvsNP.UniversalSim.run_width_ge
+#print axioms PvsNP.UniversalSim.homeAt_width
+#print axioms PvsNP.UniversalSim.home_run_width_ge
