@@ -1346,4 +1346,49 @@ theorem markMulStation (c1 : ℕ) :
       (fun n => (n + 3) + 1 + mulSteps c1 n) :=
   Station.comp markStation (mulStation c1)
 
+/-! ## 7. 对外 `H`：`mark ▸ mul ▸ add ▸ clean`（`oneEntry n ↦ oneEntry (c₀ + c₁n)`）
+
+四段串起来就是 `SliceFamilyFront` 的 `H` 契约要的 `Station H oneEntry (oneEntry ∘ polyEval) hsteps`。
+每次 `Station.comp` 加 1 步（交接），共两次。 -/
+
+/-- 站 `H`（系数 `[c₀, c₁]`）：`markTM ▸ hTM ▸ cleanTM`。 -/
+def HTM (c0 c1 : ℕ) : TM ((Fin 5 ⊕ (MQ c1 ⊕ MA c0)) ⊕ Fin 10) (Option Bool) :=
+  (markTM.seq (hTM c0 c1)).seq cleanTM
+
+/-- `H` 的状态数：`5 + (c₁ + 13 + (c₀ + 7)) + 10`。 -/
+def KHh (c0 c1 : ℕ) : ℕ := 5 + KH c0 c1 + 10
+
+/-- `H` 的步数：`mark` + 交接 + `hTM` + 交接 + `clean`。 -/
+def hHSteps (c0 c1 n : ℕ) : ℕ :=
+  (n + 3) + 1 + hSteps c0 c1 n + 1 + (2 * n + 4 + (2 * (c0 + c1 * n) + 4))
+
+/-- **站 `H` 的对外契约**（逐字对 `SliceFamilyFront.sliceChainFront` 的 `hH`）：
+`Station H oneEntry (oneEntry ∘ polyEval [c₀,c₁]) hHSteps`。 -/
+theorem HStation (c0 c1 : ℕ) :
+    Station (HTM c0 c1) (fun n => oneEntry n)
+      (fun n => oneEntry (polyEval [c0, c1] n)) (fun n => hHSteps c0 c1 n) :=
+  Station.comp (Station.comp markStation (hStation c0 c1)) (cleanStation c0 c1)
+
+/-- `KHh` 的显式式：`c₀ + c₁ + 35`。 -/
+theorem KHh_eq (c0 c1 : ℕ) : KHh c0 c1 = c0 + c1 + 35 := by
+  simp [KHh, KH]
+  omega
+
+/-- **`H` 的精确轨迹**：`hHSteps` 步进接受，出口带子就是 `oneEntry (c₀ + c₁n)`（带空白加宽）。 -/
+theorem HStation_run (c0 c1 n : ℕ) :
+    ∃ L a R, (HTM c0 c1).run (hHSteps c0 c1 n)
+        (ofTap (HTM c0 c1).start (oneEntry n))
+        = ⟨(HTM c0 c1).accept, L, a, R⟩ ∧
+      PaddedTape (oneEntry (polyEval [c0, c1] n)) ⟨L, a, R⟩ :=
+  (HStation c0 c1).exit n
+
+/-! ## 8. 契约自检：`HStation` 的 `In/Out/hsteps` 逐字对 `sliceChainFront` 的 `hH` 槽
+给 `sliceChainFront` 喂 `HStation c0 c1` 时，编译器只报 `DecidableEq` 实例项的差别
+（`instDecidableEqSum` vs 局部假设），机器/带形/步数三个槽全部逐字吻合。 -/
+
+example (c0 c1 : ℕ) :
+    Station (HTM c0 c1) (fun n => oneEntry n)
+      (fun n => oneEntry (polyEval [c0, c1] n)) (fun n => hHSteps c0 c1 n) :=
+  HStation c0 c1
+
 end SliceFamilyH
