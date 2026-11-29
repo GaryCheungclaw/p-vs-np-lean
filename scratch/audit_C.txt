@@ -138,3 +138,41 @@ chainSteps_closed     —— 整链四条乘积式相加
 stepRTM_full_run      —— 读表 → 删格 → 搬运 → 状态段（4 条 run + 3 个带形接口）
                          出口 PadEq pad 对齐旧机口径（pad = p₀+|delBlk| = p₀+dcode+g'+2）
 还剩：读表出口带形→ctrSeg 的接线、右带换相段前提、→真旧机 stepHTM 的对齐（走 C8 stepFetch_final_run）
+
+================ C10（FetchToCtr）：C9 前提第 1 条 = 语义差（已证伪），整链改成不需要它 ================
+文件：PvsNP/FetchToCtr.lean（零 sorry/admit；公理 propext / Quot.sound / Classical.choice）
+差异报告：scratch/diff_C10.md
+
+-- 0 真实出口的剩余区（C9 ctrSeg 的真对应物）
+fetchExitRest pre s L0 —— (segsH pre).reverse ++ (hx^s ++ hctr :: L0)
+fetchToCtrSteps / _eq  —— cntSteps + skipSteps + ((q'+1)+(g'+1)+(dcode+1))
+
+-- 1 读表出口（逐字，无条件）
+fetchToCtr_run         —— cfH 3 (out3 q' g' dcode (fetchExitRest pre (|cntRev|+1) L0)) rest
+fetchToCtr_tape        —— tapeBits 口径（fetch3H_reads_tape 重述，pre.take 用 hpre 收掉）
+fetchToCtr_noHalt      —— C5 fetchPhase_noHalt 重述（seq 口径，N+1 步内 ≠ fetchHalt）
+
+-- 2 证伪：fetchExitRest ≠ ctrSeg（ho 计数）
+ho_ne_hz/hw/hx/hctr    —— decide
+ho_notMem_segsH        —— segsH 只含 hw/hz
+ho_notMem_fetchExitRest—— ho ∉ 剩余区（前提 ho ∉ L0）
+ho_mem_ctrSeg          —— ho ∈ ctrSeg q K（q+1 ≥ 1）
+fetchExitRest_ne_ctrSeg / _nil —— 主 no-go（ho ∉ L0 / L0 = [] 无条件）
+out3_inj               —— out3 对最后一格单射
+fetch3H_exit_ne_ctrSeg / _nil  —— 那一次真实运行出口配置 ≠ C9 要的 ⟨3, out3 … ctrSeg, hs, x::R₀⟩
+dropEntry_neck         —— 删格入口左带：delBlk → o^q' → ctrSeg → hctr::hz^p₀（三个 o 块已在位）
+
+-- 3 加强版整链（读表段=定理，hR₀ 内联，只留改写机规格）
+TransportHyp Mtr Ntr … —— 缺失机器的 run 规格（fetchExitRest 带 → dropEntry 带）
+stepRTM_full_run'      —— ①读表(定理) ②改写(htr) ③删格 ④搬运 ⑤状态段 ⑥PadEq
+chainSteps' / _closed  —— 读表真步数 + Ntr + 删格(闭式) + 搬运 + 状态段
+
+-- 4 decide
+demo_fetchExitRest     —— fetchExitRest [1] 2 [] = [hz,hw,hx,hx,hctr]
+demo_ctrSeg            —— ctrSeg 0 0 = [hz,ho]
+demo_not_ctrSeg        —— fetchExitRest [1] 1 [] ≠ ctrSeg 0 0
+demo_ho_mem            —— ho ∈ ctrSeg 0 0 ∧ ho ∉ fetchExitRest [1] 1 []
+
+前提账（C9 → C10）：hf、hR₀ 两条显式前提消失（一条变定理、一条内联），N₁/c₁ 不再自由；
+新增 TransportHyp（一台计数改写机的规格，未造）。C9 的 hf 在真管线上不可满足（已证）。
+还剩：那台改写机（数 hw → 写 o^(q+1)+x^K → 补 hctr → 余覆 hz）、右带换相段、→ 真旧机 stepHTM 对齐。
