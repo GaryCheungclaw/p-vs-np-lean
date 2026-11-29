@@ -14,3 +14,17 @@ PvsNP.UniformStepWire.entryL_eq_stateIn —— 入口左带就是回合布局状
 PvsNP.UniformStepWire.exitL_eq_stateOut —— 出口左带就是回合布局新状态段 RoundDrv.stateOut
 PvsNP.UniformStepWire.agree_patchState_right —— 与旧 patchStateTM(=applyTM▸setStateTM) 逐字一致：右带同一表达式（前提：带上显式给 q' 与 W、n≥q'+1）
 PvsNP.UniformStepWire.agree_left_tape —— 新旧出口左带只差 hz^(q'+1)（= 新机带上多出的 hw^q'++[hz] 被抹平），贴 hs 的 ho^(q'+1)::[hz] 逐字相同
+PvsNP.PhaseNoHaltD.pRegion_bridge —— pRegion d ++ hz::rest = hw :: regionRight d rest（三向通用桥）
+PvsNP.PhaseNoHaltD.patchSymFrom_prefix —— .pre → 读参数区 → back → scan d（A+2+(W+g'+q'+5)+(|pRegion|+1+|A|+2) 步，d 通用）
+PvsNP.PhaseNoHaltD.patchSymFrom_run_prev_stay —— stay 核心段跑到停机前一步（状态 home，2|cellsL|+2W+3 步）
+PvsNP.PhaseNoHaltD.patchSymFrom_run_prev_left —— left 核心段（含 seekL 2W）跑到停机前一步（2|cellsL|+2W+3 步）
+PvsNP.PhaseNoHaltD.patchSymFrom_noHalt_stay —— stay 全程不停机（上界 2|格区|+2(W+g'+q'+5)+2|cellsL|+2W+9）
+PvsNP.PhaseNoHaltD.patchSymFrom_noHalt_left —— left 全程不停机（同一上界，cellsL = vsL'++[w]）
+PvsNP.UniformStepDL.gate_stay —— stay 相位闸门（上界 stepsPSD，无填充步）
+PvsNP.UniformStepDL.gate_left —— left 相位闸门（上界 stepsPSL）
+PvsNP.UniformStepDL.stepRTM_run_stay —— stay 整步主规格（入口带形→出口带形逐字，stepsPSD+1+2q'+2q+12）
+PvsNP.UniformStepDL.stepRTM_run_left —— left 整步主规格（出口 headcell W w ++ cell W g'，stepsPSL+1+2q'+2q+12）
+PvsNP.UniformStepDL.stepRTM_noHalt_stay —— stay 全程不停机（stepsPSD+1+2q'+2q+10）
+PvsNP.UniformStepDL.stepRTM_noHalt_left —— left 全程不停机（stepsPSL+1+2q'+2q+10）
+PvsNP.UniformStepDL.agree_patchState_stay —— 与旧 patchStateTM stay 逐字一致（右带同一表达式）
+PvsNP.UniformStepDL.agree_patchState_left —— 与旧 patchStateTM left 逐字一致（出口 headcell W w ++ cell W g'）
