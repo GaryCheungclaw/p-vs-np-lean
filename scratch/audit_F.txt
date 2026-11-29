@@ -463,3 +463,10 @@ noHalt：NH M c n := ∀ k<n, ¬M.halted(run k c)（终点那拍不算，语义=
 验证：lake env lean PvsNP/ZoneControl.lean → EXIT=0（零 sorry/admit）。
 剩余：1) 路 A 接线（可选，非阻塞）；2) n=0 正式支持需改 zδ（1 行）+重跑 CandidateZone 6 条；
   3) q.eval n - n 奇偶：需挑偶差 q 或把一轮改 +1。
+
+--- T13 (2026-11-29) ZoneControl2.lean ---
+PvsNP/ZoneControl2.lean：zδ2/zoneTM2（给 (g _, none) 加 1 条转移）；zone_empty_start(4步)/zone_empty_run2(2t²+6t+4步)；
+zone_run_all / zone_contract2 对**所有** n（含 0）成立；奇偶实例 q = C 3 * X（eval=3n，差 2n 恒偶）t=n-1，
+zone_contract2_threeX 落地。验证 lake env lean → EXIT=0，零 sorry/admit。
+公理：g_blank_start/zone_empty_start [propext]；其余 [propext,Classical.choice,Quot.sound]。
+未改任何已存在 .lean。剩余：zoneTM2 空输入路径严格 noHalt（非阻塞）；合并进 zδ 为可选收口。
