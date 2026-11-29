@@ -757,5 +757,110 @@ theorem bitsList_tail_decomp (w : ℕ) (q : ℕ) (a : ℕ) (d0 : ℕ) :
   conv_lhs => rw [padU_map_cons]
   rw [List.cons_append, List.tail_cons]
 
+theorem tail_append_map_padU (M : List (Option Bool)) (w n : ℕ) :
+    (((padU w n).map some) ++ M).tail = ((padU w n).map some).tail ++ M := by
+  rw [padU_map_cons, List.cons_append]; rfl
+
+theorem dropLast_reverse_tail (l : List (Option Bool)) :
+    (l.dropLast).reverse = l.reverse.tail := by
+  have h : (List.reverse l).reverse.dropLast = (List.reverse l).tail.reverse :=
+    List.dropLast_reverse
+  rw [List.reverse_reverse] at h
+  rw [h, List.reverse_reverse]
+
+/-- **δ 引擎主定理**：读 `padEnt w ⟨q,a,d₀⟩`，`7w+3` 步后逐字改写为 `padEnt w (U.δ q a)`。 -/
+theorem deltaEngine_run {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3) (d0 : ℕ)
+    (he : EntFits w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) (he' : EntFits w (entryOf U q a))
+    (hq : (q:ℕ) + 2 < w) (ha : (a:ℕ) + 2 < w)
+    (pre post : List (Option Bool)) :
+    (deltaEngineTM U w).run (7 * w + 3)
+        ⟨DSt.go1 0, pre, some true,
+          (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).tail ++ (none : Option Bool) :: post⟩
+      = ⟨DSt.haltAccept, (bitsList w (entryOf U q a)).reverse ++ pre, none, post⟩ := by
+  rw [bitsList_tail_decomp]
+  simp only [List.append_assoc]
+  -- phase 1: field1 (w steps)
+  rw [show (deltaEngineTM U w).run (7 * w + 3) ⟨DSt.go1 0, pre, some true,
+          ((padU w (q:ℕ)).map some).tail ++ ((padU w (a:ℕ)).map some ++ ((padU w d0).map some ++ (none : Option Bool) :: post))⟩
+        = (deltaEngineTM U w).run (w + (w + (1 + (2*w + (1 + (3*w+1)))))) ⟨DSt.go1 0, pre, some true,
+          ((padU w (q:ℕ)).map some).tail ++ ((padU w (a:ℕ)).map some ++ ((padU w d0).map some ++ (none : Option Bool) :: post))⟩ from
+      congrArg (fun n => (deltaEngineTM U w).run n ⟨DSt.go1 0, pre, some true,
+          ((padU w (q:ℕ)).map some).tail ++ ((padU w (a:ℕ)).map some ++ ((padU w d0).map some ++ (none : Option Bool) :: post))⟩) (by omega)]
+  rw [TM.run_add]
+  rw [field1_run U q hq pre (((padU w (a:ℕ)).map some) ++ ((padU w d0).map some ++ (none : Option Bool) :: post))]
+  rw [headD_append_map_padU, tailD_append_map_padU]
+  -- phase 2: field2 (w steps)
+  rw [TM.run_add]
+  rw [field2_run U q a ha (((padU w (q:ℕ)).map some).reverse ++ pre)
+        (((padU w d0).map some) ++ (none : Option Bool) :: post)]
+  rw [headD_append_map_padU, tailD_append_map_padU]
+  -- phase 3: skip2_true (1 step)
+  rw [TM.run_add]
+  rw [show (deltaEngineTM U w).run 1
+        ⟨DSt.skip2 q a, ((padU w (a:ℕ)).map some).reverse ++ (((padU w (q:ℕ)).map some).reverse ++ pre), some true,
+          ((padU w d0).map some).tail ++ (none : Option Bool) :: post⟩
+      = (deltaEngineTM U w).step
+        ⟨DSt.skip2 q a, ((padU w (a:ℕ)).map some).reverse ++ (((padU w (q:ℕ)).map some).reverse ++ pre), some true,
+          ((padU w d0).map some).tail ++ (none : Option Bool) :: post⟩ from rfl]
+  rw [step_skip2_true U q a _ _]
+  -- phase 4: back (2w steps)
+  rw [TM.run_add]
+  rw [show 2 * w = List.length (((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse) from by
+        rw [List.length_append, List.length_reverse, List.length_reverse,
+          length_map_padU w (a:ℕ) (by omega), length_map_padU w (q:ℕ) (by omega)]
+        ring]
+  rw [← List.append_assoc]
+  rw [back_run_gen U q a (((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse) pre (some true)
+        (((padU w d0).map some).tail ++ (none : Option Bool) :: post)
+        (by intro h; have hh := congrArg List.length h
+            rw [List.length_append, List.length_reverse, List.length_reverse,
+              length_map_padU w (a:ℕ) (by omega), length_map_padU w (q:ℕ) (by omega)] at hh
+            simp at hh; omega)]
+  -- phase 5: back_zero (1 step)
+  have hLrev : ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).reverse)
+      = ((padU w (q:ℕ)).map some) ++ ((padU w (a:ℕ)).map some) := by
+    rw [List.reverse_append, List.reverse_reverse, List.reverse_reverse]
+  have hhead : ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).reverse).headD none = some true := by
+    rw [hLrev]; exact headD_append_map_padU ((padU w (a:ℕ)).map some) w (q:ℕ)
+  rw [show ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).reverse).headD none = some true from hhead]
+  rw [TM.run_add]
+  rw [show (deltaEngineTM U w).run 1
+        ⟨DSt.back q a 0, pre, some true,
+          ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).dropLast).reverse
+            ++ some true :: (((padU w d0).map some).tail ++ (none : Option Bool) :: post)⟩
+      = (deltaEngineTM U w).step
+        ⟨DSt.back q a 0, pre, some true,
+          ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).dropLast).reverse
+            ++ some true :: (((padU w d0).map some).tail ++ (none : Option Bool) :: post)⟩ from rfl]
+  rw [step_back_zero U q a pre (some true) _]
+  -- phase 6: wr (3w+1 steps)
+  have hlen : (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).length = 3 * w := by
+    rw [bitsList, List.length_map, padEnt_length w _ he]
+  rw [show 3 * w + 1 = (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).length + 1 from by rw [hlen]]
+  have hrest : ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).dropLast).reverse
+        ++ some true :: (((padU w d0).map some).tail ++ (none : Option Bool) :: post)
+      = ((padU w (q:ℕ)).map some).tail ++ (((padU w (a:ℕ)).map some)
+          ++ (((padU w d0).map some) ++ (none : Option Bool) :: post)) := by
+    rw [dropLast_reverse_tail, hLrev, tail_append_map_padU]
+    have hd0 : some true :: (((padU w d0).map some).tail ++ (none:Option Bool) :: post)
+        = ((padU w d0).map some) ++ (none:Option Bool) :: post := by
+      rw [← List.cons_append, ← padU_map_cons]
+    rw [hd0]
+    simp only [List.append_assoc]
+  have hshape : some true ::
+        (((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).dropLast).reverse
+          ++ some true :: (((padU w d0).map some).tail ++ (none : Option Bool) :: post))
+      = (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) ++ (none : Option Bool) :: post := by
+    rw [hrest]
+    have hq0 : some true :: (((padU w (q:ℕ)).map some).tail ++ (((padU w (a:ℕ)).map some)
+          ++ (((padU w d0).map some) ++ (none:Option Bool) :: post)))
+        = ((padU w (q:ℕ)).map some) ++ (((padU w (a:ℕ)).map some)
+          ++ (((padU w d0).map some) ++ (none:Option Bool) :: post)) := by
+      rw [← List.cons_append, ← padU_map_cons]
+    rw [hq0, bitsList_eq]
+    simp only [List.append_assoc]
+  rw [wr_run U q a he' (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) 0 pre post (some true) _ (by rw [hlen]; ring) hshape]
+  simp only [List.drop_zero]
+
 end UnivDelta
 end PvsNP
