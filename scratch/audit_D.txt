@@ -274,3 +274,18 @@ polyEval_full_run_T (n c K a)(L)(1≤n)(1≤a) : streamEnd.halted (run (accK (K+
 断点（语义，非证明）：cycleKTM 的 c 在 K 拍内不变 ⇒ 落地多项式只有 polyEval (c^K ++ [a]) n；逐拍换系数（initTM ▸ coeffTM per-round）没接进 cycleKTM；initBridge 段(o/z 流)与 roundInT(hw 块)之间的 coeffTM 读回+重编码那一环就是缺口 ⇒ 总装不含 2(a+n)+3。
 公理：scan_list_single/streamEnd_accepts_roundIn ⊆ {propext,Quot.sound}；accK_eq_polyEval ⊆ {propext}；total ⊆ {propext,Classical.choice,Quot.sound}；零 sorry/admit
 未改任何已有 .lean（新文件 PvsNP/TEntryD21.lean；为 import 重建了 TEntryD20.olean，正文未动）
+
+== D22（PvsNP/CoeffPerRound.lean）==
+feed_run (W c rest) : coeffTM.run (c+1) (cfH 0 W (o^c ++ hz::rest)) = cfH 2 (hread :: hw^c ++ W) rest   -- 取数相逐字
+iterStepF (a n) cs X : 系数取表头（c::_ → iterStep a n c），非外部固定参数
+iterStepF_run (a n c)(cs)(L) : iterStepF a n (c::cs) (roundIn a n L) = roundIn (a*n+c) n (hz :: hz^{a+n+1} ++ L)
+iterStepFSteps_e (a n c) : iterStepFSteps a n c = (c+1) + iterStepSteps a n c   -- rfl
+runFK_run (cs)(a n)(L) : runFK n cs a (roundIn a n L) = roundIn (accFK n cs a) n (hzPrefixFK n cs a ++ L)
+accFK_eq_polyEval (n)(cs)(a) : accFK n cs a = polyEval (cs.reverse ++ [a]) n   -- ⊆ {propext}
+runFK_polyEval (cs)(a n)(L) : ... = roundIn (polyEval (cs.reverse ++ [a]) n) n (hzPrefixFK n cs a ++ L)
+accFK_replicate / runFK_replicate : 常数表 c^K 退化成 D21 accK/runK（口径一致）
+decide：accFK 2 [1,0] 1 = 6；accFK 2 [0,1] 1 = 5；polyEval [1,0,1] 2 = 5
+顺序：cs 先喂先用 ⇒ 表头最低次 ⇒ 出口 polyEval (cs.reverse ++ [a]) n（核心引理 polyEval_fold_inner）
+剩：①「摘 hread + 搬 hw^c 到 hx 之后」重编码机（initBridge 流 ↔ roundIn 之间的唯一硬件缺口）②runFK_streamEnd 接线（出口同形，可套 D21 streamEnd_run）
+公理：iterStepF_run/runFK_run/runFK_polyEval ⊆ {propext,Classical.choice,Quot.sound}；零 sorry/admit
+未改任何已有 .lean（新文件；为 import 重建 TEntryD21.olean，正文未动）
