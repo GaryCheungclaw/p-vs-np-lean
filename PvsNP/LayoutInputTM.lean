@@ -497,12 +497,121 @@ theorem layoutCode_tape (s : SpaceDecider) :
     (⟨LI.sp 0, (codeWord s).reverse, hz, []⟩ : Cfg LI ΓH).left.reverse = codeWord s := by
   simp
 
+/-! ## 4. 空间骨架（`layoutSpace`）与主规格（`layoutInput`） -/
+
+/-- `1 + g·W` 格的空白骨架（`W = s.m`，`g` = 圈数）。这就是 `RoundLoop` 入口带的形状：
+**格全是 `hz`**（`RoundLoop` 从 `PvsNP.HeadTM3` 取的 `hz` 与这里同一个符号）。 -/
+def spaceSkeleton (g W : ℕ) : List ΓH := List.replicate (1 + g * W) hz
+
+/-- 骨架与 `RoundLoop` 用的空白符号**同一个**（`HeadTM3.hz = 0`；`RoundLoop.lean:30` 的 `open`）。 -/
+theorem hz_eq_headTM3 : (hz : ΓH) = PvsNP.HeadTM3.hz := rfl
+
+/-- 空间相单步（写 `hz`、右行）。 -/
+theorem sp_step (st : LI) (sw k : ℕ) (L : List ΓH) (m : ℕ) :
+    (liTM st sw).run 1 ⟨LI.sp (k + 1), L, hz, List.replicate m hz⟩
+      = ⟨LI.sp k, hz :: L, hz, List.replicate (m - 1) hz⟩ := by
+  rw [li_step sw st (LI.sp (k + 1)) (by simp) (by simp) L hz (List.replicate m hz)
+    (LI.sp k) hz Dir.right (liδ_sp_succ sw k hz)]
+  cases m with
+  | zero => simp only [TM.move] <;> rfl
+  | succ j => simp only [TM.move] <;> rfl
+
+/-- **空间骨架（第 3 件）**：`k` 步走过 `k` 格空白，停在接受态 `sp 0`；
+左带长出 `replicate k hz`，右带缩短 `k`。 -/
+theorem sp_run (st : LI) (sw : ℕ) :
+    ∀ (k : ℕ) (L : List ΓH) (m : ℕ),
+      (liTM st sw).run k ⟨LI.sp k, L, hz, List.replicate m hz⟩
+      = ⟨LI.sp 0, List.replicate k hz ++ L, hz, List.replicate (m - k) hz⟩
+  | 0, L, m => rfl
+  | k + 1, L, m => by
+    rw [li_run_succ, sp_step st sw k L m, sp_run st sw k (hz :: L) (m - 1)]
+    rw [show (m - 1) - k = m - (k + 1) from by omega]
+    rw [replicate_append_cons, List.replicate_succ, List.cons_append]
+
+/-- `layoutSpace`：走过 `k = 1 + g·W` 格空白即骨架（`sw = k`）。 -/
+theorem layoutSpace_run (st : LI) (g W : ℕ) (L : List ΓH) (m : ℕ) :
+    (liTM st (1 + g * W)).run (1 + g * W) ⟨LI.sp (1 + g * W), L, hz, List.replicate m hz⟩
+      = ⟨LI.sp 0, spaceSkeleton g W ++ L, hz,
+          List.replicate (m - (1 + g * W)) hz⟩ :=
+  sp_run st (1 + g * W) (1 + g * W) L m
+
+/-- 骨架**逐字**落在带子上（左→右读）：`L.reverse ++ [1+g·W 格 hz] ++ 读头 ++ 余下`。 -/
+theorem layoutSpace_band (st : LI) (sw k : ℕ) (L : List ΓH) (m : ℕ) :
+    (⟨LI.sp 0, List.replicate k hz ++ L, hz,
+        List.replicate (m - k) hz⟩ : Cfg LI ΓH).left.reverse
+      = L.reverse ++ List.replicate k hz := by
+  simp [List.reverse_append, List.reverse_reverse]
+
+/-- **布局机本体**：入口态 `er |x| → bk |x| → wr (codeWord s)`。 -/
+def layoutInput (n sw : ℕ) (s : SpaceDecider) : TM LI ΓH :=
+  liTM (LI.er n (LI.bk n (codeWord s))) sw
+
+theorem layoutInput_eq (n sw : ℕ) (s : SpaceDecider) :
+    layoutInput n sw s = liTM (LI.er n (LI.bk n (codeWord s))) sw := rfl
+
+/-- **主规格（第 4 件，验收）**：`TM.init x` 出发，
+`2|x| + 2 + |codeWord s| + sw` 步后停机（接受态 `sp 0`），出口带形**逐字**：
+
+```
+left  = replicate sw hz ++ (codeWord s).reverse     -- 左→右读 = 代码区 ++ sw 格空白
+head  = hz
+right = replicate (|x| - (|codeWord s| + sw)) hz
+```
+
+即：代码区写好（`W = s.m` 在第二段），其后是 `sw` 格空白骨架，读头压在骨架之后。 -/
+theorem layoutInput_run (s : SpaceDecider) (sw : ℕ) (x : List Bool) :
+    (layoutInput x.length sw s).run (2 * x.length + 2 + (codeWord s).length + sw)
+        ((layoutInput x.length sw s).init x)
+      = ⟨LI.sp 0, List.replicate sw hz ++ (codeWord s).reverse, hz,
+          List.replicate (x.length - ((codeWord s).length + sw)) hz⟩ := by
+  rw [layoutInput_eq, li_init]
+  rw [show 2 * x.length + 2 + (codeWord s).length + sw
+      = x.length + (1 + (x.length + (1 + ((codeWord s).length + sw)))) from by omega]
+  rw [TM.run_add (M := liTM (LI.er x.length (LI.bk x.length (codeWord s))) sw) x.length
+    (1 + (x.length + (1 + ((codeWord s).length + sw))))]
+  rw [er_run (LI.er x.length (LI.bk x.length (codeWord s))) sw (LI.bk x.length (codeWord s))
+    x.length [] (x.map inpB), drop_map_inpB, cf_nil]
+  rw [TM.run_add (M := liTM (LI.er x.length (LI.bk x.length (codeWord s))) sw) 1
+    (x.length + (1 + ((codeWord s).length + sw)))]
+  rw [er_enter' (LI.er x.length (LI.bk x.length (codeWord s))) sw
+    (LI.bk x.length (codeWord s)) (List.replicate x.length hz ++ [])]
+  rw [TM.run_add (M := liTM (LI.er x.length (LI.bk x.length (codeWord s))) sw) x.length
+    (1 + ((codeWord s).length + sw))]
+  rw [bk_run (LI.er x.length (LI.bk x.length (codeWord s))) sw (codeWord s) x.length [] []]
+  rw [TM.run_add (M := liTM (LI.er x.length (LI.bk x.length (codeWord s))) sw) 1
+    ((codeWord s).length + sw)]
+  rw [bk_enter (LI.er x.length (LI.bk x.length (codeWord s))) sw (codeWord s) []
+    (List.replicate x.length hz ++ [])]
+  simp only [List.append_nil]
+  rw [TM.run_add (M := liTM (LI.er x.length (LI.bk x.length (codeWord s))) sw) (codeWord s).length sw]
+  have hne := codeWord_ne_nil s
+  cases hcw : codeWord s with
+  | nil => exact absurd hcw hne
+  | cons a as =>
+    simp only [List.length_cons]
+    rw [wr_run (LI.er x.length (LI.bk x.length (a :: as))) sw a as [] x.length]
+    rw [sp_run (LI.er x.length (LI.bk x.length (a :: as))) sw sw ((a :: as).reverse ++ [])
+      (x.length - (as.length + 1))]
+    rw [List.append_nil]
+    rw [show x.length - ((as.length + 1) + sw) = x.length - (as.length + 1) - sw from by omega]
+
+/-- **步数多项式（第 4 件附）**：`sw = 1 + g·W`、`g ≤ |x|` 时，总步数是 `|x|` 的显式多项式，
+系数只依赖机器常数 `W = s.m` 与 `|codeWord s|`。 -/
+theorem layoutInput_steps_poly (s : SpaceDecider) (g W : ℕ) (x : List Bool)
+    (hg : g ≤ x.length) :
+    2 * x.length + 2 + (codeWord s).length + (1 + g * W)
+      ≤ (3 + W) * x.length + (3 + (codeWord s).length) := by
+  have h : g * W ≤ x.length * W := Nat.mul_le_mul_right W hg
+  nlinarith
+
+
 /-! ## 公理体检 -/
 
 #print axioms PvsNP.LayoutInput.parseInput_spec
 #print axioms PvsNP.LayoutInput.layoutCode_run
-#print axioms PvsNP.LayoutInput.codeWord_eq
-#print axioms PvsNP.LayoutInput.codeWord_length
+#print axioms PvsNP.LayoutInput.layoutSpace_run
+#print axioms PvsNP.LayoutInput.layoutInput_run
+#print axioms PvsNP.LayoutInput.layoutInput_steps_poly
 
 end LayoutInput
 end PvsNP
