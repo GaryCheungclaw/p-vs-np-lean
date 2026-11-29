@@ -35,11 +35,16 @@ import PvsNP.SpaceBoundTM
 | `writeTM_padded` | 出口带形 ⟺ `PaddedTape`（「只差远端空白」） |
 | `writeTM_space` | 全程空间 `≤ |W| + |x| + 2` |
 | `writeTM_noHalt` | 交接前不停机（`j < T ⇒ ≠ accept ≠ reject`）|
-| `evalLenTM` | `q.eval` 为常数的退化情形：输出 `1^c`（卡点见 `NOTES_L18_UNARY.md`）|
+| `writeTM_run_exact` | 无存在量词版（`Q = |x|+1-|W|` 显式），交接点 `handoff St.acc` |
+| `writeTM_noHalt` | 交接前不停机（`j < T ⇒ ≠ accept ∧ ≠ reject`）|
+| `evalLenTM` | `q.eval` 为常数的退化情形：输出 `1^a`（卡点见 `NOTES_L18_UNARY.md`）|
 | `encInputTM` | **无条件**：`x ↦ encInput m tab (0^m)`（`m`、`tab` 显式参数）|
-| `unaryPrinter_ready` | `ChainFront` 实例：出口直接接 `chainTM` 入口，`p x = T` |
+| `encInputTM_run` / `_padded` / `_space` / `_nil_input` | 条目 2 的出口、空白化、空间、空输入守卫 |
+| `encInputTM_seq_run` | **条目 4**：打印机 ▸ `N`，步数 `encSteps + 1 + s`（相加）|
+| `encInputTM_seq_space` | 空间相加：`≤ max (|W|+|x|+2) SB` |
+| `unaryPrinter_ready` | `ChainFront` 实例：出口直接接 `chainTM` 入口，`p x = encSteps` |
 | `unaryPrinter_chain_accept_iff` | 接 D1 `chainFront_accept_iff` 的判定双向 |
-| `encInputTM_seq_loop` | 显式复合机定理：步数、空间都相加 |
+| `tap_init_cons` / `exit_padded_init` | 出口 = 任何 `blank=none, inp=some` 机器的入口带 |
 
 判据：零 sorry / 零 admit；公理只有 `propext` / `Classical.choice` / `Quot.sound`。
 -/
