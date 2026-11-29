@@ -426,6 +426,170 @@ theorem take_succ_reverse (c : List ΓL) (k : ℕ) (hk : k < c.length) :
       simp only [List.getD_cons_succ, List.take_succ_cons, List.reverse_cons]
       rw [← List.cons_append, ih k hk']
 
+/-- 同上的**任意默认值**版（`k < |c|` 时默认值根本用不到）。 -/
+theorem take_succ_reverse_d (c : List ΓL) (k : ℕ) (hk : k < c.length) (d : ΓL) :
+    c.getD k d :: (c.take k).reverse = (c.take (k + 1)).reverse := by
+  induction c generalizing k with
+  | nil => simp at hk
+  | cons c0 c' ih =>
+    cases k with
+    | zero => rfl
+    | succ k =>
+      have hk' : k < c'.length := by simpa using hk
+      simp only [List.getD_cons_succ, List.take_succ_cons, List.reverse_cons]
+      rw [← List.cons_append, ih k hk']
+
+/-! ## 5a. `rightBy K`：不看符号原地右走 `K` 步（`leftBy` 的镜像）
+
+`bridge` 的每一段导航都是「跳过一段**定长**区」（状态格 `W` 格、`A` 的 `W*|A|` 格、
+标记格 `W` 格），所以要有计数式右走机。 -/
+
+def rightBy (K : ℕ) : TM (Fin (K + 2)) ΓL where
+  start := 0
+  accept := ⟨K, by omega⟩
+  reject := ⟨K + 1, by omega⟩
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if h : (q : ℕ) < K then (⟨q.val + 1, by omega⟩, g, Dir.right)
+    else (q, g, Dir.stay)
+
+theorem rightBy_not_halted (K : ℕ) (q : Fin (K + 2)) (hq : (q : ℕ) < K)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ¬ (rightBy K).halted ⟨q, L, a, R⟩ := by
+  intro h
+  simp only [TM.halted, rightBy] at h
+  rcases h with h | h
+  · have h2 := congrArg Fin.val h; simp only at h2; omega
+  · have h2 := congrArg Fin.val h; simp only at h2; omega
+
+theorem rightBy_delta (K : ℕ) (q : Fin (K + 2)) (hq : (q : ℕ) < K) (a : ΓL) :
+    (rightBy K).δ q a = (⟨q.val + 1, by omega⟩, a, Dir.right) := by
+  simp only [rightBy, dif_pos hq]
+
+theorem rightBy_step (K : ℕ) (q : Fin (K + 2)) (hq : (q : ℕ) < K)
+    (L : List ΓL) (a b : ΓL) (R : List ΓL) :
+    (rightBy K).step ⟨q, L, a, b :: R⟩
+      = ⟨⟨q.val + 1, by omega⟩, a :: L, b, R⟩ := by
+  simp only [TM.step, if_neg (rightBy_not_halted K q hq L a (b :: R)),
+    rightBy_delta K q hq a, TM.move]
+
+theorem rightBy_step_all (K : ℕ) (q : Fin (K + 2)) (hq : (q : ℕ) < K)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) :
+    ((rightBy K).step ⟨q, L, a, R⟩).state.val = q.val + 1 := by
+  simp only [TM.step, if_neg (rightBy_not_halted K q hq L a R), rightBy_delta K q hq a, TM.move]
+  cases R with
+  | nil => rfl
+  | cons b R => rfl
+
+/-- 配置相等的组装器（四个字段分证）。 -/
+theorem cfg_mk_eq {Q Γ : Type} {c1 c2 : Cfg Q Γ} (h1 : c1.state = c2.state)
+    (h2 : c1.left = c2.left) (h3 : c1.head = c2.head) (h4 : c1.right = c2.right) :
+    c1 = c2 := by
+  cases c1; cases c2; simp_all
+
+theorem rightBy_run_left (K : ℕ) :
+    ∀ (i : ℕ) (q : Fin (K + 2)) (L : List ΓL) (a : ΓL) (R : List ΓL),
+      q.val + i ≤ K → i ≤ R.length →
+      ((rightBy K).run i ⟨q, L, a, R⟩).left = ((a :: R).take i).reverse ++ L := by
+  intro i
+  induction i with
+  | zero => intro q L a R _ _; rfl
+  | succ i ih =>
+    intro q L a R hq hR
+    cases R with
+    | nil => simp at hR
+    | cons b R' =>
+      have h1 : i ≤ R'.length := by simp only [List.length_cons] at hR; omega
+      rw [run_succ_eq, rightBy_step K q (by omega) L a b R',
+        ih ⟨q.val + 1, by omega⟩ (a :: L) b R' (by simp only [Fin.val_mk]; omega) h1]
+      simp only [Fin.val_mk, List.take_succ_cons, List.reverse_cons, List.append_assoc,
+        List.singleton_append]
+
+theorem rightBy_run_head (K : ℕ) :
+    ∀ (i : ℕ) (q : Fin (K + 2)) (L : List ΓL) (a : ΓL) (R : List ΓL),
+      q.val + i ≤ K → i ≤ R.length →
+      ((rightBy K).run i ⟨q, L, a, R⟩).head = (a :: R).getD i z := by
+  intro i
+  induction i with
+  | zero => intro q L a R _ _; rfl
+  | succ i ih =>
+    intro q L a R hq hR
+    cases R with
+    | nil => simp at hR
+    | cons b R' =>
+      have h1 : i ≤ R'.length := by simp only [List.length_cons] at hR; omega
+      rw [run_succ_eq, rightBy_step K q (by omega) L a b R',
+        ih ⟨q.val + 1, by omega⟩ (a :: L) b R' (by simp only [Fin.val_mk]; omega) h1]
+      simp only [Fin.val_mk, List.getD_cons_succ]
+
+theorem rightBy_run_right (K : ℕ) :
+    ∀ (i : ℕ) (q : Fin (K + 2)) (L : List ΓL) (a : ΓL) (R : List ΓL),
+      q.val + i ≤ K → i ≤ R.length →
+      ((rightBy K).run i ⟨q, L, a, R⟩).right = (a :: R).drop (i + 1) := by
+  intro i
+  induction i with
+  | zero => intro q L a R _ _; rfl
+  | succ i ih =>
+    intro q L a R hq hR
+    cases R with
+    | nil => simp at hR
+    | cons b R' =>
+      have h1 : i ≤ R'.length := by simp only [List.length_cons] at hR; omega
+      rw [run_succ_eq, rightBy_step K q (by omega) L a b R',
+        ih ⟨q.val + 1, by omega⟩ (a :: L) b R' (by simp only [Fin.val_mk]; omega) h1]
+      simp only [Fin.val_mk, List.drop_succ_cons]
+
+theorem rightBy_run_state_val (K : ℕ) :
+    ∀ (i : ℕ) (q : Fin (K + 2)) (L : List ΓL) (a : ΓL) (R : List ΓL),
+      q.val + i ≤ K → ((rightBy K).run i ⟨q, L, a, R⟩).state.val = q.val + i := by
+  intro i
+  induction i with
+  | zero => intro q L a R _; show q.val = q.val + 0; omega
+  | succ i ih =>
+    intro q L a R h
+    have hq : (q : ℕ) < K := by omega
+    have h2 := rightBy_step_all K q hq L a R
+    rw [run_succ_eq]
+    generalize hstep : (rightBy K).step ⟨q, L, a, R⟩ = c1 at h2 ⊢
+    have hc1 : c1.state.val = q.val + 1 := h2
+    rw [show q.val + (i + 1) = c1.state.val + i from by omega]
+    exact ih c1.state c1.left c1.head c1.right (by omega)
+
+/-- **`rightBy` 主定理**：头在 `a`、右侧还有 `i` 格可走 ⇒ `i` 步后左文 = 走过的反序、
+头 = 第 `i+1` 个符号。 -/
+theorem rightBy_run (K : ℕ) (i : ℕ) (q : Fin (K + 2)) (L : List ΓL) (a : ΓL) (R : List ΓL)
+    (hq : q.val + i ≤ K) (hR : i ≤ R.length) :
+    (rightBy K).run i ⟨q, L, a, R⟩
+      = ⟨⟨q.val + i, by omega⟩, ((a :: R).take i).reverse ++ L,
+          (a :: R).getD i z, (a :: R).drop (i + 1)⟩ := by
+  refine cfg_mk_eq ?_ ?_ ?_ ?_
+  · exact Fin.ext (rightBy_run_state_val K i q L a R hq)
+  · exact rightBy_run_left K i q L a R hq hR
+  · exact rightBy_run_head K i q L a R hq hR
+  · exact rightBy_run_right K i q L a R hq hR
+
+/-- `rightBy K` 在前 `K` 步里不停机（状态 = 已走步数）。 -/
+theorem rightBy_run_state (K : ℕ) (i : ℕ) (hi : i < K) (L : List ΓL) (a : ΓL)
+    (R : List ΓL) :
+    ((rightBy K).run i ⟨(0 : Fin (K + 2)), L, a, R⟩).state ≠ (rightBy K).accept ∧
+    ((rightBy K).run i ⟨(0 : Fin (K + 2)), L, a, R⟩).state ≠ (rightBy K).reject := by
+  have hst : ((rightBy K).run i ⟨(0 : Fin (K + 2)), L, a, R⟩).state.val = i := by
+    simpa using rightBy_run_state_val K i 0 L a R (by simpa using hi.le)
+  constructor
+  · intro h
+    have hc : (rightBy K).accept.val = K := rfl
+    rw [h, hc] at hst; omega
+  · intro h
+    have hc : (rightBy K).reject.val = K + 1 := rfl
+    rw [h, hc] at hst; omega
+
+open List in
+set_option maxRecDepth 100000 in
+/-- `#eval` 小例：`rightBy 2` 在 `[o, x, w]` 上前进 2 格。 -/
+example : (rightBy 2).run 2 ⟨(0 : Fin 4), [], o, [x, w]⟩
+    = ⟨(2 : Fin 4), [x, o], w, []⟩ := by decide
+
 theorem fillW_not_halted (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W)
     (L : List ΓL) (a : ΓL) (R : List ΓL) :
     ¬ (fillW W c).halted ⟨q, L, a, R⟩ := by
