@@ -508,3 +508,10 @@ singleδ4 = singleδ3，只改块 [65+c+n, 70+c+n) 两处：
  axioms: propext, Classical.choice, Quot.sound（无新增）; sorry/admit = 0
  剩: (a) 「名字」换成单机需改 singleδ4 停机边加相六（改机器，D41）
      (b) 常数步数闭式: Σ_k roundSteps a_k 而非 K*singleSteps
+[D41] InitBridgeWire.lean — lake env lean EXIT=0（2026-11-29）
+  green: entryWire_run / entryWire_steps / accK_step_le / accK_le_add / accK_le
+         stepAccs / iterStepsKP_eq_sum / iterStepsKP_eq_sum_len
+         iterStepsKP_le_uniform / wholeRun / wholeRun_physical / wholeRun_steps_le
+  no sorry/admit; no new machines; no edits to existing .lean
+  new axiom use: none (nlinarith/ring/omega/decide only; base ⊆ [propext, Quot.sound, Classical.choice])
+  gap: roundSteps monotonicity in `a` (to instantiate Cs); phase-six merge; coeff-route mover
