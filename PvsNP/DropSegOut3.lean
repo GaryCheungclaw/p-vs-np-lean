@@ -679,5 +679,84 @@ theorem core_run (k p₀ : ℕ) (a : ΓH) (ha : a ≠ hctr) (hak : a ≠ hk1) (h
     rw [List.reverse_cons, List.replicate_succ]
     simp
 
+/-! ### 7.6 一趟完整（`start` 起步，`2|A| + 5` 步） -/
+
+theorem pass_run (k p₀ : ℕ) (a : ΓH) (ha : a ≠ hctr) (hak : a ≠ hk1) :
+    ∀ (A : List ΓH), hctr ∉ A → hk1 ∉ A → ∀ (R₀ : List ΓH),
+      dropTM.run (2 * A.length + 5)
+        ⟨(k + 1, DPh.start), a :: (A ++ hctr :: List.replicate p₀ hz), hk1, R₀⟩
+        = ⟨(k, DPh.start), A ++ hctr :: List.replicate (p₀ + 1) hz, hk1, R₀⟩ := by
+  intro A hA hAk R₀
+  have h1 : dropTM.run 1
+      ⟨(k + 1, DPh.start), a :: (A ++ hctr :: List.replicate p₀ hz), hk1, R₀⟩
+      = ⟨(k + 1, DPh.walk), A ++ hctr :: List.replicate p₀ hz, a, hk1 :: R₀⟩ := by
+    rw [show dropTM.run 1
+        ⟨(k + 1, DPh.start), a :: (A ++ hctr :: List.replicate p₀ hz), hk1, R₀⟩
+        = dropTM.step
+        ⟨(k + 1, DPh.start), a :: (A ++ hctr :: List.replicate p₀ hz), hk1, R₀⟩ from rfl]
+    rw [step_start (k + 1) (a :: (A ++ hctr :: List.replicate p₀ hz)) hk1 R₀ (by simp)]
+  have hArev : hctr ∉ A.reverse := by simpa using hA
+  have hAkrev : hk1 ∉ A.reverse := by simpa using hAk
+  have h2 := core_run (k + 1) p₀ a ha hak (Nat.succ_ne_zero k) A.reverse hArev hAkrev R₀
+  rw [List.reverse_reverse, Nat.succ_sub_one, List.length_reverse] at h2
+  rw [show 2 * A.length + 5 = 1 + (2 * A.length + 4) from by omega]
+  rw [TM.run_add (M := dropTM) 1 (2 * A.length + 4), h1, h2]
+
+/-- `m` 趟的步数（递推定义）：第 `j` 趟那时中间段长 `N - 1 - j + t`。 -/
+def iterSteps : ℕ → ℕ → ℕ → ℕ
+  | 0, _, _ => 0
+  | m + 1, N, t => (2 * ((N - 1) + t) + 5) + iterSteps m (N - 1) t
+
+theorem iterSteps_succ (m N t : ℕ) :
+    iterSteps (m + 1) N t = (2 * ((N - 1) + t) + 5) + iterSteps m (N - 1) t := rfl
+
+/-- **闭式**（无截断写法）：`m ≤ N` 时 `iterSteps m N t + m² = 2·m·(N+t) + 4m`。 -/
+theorem iterSteps_closed (m N t : ℕ) (h : m ≤ N) :
+    iterSteps m N t + m * m = 2 * (m * (N + t)) + 4 * m := by
+  induction m generalizing N with
+  | zero => simp [iterSteps]
+  | succ m ih =>
+    have hN : 1 ≤ N := by omega
+    have ih' := ih (N - 1) (by omega)
+    rw [iterSteps_succ]
+    have h1 : (m + 1) * (N + t) = m * ((N - 1) + t) + m + (N + t) := by
+      rw [Nat.succ_mul, show N + t = (N - 1) + t + 1 from by omega, Nat.mul_succ]
+    have h2 : (m + 1) * (m + 1) = m * m + (2 * m + 1) := by ring
+    rw [h1, h2]
+    omega
+
+theorem iter_run (k : ℕ) (A : List ΓH) (hA : hctr ∉ A) (hAk : hk1 ∉ A) :
+    ∀ (M : List ΓH), hctr ∉ M → hk1 ∉ M → ∀ (p₀ : ℕ) (R₀ : List ΓH),
+      dropTM.run (iterSteps M.length M.length A.length)
+        ⟨(k + M.length, DPh.start), M ++ (A ++ hctr :: List.replicate p₀ hz), hk1, R₀⟩
+      = ⟨(k, DPh.start), A ++ hctr :: List.replicate (p₀ + M.length) hz, hk1, R₀⟩ := by
+  intro M
+  induction M with
+  | nil =>
+    intro _ _ p₀ R₀
+    rfl
+  | cons a M' ih =>
+    intro hM hMk p₀ R₀
+    have ha : a ≠ hctr := fun h => hM (by simp [h])
+    have hak : a ≠ hk1 := fun h => hMk (by simp [h])
+    have hM' : hctr ∉ M' := fun h => hM (by simp [h])
+    have hMk' : hk1 ∉ M' := fun h => hMk (by simp [h])
+    have hA' : hctr ∉ M' ++ A := by
+      simp only [List.mem_append, not_or]; exact ⟨hM', hA⟩
+    have hAk' : hk1 ∉ M' ++ A := by
+      simp only [List.mem_append, not_or]; exact ⟨hMk', hAk⟩
+    have hstep := pass_run (k + M'.length) p₀ a ha hak (M' ++ A) hA' hAk' R₀
+    have hcost : iterSteps (M'.length + 1) (M'.length + 1) A.length
+        = (2 * (M' ++ A).length + 5) + iterSteps M'.length M'.length A.length := by
+      simp only [List.length_append, iterSteps_succ, Nat.add_sub_cancel]
+    rw [List.length_cons,
+      show k + (M'.length + 1) = (k + M'.length) + 1 from by omega]
+    rw [show (a :: M') ++ (A ++ hctr :: List.replicate p₀ hz)
+        = a :: ((M' ++ A) ++ hctr :: List.replicate p₀ hz) from by simp]
+    rw [hcost, TM.run_add (M := dropTM) (2 * (M' ++ A).length + 5)
+      (iterSteps M'.length M'.length A.length), hstep]
+    simpa [List.append_assoc, Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
+      using ih hM' hMk' (p₀ + 1) R₀
+
 end DropSegOut3
 end PvsNP
