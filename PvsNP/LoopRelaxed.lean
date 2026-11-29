@@ -42,7 +42,7 @@ namespace LoopRelaxed
 open TM
 open PvsNP.EnumLoop
 open PvsNP.RelaxedClean (TapeUp HomeUpTo CleanHaltsB' hdD tlL)
-open PvsNP.Count (pack inc incN)
+open PvsNP.Count (pack inc incN inc_true_split incN_length pack_append pack_replicate)
 
 variable {Qb : Type} [DecidableEq Qb]
 
@@ -82,6 +82,14 @@ theorem homeSlack_eq_homeAt_add {Q : Type} (q : Q) (bs : List Bool) :
       ⟨q, (homeAt q bs).left, (homeAt q bs).head, (homeAt q bs).right ++ [none]⟩ := by
   cases bs <;> rfl
 
+@[simp] theorem hdD_pack_nil : hdD none (pack ([] : List Bool)) = none := rfl
+
+@[simp] theorem hdD_pack_cons (b : Bool) (rest : List Bool) :
+    hdD none (pack (b :: rest)) = some b := rfl
+
+@[simp] theorem tlL_pack_cons (b : Bool) (rest : List Bool) :
+    tlL (pack (b :: rest)) = pack rest := rfl
+
 /-! ## §2 ① 内层机接受 → 计数器态 1（带子原样） -/
 
 /-- **① 交接（放松版）**：内层机在 `B.accept` 停下时，`loopTM` 一步进计数器态 1，
@@ -98,6 +106,101 @@ theorem loop_step_accept_relaxed (B : TM Qb (Option Bool)) (bs : List Bool)
   simp only at hst
   subst hst
   exact ⟨loop_step_accept B l a r, hT⟩
+
+/-! ## §3 ② 自增在「末尾多一格空白」的带子上照跑 -/
+
+/-- **溢出主链（放松版）**：`j` 个 1 之后是右端那格**多出来的空白**。
+与 `loop_overflow_chain` 的轨迹**逐字节相同**（越过最后一格本来就落在空白上），
+步数也一样 —— 这就是任务书点名要单验的「`countTM` 在放松带上不多走一步」。 -/
+theorem loop_overflow_chain_slack (B : TM Qb (Option Bool)) (L : List (Option Bool)) :
+    ∀ j : ℕ,
+      (loopTM B).run (j + 2) ⟨(Sum.inr 1 : Qb ⊕ Fin 6), L, some true,
+          List.replicate j (some true) ++ [none]⟩ =
+        ⟨(Sum.inr 2 : Qb ⊕ Fin 6), List.replicate (j + 1) (some false) ++ L, none, []⟩
+  | 0 => by simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+  | j + 1 => by
+    have hstep : (loopTM B).run 1 ⟨(Sum.inr 1 : Qb ⊕ Fin 6), L, some true,
+        List.replicate (j + 1) (some true) ++ [none]⟩ =
+        ⟨(Sum.inr 1 : Qb ⊕ Fin 6), some false :: L, some true,
+          List.replicate j (some true) ++ [none]⟩ := by
+      rw [List.replicate_succ, List.cons_append]
+      simp [TM.run, TM.step, TM.halted, loopTM, TM.move]
+    rw [show j + 1 + 2 = 1 + (j + 2) by omega, TM.run_add, hstep,
+      loop_overflow_chain_slack B (some false :: L) j]
+    simp [List.replicate_succ, List.cons_append, PvsNP.replicate_append_cons]
+
+/-- **② 自增保持放松形**：`c` 是「状态 1 + 放松回位形态」的带子，`inc bs = some s`，
+则 `2|bs|+6` 步内回到内层机起点，且带子仍是 `s` 的放松回位形态（末尾那一格空白保留）。
+
+证明不重放 `δ` 轨迹：`Count` 的自增引理对右带余项 `R` 任意，直接取
+`R := pack R'` 或 `R := pack R' ++ [none]` 即可。 -/
+theorem loop_inc_keeps_slack (B : TM Qb (Option Bool)) (bs s : List Bool)
+    (hinc : inc bs = some s) :
+    ∀ (c : Cfg (Qb ⊕ Fin 6) (Option Bool)), c.state = Sum.inr 1 → TapeUp c bs →
+      ∃ k, k ≤ 2 * bs.length + 6 ∧
+        ((loopTM B).run k c).state = Sum.inl B.start ∧ TapeUp ((loopTM B).run k c) s := by
+  intro c hst hT
+  obtain ⟨q, l, a, r⟩ := c
+  simp only at hst
+  subst hst
+  obtain ⟨hl, hhead, hdisj⟩ := hT
+  simp only at hl hhead hdisj
+  cases bs with
+  | nil => simp [inc] at hinc
+  | cons w rest =>
+    cases w with
+    | false =>
+      simp only [inc, Option.some.injEq] at hinc
+      subst hinc
+      subst hl
+      rw [hdD_pack_cons] at hhead
+      subst hhead
+      rw [tlL_pack_cons] at hdisj
+      refine ⟨4, by simp only [List.length_cons]; omega, ?_, ?_⟩
+      · rw [loop_cycle_zero]
+        rfl
+      · rw [loop_cycle_zero]
+        refine ⟨rfl, ?_, ?_⟩
+        · rw [hdD_pack_cons]
+          rfl
+        · rw [tlL_pack_cons]
+          exact hdisj
+    | true =>
+      obtain ⟨j, R', hR, hs⟩ := inc_true_split rest s hinc
+      subst hl
+      rw [hdD_pack_cons] at hhead
+      subst hhead
+      have hpk : pack rest = List.replicate j (some true) ++ some false :: pack R' := by
+        rw [hR, pack_append, pack_replicate]
+        rfl
+      have hpack_s : pack (false :: List.replicate j false ++ true :: R')
+          = some false :: (List.replicate j (some false) ++ some true :: pack R') := by
+        simp [pack, List.cons_append]
+      rw [tlL_pack_cons, hpk] at hdisj
+      rw [hs]
+      rcases hdisj with h1 | h2
+      · rw [h1]
+        refine ⟨2 * j + 6, ?_, ?_, ?_⟩
+        · rw [hR]; simp [List.length_append, List.length_replicate]; omega
+        · rw [loop_cycle_carry, List.replicate_succ, List.cons_append]
+          rfl
+        · rw [loop_cycle_carry, List.replicate_succ, List.cons_append]
+          refine ⟨rfl, ?_, Or.inl ?_⟩
+          · rw [hpack_s]
+            rfl
+          · rw [hpack_s]
+            rfl
+      · rw [h2, List.append_assoc, List.cons_append]
+        refine ⟨2 * j + 6, ?_, ?_, ?_⟩
+        · rw [hR]; simp [List.length_append, List.length_replicate]; omega
+        · rw [loop_cycle_carry, List.replicate_succ, List.cons_append]
+          rfl
+        · rw [loop_cycle_carry, List.replicate_succ, List.cons_append]
+          refine ⟨rfl, ?_, Or.inr ?_⟩
+          · rw [hpack_s]
+            rfl
+          · rw [hpack_s]
+            simp only [homeT, tlL, List.cons_append, List.append_assoc]
 
 end LoopRelaxed
 end PvsNP
