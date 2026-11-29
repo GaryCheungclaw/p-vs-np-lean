@@ -131,10 +131,25 @@ acc(·, padLen) 是 acc(·, 精确) 的**过近似**，反方向假
 | 5 `pspace_subset_oracleP_codeOracle2` **无条件** | **✗ 只有条件版** | `pspace_subset_oracleP_codeOracle2_of_prints` / `…_of_gap`（前提 = `∀ s, PrintsExactQuery s`）|
 | 6 `NOTES_L9B_PRINTER.md` | ✓ | 本文件 |
 
-**下一步最小的可交付**：把 `PrintsExactQueryAt s (fun n => n + 1)` 证出来（块长 `n+1`：输入块右端
-补一个非空白格，`Fin 3~5` 状态、~80 行），它 ⇒ `ExactQueryPrinter s` 对 `s.d = 1` 成立（**无条件**，
-虽然只是 `s.d=1` 切片）；同时把 `unary|x| ++ x` 前缀段的 `oseq` 拼接跑通——这一段一旦跑通，
-β 的 β3 就只剩换块长，整个 B 路线就只剩 β1/β2。
+**下一步最小的可交付**（本棒摸清的**最短**路径，省一天工）：
+
+1. **前缀段已经免费**：`Chain1.chain_emit_bits`（`PvsNP/Chain1.lean:173`，Γ₅）已经证出
+   「位块 `ys` → 缓冲 `1^{|ys|} ++ [false] ++ ys.map bitOf`」，就是 `unary |x| ++ x`，
+   出口形是 `⟨⟨⟨3, ys.reverse ++ [0], 0, []⟩, buf⟩`（头停在块后空白、块全在左带）。
+   **不需要重造**（本棒 §2 说「已证」就是它，不是 `queryChainOTM` 那一整条）。
+2. **预算段 = 在左带上再走一遍**：从那个出口往左走，每读一个非空白格发一个 `true`，
+   撞空白后再补 `K` 个 `true` + 一个 `false` ⇒ 缓冲多出 `unary (|x| + K)`。
+   一台 `Fin 6` 机器、遍历引理 `orun (|M|+1) ⟨⟨1, M ++ l, g, r⟩, pre⟩ = ⟨⟨1, l, 0, g :: M.reverse ++ r⟩, pre ++ 1^{|M|+1}⟩`
+   （对 `M` 归纳，~40 行）。取 `K = 1` 就是 `d = 1` 的精确预算 `|x| + 1`。
+3. **尾段免费**：`CodeEmit.codeEmit_run`（`CodeEmit.lean:108`）接 `codeTail s`。
+4. **空输入守卫**：`chain_emit_bits` 要 `ys ≠ []`；`x = []` 时整个查询串是常数
+   `[false] ++ [true] ++ [false] ++ codeTail s`，用 `codePrinterOTM` 那种「守卫态直接落」的写法补掉
+   （~60 行，参考 `CodePrinter.lean:50` 的 `δ` 第一支）。
+
+拼起来 ≈ **250–400 行**，产出 `PrintsExactQueryAt s (fun n => n + 1)`，于是
+**`ExactQueryPrinter s` 对 `s.d = 1` 无条件成立**（再由 §4 转成
+「弱口径 `O(n)` 空间见证的语言 ⊆ `P^{codeOracle2}`」这一条**真定理**，虽然只是切片）。
+一旦这条拼通，B 路线只剩「把 `n+1` 换成 `n^d+d`」⇒ 就是 §3 的 β1/β2（≡ 精确块）。
 
 ## 6. 施工记录
 
