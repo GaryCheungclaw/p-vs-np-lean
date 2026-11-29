@@ -556,3 +556,28 @@ upspaceOracle 走 Classical.choose 的任意满射 ⇒ tag oracle 非唯一（�
 + 「OTM 的 orun 调用内联成跑 U」组合引理 ⇒ ∀ j, DeciderExistsFor j。
 边界重申：query_space_unbounded 只打固定预算款（OracleAsk.lean:60/104），FlipAccept 无 D、无空间上界。
 零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；已存在 .lean 未改。
+
+──── T20（2026-11-29）· DeviceFull.lean ────
+PvsNP.DevFin.finTM / finEnc — TM Q Γ → TM (Fin k) (Fin K)（eQ : Q ≃ Fin k, eΓ : Γ ≃ Fin K）；格局逐格映射
+PvsNP.DevFin.finTM_halted_iff — halted (enc c) ↔ halted c（eQ.injective.eq_iff）
+PvsNP.DevFin.finTM_move — move 与 enc 交换（D.stay 时要求闭门：blank 一致内建）
+PvsNP.DevFin.finTM_step — step (enc c) = enc (step c)：设备层 sim 的「编码侧单步同步」
+PvsNP.DevFin.finEnc_init — enc (init x) = init x（init 的 [] / b::bs 两分支）
+PvsNP.DevFin.finEnc_run — run n (init x) 的编码同步（DevCodec.encode_run_init 直接套）
+PvsNP.DevFin.finTM_accept_iff — 接受性不变（DeviceLayer.hacc 的形状）
+PvsNP.DevFin.finTM_of_fintype — [Fintype Q] [Fintype Γ] 版（Fintype.equivFin）
+PvsNP.DevNoHalt.prefix_p1 / prefix_w / prefix_back — prefixTM 内部态全非停机（件3）
+PvsNP.DevNoHalt.shift_p1 / shift_c / shift_back — shiftOneTM 内部态全非停机（件3）
+PvsNP.DevFour.nextCfg — 段间重贴（换状态、带子照搬）
+PvsNP.DevFour.chain2 — 两段：n₁ 步 + 1 步接缝 + n₂ 步（segment_run_to_M₂ ∘ segment_run_right）
+PvsNP.DevFour.nested_run — 嵌套一层（左为 segmentTM，普通机当一台用）
+PvsNP.DevFour.fourTM — segment(segment(segment(M₁,M₂),M₃),M₄)，状态 (((Q₁⊕Q₂)⊕Q₃)⊕Q₄)
+PvsNP.DevFour.four_run — 4 段主定理：总步数 n₁+n₂+n₃+n₄+3（3 个 1 步接缝），终点 encR d₄
+PvsNP.DevFour.demoTM — 真实四段机（prefixTM, shiftOneTM, zoneTM2, loopTM）
+PvsNP.DevInstance.qFixed / qFixed_eval — 固定 q := X + C(2(t+1))，q.eval n = n + 2(t+1)（件4）
+PvsNP.DevInstance.deviceLayer_inst — DeviceLayer 实例（qFixed t 喂 deviceLayer_param）
+PvsNP.DevInstance.hsem_inst — HSem 实例（qFixed t 喂 hsem_from_param）
+判断：件1/件2/件3/件4 全成。残留（显式前提，非 sorry）：four_run 的两条 hNH₂/hNH₃
+（复合机沿途不停机）由 §2 逐态事实 + 「前段状态恒为 Sum.inl」轨迹归纳给出，尚未机械化；
+demoTM 各段入口带子由 nextCfg 传（语义串接不在本件范围）。
+零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 未改。
