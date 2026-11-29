@@ -104,3 +104,47 @@ L15b 负责 `d = 1`（`PvsNP/ExactBlockD1.lean`，本线不读、不改、不复
 ## 4. 施工记录
 
 （见文末，边做边补）
+
+### 2026-11-29 施工记录（本轮）
+
+**已成（`PvsNP/ExactBlockDn.lean`，gate EXIT=0、零 error、零 sorry，commit `1833425`）**
+
+- `powQs d = 3*d + 46`（`powC := 45` 固定相位 + `3d` 链 + 1 个 spare），状态分区：
+  `[0,d)` 左走链、`[d,2d)` 写 cnt 链、`[2d,2d+45)` 45 个固定相位、`[2d+45,3d+45)` 发 d 位链，
+  `pj d j` / `pEmitD d` 提供带界构造子；`powStep` 是相位转移表（0..44 已编号，NOTES 上文 §1）。
+- 字母表 `Γ₅ = Fin 5`（`c0` blank/`c1` mark/`cX` 已消费/`cH` 隔墙/`cC` 游标），与
+  `chain_emit_bits`、`codeEmitOTM` 同字母表 ⇒ 复合不需要 `reindex` 字母。
+- `emitPowTM d : OTM (Fin (3*d+46)) Γ₅`：`start = pj 1`（`sConvInit`；**守卫相位 `pj 0` 留给上层
+  复合判断 `x = []`，因为进入本机时头已在 `x` 右侧空白上，不能靠「头是 blank」判断空串**），
+  `accept = pj 41`、`reject = pj 42`、`ask = pj 40`。
+- **§5 左走链不变量（已证）**：`chainL_step`（任意 `q`，`q.val < d`，写回原符号左移、`l = []` 补空白）、
+  `chainL_aux`（`i + j ≤ d` ⇒ `orun j` 后 `l` 空、右边 `replicate j c0 ++ R`）。
+- **§6 写 cnt 链不变量（已证）**：`chainW_step`（`d ≤ q.val < 2d`、`q.val+1 < 2d`，写 `c1` 右移）、
+  `chainW_aux`（`i+j+1 ≤ d` ⇒ `orun j` 后 `l = replicate j c1 ++ l₀`、头 `c0`、右 `c0 :: R`）。
+  末步特例 `q.val + 1 = 2d` 走 `pj 3`（`sWallR`）——已写进 `emitPowTM.δ`，尚未单独立引理。
+- 关键手法（下轮照抄）：`Fin` 的界证明**不要**出现在会被 `rw` 重写的项里（否则 `rw` 报
+  「motive is not type correct」——`by omega` 的证明项会闭包住 `q`/`hq`）。做法：把 `< 3d+46`
+  的证明作为**显式变量** `hz` 传进引理；只在最后用 `Fin.ext (by simp only [Fin.val_mk]; omega)`
+  把两个 `Fin` 划等号。零步基例用
+  `congrArg (fun z => (⟨⟨z, l, c0, c0::R⟩, []⟩ : OCfg _ _)) (Fin.ext …)`。
+
+**未成（第 6 条未交付）—— 剩余工作精确清单**
+
+| 块 | 内容 | 估行 | 备注 |
+|---|---|---|---|
+| S | setup：`sConvInit`+`sConv` 把 `x` 全改 `c1` 左移到头，接 `chainL_aux (j=d,i=0)` + `chainW_aux (j=d,i=0)`（末步 `pj 3`） | 70 | 需要「左移到 blank」走路引理 |
+| W1-W5 | 五条走路引理（右到 blank / 右跨 blank 到非 blank / 右跨 `1` 到 blank / 右跨 `X` 到非 `X` / 左到 (blank∧左邻 blank)） | 5×20 | 与 §5/§6 同法：一步引理 + 归纳 |
+| T1 | **T 循环**（`T = X^j 1^{n-j}`：消耗一个 `1`、写到 `B` 前沿、`X→c1` 复原） | 100 | 核心难点，相位 12–35 |
+| T2 | **一轮**（A 有 `a` 格 ⇒ `B += n·a`、cnt 少一格） | 90 | 用 T1 |
+| T3 | **d 轮**（对 `d` 归纳 ⇒ `B = 1^{n^d}`） | 70 | 用 T2 |
+| E | emit 相位发 `m` 个 `true`（相位 36–39） | 50 | 简单走路 + `wr` |
+| B | OTM 级 branch（`x = []` 走 `1^d ++ [false] ++ codeTail s`） | 80 | 仓库只有 `TM.branch`，OTM 级要自建 |
+| P | `oseq` 复合 + `reindex` + 步数界 `C·(n+1)^{2d+4}` ⇒ `PrintsExactQueryAt` | 160 | 接 `ExactPrinter.lean` 条件版 |
+| F | `pspace_subset_oracleP_codeOracle2_general`（无条件） | 40 | P 之后一行 |
+
+合计约 **660 行**，全部机械（无新数学障碍）；本轮的机器定义 + 两条链不变量（§5/§6）是它们的地基，
+模式已验证可编译（同一套 `simp only [OTM.ostep, hh, hne3, if_false, OTM.plain, TM.step, hδ, hwr,
+Option.toList_none, List.append_nil]; rfl`）。
+
+**结论**：`d ≥ 2` 无根本障碍（不需要 `2^d` 个符号、不需要 `Fin d` 下标算术；`d` 只进状态数）；
+卡的是**工程量**（约 660 行走路/循环不变量），不是数学。第 5、6 条本轮**未交**，机器与不变量已就位。
