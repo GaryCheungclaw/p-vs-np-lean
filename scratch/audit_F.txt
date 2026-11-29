@@ -885,3 +885,14 @@ T33（RejectDecider.lean，lake env lean EXIT=0，0 error/0 sorryAx，公理 ⊆
 - 公理：overflow / no_output ⊆ {propext}；inr/prepend/run_layout ⊆ {propext, Quot.sound}；
   transfer_pad ⊆ {propext, Classical.choice, Quot.sound}。全部合法。
 - 剩余（不在本洞）：Q1⊕Q2 ≃ Fin 的重标号 = 洞#3 finitize；hspace/hbig 的实例化由真实机器各段空间界给。
+
+===== G7 · oracle 内联（2026-11-29）=====
+判定：`∀ A, SliceGapStrictFor A` 为假（已证 not_forall_sliceGapStrictFor）。
+- 依据：Relativization.lean:39-49（ostep 直接调 O，任意函数）；SpaceSim.lean:176-181（.slice 的 y 搜索有界，A 的答值不受限）；
+  SpaceSim.lean:64（acceptsInSpace = 有限燃料）；CodeOracleRoute.lean:99+81（codeOracle2 具体且 codeQuery 单射 ⇒ 可计算）。
+- 反例骨架：j₀ 使 enumDecider j₀ = queryOTM(X+3) ⇒ oracleSliceLang A j₀ X = testLang A；
+  任意 S ⊆ ℕ 编成 A_S ⇒ 若 SliceGapStrictFor A_S 则 S 被某台 SpaceDecider 判定 ⇒ SpaceDecider→Set ℕ 满射 ⇒ 违反 Cantor。
+- 正确形式：SliceGapStrictForO（SpaceDeciderWith A，OTM+空间账）或加 hA : ComputableOracle A。
+- 文件：PvsNP/OracleInline.lean（零 sorry；公理 [propext, Classical.choice, Quot.sound]，已 #print axioms 核）；
+  NOTES_G7_INLINE.md。
+- 结论：不要再去证「一条内联引理」——不存在；A = codeOracle2 需要的是编译器（审计 §4-4 一致版 stepHTM 先做，再 400-700 行）。
