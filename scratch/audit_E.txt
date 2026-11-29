@@ -270,3 +270,14 @@ seamThenEval_run — seamSh_run ▸ polyEvalTail_run：E 侧接缝入口 --(ns+2
 axioms: carry_run/back_run/tailShift_run/noHalt/tailFixThenAccept_run/seamShiftThenEval_run
         全 ⊆ [propext, Quot.sound, Classical.choice]；零 sorry 零 admit。
 未改任何已存在 .lean。
+
+=== E20 · hIter 缝合（2026-11-29）===
+新文件：PvsNP/IterStitch.lean（未改任何已存在 .lean）
+定理：cfH_eq_cfS / mulU_tailStitch_run（mulU 出口 → tailShift → 2 步 → accept，2|P|+3 步，零前提）
+      / mulU_tailStitch_halted / hIter_nil（hIter 的 T=[] 支 = 定理）
+      / polyEvalNoIter_run（hIter 去掉后的完整版，T=[] 支，零前提）
+      / tape_align_tailShift（tailShift 出口与 roundInT 入口整带相同，只差读头）/ iterStep_tail_count
+验证：lake env lean PvsNP/IterStitch.lean -> EXIT=0
+axioms: 全 ⊆ [propext, Quot.sound, Classical.choice]；零 sorry 零 admit。
+缺口（精确）：hIter 的 T≠[] 支差 4 条尾巴版闭式 —— mulU_run_tail / roundMove_run_tail ×2
+              / addU_run_tail / tmplReemit_run_tail；tailShift 只是 mulU 那一步的补丁。
