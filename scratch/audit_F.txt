@@ -101,3 +101,9 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
 - decide 小例 4 条：hangHalt 6 步 → acc；idleRej 6 步 → rej；askSingle 8 步 → ⟨inr 1, [], true, [true]⟩；5 步不停机。
 - 公理实测 ⊆ {propext, Quot.sound}（连 Classical.choice 都没用到）；零 sorry / 零 admit；未改任何既有 .lean。
 - 未做：多 ask 循环（hang 一次性，多次问要外层循环机）、SliceGap/CollapseFinal 接线、自指那步、|z|≤n^e+e 的出处。
+## F7 · AskLoop（askRound + askSingleDecider）
+- 新文件 PvsNP/AskLoop.lean：askRound=hangHalt.seq writeAnsAcc(accept=1)，askRound_run 步数 (t+1+(k+2)+(1+b+1))+1+1；askRound_space cells=1+|r'|
+- askSingleDecider = askRound.reindex eState 装进 SpaceDecider；askSingleDecider_run + asks 换名不改判定 + acceptsInSpaceBound_of_run + askSingleDecider_accepts
+- 公理：propext / Quot.sound / Classical.choice（无 sorryAx）
+- 发现：一轮把 ⟨[],a,r⟩ → ⟨[],ans,a::r⟩，多 ask 每圈 +1 格（N 圈 cells=1+|x|+N）
+- 剩：askRound_run_from（任意起始格局）→ N 圈循环；只需把三处 (M.init x) 换 c（机械换壳）
