@@ -329,3 +329,22 @@ j = k 逐字版：未做。剩：四台机（mulU/roundMove/addU/tmplReemit）�
 验证：lake env lean PvsNP/WalkTail.lean -> EXIT=0
 axioms: walkToTail_blank_run {propext, Quot.sound}; seamThenEval_blank_run {propext, Quot.sound, Classical.choice}
 零 sorry / 零 admit；只补了缺失的 BlankContract.olean，未改任何已存在 .lean。
+
+================================================================================
+E24 (PadExact.lean) · 「∃j≤k 收紧成 j=k」的裁定
+--------------------------------------------------------------------------------
+成：通用层 step_pad_eq / run_pad_exact / run_pad_exact_of_right_ne（任意 TM）
+    move_pad_{stay,left_cons,left_nil,right_cons} + move_pad_right_nil_zero（rfl）
+    机制：唯一掉格支 = right=[] ∧ δ=right ∧ ¬halted（pad 首格被当读头格吃掉）
+证伪：mulU / roundMove / tmplReemit 的 j=k 是 FALSE（decide 反例已落盘）
+    mulU_pad_exact_refute     : mulU(1,1)+hz^3  ≠ pad 精确
+    roundMove_pad_exact_refute: roundMove 1 (m=1)+hz^5 ≠ pad 精确
+成立：addU 不吃空白 → addU_pad_exact_decide（mulSteps... addSteps 1 1 + hz^3 = 精确）✅
+公式：len = len0 + max(0, k-e)，j = k - min(k,e)；实测 e: addU=0, mulU(1,1)=1, mulU(2,2)=4, roundMove=2
+差：
+ 1) addU 的 ∀i<addSteps,right≠[] 不变量（逐相读头位置，SeamShift peel1/back4 风格）→ 有了它
+    run_pad_exact_of_right_ne 一行落地
+ 2) seamThenEval_exact_run 依赖 1；且需先核 polyEvalFull 段是否 addU-型（若夹 mulU/roundMove 则逐字版本身是假）
+ 3) 可选：step_pad_count 累计 e → j = k - min k e（纯机械，40–60 分钟）
+验证：lake env lean PvsNP/PadExact.lean -> EXIT=0；axioms: 全 [propext]；零 sorry；未改已存在 .lean
+================================================================================
