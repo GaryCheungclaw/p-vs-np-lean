@@ -357,6 +357,8 @@ while True:
 | `tick_prefix` | `tickCfgJ d n j (b::bs) buf` → `⟨oQ24, [], cC, X^{d-1} ++ cH :: (tickP n j ++ (X^{b+1} ++ c1 :: r))⟩`，`r = X^{n-b-2} ++ odoSuf n bs` | `(b+1) + 1 + ((b+1) + \|tickW d n j\| + 2)` |
 | `tick_carry_step` | `tickCfgJ d n j ((n-1)::b₂::bs)` → `tickCfgJ d n (j+1) (b₂::bs)`（buf 不变，**不发 `true`**） | `3n+3` |
 | `tick_end_step` | `tickCfgJ d n j (b::bs) buf`，`b+1 < n` → `tickCfgJ d n 0 (0^j ++ (b+1)::bs) (buf ++ [true])` | `2b + j(n+1) + 2d + 6` |
+| `tick_carry_k` | `tickCfgJ d n j ((n-1)^k ++ b₂::bs)` → `tickCfgJ d n (j+k) (b₂::bs)`，`b₂ < n`（buf 不变） | `k*(3n+3)` |
+| `tick_one` | `tickCfgJ d n j ((n-1)^k ++ b::bs) buf`，`b+1 < n` → `tickCfgJ d n 0 (0^{j+k} ++ (b+1)::bs) (buf++[true])` | `k*(3n+3) + (2b + (j+k)(n+1) + 2d+6)` |
 | `tick_walkback` | `⟨oQ25, X^{b+1} ++ tickW d n j ++ [cC], c1, r⟩` → `⟨oQ24, [], cC, X^{d-1} ++ cH :: (tickP n j ++ (X^{b+1} ++ c1 :: r))⟩` | `(b+1) + \|tickW d n j\| + 2` |
 
 **注意 `tick_end_step` 的 buf**：每 tick 发一个 `true`，所以出口 buf 是 `buf ++ [true]`
@@ -386,8 +388,15 @@ while True:
 
 ### G.3 剩余缺口（精确下一棒）
 
-**(a) 进位链**（机械，induction on `k`，两个 `cases` 拆 `k` 的 0/succ
-判断第二格是 `n-1` 还是 `b`）：
+**(a) ~~进位链~~ 已完成**（`tick_carry_k`），**(b) 一整 tick 也已完成**（`tick_one`）。
+`tick_one` 的出口 `0^{j+k} ++ (b+1) :: bs` 正是 `odoInc` 的语义（首个 `< n-1` 位加一、
+前面各位归零），所以接下来只差把 `tick_one` 迭代 `n^d - odoVal n ds` 次：
+
+```
+theorem tick_loop (hn) (hd) (O) (t : ℕ) (ds) (hds : odoVal n ds + t = n ^ ds.length ...)
+```
+
+下面 (a)(b) 原文保留作说明：
 
 ```
 theorem tick_carry_k (hn : 2 ≤ n) (O) (j k b₂) (hb₂ : b₂ < n) (bs) (buf) :
