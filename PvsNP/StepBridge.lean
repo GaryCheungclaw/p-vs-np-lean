@@ -1066,5 +1066,202 @@ theorem toZ_run_state (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ z) (X : ΓL) (L
       rw [TM.run_of_halted toZ hh d, h] at h0
       exact absurd h0 (by decide)⟩
 
+
+/-! ## 7. 桥的入口 / 出口带子与串联 -/
+
+/-- 桥入口右文里 `x` 之前那一段（`toX` 要扫过的 `Ys`）：
+状态格尾 + `s` + （镜像格 + `A` 的格 + 头格）+ `o^k`。 -/
+def brY1 (W m k a : ℕ) (A : List (ℕ × Bool)) : List ΓL :=
+  (encCellW W m).tail
+    ++ s :: ((encCellW W m ++ encCellsW W A ++ encCellW W a) ++ List.replicate k o)
+
+/-- `x` 之后到槽段末尾（`toX` 的 `R`）。 -/
+def brR1 (W k : ℕ) (R6 : List ΓL) : List ΓL :=
+  List.replicate (W - (k + 2)) w ++ s :: (List.replicate (k + 1) o ++ z :: R6)
+
+/-- 桥入口右文：`oneStepOut` 的格区（`x` = 最后一格的标记位在最后）。 -/
+def brRin (W m k a : ℕ) (A : List (ℕ × Bool)) (R6 : List ΓL) : List ΓL :=
+  brY1 W m k a A ++ o :: x :: brR1 W k R6
+
+/-- 桥出口右文：`(a,false)→(a,true)`、`(k,true)→(k,false)` 两格标记位翻好。 -/
+def brRout (W m k a : ℕ) (A : List (ℕ × Bool)) (R6 : List ΓL) : List ΓL :=
+  (encCellW W m).tail
+    ++ s :: ((encCellW W m ++ encCellsW W A ++ encHeadW W a ++ encCellW W k)
+      ++ s :: (List.replicate (k + 1) o ++ z :: R6))
+
+/-- 桥的状态空间：`toX ⊕ toZ ⊕ navLpass ⊕ navLthenR`（嵌套 `Sum`，`seq` 的接线形）。 -/
+abbrev Qbr : Type := ((Fin 3 ⊕ Fin 3) ⊕ Fin 3) ⊕ Fin 3
+
+/-- **`bridge`**：`toX ▸ toZ ▸ navLpass ▸ navLthenR`。 -/
+def bridge : TM Qbr ΓL := ((toX.seq toZ).seq navLpass).seq navLthenR
+
+/-- 桥的入口配置（带形逐字 = `oneStepOut` 的带形）。 -/
+def bridgeIn (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) : Cfg Qbr ΓL :=
+  ⟨Sum.inl (Sum.inl (Sum.inl (0 : Fin 3))), s :: L, o, brRin W m k a A R6⟩
+
+/-- 桥的出口配置（带形逐字 = `oneStepIn` 的带形）。 -/
+def bridgeOut (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) : Cfg Qbr ΓL :=
+  ⟨Sum.inr (1 : Fin 3), s :: L, o, brRout W m k a A R6⟩
+
+/-! ### 7.1 编码的倒序：`w^m ++ 标记 :: o^(v+1)` -/
+
+/-- 定宽格子的倒序。 -/
+theorem encCellW_reverse (W v : ℕ) :
+    (encCellW W v).reverse
+      = List.replicate (W - (v + 2)) w ++ z :: List.replicate (v + 1) o := by
+  simp [encCellW, List.reverse_append, List.reverse_replicate]
+
+/-- 定宽头格的倒序。 -/
+theorem encHeadW_reverse (W v : ℕ) :
+    (encHeadW W v).reverse
+      = List.replicate (W - (v + 2)) w ++ x :: List.replicate (v + 1) o := by
+  simp [encHeadW, List.reverse_append, List.reverse_replicate]
+
+/-- `o^(n+1) = o :: o^n`。 -/
+theorem replicate_o_succ (n : ℕ) : List.replicate (n + 1) o = o :: List.replicate n o := by
+  simp [List.replicate_succ]
+
+/-- `o^n` 里没有 `x`。 -/
+theorem rep_o_ne_x (n : ℕ) : ∀ c ∈ List.replicate n o, c ≠ x := by
+  intro c hc
+  rw [(List.mem_replicate.mp hc).2]
+  decide
+
+/-- `o^n` 里没有 `z`。 -/
+theorem rep_o_ne_z (n : ℕ) : ∀ c ∈ List.replicate n o, c ≠ z := by
+  intro c hc
+  rw [(List.mem_replicate.mp hc).2]
+  decide
+
+/-- `w^n` 里没有 `z`。 -/
+theorem rep_w_ne_z (n : ℕ) : ∀ c ∈ List.replicate n w, c ≠ z := by
+  intro c hc
+  rw [(List.mem_replicate.mp hc).2]
+  decide
+
+/-- `s ≠ x`。 -/
+theorem g_s_ne_x : (s : ΓL) ≠ x := by decide
+
+/-- `w` 里没有 `s`。 -/
+theorem rep_w_ne_s' (n : ℕ) : ∀ c ∈ List.replicate n w, c ≠ s := by
+  intro c hc
+  rw [(List.mem_replicate.mp hc).2]
+  decide
+
+/-- `w` 里没有 `x`。 -/
+theorem rep_w_ne_x' (n : ℕ) : ∀ c ∈ List.replicate n w, c ≠ x := by
+  intro c hc
+  rw [(List.mem_replicate.mp hc).2]
+  decide
+
+/-- `o` 里没有 `s`。 -/
+theorem rep_o_ne_s' (n : ℕ) : ∀ c ∈ List.replicate n o, c ≠ s := by
+  intro c hc
+  rw [(List.mem_replicate.mp hc).2]
+  decide
+
+/-- `o ≠ x`。 -/
+theorem g_o_ne_x : (o : ΓL) ≠ x := by decide
+
+/-- 定宽格子里没有 `x`。 -/
+theorem encCellW_ne_x' (W v : ℕ) : ∀ c ∈ encCellW W v, c ≠ x := by
+  intro c hc
+  simp only [encCellW, List.mem_append, List.mem_cons] at hc
+  rcases hc with h | h | h
+  · rw [(List.mem_replicate.mp h).2]; decide
+  · rw [h]; decide
+  · rw [(List.mem_replicate.mp h).2]; decide
+
+/-- 定宽格子里没有 `s`。 -/
+theorem encCellW_ne_s' (W v : ℕ) : ∀ c ∈ encCellW W v, c ≠ s := by
+  intro c hc
+  simp only [encCellW, List.mem_append, List.mem_cons] at hc
+  rcases hc with h | h | h
+  · rw [(List.mem_replicate.mp h).2]; decide
+  · rw [h]; decide
+  · rw [(List.mem_replicate.mp h).2]; decide
+
+/-- 头格里没有 `s`。 -/
+theorem encHeadW_ne_s' (W v : ℕ) : ∀ c ∈ encHeadW W v, c ≠ s := by
+  intro c hc
+  simp only [encHeadW, List.mem_append, List.mem_cons] at hc
+  rcases hc with h | h | h
+  · rw [(List.mem_replicate.mp h).2]; decide
+  · rw [h]; decide
+  · rw [(List.mem_replicate.mp h).2]; decide
+
+/-- 格区里没有 `s`。 -/
+theorem encCellsW_ne_s' (W : ℕ) : ∀ (vs : List (ℕ × Bool)), ∀ c ∈ encCellsW W vs, c ≠ s := by
+  intro vs
+  induction vs with
+  | nil => intro c hc; simp [encCellsW] at hc
+  | cons p vs ih =>
+    obtain ⟨v, b⟩ := p
+    cases b
+    · intro c hc
+      simp only [encCellsW, Bool.false_eq_true, if_false, List.mem_append] at hc
+      rcases hc with h | h
+      · exact encCellW_ne_s' W v c h
+      · exact ih c h
+    · intro c hc
+      simp only [encCellsW, if_true, List.mem_append] at hc
+      rcases hc with h | h
+      · exact encHeadW_ne_s' W v c h
+      · exact ih c h
+
+/-- 全 `false` 的格区里没有 `x`。 -/
+theorem encCellsW_ne_x_false (W : ℕ) (vs : List (ℕ × Bool)) (hv : ∀ p ∈ vs, p.2 = false) :
+    ∀ c ∈ encCellsW W vs, c ≠ x := by
+  induction vs with
+  | nil => intro c hc; simp [encCellsW] at hc
+  | cons p vs ih =>
+    obtain ⟨v, b⟩ := p
+    cases b
+    · intro c hc
+      simp only [encCellsW, Bool.false_eq_true, if_false, List.mem_append] at hc
+      rcases hc with h | h
+      · exact encCellW_ne_x' W v c h
+      · exact ih (fun q hq => hv q (List.mem_cons_of_mem _ hq)) c h
+    · intro c hc
+      have hbad : ((v, true) : ℕ × Bool).2 = false := hv _ (by simp)
+      exact absurd hbad (by simp)
+
+/-- 拼接保「没有 `x`」。 -/
+theorem app_ne_x {l1 l2 : List ΓL} (h1 : ∀ c ∈ l1, c ≠ x) (h2 : ∀ c ∈ l2, c ≠ x) :
+    ∀ c ∈ l1 ++ l2, c ≠ x := by
+  intro c hc
+  rcases List.mem_append.mp hc with h | h
+  · exact h1 c h
+  · exact h2 c h
+
+/-- `::` 保「没有 `x`」。 -/
+theorem cons_ne_x {a : ΓL} {l : List ΓL} (ha : a ≠ x) (h : ∀ c ∈ l, c ≠ x) :
+    ∀ c ∈ a :: l, c ≠ x := by
+  intro c hc
+  rcases List.mem_cons.mp hc with rfl | hc
+  · exact ha
+  · exact h c hc
+
+/-- `brY1` 里没有 `x`（`A` 全 `false`、状态格/头格都是 `encCellW`）。 -/
+theorem brY1_ne_x (W m k a : ℕ) (A : List (ℕ × Bool)) (hA : ∀ p ∈ A, p.2 = false) :
+    ∀ c ∈ brY1 W m k a A, c ≠ x := by
+  have h1 : ∀ c ∈ (encCellW W m).tail, c ≠ x :=
+    fun c hc => encCellW_ne_x' W m c (List.mem_of_mem_tail hc)
+  have h2 : ∀ c ∈ (encCellW W m ++ encCellsW W A ++ encCellW W a), c ≠ x :=
+    app_ne_x (app_ne_x (encCellW_ne_x' W m) (encCellsW_ne_x_false W A hA))
+      (encCellW_ne_x' W a)
+  have h3 : ∀ c ∈ List.replicate k o, c ≠ x := rep_o_ne_x k
+  have h4 : ∀ c ∈ s :: ((encCellW W m ++ encCellsW W A ++ encCellW W a) ++ List.replicate k o),
+      c ≠ x := cons_ne_x g_s_ne_x (app_ne_x h2 h3)
+  exact app_ne_x h1 h4
+
+/-- **桥第 1 段**（`toX`）：把最后一格的 `x` 收成 `z`。 -/
+theorem brP1 (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
+    (hA : ∀ p ∈ A, p.2 = false) :
+    toX.run ((brY1 W m k a A).length + 3) ⟨(0 : Fin 3), s :: L, o, brRin W m k a A R6⟩
+      = ⟨(1 : Fin 3), (brY1 W m k a A).reverse ++ o :: (s :: L), o, z :: brR1 W k R6⟩ :=
+  toX_run (brY1 W m k a A) (brY1_ne_x W m k a A hA) o (by decide) (s :: L) o (by decide)
+    (brR1 W k R6)
+
 end StepBridge
 end PvsNP
