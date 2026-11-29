@@ -465,3 +465,6 @@ CrossR.lean 全绿（EXIT=0；#print axioms: crossR_run / rm2_out_eq_crossR_in /
 === D38（SingleFull3）===
 成了：rmRδ / rmR（accept=1000+c, reject=1001+c —— 999/998 在 c≥988 会撞上 11+c，无条件版必须 c-依赖）；
       rmR_zero / rmR_eq / rmRδ_lt / rmR_step_le / rmR_run_le / rmR_ne_acc（全绿）。
+rm_exit_avoid 绿（scan_part / emit_part / approach_part / back_part 四段 + 按 j 分段拆 run_add）；
+      公理：rm_exit_avoid = [propext, Quot.sound]；rmR_ne_acc = [propext, Classical.choice, Quot.sound]；
+      lake env lean PvsNP/SingleFull3.lean → EXIT=0；olean 也已 -o 生成。
