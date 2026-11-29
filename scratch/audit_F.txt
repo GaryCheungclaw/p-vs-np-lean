@@ -71,3 +71,13 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
 - askSpace_poly：∃ d' c', ∀n≥1, … ≤ c'·n^d'，取 d'=max d (e·D), c'=1+d+(e+1)^D+D（显式）。
 - 公理实测 ⊆ {propext, Quot.sound, Classical.choice}；零 sorry / 零 admit。
 - 未做：具体子机（Restores 归位的构造义务）、D=0 退化界、Ctl.after 载荷（不许）、SliceGap 接线（不许）。
+
+## F5（2026-11-29）· `PvsNP/AskDecider.lean`
+- askDecider：hang M ask S 经 TM.reindex(eState) 装进现成 SpaceDecider（k=card(Fin k⊕Ctl(Fin sk))=k+sk+3, m, d）。
+- deriving instance Fintype for AskHang.Ctl（不改原文件）；eState = Fintype.equivFin。
+- askDecider_accepts：内层 T 步内不进 ask ⇒ acceptsInSpaceBound 逐位相同（acceptsInSpaceBound_reindex + runInSpace_mirror 归纳 + Sum.inl.injEq）。绿。
+- askDecider_run：问 ask 时 t+1+(k+2)+(1+b+1) 步落 ⟨e(inr after), [], blank, r'⟩（吃 AskWriteBack.hang_run_st + reindex_init/run）。绿。
+- askDecider_space：cells = 1+|r'|（精确、一条带），|r'|≤n^e+e ⇒ ≤ spaceCoef d e D · n^spaceDeg d e D（吃 AskSpace.space_bound，F4 显式界 d'=max d (e·D)、c'=1+d+(e+1)^D+D）。绿。
+- 公理实测三条主定理 ⊆ {propext, Quot.sound, Classical.choice}；零 sorry / 零 admit。
+- 未做：三段压成一台（hang 停在非停机 Ctl.after，seq 第二段永不启动 ⇒ 留 hangHalt 给下一棒）；写回仍语句层面；多 ask 循环；SliceGap/CollapseFinal；自指。
+- 查询长 |z|≤n^e+e 是调用方假设（检测段/子机给），本棒不证。
