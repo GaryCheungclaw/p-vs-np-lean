@@ -347,3 +347,17 @@ decide：取块 1 步 / 取块不误停 / 融合一拍 a=n=c=1 → roundIn 2 1 [
 编译错 6 条：LeftStream 无 olean→改 import StreamPark+CoeffPerRound+HornerIter；rw[TM.run]→拆 step_state；roundIn_left 需先证 cfH_left；countHw 需 if_neg hz_ne_hw + Nat.zero_add；连拍 ←fuseIn_eq_roundIn 改 conv_lhs；hz_rep_cons 显式括号
 验证：lake env lean PvsNP/FuseFetch.lean → 0 error（仅 if_neg 弃用 warning）；零 sorry/admit
 剩：①真状态表的「左→右跨空白搬块」相（现 fuseTM 是复合=iterStep）②fuseSteps 物理步数对齐 ③块界标在块之后的入口变体
+
+== D27（CrossMove：左→右跨空白搬块，真状态表）==
+新文件 PvsNP/CrossMove.lean（未改任何已有 .lean），lake env lean → 0 error，零 sorry/admit
+机器 crossTM：5 态（0 近端走空白撞 hz 交付 hk1 / 1 深走撞 hw 擦成 hz 回头 / 2 右行带 hk1 回位 / 3 finalize 洗 hk1→hw / 4 回位；accept=reject=5，0..4 不停）
+单步引理 13 条（stepA_hd/hk1/hz, stepB_hz/hw, stepC_hz/hk1/hd, stepD_hk1/hd/hz, stepE_hw/hz）+ move_state
+走带引理 6 条（walk0 0/hk1；walkB 1/hz；walkC_hz 2/hz；walkC_hk1 2/hk1；walkD 3/hk1→hw；walkE 4/hw）
+  踩坑：①cに注意——右行引理必须把「右带」写成 K ++ hd :: T（K 归纳），否则 move.right 在符号 K 上卡住
+        ②walkD 的右带累积是 hw^len（不是 K.reverse），要用 replicate + rep_append_cons
+        ③show 模式里 k+2 与 k+1+1 非 defeq：统一写 run (n+1+1) 或改列表归纳
+        ④Fin 10 字面量等式 simp 不自动判定：显式传 hw_ne_hk1 / hz_ne_hk1
+delta_lt（q<5 → δ 状态<5）+ run_lt + cross_noHalt（不误停）
+decide：d=2,c=1（ferry 7 + fin 4）/ d=3,c=1（ferry 9 + fin 4）/ d=2,c=2（ferry 16 + fin 6）→ 块搬到近端、格数不变
+步数（诚实）：ferry j = 2j+2d+3；c 条 = c²+2cd+2c；finalize = 2c+2；总 = c²+2cd+4c+2 = O(c²+cd)
+剩：①一般 j/d 的 ferry 定理（相序已定，见 NOTES_D27_CROSS.md §4 表；障碍只剩 eraseWalk 的 append 形状）②singleTM 单状态表合并（相表 + 状态数估计）③d=1 的省一步变体
