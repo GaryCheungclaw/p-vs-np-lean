@@ -49,3 +49,15 @@ PvsNP.UniformStepAlign.payload_align —— 右带载荷逐字对齐（right）�
 PvsNP.UniformStepAlign.payload_stay_align —— 同上（stay，头标留在本格）
 PvsNP.UniformStepAlign.payload_left_align —— 同上（left，头标在左邻格 w）
 PvsNP.UniformStepAlign.align_exit_tape —— 出口带串逐字一致：新 stepFetch 出口 = 旧 stepHTM 出口（前提 BL.length=n+q'+1 与尾巴 hw::regionRight = trace++hd::rest）
+PvsNP.SegOut3.segOut3TM —— o 块段 → 状态段搬运机（状态 0..6，只有 6 停；长度全在带上，状态不烧计数）
+PvsNP.SegOut3.scanMark —— 通用扫块：a+1 格 σ 全改写成 ρ，读头回到块后一格
+PvsNP.SegOut3.retPrev —— 阶段 5 右行 cells 再撞 hs（不含最后停机那步）
+PvsNP.SegOut3.segOut3_run_pre —— 停机前一步：srcSeg q q' (n+1) 跑 2(n+1)+2q+2q'+9 → ⟨5, entryL (n+2) q q', hs⟩
+PvsNP.SegOut3.segOut3_run_succ —— 主定理：跑 2(n+1)+2q+2q'+10 → ⟨6, entryL (n+2) q q', hs⟩（出口逐字）
+PvsNP.SegOut3.segOut3_noHalt —— 整段 2(n+1)+2q+2q'+10 步内状态恒 ≠ 6（真证）
+PvsNP.SegOut3.noHaltG_iff_state —— halted c ↔ c.state = 6（唯一停机态）
+PvsNP.FetchPhaseNoHalt.skipMul_noHalt_gen —— skipMul 全程不停机（左带尾巴任意）
+PvsNP.FetchPhaseNoHalt.fetchPhase_noHalt —— fetch3H 整段闸门：cntSteps+skipSteps+1+((q'+1)+(g'+1)+(dcode+1)) 步内状态 ≠ fetchHalt
+PvsNP.FetchPhaseNoHalt.stepFetch_noHalt_right —— 整步不停机（right）
+PvsNP.FetchPhaseNoHalt.stepFetch_noHalt_stay —— 整步不停机（stay）
+PvsNP.FetchPhaseNoHalt.stepFetch_noHalt_left —— 整步不停机（left）
