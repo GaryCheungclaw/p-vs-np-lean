@@ -163,5 +163,181 @@ theorem refixTM_width (c : Code) (w : ℕ)
   simp [PvsNP.UniversalSim.Cfg.width, List.length_reverse, List.length_map]
   omega
 
+/-! ## §2 行相位：`q` 行 `a` 项 = 项串上跳 `q·m + a` 项
+
+**设计（与 S2 §2.5 方案 (a) 的差别，写清）**：S2 建议「行计数器 `k+3` 状态」。
+这里用一条**更省证明**、状态数**仍是多项式**的等价路线：行相位**并入项相位**。
+理由：代码 `rows.flatten` 的项串里，第 `q` 行第 `a` 项正好是第 `q·m + a` 项
+（每行恰好 `m` 项，项间隔一格空白），所以「走到第 q 行」=「整条项串上跳 `q·m` 项」。
+于是**不需要第二台机**：`fetchTM (k*m)` 直接服务（状态数 `2km+27` 而非 `2m+k+33`；
+`k·m ≤ (k+m)²/4`，仍是多项式）。好处是行相位证明**零成本**：直接用 S2 的 `skipItems_go`。 -/
+
+/-- 行块串：各行项串首尾相接（行与行之间自然只有一格空白，因为每项自带一格）。 -/
+def rowsCells (w : ℕ) (rows : List (List Ent)) : List (Option Bool) :=
+  (rows.map (itemsCells w)).flatten
+
+theorem rowsCells_cons (w : ℕ) (r : List Ent) (rows : List (List Ent)) :
+    rowsCells w (r :: rows) = itemsCells w r ++ rowsCells w rows := by
+  simp [rowsCells, List.flatten_cons]
+
+/-- **行块串 = 整条项串**。 -/
+theorem rowsCells_eq (w : ℕ) (rows : List (List Ent)) :
+    rowsCells w rows = itemsCells w rows.flatten := by
+  induction rows with
+  | nil => simp [rowsCells, itemsCells]
+  | cons r rs ih =>
+      rw [rowsCells_cons, ih, ← itemsCells_append, List.flatten_cons]
+
+/-- 每行恰好 `m` 项时，`rows.flatten` 的长度 = `k·m`。 -/
+theorem flatten_length (rows : List (List Ent)) (m : ℕ)
+    (h : ∀ r ∈ rows, r.length = m) :
+    rows.flatten.length = rows.length * m := by
+  induction rows with
+  | nil => simp
+  | cons r rs ih =>
+      rw [List.flatten_cons, List.length_append, h r (by simp),
+        ih (fun x hx => h x (by simp [hx])), List.length_cons]
+      ring
+
+/-- 行块串总长 = `k·m·(3w+1)`。 -/
+theorem rowsCells_length (w : ℕ) (rows : List (List Ent)) (m : ℕ)
+    (h : ∀ r ∈ rows, r.length = m) (hfit : ∀ r ∈ rows, ∀ e ∈ r, EntFits w e) :
+    (rowsCells w rows).length = rows.length * m * (3 * w + 1) := by
+  rw [rowsCells_eq, itemsCells_length w rows.flatten
+    (by intro e he
+        obtain ⟨r, hr, her⟩ := List.mem_flatten.mp he
+        exact hfit r hr e her), flatten_length rows m h]
+
+/-- **第 `q·m + a` 项 = 第 `q` 行第 `a` 项**（`flatten` 的下标分解，`getElem?` 版：
+`Option` 形式不用带长度证明，好 rewrite）。 -/
+theorem flatten_get? (rows : List (List Ent)) (m : ℕ) (h : ∀ r ∈ rows, r.length = m)
+    (q a : ℕ) (hq : q < rows.length) (ha : a < m) :
+    rows.flatten[q * m + a]? = (rows[q])[a]? := by
+  induction rows generalizing q with
+  | nil => simp at hq
+  | cons r rs ih =>
+      have hrl : r.length = m := h r (by simp)
+      rw [List.flatten_cons]
+      cases q with
+      | zero =>
+          simp only [Nat.zero_mul, Nat.zero_add, List.getElem_cons_zero]
+          rw [List.getElem?_append_left (by omega)]
+      | succ q =>
+          have hidx : (q + 1) * m + a = r.length + (q * m + a) := by rw [hrl]; ring
+          rw [hidx, List.getElem_cons_succ, List.getElem?_append_right (by omega),
+            show r.length + (q * m + a) - r.length = q * m + a from by omega,
+            ih (fun x hx => h x (by simp [hx])) q (by simpa using hq)]
+
+/-! ### §2.1 整条项串取指机 `codeWalkTM`（= `fetchTM (k·m)`） -/
+
+/-- 整条项串取指机：状态数 `2·(k·m)+27`（S2 `fetchTM` 在 `m := k·m` 的实例）。 -/
+def codeWalkTM (k m : ℕ) : TM (Fin (2 * (k * m) + 27)) (Option Bool) := fetchTM (k * m)
+
+/-- **取指（整条项串）**：从第 0 项首格、状态 `3+i` 出发，走 `i·(3w+1)+1` 步，
+停在第 `i` 项首格（第 `i` 项 = 第 `q` 行第 `a` 项，当 `i = q·m+a`）。 -/
+theorem codeWalk_run (k m : ℕ) (w i : ℕ) (hi : i ≤ k * m) (items : List Ent)
+    (hfit : ∀ e ∈ items, EntFits w e) (hlen : i < items.length)
+    (l : List (Option Bool)) (c : Option Bool) (r : List (Option Bool))
+    (hcells : itemsCells w items = c :: r) :
+    ∃ (c' : Option Bool) (r' : List (Option Bool)),
+      itemsCells w (items.drop i) = c' :: r' ∧
+      (codeWalkTM k m).run (i * (3 * w + 1) + 1)
+          ⟨⟨3 + i, by omega⟩, l, c, r⟩
+        = ⟨⟨1, by omega⟩, (itemsCells w (items.take i)).reverse ++ l, c', r'⟩ :=
+  fetchTM_run (k * m) i hi w items hfit hlen l c r hcells
+
+/-- **行相位**：从第 0 行首项出发，跳 `q` 整行（共 `q·m` 项），
+走 `(q·m)·(3w+1)+1` 步停在第 `q` 行首项首格。 -/
+theorem skipRows_run {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ)
+    (hw1 : k + 1 < w) (hw2 : m + 1 < w) (hw3 : 3 < w)
+    (hm : 0 < m) (q : ℕ) (hq : q < k)
+    (l : List (Option Bool)) (c : Option Bool) (r : List (Option Bool))
+    (hcells : rowsCells w (codeOf M).rows = c :: r) :
+    ∃ (c' : Option Bool) (r' : List (Option Bool)),
+      itemsCells w (((codeOf M).rows.flatten).drop (q * m)) = c' :: r' ∧
+      (codeWalkTM k m).run ((q * m) * (3 * w + 1) + 1)
+          ⟨⟨3 + q * m, by
+              have hle : q * m ≤ k * m := Nat.mul_le_mul_right m (Nat.le_of_lt hq)
+              omega⟩, l, c, r⟩
+        = ⟨⟨1, by omega⟩,
+            (itemsCells w (((codeOf M).rows.flatten).take (q * m))).reverse ++ l, c', r'⟩ := by
+  have hrowslen : (codeOf M).rows.length = k := codeOf_wellFormed M
+  have hrows : ∀ r ∈ (codeOf M).rows, r.length = m := by
+    intro r hr
+    obtain ⟨q', hq'⟩ := List.mem_ofFn.mp hr
+    rw [← hq', List.length_ofFn]
+  have hfit : ∀ e ∈ (codeOf M).rows.flatten, EntFits w e := by
+    intro e he
+    obtain ⟨r, hr, her⟩ := List.mem_flatten.mp he
+    obtain ⟨q', hq'⟩ := List.mem_ofFn.mp hr
+    rw [← hq'] at her
+    exact rowItems_fits M q' w hw1 hw2 hw3 e her
+  have hlen : q * m < (codeOf M).rows.flatten.length := by
+    rw [flatten_length _ m hrows, hrowslen]
+    nlinarith
+  have hcells' : itemsCells w (codeOf M).rows.flatten = c :: r := by
+    rw [← rowsCells_eq]; exact hcells
+  have hcont := codeWalk_run k m w (q * m) (Nat.mul_le_mul_right m (Nat.le_of_lt hq))
+    _ hfit hlen l c r hcells'
+  obtain ⟨c', r', hdrop, hrun⟩ := hcont
+  exact ⟨c', r', hdrop, hrun⟩
+
+/-- 整条项串的每项都装得进 `w`。 -/
+theorem codeItems_fits {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ)
+    (hw1 : k + 1 < w) (hw2 : m + 1 < w) (hw3 : 3 < w) :
+    ∀ e ∈ (codeOf M).rows.flatten, EntFits w e := by
+  intro e he
+  obtain ⟨r, hr, her⟩ := List.mem_flatten.mp he
+  obtain ⟨q', hq'⟩ := List.mem_ofFn.mp hr
+  rw [← hq'] at her
+  exact rowItems_fits M q' w hw1 hw2 hw3 e her
+
+/-- `flatten` 第 `q·m+a` 项就是 `entryOf M q a`（`getElem?` 形式）。 -/
+theorem codeItems_get? {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m) :
+    (codeOf M).rows.flatten[(q : ℕ) * m + (a : ℕ)]? = some (entryOf M q a) := by
+  have hrowslen : (codeOf M).rows.length = k := codeOf_wellFormed M
+  have hrows : ∀ r ∈ (codeOf M).rows, r.length = m := by
+    intro r hr
+    obtain ⟨q', hq'⟩ := List.mem_ofFn.mp hr
+    rw [← hq', List.length_ofFn]
+  rw [flatten_get? _ m hrows (q : ℕ) (a : ℕ) (by rw [hrowslen]; exact q.isLt) a.isLt]
+  rw [show ((codeOf M).rows)[(q : ℕ)] = rowItems M q from List.getElem_ofFn ..]
+  rw [show rowItems M q = List.ofFn (fun a : Fin m => entryOf M q a) from rfl,
+    List.getElem?_ofFn, dite_eq_left a.isLt]
+
+/-- `flatten` 第 `q·m+a` 项就是 `entryOf M q a`（`get` 形式）。 -/
+theorem codeItems_get {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m)
+    (hlen : (q : ℕ) * m + (a : ℕ) < (codeOf M).rows.flatten.length) :
+    (codeOf M).rows.flatten.get ⟨(q : ℕ) * m + (a : ℕ), hlen⟩ = entryOf M q a := by
+  have h := codeItems_get? M q a
+  rw [List.getElem?_eq_getElem (h := hlen)] at h
+  exact Option.some.inj h
+
+/-- 整条项串 `drop (q·m+a)` 的长度账（取指用）。 -/
+theorem codeItems_index_lt {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m)
+    (hm : 0 < m) (ha : (a : ℕ) + 1 ≤ m) :
+    (q : ℕ) * m + (a : ℕ) < (codeOf M).rows.flatten.length := by
+  have hrows : ∀ r ∈ (codeOf M).rows, r.length = m := by
+    intro r hr
+    obtain ⟨q', hq'⟩ := List.mem_ofFn.mp hr
+    rw [← hq', List.length_ofFn]
+  rw [flatten_length _ m hrows, codeOf_wellFormed]
+  show (q : ℕ) * m + (a : ℕ) < k * m
+  have h2 : ((q : ℕ) + 1) * m ≤ k * m := Nat.mul_le_mul_right m (by have := q.isLt; omega)
+  nlinarith
+
+/-- **取指的语义（整条项串）**：停在第 `q·m+a` 项首格时，定宽解码器读出 `entryOf M q a`。 -/
+theorem codeWalk_entry {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ)
+    (hw1 : k + 1 < w) (hw2 : m + 1 < w) (hw3 : 3 < w) (hm : 0 < m)
+    (q : Fin k) (a : Fin m) :
+    readEntW w (deOption (itemsCells w
+        (((codeOf M).rows.flatten).drop ((q : ℕ) * m + (a : ℕ)))))
+      = some (entryOf M q a,
+          false :: deOption (itemsCells w
+            (((codeOf M).rows.flatten).drop ((q : ℕ) * m + (a : ℕ) + 1)))) := by
+  have hlen := codeItems_index_lt M q a hm (by have := a.isLt; omega)
+  rw [itemsCells_readEntW w _ (codeItems_fits M w hw1 hw2 hw3) _ hlen,
+    codeItems_get M q a hlen]
+
 end UnivFinS3
 end PvsNP
