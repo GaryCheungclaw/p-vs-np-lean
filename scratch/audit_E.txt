@@ -394,3 +394,13 @@ axioms: [propext, choice, Quot.sound]
   预计 150–250 行。拿到后 Eiter 三段闭式化 ⇒ cntFull 可算，seam 定理不动。
 验收：lake env lean PvsNP/PadCountMulU.lean → EXIT=0
 ================================================================================
+================================================================================
+E27 完成（2026-11-29）：mulU_cnt 解析证明 全绿
+  PvsNP/MulUCnt.lean（1239 行，25 定理，零 sorry/admit）
+  lake env lean PvsNP/MulUCnt.lean → EXIT=0
+  #print axioms PvsNP.MulUCnt.mulU_cnt → [propext, Classical.choice, Quot.sound]
+  结论：cnt mulU (mulSteps a b) (roundIn a b L) = a*b（a=0 / b=0 均已处理）
+  结构：phase0=0 · 每轮 1(pre_walk)+(a-1)(inner_step)+0(reset)=a ⇒ b 轮 = a*b · finalize=0
+  提交：6014a07
+  剩余（需授权，要动 PadCountMulU.lean）：Eiter 三段闭式化 / cntFull 写成显式 a*n
+    （不动旧文件的替代路径见 NOTES_E27_MULUCNT.md §5(a)）
