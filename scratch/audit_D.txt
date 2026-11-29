@@ -1,0 +1,10 @@
+PvsNP.EnumChainFull.move_padded — TM.move 保持「只差远端空白」的带子关系（六个方向/边界）
+PvsNP.EnumChainFull.move_state — TM.move 不改状态
+PvsNP.EnumChainFull.step_padded — 单步保持 PaddedTape 且状态相同（状态可用等式对齐）
+PvsNP.EnumChainFull.run_padded — 任意步数保持 PaddedTape 且状态相同
+PvsNP.EnumChainFull.init_tap_eq — 两台 inp=some 的机在同一输入上 TM.init 带子逐字相同
+PvsNP.EnumChainFull.chainFront_accept_iff — (前端 ▸ 整链) 从 TM.init x 起接受 ⟺ 存在长度 mOf x 的被拒候选（双向，步数 p x + 1 + N）
+PvsNP.EnumChainFull.idAccTM_front — 零步直通机满足 ChainFront 接口（接口非空）
+PvsNP.EnumChainFull.chainFront_nonvacuous — 非空性推论：输入即编码时复合机接受 ⟺ 存在被拒候选
+PvsNP.EnumChainFull.closeTM_Bpar_one_accept — decide 真跑：closeTM Bpar 在 m=1 上 19 步接受
+PvsNP.EnumChainFull.loopTM_Bpar_one_step5 — decide 真跑：枚举机同一候选 5 步进自增态
