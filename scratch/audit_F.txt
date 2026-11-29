@@ -581,3 +581,14 @@ PvsNP.DevInstance.hsem_inst — HSem 实例（qFixed t 喂 hsem_from_param）
 （复合机沿途不停机）由 §2 逐态事实 + 「前段状态恒为 Sum.inl」轨迹归纳给出，尚未机械化；
 demoTM 各段入口带子由 nextCfg 传（语义串接不在本件范围）。
 零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 未改。
+
+=== T23 · 2026-11-29 · PvsNP/FourNoHalt.lean（单文件 `lake env lean` EXIT=0） ===
+segment_noHalt : ∀ j < n₁+1+n₂, ¬ (segmentTM M₁ M₂).halted ((segmentTM M₁ M₂).run j (encL c₁))
+  ← h1 / hn / h2；三段拆分（j≤n₁ | j=n₁+1+k），omega + run_add + segment_run_to_M₂ + halted_inr
+four_run' : 4 段 n₁+n₂+n₃+n₄+3 步，hNH₂/hNH₃ 自动（= segment_noHalt 两次）——无条件
+three_run : 3 段 2 接缝 n₁+n₂+n₃+2 步（prefix ▸ zone ▸ loop，shiftOneTM 冗余：prefix_zone_entry 0 步）
+threeTM / three_steps : 结构机 + 步数重排
+Tfour_steps / deviceLayer_inst' / hsem_inst' : T := Tp + LoopBudget 作定义，hT 不再当假设
+axioms: segment_noHalt/four_run'/three_run ⊆ {propext, Quot.sound}；实例 ⊆ {propext, Classical.choice, Quot.sound}
+零 sorry/admit；未改任何既有 .lean
+残留(可选): 3 段↔4 段整机落点等价（状态重贴 + 轨迹归纳）；demoTM/threeTM 语义串接
