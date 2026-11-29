@@ -623,3 +623,19 @@ PvsNP.UniversalSim.width_eq_of_home_reach — 到达 homeAt accept s ⇒ 沿途�
 FlipAccept 障碍：homeAt 与 start 同宽度 + 宽度单调 ⇒ 轨迹上不能走进新格 ⇒ 机器读不到输入末端；
   拟证 flipAccept_ignores_extension（FlipAccept B j ⇒ ∀ s, OtmAccept j s），缺一条同步引理（Cfg.cellAt，估 150–250 行）。
 零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
+
+== T25 (SyncLemma.lean) ==
+PvsNP.SyncLemma.Cfg.cellR_append_of_lt / cellR_append_add / cellL_append — 窗口读取（right[k]? / left[k]?）在追加下的三条读数引理
+PvsNP.SyncLemma.step_ahead — 宽度一步不变 ⇒ AheadBy（状态/左边/头符号相同、右边只多接 γ）一步后仍成立（唯一破口「right=[] 还右移」被宽度+1排掉）
+PvsNP.SyncLemma.run_ahead — 宽度恒 W 的 t 步轨迹上 AheadBy 保持
+PvsNP.SyncLemma.sync_prefix — s≠[] 且 t 步到家 ⇒ 前 t 步每一步都 AheadBy (extra.map some)（**同步引理**成）
+PvsNP.SyncLemma.home_reach_extension — 能回家 ⇒ s++extra 上同步数也能回家（同一 t）
+PvsNP.SyncLemma.flipAccept_not_otmAccept_extension — FlipAccept B j ⇒ ¬OtmAccept j s → ¬OtmAccept j (s++extra)（s≠[]）
+PvsNP.SyncLemma.flipAccept_otmAccept_prefix_closed — 等价正面式：OtmAccept j (s++extra) → OtmAccept j s
+PvsNP.SyncLemma.flipAccept_attains_true / flipAccept_attains_false — OtmAccept 恒真（永不接受机）/ 恒假（立刻接受机）时 FlipAccept 都有机器见证
+PvsNP.SyncLemma.hflip_shape_not_refuted — 两条打包
+判断：sync_prefix ✅；flipAccept_ignores_extension（T22 拟证的 ∀s A s）❌ **拟证方向是假的** ——
+  s++extra 的出口 homeAt accept (s++extra) 的 right 本来就多一格（homeAt_append），
+  「状态到 accept + 带子只多接一段」＝已经到家（eq_homeAt_of_ahead）。hflip 形状未被宽度/同步引理否掉；
+  真正白送的只有 OtmAccept 的前缀封闭（A(s++extra) → A(s)）。若要否掉 hflip 需 OtmAccept 非前缀封闭实例（机器工程）或改 init 形状。
+零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
