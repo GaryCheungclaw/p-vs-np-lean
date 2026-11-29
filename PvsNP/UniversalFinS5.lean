@@ -131,6 +131,14 @@ theorem seq_space {k1 k2 : ℕ} (M : TM (Fin k1) (Option Bool)) (N : TM (Fin k2)
   rw [seq_run M N hbl c c' hrun hM hacc s hN]
   rfl
 
+/-- `TM.move` 的带子部分只取决于 `blank`：两台 `blank` 相同的机器搬法一致。 -/
+theorem move_congr_blank {Γ Q Q' : Type} (M : TM Q Γ) (M' : TM Q' Γ) (hb : M.blank = M'.blank)
+    (s : Q) (s' : Q') (l : List Γ) (a : Γ) (r : List Γ) (d : Dir) :
+    (M.move s l a r d).left = (M'.move s' l a r d).left ∧
+      (M.move s l a r d).head = (M'.move s' l a r d).head ∧
+      (M.move s l a r d).right = (M'.move s' l a r d).right := by
+  cases d <;> cases l <;> cases r <;> simp [TM.move, hb]
+
 /-! ## §2 `writeHeadCell`：头格改写 -/
 
 /-- 一般的「改一格」：把 `A ++ a :: B` 的第 `|A|` 格换成 `a'`。 -/
@@ -162,6 +170,206 @@ theorem writeHeadCell {w q : ℕ} (h : q + 1 ≤ w)
   rw [fixedStateCode_split]
   have hlen := stateBlock_blank_lrev_length h lrev
   rw [← hlen, overwrite_at, ← fixedStateCode_split]
+
+/-! ## §3 `simStepTM`：一台真机（相位 + 计数器）
+
+状态 = `(相位, 内层状态, 计数器)`：
+* 相位 `0..4`：**每一步都按 `copySpanTM w` 的 `copyD` 走**，计数器计数；
+  计数器满 `w(2d+1)` 步就进位到下一相位（进位**不额外花步**：进位与最后一格搬运是同一步）；
+* 相位 `5`：一步移头（`moveHeadTM` 的 `δ`，内层状态给方向码），然后回相位 `0`。
+
+于是「一个模拟步」= `5·w(2d+1) + 1` 步 = 第 4 段的 `simStepSteps w d`。
+-/
+
+/-- 一段搬运的步数：`w(2d+1)`（`w` 格 × 一回合 `2d+1` 步）。 -/
+def passSteps (w d : ℕ) : ℕ := w * (2 * d + 1)
+
+/-- 复合机的状态空间。 -/
+abbrev SimState (w d : ℕ) := Fin 6 × Fin (3 * w + 5) × Fin (passSteps w d + 1)
+
+/-- 复合机的起点状态 `(0, 0, 0)`。 -/
+def simStart (w d : ℕ) : SimState w d := (⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩)
+
+/-- **搬运机的「不看停机」一步**：直接按 `copyD` 走。 -/
+def copyFreeStep (w : ℕ) (c : Cfg (Fin (3 * w + 5)) (Option Bool)) :
+    Cfg (Fin (3 * w + 5)) (Option Bool) :=
+  (copySpanTM w).move (copyD w (c.state : ℕ) c.head).1 c.left (copyD w (c.state : ℕ) c.head).2.1
+    c.right (copyD w (c.state : ℕ) c.head).2.2
+
+/-- 未停机时，「不看停机的一步」= 真的一步。 -/
+theorem copyFreeStep_eq_step {w : ℕ} {c : Cfg (Fin (3 * w + 5)) (Option Bool)}
+    (h : ¬ (copySpanTM w).halted c) :
+    copyFreeStep w c = (copySpanTM w).step c := by
+  obtain ⟨s, l, a, r⟩ := c
+  unfold copyFreeStep TM.step
+  rw [ite_eq_right h]
+  simp only [copySpanTM]
+
+/-- 搬运机的「不看停机」`t` 步（`copySpanTM` 从不违逆这条时 = 它自己的 `run`）。 -/
+theorem copyFreeStep_run {w : ℕ} (t : ℕ) (c : Cfg (Fin (3 * w + 5)) (Option Bool))
+    (h : ∀ i < t, ¬ (copySpanTM w).halted ((copySpanTM w).run i c)) :
+    ((copyFreeStep w)^[t] c) = (copySpanTM w).run t c := by
+  induction t generalizing c with
+  | zero => rfl
+  | succ t ih =>
+    rw [Function.iterate_succ_apply, copyFreeStep_eq_step (w := w) (c := c) (h 0 (by omega))]
+    exact ih ((copySpanTM w).step c) (fun i hi => h (i + 1) (by omega))
+
+/-- **移头机的一步**（内层状态 `s : Fin (3w+5)` 的**数值**给方向码 `dirOfCode`）。 -/
+def moveFreeStep (w : ℕ) (c : Cfg (Fin (3 * w + 5)) (Option Bool)) :
+    Cfg (Fin (3 * w + 5)) (Option Bool) :=
+  (copySpanTM w).move ⟨0, by omega⟩ c.left c.head c.right (dirOfCode (c.state : ℕ))
+
+/-- 复合机状态的具体构造（`Fin` 的证明项交给调用方 `omega`）。 -/
+def mkSim (w d p s c : ℕ) (hp : p < 6) (hs : s < 3 * w + 5)
+    (hc : c < passSteps w d + 1) : SimState w d := (⟨p, hp⟩, ⟨s, hs⟩, ⟨c, hc⟩)
+
+/-- 复合机在**数值坐标**上的转移（避开 `Fin` 投影的化简麻烦）。 -/
+def simDeltaN (w d p s c : ℕ) (a : Option Bool) : SimState w d × Option Bool × Dir :=
+  if hp : p < 5 then
+    let t := copyD w s a
+    if hc : c + 1 < passSteps w d then
+      ((mkSim w d p t.1 (c + 1) (by omega) (by omega) (by omega)), t.2.1, t.2.2)
+    else
+      ((mkSim w d (p + 1) t.1 0 (by omega) (by omega) (by omega)), t.2.1, t.2.2)
+  else
+    ((mkSim w d 0 0 0 (by omega) (by omega) (by omega)), a, dirOfCode s)
+
+/-- 复合机的转移函数。 -/
+def simDelta (w d : ℕ) : SimState w d → Option Bool → SimState w d × Option Bool × Dir :=
+  fun q a => simDeltaN w d (q.1 : ℕ) (q.2.1 : ℕ) (q.2.2 : ℕ) a
+
+/-- **整步机器**：五次定宽搬运 + 一步移头。状态数 `6 · (3w+5) · (w(2d+1)+1)`。 -/
+def simStepTM (w d : ℕ) (hwd : 6 ≤ 3 * w + 5) : TM (SimState w d) (Option Bool) where
+  start := simStart w d
+  accept := (⟨5, by omega⟩, ⟨2, by omega⟩, ⟨0, by omega⟩)
+  reject := (⟨5, by omega⟩, ⟨3, by omega⟩, ⟨0, by omega⟩)
+  blank := none
+  inp := some
+  δ := simDelta w d
+
+/-- **状态总数**：`6 · (3w+5) · (w(2d+1)+1)`。 -/
+theorem simStepTM_states (w d : ℕ) :
+    Fintype.card (SimState w d) = 6 * (3 * w + 5) * (passSteps w d + 1) := by
+  rw [Fintype.card_prod, Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, Fintype.card_fin]
+  simp [passSteps]
+  ring
+
+/-- 相位 `< 5` 的状态不是停机态（接受/拒绝态都在相位 `5`）。 -/
+theorem simStep_not_halted {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
+    {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5) (hc : c < passSteps w d + 1)
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
+    ¬ (simStepTM w d hwd).halted ⟨mkSim w d p s c (by omega) hs hc, l, a, r⟩ := by
+  rintro (h | h) <;>
+    · have h2 := congrArg (fun x : SimState w d => (x.1 : ℕ)) h
+      simp only [simStepTM, mkSim] at h2
+      omega
+
+/-- 复合机在搬运相位（计数器还剩）的 `δ`。 -/
+theorem simStep_delta_lt {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5)
+    (hc : c + 1 < passSteps w d) (a : Option Bool) :
+    (simStepTM w d hwd).δ
+        (mkSim w d p s c (by omega) hs (by omega)) a
+      = ((⟨p, by omega⟩, (copyD w s a).1, ⟨c + 1, by omega⟩), (copyD w s a).2.1,
+          (copyD w s a).2.2) := by
+  simp only [simStepTM, simDelta]
+  unfold simDeltaN mkSim
+  simp only [dite_eq_left hp, dite_eq_left hc]
+
+/-- 复合机在搬运相位（计数器满）的 `δ`：进位。 -/
+theorem simStep_delta_wrap {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5)
+    (hc : c + 1 = passSteps w d) (a : Option Bool) :
+    (simStepTM w d hwd).δ
+        (mkSim w d p s c (by omega) hs (by omega)) a
+      = ((⟨p + 1, by omega⟩, (copyD w s a).1, ⟨0, by omega⟩), (copyD w s a).2.1,
+          (copyD w s a).2.2) := by
+  simp only [simStepTM, simDelta]
+  unfold simDeltaN mkSim
+  simp only [dite_eq_left hp,
+    dite_eq_right (show ¬ (c + 1 < passSteps w d) from by omega)]
+
+/-- 复合机在移头相位的 `δ`：一步移头，回相位 `0`。 -/
+theorem simStep_delta_move {w d : ℕ} (hwd : 6 ≤ 3 * w + 5) {s c : ℕ} (hs : s < 3 * w + 5)
+    (hc : c < passSteps w d + 1) (a : Option Bool) :
+    (simStepTM w d hwd).δ
+        (mkSim w d 5 s c (by omega) hs hc) a
+      = ((⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩), a, dirOfCode s) := by
+  simp only [simStepTM, simDelta]
+  unfold simDeltaN mkSim
+  simp only [dite_eq_right (show ¬ (5 < 5) from by omega)]
+
+/-- `TM.move` 不改状态。 -/
+theorem move_state {Q Γ : Type} (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ) (r : List Γ) (d : Dir) :
+    (M.move s l a r d).state = s := by
+  cases d <;> cases l <;> cases r <;> rfl
+
+/-- **搬运相位的一步**（计数器还剩）：一步 = `copyFreeStep` 一步，计数器 +1。 -/
+theorem simStep_copy_lt {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
+    {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5) (hc : c + 1 < passSteps w d)
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
+    (simStepTM w d hwd).step ⟨mkSim w d p s c (by omega) hs (by omega), l, a, r⟩
+      = ⟨(⟨p, by omega⟩, (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).state, ⟨c + 1, by omega⟩),
+          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).left,
+          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).head,
+          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).right⟩ := by
+  unfold TM.step
+  rw [ite_eq_right (simStep_not_halted hwd hp hs (by omega) l a r), simStep_delta_lt hwd hp hs hc a]
+  dsimp only
+  refine PvsNP.UnivFinS3.cfg_ext ?_ ?_ ?_ ?_
+  · rw [move_state]
+    simp [copyFreeStep, move_state]
+  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p, by omega⟩, (copyD w s a).1, ⟨c + 1, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).1
+  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p, by omega⟩, (copyD w s a).1, ⟨c + 1, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).2.1
+  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p, by omega⟩, (copyD w s a).1, ⟨c + 1, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).2.2
+
+/-- **搬运相位的最后一步**：计数器满 ⇒ 同一步进位到下一相位，计数器归零。 -/
+theorem simStep_copy_wrap {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
+    {p s c : ℕ} (hp : p < 5) (hs : s < 3 * w + 5) (hc : c + 1 = passSteps w d)
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
+    (simStepTM w d hwd).step ⟨mkSim w d p s c (by omega) hs (by omega), l, a, r⟩
+      = ⟨(⟨p + 1, by omega⟩, (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).state, ⟨0, by omega⟩),
+          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).left,
+          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).head,
+          (copyFreeStep w ⟨⟨s, hs⟩, l, a, r⟩).right⟩ := by
+  unfold TM.step
+  rw [ite_eq_right (simStep_not_halted hwd hp hs (by omega) l a r), simStep_delta_wrap hwd hp hs hc a]
+  dsimp only
+  refine PvsNP.UnivFinS3.cfg_ext ?_ ?_ ?_ ?_
+  · rw [move_state]
+    simp [copyFreeStep, move_state]
+  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p + 1, by omega⟩, (copyD w s a).1, ⟨0, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).1
+  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p + 1, by omega⟩, (copyD w s a).1, ⟨0, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).2.1
+  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨p + 1, by omega⟩, (copyD w s a).1, ⟨0, by omega⟩) ((copyD w s a).1) l ((copyD w s a).2.1) r ((copyD w s a).2.2)).2.2
+
+/-- **移头相位的一步**：一步 = `moveFreeStep`，然后回相位 `0`（计数器归零）。
+`hs2`/`hs3` 排除「正好撞上接受/拒绝态」的两个内层值。 -/
+theorem simStep_move {w d : ℕ} (hwd : 6 ≤ 3 * w + 5)
+    {s c : ℕ} (hs : s < 3 * w + 5) (hc : c < passSteps w d + 1)
+    (hs2 : s ≠ 2) (hs3 : s ≠ 3)
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
+    (simStepTM w d hwd).step ⟨mkSim w d 5 s c (by omega) hs hc, l, a, r⟩
+      = ⟨(⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩),
+          ((copySpanTM w).move ⟨0, by omega⟩ l a r (dirOfCode s)).left,
+          ((copySpanTM w).move ⟨0, by omega⟩ l a r (dirOfCode s)).head,
+          ((copySpanTM w).move ⟨0, by omega⟩ l a r (dirOfCode s)).right⟩ := by
+  unfold TM.step
+  have hnh : ¬ (simStepTM w d hwd).halted
+      ⟨mkSim w d 5 s c (by omega) hs hc, l, a, r⟩ := by
+    rintro (h | h)
+    · have h2 := congrArg (fun x : SimState w d => (x.2.1 : ℕ)) h
+      simp only [simStepTM, mkSim] at h2
+      exact hs2 h2
+    · have h2 := congrArg (fun x : SimState w d => (x.2.1 : ℕ)) h
+      simp only [simStepTM, mkSim] at h2
+      exact hs3 h2
+  rw [ite_eq_right hnh, simStep_delta_move hwd hs hc a]
+  dsimp only
+  refine PvsNP.UnivFinS3.cfg_ext ?_ ?_ ?_ ?_
+  · rw [move_state]
+  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩) (⟨0, by omega⟩) l a r (dirOfCode s)).1
+  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩) (⟨0, by omega⟩) l a r (dirOfCode s)).2.1
+  · simpa [copyFreeStep] using (move_congr_blank (simStepTM w d hwd) (copySpanTM w) rfl (⟨0, by omega⟩, ⟨0, by omega⟩, ⟨0, by omega⟩) (⟨0, by omega⟩) l a r (dirOfCode s)).2.2
+
 
 end UnivFinS5
 end PvsNP
