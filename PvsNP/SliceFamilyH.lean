@@ -180,6 +180,69 @@ theorem run_walkLne {N : ℕ} {M : TM (Fin N) (Option Bool)} (q q' : Fin N) (Z :
     rw [ih L' a (h :: R) ha hpre']
     simp
 
+/-! ## 1. 站 `H` 第一段 `opn`：`1^n ↦ 1^n Z`
+
+右行扫过一元令牌块（只读不写），到空白格写栅栏 `Z = some false`，随即接受。
+状态：`0` = 右行扫 `1`；`1` = 接受（写完栅栏就进这里）；`2` 闲置；`3` 拒绝。
+跑 `pre.length + 2` 步（`pre` = 头下首个 `1` 之后的令牌块）。 -/
+
+/-- `opn` 真机（`Fin 4`，字母表 `Option Bool`）。 -/
+def opnTM : TM (Fin 4) (Option Bool) where
+  start := 0
+  accept := 1
+  reject := 3
+  blank := none
+  inp := some
+  δ := fun q g =>
+    if q = 0 then (if g = oo then (0, oo, Dir.right) else (1, zz, Dir.stay))
+    else (q, g, Dir.stay)
+
+theorem opnTM_δ0 : opnTM.δ 0 oo = (0, oo, Dir.right) := by simp [opnTM]
+
+theorem opnTM_δ0' {g : Option Bool} (hg : g ≠ oo) :
+    opnTM.δ 0 g = (1, zz, Dir.stay) := by simp [opnTM, hg]
+
+/-- 右行扫过整块令牌：`pre.length + 1` 步后头落空白格，左边积出 `pre.reverse ++ oo :: L`。 -/
+theorem opnTM_walk (L pre : List (Option Bool)) (hpre : ∀ g ∈ pre, g = oo) :
+    opnTM.run (pre.length + 1) ⟨0, L, oo, pre⟩
+      = ⟨0, pre.reverse ++ oo :: L, none, []⟩ := by
+  induction pre generalizing L with
+  | nil =>
+    have h1 : opnTM.step ⟨0, L, oo, ([] : List (Option Bool))⟩ = ⟨0, oo :: L, none, []⟩ := by
+      simp [TM.step, TM.halted, opnTM, TM.move]
+    rw [show ([].length : ℕ) + 1 = 1 by simp, run_one, h1]
+    simp
+  | cons a pre ih =>
+    obtain ⟨ha, hpre'⟩ := List.forall_mem_cons.mp hpre
+    subst ha
+    have h1 : opnTM.step ⟨0, L, oo, oo :: pre⟩ = ⟨0, oo :: L, oo, pre⟩ := by
+      simp [TM.step, TM.halted, opnTM, TM.move]
+    rw [show (oo :: pre).length + 1 = 1 + (pre.length + 1) by
+        simp only [List.length_cons]; omega,
+      TM.run_add, run_one, h1]
+    simpa [List.reverse_cons, List.singleton_append, List.append_assoc] using ih (oo :: L) hpre'
+
+/-- `opn` 的出口：`pre.length + 2` 步后接受、带子是 `1^n Z`（头在栅栏上）。 -/
+theorem opnTM_run (L pre : List (Option Bool)) (hpre : ∀ g ∈ pre, g = oo) :
+    opnTM.run (pre.length + 2) ⟨0, L, oo, pre⟩
+      = ⟨1, pre.reverse ++ oo :: L, zz, []⟩ := by
+  have hw := opnTM_walk L pre hpre
+  have hs1 : opnTM.step ⟨0, pre.reverse ++ oo :: L, none, []⟩
+      = ⟨1, pre.reverse ++ oo :: L, zz, []⟩ := by
+    simp [TM.step, TM.halted, opnTM, TM.move, oo]
+  rw [show pre.length + 2 = (pre.length + 1) + 1 by omega,
+    TM.run_add opnTM (pre.length + 1) 1, hw, run_one, hs1]
+
+/-- `opn` 的倒数第二步还没停机（`Station.safe` 靠 `safe_of_not_halted_pred` 只需这一条）。 -/
+theorem opnTM_notHalted (L pre : List (Option Bool)) (hpre : ∀ g ∈ pre, g = oo) :
+    ¬ opnTM.halted (opnTM.run (pre.length + 1) ⟨0, L, oo, pre⟩) := by
+  rw [opnTM_walk L pre hpre]
+  simp [TM.halted, opnTM]
+
+/-- 令牌块里的符号都是 `1`。 -/
+theorem mem_replicate_oo {n : ℕ} {g : Option Bool} (hg : g ∈ List.replicate n oo) : g = oo :=
+  (List.mem_replicate.mp hg).2
+
 /-- 「第 `p-1` 步没停机」⇒ 之前都不停机（`Station.safe` 的廉价入口）。 -/
 theorem safe_of_not_halted_pred {Q : Type} [DecidableEq Q] {M : TM Q (Option Bool)}
     {In : ℕ → Triple} {p : ℕ → ℕ}
@@ -195,6 +258,27 @@ theorem safe_of_not_halted_pred {Q : Type} [DecidableEq Q] {M : TM Q (Option Boo
   have hle : j ≤ p n - 1 := by omega
   have := TM.not_halted_run_le M hle (h n)
   exact (not_or.mp this : _)
+
+/-- **`opn` 的 `Station` 实例**：`In n = 1^{n+1}`（头在首个 `1`）、`Out n = 1^{n+1} Z`、`p n = n + 2`。
+入口靠 `ofTap start` 就是字面格局；安全面走 `safe_of_not_halted_pred`（只需倒数第二步没停机）。 -/
+theorem opnStation :
+    Station opnTM (fun n => ⟨[], oo, List.replicate n oo⟩)
+      (fun n => ⟨List.replicate (n + 1) oo, zz, []⟩) (fun n => n + 2) where
+  blank_none := rfl
+  exit := by
+    intro n
+    refine ⟨List.replicate n oo ++ [oo], zz, [], ?_, ?_⟩
+    · simpa [ofTap, opnTM] using
+        opnTM_run ([] : List (Option Bool)) (List.replicate n oo) (fun g hg => mem_replicate_oo hg)
+    · refine ⟨rfl, 0, 0, ?_, by simp⟩
+      simp [List.replicate_add, List.replicate_one]
+  safe := by
+    refine safe_of_not_halted_pred (M := opnTM)
+      (In := fun n => ⟨[], oo, List.replicate n oo⟩) (p := fun n => n + 2) ?_
+    intro n
+    rw [show n + 2 - 1 = n + 1 by omega]
+    simpa [ofTap, opnTM, List.length_replicate] using
+      opnTM_notHalted [] (List.replicate n oo) (fun g hg => mem_replicate_oo hg)
 
 end SliceFamilyH
 end PvsNP
