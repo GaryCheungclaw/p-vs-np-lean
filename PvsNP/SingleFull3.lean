@@ -281,5 +281,238 @@ theorem rm_exit_avoid (c an : ℕ) (P' : List ΓH) :
             (j - (an + 1 + c + (c + 1))) (Or.inr rfl) hk2]
         omega
 
+
+/-! ## 4. `rmR` 与 `roundMove` 的 run 对齐（相二/相四都要） -/
+
+/-- 相内状态从 `≥ 9` 出发，`rmδ` 的输出要么是 `0`，要么 `≥ 9`。 -/
+theorem rmδ_ge_or_zero (c q : ℕ) (g : ΓH) (hq : 9 ≤ q) :
+    (PvsNP.RoundMove.rmδ c q g).1 = 0 ∨ 9 ≤ (PvsNP.RoundMove.rmδ c q g).1 := by
+  unfold PvsNP.RoundMove.rmδ
+  by_cases h9 : q = 9
+  · simp only [h9, if_true]
+    split <;> (try split) <;> simp_all <;> omega
+  · simp only [h9, if_false]
+    by_cases h10 : q < 10
+    · simp only [h10, if_true]; simp
+    · simp only [h10, if_false]
+      by_cases hc : q < 10 + c
+      · simp only [hc, if_true]; split <;> simp_all <;> omega
+      · simp only [hc, if_false]
+        by_cases hf : q = 10 + c
+        · simp only [hf, if_true]; split <;> simp_all <;> omega
+        · simp only [hf, if_false]
+          by_cases hwq : q = 11 + c
+          · simp only [hwq, if_true]
+            split <;> (try split) <;> (try split) <;> simp_all <;> omega
+          · simp only [hwq, if_false]; simp
+
+/-- `roundMove` 从状态 `9` 出发，任意步都不会落到 accept `1` / reject `2`。 -/
+theorem rm_run_ne12 (c : ℕ) (X : Cfg ℕ ΓH) (hX : X.state = 9) (j : ℕ) :
+    ((PvsNP.RoundMove.roundMove c).run j X).state ≠ 1
+      ∧ ((PvsNP.RoundMove.roundMove c).run j X).state ≠ 2 := by
+  induction j with
+  | zero =>
+    rw [show (PvsNP.RoundMove.roundMove c).run 0 X = X from rfl]
+    omega
+  | succ j ih =>
+    rw [TM.run_add (m := j)]
+    show ((PvsNP.RoundMove.roundMove c).step ((PvsNP.RoundMove.roundMove c).run j X)).state ≠ 1
+      ∧ ((PvsNP.RoundMove.roundMove c).step ((PvsNP.RoundMove.roundMove c).run j X)).state ≠ 2
+    have hacc : (PvsNP.RoundMove.roundMove c).accept = 1 := rfl
+    have hrej : (PvsNP.RoundMove.roundMove c).reject = 2 := rfl
+    have hnh : ¬ (PvsNP.RoundMove.roundMove c).halted
+        ((PvsNP.RoundMove.roundMove c).run j X) := by
+      rw [TM.halted]
+      rintro (h | h)
+      · exact ih.1 h
+      · exact ih.2 h
+    rw [step_state (PvsNP.RoundMove.roundMove c) _ hnh]
+    exact ⟨PvsNP.SingleFull.rm_snd_ne_accept c _ _, PvsNP.SingleFull.rm_snd_ne_reject c _ _⟩
+
+/-- `rmR` 与 `roundMove` 的 `move` 逐字相同（同一张带、同一个 `blank`）。 -/
+theorem move_eq_rmR (c : ℕ) (s : ℕ) (l : List ΓH) (a : ΓH) (r : List ΓH) (d : Dir) :
+    (rmR c).move s l a r d = (PvsNP.RoundMove.roundMove c).move s l a r d := by
+  cases d <;> (try cases l) <;> (try cases r) <;> rfl
+
+/-- `rmR` 与 `roundMove` 在「状态既不是 `0`、`1`、`2`，也 `< 12+c`」时一步相同。 -/
+theorem rmR_step_mk (c q : ℕ) (L : List ΓH) (a : ΓH) (R : List ΓH)
+    (h0 : q ≠ 0) (h1 : q ≠ 1) (h2 : q ≠ 2) (hlt : q < 12 + c) :
+    (rmR c).step ⟨q, L, a, R⟩ = (PvsNP.RoundMove.roundMove c).step ⟨q, L, a, R⟩ := by
+  have ha : (rmR c).accept = 1000 + c := rfl
+  have hb : (rmR c).reject = 1001 + c := rfl
+  have ha2 : (PvsNP.RoundMove.roundMove c).accept = 1 := rfl
+  have hb2 : (PvsNP.RoundMove.roundMove c).reject = 2 := rfl
+  have hh1 : ¬ (rmR c).halted ⟨q, L, a, R⟩ := by
+    simp only [TM.halted, ha, hb]; omega
+  have hh2 : ¬ (PvsNP.RoundMove.roundMove c).halted ⟨q, L, a, R⟩ := by
+    simp only [TM.halted, ha2, hb2]; omega
+  rw [TM.step, if_neg hh1, TM.step, if_neg hh2]
+  rw [show (rmR c).δ q a = (PvsNP.RoundMove.roundMove c).δ q a from rmR_eq c q h0 a]
+  cases hd : (PvsNP.RoundMove.roundMove c).δ q a with
+  | mk s bd =>
+    obtain ⟨b, d⟩ := bd
+    exact move_eq_rmR c s L b R d
+
+/-- **`rmR` 的 run = `roundMove` 的 run**（直到出口；`rm_exit_avoid` 就是为此）。 -/
+theorem rmR_run_eq (c an : ℕ) (P' : List ΓH) :
+    ∀ j, j ≤ PvsNP.RoundMove.roundMoveSteps an c →
+      (rmR c).run j (cfH 9 (hz :: P') (List.replicate an hw ++ [hz]))
+        = (PvsNP.RoundMove.roundMove c).run j (cfH 9 (hz :: P') (List.replicate an hw ++ [hz])) := by
+  intro j
+  induction j with
+  | zero => intro _; rfl
+  | succ j ih =>
+    intro hj
+    set X := cfH 9 (hz :: P') (List.replicate an hw ++ [hz]) with hX
+    have hX9 : X.state = 9 := PvsNP.RoundMove.cfH_state 9 (hz :: P') _
+    rw [TM.run_add (m := j), TM.run_add (m := j), ih (by omega)]
+    have hlt : ((PvsNP.RoundMove.roundMove c).run j X).state < 12 + c :=
+      run_state_lt (PvsNP.RoundMove.roundMove c) (12 + c)
+        (fun q g _ => by
+          have h := PvsNP.SingleFix.rmδ_lt c q g
+          show (PvsNP.RoundMove.rmδ c q g).1 < 12 + c
+          omega)
+        j X (by rw [hX9]; omega)
+    cases hXY : (PvsNP.RoundMove.roundMove c).run j X with
+    | mk q L a R =>
+      have e0 : q ≠ 0 := by
+        intro hh
+        exact rm_exit_avoid c an P' j (by omega) (by rw [hXY]; exact hh)
+      have e1 : q ≠ 1 := by
+        intro hh
+        exact (rm_run_ne12 c X hX9 j).1 (by rw [hXY]; exact hh)
+      have e2 : q ≠ 2 := by
+        intro hh
+        exact (rm_run_ne12 c X hX9 j).2 (by rw [hXY]; exact hh)
+      have elt : q < 12 + c := by
+        rw [hXY] at hlt
+        exact hlt
+      exact rmR_step_mk c q L a R e0 e1 e2 elt
+
+/-- `singleTM3` 在全局 `31` 上一步到 `32`（过路换相的正体）。 -/
+theorem singleTM3_step_31 (n c : ℕ) (l : List ΓH) (a : ΓH) (r : List ΓH) :
+    (singleTM3 n c).step ⟨31, l, a, r⟩ = ⟨32, l, a, r⟩ := by
+  have ha : (singleTM3 n c).accept = 70 + c + n := rfl
+  have hb : (singleTM3 n c).reject = 70 + c + n := rfl
+  have hh : ¬ (singleTM3 n c).halted ⟨31, l, a, r⟩ := by
+    intro h
+    rw [TM.halted] at h
+    have hs : (⟨31, l, a, r⟩ : Cfg ℕ ΓH).state = 31 := rfl
+    rw [hs] at h
+    omega
+  simp only [TM.step, hh, if_false]
+  show (singleTM3 n c).move (singleδ3 n c 31 a).1 l (singleδ3 n c 31 a).2.1 r
+    (singleδ3 n c 31 a).2.2 = ⟨32, l, a, r⟩
+  rw [switch_31_3 n c a]
+  rfl
+
+
+/-! ## 5. 相二（`rm1`）移植到 `singleTM3` -/
+
+/-- 相二的移位式（任意 `j ≤ roundMoveSteps`）：`singleTM2` 的 `j` 步 = `31 +` 子机 `j` 步。 -/
+theorem phase2_shift (n c a b j : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (L : List ΓH)
+    (hj : j ≤ PvsNP.RoundMove.roundMoveSteps (a * b) c) :
+    (singleTM2 n c).run j
+        (cfH 40 (hz :: (List.replicate (a+b) hz ++ L)) (List.replicate (a*b) hw ++ [hz]))
+      = ⟨31 + ((PvsNP.RoundMove.roundMove c).run j
+            (cfH 9 (hz :: (List.replicate (a+b) hz ++ L))
+              (List.replicate (a*b) hw ++ [hz]))).state,
+         ((PvsNP.RoundMove.roundMove c).run j
+            (cfH 9 (hz :: (List.replicate (a+b) hz ++ L))
+              (List.replicate (a*b) hw ++ [hz]))).left,
+         ((PvsNP.RoundMove.roundMove c).run j
+            (cfH 9 (hz :: (List.replicate (a+b) hz ++ L))
+              (List.replicate (a*b) hw ++ [hz]))).head,
+         ((PvsNP.RoundMove.roundMove c).run j
+            (cfH 9 (hz :: (List.replicate (a+b) hz ++ L))
+              (List.replicate (a*b) hw ++ [hz]))).right⟩ := by
+  have h := run_shift2_lt_cfH (PvsNP.RoundMove.roundMove c) rfl n c 31 (43 + c) (by omega)
+    (fun q g hb' hr h1 h2 => PvsNP.SingleFix.step_rm1_2 n c q (by omega) h1 h2 g (by omega))
+    (fun q g hb' h1 h2 => by
+      have := PvsNP.SingleFix.rmδ_lt c q g
+      show 31 + (PvsNP.RoundMove.rmδ c q g).1 < 43 + c
+      omega)
+    j 9 (hz :: (List.replicate (a+b) hz ++ L)) (List.replicate (a*b) hw ++ [hz])
+    (by
+      have h0 := PvsNP.RoundMove.cfH_state (31 + 9) (hz :: (List.replicate (a+b) hz ++ L))
+        (List.replicate (a*b) hw ++ [hz])
+      omega)
+    (fun i hi => by
+      have hnh := PvsNP.SingleFull.rm_noHalt_cfH c i 9 (hz :: (List.replicate (a+b) hz ++ L))
+        (List.replicate (a*b) hw ++ [hz]) (by decide) (by decide)
+      obtain ⟨h1, h2⟩ := not_halted_ne (PvsNP.RoundMove.roundMove c) _ hnh
+      have hlt : ((PvsNP.RoundMove.roundMove c).run i
+          (cfH 9 (hz :: (List.replicate (a+b) hz ++ L))
+            (List.replicate (a*b) hw ++ [hz]))).state < 12 + c :=
+        run_state_lt (PvsNP.RoundMove.roundMove c) (12 + c)
+          (fun q g _ => by
+            have h1 := PvsNP.SingleFix.rmδ_lt c q g
+            show (PvsNP.RoundMove.rmδ c q g).1 < 12 + c
+            omega)
+          i (cfH 9 (hz :: (List.replicate (a+b) hz ++ L))
+            (List.replicate (a*b) hw ++ [hz]))
+          (by
+            have h0 := PvsNP.RoundMove.cfH_state 9 (hz :: (List.replicate (a+b) hz ++ L))
+              (List.replicate (a*b) hw ++ [hz])
+            omega)
+      exact ⟨by omega, h1, h2⟩)
+  rw [h]
+
+/-- `roundMove` 的 `j` 步状态 `≤ 11 + c`（相二/相四用）。 -/
+theorem rm_state_le11 (c an : ℕ) (P' : List ΓH) (j : ℕ) :
+    ((PvsNP.RoundMove.roundMove c).run j
+      (cfH 9 (hz :: P') (List.replicate an hw ++ [hz]))).state ≤ 11 + c := by
+  have hlt := run_state_lt (PvsNP.RoundMove.roundMove c) (12 + c)
+    (fun q g _ => by
+      have h := PvsNP.SingleFix.rmδ_lt c q g
+      show (PvsNP.RoundMove.rmδ c q g).1 < 12 + c
+      omega)
+    j (cfH 9 (hz :: P') (List.replicate an hw ++ [hz]))
+    (by
+      have h0 := PvsNP.RoundMove.cfH_state 9 (hz :: P') (List.replicate an hw ++ [hz])
+      omega)
+  omega
+
+/-- **相二（D38 版）**：`singleTM3` 跑 `roundMoveSteps + 1` 步离开 `rm1`，进 `addU` 块首 `43+c`。 -/
+theorem phase2_run3 (n c a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) (L : List ΓH) :
+    (singleTM3 n c).run (PvsNP.RoundMove.roundMoveSteps (a*b) c + 1)
+        (cfH 40 (hz :: (List.replicate (a+b) hz ++ L)) (List.replicate (a*b) hw ++ [hz]))
+      = cfH 32 (hz :: (List.replicate (a+b) hz ++ L))
+          (List.replicate (a*b) hw ++ hx :: (List.replicate c hw ++ [hz])) := by
+  have hab : 1 ≤ a * b := Nat.mul_pos (by omega) (by omega)
+  have hagree : (singleTM3 n c).run (PvsNP.RoundMove.roundMoveSteps (a*b) c)
+        (cfH 40 (hz :: (List.replicate (a+b) hz ++ L)) (List.replicate (a*b) hw ++ [hz]))
+      = (singleTM2 n c).run (PvsNP.RoundMove.roundMoveSteps (a*b) c)
+        (cfH 40 (hz :: (List.replicate (a+b) hz ++ L)) (List.replicate (a*b) hw ++ [hz])) := by
+    apply run_agree n c (PvsNP.RoundMove.roundMoveSteps (a*b) c) _
+    · intro i hi
+      rw [phase2_shift n c a b i ha hb L (by omega)]
+      show 31 + ((PvsNP.RoundMove.roundMove c).run i
+        (cfH 9 (hz :: (List.replicate (a+b) hz ++ L))
+          (List.replicate (a*b) hw ++ [hz]))).state ≠ 31
+      have h1 := rm_exit_avoid c (a*b) (List.replicate (a+b) hz ++ L) i hi
+      omega
+    · intro i hi
+      rw [phase2_shift n c a b i ha hb L (by omega)]
+      show 31 + ((PvsNP.RoundMove.roundMove c).run i
+        (cfH 9 (hz :: (List.replicate (a+b) hz ++ L))
+          (List.replicate (a*b) hw ++ [hz]))).state ≠ 53 + c
+      have h1 := rm_state_le11 c (a*b) (List.replicate (a+b) hz ++ L) i
+      omega
+  rw [TM.run_add (m := PvsNP.RoundMove.roundMoveSteps (a*b) c), hagree,
+    PvsNP.SingleFull.phase2_run n c a b ha hb L]
+  rw [show (singleTM3 n c).run 1
+        (⟨31, hz :: (List.replicate (a+b) hz ++ L), hw,
+          List.replicate (a*b - 1) hw ++ hx :: (List.replicate c hw ++ [hz])⟩ : Cfg ℕ ΓH)
+      = (singleTM3 n c).step
+        ⟨31, hz :: (List.replicate (a+b) hz ++ L), hw,
+          List.replicate (a*b - 1) hw ++ hx :: (List.replicate c hw ++ [hz])⟩ from rfl,
+    singleTM3_step_31]
+  rw [show (⟨32, hz :: (List.replicate (a+b) hz ++ L), hw,
+        List.replicate (a*b - 1) hw ++ hx :: (List.replicate c hw ++ [hz])⟩ : Cfg ℕ ΓH)
+      = cfH 32 (hz :: (List.replicate (a+b) hz ++ L))
+          (hw :: (List.replicate (a*b - 1) hw ++ hx :: (List.replicate c hw ++ [hz]))) from rfl,
+    PvsNP.SingleFull.rep_succ' (a*b) hab, List.cons_append]
+
 end SingleFull3
 end PvsNP
