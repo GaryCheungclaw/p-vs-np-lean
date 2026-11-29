@@ -212,3 +212,28 @@ demo_run_two           —— (ctrTM 2 1 0 [hz]).run 17 ⟨left 8, …⟩ = ⟨h
 公理：propext / Classical.choice / Quot.sound（三个主定理 + 三个 demo 全打印核对）；零 sorry、零 admit、零 warning。
 前提账（C10 → C11）：TransportHyp 从「规格」变「定理」；仍未做的是「数 hw 得 q」——
                      本机的 q/K/p₀ 是机器参数，带子上的 hw 碎料被整段覆盖。
+
+== C13 · PvsNP/CtrCount.lean（真计数机 cntTM）— 2026-11-29 ==
+-- 编码
+markC hw = hx（复用 hx 当「已数」标记）；segC q = [hw,hz]^q；hs = 深端哨兵 + home 标记（双用途，未新增符号）
+-- 机器（零参数：状态里只有计数器 k）
+CCSt := go | scan k | back k | emit r | halt；cntTM.blank = hz
+-- 分段（逐字）
+scan_run     ：run |W| (cfC (scan k) (W++[hs]) r) = ⟨scan (k+cntHw W), [], hs, (W.map markC).reverse ++ r⟩
+back_walk    ：run (|B|+2) ⟨back k, l₀, h₀, B++[hs]⟩ = ⟨emit k, o :: (B.reverse ++ (h₀::l₀)), hz, []⟩   (h₀ ≠ hs)
+turn_back    ：深端转头 + 右行归位 + home 写首个 o
+emit_run     ：run (r+1) ⟨emit r, l, hz, []⟩ = ⟨halt, o^r ++ l, hz, []⟩
+-- 主定理
+ctrCount_run ：run (5q+4) ⟨go, segC q ++ [hs], hs, []⟩ = ⟨halt, o^(q+1) ++ (segC q).map markC ++ [hs], hz, []⟩
+               5q+4 = 1 + 2q + 1 + 2q + 1 + q + 1（线性，无参数索引 q）
+ctrCount_run_zero / _succ：q=0 用 decide，q=k+1 走四段
+-- noHalt
+ctrCount_noHalt_small (q ≤ 2)：t < 5q+4 期间状态 ≠ halt（interval_cases + decide）
+❌ 一般 q 的 noHalt 未做：需 scan/back 两段 partial-run 记账（见 NOTES_P31_CTRCOUNT.md §5.1）
+-- 长度对齐（纯算术）
+fetchExitRest_len   ：|fetchExitRest pre s L0| = |segsH pre| + s + 1 + |L0|
+p₀Of pre q L0       ：= |segsH pre| + |L0| - (q+2)      ← p₀ 由余料定出来，不是参数
+fetchExitRest_align (hpad : q+2 ≤ |segsH|+|L0|)：
+    |fetchExitRest pre (|cntRev q m g|+1) L0| = q + (|cntRev q m g|+1) + p₀Of pre q L0 + 3
+（即 transportHyp_holds 的 hlen 前提可构造性消掉）
+-- axioms：#print axioms ctrCount_run = [propext, Quot.sound]；零 sorry / 零 admit
