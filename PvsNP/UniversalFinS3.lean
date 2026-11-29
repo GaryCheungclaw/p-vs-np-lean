@@ -315,7 +315,7 @@ theorem codeItems_get {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin 
 
 /-- 整条项串 `drop (q·m+a)` 的长度账（取指用）。 -/
 theorem codeItems_index_lt {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m)
-    (hm : 0 < m) (ha : (a : ℕ) + 1 ≤ m) :
+    (ha : (a : ℕ) + 1 ≤ m) :
     (q : ℕ) * m + (a : ℕ) < (codeOf M).rows.flatten.length := by
   have hrows : ∀ r ∈ (codeOf M).rows, r.length = m := by
     intro r hr
@@ -328,16 +328,81 @@ theorem codeItems_index_lt {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a :
 
 /-- **取指的语义（整条项串）**：停在第 `q·m+a` 项首格时，定宽解码器读出 `entryOf M q a`。 -/
 theorem codeWalk_entry {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ)
-    (hw1 : k + 1 < w) (hw2 : m + 1 < w) (hw3 : 3 < w) (hm : 0 < m)
+    (hw1 : k + 1 < w) (hw2 : m + 1 < w) (hw3 : 3 < w) (_hm : 0 < m)
     (q : Fin k) (a : Fin m) :
     readEntW w (deOption (itemsCells w
         (((codeOf M).rows.flatten).drop ((q : ℕ) * m + (a : ℕ)))))
       = some (entryOf M q a,
           false :: deOption (itemsCells w
             (((codeOf M).rows.flatten).drop ((q : ℕ) * m + (a : ℕ) + 1)))) := by
-  have hlen := codeItems_index_lt M q a hm (by have := a.isLt; omega)
+  have hlen := codeItems_index_lt M q a (by have := a.isLt; omega)
   rw [itemsCells_readEntW w _ (codeItems_fits M w hw1 hw2 hw3) _ hlen,
     codeItems_get M q a hlen]
+
+/-! ## §3 语义核心：一步完全由 `entryOf` 的三个字段决定
+
+这段是第 6/7 条的「语义那一半」，**不依赖任何带子布局**：`entryOf M q a = ⟨dst, sym, dir⟩`
+三个字段合起来就是 `M.δ q a` 的全部信息，于是「按 `dst` 改状态、按 `sym` 写格、
+按 `dir` 移头」这一步**逐字等于** `M.step`。第 4 段要证的只是「那台带子机器确实实现
+`stepByEntry` 这个函数」。 -/
+
+/-- 方向反编码（`dirCode` 的逆）。 -/
+def dirOfCode : ℕ → Dir
+  | 0 => Dir.left
+  | 1 => Dir.right
+  | _ => Dir.stay
+
+theorem dirOfCode_dirCode (d : Dir) : dirOfCode (UnivFinS1.dirCode d) = d := by
+  cases d <;> rfl
+
+/-- `entryOf` 的三个字段（定义展开）。 -/
+theorem entryOf_dst {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m) :
+    (entryOf M q a).dst = ((M.δ q a).1 : ℕ) := rfl
+
+theorem entryOf_sym {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m) :
+    (entryOf M q a).sym = ((M.δ q a).2.1 : ℕ) := rfl
+
+theorem entryOf_dir {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m) :
+    (entryOf M q a).dir = UnivFinS1.dirCode ((M.δ q a).2.2) := rfl
+
+/-- **按入口字段走一步**：写 `sym`、按 `dir` 移头、进 `dst`。 -/
+def stepByEntry {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m)
+    (l r : List (Fin m)) : Cfg (Fin k) (Fin m) :=
+  TM.move M ⟨(entryOf M q a).dst, by have := entryOf_bounds M q a; omega⟩ l
+    ⟨(entryOf M q a).sym, by have := entryOf_bounds M q a; omega⟩ r
+    (dirOfCode (entryOf M q a).dir)
+
+/-- **语义核心（`simStep_eq` 的纯语义版）**：非停机格局上，按 `entryOf` 三个字段走一步
+= `M.step`。格局**逐字相等**（同一个 `Cfg`），所以第 4 段只差「带子机器实现
+`stepByEntry`」这一层编码/解码。 -/
+theorem stepByEntry_eq {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m)
+    (l r : List (Fin m)) (hnh : ¬ M.halted ⟨q, l, a, r⟩) :
+    stepByEntry M q a l r = M.step ⟨q, l, a, r⟩ := by
+  unfold stepByEntry TM.step
+  rw [if_neg hnh]
+  have hq' : (⟨(entryOf M q a).dst, by have := entryOf_bounds M q a; omega⟩ : Fin k)
+      = (M.δ q a).1 := Fin.ext rfl
+  have ha' : (⟨(entryOf M q a).sym, by have := entryOf_bounds M q a; omega⟩ : Fin m)
+      = (M.δ q a).2.1 := Fin.ext rfl
+  have hdir' : dirOfCode (entryOf M q a).dir = (M.δ q a).2.2 := by
+    rw [show (entryOf M q a).dir = UnivFinS1.dirCode ((M.δ q a).2.2) from rfl, dirOfCode_dirCode]
+  rw [hq', ha', hdir']
+
+/-- 反方向（第 4 段引用更方便）：`M.step` = 按字段走一步。 -/
+theorem step_eq_stepByEntry {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m)
+    (l r : List (Fin m)) (hnh : ¬ M.halted ⟨q, l, a, r⟩) :
+    M.step ⟨q, l, a, r⟩ = stepByEntry M q a l r :=
+  (stepByEntry_eq M q a l r hnh).symm
+
+/-! ## §4 公理白名单核对 -/
+
+#print axioms PvsNP.UnivFinS3.writeBits_go
+#print axioms PvsNP.UnivFinS3.refixTM_run
+#print axioms PvsNP.UnivFinS3.rowsCells_eq
+#print axioms PvsNP.UnivFinS3.flatten_get?
+#print axioms PvsNP.UnivFinS3.skipRows_run
+#print axioms PvsNP.UnivFinS3.codeWalk_entry
+#print axioms PvsNP.UnivFinS3.stepByEntry_eq
 
 end UnivFinS3
 end PvsNP
