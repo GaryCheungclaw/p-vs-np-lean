@@ -235,3 +235,10 @@ cycleKT_run       : cycleKTM n c (K+1) a (roundIn a n L) = roundInT (accK(K+1)a)
 零 sorry/admit；PolyClosedD18 ⊆ {propext, Classical.choice, Quot.sound}；
 IterGateT.iterStepT_run ⊆ {propext, Quot.sound}；cycleKT_run ⊆ {propext, Classical.choice, Quot.sound}
 还剩：mulU T 尾通式；cycleKTM 的 T 入口版（K+2）；接 streamEnd
+— D19 · mulU T 尾通式（闭合） —
+tail_first : run (a+b+3) (cfH 0 L (hw^a ++ hx :: (hw^b ++ [hz] ++ P))) = firstCopy a b L P   -- 任意 P 同形
+mulU_runT  : run (mulSteps a b) (double-blank 入口) = HornerPoly.mulOut a b L                -- 1≤a,1≤b
+iterStepT_run_free / runKT_run_free : 无 MulUTailSpec，剩下 1≤a,1≤n
+mulU_runT_zeroA_not : a=0 真反例（decide）⇒ D18 MulUTailSpec 字面为假，通式必须带 1≤a,1≤b
+公理：tail_first ⊆ {propext,Quot.sound}；其余 ⊆ {propext,Classical.choice,Quot.sound}；零 sorry/admit
+未改任何已有 .lean（只新增 PvsNP/MulUTail.lean）
