@@ -291,3 +291,57 @@ while True:
   要单独一支（和 `odo_p2_run` 的 `n=1` 支同构）。
 * 出口缓冲：`1^n ␣` ++ `x` ++ `1^{n^d+d} ␣`（`x = (g₀::T).map bitOf`）——即
   `unary n ++ x ++ unary (n^d+d)`，**不含 `codeTail s`**（见 C.1）。
+
+## F. 2026-11-29 L21e 进度（`ExactBlockOdo.lean`，2 次 commit）
+
+### F.1 十个 error 全部修掉（`7460000`，`EXIT=0`）
+
+网关断连留下的 10 个 error（1833 起）根因是**两处系统性 off-by-one**，不是排版：
+
+* **`odoBlk_eq`**：`Nat.zero_sub` 用错（应为 `Nat.sub_zero`）；`if_neg` 只吃到第一个
+  `if b = 0`（a、b 是元变量），`odoHead`/`odoTail` 要各吃一次；`(k+1)-1 = k` 得
+  用 `show ... by omega` 显式给（`Nat.succ_sub_one` 匹不上 `k + 1 - 1`）。
+* **`run_O5_X` / `run_O1_X` / `run_O1_block`（原陈述是假的）**：
+  `orun k ⟨head cX, right = X^k ++ rest⟩` 在 `k` 步后 head 是**最后一个 `X`**，
+  不是 `rest` 的头。正确陈述是 `k+1` 步、`X^{k+1} ++ l`。已改为「扫一段列表 `m`」
+  的形状（无 `pred`、无 `Nat.succ_sub_one`）：
+
+  ```
+  run_O5_X  : orun (|m|+1) ⟨oQ24, l, g, m ++ cH :: b :: t⟩ = ⟨oQ24, m.reverse ++ g :: l, cH, b :: t⟩   (g ≠ cH, m 全 cX)
+  run_O1_X  : orun (|m|+1) ⟨oQ20, l, cX, m ++ b :: t⟩        = ⟨oQ20, m.reverse ++ cX :: l, b, t⟩        (m 全 cX)
+  run_O1_block : orun (k+2) ⟨oQ20, l, cX, X^k ++ c1 :: b :: t⟩ = ⟨oQ21, cX :: (X^k ++ cX :: l), b, t⟩
+  ```
+* `run_O5`/`run_return` 的 `k+2` 步数**是对的**（`cC` 一步 + 扫 `X` 一步/格 + `cH` 一步），
+  只改证明：`k=0` 单独一支；`k=j+1` 走 `run_O5_X`；`run_return` 末尾多余的 `rfl` 删掉
+  （`rw` 已闭目标 → 原来报 `No goals`）。
+* `run_OB`：`nil` 支 `[] ++ [cC]` 要先 `simp only [List.nil_append, List.reverse_nil]`
+  （rfl 级等式但不同构，`rw` 匹不上）；`cons` 支 `s_OB_cons` 的门槛是**头符号** `g ≠ cC`，
+  原来误传了 `ha : a ≠ cC`（`ih` 才需要 `ha`）。
+* 教训（可复用）：`rw [show x = y by omega]` 会**顺手改掉目标里所有 `x`**，把别处的
+  `replicate (j+1)` 变成 `replicate (1+j)`，后面的 `rw` 就匹不上；要改步数就
+  `have h := ...; rw [h] at hLean`（只改引理那一份），或用 `conv_lhs`。
+
+### F.2 tick 段算术底座（`c732f7c`）
+
+`odoInc_bound`（每位 `< n` 保持）与 `odoInc_val`（成功时值恰 `+1`）已成，零 sorry。
+这两条正是「总 tick = `n^d`」的归纳核心。
+
+### F.3 第 2/3/4/5 条：未完成，卡点如下（**没写任何假陈述**）
+
+* **第 2 条（`_gen` 一般化）**：§E 的表已核对无误，纯机械，但需要 4 个新引理 +
+  `n = 1` 特支；本轮时间不够没动。`odo_p1_run_gen` 的骨架在 §E 里是可直接照抄的。
+* **第 3 条（单 tick 上界 + `tick_carry`）**：TM 级「一步 tick」需要的拼装链已经全在
+  文件里（`run_O1_block` → `s_O2_1` → `run_return`），但**入口带形的 if 拆分**
+  （`odoHead`/`odoTail` 在 `b = 0` 与 `b > 0` 两支、`odoSuf` 的 `[]` 支）
+  是主要工作量；`run_return` 的 `htape` 还要在「已写入的那个 `X`」上对位，
+  即 `w = [新写的 X] ++ [cH] ++ X^{d-1}`。算术侧（`n^d` 总 tick、
+  `(n^d-n)/(n-1)` 进位总数）可用 `odoInc_val` + 长度/上界引理按归纳推进：
+  还缺 `odoInc_length`、`odoVal_lt`（`odoVal n bs < n ^ bs.length`，需
+  `Nat.mul_lt_mul_of_pos_left` + `Nat.mul_sub` 处理 `n * (n^k - 1)`）、
+  `odoInc_none`（`none ↔ 每位 = n-1`，用于「`t < n^d` 时必成功」）。
+* **第 4/5 条（`odo_run`/`odo_space`/`odoTM`/`printsExactQueryAt_odo`）**：依赖第 3 条
+  才有意义（`odo_run` 的界要按 tick 段拼），本轮没起。出口仍按 C.1 口径：
+  尾段用 `oseq` 拼 `codeEmitOTM (codeTail s)`，步数界 `4d(n+1)^{d+1} + 2`。
+
+下次接班建议顺序：`odoInc_length` → `odoVal_lt` → `odoInc_none` → 算术版
+`odoIter_val`（`t < n^d` ⇒ 值 = `t`）→ 再回头做 TM 级单 tick（先 `n ≥ 2, b = 0` 支）。
