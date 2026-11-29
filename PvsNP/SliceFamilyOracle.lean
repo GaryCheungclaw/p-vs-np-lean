@@ -124,5 +124,243 @@ theorem paddedO_orun_state {Q : Type} [DecidableEq Q] (M : OTM Q (Option Bool))
     (M.orun O t c').cfg.state = (M.orun O t c).cfg.state :=
   (paddedO_orun M hbl O t h hb).1.1
 
+/-! ## 2. 整链换成 `OTM`：`encInputTMF ▸ (剥段 ▸ (补白 ▸ loopOTM B))` -/
+
+/-- 补白相 + 枚举相（`loopOTM B` 允许内层问 `A`）。 -/
+noncomputable abbrev closeOTM {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool)) :
+    OTM (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool) :=
+  (EnumLoop.padBlankTM).toOTM.oseq (EnumLoopOracle.loopOTM B)
+
+/-- 剥段相 + 补白/枚举相。 -/
+noncomputable abbrev chainOTMRest {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) :
+    OTM (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool) :=
+  (EnumLoop.stripTM l.length).toOTM.oseq (closeOTM B)
+
+/-- **整链（`⊕` 形）**：打印机 ▸（剥段 ▸（补白 ▸ `loopOTM B`））。
+状态类型与 `SliceFamilyFin.sliceChainTMRaw` **逐字相同**，只是第二段的内层机换成了 `OTM`。 -/
+noncomputable abbrev chainOTMRaw {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) :
+    OTM (Fin (2 * (encWord m (l.flatMap CodeBits.unary)).length + 6) ⊕
+        (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))) (Option Bool) :=
+  (encInputTMF m (l.flatMap CodeBits.unary)).toOTM.oseq (chainOTMRest B l)
+
+/-- **整链（`Fin K` 形）**：状态集 `Fin (stateCard Qb m tab l.length)`。 -/
+noncomputable abbrev chainOTM {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m : ℕ) :
+    OTM (Fin (stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length)) (Option Bool) :=
+  OTM.reindex (stateEquiv (Qb := Qb) m (l.flatMap CodeBits.unary) l.length) (chainOTMRaw B l m)
+
+@[simp] theorem chainOTMRaw_blank {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) : (chainOTMRaw B l m).blank = none := rfl
+
+@[simp] theorem chainOTMRaw_accept {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) :
+    (chainOTMRaw B l m).accept
+      = (Sum.inr (Sum.inr (Sum.inr (Sum.inr (4 : Fin 6)))) :
+          Fin (2 * (encWord m (l.flatMap CodeBits.unary)).length + 6) ⊕
+            (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))) := rfl
+
+@[simp] theorem chainOTMRaw_start {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) :
+    (chainOTMRaw B l m).start
+      = (Sum.inl (encInputTMF m (l.flatMap CodeBits.unary)).start :
+          Fin (2 * (encWord m (l.flatMap CodeBits.unary)).length + 6) ⊕
+            (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))) := rfl
+
+/-- `(M.oseq N).oinit x = embL ⟨M.init x, []⟩`（交接前的初始格局）。 -/
+theorem oseq_oinit_embL {Q₁ Q₂ : Type} [DecidableEq Q₁] [DecidableEq Q₂]
+    (M : OTM Q₁ (Option Bool)) (N : OTM Q₂ (Option Bool)) (x : List Bool) :
+    (M.oseq N).oinit x = OSeq.embL ⟨M.init x, []⟩ := by
+  cases x <;> rfl
+
+/-! ## 3. 前缀三段：打印机 → 剥段 → 补白（全是 `run_oseq` 交接） -/
+
+/-- **第一段交接**：打印机跑 `firstTime` 步到 `ask`（`= accept`），交出 `encInputTMF_run`
+的带子。 -/
+theorem chainOTMRaw_step1 {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) (A : List Bool → Bool) (x : List Bool) (j : ℕ) :
+    (chainOTMRaw B l m).orun A
+        (firstTime (encWord m (l.flatMap CodeBits.unary)) x + 1 + j)
+        ((chainOTMRaw B l m).oinit x)
+      = OSeq.embR ((chainOTMRest B l).orun A j
+          ⟨⟨(chainOTMRest B l).start, [none],
+              hdOf (encWord m (l.flatMap CodeBits.unary)),
+              (encWord m (l.flatMap CodeBits.unary)).tail.map some ++
+                List.replicate (padQ (encWord m (l.flatMap CodeBits.unary)) x) none⟩, []⟩) := by
+  have hnoHalt : ∀ i < firstTime (encWord m (l.flatMap CodeBits.unary)) x,
+      ¬ ((encInputTMF m (l.flatMap CodeBits.unary)).halted
+          ((encInputTMF m (l.flatMap CodeBits.unary)).run i
+            ((encInputTMF m (l.flatMap CodeBits.unary)).init x))) := by
+    intro i hi
+    obtain ⟨h1, h2⟩ := UnaryPrinterFin2.encInputTMF_noHalt m (l.flatMap CodeBits.unary) x i hi
+    rintro (h | h)
+    · exact h1 h
+    · exact h2 h
+  have hpre : ∀ i < firstTime (encWord m (l.flatMap CodeBits.unary)) x,
+      ¬ ((encInputTMF m (l.flatMap CodeBits.unary)).toOTM).toTM.halted
+          (((encInputTMF m (l.flatMap CodeBits.unary)).toOTM).orun A i
+            ⟨(encInputTMF m (l.flatMap CodeBits.unary)).init x, []⟩).cfg ∧
+        (((encInputTMF m (l.flatMap CodeBits.unary)).toOTM).orun A i
+            ⟨(encInputTMF m (l.flatMap CodeBits.unary)).init x, []⟩).cfg.state
+          ≠ ((encInputTMF m (l.flatMap CodeBits.unary)).toOTM).ask := by
+    intro i hi
+    have hrun := TM.toOTM_run (encInputTMF m (l.flatMap CodeBits.unary)) A
+      ⟨(encInputTMF m (l.flatMap CodeBits.unary)).init x, []⟩ i
+      (fun k hk => hnoHalt k (lt_trans hk hi))
+    rw [hrun]
+    refine ⟨hnoHalt i hi, ?_⟩
+    exact (UnaryPrinterFin2.encInputTMF_noHalt m (l.flatMap CodeBits.unary) x i hi).1
+  have hc : (((encInputTMF m (l.flatMap CodeBits.unary)).toOTM).orun A
+      (firstTime (encWord m (l.flatMap CodeBits.unary)) x)
+      ⟨(encInputTMF m (l.flatMap CodeBits.unary)).init x, []⟩).cfg.state
+      = ((encInputTMF m (l.flatMap CodeBits.unary)).toOTM).ask := by
+    have hrun := TM.toOTM_run (encInputTMF m (l.flatMap CodeBits.unary)) A
+      ⟨(encInputTMF m (l.flatMap CodeBits.unary)).init x, []⟩
+      (firstTime (encWord m (l.flatMap CodeBits.unary)) x) hnoHalt
+    rw [hrun]
+    exact congrArg Cfg.state (UnaryPrinterFin2.encInputTMF_run m (l.flatMap CodeBits.unary) x)
+  have hbl : (encInputTMF m (l.flatMap CodeBits.unary)).toOTM.blank
+      = (chainOTMRest B l).blank := rfl
+  have hres := OSeqProof.run_oseq (M := (encInputTMF m (l.flatMap CodeBits.unary)).toOTM)
+    (N := chainOTMRest B l) hbl A ⟨(encInputTMF m (l.flatMap CodeBits.unary)).init x, []⟩
+    (firstTime (encWord m (l.flatMap CodeBits.unary)) x) hpre hc j
+  rw [show (chainOTMRaw B l m).oinit x
+      = OSeq.embL ⟨(encInputTMF m (l.flatMap CodeBits.unary)).init x, []⟩ from by
+    rw [oseq_oinit_embL]; rfl]
+  rw [hres]
+  have htape := TM.toOTM_run (encInputTMF m (l.flatMap CodeBits.unary)) A
+    ⟨(encInputTMF m (l.flatMap CodeBits.unary)).init x, []⟩
+    (firstTime (encWord m (l.flatMap CodeBits.unary)) x) hnoHalt
+  rw [htape, UnaryPrinterFin2.encInputTMF_run m (l.flatMap CodeBits.unary) x]
+
+
+/-- 打印机交出的带子（与 `encInputTMF_run` 右端逐字相同）。 -/
+def printerTape (m : ℕ) (tab : List Bool) (x : List Bool) : EnumChainFull.Triple :=
+  ⟨[none], hdOf (encWord m tab),
+    (encWord m tab).tail.map some ++ List.replicate (padQ (encWord m tab) x) none⟩
+
+/-- 剥段入口（打印机交出带子上的剥段起点）。 -/
+def stripEntryCfg (l : List ℕ) (m : ℕ) (x : List Bool) : Cfg (Fin (l.length + 6)) (Option Bool) :=
+  ⟨(EnumLoop.stripTM l.length).start,
+    (printerTape m (l.flatMap CodeBits.unary) x).left,
+    (printerTape m (l.flatMap CodeBits.unary) x).head,
+    (printerTape m (l.flatMap CodeBits.unary) x).right⟩
+
+/-- 剥段理想出口（`strip_init_run` 的右端）。 -/
+def stripExitCfg (l : List ℕ) (m : ℕ) : Cfg (Fin (l.length + 6)) (Option Bool) :=
+  ⟨EnumLoop.fidx l.length 0, List.replicate ((m + 1) + (l.sum + l.length)) none, some false,
+    Count.pack (List.replicate (m - 1) false)⟩
+
+/-- `stripTM` 的 `init` 形状（读头是 `hdOf`）。 -/
+theorem stripTM_init_shape (k m : ℕ) (tab : List Bool) :
+    (EnumLoop.stripTM k).init (encWord m tab)
+      = ⟨(EnumLoop.stripTM k).start, [], hdOf (encWord m tab), (encWord m tab).tail.map some⟩ := by
+  cases h : encWord m tab with
+  | nil => rfl
+  | cons b bs => rfl
+
+/-- **第二段交接**：剥段跑 `(m+1)+(l.sum+l.length)` 步到 `ask`（`= accept`），交出
+「理想出口 + 远端空白」的带子（`Padded` 到 `strip_init_run` 的理想出口）。 -/
+theorem chainOTMRest_step2 {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) (hm : 1 ≤ m) (hl : l ≠ [])
+    (A : List Bool → Bool) (x : List Bool) (j : ℕ) :
+    ∃ (SL : List (Option Bool)) (SH : Option Bool) (SR : List (Option Bool)),
+      (chainOTMRest B l).orun A (((m + 1) + (l.sum + l.length)) + 1 + j)
+          ⟨⟨Sum.inl (EnumLoop.stripTM l.length).start,
+            (printerTape m (l.flatMap CodeBits.unary) x).left,
+            (printerTape m (l.flatMap CodeBits.unary) x).head,
+            (printerTape m (l.flatMap CodeBits.unary) x).right⟩, []⟩
+        = OSeq.embR ((closeOTM B).orun A j
+            ⟨⟨Sum.inl (EnumLoop.padBlankTM).start, SL, SH, SR⟩, []⟩) ∧
+      Padded (stripExitCfg l m)
+        ⟨(EnumLoop.stripTM l.length).accept, SL, SH, SR⟩ := by
+  obtain ⟨a, as, htab⟩ := EnumLoop.unary_exists_cons_flatMap l hl
+  have hrep : List.replicate m false = false :: List.replicate (m - 1) false := by
+    cases m with
+    | zero => omega
+    | succ k => simp [List.replicate_succ]
+  have hcanon : (EnumLoop.stripTM l.length).run ((m + 1) + (l.sum + l.length))
+      ((EnumLoop.stripTM l.length).init (encWord m (l.flatMap CodeBits.unary)))
+      = stripExitCfg l m := by
+    have h := EnumLoop.strip_init_run m hm l hl a as false
+      (List.replicate (m - 1) false) htab
+    rw [show false :: List.replicate (m - 1) false = List.replicate m false from hrep.symm] at h
+    simpa [encWord, stripExitCfg] using h
+  -- 打印机带子与理想剥段入口只差远端空白
+  have hpad0 : Padded ((EnumLoop.stripTM l.length).init (encWord m (l.flatMap CodeBits.unary)))
+      (stripEntryCfg l m x) := by
+    refine ⟨?_, ?_, 1, padQ (encWord m (l.flatMap CodeBits.unary)) x, ?_, ?_⟩
+    · rw [stripTM_init_shape]; rfl
+    · rw [stripTM_init_shape]; rfl
+    · rw [stripTM_init_shape]; rfl
+    · rw [stripTM_init_shape]; rfl
+  -- 剥段从打印机带子出发的非停机（搬自理想停机事实）
+  have hnoHaltCanon : ∀ i < (m + 1) + (l.sum + l.length),
+      ¬ (EnumLoop.stripTM l.length).halted
+        ((EnumLoop.stripTM l.length).run i
+          ((EnumLoop.stripTM l.length).init (encWord m (l.flatMap CodeBits.unary)))) := by
+    intro i hi
+    obtain ⟨h1, h2⟩ := EnumLoop.strip_nonhalt m hm l hl a as false
+      (List.replicate (m - 1) false) htab i hi
+    rw [show false :: List.replicate (m - 1) false = List.replicate m false from hrep.symm] at h1 h2
+    rintro (h | h)
+    · exact h1 (by simpa [encWord] using h)
+    · exact h2 (by simpa [encWord] using h)
+  have hnoHaltPad : ∀ i < (m + 1) + (l.sum + l.length),
+      ¬ (EnumLoop.stripTM l.length).halted ((EnumLoop.stripTM l.length).run i (stripEntryCfg l m x)) := by
+    intro i hi
+    have hi' := EnumLoop.padded_run (EnumLoop.stripTM l.length)
+      (show (EnumLoop.stripTM l.length).blank = none from rfl) hpad0 i
+    rintro (h | h)
+    · exact hnoHaltCanon i hi (Or.inl (hi'.1.symm.trans h))
+    · exact hnoHaltCanon i hi (Or.inr (hi'.1.symm.trans h))
+  have hpre : ∀ i < (m + 1) + (l.sum + l.length),
+      ¬ (EnumLoop.stripTM l.length).toOTM.toTM.halted
+          ((EnumLoop.stripTM l.length).toOTM.orun A i ⟨stripEntryCfg l m x, []⟩).cfg ∧
+        ((EnumLoop.stripTM l.length).toOTM.orun A i ⟨stripEntryCfg l m x, []⟩).cfg.state
+          ≠ (EnumLoop.stripTM l.length).toOTM.ask := by
+    intro i hi
+    have hrun := TM.toOTM_run (EnumLoop.stripTM l.length) A ⟨stripEntryCfg l m x, []⟩ i
+      (fun k hk => hnoHaltPad k (lt_trans hk hi))
+    rw [hrun]
+    exact ⟨hnoHaltPad i hi, fun h => hnoHaltPad i hi (Or.inl h)⟩
+  have hstEntry : ((EnumLoop.stripTM l.length).run ((m + 1) + (l.sum + l.length))
+      (stripEntryCfg l m x)).state = (EnumLoop.stripTM l.length).accept := by
+    rw [show ((EnumLoop.stripTM l.length).run ((m + 1) + (l.sum + l.length)) (stripEntryCfg l m x)).state
+        = ((EnumLoop.stripTM l.length).run ((m + 1) + (l.sum + l.length))
+            ((EnumLoop.stripTM l.length).init (encWord m (l.flatMap CodeBits.unary)))).state
+      from (EnumLoop.padded_run (EnumLoop.stripTM l.length)
+        (show (EnumLoop.stripTM l.length).blank = none from rfl) hpad0
+        ((m + 1) + (l.sum + l.length))).1, hcanon]
+    rfl
+  have hc : ((EnumLoop.stripTM l.length).toOTM.orun A ((m + 1) + (l.sum + l.length))
+      ⟨stripEntryCfg l m x, []⟩).cfg.state = (EnumLoop.stripTM l.length).toOTM.ask := by
+    have hrun := TM.toOTM_run (EnumLoop.stripTM l.length) A ⟨stripEntryCfg l m x, []⟩
+      ((m + 1) + (l.sum + l.length)) hnoHaltPad
+    rw [hrun]
+    exact hstEntry
+  have hbl : (EnumLoop.stripTM l.length).toOTM.blank = (closeOTM B).blank := rfl
+  have hres := OSeqProof.run_oseq (M := (EnumLoop.stripTM l.length).toOTM) (N := closeOTM B)
+    hbl A ⟨stripEntryCfg l m x, []⟩ ((m + 1) + (l.sum + l.length)) hpre hc j
+  have hrunK : (EnumLoop.stripTM l.length).toOTM.orun A ((m + 1) + (l.sum + l.length))
+      ⟨stripEntryCfg l m x, []⟩
+      = ⟨(EnumLoop.stripTM l.length).run ((m + 1) + (l.sum + l.length)) (stripEntryCfg l m x), []⟩ :=
+    TM.toOTM_run (EnumLoop.stripTM l.length) A ⟨stripEntryCfg l m x, []⟩
+      ((m + 1) + (l.sum + l.length)) hnoHaltPad
+  refine ⟨((EnumLoop.stripTM l.length).run ((m + 1) + (l.sum + l.length)) (stripEntryCfg l m x)).left,
+    ((EnumLoop.stripTM l.length).run ((m + 1) + (l.sum + l.length)) (stripEntryCfg l m x)).head,
+    ((EnumLoop.stripTM l.length).run ((m + 1) + (l.sum + l.length)) (stripEntryCfg l m x)).right, ?_, ?_⟩
+  · change ((EnumLoop.stripTM l.length).toOTM.oseq (closeOTM B)).orun A
+      (((m + 1) + (l.sum + l.length)) + 1 + j) (OSeq.embL ⟨stripEntryCfg l m x, []⟩) = _
+    rw [hres, hrunK]
+    rfl
+  · have h2 := EnumLoop.padded_run (EnumLoop.stripTM l.length)
+      (show (EnumLoop.stripTM l.length).blank = none from rfl) hpad0
+      ((m + 1) + (l.sum + l.length))
+    rw [hcanon] at h2
+    obtain ⟨hst, hhd, p, qq, hl, hr⟩ := h2
+    exact ⟨rfl, hhd, p, qq, hl, hr⟩
+
 end SliceFamilyOracle
 end PvsNP
