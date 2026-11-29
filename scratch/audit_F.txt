@@ -779,3 +779,16 @@ PvsNP.HsemInit.hsem_of_device_via_hflip — hflip 路线复现
 剩余缺口（精确）：DeviceLayerGraded 的 sim/Tp/LoopBudget 三件未证 —— 与老 DeviceLayer 同一缺口，
   与分级正交；本条只修「义务空转」，不是「hsem 在具体 M 上证完」。
 公理 ⊆ {propext, Classical.choice, Quot.sound}；零 sorry/admit；未改任何已存在 .lean。
+
+[T36 · 2026-11-29] 充分方向（PvsNP/PrefixSuff.lean）
+  定义：PrefixClosed j := ∀ s extra, s ≠ [] → OtmAccept j (s++extra) → OtmAccept j s（≡ 补集对追加封闭）。
+  必要性：prefixClosed_of_residual（ResidualMachine j → PrefixClosed j，T25 直接读法）。
+  充分性（首格类）：headClassTM f + headClassTM_reach_iff + flipAccept_headClassTM ⇒ residualMachine_of_headClass。
+  双向：residual_iff_prefixClosed_of_headClass / _of_modelLang（T30 那一格在该类闭合）。
+  非平凡性：modelLang = {[]} ∪ {头位 false}，前缀封闭（modelLang_prefixClosed）、非常数。
+  全称形式：PrefixSuffGap j := PrefixClosed j → ResidualMachine j —— 显式 Prop，未证；
+    机制障碍：homeAt 最小表示 + 宽度守恒 ⇒ 机器空间恰 |s|、读不到末尾 ⇒ 无法跑通用模拟；
+    T21 DeciderExists 已把缺口钉在 UniversalSpaceSim（通用模拟机）+ upspaceOracle 非良定。
+  一致性：prefixClosed_jWalk_false（PrefixClosed jWalk 假）⇒ prefixSuffGap_jWalk 平凡真（反例打不到充分性）。
+  验证：lake env lean PvsNP/PrefixSuff.lean → EXIT=0，0 error，0 sorryAx。
+  公理 ⊆ {propext, Classical.choice, Quot.sound}。
