@@ -285,6 +285,13 @@ section Loop
 
 variable (N : ℕ) (ans : Γ)
 
+/-- 常数序列的拼接交换：`a^n ++ a :: r = a :: (a^n ++ r)`。 -/
+private lemma replicate_append_cons (n : ℕ) (r : List Γ) :
+    List.replicate n ans ++ ans :: r = ans :: (List.replicate n ans ++ r) := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [List.replicate_succ, List.cons_append, ih, List.cons_append]
+
 set_option maxHeartbeats 1000000 in
 /-- 一圈的几何版提升到循环机（计数 `k` 任意）。 -/
 theorem round_run_exact_lift (t kb bb : ℕ) (hbl : M.blank = S.blank)
@@ -371,8 +378,8 @@ theorem iter_geom (t kb bb : ℕ) (hbl : M.blank = S.blank)
     rw [show (n + 1) * (AskLoopN.Tr t kb bb + 1)
         = (AskLoopN.Tr t kb bb + 1) + n * (AskLoopN.Tr t kb bb + 1) by
       rw [Nat.succ_mul, add_comm]]
-    rw [TM.run_add (M := AskLoopN.askLoopN N M ask S ans), h1, hrun, List.replicate_succ]
-    rfl
+    rw [TM.run_add (M := AskLoopN.askLoopN N M ask S ans), h1, hrun, List.replicate_succ,
+      List.cons_append, replicate_append_cons]
 
 end Loop
 
