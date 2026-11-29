@@ -71,6 +71,10 @@ def tlOf : List Bool → List (Option Bool)
 @[simp] theorem tlOf_nil : tlOf [] = [] := rfl
 @[simp] theorem tlOf_cons (b : Bool) (t : List Bool) : tlOf (b :: t) = t.map some := rfl
 
+/-- `map` 与 `tail` 交换（`(W.map some).tail = W.tail.map some`）。 -/
+theorem tail_map_some (W : List Bool) : (List.map some W).tail = W.tail.map some := by
+  cases W <;> rfl
+
 /-- 出口带形（理想形状）：读头在第 0 格、左边空。 -/
 def exitTape (W : List Bool) : Triple := ⟨[], hdOf W, W.tail.map some⟩
 
@@ -674,6 +678,161 @@ theorem writeTM_noHalt (W : List Bool) (hW : W ≠ []) (x : List Bool) :
       ((writeTM W).run j ((writeTM W).init x)).state ≠ .acc ∧
       ((writeTM W).run j ((writeTM W).init x)).state ≠ .rej :=
   fun j hj => ⟨writeTM_noHalt_acc W hW x j hj, noHalt_rej W x j⟩
+
+/-! ## 14. 出口 = 任意机器的入口带（交接点） -/
+
+/-- 交接点：状态 `q`、带形 = `W` 写在带上、读头在第 0 格、右边铺 `n` 格空白。 -/
+def handoff {Q : Type} (q : Q) (W : List Bool) (n : ℕ) : Cfg Q (Option Bool) :=
+  ⟨q, [none], hdOf W, (List.map some W).tail ++ List.replicate n none⟩
+
+/-- **主定理（无存在量词版）**：`Q = |x| + 1 - |W|` 是显式的。 -/
+theorem writeTM_run_exact (W : List Bool) (hW : W ≠ []) (x : List Bool) :
+    (writeTM W).run (2 * W.length + 2 * x.length + 3) ((writeTM W).init x)
+      = handoff St.acc W (x.length + 1 - W.length) := by
+  rw [show 2 * W.length + 2 * x.length + 3
+      = (2 * (x.length + 1) - 1) + (2 * W.length + 2) by omega, TM.run_add, back_end,
+    tail_run W hW x.length]
+  simp only [handoff, tail_map_some]
+
+/-- **入口带形**：`blank = none`、`inp = some` 的机器，其 `init (b :: bs)` 的三元组
+就是 `exitTape (b :: bs)`——于是任何这样一台机的「入口带」与打印机出口只差远端空白。 -/
+theorem tap_init_cons {Q : Type} (M : TM Q (Option Bool)) (hbl : M.blank = none)
+    (hinp : M.inp = some) (b : Bool) (bs : List Bool) :
+    tap (M.init (b :: bs)) = exitTape (b :: bs) := by
+  simp [TM.init, hbl, hinp, exitTape, hdOf, tap]
+
+/-- 打印机出口（`PaddedTape` 意义下）已经是该机的入口带。 -/
+theorem exit_padded_init {Q : Type} (M : TM Q (Option Bool)) (hbl : M.blank = none)
+    (hinp : M.inp = some) (W : List Bool) (hW : W ≠ []) (x : List Bool) :
+    PaddedTape (tap (M.init W))
+      (tap ((writeTM W).run (2 * W.length + 2 * x.length + 3) ((writeTM W).init x))) := by
+  cases W with
+  | nil => exact absurd rfl hW
+  | cons b bs =>
+    rw [tap_init_cons M hbl hinp b bs]
+    exact writeTM_padded (b :: bs) x
+
+/-! ## 15. 条目 4：显式复合机（打印机 ▸ 枚举机，步数相加） -/
+
+/-- **复合机定理**：`encInputTM m tab` 跑完（`encSteps` 步）、再花 `1` 步交接、
+然后按 `N` 自己的规则跑 `s` 步 —— 总步数正是三者相加。
+`N` 就是枚举机：`N := EnumLoop.loopTM B`（即 `CertEnum.certEnumTM B`，定义相等）。 -/
+theorem encInputTM_seq_run {Qb : Type} [DecidableEq Qb] (N : TM Qb (Option Bool))
+    (hbl : N.blank = none) (m : ℕ) (tab : List Bool) (x : List Bool) {s : ℕ}
+    (hN : ∀ i < s, (N.run i (handoff N.start (encWord m tab)
+        (x.length + 1 - (encWord m tab).length))).state ≠ N.accept ∧
+      (N.run i (handoff N.start (encWord m tab)
+        (x.length + 1 - (encWord m tab).length))).state ≠ N.reject) :
+    ((encInputTM m tab).seq N).run (encSteps m tab x.length + 1 + s)
+        (((encInputTM m tab).seq N).init x)
+      = ofTap (Sum.inr (N.run s (handoff N.start (encWord m tab)
+            (x.length + 1 - (encWord m tab).length))).state)
+          (tap (N.run s (handoff N.start (encWord m tab)
+            (x.length + 1 - (encWord m tab).length)))) := by
+  have hW : encWord m tab ≠ [] := encWord_ne_nil m tab
+  have hex := writeTM_run_exact (encWord m tab) hW x
+  have hM : ∀ i < 2 * (encWord m tab).length + 2 * x.length + 3,
+      (((writeTM (encWord m tab)).run i ((writeTM (encWord m tab)).init x)).state ≠
+        (writeTM (encWord m tab)).accept ∧
+      ((writeTM (encWord m tab)).run i ((writeTM (encWord m tab)).init x)).state ≠
+        (writeTM (encWord m tab)).reject) :=
+    writeTM_noHalt (encWord m tab) hW x
+  have hacc : ((writeTM (encWord m tab)).run
+      (2 * (encWord m tab).length + 2 * x.length + 3)
+      ((writeTM (encWord m tab)).init x)).state = (writeTM (encWord m tab)).accept := by
+    rw [hex]
+    rfl
+  have hN' : ∀ i < s, (N.run i ⟨N.start,
+      ((writeTM (encWord m tab)).run (2 * (encWord m tab).length + 2 * x.length + 3)
+        ((writeTM (encWord m tab)).init x)).left,
+      ((writeTM (encWord m tab)).run (2 * (encWord m tab).length + 2 * x.length + 3)
+        ((writeTM (encWord m tab)).init x)).head,
+      ((writeTM (encWord m tab)).run (2 * (encWord m tab).length + 2 * x.length + 3)
+        ((writeTM (encWord m tab)).init x)).right⟩).state ≠ N.accept ∧
+      (N.run i ⟨N.start,
+      ((writeTM (encWord m tab)).run (2 * (encWord m tab).length + 2 * x.length + 3)
+        ((writeTM (encWord m tab)).init x)).left,
+      ((writeTM (encWord m tab)).run (2 * (encWord m tab).length + 2 * x.length + 3)
+        ((writeTM (encWord m tab)).init x)).head,
+      ((writeTM (encWord m tab)).run (2 * (encWord m tab).length + 2 * x.length + 3)
+        ((writeTM (encWord m tab)).init x)).right⟩).state ≠ N.reject := by
+    intro i hi
+    simpa only [hex, handoff] using hN i hi
+  have hbl' : (writeTM (encWord m tab)).blank = N.blank := by
+    rw [show (writeTM (encWord m tab)).blank = none from rfl]
+    exact hbl.symm
+  have hres := TM.seq_run_accept (M := writeTM (encWord m tab)) (N := N) hbl' x hM hacc s hN'
+  simpa only [encInputTM, encSteps, hex, handoff, ofTap, tap] using hres
+
+/-- **空间相加**：打印机那段 `≤ |W| + |x| + 2`，交给 `N` 之后那段 `≤ SB`，
+整趟 `≤ max` 两者。 -/
+theorem encInputTM_seq_space {Qb : Type} [DecidableEq Qb] (N : TM Qb (Option Bool))
+    (hbl : N.blank = none) (m : ℕ) (tab : List Bool) (x : List Bool) {s SB : ℕ}
+    (hN : ∀ i < s, (N.run i (handoff N.start (encWord m tab)
+        (x.length + 1 - (encWord m tab).length))).state ≠ N.accept ∧
+      (N.run i (handoff N.start (encWord m tab)
+        (x.length + 1 - (encWord m tab).length))).state ≠ N.reject)
+    (hNspace : ∀ i ≤ s, (N.run i (handoff N.start (encWord m tab)
+      (x.length + 1 - (encWord m tab).length))).space ≤ SB) :
+    ∀ i ≤ encSteps m tab x.length + 1 + s,
+      (((encInputTM m tab).seq N).run i (((encInputTM m tab).seq N).init x)).space
+        ≤ max ((encWord m tab).length + x.length + 2) SB := by
+  have hW : encWord m tab ≠ [] := encWord_ne_nil m tab
+  have hex := writeTM_run_exact (encWord m tab) hW x
+  set T := 2 * (encWord m tab).length + 2 * x.length + 3 with hT
+  have hstepT : ((writeTM (encWord m tab)).run T ((writeTM (encWord m tab)).init x)).state
+      = (writeTM (encWord m tab)).accept := by
+    rw [hex]; rfl
+  have hTc : encSteps m tab x.length = T := by simp [encSteps, hT]
+  intro i hi
+  by_cases h1 : i ≤ T
+  · have hs := TM.seq_run_inl (M := writeTM (encWord m tab)) (N := N) x i
+      (fun k hk => writeTM_noHalt (encWord m tab) hW x k (by
+        show k < T
+        omega))
+    rw [hs]
+    have := writeTM_space (encWord m tab) x i (by
+      show i ≤ T
+      exact h1)
+    simpa [Cfg.space] using le_trans this (le_max_left _ _)
+  · have hT1 : ((writeTM (encWord m tab)).seq N).run (T + 1)
+        (((writeTM (encWord m tab)).seq N).init x)
+        = handoff (Sum.inr N.start) (encWord m tab) (x.length + 1 - (encWord m tab).length) := by
+      have hrunT : ((writeTM (encWord m tab)).seq N).run T
+          (((writeTM (encWord m tab)).seq N).init x)
+          = ofTap (Sum.inl (writeTM (encWord m tab)).accept)
+              ⟨[none], hdOf (encWord m tab),
+                (List.map some (encWord m tab)).tail
+                  ++ List.replicate (x.length + 1 - (encWord m tab).length) none⟩ := by
+        rw [TM.seq_run_inl (M := writeTM (encWord m tab)) (N := N) x T
+          (fun k hk => writeTM_noHalt (encWord m tab) hW x k (by omega)), hstepT]
+        simp only [hex, ofTap, tap, handoff]
+      rw [TM.run_succ, hrunT]
+      simp only [ofTap]
+      rw [TM.seq_step_accept]
+      simp only [tap, handoff]
+    have hi' : i ≤ T + 1 + s := by
+      rw [hTc] at hi
+      exact hi
+    have hj : i - (T + 1) ≤ s := by omega
+    have hgt : T + 1 ≤ i := by omega
+    rw [show i = (T + 1) + (i - (T + 1)) by omega, TM.run_add, hT1]
+    have hbl' : (writeTM (encWord m tab)).blank = N.blank := by
+      rw [show (writeTM (encWord m tab)).blank = none from rfl]
+      exact hbl.symm
+    have hsr := TM.seq_run_inr (M := writeTM (encWord m tab)) (N := N) hbl'
+      [none] (hdOf (encWord m tab))
+      ((List.map some (encWord m tab)).tail
+        ++ List.replicate (x.length + 1 - (encWord m tab).length) none)
+      (i - (T + 1)) (fun k hk => hN k (by omega))
+    rw [show handoff (Sum.inr N.start) (encWord m tab)
+        (x.length + 1 - (encWord m tab).length)
+        = ⟨Sum.inr N.start, [none], hdOf (encWord m tab),
+            (List.map some (encWord m tab)).tail
+              ++ List.replicate (x.length + 1 - (encWord m tab).length) none⟩ from rfl]
+    rw [hsr]
+    have hb := hNspace (i - (T + 1)) hj
+    simpa [Cfg.space, handoff] using le_trans hb (le_max_right _ _)
 
 end UnaryPrinter
 end PvsNP
