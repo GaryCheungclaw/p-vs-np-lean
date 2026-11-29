@@ -612,7 +612,7 @@ pitfall：iterStep_single' 的形参是 (n c a) 不是 (a n c) → 位置传参�
   chL 回走律只能用头=hz 版；replicate 挪位用 FerryCoef.rep_append_cons；方程编译器 pattern 要写全 6 个
 
 ## D51（2026-11-29）抹白宽度去参数化 + 哨兵约定 —— D50 剩两件都收了
-- SeamBridge2.lean（新，191 行）：EXIT=0；零 sorry/admit；axioms ⊆ {propext, Quot.sound, Classical.choice}
+- SeamBridge2.lean（新，156 行）：EXIT=0；零 sorry/admit；axioms ⊆ {propext, Quot.sound, Classical.choice}
   * blankW (T : List ΓH) = T.length + 1；blankW_spec : T.length < blankW T（omega，无归纳）
   * seamBridge_run' ✅：seamBridge_run 的 b := blankW 尾巴 具体版
   * bridgeThenEval_run'' ✅：b 去参数化，前提只剩 ha : 1 ≤ W-mb-2
