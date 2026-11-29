@@ -347,10 +347,10 @@ theorem s_oQ0_blank {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : Lis
     (odoTM d).ostep O ⟨⟨oQ0 d, l, c0, R⟩, buf⟩ = ⟨⟨emp0 d, l, c0, R⟩, buf ++ [false]⟩ := by
   have hδ : (odoTM d).δ (oQ0 d) c0 = (emp0 d, c0, Dir.stay) := by
     rw [d_const 0 c0 rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ0 d) c0 = some false := by
     rw [wr_const 0 c0 rfl (by decide)]
-    simp only [constW, if_pos rfl]
+    rfl
   rw [stepS O (n := 0) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_oQ2 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
@@ -387,20 +387,20 @@ theorem s_oQ3_blank {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : Lis
     (odoTM d).ostep O ⟨⟨oQ3 d, l, c0, R⟩, buf⟩ = ⟨⟨oQ4 d, l, c0, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ3 d) c0 = (oQ4 d, c0, Dir.stay) := by
     rw [d_const 3 c0 rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ3 d) c0 = none := by
     rw [wr_const 3 c0 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 3) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_oQ4 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ4 d, l, c0, b :: R⟩, buf⟩ = ⟨⟨oQ5 d, c0 :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ4 d) c0 = (oQ5 d, c0, Dir.right) := by
     rw [d_const 4 c0 rfl (by decide)]
-    simp only [constD]
+    rfl
   have hwr : (odoTM d).wr (oQ4 d) c0 = none := by
     rw [wr_const 4 c0 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 4) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_oQ5_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
@@ -447,10 +447,10 @@ theorem s_oQ6_blank {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ�
     (odoTM d).ostep O ⟨⟨oQ6 d, b :: l, c0, R⟩, buf⟩ = ⟨⟨oQ7 d, l, b, c0 :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ6 d) c0 = (oQ7 d, c0, Dir.left) := by
     rw [d_const 6 c0 rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ6 d) c0 = none := by
     rw [wr_const 6 c0 rfl (by decide)]
-    simp only [constW, if_pos rfl]
+    rfl
   rw [stepL O (n := 6) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_oQ7 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
@@ -477,60 +477,60 @@ theorem s_oQ8_blank {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : Lis
     (odoTM d).ostep O ⟨⟨oQ8 d, l, c0, R⟩, buf⟩ = ⟨⟨oQ9 d, l, c0, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ8 d) c0 = (oQ9 d, c0, Dir.stay) := by
     rw [d_const 8 c0 rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ8 d) c0 = none := by
     rw [wr_const 8 c0 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 8) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_oQ9 {d : ℕ} (O : List Bool → Bool) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ9 d, [], c0, R⟩, buf⟩ = ⟨⟨bud0 d, [], c0, cH :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ9 d) c0 = (bud0 d, cH, Dir.left) := by
     rw [d_const 9 c0 rfl (by decide)]
-    simp only [constD]
+    rfl
   have hwr : (odoTM d).wr (oQ9 d) c0 = none := by
     rw [wr_const 9 c0 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepLn O (n := 9) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_C1_X {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ10 d, l, cX, b :: R⟩, buf⟩ = ⟨⟨oQ10 d, cX :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ10 d) cX = (oQ10 d, cX, Dir.right) := by
     rw [d_const 10 cX rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ10 d) cX = none := by
     rw [wr_const 10 cX rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 10) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_C1_1 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ10 d, l, c1, b :: R⟩, buf⟩ = ⟨⟨oQ11 d, cX :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ10 d) c1 = (oQ11 d, cX, Dir.right) := by
     rw [d_const 10 c1 rfl (by decide)]
-    simp only [constD, if_neg (by decide : c1 ≠ cX), if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ10 d) c1 = none := by
     rw [wr_const 10 c1 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 10) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_C1_h {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ10 d, b :: l, cH, R⟩, buf⟩ = ⟨⟨oQ16 d, l, b, cH :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ10 d) cH = (oQ16 d, cH, Dir.left) := by
     rw [d_const 10 cH rfl (by decide)]
-    simp only [constD, if_neg (by decide : cH ≠ cX), if_neg (by decide : cH ≠ c1)]
+    rfl
   have hwr : (odoTM d).wr (oQ10 d) cH = none := by
     rw [wr_const 10 cH rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepL O (n := 10) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_C2_blank {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ11 d, l, c0, R⟩, buf⟩ = ⟨⟨oQ12 d, l, c1, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ11 d) c0 = (oQ12 d, c1, Dir.stay) := by
     rw [d_const 11 c0 rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ11 d) c0 = none := by
     rw [wr_const 11 c0 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 11) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_C2_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
@@ -547,13 +547,13 @@ theorem s_C3_c {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ�
     (odoTM d).ostep O ⟨⟨oQ12 d, l, cC, R⟩, buf⟩ = ⟨⟨oQ13 d, l, cC, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ12 d) cC = (oQ13 d, cC, Dir.stay) := by
     rw [d_const 12 cC rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ12 d) cC = none := by
     rw [wr_const 12 cC rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 12) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
-theorem s_C3_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
+theorem s_C3_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ cC) :
     (odoTM d).ostep O ⟨⟨oQ12 d, b :: l, g, R⟩, buf⟩ = ⟨⟨oQ12 d, l, b, g :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ12 d) g = (oQ12 d, g, Dir.left) := by
     rw [d_const 12 g rfl (by decide)]
@@ -587,13 +587,13 @@ theorem s_C6_cH {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) 
     (odoTM d).ostep O ⟨⟨oQ15 d, l, cH, b :: R⟩, buf⟩ = ⟨⟨oQ10 d, cH :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ15 d) cH = (oQ10 d, cH, Dir.right) := by
     rw [d_const 15 cH rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ15 d) cH = none := by
     rw [wr_const 15 cH rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 15) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
-theorem s_C6_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
+theorem s_C6_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ cH) :
     (odoTM d).ostep O ⟨⟨oQ15 d, l, g, b :: R⟩, buf⟩ = ⟨⟨oQ15 d, g :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ15 d) g = (oQ15 d, g, Dir.right) := by
     rw [d_const 15 g rfl (by decide)]
@@ -607,80 +607,80 @@ theorem s_CU_X {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (
     (odoTM d).ostep O ⟨⟨oQ16 d, b :: l, cX, R⟩, buf⟩ = ⟨⟨oQ16 d, l, b, c1 :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ16 d) cX = (oQ16 d, c1, Dir.left) := by
     rw [d_const 16 cX rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ16 d) cX = none := by
     rw [wr_const 16 cX rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepL O (n := 16) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_CU_1 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ16 d, b :: l, c1, R⟩, buf⟩ = ⟨⟨oQ16 d, l, b, c1 :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ16 d) c1 = (oQ16 d, c1, Dir.left) := by
     rw [d_const 16 c1 rfl (by decide)]
-    simp only [constD, if_neg (by decide : c1 ≠ cX), if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ16 d) c1 = none := by
     rw [wr_const 16 c1 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepL O (n := 16) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_CU_h {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ16 d, b :: l, cH, R⟩, buf⟩ = ⟨⟨oQ17 d, l, b, cH :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ16 d) cH = (oQ17 d, cH, Dir.left) := by
     rw [d_const 16 cH rfl (by decide)]
-    simp only [constD, if_neg (by decide : cH ≠ cX), if_neg (by decide : cH ≠ c1)]
+    rfl
   have hwr : (odoTM d).wr (oQ16 d) cH = none := by
     rw [wr_const 16 cH rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepL O (n := 16) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_CB_1 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ17 d, l, c1, b :: R⟩, buf⟩ = ⟨⟨oQ18 d, cX :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ17 d) c1 = (oQ18 d, cX, Dir.right) := by
     rw [d_const 17 c1 rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ17 d) c1 = none := by
     rw [wr_const 17 c1 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 17) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_CB_X {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ17 d, b :: l, cX, R⟩, buf⟩ = ⟨⟨oQ17 d, l, b, cX :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ17 d) cX = (oQ17 d, cX, Dir.left) := by
     rw [d_const 17 cX rfl (by decide)]
-    simp only [constD, if_neg (by decide : cX ≠ c1), if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ17 d) cX = none := by
     rw [wr_const 17 cX rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepL O (n := 17) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_CB_c {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ17 d, l, cC, R⟩, buf⟩ = ⟨⟨oQ14 d, l, cC, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ17 d) cC = (oQ14 d, cC, Dir.stay) := by
     rw [d_const 17 cC rfl (by decide)]
-    simp only [constD, if_neg (by decide : cC ≠ c1), if_neg (by decide : cC ≠ cX), if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ17 d) cC = none := by
     rw [wr_const 17 cC rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 17) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_CB_h {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ17 d, l, cH, b :: R⟩, buf⟩ = ⟨⟨oQ20 d, cH :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ17 d) cH = (oQ20 d, cH, Dir.right) := by
     rw [d_const 17 cH rfl (by decide)]
-    simp only [constD, if_neg (by decide : cH ≠ c1), if_neg (by decide : cH ≠ cX), if_neg (by decide : cH ≠ cC)]
+    rfl
   have hwr : (odoTM d).wr (oQ17 d) cH = none := by
     rw [wr_const 17 cH rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 17) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_CD_blank {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ18 d, l, c0, R⟩, buf⟩ = ⟨⟨oQ19 d, l, cH, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ18 d) c0 = (oQ19 d, cH, Dir.stay) := by
     rw [d_const 18 c0 rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ18 d) c0 = none := by
     rw [wr_const 18 c0 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 18) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_CD_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
@@ -697,13 +697,13 @@ theorem s_CD2_c {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ
     (odoTM d).ostep O ⟨⟨oQ19 d, l, cC, R⟩, buf⟩ = ⟨⟨oQ13 d, l, cC, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ19 d) cC = (oQ13 d, cC, Dir.stay) := by
     rw [d_const 19 cC rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ19 d) cC = none := by
     rw [wr_const 19 cC rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 19) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
-theorem s_CD2_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
+theorem s_CD2_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ cC) :
     (odoTM d).ostep O ⟨⟨oQ19 d, b :: l, g, R⟩, buf⟩ = ⟨⟨oQ19 d, l, b, g :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ19 d) g = (oQ19 d, g, Dir.left) := by
     rw [d_const 19 g rfl (by decide)]
@@ -717,143 +717,143 @@ theorem s_O1_X {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (
     (odoTM d).ostep O ⟨⟨oQ20 d, l, cX, b :: R⟩, buf⟩ = ⟨⟨oQ20 d, cX :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ20 d) cX = (oQ20 d, cX, Dir.right) := by
     rw [d_const 20 cX rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ20 d) cX = none := by
     rw [wr_const 20 cX rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 20) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O1_1 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ20 d, l, c1, b :: R⟩, buf⟩ = ⟨⟨oQ21 d, cX :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ20 d) c1 = (oQ21 d, cX, Dir.right) := by
     rw [d_const 20 c1 rfl (by decide)]
-    simp only [constD, if_neg (by decide : c1 ≠ cX), if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ20 d) c1 = none := by
     rw [wr_const 20 c1 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 20) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O1_h {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ20 d, b :: l, cH, R⟩, buf⟩ = ⟨⟨oQ22 d, l, b, cH :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ20 d) cH = (oQ22 d, cH, Dir.left) := by
     rw [d_const 20 cH rfl (by decide)]
-    simp only [constD, if_neg (by decide : cH ≠ cX), if_neg (by decide : cH ≠ c1), if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ20 d) cH = none := by
     rw [wr_const 20 cH rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepL O (n := 20) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O1_end {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ20 d, l, c0, R⟩, buf⟩ = ⟨⟨emp0 d, l, c0, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ20 d) c0 = (emp0 d, c0, Dir.stay) := by
     rw [d_const 20 c0 rfl (by decide)]
-    simp only [constD, if_neg (by decide : c0 ≠ cX), if_neg (by decide : c0 ≠ c1), if_neg (by decide : c0 ≠ cH)]
+    rfl
   have hwr : (odoTM d).wr (oQ20 d) c0 = none := by
     rw [wr_const 20 c0 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 20) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O2_1 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ21 d, l, c1, R⟩, buf⟩ = ⟨⟨oQ25 d, l, c1, R⟩, buf ++ [true]⟩ := by
   have hδ : (odoTM d).δ (oQ21 d) c1 = (oQ25 d, c1, Dir.stay) := by
     rw [d_const 21 c1 rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ21 d) c1 = some true := by
     rw [wr_const 21 c1 rfl (by decide)]
-    simp only [constW, if_pos (Or.inl rfl)]
+    rfl
   rw [stepS O (n := 21) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O2_h {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ21 d, b :: l, cH, R⟩, buf⟩ = ⟨⟨oQ22 d, l, b, cH :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ21 d) cH = (oQ22 d, cH, Dir.left) := by
     rw [d_const 21 cH rfl (by decide)]
-    simp only [constD, if_neg (by decide : cH ≠ c1), if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ21 d) cH = none := by
     rw [wr_const 21 cH rfl (by decide)]
-    simp only [constW, if_neg (by decide)]
+    rfl
   rw [stepL O (n := 21) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O2_blank {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ21 d, l, c0, R⟩, buf⟩ = ⟨⟨emp0 d, l, c0, R⟩, buf ++ [true]⟩ := by
   have hδ : (odoTM d).δ (oQ21 d) c0 = (emp0 d, c0, Dir.stay) := by
     rw [d_const 21 c0 rfl (by decide)]
-    simp only [constD, if_neg (by decide : c0 ≠ c1), if_neg (by decide : c0 ≠ cH)]
+    rfl
   have hwr : (odoTM d).wr (oQ21 d) c0 = some true := by
     rw [wr_const 21 c0 rfl (by decide)]
-    simp only [constW, if_pos (Or.inr rfl)]
+    rfl
   rw [stepS O (n := 21) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O3_X {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ22 d, b :: l, cX, R⟩, buf⟩ = ⟨⟨oQ22 d, l, b, c1 :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ22 d) cX = (oQ22 d, c1, Dir.left) := by
     rw [d_const 22 cX rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ22 d) cX = none := by
     rw [wr_const 22 cX rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepL O (n := 22) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O3_1 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ22 d, b :: l, c1, R⟩, buf⟩ = ⟨⟨oQ22 d, l, b, c1 :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ22 d) c1 = (oQ22 d, c1, Dir.left) := by
     rw [d_const 22 c1 rfl (by decide)]
-    simp only [constD, if_neg (by decide : c1 ≠ cX), if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ22 d) c1 = none := by
     rw [wr_const 22 c1 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepL O (n := 22) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O3_h {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ22 d, l, cH, b :: R⟩, buf⟩ = ⟨⟨oQ23 d, cH :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ22 d) cH = (oQ23 d, cH, Dir.right) := by
     rw [d_const 22 cH rfl (by decide)]
-    simp only [constD, if_neg (by decide : cH ≠ cX), if_neg (by decide : cH ≠ c1)]
+    rfl
   have hwr : (odoTM d).wr (oQ22 d) cH = none := by
     rw [wr_const 22 cH rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 22) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O4_1 {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ23 d, l, c1, b :: R⟩, buf⟩ = ⟨⟨oQ23 d, c1 :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ23 d) c1 = (oQ23 d, c1, Dir.right) := by
     rw [d_const 23 c1 rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ23 d) c1 = none := by
     rw [wr_const 23 c1 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 23) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O4_h {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ23 d, l, cH, b :: R⟩, buf⟩ = ⟨⟨oQ20 d, cH :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ23 d) cH = (oQ20 d, cH, Dir.right) := by
     rw [d_const 23 cH rfl (by decide)]
-    simp only [constD, if_neg (by decide : cH ≠ c1), if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ23 d) cH = none := by
     rw [wr_const 23 cH rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 23) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O4_end {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ23 d, l, c0, R⟩, buf⟩ = ⟨⟨emp0 d, l, c0, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ23 d) c0 = (emp0 d, c0, Dir.stay) := by
     rw [d_const 23 c0 rfl (by decide)]
-    simp only [constD, if_neg (by decide : c0 ≠ c1), if_neg (by decide : c0 ≠ cH)]
+    rfl
   have hwr : (odoTM d).wr (oQ23 d) c0 = none := by
     rw [wr_const 23 c0 rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 23) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
 theorem s_O5_h {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) :
     (odoTM d).ostep O ⟨⟨oQ24 d, l, cH, b :: R⟩, buf⟩ = ⟨⟨oQ20 d, cH :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ24 d) cH = (oQ20 d, cH, Dir.right) := by
     rw [d_const 24 cH rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ24 d) cH = none := by
     rw [wr_const 24 cH rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepR O (n := 24) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
-theorem s_O5_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
+theorem s_O5_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ cH) :
     (odoTM d).ostep O ⟨⟨oQ24 d, l, g, b :: R⟩, buf⟩ = ⟨⟨oQ24 d, g :: l, b, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ24 d) g = (oQ24 d, g, Dir.right) := by
     rw [d_const 24 g rfl (by decide)]
@@ -867,13 +867,13 @@ theorem s_OB_c {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (R : List Γ�
     (odoTM d).ostep O ⟨⟨oQ25 d, l, cC, R⟩, buf⟩ = ⟨⟨oQ24 d, l, cC, R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ25 d) cC = (oQ24 d, cC, Dir.stay) := by
     rw [d_const 25 cC rfl (by decide)]
-    simp only [constD, if_pos rfl]
+    rfl
   have hwr : (odoTM d).wr (oQ25 d) cC = none := by
     rw [wr_const 25 cC rfl (by decide)]
-    simp only [constW]
+    rfl
   rw [stepS O (n := 25) rfl (by decide) hδ hwr]
   simp only [Option.toList_none, List.append_nil, Option.toList_some]
-theorem s_OB_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ c0) :
+theorem s_OB_cons {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (g : Γ₅) (b : Γ₅) (R : List Γ₅) (buf : List Bool) (hg : g ≠ cC) :
     (odoTM d).ostep O ⟨⟨oQ25 d, b :: l, g, R⟩, buf⟩ = ⟨⟨oQ25 d, l, b, g :: R⟩, buf⟩ := by
   have hδ : (odoTM d).δ (oQ25 d) g = (oQ25 d, g, Dir.left) := by
     rw [d_const 25 g rfl (by decide)]
