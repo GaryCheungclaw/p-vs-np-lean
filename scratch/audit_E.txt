@@ -440,3 +440,15 @@ E27 完成（2026-11-29）：mulU_cnt 解析证明 全绿
   hrest_false：¬ ∀ n c a L, Erest a n c (roundIn a n L) = 0
 数值：scratch/probe_e31b.lean 逐段 cnt 复算，(mulU, roundMove, addU, tmpl) = (a*n, c+1, 0, n+1)
 下一步：cntFKExp 需换成每拍 a*n + c + n + 2 的新骨架（不要在 CntFullExplicit 里改）
+
+=== E33（2026-11-29）· 按真实计数收口：CntFullFinal.lean ===
+新文件 PvsNP/CntFullFinal.lean（lake env lean EXIT=0；公理仅 propext/choice/Quot.sound，零 sorry/admit）
+  cntFKExp' n cs a：每拍 a*n + c + n + 2，a ↦ a*n + c（真实值，替换 CntFullExplicit 里硬编码的 a*n）
+  cntFK_final：cntFK n cs a (roundIn a n L) = cntFKExp' n cs a（逐拍归纳，用 HrestProof.Eiter_closed + hornerIterStep_run 保 roundIn 形）
+  cntFull_final：cntFull = cntFKExp' + cnt streamEnd (accFK+n+3) (runFK (roundInT a n []))
+  seamThenEval_count_final：∃ j ≤ k, run … = pad j … ∧ j = k - (cntFKExp' + streamEnd 段)  ← 即 j = k - cntFull_final
+  闭式两层：
+    cntFKExp'_eq_sumSucc：cntFKExp' = sumSucc + K*(n+2)，sumSucc = Σ a_{i+1}
+    sumSucc_eq：Σ a_{i+1} = n·Σ a_i + Σ c_i（sumAcc 前缀和 + List.sum）
+    cntFKExp'_eq_affine：cntFKExp' = n·Σ a_i + Σ c_i + K·(n+2)   ← 到 Σa_i + Σc_i 这层收住
+    推论 cntFull_final_sumSucc：整趟 = sumSucc + K(n+2) + streamEnd 段

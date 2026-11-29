@@ -14,7 +14,9 @@ import PvsNP.HrestProof
 * `cntFull_final`：整趟 = `cntFKExp' + streamEnd 段`；
 * `seamThenEval_count_final`：`j = k - cntFull_final`；
 * 闭式化：`cntFKExp' n cs a = Σ_{i<K} a_{i+1} + K*(n+2)`
-  （`sumSucc`，因 `a_{i+1} = a_i*n + c_i`），见 `cntFKExp'_eq_sumSucc`。
+  （`sumSucc`，因 `a_{i+1} = a_i*n + c_i`），见 `cntFKExp'_eq_sumSucc`；
+  再进一步 `Σ a_{i+1} = n·Σ a_i + Σ c_i`（`sumSucc_eq`），
+  得终态式 `n·Σ a_i + Σ c_i + K·(n+2)`（`cntFKExp'_eq_affine`）。
 
 零 sorry / 零 admit；未改任何已存在 `.lean`。
 -/
@@ -105,6 +107,33 @@ theorem cntFKExp'_eq_sumSucc (n : ℕ) :
     rw [cntFKExp'_eq_sumSucc n cs (a * n + c)]
     ring
 
+/-- 各拍入口 acc 的前缀和：`Σ_{i=0}^{K-1} a_i`（`a_0 = a`，`a_{i+1} = a_i*n + c_i`）。 -/
+def sumAcc (n : ℕ) : List ℕ → ℕ → ℕ
+  | [], _ => 0
+  | c :: cs, a => a + sumAcc n cs (a * n + c)
+
+theorem sumAcc_cons (n c : ℕ) (cs : List ℕ) (a : ℕ) :
+    sumAcc n (c :: cs) a = a + sumAcc n cs (a * n + c) := rfl
+
+/-- **`sumSucc_eq`**：`Σ_{i<K} a_{i+1} = n·Σ_{i<K} a_i + Σ_{i<K} c_i`。
+逐拍 `a_{i+1} = a_i*n + c_i`，求和后把 `n·a_i` 与 `c_i` 分开。 -/
+theorem sumSucc_eq (n : ℕ) :
+    ∀ (cs : List ℕ) (a : ℕ),
+      sumSucc n cs a = n * sumAcc n cs a + cs.sum
+  | [], a => by
+    show (0 : ℕ) = n * 0 + ([] : List ℕ).sum
+    simp
+  | c :: cs, a => by
+    show (a * n + c) + sumSucc n cs (a * n + c)
+      = n * (a + sumAcc n cs (a * n + c)) + (c :: cs).sum
+    rw [sumSucc_eq n cs (a * n + c), List.sum_cons]
+    ring
+
+/-- **`cntFKExp'_eq_affine`**（终态闭式）：`n·Σ a_i + Σ c_i + K·(n+2)`。 -/
+theorem cntFKExp'_eq_affine (n : ℕ) (cs : List ℕ) (a : ℕ) :
+    cntFKExp' n cs a = n * sumAcc n cs a + cs.sum + cs.length * (n + 2) := by
+  rw [cntFKExp'_eq_sumSucc, sumSucc_eq]
+
 /-- 推论：求和式版的整趟。 -/
 theorem cntFull_final_sumSucc (n : ℕ) (cs : List ℕ) (a : ℕ) (L' : List ΓH) :
     cntFull n cs a L'
@@ -122,10 +151,15 @@ theorem cntFull_final_sumSucc (n : ℕ) (cs : List ℕ) (a : ℕ) (L' : List ΓH
 #check @sumSucc_cons
 #check @cntFKExp'_eq_sumSucc
 #check @cntFull_final_sumSucc
+#check @sumAcc_cons
+#check @sumSucc_eq
+#check @cntFKExp'_eq_affine
 #print axioms cntFK_final
 #print axioms cntFull_final
 #print axioms seamThenEval_count_final
 #print axioms cntFKExp'_eq_sumSucc
+#print axioms sumSucc_eq
+#print axioms cntFKExp'_eq_affine
 
 end CntFullFinal
 end PvsNP
