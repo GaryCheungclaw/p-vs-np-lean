@@ -1196,5 +1196,44 @@ theorem cnt_finalize (a b : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hb : 1 ≤ b) :
   -- 段 9：`hz` 右移一格接受（0）
   rw [cnt_one, drop_eq_zero_of_right_ne_nil mulU _ (by simp [cfH_cons])]
 
+/-! ## 11. 主定理：`mulU` 的危险步总数 = `a*b` -/
+
+/-- **`mulU_cnt`**：整台机器从 `roundIn a b L` 起跑 `mulSteps a b` 步，恰有 `a*b` 个危险步。 -/
+theorem mulU_cnt (a b : ℕ) (L : List ΓH) :
+    cnt mulU (mulSteps a b) (HornerPoly.roundIn a b L) = a * b := by
+  rw [mulSteps]
+  rcases Nat.eq_zero_or_pos a with ha0 | ha
+  · subst ha0
+    rw [if_pos rfl]
+    rw [show HornerPoly.roundIn 0 b L = cfH 0 L (hx :: (List.replicate b hw ++ [hz])) from by
+      simp [HornerPoly.roundIn, List.replicate_zero, List.nil_append]]
+    rw [cnt_zero_a b L]
+    simp
+  · rw [if_neg (by omega : ¬ a = 0)]
+    rcases Nat.eq_zero_or_pos b with hb0 | hb
+    · subst hb0
+      rw [if_pos rfl]
+      rw [show HornerPoly.roundIn a 0 L
+          = cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate 0 hw ++ [hz]))) from rfl]
+      rw [show (a + 2) + zeroBSteps a = (a + 2) + zeroBSteps a from rfl]
+      rw [cnt_run_add (n₁ := a + 2)]
+      rw [cnt_phase0 a 0 L ha]
+      rw [phase0 a 0 L ha]
+      rw [cnt_zero_b a L ha]
+      simp
+    · rw [if_neg (by omega : ¬ b = 0)]
+      rw [show HornerPoly.roundIn a b L
+          = cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))) from rfl]
+      rw [cnt_run_add (n₁ := a + 2)]
+      rw [cnt_phase0 a b L ha]
+      rw [phase0 a b L ha]
+      rw [cnt_run_add (n₁ := loopChain a b 0 b)]
+      rw [cnt_loop_aux a b 0 L ha b (by omega)]
+      rw [loop_aux a b 0 L ha b (by omega)]
+      rw [show S a b (0 + b) L = S a b b L from by rw [Nat.zero_add]]
+      rw [cnt_finalize a b L ha hb]
+      rw [Nat.mul_comm]
+      omega
+
 end MulUCnt
 end PvsNP
