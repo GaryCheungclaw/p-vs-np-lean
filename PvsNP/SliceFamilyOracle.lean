@@ -488,5 +488,92 @@ theorem closeOTM_step3 {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
     · rw [EnumLoop.replicate_false_cons hm, EnumLoop.homeAt_cons]; exact hrB'
 
 
+
+/-! ## 4. 整条前缀：`T₁` 步后落在 `loopOTM` 入口（只差远端空白） -/
+
+/-- 前缀总步数：打印机 `+1+`（剥段 `+1+`（补白 `+1`））。 -/
+def prefixTime (l : List ℕ) (m : ℕ) (x : List Bool) : ℕ :=
+  firstTime (encWord m (l.flatMap CodeBits.unary)) x + 1 +
+    (((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1))
+
+/-- **前缀定理**：整链跑 `prefixTime` 步后，状态 = `loopOTM` 入口（`inl B.start` 三级嵌进 `⊕`），
+带子 `Padded` 到理想入口 `homeAt (inl B.start) (0^m)`，缓冲空。 -/
+theorem chainOTMRaw_orun_prefix {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) (hm : 1 ≤ m) (hl : l ≠ [])
+    (A : List Bool → Bool) (x : List Bool) :
+    ∃ (PL : List (Option Bool)) (PH : Option Bool) (PR : List (Option Bool)),
+      (chainOTMRaw B l m).orun A (prefixTime l m x) ((chainOTMRaw B l m).oinit x)
+        = ⟨⟨(Sum.inr (Sum.inr (Sum.inr (Sum.inl B.start))) :
+              Fin (2 * (encWord m (l.flatMap CodeBits.unary)).length + 6) ⊕
+                (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))),
+            PL, PH, PR⟩, []⟩ ∧
+      Padded (homeAt (Sum.inl B.start : Qb ⊕ Fin 6) (List.replicate m false))
+        (⟨(Sum.inl B.start : Qb ⊕ Fin 6), PL, PH, PR⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool)) := by
+  obtain ⟨SL, SH, SR, hEq2, hPad2⟩ := chainOTMRest_step2 B l m hm hl A x ((2 * m + 2) + 1)
+  obtain ⟨PL, PH, PR, hEq3, hPad3⟩ := closeOTM_step3 B l m hm A hPad2 0
+  refine ⟨PL, PH, PR, ?_, hPad3⟩
+  rw [prefixTime, chainOTMRaw_step1 B l m A x
+    (((m + 1) + (l.sum + l.length)) + 1 + ((2 * m + 2) + 1))]
+  have hcfg : (⟨⟨(chainOTMRest B l).start, [none],
+        hdOf (encWord m (l.flatMap CodeBits.unary)),
+        (encWord m (l.flatMap CodeBits.unary)).tail.map some ++
+          List.replicate (padQ (encWord m (l.flatMap CodeBits.unary)) x) none⟩,
+        []⟩ : OCfg (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool))
+      = ⟨⟨Sum.inl (EnumLoop.stripTM l.length).start,
+          (printerTape m (l.flatMap CodeBits.unary) x).left,
+          (printerTape m (l.flatMap CodeBits.unary) x).head,
+          (printerTape m (l.flatMap CodeBits.unary) x).right⟩, []⟩ := rfl
+  rw [hcfg]
+  rw [hEq2]
+  rw [show (2 * m + 2 + 1) = (2 * m + 2 + 1 + 0) from rfl, hEq3]
+  rfl
+
+/-! ## 5. `loopOTM` 的「只看状态」接受判据 -/
+
+/-- `loopOTM_accepts_iff` 的**状态版**：接受（落在 `inr 4`）⟺ 存在长度 `m` 的被拒候选。 -/
+theorem loopOTM_accepts_state {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept)
+    (hsR : B.start ≠ B.reject) (haskA : B.ask ≠ B.accept) (haskR : B.ask ≠ B.reject)
+    (hwrA : ∀ g, B.wr B.accept g = none) (hwrR : ∀ g, B.wr B.reject g = none)
+    (A : List Bool → Bool) (m b : ℕ) (hc : EnumLoopOracle.CleanHaltsB_O B A m b) :
+    (∃ K : ℕ, ((EnumLoopOracle.loopOTM B).orun A K
+        (⟨homeAt (Sum.inl B.start) (List.replicate m false), []⟩ :
+          OCfg (Qb ⊕ Fin 6) (Option Bool))).cfg.state = (EnumLoopOracle.loopOTM B).accept)
+      ↔ (∃ (k t : ℕ) (s : List Bool), k < 2 ^ m ∧
+          Count.incN k (List.replicate m false) = some s ∧
+          B.orun A t (EnumLoopOracle.ohomeAt B.start s [])
+            = EnumLoopOracle.ohomeAt B.reject s []) := by
+  constructor
+  · rintro ⟨K, hst⟩
+    have hinv := EnumLoopOracle.oreInv_all B hblank hne hsA hsR haskA haskR hwrA hwrR A m b hc K
+    rcases hinv with
+      ⟨bs, t, i, hlen, hit, hstop, hsafe, heq⟩
+      | ⟨bs, j, k₁, hlen, hjk, heq, hshape, hend⟩
+      | ⟨bs, t, hlen, heq, hbody⟩
+      | hstate
+    · exfalso
+      have h := congrArg (fun x => x.cfg.state) heq
+      rw [hst] at h
+      exact Sum.inr_ne_inl h
+    · exfalso
+      obtain ⟨qc, h4, h2, hstq⟩ := hshape j hjk
+      have hcong := congrArg (fun x => x.cfg.state) heq
+      rw [hst] at hcong
+      rw [hstq] at hcong
+      exact h4 (Sum.inr.inj hcong).symm
+    · obtain ⟨k, hk, hinc⟩ := SelfRefSem.incN_complete hlen
+      exact ⟨k, t, bs, hk, hinc, hbody⟩
+    · exfalso
+      rw [hstate] at hst
+      exact absurd (Sum.inr.inj hst) (by decide)
+  · rintro ⟨k, t, s, hk, hinc, hbody⟩
+    obtain ⟨K, s', hK⟩ := EnumLoopOracle.loopOTM_some_reject_accepts B hblank hne
+      haskA haskR hwrA hwrR A m b hc hinc hbody
+    refine ⟨K, ?_⟩
+    rw [hK, EnumLoop.homeAt_state_self]
+    show (Sum.inr (4 : Fin 6) : Qb ⊕ Fin 6) = Sum.inr (4 : Fin 6)
+    rfl
+
+
 end SliceFamilyOracle
 end PvsNP
