@@ -832,5 +832,24 @@ theorem fillL_run (W : ℕ) (hW : 0 < W) (c : List ΓL) (hc : c.length = W) (Ys 
   simpa only [Nat.sub_zero, List.take_zero, List.reverse_nil, List.nil_append,
     hWc, List.take_length, h0] using h
 
+/-! ## 5d. 「写一格」相位：`fillW` 的一格实例（`bridge` 的 B / D 段就是它） -/
+
+theorem encCellW_tail_length (W v : ℕ) (hv : v + 2 ≤ W) :
+    (encCellW W v).tail.length + 1 = W := by
+  have h := encCellW_length W v hv
+  cases hc : encCellW W v with
+  | nil => rw [hc] at h; simp at h; omega
+  | cons c cs => simp [hc] at h ⊢; omega
+
+/-- **写一格**：头停在某格第一格符号上时，`W` 步把这一格原位改写成 `encCellW W v`，
+头落到下一格第一格符号上。 -/
+theorem fillW_run_cell (W : ℕ) (hW : 0 < W) (v : ℕ) (hv : v + 2 ≤ W)
+    (L : List ΓL) (a : ΓL) (b : ΓL) (R : List ΓL) :
+    (fillW W (encCellW W v)).run W ⟨(0 : Fin (W + 2)), L, a, (encCellW W v).tail ++ b :: R⟩
+      = ⟨⟨W, by omega⟩, (encCellW W v).reverse ++ L, b, R⟩ :=
+  fillW_run W hW (encCellW W v) (encCellW_length W v hv) (encCellW W v).tail
+    (encCellW_tail_length W v hv) L a b R
+
+
 end StepBridge
 end PvsNP
