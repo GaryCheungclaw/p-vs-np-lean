@@ -1,0 +1,53 @@
+-- ============================================================================
+-- B 线登记行（P33：ReemitSwapH + ReemitPermH）
+-- 用法：主会话把下面每行（去掉行首「-- 」）粘进 Audit.lean 的对应分组。
+-- 不改 Audit.lean 本身；本文件只是登记清单。
+-- ============================================================================
+
+-- --- PvsNP/ReemitSwapH.lean：把 LayoutSegH 的段交换接到「源区任意位置」 ---
+-- PvsNP.ReemitSwapH.dsegs —— 带前后定界的段表，与 segsTape 只差首尾各一个 hz
+-- PvsNP.ReemitSwapH.dsegs_shift —— dsegs ns = hz :: segsTape ns ++ [hz]（ns ≠ []）
+-- PvsNP.ReemitSwapH.dsegs_pair —— 段表里「位置 |L|、|L|+1」那两段的显式拆分
+-- PvsNP.ReemitSwapH.dsegs_mark —— dsegs L = (markLeft L).reverse ++ [hz]
+-- PvsNP.ReemitSwapH.dsegs_length —— |dsegs ns| = |ns| + ns.sum + 1
+-- PvsNP.ReemitSwapH.dsegs_length_swap —— 换位不改源区总长（hz^N 框架不变）
+-- PvsNP.ReemitSwapH.swapGen_le —— 复用 bubbleR_run：段交换的左侧上下文泛化（a ≤ b，3(b−a) 步）
+-- PvsNP.ReemitSwapH.swapGen_ge —— 复用 bubbleL_run：同上，另一方向（b ≤ a，3(a−b) 步）
+-- PvsNP.ReemitSwapH.markTM —— 标定机：走到换位对前的定界把它临时改成 hx，再走到段间定界停下
+-- PvsNP.ReemitSwapH.mark_run —— 标定整机：从源区左墙起跑，|L| + L.sum + a + 3 步到交换入口
+-- PvsNP.ReemitSwapH.unmarkTM —— 还原机：左行越过新首段、把假墙改回 hz、再左行回墙
+-- PvsNP.ReemitSwapH.unmarkCore —— 还原核心：b + |V| + 3 步，出口左栈空、读头在左墙
+-- PvsNP.ReemitSwapH.relay_le —— 三机接力（a ≤ b）：交换出口交给还原机，出口带逐字 = 换位后的源区
+-- PvsNP.ReemitSwapH.relay_ge —— 同上，b ≤ a
+-- PvsNP.ReemitSwapH.relay_tape_le —— 接力出口带串 = hx :: permTape (L ++ [b,a] ++ M) D
+-- PvsNP.ReemitSwapH.relay_tape_ge —— 同上，左向
+-- PvsNP.ReemitSwapH.stage_tape_le —— 整段（标定→交换→还原）从源区入口 ⇒ 换位后的源区入口带串
+-- PvsNP.ReemitSwapH.stage_tape_ge —— 同上，左向
+
+-- --- PvsNP/ReemitPermH.lean：把接力串成任意排列的冒泡脚本 ---
+-- PvsNP.ReemitPermH.swapAt —— 段表第 i、i+1 段互换（可计算，一元位置编码）
+-- PvsNP.ReemitPermH.swapAt_length —— 换位不改段数
+-- PvsNP.ReemitPermH.swapAt_split —— swapAt |L| (L ++ [a,b] ++ M) = L ++ [b,a] ++ M
+-- PvsNP.ReemitPermH.AtEntry —— 源区入口谓词：左栈空、读头在左墙、右边 = permTape ns D
+-- PvsNP.ReemitPermH.stageCfg —— 一步整段（三台机），入口由段表 + 上一步配置给出
+-- PvsNP.ReemitPermH.stageCfg_eq —— 一步的出口仍是源区入口形，段表换成 swapAt i ns
+-- PvsNP.ReemitPermH.runScript —— 脚本：逐步在位置 i 换位，每步从上一出口带重新起机
+-- PvsNP.ReemitPermH.ValidScript —— 脚本合法性：逐步校验 i + 1 < |ns_t|
+-- PvsNP.ReemitPermH.runScript_tape —— 任意合法脚本：整条跑完的带串 = hx :: permTape (applyScript σ ns) D
+-- PvsNP.ReemitPermH.reemitPerm_run —— 主定理：任意合法脚本从源区入口起跑，出口 = 排列后的源区带串
+-- PvsNP.ReemitPermH.markLeft_length —— |markLeft L| = L.sum + |L|
+-- PvsNP.ReemitPermH.stageCost_closed —— 一步代价全闭式：2(L.sum+|L|) + a + b + 3|a−b| + 6
+-- PvsNP.ReemitPermH.scriptCost —— 脚本总代价（逐步累加，段表随步更新）
+-- PvsNP.ReemitPermH.perm_k2 —— k=2：applyScript [0] [a,b] = [b,a]
+-- PvsNP.ReemitPermH.valid_k2 —— k=2 的脚本合法
+-- PvsNP.ReemitPermH.perm_k3 —— k=3：applyScript [1,0] [1,2,3] = [3,1,2]（decide）
+-- PvsNP.ReemitPermH.valid_k3 —— k=3 的脚本合法（decide）
+-- PvsNP.ReemitPermH.tape_k2 —— k=2 的出口带串（直接套主定理）
+-- PvsNP.ReemitPermH.tape_k3 —— k=3 的出口带串
+
+-- ============================================================================
+-- 公理（各定理只应依赖这三条）：
+--   propext, Classical.choice, Quot.sound
+-- 建议 Audit.lean 里对上面列出的主定理各加一行 #print axioms。
+-- 注：本文件未加任何 axiom，也没用 native_decide（k=3 的实例走 decide，只依赖内核归约）。
+-- ============================================================================

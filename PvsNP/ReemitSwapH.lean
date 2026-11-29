@@ -433,14 +433,297 @@ theorem u2_wall (L : List ΓH) (R : List ΓH) :
     unmarkTM.step (⟨(2, 0), L, hx, R⟩ : Cfg (ℕ × ℕ) ΓH) = ⟨(9, 0), L, hx, R⟩ := by
   simp [TM.step, TM.halted, TM.move, unmarkTM, unmarkδ, hz_ne_hx]
 
-/-! ## 5. 尚未完成（据实记，见 `NOTES_REEMIT_SWAP_PERM.md`）
+/-! ## 5. 还原机的 run 级定理 -/
 
-* `unmarkTM` 的 run 主定理（`unmarkCore`）：设计已定、单步引理已过，
-  但 run 级装配的 `rewrite` 形状匹配还需按 `markCore` 的做法打磨
-  （`nth_rewrite` 处理 `(dsegs …).length` 的多处出现、`List.append_assoc` 归一化）。
-* `relay_le` / `relay_ge`（标定 → `swapSegTM` → 还原 三机接力）。
-* 冒泡脚本 `reemitPerm_run`（任意 π）。
--/
+/-- 相 1 走 `ho` 串（`k` 步，头始终在 `ho` 上，`ho` 逐个推到右栈）。 -/
+theorem u1_ho_run (k : ℕ) (V : List ΓH) (R : List ΓH) :
+    unmarkTM.run k ⟨(1, 0), List.replicate k ho ++ hx :: V, ho, R⟩
+      = ⟨(1, 0), hx :: V, ho, List.replicate k ho ++ R⟩ := by
+  induction k generalizing V R with
+  | zero =>
+    rw [ur_zero]
+    simp
+  | succ j ih =>
+    rw [show List.replicate (j + 1) ho ++ hx :: V = ho :: (List.replicate j ho ++ hx :: V) from by
+      rw [List.replicate_succ, List.cons_append]]
+    rw [show j + 1 = 1 + j by omega, TM.run_add, ur_one,
+      u1_ho ho (List.replicate j ho ++ hx :: V) R, ih V (ho :: R)]
+    rw [PvsNP.LayoutSegH.ls_rep_cons]
+    rw [show 1 + j = j + 1 by omega]
+
+/-- 相 1 收尾：两格（`ho ↦ hz` 的改写 + 移进左段）。 -/
+theorem u1_finish (w : ΓH) (W : List ΓH) (R : List ΓH) :
+    unmarkTM.run 2 ⟨(1, 0), hx :: (w :: W), ho, R⟩
+      = ⟨(2, 0), W, w, hz :: ho :: R⟩ := by
+  rw [show (2 : ℕ) = 1 + 1 by omega, TM.run_add, ur_one, ur_one,
+    u1_ho hx (w :: W) R, u1_mark w W (ho :: R)]
+
+/-- 相 2 左行到墙（`W` 全非 `hx`），含 accept 一步。 -/
+theorem u2_scan (W : List ΓH) (x : ΓH) (R : List ΓH) (hx1 : x ≠ hx)
+    (hW : ∀ y ∈ W, y ≠ hx) :
+    unmarkTM.run (W.length + 2) ⟨(2, 0), W ++ [hx], x, R⟩
+      = ⟨(9, 0), [], hx, W.reverse ++ x :: R⟩ := by
+  induction W generalizing x R with
+  | nil =>
+    rw [show ([] : List ΓH).length + 2 = 1 + 1 by simp]
+    rw [show ([] : List ΓH) ++ [hx] = [hx] from by simp]
+    rw [TM.run_add, ur_one, ur_one, u2_g hx [] x R hx1, u2_wall [] (x :: R)]
+    simp
+  | cons w W ih =>
+    rw [show (w :: W).length + 2 = 1 + (W.length + 2) by
+      rw [List.length_cons]; omega]
+    rw [show (w :: W) ++ [hx] = w :: (W ++ [hx]) from by simp]
+    rw [TM.run_add, ur_one, u2_g w (W ++ [hx]) x R hx1,
+      ih w (x :: R) (hW w (by simp)) (fun y hy => hW y (by simp [hy]))]
+    simp [List.reverse_cons, List.append_assoc]
+
+/-- 还原核心：从段间定界出发、左行越过新首段、把假墙改回 `hz`、再左行回墙。
+共 `b + V.length + 3` 步。 -/
+theorem unmarkCore (b : ℕ) (V : List ΓH) (hV : ∀ x ∈ V, x ≠ hx) (R : List ΓH) :
+    unmarkTM.run (b + V.length + 3)
+      ⟨(0, 0), List.replicate b ho ++ hx :: (V ++ [hx]), hz, R⟩
+    = ⟨(9, 0), [], hx, V.reverse ++ hz :: List.replicate b ho ++ hz :: R⟩ := by
+  cases V with
+  | nil =>
+    cases b with
+    | zero =>
+      rw [show (0 + ([].length) + 3) = 1 + (1 + 1) by simp]
+      rw [show (⟨(0, 0), List.replicate 0 ho ++ hx :: (([] : List ΓH) ++ [hx]), hz, R⟩
+          : Cfg (ℕ × ℕ) ΓH) = ⟨(0, 0), hx :: [hx], hz, R⟩ from by simp]
+      rw [TM.run_add, ur_one, u0 hx [hx] R]
+      rw [TM.run_add, ur_one, ur_one, u1_mark hx [] (hz :: R)]
+      rw [u2_wall [] (hz :: hz :: R)]
+      simp
+    | succ k =>
+      rw [show (k + 1 + ([].length) + 3) = 1 + (k + (2 + 1)) by simp; omega]
+      rw [show List.replicate (k + 1) ho ++ hx :: (([] : List ΓH) ++ [hx])
+          = ho :: (List.replicate k ho ++ hx :: [hx]) from by
+        rw [List.replicate_succ, List.cons_append]; simp]
+      rw [TM.run_add, ur_one, u0 ho (List.replicate k ho ++ hx :: [hx]) R]
+      rw [TM.run_add, u1_ho_run k [hx] (hz :: R)]
+      rw [TM.run_add, u1_finish hx [] (List.replicate k ho ++ hz :: R)]
+      rw [ur_one, u2_wall [] (hz :: ho :: (List.replicate k ho ++ hz :: R))]
+      simp [List.replicate_succ, List.cons_append, List.append_assoc]
+  | cons w W =>
+    cases b with
+    | zero =>
+      rw [show (0 + (w :: W).length + 3) = 1 + (1 + (W.length + 2)) by
+        rw [List.length_cons]; omega]
+      rw [show List.replicate 0 ho ++ hx :: ((w :: W) ++ [hx])
+          = hx :: (w :: (W ++ [hx])) from by simp]
+      rw [TM.run_add, ur_one, u0 hx (w :: (W ++ [hx])) R]
+      rw [TM.run_add, ur_one, u1_mark w (W ++ [hx]) (hz :: R)]
+      rw [u2_scan W w (hz :: hz :: R) (hV w (by simp))
+        (fun y hy => hV y (by simp [hy]))]
+      simp [List.reverse_cons, List.append_assoc]
+    | succ k =>
+      rw [show (k + 1 + (w :: W).length + 3) = 1 + (k + (2 + (W.length + 2))) by
+        rw [List.length_cons]; omega]
+      rw [show List.replicate (k + 1) ho ++ hx :: ((w :: W) ++ [hx])
+          = ho :: (List.replicate k ho ++ hx :: (w :: (W ++ [hx]))) from by
+        rw [List.replicate_succ, List.cons_append]; simp]
+      rw [TM.run_add, ur_one, u0 ho (List.replicate k ho ++ hx :: (w :: (W ++ [hx]))) R]
+      rw [TM.run_add, u1_ho_run k (w :: (W ++ [hx])) (hz :: R)]
+      rw [TM.run_add, u1_finish w (W ++ [hx]) (List.replicate k ho ++ hz :: R)]
+      rw [u2_scan W w (hz :: ho :: (List.replicate k ho ++ hz :: R)) (hV w (by simp))
+        (fun y hy => hV y (by simp [hy]))]
+      simp [List.reverse_cons, List.append_assoc, List.replicate_succ, List.cons_append]
+
+/-- `dsegs` 的长度闭式：`|ns| + ns.sum + 1`。 -/
+theorem dsegs_length (ns : List ℕ) : (dsegs ns).length = ns.length + ns.sum + 1 := by
+  induction ns with
+  | nil => rfl
+  | cons n rest ih =>
+    rw [show dsegs (n :: rest) = hz :: (List.replicate n ho ++ dsegs rest) from rfl,
+      List.length_cons, List.length_append, List.length_replicate, ih,
+      List.length_cons, List.sum_cons]
+    omega
+
+/-- 换位不改源区总长（`hz^N` 框架不变）。 -/
+theorem dsegs_length_swap (L : List ℕ) (a b : ℕ) (M : List ℕ) :
+    (dsegs (L ++ [a, b] ++ M)).length = (dsegs (L ++ [b, a] ++ M)).length := by
+  rw [dsegs_length, dsegs_length]
+  simp only [List.length_append, List.sum_append, List.length_cons, List.sum_cons,
+    List.length_nil, List.sum_nil]
+  omega
+
+/-! ## 6. 三机接力（标定 → 交换 → 还原） -/
+
+/-- 源区带串（除左墙）：`dsegs ns ++ hk1 :: hz^N ++ hx :: D`，`N = |dsegs ns|`。 -/
+def permTape (ns : List ℕ) (D : List ΓH) : List ΓH :=
+  dsegs ns ++ hk1 :: (List.replicate (dsegs ns).length hz ++ (hx :: D))
+
+/-- 源区入口（相 `(0, j)`、左栈空、读头在左墙）。 -/
+def permEntry (ns : List ℕ) (j : ℕ) (D : List ΓH) : Cfg (ℕ × ℕ) ΓH :=
+  ⟨(0, j), [], hx, permTape ns D⟩
+
+/-- 交换阶段残留（`ho^a hz` 之后）：`(dsegs M).tail ++ hk1 :: hz^N ++ hx :: D`。 -/
+def swapSuffix (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : List ΓH :=
+  (dsegs M).tail ++ hk1
+    :: (List.replicate (dsegs (L ++ [a, b] ++ M)).length hz ++ (hx :: D))
+
+/-- 交换阶段入口（`a ≤ b`，右向相 0 起）。 -/
+def swapMidLe (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : Cfg (ℕ × ΓH) ΓH :=
+  ⟨(0, hz), List.replicate a ho ++ hx :: (markLeft L ++ [hx]), hz,
+    List.replicate b ho ++ hz :: swapSuffix L a b M D⟩
+
+/-- 交换阶段入口（`b ≤ a`，左向相 3 起）。 -/
+def swapMidGe (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : Cfg (ℕ × ΓH) ΓH :=
+  { swapMidLe L a b M D with state := (3, hz) }
+
+theorem swap_mid_le (L : List ℕ) (a b : ℕ) (hab : a ≤ b) (M : List ℕ) (D : List ΓH) :
+    LayoutSegH.swapSegTM.run (3 * (b - a)) (swapMidLe L a b M D)
+      = ⟨(0, hz), List.replicate b ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate a ho ++ hz :: swapSuffix L a b M D⟩ :=
+  swapGen_le a b hab (markLeft L ++ [hx]) (swapSuffix L a b M D)
+
+theorem swap_mid_ge (L : List ℕ) (a b : ℕ) (hba : b ≤ a) (M : List ℕ) (D : List ΓH) :
+    LayoutSegH.swapSegTM.run (3 * (a - b)) (swapMidGe L a b M D)
+      = ⟨(3, hz), List.replicate b ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate a ho ++ hz :: swapSuffix L a b M D⟩ :=
+  swapGen_ge a b hba (markLeft L ++ [hx]) (swapSuffix L a b M D)
+
+/-- 还原机入口 = 交换阶段出口的三个带格。 -/
+def unmarkIn (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : Cfg (ℕ × ℕ) ΓH :=
+  ⟨(0, 0),
+    (LayoutSegH.swapSegTM.run (3 * (b - a)) (swapMidLe L a b M D)).left,
+    (LayoutSegH.swapSegTM.run (3 * (b - a)) (swapMidLe L a b M D)).head,
+    (LayoutSegH.swapSegTM.run (3 * (b - a)) (swapMidLe L a b M D)).right⟩
+
+/-- 还原机入口 = 交换阶段出口的三个带格（左向）。 -/
+def unmarkInGe (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : Cfg (ℕ × ℕ) ΓH :=
+  ⟨(0, 0),
+    (LayoutSegH.swapSegTM.run (3 * (a - b)) (swapMidGe L a b M D)).left,
+    (LayoutSegH.swapSegTM.run (3 * (a - b)) (swapMidGe L a b M D)).head,
+    (LayoutSegH.swapSegTM.run (3 * (a - b)) (swapMidGe L a b M D)).right⟩
+
+theorem unmarkIn_le (L : List ℕ) (a b : ℕ) (hab : a ≤ b) (M : List ℕ) (D : List ΓH) :
+    unmarkIn L a b M D
+      = ⟨(0, 0), List.replicate b ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate a ho ++ hz :: swapSuffix L a b M D⟩ := by
+  simp only [unmarkIn]
+  rw [swap_mid_le L a b hab M D]
+
+theorem unmarkIn_ge (L : List ℕ) (a b : ℕ) (hba : b ≤ a) (M : List ℕ) (D : List ΓH) :
+    unmarkInGe L a b M D
+      = ⟨(0, 0), List.replicate b ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate a ho ++ hz :: swapSuffix L a b M D⟩ := by
+  simp only [unmarkInGe]
+  rw [swap_mid_ge L a b hba M D]
+
+/-- **接力（`a ≤ b`）**：交换阶段出口交给还原机，出口带子逐字 = 换位后的源区。 -/
+theorem relay_le (L : List ℕ) (a b : ℕ) (hab : a ≤ b) (M : List ℕ) (D : List ΓH) :
+    unmarkTM.run (b + (markLeft L).length + 3) (unmarkIn L a b M D)
+    = ⟨(9, 0), [], hx,
+        dsegs (L ++ [b, a] ++ M) ++ hk1
+          :: (List.replicate (dsegs (L ++ [a, b] ++ M)).length hz ++ (hx :: D))⟩ := by
+  rw [unmarkIn_le L a b hab M D]
+  rw [unmarkCore b (markLeft L) (markLeft_ne_hx L)
+    (List.replicate a ho ++ hz :: swapSuffix L a b M D)]
+  rw [dsegs_pair L b a M, dsegs_mark L]
+  simp [swapSuffix, List.append_assoc, List.cons_append]
+
+/-- **接力（`b ≤ a`）**：同上，左向。 -/
+theorem relay_ge (L : List ℕ) (a b : ℕ) (hba : b ≤ a) (M : List ℕ) (D : List ΓH) :
+    unmarkTM.run (b + (markLeft L).length + 3) (unmarkInGe L a b M D)
+    = ⟨(9, 0), [], hx,
+        dsegs (L ++ [b, a] ++ M) ++ hk1
+          :: (List.replicate (dsegs (L ++ [a, b] ++ M)).length hz ++ (hx :: D))⟩ := by
+  rw [unmarkIn_ge L a b hba M D]
+  rw [unmarkCore b (markLeft L) (markLeft_ne_hx L)
+    (List.replicate a ho ++ hz :: swapSuffix L a b M D)]
+  rw [dsegs_pair L b a M, dsegs_mark L]
+  simp [swapSuffix, List.append_assoc, List.cons_append]
+
+/-- 接力出口带串（`a ≤ b`）：就是换位后的源区带串。 -/
+theorem relay_tape_le (L : List ℕ) (a b : ℕ) (hab : a ≤ b) (M : List ℕ) (D : List ΓH) :
+    UniformCell.tapeStr (unmarkTM.run (b + (markLeft L).length + 3) (unmarkIn L a b M D))
+      = hx :: permTape (L ++ [b, a] ++ M) D := by
+  rw [relay_le L a b hab M D]
+  rw [show List.replicate (dsegs (L ++ [a, b] ++ M)).length hz
+      = List.replicate (dsegs (L ++ [b, a] ++ M)).length hz from by
+    rw [dsegs_length_swap]]
+  simp [UniformCell.tapeStr, permTape]
+
+/-- 接力出口带串（`b ≤ a`）。 -/
+theorem relay_tape_ge (L : List ℕ) (a b : ℕ) (hba : b ≤ a) (M : List ℕ) (D : List ΓH) :
+    UniformCell.tapeStr (unmarkTM.run (b + (markLeft L).length + 3) (unmarkInGe L a b M D))
+      = hx :: permTape (L ++ [b, a] ++ M) D := by
+  rw [relay_ge L a b hba M D]
+  rw [show List.replicate (dsegs (L ++ [a, b] ++ M)).length hz
+      = List.replicate (dsegs (L ++ [b, a] ++ M)).length hz from by
+    rw [dsegs_length_swap]]
+  simp [UniformCell.tapeStr, permTape]
+
+/-! ## 7. 整段（标定 → 交换 → 还原）：从源区入口出发 -/
+
+/-- 标定机的出口（整块），供交换阶段直接接手。 -/
+theorem mark_exit (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) :
+    (markTMj L.length).run (L.sum + L.length + a + 3) (permEntry (L ++ [a, b] ++ M) L.length D)
+      = ⟨(9, 0), List.replicate a ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate b ho ++ hz :: swapSuffix L a b M D⟩ := by
+  rw [permEntry, permTape]
+  simpa [List.cons_append, List.append_assoc, swapSuffix] using mark_run L a b M D
+
+/-- 标定阶段：从左墙起跑。 -/
+noncomputable def markIn (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : Cfg (ℕ × ℕ) ΓH :=
+  (markTMj L.length).run (L.sum + L.length + a + 3) (permEntry (L ++ [a, b] ++ M) L.length D)
+
+/-- 交换机的入口（三格来自标定出口）。 -/
+noncomputable def stageIn (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : Cfg (ℕ × ΓH) ΓH :=
+  ⟨(0, hz), (markIn L a b M D).left, (markIn L a b M D).head, (markIn L a b M D).right⟩
+
+/-- 交换机的入口（左向相 3）。 -/
+noncomputable def stageInGe (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : Cfg (ℕ × ΓH) ΓH :=
+  { stageIn L a b M D with state := (3, hz) }
+
+/-- 还原机的入口（三格来自交换出口，右向）。 -/
+noncomputable def stageOut (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : Cfg (ℕ × ℕ) ΓH :=
+  ⟨(0, 0),
+    (LayoutSegH.swapSegTM.run (3 * (b - a)) (stageIn L a b M D)).left,
+    (LayoutSegH.swapSegTM.run (3 * (b - a)) (stageIn L a b M D)).head,
+    (LayoutSegH.swapSegTM.run (3 * (b - a)) (stageIn L a b M D)).right⟩
+
+/-- 还原机的入口（左向）。 -/
+noncomputable def stageOutGe (L : List ℕ) (a b : ℕ) (M : List ℕ) (D : List ΓH) : Cfg (ℕ × ℕ) ΓH :=
+  ⟨(0, 0),
+    (LayoutSegH.swapSegTM.run (3 * (a - b)) (stageInGe L a b M D)).left,
+    (LayoutSegH.swapSegTM.run (3 * (a - b)) (stageInGe L a b M D)).head,
+    (LayoutSegH.swapSegTM.run (3 * (a - b)) (stageInGe L a b M D)).right⟩
+
+/-- **整段（`a ≤ b`）**：源区入口 ⇒ 换位后的源区入口带串。 -/
+theorem stage_tape_le (L : List ℕ) (a b : ℕ) (hab : a ≤ b) (M : List ℕ) (D : List ΓH) :
+    UniformCell.tapeStr (unmarkTM.run (b + (markLeft L).length + 3) (stageOut L a b M D))
+      = hx :: permTape (L ++ [b, a] ++ M) D := by
+  simp only [stageOut, stageIn, markIn]
+  rw [mark_exit L a b M D]
+  rw [show (⟨(0, hz),
+        (⟨(9, 0), List.replicate a ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate b ho ++ hz :: swapSuffix L a b M D⟩ : Cfg (ℕ × ℕ) ΓH).left,
+        (⟨(9, 0), List.replicate a ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate b ho ++ hz :: swapSuffix L a b M D⟩ : Cfg (ℕ × ℕ) ΓH).head,
+        (⟨(9, 0), List.replicate a ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate b ho ++ hz :: swapSuffix L a b M D⟩ : Cfg (ℕ × ℕ) ΓH).right⟩
+      : Cfg (ℕ × ΓH) ΓH) = swapMidLe L a b M D from by
+    simp [swapMidLe]]
+  exact relay_tape_le L a b hab M D
+
+/-- **整段（`b ≤ a`）**。 -/
+theorem stage_tape_ge (L : List ℕ) (a b : ℕ) (hba : b ≤ a) (M : List ℕ) (D : List ΓH) :
+    UniformCell.tapeStr (unmarkTM.run (b + (markLeft L).length + 3) (stageOutGe L a b M D))
+      = hx :: permTape (L ++ [b, a] ++ M) D := by
+  simp only [stageOutGe, stageInGe, stageIn, markIn]
+  rw [mark_exit L a b M D]
+  rw [show (⟨(3, hz),
+        (⟨(9, 0), List.replicate a ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate b ho ++ hz :: swapSuffix L a b M D⟩ : Cfg (ℕ × ℕ) ΓH).left,
+        (⟨(9, 0), List.replicate a ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate b ho ++ hz :: swapSuffix L a b M D⟩ : Cfg (ℕ × ℕ) ΓH).head,
+        (⟨(9, 0), List.replicate a ho ++ hx :: (markLeft L ++ [hx]), hz,
+          List.replicate b ho ++ hz :: swapSuffix L a b M D⟩ : Cfg (ℕ × ℕ) ΓH).right⟩
+      : Cfg (ℕ × ΓH) ΓH) = swapMidGe L a b M D from by
+    simp [swapMidGe, swapMidLe]]
+  exact relay_tape_ge L a b hba M D
 
 end ReemitSwapH
 end PvsNP
