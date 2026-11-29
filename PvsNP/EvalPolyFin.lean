@@ -706,5 +706,429 @@ theorem evalPolyFin_space (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (T : ℕ)
   rw [emb_space] at h
   exact h
 
+
+/-! ## 11. 相内态上界：`B = 128 + Cmax`
+
+状态号只在 `phReemitFin`（8 态）、`roundMove c`（`c` 个）等处出现；取
+`B = 128 + max(系数)` 就够：所有固定小常量 `< 128`，`roundMove` 的 `< 10 + c ≤ 128 + Cmax`。 -/
+
+/-- 系数上界（`foldr max 0`）。 -/
+def lCmax (cs : List ℕ) : ℕ := cs.foldr max 0
+
+/-- 内态宽度。 -/
+def lB (cs : List ℕ) : ℕ := 128 + lCmax cs
+
+theorem le_lCmax {cs : List ℕ} {c : ℕ} (h : c ∈ cs) : c ≤ lCmax cs := by
+  induction cs with
+  | nil => exact absurd h (by simp)
+  | cons a as ih =>
+    rw [lCmax, List.foldr_cons]
+    rcases List.mem_cons.mp h with rfl | h'
+    · exact Nat.le_max_left _ _
+    · exact le_trans (ih h') (Nat.le_max_right _ _)
+
+theorem mulU_state_lt (Cmax q : ℕ) (hq : q < 128 + Cmax) (g : ΓH) :
+    (PvsNP.MulU.mulU.δ q g).1 < 128 + Cmax := by
+  unfold PvsNP.MulU.mulU
+  dsimp only
+  split <;> (try split_ifs) <;> simp_all <;> omega
+
+theorem addU_state_lt (Cmax q : ℕ) (hq : q < 128 + Cmax) (g : ΓH) :
+    (PvsNP.AddU.addU.δ q g).1 < 128 + Cmax := by
+  unfold PvsNP.AddU.addU
+  dsimp only
+  split <;> (try split_ifs) <;> simp_all <;> omega
+
+theorem decU_state_lt (Cmax q : ℕ) (hq : q < 128 + Cmax) (g : ΓH) :
+    (PvsNP.TranscodeU.decU.δ q g).1 < 128 + Cmax := by
+  unfold PvsNP.TranscodeU.decU PvsNP.TranscodeU.trTM
+  dsimp only
+  split <;> (try split_ifs) <;> simp_all <;> omega
+
+theorem reheadM_state_lt (Cmax q : ℕ) (g : ΓH) :
+    (reheadM.δ q g).1 < 128 + Cmax := by
+  rw [reheadM_δ]; omega
+
+theorem rm_state_lt (Cmax c q : ℕ) (hc : c ≤ Cmax) (hq : q < 128 + Cmax) (g : ΓH) :
+    ((PvsNP.RoundMove.roundMove c).δ q g).1 < 128 + Cmax := by
+  unfold PvsNP.RoundMove.roundMove PvsNP.RoundMove.rmδ
+  dsimp only
+  split <;> (try split_ifs) <;> simp_all <;> omega
+
+/-- 一个相「盒内封闭」。 -/
+def Good (cs : List ℕ) (P : Phase) : Prop :=
+  P.M.start < lB cs ∧ P.out < lB cs ∧ ∀ q < lB cs, ∀ g : ΓH, (P.M.δ q g).1 < lB cs
+
+theorem good_phMul (cs : List ℕ) : Good cs phMul := by
+  unfold Good lB
+  refine ⟨?_, ?_, ?_⟩
+  · show (0 : ℕ) < 128 + lCmax cs; omega
+  · show (9 : ℕ) < 128 + lCmax cs; omega
+  · intro q hq g
+    exact mulU_state_lt (lCmax cs) q hq g
+
+theorem good_phAdd (cs : List ℕ) : Good cs phAdd := by
+  unfold Good lB
+  refine ⟨?_, ?_, ?_⟩
+  · show (0 : ℕ) < 128 + lCmax cs; omega
+  · show (9 : ℕ) < 128 + lCmax cs; omega
+  · intro q hq g
+    exact addU_state_lt (lCmax cs) q hq g
+
+theorem good_phDec (cs : List ℕ) : Good cs phDec := by
+  unfold Good lB
+  refine ⟨?_, ?_, ?_⟩
+  · show (0 : ℕ) < 128 + lCmax cs; omega
+  · show (4 : ℕ) < 128 + lCmax cs; omega
+  · intro q hq g
+    exact decU_state_lt (lCmax cs) q hq g
+
+theorem good_phRehead (cs : List ℕ) : Good cs phRehead := by
+  unfold Good lB
+  refine ⟨?_, ?_, ?_⟩
+  · show (9 : ℕ) < 128 + lCmax cs; omega
+  · show (0 : ℕ) < 128 + lCmax cs; omega
+  · intro q hq g
+    exact reheadM_state_lt (lCmax cs) q g
+
+theorem reδ_ge (q : ℕ) (hq : 15 ≤ q) (g : ΓH) : reδ q g = (0, g, Dir.stay) := by
+  unfold reδ
+  rw [if_neg (by omega : ¬ q = 9), if_neg (by omega : ¬ q = 10),
+    if_neg (by omega : ¬ q = 11), if_neg (by omega : ¬ q = 12),
+    if_neg (by omega : ¬ q = 14)]
+
+theorem reemitTM_δ_lt (Cmax q : ℕ) (hq : q < 128 + Cmax) (g : ΓH) :
+    (reemitTM.δ q g).1 < 128 + Cmax := by
+  by_cases h15 : q < 15
+  · exact lt_trans (reemitTM_bound q h15 g) (by omega)
+  · rw [show reemitTM.δ q g = reδ q g from rfl, reδ_ge q (by omega) g]
+    simp
+
+theorem good_phReemit (cs : List ℕ) : Good cs phReemitFin := by
+  unfold Good lB
+  refine ⟨?_, ?_, ?_⟩
+  · show (9 : ℕ) < 128 + lCmax cs; omega
+  · show (0 : ℕ) < 128 + lCmax cs; omega
+  · intro q hq g
+    exact reemitTM_δ_lt (lCmax cs) q hq g
+
+theorem good_phMove (cs : List ℕ) (c : ℕ) (hc : c ≤ lCmax cs) : Good cs (phMove c) := by
+  unfold Good lB
+  refine ⟨?_, ?_, ?_⟩
+  · show (9 : ℕ) < 128 + lCmax cs; omega
+  · show (0 : ℕ) < 128 + lCmax cs; omega
+  · intro q hq g
+    show ((PvsNP.RoundMove.roundMove c).δ q g).1 < 128 + lCmax cs
+    exact rm_state_lt (lCmax cs) c q hc hq g
+
+theorem good_dflt (cs : List ℕ) : Good cs Phase.dflt := good_phMul cs
+
+/-- `phasesOfFin cs` 的每一项都在 `lB cs0` 里封闭（`cs` 的系数都来自 `cs0`）。 -/
+theorem phasesOfFin_good_aux (cs0 : List ℕ) (cs : List ℕ) (hsub : ∀ c ∈ cs, c ∈ cs0) :
+    ∀ P ∈ phasesOfFin cs, Good cs0 P := by
+  induction cs with
+  | nil => intro P h; simp [phasesOfFin] at h
+  | cons c cs ih =>
+    cases cs with
+    | nil =>
+      intro P h
+      simp only [phasesOfFin, List.mem_cons, List.mem_nil_iff, or_false] at h
+      rcases h with rfl | rfl | rfl | rfl | rfl
+      · exact good_phMul _
+      · exact good_phMove _ c (le_lCmax (hsub c (by simp)))
+      · exact good_phAdd _
+      · exact good_phRehead _
+      · exact good_phDec _
+    | cons c' rest =>
+      intro P h
+      simp only [phasesOfFin, List.mem_cons, List.mem_append, List.mem_nil_iff, or_false] at h
+      rcases h with rfl | rfl | rfl | rfl | hrest
+      · exact good_phMul _
+      · exact good_phMove _ c (le_lCmax (hsub c (by simp)))
+      · exact good_phAdd _
+      · exact good_phReemit _
+      · exact ih (fun d hd => hsub d (by simp [hd])) P hrest
+
+theorem phasesOfFin_good (cs : List ℕ) : ∀ P ∈ phasesOfFin cs, Good cs P :=
+  phasesOfFin_good_aux cs cs (fun c h => h)
+
+theorem phasesOfFin_good' (cs : List ℕ) :
+    ∀ P ∈ phasesOfFin cs ++ [Phase.dflt], Good cs P := by
+  intro P hP
+  rcases List.mem_append.mp hP with h | h
+  · exact phasesOfFin_good cs P h
+  · simp only [List.mem_singleton] at h
+    subst h
+    exact good_dflt cs
+
+/-! ## 12. 有限状态机：把 `serialTM` 的状态压进 `Qbox` -/
+
+/-- 盒内状态：相号 `≤ |ph|`，相内态 `< B`。 -/
+def Qbox (ph : List Phase) (B : ℕ) := {s : ℕ × ℕ // s.1 ≤ ph.length ∧ s.2 < B}
+
+theorem phaseAt_mem (ph : List Phase) (i : ℕ) :
+    phaseAt ph i ∈ ph ++ [Phase.dflt] := by
+  induction ph generalizing i with
+  | nil => simp [phaseAt]
+  | cons p ps ih =>
+    cases i with
+    | zero => simp [phaseAt]
+    | succ j =>
+      have h := ih j
+      simp only [phaseAt]
+      exact List.mem_cons_of_mem p h
+
+instance (ph : List Phase) (B : ℕ) : DecidableEq (Qbox ph B) := fun a b =>
+  decidable_of_iff (a.val = b.val) ⟨Subtype.ext, fun h => congrArg Subtype.val h⟩
+
+theorem next_fst_le (ph : List Phase) (i q : ℕ) (hi : i ≤ ph.length) (g : ΓH) :
+    ((serialTM ph).δ (i, q) g).1.1 ≤ ph.length := by
+  unfold serialTM
+  dsimp only
+  split_ifs <;> simp_all <;> omega
+
+theorem next_snd_lt (ph : List Phase) (B : ℕ) (hB : 1 < B)
+    (hout : ∀ P ∈ ph ++ [Phase.dflt], P.out < B)
+    (hδ : ∀ P ∈ ph ++ [Phase.dflt], ∀ q < B, ∀ g : ΓH, (P.M.δ q g).1 < B)
+    (i q : ℕ) (hq : q < B) (g : ΓH) :
+    ((serialTM ph).δ (i, q) g).1.2 < B := by
+  have hP : phaseAt ph i ∈ ph ++ [Phase.dflt] := phaseAt_mem ph i
+  have houtP := hout _ hP
+  have hδP := hδ _ hP
+  unfold serialTM
+  dsimp only
+  split_ifs <;> simp_all <;> omega
+
+/-- 盒限制的串联机（状态是子类型元素，δ 与 `serialTM` 逐项一致）。 -/
+def serialTMsub (ph : List Phase) (B : ℕ) (hB : 1 < B)
+    (hst : ∀ P ∈ ph ++ [Phase.dflt], P.M.start < B)
+    (hout : ∀ P ∈ ph ++ [Phase.dflt], P.out < B)
+    (hδ : ∀ P ∈ ph ++ [Phase.dflt], ∀ q < B, ∀ g : ΓH, (P.M.δ q g).1 < B) :
+    TM (Qbox ph B) ΓH where
+  start := ⟨(0, (phaseAt ph 0).M.start),
+    ⟨Nat.zero_le _, hst _ (phaseAt_mem ph 0)⟩⟩
+  accept := ⟨(ph.length, 0), ⟨le_refl _, by omega⟩⟩
+  reject := ⟨(ph.length, 1), ⟨le_refl _, by omega⟩⟩
+  blank := hz
+  inp := (serialTM ph).inp
+  δ := fun s g =>
+    let r := (serialTM ph).δ s.val g
+    (⟨(r.1.1, r.1.2),
+      ⟨next_fst_le ph s.val.1 s.val.2 s.2.1 g,
+       next_snd_lt ph B hB hout hδ s.val.1 s.val.2 s.2.2 g⟩⟩, r.2.1, r.2.2)
+
+/-- 解码（丢掉子类型证明）。 -/
+def decCfg (ph : List Phase) (B : ℕ) (c : Cfg (Qbox ph B) ΓH) : Cfg (ℕ × ℕ) ΓH :=
+  ⟨c.state.val, c.left, c.head, c.right⟩
+
+theorem serialTMsub_halted_iff (ph : List Phase) (B : ℕ) (hB : 1 < B)
+    (hst : ∀ P ∈ ph ++ [Phase.dflt], P.M.start < B)
+    (hout : ∀ P ∈ ph ++ [Phase.dflt], P.out < B)
+    (hδ : ∀ P ∈ ph ++ [Phase.dflt], ∀ q < B, ∀ g : ΓH, (P.M.δ q g).1 < B)
+    (s : Qbox ph B) (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (serialTMsub ph B hB hst hout hδ).halted ⟨s, L, g, R⟩
+      ↔ (serialTM ph).halted ⟨s.val, L, g, R⟩ := by
+  simp only [TM.halted, serialTMsub, serialTM]
+  constructor
+  · rintro (h | h)
+    · left; exact Subtype.ext_iff.mp h
+    · right; exact Subtype.ext_iff.mp h
+  · rintro (h | h)
+    · left; exact Subtype.ext h
+    · right; exact Subtype.ext h
+
+/-- 通用单步展开（`match` 用积的 η 消掉）。 -/
+theorem TM.step_eq {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ)
+    (h : ¬ M.halted c) :
+    M.step c = M.move (M.δ c.state c.head).1 c.left (M.δ c.state c.head).2.1 c.right
+      (M.δ c.state c.head).2.2 := by
+  rw [TM.step, if_neg h]
+
+theorem decCfg_move (ph : List Phase) (B : ℕ) (hB : 1 < B)
+    (hst : ∀ P ∈ ph ++ [Phase.dflt], P.M.start < B)
+    (hout : ∀ P ∈ ph ++ [Phase.dflt], P.out < B)
+    (hδ : ∀ P ∈ ph ++ [Phase.dflt], ∀ q < B, ∀ g : ΓH, (P.M.δ q g).1 < B)
+    (st : Qbox ph B) (L : List ΓH) (a : ΓH) (R : List ΓH) (d : Dir) :
+    decCfg ph B ((serialTMsub ph B hB hst hout hδ).move st L a R d)
+      = (serialTM ph).move st.val L a R d := by
+  cases d <;> cases L <;> cases R <;> rfl
+
+theorem decCfg_δ (ph : List Phase) (B : ℕ) (hB : 1 < B)
+    (hst : ∀ P ∈ ph ++ [Phase.dflt], P.M.start < B)
+    (hout : ∀ P ∈ ph ++ [Phase.dflt], P.out < B)
+    (hδ : ∀ P ∈ ph ++ [Phase.dflt], ∀ q < B, ∀ g : ΓH, (P.M.δ q g).1 < B)
+    (st : Qbox ph B) (g : ΓH) :
+    ((serialTMsub ph B hB hst hout hδ).δ st g).1.val
+      = ((serialTM ph).δ st.val g).1 := rfl
+
+theorem decCfg_δ2 (ph : List Phase) (B : ℕ) (hB : 1 < B)
+    (hst : ∀ P ∈ ph ++ [Phase.dflt], P.M.start < B)
+    (hout : ∀ P ∈ ph ++ [Phase.dflt], P.out < B)
+    (hδ : ∀ P ∈ ph ++ [Phase.dflt], ∀ q < B, ∀ g : ΓH, (P.M.δ q g).1 < B)
+    (st : Qbox ph B) (g : ΓH) :
+    ((serialTMsub ph B hB hst hout hδ).δ st g).2 = ((serialTM ph).δ st.val g).2 := rfl
+
+/-- **单步解码对应**：盒内单步 = 原机单步。 -/
+theorem serialTMsub_step_dec (ph : List Phase) (B : ℕ) (hB : 1 < B)
+    (hst : ∀ P ∈ ph ++ [Phase.dflt], P.M.start < B)
+    (hout : ∀ P ∈ ph ++ [Phase.dflt], P.out < B)
+    (hδ : ∀ P ∈ ph ++ [Phase.dflt], ∀ q < B, ∀ g : ΓH, (P.M.δ q g).1 < B)
+    (s : Qbox ph B) (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    decCfg ph B ((serialTMsub ph B hB hst hout hδ).step ⟨s, L, g, R⟩)
+      = (serialTM ph).step ⟨s.val, L, g, R⟩ := by
+  by_cases hh : (serialTM ph).halted ⟨s.val, L, g, R⟩
+  · have hh' : (serialTMsub ph B hB hst hout hδ).halted ⟨s, L, g, R⟩ :=
+      (serialTMsub_halted_iff ph B hB hst hout hδ s L g R).mpr hh
+    rw [TM.step_of_halted _ hh', TM.step_of_halted _ hh]
+    rfl
+  · have hh' : ¬ (serialTMsub ph B hB hst hout hδ).halted ⟨s, L, g, R⟩ :=
+      fun hx => hh ((serialTMsub_halted_iff ph B hB hst hout hδ s L g R).mp hx)
+    rw [TM.step_eq (serialTMsub ph B hB hst hout hδ) _ hh',
+      TM.step_eq (serialTM ph) _ hh]
+    dsimp only
+    rw [decCfg_move ph B hB hst hout hδ, decCfg_δ ph B hB hst hout hδ s g,
+      decCfg_δ2 ph B hB hst hout hδ s g]
+
+theorem serialTMsub_step_dec' (ph : List Phase) (B : ℕ) (hB : 1 < B)
+    (hst : ∀ P ∈ ph ++ [Phase.dflt], P.M.start < B)
+    (hout : ∀ P ∈ ph ++ [Phase.dflt], P.out < B)
+    (hδ : ∀ P ∈ ph ++ [Phase.dflt], ∀ q < B, ∀ g : ΓH, (P.M.δ q g).1 < B)
+    (c : Cfg (Qbox ph B) ΓH) :
+    decCfg ph B ((serialTMsub ph B hB hst hout hδ).step c)
+      = (serialTM ph).step (decCfg ph B c) := by
+  obtain ⟨s, L, g, R⟩ := c
+  exact serialTMsub_step_dec ph B hB hst hout hδ s L g R
+
+/-- **跑动解码对应**：`t` 步后，盒内轨迹解码 = 原机轨迹。 -/
+theorem serialTMsub_run_dec (ph : List Phase) (B : ℕ) (hB : 1 < B)
+    (hst : ∀ P ∈ ph ++ [Phase.dflt], P.M.start < B)
+    (hout : ∀ P ∈ ph ++ [Phase.dflt], P.out < B)
+    (hδ : ∀ P ∈ ph ++ [Phase.dflt], ∀ q < B, ∀ g : ΓH, (P.M.δ q g).1 < B) :
+    ∀ (t : ℕ) (c : Cfg (Qbox ph B) ΓH),
+      decCfg ph B ((serialTMsub ph B hB hst hout hδ).run t c)
+        = (serialTM ph).run t (decCfg ph B c)
+  | 0, c => rfl
+  | t + 1, c => by
+      rw [TM.run_succ, TM.run_succ, serialTMsub_step_dec' ph B hB hst hout hδ,
+        serialTMsub_run_dec ph B hB hst hout hδ t c]
+
+/-! ## 13. 换名到 `Fin K` -/
+
+/-- 双射：盒内状态 ↔ `Fin ((|ph|+1) * B)` 的底（走乘积编码）。 -/
+def qboxProd (ph : List Phase) (B : ℕ) : Qbox ph B ≃ Fin (ph.length + 1) × Fin B where
+  toFun s := (⟨s.val.1, Nat.lt_succ_of_le s.2.1⟩, ⟨s.val.2, s.2.2⟩)
+  invFun t := ⟨(t.1.val, t.2.val),
+    ⟨Nat.le_of_lt_succ t.1.isLt, t.2.isLt⟩⟩
+  left_inv s := by
+    obtain ⟨⟨i, q⟩, hi, hq⟩ := s
+    rfl
+  right_inv t := by
+    obtain ⟨⟨i, hi⟩, ⟨q, hq⟩⟩ := t
+    rfl
+
+/-- 盒内状态 ↔ `Fin ((|ph|+1) * B)`。 -/
+noncomputable def qboxFin (ph : List Phase) (B : ℕ) :
+    Qbox ph B ≃ Fin ((ph.length + 1) * B) :=
+  (qboxProd ph B).trans finProdFinEquiv
+
+/-- 解码桥：`decCfg` 相同 ⇒ 换名后相同。 -/
+theorem reindex_eq_of_dec (ph : List Phase) (B K : ℕ) (e : Qbox ph B ≃ Fin K)
+    (c' : Cfg (Qbox ph B) ΓH) (y : Cfg (ℕ × ℕ) ΓH)
+    (hi : y.state.1 ≤ ph.length) (hq : y.state.2 < B) (h : decCfg ph B c' = y) :
+    c'.reindex e = ⟨e ⟨y.state, hi, hq⟩, y.left, y.head, y.right⟩ := by
+  have h1 : Subtype.val c'.state = y.state := by
+    have hh := congrArg (fun c : Cfg (ℕ × ℕ) ΓH => c.state) h
+    simpa [decCfg] using hh
+  have h2 : c'.left = y.left := congrArg (fun c => c.left) h
+  have h3 : c'.head = y.head := congrArg (fun c => c.head) h
+  have h4 : c'.right = y.right := congrArg (fun c => c.right) h
+  have hs : c'.state = ⟨y.state, hi, hq⟩ := Subtype.ext h1
+  simp [Cfg.reindex, hs, h2, h3, h4]
+
+/-- **有限状态机**：`evalPolyFinTM : TM (Fin K)`，`K = (|phases|+1) * B`。 -/
+noncomputable def evalPolyFinTM (cs : List ℕ) :
+    TM (Fin (((phasesOfFin cs).length + 1) * lB cs)) ΓH :=
+  (serialTMsub (phasesOfFin cs) (lB cs) (by unfold lB; omega)
+    (fun P hP => (phasesOfFin_good' cs P hP).1)
+    (fun P hP => (phasesOfFin_good' cs P hP).2.1)
+    (fun P hP => (phasesOfFin_good' cs P hP).2.2)).reindex (qboxFin (phasesOfFin cs) (lB cs))
+
+
+/-! ## 14. 出口定理：`evalPolyFinTM_run`（`Fin K` 机器，带形与 `evalPolyTM_run` 相同） -/
+
+/-- **第 3/4 条**：有限状态机 `evalPolyFinTM` 的出口带形与 `evalPolyTM_run` 完全一致。
+
+状态数 `K = (|phasesOfFin cs| + 1) * B`，`B = 128 + max 系数`；**与 `n` 无关**。 -/
+theorem evalPolyFinTM_run (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (hne : coeffs ≠ []) :
+    ∃ T ≤ chainFinBudget n coeffs.reverse 0 0 + 2 * (phasesOfFin coeffs.reverse).length,
+      (evalPolyFinTM coeffs.reverse).run T
+          ((⟨⟨(0, 0), ⟨Nat.zero_le _, by unfold lB; omega⟩⟩,
+             (roundIn 0 n (List.replicate n hm ++ (hy :: L))).left,
+             (roundIn 0 n (List.replicate n hm ++ (hy :: L))).head,
+             (roundIn 0 n (List.replicate n hm ++ (hy :: L))).right⟩ :
+              Cfg (Qbox (phasesOfFin coeffs.reverse) (lB coeffs.reverse)) ΓH).reindex
+            (qboxFin (phasesOfFin coeffs.reverse) (lB coeffs.reverse)))
+        = ⟨qboxFin (phasesOfFin coeffs.reverse) (lB coeffs.reverse)
+             ⟨((phasesOfFin coeffs.reverse).length, 0),
+              ⟨le_refl _, by unfold lB; omega⟩⟩,
+           exitLeft n coeffs.reverse 0 (List.replicate n hm ++ (hy :: L)),
+           hdH (List.replicate (polyEval coeffs n) ho ++ [hz]),
+           (List.replicate (polyEval coeffs n) ho ++ [hz]).tail⟩ := by
+  obtain ⟨T, hT, hrun⟩ := evalPolyFin_run coeffs n L hne
+  refine ⟨T, hT, ?_⟩
+  have hB1 : 1 < lB coeffs.reverse := by unfold lB; omega
+  have hst : ∀ P ∈ phasesOfFin coeffs.reverse ++ [Phase.dflt], P.M.start < lB coeffs.reverse :=
+    fun P hP => (phasesOfFin_good' coeffs.reverse P hP).1
+  have hout : ∀ P ∈ phasesOfFin coeffs.reverse ++ [Phase.dflt], P.out < lB coeffs.reverse :=
+    fun P hP => (phasesOfFin_good' coeffs.reverse P hP).2.1
+  have hδ : ∀ P ∈ phasesOfFin coeffs.reverse ++ [Phase.dflt],
+      ∀ q < lB coeffs.reverse, ∀ g : ΓH, (P.M.δ q g).1 < lB coeffs.reverse :=
+    fun P hP => (phasesOfFin_good' coeffs.reverse P hP).2.2
+  rw [evalPolyFinTM, TM.reindex_run]
+  have hdec : decCfg (phasesOfFin coeffs.reverse) (lB coeffs.reverse)
+      ((serialTMsub (phasesOfFin coeffs.reverse) (lB coeffs.reverse) hB1 hst hout hδ).run T
+        ⟨⟨(0, 0), ⟨Nat.zero_le _, by unfold lB; omega⟩⟩,
+         (roundIn 0 n (List.replicate n hm ++ (hy :: L))).left,
+         (roundIn 0 n (List.replicate n hm ++ (hy :: L))).head,
+         (roundIn 0 n (List.replicate n hm ++ (hy :: L))).right⟩)
+      = emb (phasesOfFin coeffs.reverse).length
+          ⟨0, exitLeft n coeffs.reverse 0 (List.replicate n hm ++ (hy :: L)),
+           hdH (List.replicate (polyEval coeffs n) ho ++ [hz]),
+           (List.replicate (polyEval coeffs n) ho ++ [hz]).tail⟩ := by
+    rw [serialTMsub_run_dec (phasesOfFin coeffs.reverse) (lB coeffs.reverse) hB1 hst hout hδ]
+    show (serialTM (phasesOfFin coeffs.reverse)).run T
+        (emb 0 (roundIn 0 n (List.replicate n hm ++ (hy :: L)))) = _
+    exact hrun
+  rw [reindex_eq_of_dec (phasesOfFin coeffs.reverse) (lB coeffs.reverse) _
+    (qboxFin (phasesOfFin coeffs.reverse) (lB coeffs.reverse)) _ _
+    (le_refl _) (by show (0 : ℕ) < lB coeffs.reverse; unfold lB; omega) hdec]
+  simp [emb]
+
+/-- **空间账**：`Fin K` 机器与原机同带，故空间 ≤ 入口空间 + `T`。 -/
+theorem evalPolyFinTM_space (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (hne : coeffs ≠ [])
+    (T : ℕ) :
+    ((evalPolyFinTM coeffs.reverse).run T
+        ((⟨⟨(0, 0), ⟨Nat.zero_le _, by unfold lB; omega⟩⟩,
+           (roundIn 0 n (List.replicate n hm ++ (hy :: L))).left,
+           (roundIn 0 n (List.replicate n hm ++ (hy :: L))).head,
+           (roundIn 0 n (List.replicate n hm ++ (hy :: L))).right⟩ :
+            Cfg (Qbox (phasesOfFin coeffs.reverse) (lB coeffs.reverse)) ΓH).reindex
+          (qboxFin (phasesOfFin coeffs.reverse) (lB coeffs.reverse)))).space
+      ≤ (roundIn 0 n (List.replicate n hm ++ (hy :: L))).space + T := by
+  have hB1 : 1 < lB coeffs.reverse := by unfold lB; omega
+  have hst : ∀ P ∈ phasesOfFin coeffs.reverse ++ [Phase.dflt], P.M.start < lB coeffs.reverse :=
+    fun P hP => (phasesOfFin_good' coeffs.reverse P hP).1
+  have hout : ∀ P ∈ phasesOfFin coeffs.reverse ++ [Phase.dflt], P.out < lB coeffs.reverse :=
+    fun P hP => (phasesOfFin_good' coeffs.reverse P hP).2.1
+  have hδ : ∀ P ∈ phasesOfFin coeffs.reverse ++ [Phase.dflt],
+      ∀ q < lB coeffs.reverse, ∀ g : ΓH, (P.M.δ q g).1 < lB coeffs.reverse :=
+    fun P hP => (phasesOfFin_good' coeffs.reverse P hP).2.2
+  rw [evalPolyFinTM, TM.reindex_run]
+  exact space_run_le (serialTMsub (phasesOfFin coeffs.reverse) (lB coeffs.reverse) hB1 hst hout hδ)
+    T ⟨⟨(0, 0), ⟨Nat.zero_le _, by unfold lB; omega⟩⟩,
+        (roundIn 0 n (List.replicate n hm ++ (hy :: L))).left,
+        (roundIn 0 n (List.replicate n hm ++ (hy :: L))).head,
+        (roundIn 0 n (List.replicate n hm ++ (hy :: L))).right⟩
+
 end EvalPolyFin
 end PvsNP
