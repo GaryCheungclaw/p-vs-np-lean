@@ -92,3 +92,22 @@ PvsNP.DropSegOut3.drop_out3_landing —— 落地形：dcode、g' 两块抹成�
 PvsNP.DropSegOut3.drop_regionRight_landing —— 落地形（A = regionRight W g' q' d rest）
 PvsNP.DropSegOut3.scratch/diff_C6.md —— 三处接口真差 + 最小补齐（没有 stepFetch_all_run 的原因写清）
 【复验 2026-11-29 12:4x】lake env lean PvsNP/DropSegOut3.lean 零 error / 零 warning；#print axioms 六条全是 [propext, Quot.sound]（drop_exact_impossible 另加 Classical.choice）——无 sorry/admit。
+
+=== C8 整步口径最终封口（`PvsNP/UniformStepFinal.lean`，零 sorry / 零 admit） ===
+PvsNP.UniformStepFinal.TrH / tapH —— ΓH 带子三元组（去状态，跨状态类型可比）
+PvsNP.UniformStepFinal.PadEq —— 方向版深端垫片：t'.left = t.left ++ hz^m，读头/右带逐字同
+PvsNP.UniformStepFinal.padEq_refl / padEq_trans / padEq_length —— 单位 / 合成（m+k）/ 长度 +m
+PvsNP.UniformStepFinal.padEq_unique —— 垫片格数由长度差唯一确定（口径钉死）
+PvsNP.UniformStepFinal.PadEqRel / padEqRel_refl/symm/trans —— 两向垫片等价（真等价关系，propext）
+PvsNP.UniformStepFinal.padEq_to_rel —— 方向版 ⇒ 两向版
+PvsNP.UniformStepFinal.PadEq_run —— PadEq m 在整段 run 下保持（未垫左带全程不空；底层 run_pad）
+PvsNP.UniformStepFinal.exitL_eq / exitL_pad / exitL_pad_length —— exitL (n+m) = exitL n ++ hz^m
+PvsNP.UniformStepFinal.stepFetch_final_run —— 主定理：stepFetchTM 出口 vs 旧 stepHTM 出口 = PadEq m（读头/右带逐字，左带差 m 格深端空白）
+PvsNP.UniformStepFinal.stepFetch_final_pad_tight —— 垫片格数 = |delBlk dcode g'| = dcode+g'+2（最紧）
+PvsNP.UniformStepFinal.PadEq_reindex —— 按算出的格数换名
+PvsNP.UniformStepFinal.stepHTM_accept_eq/reject_eq/halted_exit / stepFetch_halted_exit —— 两侧出口态都是停机态
+PvsNP.UniformStepFinal.out3_landing_decomp / out3_landing_cells —— 共享 hz 格数守恒（缺口 2 = 读数口径，不是真缺一格）
+PvsNP.UniformStepFinal.landing_eq_srcSeg / drop_out3_to_srcSeg —— 删格机出口逐字 = srcSeg q q' K ++ hz^(p₀+|delBlk|)
+PvsNP.UniformStepFinal.demo_padEq / demo_padEq_not_three / demo_padEq_run / demo_exitL_pad —— decide 小例（含真跑 3 步）
+NOTES_P31_STEPFINAL.md —— 交接卡：口径、三缺口结论、垫片精确值、剩余真缺口（out3→drop 运输 / segOut3+stepRTM 在带 pad 入口上的运行 / 总步数闭式）
+【复验 2026-11-29】lake env lean PvsNP/UniformStepFinal.lean 零 error / 零 warning；#print axioms 全在 [propext, Quot.sound, Classical.choice]。
