@@ -1270,14 +1270,25 @@ theorem brP1 (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
 def brY2 (W k a : ℕ) : List ΓL :=
   List.replicate k o ++ List.replicate (W - (a + 2)) w
 
+/-- 第 3 段入口左文里第一处 `s` 之前那一段。 -/
+def brX3 (W m a : ℕ) (A : List (ℕ × Bool)) : List ΓL :=
+  List.replicate a o ++ (encCellsW W A).reverse ++ (encCellW W m).reverse
+
 /-- 第 2 段出口 (= 第 3 段入口) 的左文。 -/
 def brL2 (W m a : ℕ) (A : List (ℕ × Bool)) (L : List ΓL) : List ΓL :=
-  List.replicate a o ++ (encCellsW W A).reverse ++ (encCellW W m).reverse
-    ++ s :: ((encCellW W m).tail.reverse ++ o :: (s :: L))
+  brX3 W m a A ++ s :: ((encCellW W m).tail.reverse ++ o :: (s :: L))
 
 /-- 第 2 段出口 (= 第 3 段入口) 的右文（`toZ_run` 的落点形，`x` 打头）。 -/
 def brR2 (W k a : ℕ) (R6 : List ΓL) : List ΓL :=
   x :: ((brY2 W k a).reverse ++ o :: (z :: brR1 W k R6))
+
+/-- 拼接保「没有 `s`」。 -/
+theorem app_ne_s {l1 l2 : List ΓL} (h1 : ∀ c ∈ l1, c ≠ s) (h2 : ∀ c ∈ l2, c ≠ s) :
+    ∀ c ∈ l1 ++ l2, c ≠ s := by
+  intro c hc
+  rcases List.mem_append.mp hc with h | h
+  · exact h1 c h
+  · exact h2 c h
 
 /-- 拼接保「没有 `z`」。 -/
 theorem app_ne_z {l1 l2 : List ΓL} (h1 : ∀ c ∈ l1, c ≠ z) (h2 : ∀ c ∈ l2, c ≠ z) :
@@ -1292,7 +1303,8 @@ theorem app_ne_z {l1 l2 : List ΓL} (h1 : ∀ c ∈ l1, c ≠ z) (h2 : ∀ c ∈
 theorem brY1_reverse_eq (W m k a : ℕ) (A : List (ℕ × Bool)) (L : List ΓL) :
     (brY1 W m k a A).reverse ++ o :: (s :: L)
       = brY2 W k a ++ z :: (o :: brL2 W m a A L) := by
-  simp only [brY1, brY2, brL2, List.reverse_append, List.reverse_cons, List.reverse_replicate,
+  simp only [brY1, brY2, brL2, brX3, List.reverse_append, List.reverse_cons,
+    List.reverse_replicate,
     List.singleton_append, List.append_assoc, encCellW_reverse W a, replicate_o_succ a]
   rfl
 
@@ -1306,6 +1318,53 @@ theorem brP2 (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
   rw [brY1_reverse_eq]
   rw [toZ_run (brY2 W k a) hnoZ o (brL2 W m a A L) o (by decide) (z :: brR1 W k R6)]
   rfl
+
+
+/-! ### 7.3 第 3 / 4 段：`navLpass`（跳过第一处 `s`）→ `navLthenR`（找到第二处 `s` 再右一步） -/
+
+/-- `brX3` 里没有 `s`。 -/
+theorem brX3_ne_s (W m a : ℕ) (A : List (ℕ × Bool)) : ∀ c ∈ brX3 W m a A, c ≠ s :=
+  app_ne_s (app_ne_s (rep_o_ne_s' a)
+    (fun c hc => encCellsW_ne_s' W A c (List.mem_reverse.mp hc)))
+    (fun c hc => encCellW_ne_s' W m c (List.mem_reverse.mp hc))
+
+/-- **桥第 3 段**（`navLpass`）：左走撞第一处 `s`（状态格与镜像格之间）再左一步。
+
+`hy` 把镜像格的倒序拆成 `y :: Ys₃`（`y` = 状态格最后一格的符号）。 -/
+theorem brP3 (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y : ΓL)
+    (Ys₃ : List ΓL) (hy : (encCellW W m).tail.reverse = y :: Ys₃)
+    (hYs : ∀ c ∈ Ys₃, c ≠ s) (hyne : y ≠ s) :
+    navLpass.run ((brX3 W m a A).length + 2)
+        ⟨(0 : Fin 3), brL2 W m a A L, o, brR2 W k a R6⟩
+      = ⟨(1 : Fin 3), Ys₃ ++ o :: (s :: L), y,
+          s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩ := by
+  have hL : brL2 W m a A L = brX3 W m a A ++ s :: (y :: (Ys₃ ++ o :: (s :: L))) := by
+    simp only [brL2, hy, List.cons_append]
+  rw [hL]
+  exact navLpass_run (brX3 W m a A) (brX3_ne_s W m a A) (Ys₃ ++ o :: (s :: L)) y o (by decide)
+    (brR2 W k a R6)
+
+/-- **桥第 4 段**（`navLthenR`）：左走撞第二处 `s`（配置左文那一格）再右一步，
+头落回状态格第 0 格，左文复原成 `s :: L`。 -/
+theorem brP4 (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) (y : ΓL)
+    (Ys₃ : List ΓL) (hy : (encCellW W m).tail.reverse = y :: Ys₃)
+    (hYs : ∀ c ∈ Ys₃, c ≠ s) (hyne : y ≠ s) :
+    navLthenR.run (Ys₃.length + 3)
+        ⟨(0 : Fin 3), Ys₃ ++ o :: (s :: L), y,
+          s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩
+      = ⟨(1 : Fin 3), s :: L, o,
+          (encCellW W m).tail ++ s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)⟩ := by
+  have hrun := navLthenR_run Ys₃ hYs o (by decide) L y hyne
+    (s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6))
+  rw [hrun]
+  congr 1
+  have hrev : Ys₃.reverse ++ [y] = (encCellW W m).tail := by
+    have h1 := congrArg List.reverse hy
+    rw [List.reverse_cons, List.reverse_reverse] at h1
+    rw [← h1]
+  rw [show Ys₃.reverse ++ y :: (s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6))
+      = (Ys₃.reverse ++ [y]) ++ (s :: ((brX3 W m a A).reverse ++ o :: brR2 W k a R6)) from by
+    simp only [List.append_assoc, List.singleton_append], hrev]
 
 end StepBridge
 end PvsNP
