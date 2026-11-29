@@ -388,3 +388,228 @@ theorem sliceChainTMF_space {Qb : Type} [DecidableEq Qb] [Fintype Qb]
   intro i hi
   rw [sliceChainTMF, TM.reindex_init, TM.reindex_run, Cfg.reindex_space]
   exact sliceChainTMRaw_space B l m x hN hsp i hi
+
+
+/-! ## 6. 纯 `TM` → 永不问 oracle 的 `OTM`
+
+`SliceMachine.M` 要 `OTM (Fin k) (Fin m)`；本文件造出来的整链是纯 `TM`（口径
+`Option Bool`）。这一节把纯 `TM` 包成「永不问 oracle」的 `OTM`：状态 `Q ⊕ Fin 1`，
+唯一的 `Sum.inr 0` 是问态且**从起点不可达**，`wr` 恒 `none`（缓冲区永远空）。
+于是 `orun = run`（带子逐字同步）。 -/
+
+/-- 纯 `TM` 的「不问 oracle」`OTM` 包装。 -/
+def otmOfTM {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) : OTM (Q ⊕ Fin 1) Γ where
+  toTM :=
+    { start := Sum.inl M.start
+      accept := Sum.inl M.accept
+      reject := Sum.inl M.reject
+      blank := M.blank
+      inp := M.inp
+      δ := fun q a =>
+        match q with
+        | Sum.inl q0 => (Sum.inl (M.δ q0 a).1, (M.δ q0 a).2.1, (M.δ q0 a).2.2)
+        | Sum.inr _ => (Sum.inr 0, a, Dir.stay) }
+  ask := Sum.inr 0
+  yes := Sum.inl M.start
+  no := Sum.inl M.start
+  wr := fun _ _ => none
+
+/-- 包装机的 `wr` 恒 `none`（缓冲区永远空）。 -/
+@[simp] theorem otmOfTM_wr {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ)
+    (q : Q ⊕ Fin 1) (g : Γ) : (otmOfTM M).wr q g = none := rfl
+
+/-- 停机与否在 `Sum.inl` 那半边与 `M` 完全一致。 -/
+theorem otmOfTM_halted_iff {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ)
+    (q : Q) (l : List Γ) (a : Γ) (r : List Γ) :
+    (otmOfTM M).toTM.halted (Cfg.mk (Sum.inl q) l a r) ↔ M.halted (Cfg.mk q l a r) := by
+  simp [TM.halted, otmOfTM]
+
+/-- `Sum.inl` 那半边的单步与 `M` 逐字同步（只多包一层 `Sum.inl`）。 -/
+theorem otmOfTM_step_inl {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ)
+    (q : Q) (l : List Γ) (a : Γ) (r : List Γ) :
+    (otmOfTM M).toTM.step (Cfg.mk (Sum.inl q) l a r)
+      = Cfg.mk (Sum.inl (M.step (Cfg.mk q l a r)).state) (M.step (Cfg.mk q l a r)).left
+          (M.step (Cfg.mk q l a r)).head (M.step (Cfg.mk q l a r)).right := by
+  by_cases h : M.halted (Cfg.mk q l a r)
+  · have h' : (otmOfTM M).toTM.halted (Cfg.mk (Sum.inl q) l a r) :=
+      (otmOfTM_halted_iff M q l a r).2 h
+    rw [TM.step_of_halted _ h', TM.step_of_halted M h]
+  · have h' : ¬ (otmOfTM M).toTM.halted (Cfg.mk (Sum.inl q) l a r) :=
+      fun hh => h ((otmOfTM_halted_iff M q l a r).1 hh)
+    rw [TM.step, ite_eq_right h', TM.step, ite_eq_right h]
+    rcases hδ : M.δ q a with ⟨q', g', d'⟩
+    cases d' <;> cases l <;> cases r <;> simp [TM.move, otmOfTM, hδ]
+
+/-- **整条轨迹（`Sum.inl` 半边）**：`orun` 就是 `run`，缓冲区始终空。 -/
+theorem otmOfTM_orun {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (A : List Bool → Bool) :
+    ∀ (t : ℕ) (c : Cfg Q Γ),
+      (otmOfTM M).orun A t (OCfg.mk (Cfg.mk (Sum.inl c.state) c.left c.head c.right) [])
+        = OCfg.mk (Cfg.mk (Sum.inl (M.run t c).state) (M.run t c).left (M.run t c).head
+            (M.run t c).right) []
+  | 0, _ => rfl
+  | t + 1, c => by
+    rw [show (otmOfTM M).orun A (t + 1)
+          (OCfg.mk (Cfg.mk (Sum.inl c.state) c.left c.head c.right) [])
+        = (otmOfTM M).orun A t ((otmOfTM M).ostep A
+            (OCfg.mk (Cfg.mk (Sum.inl c.state) c.left c.head c.right) [])) from rfl]
+    by_cases h : M.halted c
+    · have h' : (otmOfTM M).toTM.halted (Cfg.mk (Sum.inl c.state) c.left c.head c.right) :=
+        (otmOfTM_halted_iff M c.state c.left c.head c.right).2 h
+      rw [OTM.ostep, ite_eq_left h']
+      have hrun : M.run (t + 1) c = M.run t c := by
+        show M.run t (M.step c) = M.run t c
+        rw [TM.step_of_halted M h]
+      refine (otmOfTM_orun M A t c).trans ?_
+      rw [hrun]
+    · have h' : ¬ (otmOfTM M).toTM.halted
+          (Cfg.mk (Sum.inl c.state) c.left c.head c.right) :=
+        fun hh => h ((otmOfTM_halted_iff M c.state c.left c.head c.right).1 hh)
+      have hnotask : (Cfg.mk (Sum.inl c.state) c.left c.head c.right :
+          Cfg (Q ⊕ Fin 1) Γ).state ≠ (otmOfTM M).ask := by
+        simp [otmOfTM]
+      rw [OTM.ostep, ite_eq_right h', ite_eq_right hnotask]
+      simp only [OTM.plain, otmOfTM_wr, otmOfTM_step_inl, List.nil_append]
+      exact otmOfTM_orun M A t (M.step c)
+
+/-- 初始格局同样只多包一层 `Sum.inl`。 -/
+theorem otmOfTM_oinit {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (x : List Bool) :
+    (otmOfTM M).oinit x
+      = OCfg.mk (Cfg.mk (Sum.inl (M.init x).state) (M.init x).left (M.init x).head
+          (M.init x).right) [] := by
+  cases x <;> rfl
+
+/-! ## 7. `SliceMachine` 实例（第 4 条） -/
+
+/-- `Option Bool`（3 个符号：空白 / `false` / `true`）与 `Fin 3` 的显式等价。 -/
+noncomputable def gammaEquiv : Option Bool ≃ Fin 3 :=
+  (Fintype.equivFin (Option Bool)).trans (finCongr (by simp))
+
+/-- **整链的 `Fin 3` 形态**：换字母表（状态集仍是 `Fin K`；判定/空间逐字不变）。 -/
+noncomputable abbrev sliceChainGamma {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (m : ℕ) :
+    TM (Fin (stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length)) (Fin 3) :=
+  (sliceChainTMF B l m).mapSym gammaEquiv
+
+/-- `Fin a ≃ Fin b` 重标不改 `OAcceptsInSpace`（带子与状态一一对应）。 -/
+theorem reindexFin_OAccepts_iff {a b m : ℕ} (e : Fin a ≃ Fin b)
+    (M : OTM (Fin a) (Fin m)) (A : List Bool → Bool) (x : List Bool) (S T : ℕ) :
+    OAcceptsInSpace (M.reindex e) A x S T ↔ OAcceptsInSpace M A x S T := by
+  have key : ∀ t : ℕ, (M.reindex e).orun A t ((M.reindex e).oinit x)
+      = OCfg.reindex e (M.orun A t (M.oinit x)) := by
+    intro t
+    rw [OTMProof.reindex_oinit, OTMProof.reindex_orun]
+  unfold OAcceptsInSpace
+  constructor
+  · rintro ⟨h1, h2⟩
+    have h1' : e ((M.orun A T (M.oinit x)).cfg.state) = e M.accept := by
+      rw [key T] at h1; exact h1
+    refine ⟨e.injective h1', fun t ht => ?_⟩
+    have h := h2 t ht
+    rw [key t] at h
+    exact h
+  · rintro ⟨h1, h2⟩
+    refine ⟨?_, fun t ht => ?_⟩
+    · rw [key T]; exact congrArg e h1
+    · rw [key t]; exact h2 t ht
+
+/-- **包装机（`Fin` 形）的 `OAcceptsInSpace` 摊平**。 -/
+theorem otmOfTM_fin_OAccepts_iff {k m : ℕ} (M : TM (Fin k) (Fin m))
+    (A : List Bool → Bool) (x : List Bool) (S T : ℕ) :
+    OAcceptsInSpace ((otmOfTM M).reindex (sumFinEquiv k 1)) A x S T ↔
+      ((M.run T (M.init x)).state = M.accept ∧
+        ∀ t ≤ T, (M.run t (M.init x)).space ≤ S) := by
+  have key : ∀ t : ℕ, ((otmOfTM M).reindex (sumFinEquiv k 1)).orun A t
+      (((otmOfTM M).reindex (sumFinEquiv k 1)).oinit x)
+      = OCfg.reindex (sumFinEquiv k 1) ((otmOfTM M).orun A t ((otmOfTM M).oinit x)) := by
+    intro t
+    rw [OTMProof.reindex_oinit, OTMProof.reindex_orun]
+  unfold OAcceptsInSpace
+  constructor
+  · rintro ⟨h1, h2⟩
+    have h1' : (sumFinEquiv k 1) ((otmOfTM M).orun A T ((otmOfTM M).oinit x)).cfg.state
+        = (sumFinEquiv k 1) (otmOfTM M).accept := by
+      rw [key T] at h1; exact h1
+    have h1'' : ((otmOfTM M).orun A T ((otmOfTM M).oinit x)).cfg.state
+        = (otmOfTM M).accept := (sumFinEquiv k 1).injective h1'
+    rw [otmOfTM_oinit, otmOfTM_orun] at h1''
+    refine ⟨Sum.inl.inj h1'', fun t ht => ?_⟩
+    have h := h2 t ht
+    rw [key t] at h
+    rw [otmOfTM_oinit, otmOfTM_orun] at h
+    exact h
+  · rintro ⟨h1, h2⟩
+    refine ⟨?_, fun t ht => ?_⟩
+    · rw [key T]
+      have hst : ((otmOfTM M).orun A T ((otmOfTM M).oinit x)).cfg.state
+          = (otmOfTM M).accept := by
+        rw [otmOfTM_oinit, otmOfTM_orun]
+        exact congrArg Sum.inl h1
+      exact congrArg (sumFinEquiv k 1) hst
+    · rw [key t]
+      have hsp : ((otmOfTM M).orun A t ((otmOfTM M).oinit x)).cfg.space ≤ S := by
+        rw [otmOfTM_oinit, otmOfTM_orun]
+        exact h2 t ht
+      exact hsp
+
+/-- **`SliceMachine` 实例**：`k = K + 1`（多一个问态，永不进）、`m = 3`、
+`M` = 整链（`Fin K`）→ 换字母表 `Fin 3` → 包成不问 oracle 的 `OTM` → `Fin (K+1)`。
+`d` 由调用方给；存在性见 `NOTES_L36_SLICEFIN.md` §3（`enum_budget_fits`）。 -/
+noncomputable def sliceMachineFin {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) : SliceMachine where
+  k := stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length + 1
+  m := 3
+  M := (otmOfTM (sliceChainGamma B l m)).reindex
+    (sumFinEquiv (stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length) 1)
+  d := d
+
+@[simp] theorem sliceMachineFin_k {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) :
+    (sliceMachineFin B l m d).k
+      = stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length + 1 := rfl
+
+@[simp] theorem sliceMachineFin_alph {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) :
+    (sliceMachineFin B l m d).m = 3 := rfl
+
+@[simp] theorem sliceMachineFin_d {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) :
+    (sliceMachineFin B l m d).d = d := rfl
+
+/-- **`M` 的 `OAcceptsInSpace` 摊回整链**：等价于「整链跑 `T` 步到接受态 ∧ 全程空间 ≤ `S`」。
+（`S`/`T` 与 `SliceMachine.S`/`T` 的对接见 `NOTES_L36_SLICEFIN.md` §3。） -/
+theorem sliceMachineFin_OAccepts_iff {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (m d : ℕ)
+    (A : List Bool → Bool) (x : List Bool) (S T : ℕ) :
+    OAcceptsInSpace (sliceMachineFin B l m d).M A x S T ↔
+      (((sliceChainTMF B l m).run T ((sliceChainTMF B l m).init x)).state
+          = (sliceChainTMF B l m).accept ∧
+        ∀ t ≤ T, ((sliceChainTMF B l m).run t ((sliceChainTMF B l m).init x)).space ≤ S) := by
+  have h := otmOfTM_fin_OAccepts_iff (sliceChainGamma B l m) A x S T
+  refine (show OAcceptsInSpace (sliceMachineFin B l m d).M A x S T
+      ↔ OAcceptsInSpace ((otmOfTM (sliceChainGamma B l m)).reindex
+          (sumFinEquiv (stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length) 1))
+          A x S T from Iff.rfl).trans ?_
+  refine h.trans ?_
+  constructor
+  · rintro ⟨ha, hs⟩
+    refine ⟨?_, fun t ht => ?_⟩
+    · rw [mapSym_init, mapSym_run gammaEquiv gammaEquiv.injective] at ha
+      exact ha
+    · have := hs t ht
+      rw [mapSym_init, mapSym_run gammaEquiv gammaEquiv.injective] at this
+      simpa [Cfg.mapSym, Cfg.space] using this
+  · rintro ⟨ha, hs⟩
+    refine ⟨?_, fun t ht => ?_⟩
+    · rw [mapSym_init, mapSym_run gammaEquiv gammaEquiv.injective]
+      exact ha
+    · rw [mapSym_init, mapSym_run gammaEquiv gammaEquiv.injective]
+      simpa [Cfg.mapSym, Cfg.space] using hs t ht
+
+end SliceFamilyFin
+end PvsNP
+
+#print axioms PvsNP.SliceFamilyFin.sliceChainTMF_accepts_iff
+#print axioms PvsNP.SliceFamilyFin.sliceChainTMF_run
+#print axioms PvsNP.SliceFamilyFin.sliceChainTMF_space
+#print axioms PvsNP.SliceFamilyFin.otmOfTM_orun
+#print axioms PvsNP.SliceFamilyFin.sliceMachineFin_OAccepts_iff
