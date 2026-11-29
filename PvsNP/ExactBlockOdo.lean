@@ -1108,4 +1108,130 @@ theorem ob_left {d : ℕ} (O : List Bool → Bool) :
     rw [ih x (g :: R) buf hL' hx]
     simp only [List.reverse_cons, List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
 
+/-! ## §5 设置段（仿真对过数的分段账；`x = 1^n`）
+
+**数值真值**（见 `../NOTES_L21_ODO_SIM.md` §2/§4，逐例仿真核对）：
+
+* 设置段总步数 `4n+7+d`，其中 `oQ0→oQ2` 用 `n+1`、`oQ2→oQ5` 用 `n+3`、`oQ5→oQ7` 用 `n+1`、
+  `oQ7→oQ9` 用 `n+1`、`oQ9` 用 1、预算链用 `d`；
+* 出 `oQ17` 时带子 `cC 1^{d-1} cH 1^n ␣`、缓冲 `1^n ␣ 1^n`。
+
+本节先落两条最基础的分段引理（`oQ0→oQ2`、`oQ3` 左扫），供后续 run 定理拼接。 -/
+
+/-- 全 `1` 的块。 -/
+def odoAll (n : ℕ) : List Γ₅ := List.replicate n c1
+
+theorem odoAll_ne {n : ℕ} : ∀ y ∈ odoAll n, y ≠ c0 := by
+  intro y hy
+  simp only [odoAll, List.mem_replicate] at hy
+  rw [hy.2]
+  decide
+
+theorem odoAll_succ (n : ℕ) : odoAll (n + 1) = c1 :: odoAll n := by
+  simp only [odoAll, List.replicate_succ]
+
+/-- `oQ2` 在空白上左移（左上下文非空）。 -/
+theorem s_oQ2_c0 {d : ℕ} (O : List Bool → Bool) (b : Γ₅) (l : List Γ₅) (R : List Γ₅)
+    (buf : List Bool) :
+    (odoTM d).ostep O ⟨⟨oQ2 d, b :: l, c0, R⟩, buf⟩ =
+      ⟨⟨oQ3 d, l, b, c0 :: R⟩, buf⟩ := by
+  have hδ : (odoTM d).δ (oQ2 d) c0 = (oQ3 d, c0, Dir.left) := by
+    rw [d_const 2 c0 rfl (by decide)]
+    rfl
+  have hwr : (odoTM d).wr (oQ2 d) c0 = none := by
+    rw [wr_const 2 c0 rfl (by decide)]
+    rfl
+  rw [stepL O (n := 2) rfl (by decide) hδ hwr]
+  simp only [Option.toList_none, List.append_nil]
+
+/-- 第一遍：`oQ0 → oQ2`，`L.length + 2` 步，发 `1^{L.length+1} ␣`。 -/
+theorem odo_p1_run {d : ℕ} (O : List Bool → Bool) (L : List Γ₅) (buf : List Bool)
+    (hL : ∀ y ∈ L, y ≠ c0) :
+    (odoTM d).orun O (L.length + 2) ⟨⟨oQ0 d, [], c1, L⟩, buf⟩ =
+      ⟨⟨oQ2 d, L.reverse ++ [c1], c0, []⟩,
+        buf ++ List.replicate (L.length + 1) true ++ [false]⟩ := by
+  induction L with
+  | nil =>
+    rw [show ([].length + 2 : ℕ) = 1 + 1 by simp, OTM.orun_add, orun_one, orun_one]
+    rw [s_oQ0_nil O [] c1 [] buf (by decide)]
+    rw [s_oQ1_blank O [c1] (buf ++ [true])]
+    simp
+  | cons b L' ih =>
+    have hb : b ≠ c0 := hL b (List.mem_cons_self ..)
+    have hL' : ∀ y ∈ L', y ≠ c0 := fun y hy => hL y (List.mem_cons_of_mem b hy)
+    rw [show (b :: L').length + 2 = 1 + (L'.length + 2) by
+      simp only [List.length_cons]
+      omega, OTM.orun_add, orun_one]
+    rw [s_oQ0_cons O [] c1 b L' buf (by decide)]
+    rw [p1_walk O [c1] b L' (buf ++ [true]) hb hL']
+    simp only [List.length_cons, List.reverse_cons, List.append_assoc, List.cons_append,
+      List.nil_append, List.singleton_append, List.replicate_succ]
+
+/-- `oQ3` 左扫到左端空白，`L.length + 2` 步（`oQ3` 走完自动进 `oQ4`）。 -/
+theorem w3_run {d : ℕ} (O : List Bool → Bool) (L : List Γ₅) (g : Γ₅) (r : List Γ₅)
+    (buf : List Bool) (hL : ∀ y ∈ L, y ≠ c0) (hg : g ≠ c0) :
+    (odoTM d).orun O (L.length + 2) ⟨⟨oQ3 d, L, g, r⟩, buf⟩ =
+      ⟨⟨oQ4 d, [], c0, (g :: L).reverse ++ r⟩, buf⟩ := by
+  induction L generalizing g r buf with
+  | nil =>
+    rw [show ([].length + 2 : ℕ) = 1 + 1 by simp, OTM.orun_add, orun_one, orun_one]
+    rw [s_oQ3_nil O g r buf hg]
+    rw [s_oQ3_blank O [] (g :: r) buf]
+    simp
+  | cons b L' ih =>
+    have hb : b ≠ c0 := hL b (List.mem_cons_self ..)
+    have hL' : ∀ y ∈ L', y ≠ c0 := fun y hy => hL y (List.mem_cons_of_mem b hy)
+    rw [show (b :: L').length + 2 = 1 + (L'.length + 2) by
+      simp only [List.length_cons]
+      omega, OTM.orun_add, orun_one]
+    rw [s_oQ3_cons O L' g b r buf hg]
+    rw [ih b (g :: r) buf hL' hb]
+    simp only [List.length_cons, List.reverse_cons, List.append_assoc, List.cons_append,
+      List.nil_append, List.singleton_append]
+
+theorem odoAll_length (n : ℕ) : (odoAll n).length = n := by
+  simp only [odoAll, List.length_replicate]
+
+theorem odoAll_append_c1 (n : ℕ) : odoAll n ++ [c1] = c1 :: odoAll n := by
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+    show (c1 :: odoAll k) ++ [c1] = c1 :: (c1 :: odoAll k)
+    rw [List.cons_append, ih]
+
+theorem odoAll_rev_cons (n : ℕ) (t : List Γ₅) :
+    (c1 :: odoAll n).reverse ++ t = c1 :: (odoAll n ++ t) := by
+  induction n generalizing t with
+  | zero => rfl
+  | succ k ih =>
+    show (c1 :: (c1 :: odoAll k)).reverse ++ t = c1 :: ((c1 :: odoAll k) ++ t)
+    rw [List.reverse_cons, List.append_assoc, ih, ← List.append_assoc, odoAll_append_c1,
+      List.cons_append]
+
+/-- 回卷①：`oQ2 → oQ5`，`n+3` 步（`n ≥ 1`），无发射。 -/
+theorem odo_rew1_run {d : ℕ} (O : List Bool → Bool) {n : ℕ} (hn : 1 ≤ n) (buf : List Bool) :
+    (odoTM d).orun O (n + 3) ⟨⟨oQ2 d, odoAll n, c0, []⟩, buf⟩ =
+      ⟨⟨oQ5 d, [c0], c1, odoAll (n - 1) ++ [c0]⟩, buf⟩ := by
+  have h1 : (odoTM d).orun O 1 ⟨⟨oQ2 d, odoAll n, c0, []⟩, buf⟩ =
+      ⟨⟨oQ3 d, odoAll (n - 1), c1, [c0]⟩, buf⟩ := by
+    rw [orun_one]
+    rw [show odoAll n = c1 :: odoAll (n - 1) from by
+      rw [show n = (n - 1) + 1 by omega]
+      exact odoAll_succ (n - 1)]
+    rw [s_oQ2_c0 O c1 (odoAll (n - 1)) [] buf]
+  have h2 : (odoTM d).orun O ((odoAll (n - 1)).length + 2)
+      ⟨⟨oQ3 d, odoAll (n - 1), c1, [c0]⟩, buf⟩ =
+      ⟨⟨oQ4 d, [], c0, (c1 :: odoAll (n - 1)).reverse ++ [c0]⟩, buf⟩ :=
+    w3_run O (odoAll (n - 1)) c1 [c0] buf odoAll_ne (by decide)
+  have h3 : (odoTM d).orun O 1
+      ⟨⟨oQ4 d, [], c0, (c1 :: odoAll (n - 1)).reverse ++ [c0]⟩, buf⟩ =
+      ⟨⟨oQ5 d, [c0], c1, odoAll (n - 1) ++ [c0]⟩, buf⟩ := by
+    rw [orun_one]
+    rw [odoAll_rev_cons]
+    rw [s_oQ4 O [] c1 (odoAll (n - 1) ++ [c0]) buf]
+  rw [show n + 3 = 1 + ((odoAll (n - 1)).length + 2 + 1) by
+      rw [odoAll_length]; omega, OTM.orun_add, h1,
+    show (odoAll (n - 1)).length + 2 + 1 = ((odoAll (n - 1)).length + 2) + 1 by omega,
+    OTM.orun_add, h2, h3]
+
 end PvsNP
