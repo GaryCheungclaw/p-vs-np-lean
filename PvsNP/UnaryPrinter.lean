@@ -546,5 +546,134 @@ theorem evalLenTM_run_zero (x : List Bool) :
       = ⟨.acc, [], none, List.replicate x.length none⟩ :=
   writeTM_run_nil x
 
+/-! ## 13. 交接前不停机（`j < T ⇒ ≠ accept ∧ ≠ reject`） -/
+
+/-- 未停机时的单步只换状态：`step.state = (δ state head).1`。 -/
+theorem step_state_of_not_halted (M : TM St (Option Bool)) (c : Cfg St (Option Bool))
+    (h : ¬M.halted c) : (M.step c).state = (M.δ c.state c.head).1 := by
+  obtain ⟨q, l, a, r⟩ := c
+  rcases hδ : M.δ q a with ⟨q', g', d'⟩
+  rw [TM.step, if_neg h, hδ]
+  cases d' <;> cases l <;> cases r <;> simp [TM.move]
+
+/-- 从不进拒绝态（`rej` 根本不可达）。 -/
+theorem noHalt_rej (W : List Bool) (x : List Bool) (j : ℕ) :
+    ((writeTM W).run j ((writeTM W).init x)).state ≠ .rej := by
+  induction j with
+  | zero => cases x <;> simp [TM.run, TM.init, writeTM]
+  | succ j ih =>
+    by_cases h : (writeTM W).halted ((writeTM W).run j ((writeTM W).init x))
+    · rw [TM.run_succ, TM.step_of_halted (writeTM W) h]
+      exact ih
+    · rw [TM.run_succ, step_state_of_not_halted _ _ h]
+      exact wdelta_ne_rej W _ _ ih
+
+/-- **相 1 的中间格局**：`j ≤ |x|` 时正好吃掉 `j` 格。 -/
+theorem mid_erase (W : List Bool) (x : List Bool) :
+    ∀ j ≤ x.length, (writeTM W).run j ((writeTM W).init x)
+      = ⟨.erase j, List.replicate j none, hdOf (x.drop j), tlOf (x.drop j)⟩ := by
+  intro j hj
+  have hlen : (x.take j).length = j := by
+    rw [List.length_take]
+    omega
+  have hinit : (writeTM W).init x
+      = ⟨.erase 0, [], hdOf (x.take j ++ x.drop j), tlOf (x.take j ++ x.drop j)⟩ := by
+    rw [List.take_append_drop, init_eq]
+  have htr := erase_trace W 0 [] (x.take j) (x.drop j)
+  rw [hlen] at htr
+  rw [hinit, htr]
+  simp
+
+/-- **相 2 的中间格局**：再 `i ≤ |x|` 步后计数 `|x| - i`。 -/
+theorem mid_back (W : List Bool) (x : List Bool) :
+    ∀ i ≤ x.length, (writeTM W).run (x.length + 1 + i) ((writeTM W).init x)
+      = ⟨.back (x.length - i), List.replicate (x.length - i) none, none,
+          List.replicate i none⟩ := by
+  intro i hi
+  rw [show x.length + 1 + i = (x.length + 1) + i by omega, TM.run_add, erase_end]
+  have htr := back_trace W [] [] x.length i hi
+  simp only [List.append_nil] at htr
+  rw [htr]
+
+/-- **相 3 的中间格局**：`i ≤ |W| - 1` 步走位。 -/
+theorem mid_fwd (W : List Bool) (hW : W ≠ []) (x : List Bool) :
+    ∀ i ≤ W.length - 1, (writeTM W).run (2 * x.length + 2 + i) ((writeTM W).init x)
+      = ⟨.fwd (W.length - 1 - i), List.replicate i none, none,
+          List.replicate (x.length - i) none⟩ := by
+  have hT3 : (writeTM W).run (2 * x.length + 2) ((writeTM W).init x)
+      = ⟨.fwd (W.length - 1), [], none, List.replicate x.length none⟩ := by
+    rw [show 2 * x.length + 2 = (2 * (x.length + 1) - 1) + 1 by omega, TM.run_add, back_end]
+    show (writeTM W).step ⟨.back 0, [], none, List.replicate x.length none⟩ = _
+    exact step_back_zero_cons W [] none _ hW
+  intro i hi
+  rw [show 2 * x.length + 2 + i = (2 * x.length + 2) + i by omega, TM.run_add, hT3,
+    fwd_trace W [] x.length (W.length - 1) i hi]
+  simp
+
+/-- **相 4 的中间格局**：`i ≤ |W|` 步倒写。 -/
+theorem mid_writeR (W : List Bool) (hW : W ≠ []) (x : List Bool) :
+    ∀ i ≤ W.length,
+      (writeTM W).run (2 * x.length + 2 + (W.length - 1) + 1 + i) ((writeTM W).init x)
+        = ⟨.writeR (W.reverse.drop i), List.replicate ((W.length - 1) - i) none, none,
+            (W.reverse.take i).reverse.map some
+              ++ List.replicate (x.length - (W.length - 1)) none⟩ := by
+  have hT3 : (writeTM W).run (2 * x.length + 2) ((writeTM W).init x)
+      = ⟨.fwd (W.length - 1), [], none, List.replicate x.length none⟩ := by
+    rw [show 2 * x.length + 2 = (2 * (x.length + 1) - 1) + 1 by omega, TM.run_add, back_end]
+    show (writeTM W).step ⟨.back 0, [], none, List.replicate x.length none⟩ = _
+    exact step_back_zero_cons W [] none _ hW
+  have hstep : (writeTM W).run ((2 * x.length + 2) + ((W.length - 1) + 1))
+        ((writeTM W).init x)
+      = ⟨.writeR W.reverse, List.replicate (W.length - 1) none, none,
+          List.replicate (x.length - (W.length - 1)) none⟩ := by
+    rw [TM.run_add, hT3]
+    rw [TM.run_add, fwd_trace W [] x.length (W.length - 1) (W.length - 1) le_rfl]
+    rw [show (W.length - 1) - (W.length - 1) = 0 from Nat.sub_self _]
+    simp only [List.append_nil]
+    show (writeTM W).step ⟨.fwd 0, List.replicate (W.length - 1) none, none,
+      List.replicate (x.length - (W.length - 1)) none⟩ = _
+    exact step_fwd_zero W _ none _
+  intro i hi
+  have hlen : (W.reverse.take i).length = i := by
+    rw [List.length_take, List.length_reverse]
+    omega
+  have htr := writeR_trace W (W.length - 1)
+    (List.replicate (x.length - (W.length - 1)) none) (W.reverse.take i) (W.reverse.drop i)
+  rw [hlen] at htr
+  rw [List.take_append_drop] at htr
+  rw [show 2 * x.length + 2 + (W.length - 1) + 1 + i
+      = ((2 * x.length + 2) + ((W.length - 1) + 1)) + i by omega, TM.run_add, hstep]
+  exact htr
+
+/-- **交接前不停机**：`j < T` 时状态既不是 `acc` 也不是 `rej`。 -/
+theorem writeTM_noHalt_acc (W : List Bool) (hW : W ≠ []) (x : List Bool) :
+    ∀ j < 2 * W.length + 2 * x.length + 3,
+      ((writeTM W).run j ((writeTM W).init x)).state ≠ .acc := by
+  intro j hj
+  by_cases h1 : j ≤ x.length
+  · rw [mid_erase W x j h1]
+    simp
+  · by_cases h2 : j ≤ 2 * x.length + 1
+    · have hi : j - (x.length + 1) ≤ x.length := by omega
+      rw [show j = x.length + 1 + (j - (x.length + 1)) by omega, mid_back W x _ hi]
+      simp
+    · by_cases h3 : j ≤ 2 * x.length + (W.length - 1) + 2
+      · have hi : j - (2 * x.length + 2) ≤ W.length - 1 := by omega
+        rw [show j = 2 * x.length + 2 + (j - (2 * x.length + 2)) by omega,
+          mid_fwd W hW x _ hi]
+        simp
+      · have hi : j - (2 * x.length + 2 + (W.length - 1) + 1) ≤ W.length := by omega
+        rw [show j = 2 * x.length + 2 + (W.length - 1) + 1
+            + (j - (2 * x.length + 2 + (W.length - 1) + 1)) by omega,
+          mid_writeR W hW x _ hi]
+        simp
+
+/-- **交接前不停机**（合取形式，喂 `TM.seq.run_accept`）。 -/
+theorem writeTM_noHalt (W : List Bool) (hW : W ≠ []) (x : List Bool) :
+    ∀ j < 2 * W.length + 2 * x.length + 3,
+      ((writeTM W).run j ((writeTM W).init x)).state ≠ .acc ∧
+      ((writeTM W).run j ((writeTM W).init x)).state ≠ .rej :=
+  fun j hj => ⟨writeTM_noHalt_acc W hW x j hj, noHalt_rej W x j⟩
+
 end UnaryPrinter
 end PvsNP
