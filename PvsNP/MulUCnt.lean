@@ -227,6 +227,100 @@ theorem cnt_phase0 (a b : ℕ) (L : List ΓH) (ha : 1 ≤ a) :
     rw [cnt_succ, drop_eq_zero_of_right_ne_nil mulU _ (by simp [cfH_cons])]
     simp [cnt]]
 
+/-! ## 7. 归零相：0 贡献 -/
+
+/-- `resetSteps 1 k`：0 个危险步。 -/
+theorem cnt_reset_one (b k : ℕ) (L : List ΓH) (hbk : k + 1 ≤ b) :
+    cnt mulU (resetSteps 1 k) (E 1 b k 0 L) = 0 := by
+  rw [show resetSteps 1 k = 1 + (1 + (1 + (1 + (k + 1 + 1)))) from by
+    rw [resetSteps]; omega]
+  simp only [E, Nat.sub_self, Nat.zero_mul, Nat.mul_one, Nat.add_zero,
+    List.replicate_zero, List.nil_append]
+  -- 段 1：`hs` 右移（0）
+  rw [cnt_run_add (n₁ := 1)]
+  have hs1 : mulU.run 1 (cfH 5 L (hs :: (hx :: (List.replicate (k+1) hm
+        ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz]))))))
+      = cfH 5 (hs :: L) (hx :: (List.replicate (k+1) hm
+        ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz])))) := by
+    rw [run_one]; exact step_right 5 5 hs hs (by decide) (by decide) MulU.d5_hs L _
+  rw [hs1]
+  rw [show cnt mulU 1 (cfH 5 L (hs :: (hx :: (List.replicate (k+1) hm
+      ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz])))))) = 0 from by
+    rw [cnt_succ, drop_eq_zero_of_right_ne_nil mulU _ (by simp [cfH_cons])]; simp [cnt]]
+  -- 段 2：`hx` 左移（0）
+  rw [cnt_run_add (n₁ := 1)]
+  have hs2 : mulU.run 1 (cfH 5 (hs :: L) (hx :: (List.replicate (k+1) hm
+        ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz])))))
+      = cfH 7 L (hs :: (hx :: (List.replicate (k+1) hm
+        ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz]))))) := by
+    rw [run_one]; exact step_left 5 7 hx hx (by decide) (by decide) MulU.d5_hx hs L _
+  rw [hs2]
+  rw [show cnt mulU 1 (cfH 5 (hs :: L) (hx :: (List.replicate (k+1) hm
+      ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz]))))) = 0 from by
+    rw [cnt_succ, drop_eq_zero_of_right_ne_nil mulU _ (by simp [cfH_cons])]; simp [cnt]]
+  -- 段 3：`hs` 右移（0）
+  rw [cnt_run_add (n₁ := 1)]
+  have hs3 : mulU.run 1 (cfH 7 L (hs :: (hx :: (List.replicate (k+1) hm
+        ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz]))))))
+      = cfH 8 (hs :: L) (hx :: (List.replicate (k+1) hm
+        ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz])))) := by
+    rw [run_one]; exact step_right 7 8 hs hs (by decide) (by decide) MulU.d7_hs L _
+  rw [hs3]
+  rw [show cnt mulU 1 (cfH 7 L (hs :: (hx :: (List.replicate (k+1) hm
+      ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz])))))) = 0 from by
+    rw [cnt_succ, drop_eq_zero_of_right_ne_nil mulU _ (by simp [cfH_cons])]; simp [cnt]]
+  -- 段 4：状态 8 过 `hx`（0）
+  rw [cnt_run_add (n₁ := 1)]
+  have hs4 : mulU.run 1 (cfH 8 (hs :: L) (hx :: (List.replicate (k+1) hm
+        ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz])))))
+      = cfH 8 (hx :: hs :: L) (List.replicate (k+1) hm
+        ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz]))) := by
+    rw [run_one]; exact step_right 8 8 hx hx (by decide) (by decide) MulU.d8_hx (hs :: L) _
+  rw [hs4]
+  rw [show cnt mulU 1 (cfH 8 (hs :: L) (hx :: (List.replicate (k+1) hm
+      ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz]))))) = 0 from by
+    rw [cnt_succ, drop_eq_zero_of_right_ne_nil mulU _ (by simp [cfH_cons])]; simp [cnt]]
+  -- 段 5：状态 8 过计数器（0）
+  rw [cnt_run_add (n₁ := k + 1)]
+  have hs5 : mulU.run (k+1) (cfH 8 (hx :: hs :: L) (List.replicate (k+1) hm
+        ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz]))))
+      = cfH 8 (hm :: (List.replicate k hm ++ (hx :: hs :: L)))
+        (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz])) :=
+    walkR_rep 8 (by decide) (by decide) hm MulU.d8_hm (k+1) _ _
+  rw [hs5]
+  rw [show cnt mulU (k+1) (cfH 8 (hx :: hs :: L) (List.replicate (k+1) hm
+      ++ (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz])))) = 0 from by
+    have := cnt_rwR_map_gen 8 (by decide) (by decide) id (List.replicate (k+1) hm)
+      (hx :: hs :: L) (List.replicate (b-k-1) hw ++ (List.replicate (k+1) ho ++ [hz]))
+      (by intro g hg; rw [List.eq_of_mem_replicate hg]; exact MulU.d8_hm)
+    simpa using this]
+  -- 段 6：停在首格回轮首（0，`b-k-1` 两种情形）
+  rcases Nat.eq_zero_or_pos (b-k-1) with hz0 | hzp
+  · rw [show List.replicate (b-k-1) hw = [] from by rw [hz0, List.replicate_zero]]
+    rw [List.nil_append, List.replicate_succ, List.cons_append]
+    rw [show cnt mulU 1 (cfH 8 (hm :: (List.replicate k hm ++ (hx :: hs :: L)))
+        (ho :: (List.replicate k ho ++ [hz]))) = 0 from by
+      rw [show (cfH 8 (hm :: (List.replicate k hm ++ (hx :: hs :: L)))
+          (ho :: (List.replicate k ho ++ [hz])) : Cfg ℕ ΓH)
+          = (⟨8, hm :: (List.replicate k hm ++ (hx :: hs :: L)), ho,
+              List.replicate k ho ++ [hz]⟩ : Cfg ℕ ΓH) from rfl]
+      rw [cnt_succ, drop_eq_zero_of_not_right mulU _ (by
+        show (mulU.δ 8 ho).2.2 ≠ Dir.right
+        rw [d8_ho]; exact fun h => Dir.noConfusion h)]
+      simp [cnt]]
+  · rw [rep_succ₀ hzp hw, List.cons_append]
+    rw [show cnt mulU 1 (cfH 8 (hm :: (List.replicate k hm ++ (hx :: hs :: L)))
+        (hw :: (List.replicate (b-k-1-1) hw ++ (List.replicate (k+1) ho ++ [hz])))) = 0 from by
+      rw [show (cfH 8 (hm :: (List.replicate k hm ++ (hx :: hs :: L)))
+          (hw :: (List.replicate (b-k-1-1) hw ++ (List.replicate (k+1) ho ++ [hz]))) : Cfg ℕ ΓH)
+          = (⟨8, hm :: (List.replicate k hm ++ (hx :: hs :: L)), hw,
+              List.replicate (b-k-1-1) hw ++ (List.replicate (k+1) ho ++ [hz])⟩ :
+              Cfg ℕ ΓH) from rfl]
+      rw [cnt_succ, drop_eq_zero_of_not_right mulU _ (by
+        show (mulU.δ 8 hw).2.2 ≠ Dir.right
+        rw [d8_hw]; exact fun h => Dir.noConfusion h)]
+      simp [cnt]]
+
 /-! ## 6. `inner_step`：内层一拍恰 1 个危险步 -/
 
 /-- 内层一拍（`innerSteps`）掉 1 格（唯一危险步是「写新拷贝 `ho`」）。 -/
@@ -245,7 +339,7 @@ theorem cnt_inner_step (a b k j : ℕ) (L : List ΓH) (hj2 : j + 2 ≤ a) (hbk :
           ++ (hx :: (List.replicate (k+1) hm ++ (List.replicate (b-k-1) hw
             ++ (List.replicate (k*a+1+j) ho ++ [hz]))))))) := by
     rw [run_one]
-    exact step_right 5 5 hs hs (by decide) (by decide) d5_hs L _
+    exact step_right 5 5 hs hs (by decide) (by decide) MulU.d5_hs L _
   rw [h1]
   rw [show cnt mulU 1
       (cfH 5 L (hs :: (List.replicate j hy ++ (hw :: (List.replicate (a-1-j-1) hw
@@ -429,7 +523,7 @@ theorem cnt_inner_step (a b k j : ℕ) (L : List ΓH) (hj2 : j + 2 ≤ a) (hbk :
               ++ (hx :: (List.replicate (a-1-j-1) hw ++ (hy :: (List.replicate j hy ++ (hs :: L)))))))))
         ([] : List ΓH) := by
     rw [run_one]
-    exact step_right 6 4 hz ho (by decide) (by decide) d6_hz _ []
+    exact step_right 6 4 hz ho (by decide) (by decide) MulU.d6_hz _ []
   rw [h8]
   rw [show cnt mulU 1
       (cfH 6 (List.replicate (k*a+1+j) ho
@@ -532,7 +626,7 @@ theorem cnt_pre_walk (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hbk : k + 1 �
       = cfH 3 (List.replicate (b-k-1) hw
           ++ (hm :: (List.replicate k hm ++ (hx :: (List.replicate (a-1) hw ++ (hs :: L))))))
         (List.replicate (k*a) ho ++ [hz]) :=
-    walkR_rep 3 (by decide) (by decide) hw d3_hw (b-k-1) _ _
+    walkR_rep 3 (by decide) (by decide) hw MulU.d3_hw (b-k-1) _ _
   rw [h2]
   rw [show cnt mulU (b-k-1)
       (cfH 3 (hm :: (List.replicate k hm ++ (hx :: (List.replicate (a-1) hw ++ (hs :: L)))))
@@ -552,7 +646,7 @@ theorem cnt_pre_walk (a b k : ℕ) (L : List ΓH) (ha : 1 ≤ a) (hbk : k + 1 �
           ++ (List.replicate (b-k-1) hw
             ++ (hm :: (List.replicate k hm ++ (hx :: (List.replicate (a-1) hw ++ (hs :: L)))))))
         [hz] :=
-    walkR_rep 3 (by decide) (by decide) ho d3_ho (k*a) _ [hz]
+    walkR_rep 3 (by decide) (by decide) ho MulU.d3_ho (k*a) _ [hz]
   rw [h3]
   rw [show cnt mulU (k*a)
       (cfH 3 (List.replicate (b-k-1) hw
