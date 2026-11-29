@@ -41,6 +41,7 @@ import PvsNP.OCat
 import PvsNP.EnumClose
 import PvsNP.EnumChainFull
 import PvsNP.SelfRefSem
+import PvsNP.AlphaBridge
 
 namespace PvsNP
 namespace SliceFamilyOracle
@@ -48,7 +49,7 @@ namespace SliceFamilyOracle
 open PvsNP.UnaryPrinter (hdOf encWord)
 open PvsNP.UnaryPrinterFin2 (padQ firstTime encInputTMF)
 open PvsNP.EnumLoop (homeAt Padded)
-open PvsNP.SliceFamilyFin (stateCard stateEquiv)
+open PvsNP.SliceFamilyFin (stateCard stateEquiv gammaEquiv)
 
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
@@ -718,6 +719,133 @@ theorem chainOTM_accepts_iff {Qb : Type} [DecidableEq Qb] [Fintype Qb]
     refine ⟨prefixTime l m x + K, ?_⟩
     rw [hevolve K, emb3_chain_state (B := B) l m, chainOTMRaw_accept, hEPst]
     rw [show (EnumLoopOracle.loopOTM B).accept = Sum.inr (4 : Fin 6) from rfl]
+
+/-! ## 7. 步数与空间 -/
+
+/-- 前缀步数的逐段分解：打印机 `firstTime` + 交接 1 + 剥段 + 交接 1 + 补白 + 交接 1。 -/
+theorem prefixTime_eq (l : List ℕ) (m : ℕ) (x : List Bool) :
+    prefixTime l m x
+      = firstTime (encWord m (l.flatMap CodeBits.unary)) x + 1
+        + (((m + 1) + (l.sum + l.length)) + 1) + ((2 * m + 2) + 1) := by
+  unfold prefixTime; omega
+
+/-- `embR` 不改空间（左带、读头、右带都没动）。 -/
+theorem embR_space {Q₁ Q₂ : Type} (c : OCfg Q₂ (Option Bool)) :
+    (OSeq.embR (Q₁ := Q₁) c).cfg.space = c.cfg.space := rfl
+
+/-- **`orun` 分解**：前缀 `prefixTime` 步之后，整链完全按枚举循环（三层 `embR`）走。 -/
+theorem chainOTMRaw_orun_decomp {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) (hm : 1 ≤ m) (hl : l ≠ []) (A : List Bool → Bool) (x : List Bool) :
+    ∃ (PL : List (Option Bool)) (PH : Option Bool) (PR : List (Option Bool)),
+      ∀ t : ℕ, (chainOTMRaw B l m).orun A (prefixTime l m x + t)
+          ((chainOTMRaw B l m).oinit x)
+        = OSeq.embR (OSeq.embR (OSeq.embR ((EnumLoopOracle.loopOTM B).orun A t
+            (⟨(⟨(Sum.inl B.start : Qb ⊕ Fin 6), PL, PH, PR⟩ :
+              Cfg (Qb ⊕ Fin 6) (Option Bool)), []⟩)))) := by
+  obtain ⟨PL, PH, PR, hprefix, -⟩ := chainOTMRaw_orun_prefix B l m hm hl A x
+  refine ⟨PL, PH, PR, fun t => ?_⟩
+  have hp : (chainOTMRaw B l m).orun A (prefixTime l m x) ((chainOTMRaw B l m).oinit x)
+      = OSeq.embR (OSeq.embR (OSeq.embR
+          (⟨(⟨(Sum.inl B.start : Qb ⊕ Fin 6), PL, PH, PR⟩ :
+            Cfg (Qb ⊕ Fin 6) (Option Bool)), []⟩ :
+            OCfg (Qb ⊕ Fin 6) (Option Bool)))) := hprefix
+  rw [orun_add, hp, chainOTMRaw_run_emb3]
+
+/-- **整链的空间账**：前缀段由 `Spre` 兜住（逐段实测），之后逐字等于枚举循环的空间，
+故整体 `≤ max Spre S`。 -/
+theorem chainOTMRaw_space {Qb : Type} [DecidableEq Qb] (B : OTM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) (hm : 1 ≤ m) (hl : l ≠ []) (A : List Bool → Bool) (x : List Bool) :
+    ∃ (PL : List (Option Bool)) (PH : Option Bool) (PR : List (Option Bool)),
+      ∀ (Spre S : ℕ),
+        (∀ T ≤ prefixTime l m x,
+          ((chainOTMRaw B l m).orun A T ((chainOTMRaw B l m).oinit x)).cfg.space ≤ Spre) →
+        (∀ t : ℕ, ((EnumLoopOracle.loopOTM B).orun A t
+            (⟨(⟨(Sum.inl B.start : Qb ⊕ Fin 6), PL, PH, PR⟩ :
+              Cfg (Qb ⊕ Fin 6) (Option Bool)), []⟩)).cfg.space ≤ S) →
+        ∀ T : ℕ, ((chainOTMRaw B l m).orun A T ((chainOTMRaw B l m).oinit x)).cfg.space
+          ≤ max Spre S := by
+  obtain ⟨PL, PH, PR, hdec⟩ := chainOTMRaw_orun_decomp B l m hm hl A x
+  refine ⟨PL, PH, PR, fun Spre S hpre hloop T => ?_⟩
+  rcases Nat.lt_or_ge T (prefixTime l m x) with hlt | hge
+  · exact le_trans (hpre T (Nat.le_of_lt hlt)) (le_max_left _ _)
+  · obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le hge
+    rw [hdec t, embR_space, embR_space, embR_space]
+    exact le_trans (hloop t) (le_max_right _ _)
+
+/-! ## 8. `SliceMachine` 实例（`B` 允许问 `A`） -/
+
+/-- 换字母表不改「接受 + 空间」：`Option Bool` 形的整链与 `Fin 3` 形逐时刻对应。 -/
+theorem mapSym_OAccepts_iff {k : ℕ} (e : Option Bool → Fin 3)
+    (he : Function.Injective e) (M : OTM (Fin k) (Option Bool)) (A : List Bool → Bool)
+    (x : List Bool) (S T : ℕ) :
+    OAcceptsInSpace (M.mapSym e) A x S T
+      ↔ ((M.orun A T (M.oinit x)).cfg.state = M.accept
+        ∧ ∀ t ≤ T, (M.orun A t (M.oinit x)).cfg.space ≤ S) := by
+  have hcfg : ∀ t : ℕ, (M.mapSym e).orun A t ((M.mapSym e).oinit x)
+      = OCfg.mapSym e (M.orun A t (M.oinit x)) := by
+    intro t
+    rw [OTMProof.mapSym_oinit, OTMProof.mapSym_orun e M he]
+  have hspace : ∀ t : ℕ,
+      ((M.mapSym e).orun A t ((M.mapSym e).oinit x)).cfg.space
+        = (M.orun A t (M.oinit x)).cfg.space := by
+    intro t
+    rw [hcfg t]
+    simp [OCfg.mapSym, Cfg.mapSym, Cfg.space]
+  have hstate : ∀ t : ℕ,
+      ((M.mapSym e).orun A t ((M.mapSym e).oinit x)).cfg.state
+        = (M.orun A t (M.oinit x)).cfg.state := by
+    intro t
+    rw [hcfg t]
+    rfl
+  constructor
+  · rintro ⟨h1, h2⟩
+    refine ⟨?_, ?_⟩
+    · rw [hstate T] at h1
+      rw [h1]
+      rfl
+    · intro t ht
+      rw [← hspace t]
+      exact h2 t ht
+  · rintro ⟨h1, h2⟩
+    refine ⟨?_, ?_⟩
+    · rw [hstate T, h1]
+      rfl
+    · intro t ht
+      rw [hspace t]
+      exact h2 t ht
+
+/-- **整链的 `Fin 3` 形态**：`k = K = stateCard …`（已含 `|Qb| + 6`），`m = 3`。 -/
+noncomputable def sliceChainOracle {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m : ℕ) :
+    OTM (Fin (stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length)) (Fin 3) :=
+  (chainOTM B l m).mapSym gammaEquiv
+
+/-- **`SliceMachine` 实例（切片链带 `oracle`）**：`M = chainOTM ▸ gammaEquiv`。 -/
+noncomputable def sliceMachineOracle {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) : SliceMachine where
+  k := stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length
+  m := 3
+  M := sliceChainOracle B l m
+  d := d
+
+@[simp] theorem sliceMachineOracle_k {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) :
+    (sliceMachineOracle B l m d).k
+      = stateCard (Qb := Qb) m (l.flatMap CodeBits.unary) l.length := rfl
+
+@[simp] theorem sliceMachineOracle_m {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) :
+    (sliceMachineOracle B l m d).m = 3 := rfl
+
+/-- 实例的 `M` 与整链的 `OAcceptsInSpace` 逐字一致。 -/
+theorem sliceMachineOracle_OAccepts_iff {Qb : Type} [DecidableEq Qb] [Fintype Qb]
+    (B : OTM Qb (Option Bool)) (l : List ℕ) (m d : ℕ) (A : List Bool → Bool)
+    (x : List Bool) (S T : ℕ) :
+    OAcceptsInSpace (sliceMachineOracle B l m d).M A x S T
+      ↔ ((chainOTM B l m).orun A T ((chainOTM B l m).oinit x)).cfg.state
+            = (chainOTM B l m).accept
+        ∧ ∀ t ≤ T, ((chainOTM B l m).orun A t ((chainOTM B l m).oinit x)).cfg.space ≤ S :=
+  mapSym_OAccepts_iff gammaEquiv gammaEquiv.injective (chainOTM B l m) A x S T
 
 
 end SliceFamilyOracle
