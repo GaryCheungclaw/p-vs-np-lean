@@ -429,3 +429,14 @@ E27 完成（2026-11-29）：mulU_cnt 解析证明 全绿
   cntFK_roundIn / cntFull_uncond / seamThenEval_count_uncond：hrest 下旧 h 彻底不用
   Erest_eq_zero_of_parts（三段分解）+ cnt_eq_zero_of_no_danger（通用：每步非危险 ⇒ cnt=0）
   唯一剩余：hrest —— roundMove/addU/tmplReemit 三段各证「右带在往右走时非空」（逐段读 walk 中间形态，体力活）
+
+=== E31（2026-11-29）· hrest 三段实测：hrest 是假命题 ===
+新文件 PvsNP/HrestProof.lean（EXIT=0，公理仅 propext/choice/Quot.sound，零 sorry）
+  roundMove_cnt_exact an c P'：cnt (roundMove c) (roundMoveSteps an c) (mulOut 形) = c + 1
+  addU_cnt_zero p q L：         cnt addU (addSteps p q) (addIn 形) = 0
+  tmplReemit_cnt_exact a n c L：cnt (tmplReemit n) (roundMoveSteps (a*n+c) n) (roundOut) = n + 1
+  Erest_closed：Erest a n c (roundIn a n L) = c + n + 2
+  Eiter_closed：Eiter a n c (roundIn a n L) = a*n + c + n + 2      <-- 旧 h（=a*n）也是假的
+  hrest_false：¬ ∀ n c a L, Erest a n c (roundIn a n L) = 0
+数值：scratch/probe_e31b.lean 逐段 cnt 复算，(mulU, roundMove, addU, tmpl) = (a*n, c+1, 0, n+1)
+下一步：cntFKExp 需换成每拍 a*n + c + n + 2 的新骨架（不要在 CntFullExplicit 里改）
