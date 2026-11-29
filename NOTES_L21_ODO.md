@@ -772,3 +772,72 @@ def delta(d,q,g):
    用 `padRel`（`ocfgPad` 后正好等于 `tickCfgJ`，因 `copyB n k ++ [c0] = odoSuf n (replicate k 0)`），
    再借 `orun_pad` 转回；`final.right = []` 可排除 `padRel` 的第二种情况。
 3. `odo_space`、`printsExactQueryAt_odo`，以及界 `≤ 4d(n+1)^{d+1}+2`（用 `tickSum_le`/`tickCost_le`）。
+
+## I 2026-11-30 04:2x– L21m 收口（**整机链路通了：`odo_run` / 出口 / 分段空间界，EXIT=0，4804 行**）
+
+> 本棒三条老缺口（H.8.4 的 2、3）全部落地，`lake env lean PvsNP/ExactBlockOdo.lean` **EXIT=0**，零 sorry。
+> commit：`f1ac76a`（odo_run）、`79909f9`（出口 + 空间）。
+
+### I.1 本轮入库（全绿、零 sorry）
+
+| 名字 | 陈述 | 前提 |
+|---|---|---|
+| `odoSuf_zeros_copyB` | `odoSuf n (replicate j 0) = copyB n j ++ [c0]` | — |
+| `copySeg_end_pad` | `ocfgPad(复制段出口) = tickCfgJ d n 0 (0^d)` | `3 ≤ d` |
+| **`odo_run`** | 整机步数闭式（见 I.2），终点 `⟨oQ26, 1^n cX ++ tickL (d-1), ⌞, []⟩`，缓冲 `1^n ␣ 1^n 1^{n^d+d} ␣` | `3 ≤ d`, `2 ≤ n` |
+| `tickL_length` | `|tickL d n j| = d + j(n+1) + 1` | `1 ≤ d` |
+| **`printsExactQueryAt_odo_unary`** | 复合机 `odoTM d ○ codeEmitOTM (codeTail s)` 跑 `K + 1 + |codeTail s|` 步停在 `ask`，缓冲逐字 `codeQuery s (1^n) (n^d+d)` | `3 ≤ d`, `2 ≤ n` |
+| `odoWidth_walkR` | 右扫到空白停（头进新格）：带宽 **恰 +1** | — |
+| `odoWidth_move_left` | 左移一格（不动新格）：带宽不变 | — |
+| **`odo_space`** | 三段出口带宽：`d+n+2` / `d(n+2)` / `d(n+2)+1`，全 `≤ d(n+2)+1` | `3 ≤ d`, `2 ≤ n` |
+
+**关键机制（`hcopy` 怎么接上的）**：复制段出口右带 = `1^{n-1} ++ copyB n (d-1)`，
+比 `tickCfgJ` **少一格尾空白**（`odoSuf _ [] = [c0]`）。所以不能直接实例化 `odo_run_via_copy`
+（它的 `hcopy` 要求严格相等）。做法：`ocfgPad` 后 = `tickCfgJ`（`copySeg_end_pad`），
+再用 `orun_pad`（每步只差末端 `c0`）跑到 tick 段出口；最后靠 **`F.right = []`**
+把 `padRel` 的第二种情况排除 ⇒ 得到**严格等式**。`odo_run_via_copy` 从此不再需要（留作历史）。
+
+### I.2 步数口径（**机器事实**，非估计）
+
+```
+总步数 = (4n+7+d)                        -- 设置段 odo_setup_run
+       + odoCopyCost d n                 -- 复制段 copySeg_run
+       + tickSum d n (n^d-1) (0^d)       -- n^d-1 次 tick
+       + ((d-1)(3n+3) + n + (d+2))       -- 最后一次撞空白收尾
+```
+出口再接 `codeEmitOTM (codeTail s)`：`+ 1 + |codeTail s|`。
+
+🔴 **诚实边界**：**多项式界 `≤ 4d(n+1)^{d+1} + 2` 还没证**，本棒**没有**写它。
+原因（H.5 已记）：`tickSum_le` 给的是 `tickSum ≤ t·(d(4n+4)+2n+2d+6)`，
+代入 `t = n^d-1` ⇒ 约 `4dn^{d+1} + (6d+2n+6)n^d`，
+要压到 `4d(n+1)^{d+1} + 2` 需要 `2n+6 ≤ 4d²-2d`——`d=3` 时只到 `n ≤ 12`，**大 `n` 就超**。
+真解只有两条（H.5 记录）：进位计数（值 = `n` 进制展开）或「无除法全周期递归」。
+**在补上之前，`odo_run` 只给精确闭式，不给多项式界。**
+
+### I.3 空间口径（**分段**，还不是「全程取 max」）
+
+- **机器事实（已证）**：设置段出口 `d+n+2`；复制段出口 `d(n+2)`；tick 段出口 `d(n+2)+1`；
+  tick 段内部任一 `tickCfgJ` 形态**恰** `d(n+2)+1`（`tickCfgJ_width` 取等）。
+- **移动账（已证）**：左移一格带宽不变；**右扫进新空白格带宽 +1**（不是不变！H.8.4 里
+  「带长在移动下不变」的说法要按这个读：只在不动新格时不变）。
+- 🔴 **还没证**：`∀ k ≤ 总步数, odoWidth (orun k oinit) ≤ d(n+2)+1`（全程 max）。
+  差的是「逐相位带形不超界」的归纳——每段内部形状要逐相追（复制段尤其）。
+  现有材料：段出口界 + 段内 tickCfgJ 取等 + 移动账；**不足以**直接拼出全程 max。
+
+### I.4 前提 / 条件一览（分清「机器事实」与「条件」）
+
+| 项 | 状态 |
+|---|---|
+| `odo_run` 的步数式与终点/缓冲 | **机器事实**（定理） |
+| `odo_run` 要求 `3 ≤ d`、`2 ≤ n` | **条件**（`d = 2` 要用 `copySeg_run_two` 另接；`n ≤ 1` 是别的出口，§9/§10 已有） |
+| 出口停在 `ask = oQ26` 且缓冲逐字 `codeQuery` | **机器事实**（一元输入 `1^n`） |
+| 任意 `x` 的 `PrintsExactQueryAt` | **未得**：`odo_run` 只覆盖 `x = 1^n`，一般 `x` 要 §E 的 `_gen` 一般化 |
+| `PrintsExactQueryAt s (·^d+·)`（全称 `x`） | **未得**，缺口就是上面这条 |
+| 多项式步数 `≤ 4d(n+1)^{d+1}+2` | **未证**（见 I.2） |
+| 全程带宽 max `≤ d(n+2)+1` | **未证**（见 I.3） |
+
+### I.5 下一棒（按硬缺口排序）
+1. `_gen`（§E）：把 `odo_run` 从 `1^n` 推到任意 `x`（长度前缀 + 内容复制）⇒ 才能谈 `PrintsExactQueryAt`。
+2. 多项式步数界：进位计数（`n` 进制展开，H.2 第 4 条）或全周期递归。
+3. 全程带宽 max：逐相位带形归纳（材料见 I.3）。
+4. `d = 2` 的 `odo_run_two`（`copySeg_run_two` 已在，接 setup + tick 即可）。
