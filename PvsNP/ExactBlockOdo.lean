@@ -3603,4 +3603,57 @@ theorem run_oQ17_cXwalk {d : ℕ} (O : List Bool → Bool) :
       simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
         List.nil_append]
 
+/-! ### 18.5 复制段（`oQ17 → oQ20`）—— 基本砖块 -/
+
+/-- 右扫过 `W`（全非空白）到**显式**末尾空白 `[c0]`，写 `g'` 并停：`|W|+2` 步。
+（`walkR_stop` 的「右端带一个显式 `c0`」版本，复制段第 0 轮要用。） -/
+theorem walkR_stop_c0 {d : ℕ} (O : List Bool → Bool) {q q' : Fin (2 * d + 31)} {n : ℕ}
+    (hq : q.val = n) (hn : n < 26) {g' : Γ₅}
+    (hδ1 : ∀ y : Γ₅, y ≠ c0 → (odoTM d).δ q y = (q, y, Dir.right))
+    (hwr1 : ∀ y : Γ₅, y ≠ c0 → (odoTM d).wr q y = none)
+    (hδ0 : (odoTM d).δ q c0 = (q', g', Dir.stay))
+    (hwr0 : (odoTM d).wr q c0 = none) :
+    ∀ (l : List Γ₅) (g : Γ₅) (W : List Γ₅) (buf : List Bool), g ≠ c0 → (∀ y ∈ W, y ≠ c0) →
+      (odoTM d).orun O (W.length + 2) ⟨⟨q, l, g, W ++ [c0]⟩, buf⟩ =
+        ⟨⟨q', W.reverse ++ g :: l, g', []⟩, buf⟩ := by
+  intro l g W
+  induction W generalizing l g with
+  | nil =>
+      intro buf hg _
+      rw [show (([].length : ℕ) + 2) = 1 + 1 by norm_num, OTM.orun_add, orun_one, orun_one]
+      simp only [List.nil_append]
+      rw [stepR (d := d) O hq hn (b := c0) (r := ([] : List Γ₅))
+        (hδ := hδ1 g hg) (hwr := hwr1 g hg)]
+      simp only [Option.toList_none, List.append_nil]
+      rw [stepS (d := d) O hq hn (hδ := hδ0) (hwr := hwr0)]
+      simp only [Option.toList_none, List.append_nil, List.reverse_nil, List.nil_append]
+  | cons a W' ih =>
+      intro buf hg hW
+      have ha : a ≠ c0 := hW a (List.mem_cons_self ..)
+      have hW' : ∀ y ∈ W', y ≠ c0 := fun y hy => hW y (List.mem_cons_of_mem a hy)
+      rw [show ((a :: W').length + 2) = 1 + (W'.length + 2) by
+        simp only [List.length_cons]; omega, OTM.orun_add, orun_one]
+      simp only [List.cons_append]
+      rw [stepR (d := d) O hq hn (b := a) (r := W' ++ [c0])
+        (hδ := hδ1 g hg) (hwr := hwr1 g hg)]
+      simp only [Option.toList_none, List.append_nil]
+      rw [ih (g :: l) a buf ha hW']
+      simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
+        List.nil_append]
+
+/-- 复制段已写好的块（`cH 1^n` 重复 `k` 次，**右端无尾空白**）。 -/
+def copyB (n : ℕ) : ℕ → List Γ₅
+  | 0 => []
+  | k + 1 => cH :: (odoAll n ++ copyB n k)
+
+theorem copyB_succ (n k : ℕ) : copyB n (k + 1) = cH :: (odoAll n ++ copyB n k) := rfl
+
+theorem copyB_length (n : ℕ) : ∀ k : ℕ, (copyB n k).length = k * (n + 1) := by
+  intro k
+  induction k with
+  | zero => simp only [copyB, List.length_nil]; omega
+  | succ k ih =>
+      simp only [copyB, List.length_cons, List.length_append, odoAll_length, ih]
+      ring
+
 end PvsNP
