@@ -850,3 +850,11 @@ T33（RejectDecider.lean，lake env lean EXIT=0，0 error/0 sorryAx，公理 ⊆
   walkTM_reject_iff（∃t 状态=reject ⟺ anyT s=false）、
   relaxed_clean_full_reader（接口+hS 形状成立，且 anyT 非延长不变：¬∀s≠[],e ...）。
 - 未做：loop_rounds_relaxed（loopTM 那一族在放松语义下的镜像）；见 NOTES_T39_RELAXED.md §4。
+- T38（GradedCodec.lean，2026-11-29）：具体 M 上的 codec。eraseTM（擦写前缀机：p1 右扫擦写 / bk 左行回位）
+  证：erase_run（2|x|+2 步 → homeAt (inl q) 0^(|x|+1)，内容无关）、erase_nonhalt（∀j<2|x|+2 不停机）、
+  p1_run / bk_walk / p1_then_entry / p1_state / bk_state；
+  设备机 devTM := threeTM eraseTM trivTM (loopTM (B 0))，q := X+1，Tp := 2|x|+4：
+  dev_run（Tp x 步 → encR (环在家形)）、devTM_init；三件义务 codec_hpre / codec_hstep（segment_step_inr ×1，无前提）/
+  codec_hacc（eQ injective + Sum.inr.injEq）；收口 hsem_graded_full（hB : ∀m, B m = B 0 下无条件 HSem j (X+1) M T）。
+  公理 ⊆ {propext, Quot.sound, Classical.choice}；零 sorry。坑：headD/tailD 不按定义归约（一律写 [] / x::xs 两形）；
+  replicate (n+1) 与 x::replicate n 定义等但 rw 要 zrep_succ；devTM 要写 abbrev 才能 show/rw 展开。

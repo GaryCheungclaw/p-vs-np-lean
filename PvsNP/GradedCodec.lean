@@ -334,4 +334,202 @@ theorem erase_nonhalt (q : Q) (x : List Bool) :
       · rw [hst]; exact fun hx => (by decide : ES.bk ≠ ES.rej) (Sum.inr.inj hx)
 
 end DevMachine
+
+/-! ## 5. 设备机装配（`threeTM`：擦写 → 平凡 → 枚举环），`q := X + 1` -/
+
+namespace Codec
+
+open Polynomial
+
+variable {Qb : Type} [DecidableEq Qb]
+
+/-- 平凡机：起始即停机（占住 `threeTM` 的第二段，`n₂ = 0`）。 -/
+def trivTM : TM Unit (Option Bool) where
+  start := ()
+  accept := ()
+  reject := ()
+  blank := none
+  inp := some
+  δ := fun _ a => ((), a, Dir.stay)
+
+theorem trivTM_halted (l r : List (Option Bool)) (a : Option Bool) :
+    trivTM.halted (⟨(), l, a, r⟩ : Cfg Unit (Option Bool)) := Or.inl rfl
+
+/-- **设备机**：擦写前缀 → 平凡段（0 步） → 枚举环（`2` 个接缝）。 -/
+abbrev devTM {Q : Type} [DecidableEq Q] (q : Q) (B : ℕ → TM Qb (Option Bool)) :
+    TM (((Q ⊕ DevMachine.ES) ⊕ Unit) ⊕ (Qb ⊕ Fin 6)) (Option Bool) :=
+  DevFour.threeTM (DevMachine.eraseTM q) trivTM (EnumLoop.loopTM (B 0))
+
+/-- 目标多项式 `q := X + 1`：`q.eval n = n + 1`（正是擦写机的输出宽度）。 -/
+noncomputable def cq : ℕ[X] := Polynomial.X + Polynomial.C 1
+
+theorem cq_eval (n : ℕ) : cq.eval n = n + 1 := by simp [cq]
+
+/-- 前缀段步数：擦写 `2|x|+2` + 2 个接缝 = `2|x|+4`。 -/
+def TpCodec (x : List Bool) : ℕ := 2 * x.length + 4
+
+noncomputable def tpCodec : ℕ[X] := Polynomial.C 2 * Polynomial.X + Polynomial.C 4
+
+theorem TpCodec_le (x : List Bool) : TpCodec x ≤ tpCodec.eval x.length := by
+  simp [TpCodec, tpCodec]
+
+theorem devTM_init {Q : Type} [DecidableEq Q] (q : Q) (B : ℕ → TM Qb (Option Bool))
+    (x : List Bool) :
+    (devTM (Q := Q) q B).init x
+      = DevStage.encL (DevStage.encL ((DevMachine.eraseTM q).init x)) := by
+  cases x <;> rfl
+
+/-- **设备机跑到环的在家形**（`threeTM` 展开形）：`Tp x` 步后逐字是环在家形的编码像。 -/
+theorem dev_run_three {Q : Type} [DecidableEq Q] (q : Q) (B : ℕ → TM Qb (Option Bool))
+    (x : List Bool) :
+    (DevFour.threeTM (DevMachine.eraseTM q) trivTM (EnumLoop.loopTM (B 0))).run (TpCodec x)
+      (DevStage.encL (DevStage.encL ((DevMachine.eraseTM q).init x)))
+      = DevStage.encR (EnumLoop.homeAt (EnumLoop.loopTM (B 0)).start
+          (List.replicate (cq.eval x.length) false)) := by
+  have hb21 : trivTM.blank = (DevMachine.eraseTM q).blank := rfl
+  have hb32 : (EnumLoop.loopTM (B 0)).blank = trivTM.blank := rfl
+  have h1 : ∀ j < 2 * x.length + 2,
+      ¬ (DevMachine.eraseTM q).halted
+        ((DevMachine.eraseTM q).run j ((DevMachine.eraseTM q).init x)) :=
+    DevMachine.erase_nonhalt q x
+  have hn1 : (DevMachine.eraseTM q).halted
+      ((DevMachine.eraseTM q).run (2 * x.length + 2) ((DevMachine.eraseTM q).init x)) := by
+    rw [DevMachine.erase_run]
+    exact Or.inl rfl
+  have h2 : ∀ j < 0, ¬ trivTM.halted
+      (trivTM.run j (DevFour.nextCfg trivTM.start
+        ((DevMachine.eraseTM q).run (2 * x.length + 2) ((DevMachine.eraseTM q).init x)))) := by
+    intro j hj; omega
+  have hn2 : trivTM.halted
+      (trivTM.run 0 (DevFour.nextCfg trivTM.start
+        ((DevMachine.eraseTM q).run (2 * x.length + 2) ((DevMachine.eraseTM q).init x)))) :=
+    trivTM_halted _ _ _
+  have hd₂ : (⟨(), [none], some false, DevMachine.zrep x.length⟩ : Cfg Unit (Option Bool))
+      = trivTM.run 0 (DevFour.nextCfg trivTM.start
+        ((DevMachine.eraseTM q).run (2 * x.length + 2) ((DevMachine.eraseTM q).init x))) := by
+    rw [DevMachine.erase_run]
+    change (⟨(), [none], some false, DevMachine.zrep x.length⟩ : Cfg Unit (Option Bool))
+      = DevFour.nextCfg trivTM.start (DevMachine.homeZ (Sum.inl q) (x.length + 1))
+    rw [DevMachine.homeZ_succ]
+    rfl
+  have hd₃ : DevFour.nextCfg (EnumLoop.loopTM (B 0)).start
+        (⟨(), [none], some false, DevMachine.zrep x.length⟩ : Cfg Unit (Option Bool))
+      = (EnumLoop.loopTM (B 0)).run 0 (DevFour.nextCfg (EnumLoop.loopTM (B 0)).start
+        (⟨(), [none], some false, DevMachine.zrep x.length⟩ : Cfg Unit (Option Bool))) := rfl
+  have hmain := DevFour.three_run (DevMachine.eraseTM q) trivTM (EnumLoop.loopTM (B 0))
+    hb21 hb32 (2 * x.length + 2) 0 0 ((DevMachine.eraseTM q).init x)
+    (⟨(), [none], some false, DevMachine.zrep x.length⟩ : Cfg Unit (Option Bool))
+    (DevFour.nextCfg (EnumLoop.loopTM (B 0)).start
+      (⟨(), [none], some false, DevMachine.zrep x.length⟩ : Cfg Unit (Option Bool)))
+    h1 hn1 h2 hn2 hd₂ hd₃
+  rw [show TpCodec x = 2 * x.length + 2 + 0 + 0 + 2 from by simp [TpCodec]]
+  rw [hmain]
+  rw [show DevFour.nextCfg (EnumLoop.loopTM (B 0)).start
+        (⟨(), [none], some false, DevMachine.zrep x.length⟩ : Cfg Unit (Option Bool))
+      = EnumLoop.homeAt (EnumLoop.loopTM (B 0)).start
+          (List.replicate (cq.eval x.length) false) from by
+    rw [cq_eval]
+    change DevFour.nextCfg (EnumLoop.loopTM (B 0)).start
+        (⟨(), [none], some false, DevMachine.zrep x.length⟩ : Cfg Unit (Option Bool))
+      = DevMachine.homeZ (EnumLoop.loopTM (B 0)).start (x.length + 1)
+    rw [DevMachine.homeZ_succ]
+    rfl]
+
+/-- **设备机跑到环的在家形**（`devTM` 形）。 -/
+theorem dev_run {Q : Type} [DecidableEq Q] (q : Q) (B : ℕ → TM Qb (Option Bool))
+    (x : List Bool) :
+    (devTM (Q := Q) q B).run (TpCodec x) ((devTM (Q := Q) q B).init x)
+      = DevStage.encR (EnumLoop.homeAt (EnumLoop.loopTM (B 0)).start
+          (List.replicate (cq.eval x.length) false)) := by
+  have key := dev_run_three q B x
+  rw [← devTM_init q B x] at key
+  exact key
+
+/-- 单步同步关系：`M` 的格局 = 环格局的编码像。 -/
+def simx {Q : Type} {k K : ℕ} (eQ : (((Q ⊕ DevMachine.ES) ⊕ Unit) ⊕ (Qb ⊕ Fin 6)) ≃ Fin k)
+    (eΓ : Option Bool ≃ Fin K) (_x : List Bool) (c : Cfg (Fin k) (Fin K))
+    (c' : Cfg (Qb ⊕ Fin 6) (Option Bool)) : Prop :=
+  c = DevFin.finEnc eQ eΓ (DevStage.encR c')
+
+/-- **`hpre`（前缀命中）**：`Tp x` 步后 `M` 的格局正是环在家形的编码像。 -/
+theorem codec_hpre {Q : Type} [DecidableEq Q] {k K : ℕ} (q : Q)
+    (B : ℕ → TM Qb (Option Bool))
+    (eQ : (((Q ⊕ DevMachine.ES) ⊕ Unit) ⊕ (Qb ⊕ Fin 6)) ≃ Fin k)
+    (eΓ : Option Bool ≃ Fin K) (hB : ∀ m, B m = B 0) (x : List Bool) :
+    simx eQ eΓ x
+      ((DevFin.finTM (devTM (Q := Q) q B) eQ eΓ).run (TpCodec x)
+        ((DevFin.finTM (devTM (Q := Q) q B) eQ eΓ).init x))
+      (EnumLoop.homeAt (EnumLoop.loopTM (B (cq.eval x.length))).start
+        (List.replicate (cq.eval x.length) false)) := by
+  show (DevFin.finTM (devTM (Q := Q) q B) eQ eΓ).run (TpCodec x)
+      ((DevFin.finTM (devTM (Q := Q) q B) eQ eΓ).init x)
+    = DevFin.finEnc eQ eΓ (DevStage.encR
+        (EnumLoop.homeAt (EnumLoop.loopTM (B (cq.eval x.length))).start
+          (List.replicate (cq.eval x.length) false)))
+  rw [DevFin.finEnc_run, dev_run, hB (cq.eval x.length)]
+
+/-- **`hstep`（单步同步）**：`M.step` 的编码像 = 环的一步（`segment_step_inr`，无前提）。 -/
+theorem codec_hstep {Q : Type} [DecidableEq Q] {k K : ℕ} (q : Q)
+    (B : ℕ → TM Qb (Option Bool))
+    (eQ : (((Q ⊕ DevMachine.ES) ⊕ Unit) ⊕ (Qb ⊕ Fin 6)) ≃ Fin k)
+    (eΓ : Option Bool ≃ Fin K) (hB : ∀ m, B m = B 0) (x : List Bool)
+    (c : Cfg (Fin k) (Fin K)) (c' : Cfg (Qb ⊕ Fin 6) (Option Bool))
+    (h : simx eQ eΓ x c c') :
+    simx eQ eΓ x ((DevFin.finTM (devTM (Q := Q) q B) eQ eΓ).step c)
+      ((EnumLoop.loopTM (B (cq.eval x.length))).step c') := by
+  have hc : c = DevFin.finEnc eQ eΓ (DevStage.encR c') := h
+  subst hc
+  rw [DevFin.finTM_step, hB (cq.eval x.length)]
+  show DevFin.finEnc eQ eΓ
+      ((DevStage.segmentTM (DevStage.segmentTM (DevMachine.eraseTM q) trivTM)
+        (EnumLoop.loopTM (B 0))).step (DevStage.encR c')) = _
+  rw [DevStage.segment_step_inr (DevStage.segmentTM (DevMachine.eraseTM q) trivTM)
+      (EnumLoop.loopTM (B 0)) (by rfl) c']
+
+/-- **`hacc`（验收对应）**：`M.accept` 的编码像 = 环的接受态（`m` 无关）。 -/
+theorem codec_hacc {Q : Type} [DecidableEq Q] {k K : ℕ} (q : Q)
+    (B : ℕ → TM Qb (Option Bool))
+    (eQ : (((Q ⊕ DevMachine.ES) ⊕ Unit) ⊕ (Qb ⊕ Fin 6)) ≃ Fin k)
+    (eΓ : Option Bool ≃ Fin K)
+    (x : List Bool)
+    (c : Cfg (Fin k) (Fin K)) (c' : Cfg (Qb ⊕ Fin 6) (Option Bool))
+    (h : simx eQ eΓ x c c') :
+    (c.state = (DevFin.finTM (devTM (Q := Q) q B) eQ eΓ).accept
+      ↔ c'.state = (EnumLoop.loopTM (B 0)).accept) := by
+  have hc : c = DevFin.finEnc eQ eΓ (DevStage.encR c') := h
+  subst hc
+  show (eQ (Sum.inr c'.state) = eQ (Sum.inr (EnumLoop.loopTM (B 0)).accept))
+      ↔ c'.state = (EnumLoop.loopTM (B 0)).accept
+  rw [eQ.injective.eq_iff, Sum.inr.injEq]
+
+/-- **`hsem_graded_full`**：`B` 同 δ 族时，上机器**无条件**满足 `HSem j (X+1) M T`。 -/
+theorem hsem_graded_full {Q : Type} [DecidableEq Q] {k K : ℕ} {j : ℕ} (q : Q)
+    (B : ℕ → TM Qb (Option Bool)) (bb : ℕ → ℕ)
+    (eQ : (((Q ⊕ DevMachine.ES) ⊕ Unit) ⊕ (Qb ⊕ Fin 6)) ≃ Fin k)
+    (eΓ : Option Bool ≃ Fin K)
+    (hG : HsemGraded.HFlipGraded B j)
+    (hInner : ∀ m : ℕ, EnumLoop.InnerOK (B m) m (bb m))
+    (hB : ∀ m : ℕ, B m = B 0) :
+    SelfRefSem.HSem j cq (DevFin.finTM (devTM (Q := Q) q B) eQ eΓ)
+      (fun x : List Bool => TpCodec x
+        + HSemAssembly.LoopBudget (bb (cq.eval x.length)) (cq.eval x.length)) :=
+  DevGraded.hsemGraded_from_stepsync (DevFin.finTM (devTM (Q := Q) q B) eQ eΓ)
+    (fun x : List Bool => TpCodec x
+      + HSemAssembly.LoopBudget (bb (cq.eval x.length)) (cq.eval x.length))
+    TpCodec tpCodec B bb hG hInner TpCodec_le (simx eQ eΓ)
+    (fun x => codec_hpre q B eQ eΓ hB x)
+    (fun x c c' h => codec_hstep q B eQ eΓ hB x c c' h)
+    (fun x c c' h => codec_hacc q B eQ eΓ x c c' h)
+    (fun x => rfl)
+
+end Codec
 end PvsNP
+
+/-! ## 6. 公理审计 -/
+#print axioms PvsNP.DevMachine.erase_run
+#print axioms PvsNP.DevMachine.erase_nonhalt
+#print axioms PvsNP.Codec.dev_run
+#print axioms PvsNP.Codec.codec_hpre
+#print axioms PvsNP.Codec.codec_hstep
+#print axioms PvsNP.Codec.codec_hacc
+#print axioms PvsNP.Codec.hsem_graded_full
