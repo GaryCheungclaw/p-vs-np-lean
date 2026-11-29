@@ -250,3 +250,12 @@ decide 对账：(n=2,mb=2) run 13 ⟨0,[],hz,[hw,hw,hz,hz,hz,hz,hz,hw]⟩ = ⟨0
 🔴 真实缺口（硬结论）：精确 = roundIn a n L' 做不到 —— (1) step/move 只覆写不搬格 ⇒ E 侧尾巴永远在块右边，进不了左带 L'；(2) roundIn 右带恰以 [hz] 收尾（截断），而 seamSh 出口右带 = hx :: hw^{mb+1} ++ [hz] ++ (hw :: r)，r = encCellW… 那堆 D 侧要用的数据；(3) blank = hz ⇒ 擦尾巴擦出来的还是 hz，长度不变、hz^{n+1} ≠ [hz]（Cfg 无尾空白规范化）
 ⇒ 两条路：(A) D 线补 tail-tolerant 入口 polyEvalArbitrary_run_tail（本机 seamSh_run 就是它的前提，a=1, n=mb+1, tail = hw :: r）；(B) E 侧先用 shiftRTM 套路把尾巴搬出 [hz]
 剩下：emb_eExitRight（便利引理，本轮没过编译，只影响便利不影响主结论）· (A)/(B) 二选一
+=== E18 · PvsNP/EvalTail.lean（lake env lean EXIT=0，零 sorry；axioms 三条 = [propext, Quot.sound]）===
+scan_list_tail — 扫 {hw,hx} 流后遇一格 hz 即 accept，任意尾巴 T 原封不动：(run (|l|+2) (cfH 0 L (l++(hz::T))) = cfH 9 (hz::l.reverse++L) T)
+streamEndTail_run — 收尾相天然吃尾巴（无条件）：入口 hw^a ++ hx::hw^n ++ [hz] ++ T → a+n+3 步 → cfH 9 (hz::hw^n ++ hx::hw^a ++ L) T；T : List ΓH 任意
+polyEvalTail_run — 迭代+收尾尾巴保持接口：出口带子显式含 T、自动 accept、步数 iterStepsFK+(accFK+n+3)（arbSteps 等式 rfl）；唯一前提 hIter（迭代段尾巴保持契约）
+seamThenEval_run — seamSh_run ▸ polyEvalTail_run：E 侧接缝入口 --(ns+2mb+9)--> roundInT 1 (mb+1) L' (hw::r) --(迭代+收尾)--> accept，出口带子逐字含 hw::r
+🔴 迭代段不吃尾巴（实测）：mulU a=1,b=1 入口带尾 [hx,hx,hx] ⇒ 出口带子 = hz^3 ++ hw :: hx hx hx（terminator [hz] 没写、读头落尾巴首格），期望 hz^3 ++ hw :: hz :: hx hx hx
+⇒ 差的是「terminator 那一格」：不能补写（要插入、Cfg 只覆写）、不能靠擦（吃掉 encCellW 数据）
+⇒ 剩下：(A') 四段 tail 版按「块 ++ T」口径重证（守卫格只读不写），最大头是 mulU；(B') 一台 shiftRTM 风格「尾巴右移一格」小机（块 ++ T → 块 ++ hz :: T），接在 seamSh 后即可闭 —— 这是精确答案
+⇒ 另注：seamThenEval_run 钉 n = mb+1（roundIn 的 n 块宽必须 = runFK 的乘数 n），要独立 n 得另一台迭代器
