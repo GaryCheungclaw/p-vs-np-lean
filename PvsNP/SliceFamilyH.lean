@@ -47,13 +47,13 @@ abbrev zz : Option Bool := some false
 abbrev bb : Option Bool := none
 
 /-- 单步（`TM.run 1 = TM.step`，`run` 的定义就是 `run (n+1) c = run n (step c)`）。 -/
-theorem run_one {N : ℕ} {M : TM (Fin N) (Option Bool)} (c : Cfg (Fin N) (Option Bool)) :
+theorem run_one {Q : Type} [DecidableEq Q] {M : TM Q (Option Bool)} (c : Cfg Q (Option Bool)) :
     M.run 1 c = M.step c := rfl
 
 /-- 单带「右行 while `X`」：跨过 `i` 个 `X` 后停在 `b`（`b ≠ X`）上。
 
 `i + 2` 步；左带变 `X^{i+1} ++ L`，右带丢掉那 `i` 个 `X`。 -/
-theorem run_walkR {N : ℕ} {M : TM (Fin N) (Option Bool)} (q q' : Fin N) (X : Option Bool)
+theorem run_walkR {Q : Type} [DecidableEq Q] {M : TM Q (Option Bool)} (q q' : Q) (X : Option Bool)
     (hacc : q ≠ M.accept) (hrej : q ≠ M.reject)
     (hX : M.δ q X = (q, X, Dir.right))
     (hY : ∀ g, g ≠ X → M.δ q g = (q', g, Dir.stay)) :
@@ -84,7 +84,7 @@ theorem run_walkR {N : ℕ} {M : TM (Fin N) (Option Bool)} (q q' : Fin N) (X : O
     simp [List.replicate_add, List.replicate_one, List.append_assoc]
 
 /-- 单带「左行 while `X`」：入口头在 `X` 上、左边 `i` 个 `X`；出口头落 `b`，`i + 2` 步。 -/
-theorem run_walkL {N : ℕ} {M : TM (Fin N) (Option Bool)} (q q' : Fin N) (X : Option Bool)
+theorem run_walkL {Q : Type} [DecidableEq Q] {M : TM Q (Option Bool)} (q q' : Q) (X : Option Bool)
     (hacc : q ≠ M.accept) (hrej : q ≠ M.reject)
     (hX : M.δ q X = (q, X, Dir.left))
     (hY : ∀ g, g ≠ X → M.δ q g = (q', g, Dir.stay)) :
@@ -115,7 +115,7 @@ theorem run_walkL {N : ℕ} {M : TM (Fin N) (Option Bool)} (q q' : Fin N) (X : O
     simp [List.replicate_add, List.replicate_one, List.append_assoc]
 
 /-- 「右行 while `≠ Z`」：跨过一串非 `Z` 的格子，落 `Z` 上停住。 -/
-theorem run_walkRne {N : ℕ} {M : TM (Fin N) (Option Bool)} (q q' : Fin N) (Z : Option Bool)
+theorem run_walkRne {Q : Type} [DecidableEq Q] {M : TM Q (Option Bool)} (q q' : Q) (Z : Option Bool)
     (hacc : q ≠ M.accept) (hrej : q ≠ M.reject)
     (hS : ∀ g, g ≠ Z → M.δ q g = (q, g, Dir.right))
     (hZ : M.δ q Z = (q', Z, Dir.stay)) :
@@ -148,7 +148,7 @@ theorem run_walkRne {N : ℕ} {M : TM (Fin N) (Option Bool)} (q q' : Fin N) (Z :
     simp
 
 /-- 「左行 while `≠ Z`」：入口左带是 `pre`（近邻优先）+ `Z`；出口头落 `Z`。 -/
-theorem run_walkLne {N : ℕ} {M : TM (Fin N) (Option Bool)} (q q' : Fin N) (Z : Option Bool)
+theorem run_walkLne {Q : Type} [DecidableEq Q] {M : TM Q (Option Bool)} (q q' : Q) (Z : Option Bool)
     (hacc : q ≠ M.accept) (hrej : q ≠ M.reject)
     (hS : ∀ g, g ≠ Z → M.δ q g = (q, g, Dir.left))
     (hZ : M.δ q Z = (q', Z, Dir.stay)) :
@@ -384,6 +384,214 @@ theorem markStation :
     have hst' : (markTM.run (n + 2) (ofTap markTM.start (oneEntry n))).state = 2 := hst
     rw [TM.halted, hst']
     decide
+
+/-! ## 3. 站 `H` 第二段 `mulTM c₁`
+
+布局（左文最近格在前）：`zz(L) | B^k | 1^m | zz(M) | 1^P | zz(R)`。
+每轮：左行跳 `1` 到块左端 → 右移一格吞掉块首令牌（写 `B`）→ 右行回 `M` →
+右行到 `R` 冲压 `c₁` 个 `1` → 左行回 `M`。左端无 `1` 时四步入接受。
+每轮 `2(待吞数) + 2P + 3c₁ + 9` 步。 -/
+
+abbrev MQ (c1 : ℕ) : Type := Fin (c1 + 1) ⊕ Fin 12
+
+/-- 冲压计数器状态（还剩 `k` 次）。 -/
+def mPc {c1 : ℕ} (k : Fin (c1 + 1)) : MQ c1 := Sum.inl k
+
+/-- 控制状态。 -/
+def mc {c1 : ℕ} (i : Fin 12) : MQ c1 := Sum.inr i
+
+def mPcK (c1 : ℕ) (k : ℕ) (hk : k ≤ c1) : MQ c1 := Sum.inl ⟨k, by omega⟩
+
+/-- `mulTM c₁`：`Fin (c₁+1)` 是冲压计数器，`Fin 12` 是控制（见文件头的相位表）。 -/
+def mulTM (c1 : ℕ) : TM (MQ c1) (Option Bool) where
+  start := mc 10
+  accept := mc 7
+  reject := mc 9
+  blank := none
+  inp := some
+  δ := fun q g =>
+    match q with
+    | Sum.inl k =>
+        if (k : ℕ) = 0 then (mc 8, zz, Dir.left)
+        else if g = zz then (Sum.inl k, oo, Dir.right)
+        else (Sum.inl ⟨(k : ℕ) - 1, by have := k.isLt; omega⟩, zz, Dir.stay)
+    | Sum.inr i =>
+        if i = 0 then (mc 1, zz, Dir.left)
+        else if i = 1 then (if g = oo then (mc 1, oo, Dir.left) else (mc 2, g, Dir.stay))
+        else if i = 2 then (mc 3, g, Dir.right)
+        else if i = 3 then (if g = oo then (mc 4, none, Dir.stay) else (mc 7, g, Dir.stay))
+        else if i = 4 then (if g = zz then (mc 5, zz, Dir.stay) else (mc 4, g, Dir.right))
+        else if i = 5 then (mc 6, g, Dir.right)
+        else if i = 6 then (if g = oo then (mc 6, oo, Dir.right)
+          else (Sum.inl (⟨c1, by omega⟩ : Fin (c1 + 1)), g, Dir.stay))
+        else if i = 8 then (if g = zz then (mc 0, zz, Dir.stay) else (mc 8, g, Dir.left))
+        else if i = 10 then (mc 11, g, Dir.right)
+        else if i = 11 then (mc 0, zz, Dir.left)
+        else (q, g, Dir.stay)
+
+theorem mul_δA (c1 : ℕ) : (mulTM c1).δ (mc 0) zz = (mc 1, zz, Dir.left) := by
+  simp [mulTM, mc]
+
+theorem mul_δB_oo (c1 : ℕ) : (mulTM c1).δ (mc 1) oo = (mc 1, oo, Dir.left) := by
+  simp [mulTM, mc]
+
+theorem mul_δB_ne (c1 : ℕ) {g : Option Bool} (hg : g ≠ oo) :
+    (mulTM c1).δ (mc 1) g = (mc 2, g, Dir.stay) := by
+  simp [mulTM, mc, hg]
+
+theorem mul_δC (c1 : ℕ) (g : Option Bool) :
+    (mulTM c1).δ (mc 2) g = (mc 3, g, Dir.right) := by
+  simp [mulTM, mc]
+
+theorem mul_δD_oo (c1 : ℕ) : (mulTM c1).δ (mc 3) oo = (mc 4, none, Dir.stay) := by
+  simp [mulTM, mc]
+
+theorem mul_δD_ne (c1 : ℕ) {g : Option Bool} (hg : g ≠ oo) :
+    (mulTM c1).δ (mc 3) g = (mc 7, g, Dir.stay) := by
+  simp [mulTM, mc, hg]
+
+theorem mul_δE_zz (c1 : ℕ) : (mulTM c1).δ (mc 4) zz = (mc 5, zz, Dir.stay) := by
+  simp [mulTM, mc]
+
+theorem mul_δE_ne (c1 : ℕ) {g : Option Bool} (hg : g ≠ zz) :
+    (mulTM c1).δ (mc 4) g = (mc 4, g, Dir.right) := by
+  simp [mulTM, mc, hg]
+
+theorem mul_δF (c1 : ℕ) (g : Option Bool) :
+    (mulTM c1).δ (mc 5) g = (mc 6, g, Dir.right) := by
+  simp [mulTM, mc]
+
+theorem mul_δG_oo (c1 : ℕ) : (mulTM c1).δ (mc 6) oo = (mc 6, oo, Dir.right) := by
+  simp [mulTM, mc]
+
+theorem mul_δG_ne (c1 : ℕ) {g : Option Bool} (hg : g ≠ oo) :
+    (mulTM c1).δ (mc 6) g = (mPcK c1 c1 (Nat.le_refl c1), g, Dir.stay) := by
+  simp [mulTM, mc, mPcK, hg]
+
+theorem mul_δJ_ne (c1 : ℕ) {g : Option Bool} (hg : g ≠ zz) :
+    (mulTM c1).δ (mc 8) g = (mc 8, g, Dir.left) := by
+  simp [mulTM, mc, hg]
+
+theorem mul_δJ_zz (c1 : ℕ) : (mulTM c1).δ (mc 8) zz = (mc 0, zz, Dir.stay) := by
+  simp [mulTM, mc]
+
+theorem mul_δP0 (c1 : ℕ) (g : Option Bool) :
+    (mulTM c1).δ (mc 10) g = (mc 11, g, Dir.right) := by
+  simp [mulTM, mc]
+
+theorem mul_δP1 (c1 : ℕ) (g : Option Bool) :
+    (mulTM c1).δ (mc 11) g = (mc 0, zz, Dir.left) := by
+  simp [mulTM, mc]
+
+theorem mul_δPush_zz {c1 k : ℕ} (hk0 : k ≠ 0) (hk : k < c1 + 1) :
+    (mulTM c1).δ (Sum.inl (⟨k, hk⟩ : Fin (c1 + 1))) zz =
+      (Sum.inl (⟨k, hk⟩ : Fin (c1 + 1)), oo, Dir.right) := by
+  simp [mulTM, hk0]
+
+theorem mul_δPush_ne {c1 k : ℕ} (hk0 : k ≠ 0) (hk : k < c1 + 1) {g : Option Bool}
+    (hg : g ≠ zz) :
+    (mulTM c1).δ (Sum.inl (⟨k, hk⟩ : Fin (c1 + 1))) g =
+      (Sum.inl (⟨k - 1, by omega⟩ : Fin (c1 + 1)), zz, Dir.stay) := by
+  simp [mulTM, hk0, hg]
+
+theorem mul_δPush_zero {c1 : ℕ} (hk : 0 < c1 + 1) (g : Option Bool) :
+    (mulTM c1).δ (Sum.inl (⟨0, hk⟩ : Fin (c1 + 1))) g = (mc 8, zz, Dir.left) := by
+  simp [mulTM, mc]
+
+/-! ### 3.1 一回合：左五行（吞一个令牌）+ 右五行（冲压） -/
+
+/-- 回合前半：从 `M` 出发吞掉块首令牌，回到 `M`（状态 `mc 5`）。 -/
+theorem mul_head (c1 m P : ℕ) (b : Option Bool) (rest : List (Option Bool)) (hb : b ≠ oo) :
+    (mulTM c1).run (2 * (m + 1) + 5)
+      ⟨mc 0, List.replicate (m + 1) oo ++ b :: rest, zz, List.replicate P oo ++ [zz]⟩
+    = ⟨mc 5, List.replicate m oo ++ none :: b :: rest, zz,
+        List.replicate P oo ++ [zz]⟩ := by
+  have h1 : (mulTM c1).step
+      ⟨mc 0, List.replicate (m + 1) oo ++ b :: rest, zz, List.replicate P oo ++ [zz]⟩
+      = ⟨mc 1, List.replicate m oo ++ b :: rest, oo,
+          zz :: (List.replicate P oo ++ [zz])⟩ := by
+    simp [TM.step, TM.halted, mulTM, mc, TM.move, List.replicate_succ, List.cons_append]
+  have h2 : (mulTM c1).run (m + 2)
+      ⟨mc 1, List.replicate m oo ++ b :: rest, oo, zz :: (List.replicate P oo ++ [zz])⟩
+      = ⟨mc 2, rest, b, List.replicate (m + 1) oo ++ zz :: (List.replicate P oo ++ [zz])⟩ := by
+    have hw := run_walkL (M := mulTM c1) (mc 1) (mc 2) oo
+      (by simp [TM.halted, mc, mulTM]) (by simp [TM.halted, mc, mulTM])
+      (mul_δB_oo c1) (fun g hg => mul_δB_ne c1 hg) m rest b
+      (zz :: (List.replicate P oo ++ [zz])) hb
+    rw [hw]
+  have h3 : (mulTM c1).step
+      ⟨mc 2, rest, b, List.replicate (m + 1) oo ++ zz :: (List.replicate P oo ++ [zz])⟩
+      = ⟨mc 3, b :: rest, oo, List.replicate m oo ++ zz :: (List.replicate P oo ++ [zz])⟩ := by
+    rw [List.replicate_succ, List.cons_append]
+    simp [TM.step, TM.halted, mulTM, mc, TM.move]
+  have h4 : (mulTM c1).step
+      ⟨mc 3, b :: rest, oo, List.replicate m oo ++ zz :: (List.replicate P oo ++ [zz])⟩
+      = ⟨mc 4, b :: rest, none, List.replicate m oo ++ zz :: (List.replicate P oo ++ [zz])⟩ := by
+    simp [TM.step, TM.halted, mulTM, mc, TM.move]
+  have h5 : (mulTM c1).run (m + 2)
+      ⟨mc 4, b :: rest, none, List.replicate m oo ++ zz :: (List.replicate P oo ++ [zz])⟩
+      = ⟨mc 5, List.replicate m oo ++ none :: b :: rest, zz,
+          List.replicate P oo ++ [zz]⟩ := by
+    have hw := run_walkRne (M := mulTM c1) (mc 4) (mc 5) zz
+      (by simp [TM.halted, mc, mulTM]) (by simp [TM.halted, mc, mulTM])
+      (fun g hg => mul_δE_ne c1 hg) (mul_δE_zz c1)
+      (List.replicate m oo) (b :: rest) none (List.replicate P oo ++ [zz])
+      (by simp)
+      (fun g hg => by rw [mem_replicate_oo hg]; decide)
+    simp only [List.length_replicate] at hw
+    rw [hw, List.reverse_replicate]
+  have hs1 : (mulTM c1).run 1
+      ⟨mc 0, List.replicate (m + 1) oo ++ b :: rest, zz, List.replicate P oo ++ [zz]⟩
+      = ⟨mc 1, List.replicate m oo ++ b :: rest, oo, zz :: (List.replicate P oo ++ [zz])⟩ := by
+    rw [run_one]; exact h1
+  have hs3 : (mulTM c1).run 1
+      ⟨mc 2, rest, b, List.replicate (m + 1) oo ++ zz :: (List.replicate P oo ++ [zz])⟩
+      = ⟨mc 3, b :: rest, oo, List.replicate m oo ++ zz :: (List.replicate P oo ++ [zz])⟩ := by
+    rw [run_one]; exact h3
+  have hs4 : (mulTM c1).run 1
+      ⟨mc 3, b :: rest, oo, List.replicate m oo ++ zz :: (List.replicate P oo ++ [zz])⟩
+      = ⟨mc 4, b :: rest, none, List.replicate m oo ++ zz :: (List.replicate P oo ++ [zz])⟩ := by
+    rw [run_one]; exact h4
+  have hA : (mulTM c1).run (1 + (m + 2))
+      ⟨mc 0, List.replicate (m + 1) oo ++ b :: rest, zz, List.replicate P oo ++ [zz]⟩
+      = ⟨mc 2, rest, b, List.replicate (m + 1) oo ++ zz :: (List.replicate P oo ++ [zz])⟩ := by
+    rw [TM.run_add, hs1, h2]
+  have hB : (mulTM c1).run ((1 + (m + 2)) + 1)
+      ⟨mc 0, List.replicate (m + 1) oo ++ b :: rest, zz, List.replicate P oo ++ [zz]⟩
+      = ⟨mc 3, b :: rest, oo, List.replicate m oo ++ zz :: (List.replicate P oo ++ [zz])⟩ := by
+    rw [TM.run_add, hA, hs3]
+  have hC : (mulTM c1).run (((1 + (m + 2)) + 1) + 1)
+      ⟨mc 0, List.replicate (m + 1) oo ++ b :: rest, zz, List.replicate P oo ++ [zz]⟩
+      = ⟨mc 4, b :: rest, none, List.replicate m oo ++ zz :: (List.replicate P oo ++ [zz])⟩ := by
+    rw [TM.run_add, hB, hs4]
+  have hD : (mulTM c1).run ((((1 + (m + 2)) + 1) + 1) + (m + 2))
+      ⟨mc 0, List.replicate (m + 1) oo ++ b :: rest, zz, List.replicate P oo ++ [zz]⟩
+      = ⟨mc 5, List.replicate m oo ++ none :: b :: rest, zz, List.replicate P oo ++ [zz]⟩ := by
+    rw [TM.run_add, hC]
+    exact h5
+  rw [show 2 * (m + 1) + 5 = (((1 + (m + 2)) + 1) + 1) + (m + 2) by omega]
+  exact hD
+
+/-- 冲压循环：`2k` 步把 `R` 右推 `k` 格。 -/
+theorem mul_push (c1 : ℕ) : ∀ (k : ℕ) (hk : k ≤ c1) (L : List (Option Bool)),
+    (mulTM c1).run (2 * k) ⟨mPcK c1 k hk, L, zz, []⟩
+      = ⟨mPcK c1 0 (Nat.zero_le c1), List.replicate k oo ++ L, zz, []⟩
+  | 0, _, L => rfl
+  | (k + 1), hk, L => by
+    have h1 : (mulTM c1).step ⟨mPcK c1 (k + 1) hk, L, zz, []⟩
+        = ⟨mPcK c1 (k + 1) hk, oo :: L, none, []⟩ := by
+      simp [TM.step, TM.halted, mulTM, mc, mPcK, TM.move, Nat.succ_ne_zero, Nat.add_one_sub_one]
+    have h2 : (mulTM c1).step ⟨mPcK c1 (k + 1) hk, oo :: L, none, []⟩
+        = ⟨mPcK c1 k (by omega), oo :: L, zz, []⟩ := by
+      simp [TM.step, TM.halted, mulTM, mc, mPcK, TM.move, Nat.succ_ne_zero]
+    have h1' : (mulTM c1).run 1 ⟨mPcK c1 (k + 1) hk, L, zz, []⟩
+        = ⟨mPcK c1 (k + 1) hk, oo :: L, none, []⟩ := by
+      rw [run_one]; exact h1
+    have hstep : (mulTM c1).run 2 ⟨mPcK c1 (k + 1) hk, L, zz, []⟩
+        = ⟨mPcK c1 k (by omega), oo :: L, zz, []⟩ := by
+      rw [show 2 = 1 + 1 by omega, TM.run_add, h1', run_one, h2]
+    rw [show 2 * (k + 1) = 2 + 2 * k by omega, TM.run_add, hstep, mul_push c1 k (by omega),
+      List.replicate_succ, List.cons_append, cons_replicate_append]
 
 end SliceFamilyH
 end PvsNP
