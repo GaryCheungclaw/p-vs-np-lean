@@ -167,3 +167,26 @@ decide 小例 2 条：(a,n)=(0,0) [hread,hread,hz] → cfH 0 [hz] [hx,hz,hz]；(
           blank=hz 不可分），用通用 TailEq 认成「下一拍入口」
 没做：字面相等版的逆转码（吞掉尾部空格）、整条流水线步数闭式、终点 accept
 零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 一个字未改。
+
+===== D16（字面相等 / 不可能性 / 步数闭式 / accept，PvsNP/LiteralD16.lean）=====
+roundInT              : cfH 0 L (hw^a ++ hx :: hw^n ++ [hz, hz])  —— 双空白入口形（unflatTM 的稳定出口形）
+cycle_run_literal     : unflat.cycleTM a n c (roundIn a n L)
+                        = roundInT (a*n+c) n (hz :: hz^{a+n+1} ++ L)     ——【字面 =，无 TailEq】[propext, choice, Quot.sound]
+                        → 「尾格空白」不是 bug：它是流水线稳定出口，正确口径是把正规形定成双空白形
+cellCount / cellCount_cfH : 格数 = |left|+1+|right|；cfH 形 = |L| + max 1 |R|
+cellCount_step_mono / _run_mono : 任意 M 任意步格数不减（撞端只写一格空白，模型里不存在删除）
+cellCount_roundIn / _roundInT   : |L|+a+n+2  vs  |L|+a+n+3（恰差一格）
+no_literal_descent    : 任意 M、任意 k，M.run k (roundInT a n L) ≠ roundIn a n L  ——【不可能性证死】
+unflat_no_literal     : unflatTM 也吞不掉（推论）
+iterStepSteps_eq      : iterStepSteps = mulSteps a n + 6(a*n+c) + 2n + 11
+fullTakeSteps_eq      : = mulSteps a n + 9(a*n+c) + 5n + 18
+cycleSteps_eq         : cycleSteps = mulSteps a n + 10(a*n+c) + 6n + 23
+cycleKSteps_eq        : cycleKSteps = iterStepsK + 3*accK + 3n + 8
+iterStepsK_succ       : 逐层分段和（每层 iterStepSteps(a_j) + iterStepsK(k, a_j*n+c)）
+haltTM                : 2 状态（0 ↦ 1，accept=reject=1，δ=(1,g,stay)，带子不动）
+haltTM_run_one / haltTM_accepts : 状态 0 一步换相即停机
+roundIn_state / roundInT_state  : 两个入口形态状态 = 0
+cycle_accepts         : 一拍闭环（经 cycle_run_literal 落 roundInT）一步停机
+cycleK_state / cycleK_accepts / cycleK_accept_tape : K 拍跑完一步停机，带子逐字保留
+口径：mulSteps（MulU 一元乘法）保留为唯一二次原子，没假装单一公式；K 拍串联仍是 TailEq 口径
+零 sorry/admit；实测公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 一个字未改。
