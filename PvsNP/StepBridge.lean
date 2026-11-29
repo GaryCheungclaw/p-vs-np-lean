@@ -1263,5 +1263,49 @@ theorem brP1 (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL)
   toX_run (brY1 W m k a A) (brY1_ne_x W m k a A hA) o (by decide) (s :: L) o (by decide)
     (brR1 W k R6)
 
+
+/-! ### 7.2 第 2 段：`toZ` 补回 `(a,·)` 格的 `x` -/
+
+/-- 第 2 段要扫过的 `Ys`（从新头往左到 `(a,·)` 格标记位之间）：`o^k ++ w^(W-a-2)`。 -/
+def brY2 (W k a : ℕ) : List ΓL :=
+  List.replicate k o ++ List.replicate (W - (a + 2)) w
+
+/-- 第 2 段出口 (= 第 3 段入口) 的左文。 -/
+def brL2 (W m a : ℕ) (A : List (ℕ × Bool)) (L : List ΓL) : List ΓL :=
+  List.replicate a o ++ (encCellsW W A).reverse ++ (encCellW W m).reverse
+    ++ s :: ((encCellW W m).tail.reverse ++ o :: (s :: L))
+
+/-- 第 2 段出口 (= 第 3 段入口) 的右文（`toZ_run` 的落点形，`x` 打头）。 -/
+def brR2 (W k a : ℕ) (R6 : List ΓL) : List ΓL :=
+  x :: ((brY2 W k a).reverse ++ o :: (z :: brR1 W k R6))
+
+/-- 拼接保「没有 `z`」。 -/
+theorem app_ne_z {l1 l2 : List ΓL} (h1 : ∀ c ∈ l1, c ≠ z) (h2 : ∀ c ∈ l2, c ≠ z) :
+    ∀ c ∈ l1 ++ l2, c ≠ z := by
+  intro c hc
+  rcases List.mem_append.mp hc with h | h
+  · exact h1 c h
+  · exact h2 c h
+
+/-- **反转后的入口左文**：`brY1.reverse ++ o :: (s :: L)` 正好拆成
+`brY2 ++ z :: (o :: brL2)`（第一个 `z` 就是 `(a,·)` 格标记位）。 -/
+theorem brY1_reverse_eq (W m k a : ℕ) (A : List (ℕ × Bool)) (L : List ΓL) :
+    (brY1 W m k a A).reverse ++ o :: (s :: L)
+      = brY2 W k a ++ z :: (o :: brL2 W m a A L) := by
+  simp only [brY1, brY2, brL2, List.reverse_append, List.reverse_cons, List.reverse_replicate,
+    List.singleton_append, List.append_assoc, encCellW_reverse W a, replicate_o_succ a]
+  rfl
+
+/-- **桥第 2 段**（`toZ`）：把 `(a,·)` 格标记位从 `z` 补成 `x`。 -/
+theorem brP2 (W m k a : ℕ) (A : List (ℕ × Bool)) (L R6 : List ΓL) :
+    toZ.run ((brY2 W k a).length + 2)
+        ⟨(0 : Fin 3), (brY1 W m k a A).reverse ++ o :: (s :: L), o, z :: brR1 W k R6⟩
+      = ⟨(1 : Fin 3), brL2 W m a A L, o, brR2 W k a R6⟩ := by
+  have hnoZ : ∀ c ∈ brY2 W k a, c ≠ z :=
+    app_ne_z (rep_o_ne_z k) (rep_w_ne_z (W - (a + 2)))
+  rw [brY1_reverse_eq]
+  rw [toZ_run (brY2 W k a) hnoZ o (brL2 W m a A L) o (by decide) (z :: brR1 W k R6)]
+  rfl
+
 end StepBridge
 end PvsNP
