@@ -265,3 +265,18 @@ F18 (2026-11-29): k 版整机 —— PvsNP/AskRoundK.lean（新，约 360 行，
   ④ 整机：hangHaltK_step_pending + askRoundBK_pre_run（seqBranchK 里 run_inl 搬判机段）+ askRoundBK_pending_run（b+4）
      + askRoundBK_from_init：run (t+k+b+7) (askRoundBK.init x) = ⟨inr (i, inr pending), (S.run b c0).left, v i, (S.run b c0).right⟩
   公理 {propext,Quot.sound}（ansLaneI_run_init 只 propext）。零 sorry。F18 §4 三条全清。
+
+=== T1 · 两条接口装配（PvsNP/RouteBridge.lean）===
+  缝：标签路线 askRoundBK_from_init（hnA/hnR + hnone/hsome，t+k+b+7）↔ 停机路线 hangHalt_run_at（hb/hbacc）
+  ① 契约 HaltLabel S nout := ∀ qs, nout qs = none ↔ (qs≠S.accept ∧ qs≠S.reject)
+     + hnA_of_haltLabel / hnR_of_haltLabel（契约 ⇒ hangHaltK 同一份 hnA/hnR）
+     + haltState_of_haltLabel（some i ⇒ qs ∈ {accept,reject}，反向用）
+  ② 具体实例 noutHalt S : Qs → Option (Fin 2)（accept↦0 / reject↦1 / 其余 none）
+     + noutHalt_acc / noutHalt_rej(hAR) / noutHalt_eq_none / haltLabel_noutHalt / noutHalt_hnA / noutHalt_hnR
+  ③ 两条桥：halt_route_to_label_route（hb+hbacc ⇒ hnone+hsome(i=0)）
+     + label_route_to_halt_route(hAR)（hnone+hsome ⇒ hb+hbacc；some 1 ≠ some 0 排除 reject）
+  ④ 装配：askRoundBK_from_init_of_halt（k=2、noutHalt、i=0；只吃 hb/hbacc ⇒ run (t+2+b+7) = ⟨inr(0,inr pending),…⟩）
+  ⑤ decide 小例：toy:TM (Fin 3)(Fin 2) 的 noutHalt 三例 + halted + halt_route_to_label_route 实跑（omega 归 j<1→j=0）
+  公理：#print axioms —— 装配主引理 {propext,Quot.sound}；反向桥 +{Classical.choice}；其余 {propext}。零 sorry。
+  剩余：① hb 从 ∀r' 特化到 z（一行）；② 出口=停机态需 i0=0（引理留自由参数，加 h:i0=0 变体一行）；
+       ③ k≥3 的标签 noutHaltK 未做；④ hangHalt 与 askRoundBK 的整机带子换算没做（只在 S 状态标签层桥）。
