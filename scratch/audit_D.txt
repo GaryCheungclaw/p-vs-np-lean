@@ -62,3 +62,17 @@ PvsNP.HornerPoly.hornerRound_run — 一轮 acc := acc*n+c（搬运 htr 显式�
 PvsNP.HornerPoly.hornerRound_run_of_cfg — 搬运给成配置等式 T = addIn a n c L 的版本
 公理：addU_run ⊆ [propext, Quot.sound]；hornerRound_run ⊆ [propext, Quot.sound]；mulPhase_run 另含 Classical.choice
 剩余：搬运机的真构造（mulOut→addIn）、polyEval 迭代（左带 hz 前缀参数化）、步数闭式 O(d·(n^d)^2)
+
+--- D9（轮间搬运机 roundMove）---
+PvsNP.RoundMove.roundMove — 搬运机（c 参数化；start 9，accept 1，reject 2，blank hz）
+PvsNP.RoundMove.rmδ / rmδ_snd_ne_reject — 转移表 + 永不输出 reject（2）
+PvsNP.RoundMove.walkR_rep / walkL_hw / step_left_hz_nil — 走路零件（含 cfH … [] 首步版）
+PvsNP.RoundMove.scan_phase / emit_run / approach_pos / approach_zero / back_hx_hz — 四相分相
+PvsNP.RoundMove.roundMoveSteps — 2*(m+c)+4（线性）
+PvsNP.RoundMove.roundMove_run — 主定理：cfH 9 (hz::P') (hw^m ++ [hz]) → cfH 0 (hz::P') (hw^m ++ hx :: hw^c ++ [hz])
+PvsNP.RoundMove.roundMove_noHalt — 三个分相边界都不 halted + 定理 cfH_state / not_halted_cfH
+PvsNP.RoundMove.roundMove_run_{0,1,2}_{0,1,2} — 9 个 decide 真跑
+PvsNP.RoundMove.roundMove_mulOut — HornerPoly.mulOut a n L → HornerPoly.addIn a n c L（m = a*n, P' = hz^{a+n} ++ L）
+PvsNP.RoundMove.hornerRound_full_run — 一轮 acc := acc*n+c，htr 变定理（D8 的前提被兑现）
+公理：roundMove_run ⊆ [propext, Quot.sound]；hornerRound_full_run ⊆ [propext, Classical.choice, Quot.sound]；noHalt / rmδ_snd_ne_reject ⊆ [propext, Quot.sound]
+剩余：n 模板重发（必须插在下一轮 acc 块前，addU 出口会截掉块尾之后）、polyEval 迭代（P' 前缀参数化）、步数闭式 O(d·(n^d)^2)
