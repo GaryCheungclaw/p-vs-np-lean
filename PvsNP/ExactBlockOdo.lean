@@ -2253,4 +2253,123 @@ theorem odoIter_zeros {n d : ℕ} (hn : 1 ≤ n) (t : ℕ) (ht : t < n ^ d) :
   have h := odoIter_val hn t (List.replicate d 0) hb (by rw [hz, hlen]; omega)
   rw [h, hz, Nat.zero_add]
 
+/-! ## §14 tick 段：单次加一（`odoInc` 的 TM 实现）
+
+`oQ20` 在第 `j+1` 块首格、前 `j` 块已复位成 `1^n` 时的带形：
+左 `tickL d n j`，右 `odoHead/odoTail ++ odoSuf`。一次 tick = 块 1 加一；
+若满则进位（复位本块、进右邻块），直到某块不满为止，然后发一个 `true`
+回位到块 1。 -/
+
+/-- `oQ20` 在第 `j+1` 块首格时左侧带子（不含锚点 `cC`）。 -/
+def tickW (d n : ℕ) : ℕ → List Γ₅
+  | 0 => cH :: List.replicate (d - 1) cX
+  | j + 1 => cH :: (List.replicate n c1 ++ tickW d n j)
+
+/-- 加锚点 `cC` 的左侧带子。 -/
+def tickL (d n j : ℕ) : List Γ₅ := tickW d n j ++ [cC]
+
+/-- 复位块 `1^n cH` 重复 `j` 次（尾接形式，用于反向）。 -/
+def tickP (n : ℕ) : ℕ → List Γ₅
+  | 0 => []
+  | j + 1 => List.replicate n c1 ++ [cH] ++ tickP n j
+
+/-- 复位块 `cH 1^n` 重复 `j` 次（头接形式，与 `odoSuf` 对齐）。 -/
+def tickQ (n : ℕ) : ℕ → List Γ₅
+  | 0 => []
+  | j + 1 => cH :: (List.replicate n c1 ++ tickQ n j)
+
+theorem tickL_zero (d n : ℕ) :
+    tickL d n 0 = cH :: (List.replicate (d - 1) cX ++ [cC]) := rfl
+
+theorem tickL_succ (d n j : ℕ) :
+    tickL d n (j + 1) = cH :: (List.replicate n c1 ++ tickL d n j) := by
+  simp only [tickL, tickW, List.cons_append, List.append_assoc]
+
+/-- `tickW` 里没有锚点 `cC`。 -/
+theorem tickW_no_cC (d n : ℕ) : ∀ (j : ℕ) (y : Γ₅), y ∈ tickW d n j → y ≠ cC := by
+  intro j
+  induction j with
+  | zero =>
+    intro y hy
+    simp only [tickW] at hy
+    rcases List.mem_cons.mp hy with rfl | hy
+    · decide
+    · rw [List.eq_of_mem_replicate hy]; decide
+  | succ k ih =>
+    intro y hy
+    simp only [tickW] at hy
+    rcases List.mem_cons.mp hy with rfl | hy
+    · decide
+    · rcases List.mem_append.mp hy with h | h
+      · rw [List.eq_of_mem_replicate h]; decide
+      · exact ih y h
+
+/-- 复位块两种书写形式的交换（右嵌套、尾接 `s`）。 -/
+theorem tickP_comm (n : ℕ) : ∀ (j : ℕ) (s : List Γ₅),
+    tickP n j ++ (List.replicate n c1 ++ ([cH] ++ s)) =
+      List.replicate n c1 ++ ([cH] ++ (tickP n j ++ s)) := by
+  intro j
+  induction j with
+  | zero =>
+    intro s
+    simp only [tickP, List.nil_append]
+  | succ k ih =>
+    intro s
+    simp only [tickP, List.append_assoc]
+    rw [ih s]
+
+/-- `cH :: tickP k` = `tickQ k ++ [cH]`。 -/
+theorem tickQ_eq_tickP (n : ℕ) : ∀ (k : ℕ),
+    cH :: tickP n k = tickQ n k ++ [cH] := by
+  intro k
+  induction k with
+  | zero => rfl
+  | succ j ih =>
+    simp only [tickP, tickQ, List.cons_append, List.append_assoc, List.nil_append, ← ih]
+
+/-- `tickP` 的头接形式。 -/
+theorem tickP_split (n : ℕ) : ∀ (j : ℕ),
+    tickP n (j + 1) = List.replicate n c1 ++ (tickQ n j ++ [cH]) := by
+  intro j
+  simp only [tickP, List.singleton_append, ← tickQ_eq_tickP n j, List.append_assoc]
+
+/-- **`tickW` 的反向形式**：`X^{d-1} cH` 在最左，其后是 `j` 个复位块。 -/
+theorem tickW_rev (d n : ℕ) : ∀ (j : ℕ) (s : List Γ₅),
+    (tickW d n j).reverse ++ s = List.replicate (d - 1) cX ++ (cH :: (tickP n j ++ s)) := by
+  intro j
+  induction j with
+  | zero =>
+    intro s
+    simp only [tickW, List.reverse_cons, List.reverse_replicate, List.singleton_append,
+      tickP, List.nil_append, List.append_assoc]
+  | succ j ih =>
+    intro s
+    have hstep : (tickW d n (j + 1)).reverse =
+        (tickW d n j).reverse ++ (List.replicate n c1 ++ [cH]) := by
+      simp only [tickW, List.reverse_cons, List.reverse_append, List.reverse_replicate,
+        List.append_assoc, List.nil_append, List.cons_append]
+    rw [hstep]
+    simp only [List.append_assoc, List.append_nil]
+    rw [ih (List.replicate n c1 ++ ([cH] ++ s))]
+    rw [tickP_comm n j s]
+    simp only [tickP, List.append_assoc]
+
+theorem odoBlk_zero (n : ℕ) : odoBlk n 0 = List.replicate n c1 := by
+  simp only [odoBlk, List.replicate_zero, Nat.sub_zero, List.nil_append]
+
+/-- `odoSuf` 在 `j` 个 `0` 块上拆开。 -/
+theorem odoSuf_zeros (n : ℕ) : ∀ (j : ℕ) (bs : List ℕ),
+    odoSuf n (List.replicate j 0 ++ bs) = tickQ n j ++ odoSuf n bs := by
+  intro j
+  induction j with
+  | zero => intro bs; simp only [List.replicate_zero, List.nil_append, tickQ]
+  | succ k ih =>
+    intro bs
+    rw [List.replicate_succ, List.cons_append]
+    rw [show odoSuf n (0 :: (List.replicate k 0 ++ bs))
+        = cH :: (odoBlk n 0 ++ odoSuf n (List.replicate k 0 ++ bs)) from rfl]
+    rw [ih bs, odoBlk_zero]
+    rw [show tickQ n (k + 1) = cH :: (List.replicate n c1 ++ tickQ n k) from rfl,
+      List.cons_append, List.append_assoc]
+
 end PvsNP
