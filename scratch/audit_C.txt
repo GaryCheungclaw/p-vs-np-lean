@@ -111,3 +111,30 @@ PvsNP.UniformStepFinal.landing_eq_srcSeg / drop_out3_to_srcSeg —— 删格机�
 PvsNP.UniformStepFinal.demo_padEq / demo_padEq_not_three / demo_padEq_run / demo_exitL_pad —— decide 小例（含真跑 3 步）
 NOTES_P31_STEPFINAL.md —— 交接卡：口径、三缺口结论、垫片精确值、剩余真缺口（out3→drop 运输 / segOut3+stepRTM 在带 pad 入口上的运行 / 总步数闭式）
 【复验 2026-11-29】lake env lean PvsNP/UniformStepFinal.lean 零 error / 零 warning；#print axioms 全在 [propext, Quot.sound, Classical.choice]。
+
+===== C9（P33 · StepChainFinal.lean，起点 672149a）=====
+文件：PvsNP/StepChainFinal.lean —— 零 sorry / 零 admit；lake env lean 零 error 零 warning
+公理：#print axioms 12 条，全部 ∈ {propext, Quot.sound, Classical.choice}
+
+-- ① out3 出口 → 删格机入口（接口，非 TM：drop_exact_impossible 卡死逐字版）
+dropEntry            —— 入口定义为 out3 左带 .tail ++ (hctr :: hz^p₀)，头 hk1，右带 x::r
+out3_exit_to_dropEntry —— rfl
+out3_tail_eq_dropNeck  —— .tail = delBlk ++ o^q' ++ T
+dropEntry_left         —— 逐字的 delBlk 形（喂 drop_out3_to_srcSeg）
+dropEntry_run          —— iterSteps |m| |m| |A| + 2 步 → srcSeg ++ hz^(p₀+|m|)
+demo_dropEntry_run     —— decide 真跑 30 步（dcode=g'=q=K=p₀=0, q'=1）
+
+-- ② segOut3 在 pad 入口上的 run
+step_pad_weak / run_pad_weak —— 闸门弱化：「仅左移时左带不空」（run_pad 的全程闸门对 segOut3 是假的）
+segOut3_run_pre_pad / segOut3_run_pad —— 无条件：srcSeg ++ hz^p → entryL (K+1) ++ hz^p
+segOut3_run_pad_guard —— 同一结论的闸门版（run_pad_weak + segOut3_run），两条互证
+demo_segOut3_run_pad  —— decide（q=q'=K=1, p=2, 16 步）
+
+-- ③ 整链 stepRTM_full_run + 步数总账
+entryL_pad            —— entryL (n+m) = entryL n ++ hz^m ⇒ pad ≡ 把 n 加大
+dropSteps / segSteps / stepSteps / chainSteps —— 四段步数（显式相加）
+dropSteps_closed      —— iterSteps 段收成 2·m·(m+t)+4m−m²+2（m=dcode+g'+2）
+chainSteps_closed     —— 整链四条乘积式相加
+stepRTM_full_run      —— 读表 → 删格 → 搬运 → 状态段（4 条 run + 3 个带形接口）
+                         出口 PadEq pad 对齐旧机口径（pad = p₀+|delBlk| = p₀+dcode+g'+2）
+还剩：读表出口带形→ctrSeg 的接线、右带换相段前提、→真旧机 stepHTM 的对齐（走 C8 stepFetch_final_run）
