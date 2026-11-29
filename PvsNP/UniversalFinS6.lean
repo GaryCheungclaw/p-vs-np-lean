@@ -189,5 +189,209 @@ theorem copySpan4_run (d p w : ℕ) (hd : 2 ≤ d) (hp : 1 ≤ p) (b : Bool) (bs
   rw [copySpan4, ← mapTM_run f3 dec4 (copySpanTM d) dec4_f3]
   rw [repeat_p d p w hd hp b bs l after hlen hpw ha]
 
+/-! ## §3 标记锚定解码（`decLay4`）与左延伸不变性
+
+第 5b 段的解码 `decLay` 用**绝对下标**（`drop d`、`drop (d+5w)`…）：被模拟机头左移越过
+绝对下标 `0` 时，摊平带子会在最左边长出一格，所有绝对下标整体 +1 —— 解码全错。
+这就是 §4.3 说的「左带无界 ⇒ 变长移位」。
+
+修法（第四符号的用处）：带子最左放一个标记 `mk4`，解码**先跳到标记之后再按绝对下标读**。
+标记之前的格（左延伸出来的那些）一律丢弃 ⇒ 解码对左延伸**完全不变**。 -/
+
+/-- `Sym4` 的 ␣（第 0 号符号）。 -/
+def sym0 : Sym4 := ⟨0, by omega⟩
+
+/-- 跳到第一个标记（含标记本身）：标记之前的内容全部丢弃。 -/
+def seek : List Sym4 → List Sym4
+  | [] => []
+  | x :: t => if x = mk4 then x :: t else seek t
+
+theorem seek_cons {x : Sym4} (t : List Sym4) (hx : x ≠ mk4) :
+    seek (x :: t) = seek t := by
+  simp only [seek, if_neg hx]
+
+theorem seek_marker (t : List Sym4) : seek (mk4 :: t) = mk4 :: t := by
+  simp [seek]
+
+/-- 标记锚定解码：跳标记 → 丢掉标记 → 按第 5b 段的绝对下标解码。 -/
+def decLay4 (k w d : ℕ) (t : List Sym4) : Option (Cfg (Fin k) (Option Bool)) :=
+  decLay k w d (((seek t).tail).map dec4)
+
+/-- **桥**：`f3` 像的带子（前面一个标记）解出 = 第 5b 段的 `decLay`。 -/
+theorem decLay4_map_f3 (k w d : ℕ) (X : List (Option Bool)) :
+    decLay4 k w d (mk4 :: X.map f3) = decLay k w d X := by
+  unfold decLay4
+  rw [seek_marker, List.tail_cons, List.map_map]
+  rw [show (dec4 ∘ f3) = id from funext dec4_f3, List.map_id]
+
+/-- **左延伸不变性**：在标记之前添格（头左移越过下标 `0`）⇒ 解码一字不变。
+这就是「左带无界」在解码侧的解法。 -/
+theorem decLay4_left_extend (k w d : ℕ) {x : Sym4} (hx : x ≠ mk4) (t : List Sym4) :
+    decLay4 k w d (x :: t) = decLay4 k w d t := by
+  unfold decLay4
+  rw [seek_cons t hx]
+
+/-! ## §4 布局级一步（**全 `dir`**）
+
+布局（与第 5b 段同构）：
+
+    `◀mk4▶ [入口 5w][间隙 d-5w][目标 5w］[|R| 块 w][R]［|L| 块 w][L]`
+
+五趟搬运把入口搬进目标区（`lay_run`）。非 `stay` 的一步只再改三处：
+
+* 目标区的 `sym` 字段 → 新头格符号（**有界**：一个 `w` 格块改写）；
+* `|R|`/`|L|` 两个长度块（**有界**）；
+* `R`/`L` 两段带子整体移一格（**无界**）：`R` 丢头（左移一格）、`L` 得头（右移一格）
+  ——由 §5 的 `shiftLeft`（标记作终止判据）实现。
+
+本节的定理只做**布局级**（纯函数）的事：造出「一步之后」的布局 `layStep`，
+证明解码它就是 `stepByEntry`（全 `dir`）；`stay` 时 `layStep` 逐字 = `lay_run` 的输出，
+于是 `copySpan4` 真的算出了它。 -/
+
+/-- 「填好的布局」：目标区 = 入口副本，其后 `|R|` 块 + `R` + `|L|` 块 + `L`。 -/
+def layOf (w d : ℕ) (e : Ent) (L R : List (Option Bool)) : List (Option Bool) :=
+  (ent5 w e).map some
+    ++ (List.replicate (d - 5 * w) none
+      ++ ((ent5 w e).map some
+        ++ (stateBlock w R.length ++ (R ++ (stateBlock w L.length ++ L)))))
+
+/-- `stepByEntry` 的状态号 = 入口的 `dst`（`TM.move` 各支都保留状态）。 -/
+theorem stepByEntry_state {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) :
+    ((stepByEntry U q a l r).state : ℕ) = (entryOf U q a).dst := by
+  unfold stepByEntry
+  cases dirOfCode (entryOf U q a).dir with
+  | stay => simp [TM.move]
+  | right => cases r <;> simp [TM.move] <;> omega
+  | left => cases l <;> simp [TM.move] <;> omega
+
+/-- `stepByEntry` 的左带长度 ≤ `|l| + 1`（移头最多添一格）。 -/
+theorem stepByEntry_left_len {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) :
+    (stepByEntry U q a l r).left.length ≤ l.length + 1 := by
+  unfold stepByEntry
+  cases dirOfCode (entryOf U q a).dir with
+  | stay => simp [TM.move]
+  | right => cases r <;> simp [TM.move] <;> omega
+  | left => cases l <;> simp [TM.move] <;> omega
+
+/-- `stepByEntry` 的右带长度 ≤ `|r| + 1`。 -/
+theorem stepByEntry_right_len {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) :
+    (stepByEntry U q a l r).right.length ≤ r.length + 1 := by
+  unfold stepByEntry
+  cases dirOfCode (entryOf U q a).dir with
+  | stay => simp [TM.move]
+  | left => cases l <;> simp [TM.move] <;> omega
+  | right => cases r <;> simp [TM.move] <;> omega
+
+/-- `layOf` 的解码（`lay_decode` 的 `Ent` 抽象版）。 -/
+theorem decLay_layOf (k w d : ℕ) (st sym di : ℕ) (L R : List (Option Bool))
+    (hst : st + 1 < w) (hsym : sym + 1 < w) (hdi : di + 1 < w) (hw1 : 1 < w)
+    (hd : 5 * w + 1 ≤ d)
+    (hL : L.length + 1 < w) (hR : R.length + 1 < w) (hk : st < k) :
+    decLay k w d (layOf w d ⟨st, sym, di⟩ L R)
+      = some ⟨⟨st, hk⟩, L, decSym sym, R⟩ :=
+  lay_decode k w d ⟨st, sym, di⟩ L R ⟨hst, hsym, hdi⟩ (by omega) hd hR hL hk
+
+/-- 被模拟机那一步之后的布局（**全 `dir`**）：状态块 / 符号块取新配置，
+`R`/`L` 段带子用 `stepByEntry` 算出的新左右带；`dir` 字段沿用原入口（解码不看它）。 -/
+def layStep {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (w d : ℕ) : List (Option Bool) :=
+  layOf w d
+    ⟨((stepByEntry U q a l r).state : ℕ), ((stepByEntry U q a l r).head : ℕ), (entryOf U q a).dir⟩
+    ((stepByEntry U q a l r).left.map e3) ((stepByEntry U q a l r).right.map e3)
+
+/-- **`stay` 时 `layStep` 逐字 = `lay_run` 的输出**（于是 `copySpan4` 的 `run` 真给出它）。 -/
+theorem layStep_stay {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (w d : ℕ)
+    (hdir : dirOfCode (entryOf U q a).dir = Dir.stay) :
+    layStep U q a l r w d = layOf w d (entryOf U q a) (l.map e3) (r.map e3) := by
+  unfold layStep stepByEntry
+  rw [hdir]
+  simp only [TM.move]
+
+/-- **本段核心 ②：布局级一步，全 `dir`**——解码 `layStep` 出来的布局 = `stepByEntry`。 -/
+theorem decLay_layStep {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (w d : ℕ) (hif : EntFits w (entryOf U q a)) (hw : 4 ≤ w)
+    (hd : 5 * w + 1 ≤ d) (hl : l.length + 2 < w) (hr : r.length + 2 < w) :
+    decLay k w d (layStep U q a l r w d)
+      = some (cfgSym (fun s => e3 s) (stepByEntry U q a l r)) := by
+  have hdst : (((stepByEntry U q a l r).state : ℕ)) + 1 < w := by
+    rw [stepByEntry_state]
+    exact hif.1
+  have hhead : (((stepByEntry U q a l r).head : ℕ)) + 1 < w := by
+    have := (stepByEntry U q a l r).head.isLt
+    omega
+  have hLlen : (((stepByEntry U q a l r).left.map e3).length) + 1 < w := by
+    rw [List.length_map]
+    have := stepByEntry_left_len U q a l r
+    omega
+  have hRlen : (((stepByEntry U q a l r).right.map e3).length) + 1 < w := by
+    rw [List.length_map]
+    have := stepByEntry_right_len U q a l r
+    omega
+  rw [layStep, decLay_layOf k w d _ _ _ _ _ hdst hhead hif.2.2 (by omega) hd hLlen hRlen
+    (stepByEntry U q a l r).state.isLt]
+  refine congrArg some ?_
+  rw [Cfg.mk.injEq]
+  exact ⟨Fin.ext rfl, rfl, decSym_fin3 _, rfl⟩
+
+/-- **全 `dir` 的布局级一步（本段交付 ④）**：带子 `mk4 :: (layStep …).map f3` 用标记锚定解码，
+= `stepByEntry` 沿 `e3` 的像（与 `emb3` 逐字一致，见 `cfgSym_f3_e3`）。 -/
+theorem simStepTape4 {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (w d : ℕ) (hif : EntFits w (entryOf U q a)) (hw : 4 ≤ w)
+    (hd : 5 * w + 1 ≤ d) (hl : l.length + 2 < w) (hr : r.length + 2 < w) :
+    decLay4 k w d (mk4 :: (layStep U q a l r w d).map f3)
+      = some (cfgSym (fun s => e3 s) (stepByEntry U q a l r)) := by
+  rw [decLay4_map_f3, decLay_layStep U q a l r w d hif hw hd hl hr]
+
+/-- `cfgSym` 复合：先 `e3` 再 `f3` = 直接 `emb3`（`emb3` 下逐字一致的写法）。 -/
+theorem cfgSym_comp {Q Γ Γ' Γ'' : Type} (f : Γ → Γ') (g : Γ' → Γ'') (c : Cfg Q Γ) :
+    cfgSym g (cfgSym f c) = cfgSym (fun x => g (f x)) c := by
+  simp only [cfgSym, List.map_map]
+  rfl
+
+/-- `emb3` 写法：`e3` 像再 `f3` 一次 = `emb3`（与 S5b 的 `cfgSym (fun x => e3 x)` 对型）。 -/
+theorem cfgSym_f3_e3 {Q : Type} (c : Cfg Q (Fin 3)) :
+    cfgSym f3 (cfgSym (fun s => e3 s) c) = cfgSym emb3 c := by
+  cases c with
+  | mk st l a r =>
+    simp only [cfgSym, List.map_map]
+    rw [show (f3 ∘ (fun s => e3 s)) = emb3 from funext (fun s => f3_e3 s), f3_e3]
+
+/-- **`stay` 时机器级**：`copySpan4` 跑五趟（`5·roundSteps`）后，标记锚定解码
+= `stepByEntry`（`dir = stay`）——这条左端是**真的机器 `run`**。 -/
+theorem simStepTape4_machine {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (w d : ℕ) (hif : EntFits w (entryOf U q a)) (hw : 4 ≤ w)
+    (hd : 5 * w + 1 ≤ d) (hl : l.length + 1 < w) (hr : r.length + 1 < w)
+    (hdir : dirOfCode (entryOf U q a).dir = Dir.stay) :
+    decLay4 k w d (mk4 :: PvsNP.UnivFinS4.tapeOf
+        ((copySpan4 d).run (5 * roundSteps w d)
+          (cfgSym f3 (layCfg w d (entryOf U q a) (l.map e3) (r.map e3)))))
+      = some (cfgSym (fun s => e3 s) (stepByEntry U q a l r)) := by
+  have hrun : (copySpan4 d).run (5 * roundSteps w d)
+      (cfgSym f3 (layCfg w d (entryOf U q a) (l.map e3) (r.map e3)))
+      = cfgSym f3 ((copySpanTM d).run (5 * roundSteps w d)
+          (layCfg w d (entryOf U q a) (l.map e3) (r.map e3))) := by
+    unfold copySpan4
+    exact (mapTM_run f3 dec4 (copySpanTM d) dec4_f3 _ _).symm
+  rw [hrun, tapeOf_cfgSym, decLay4_map_f3]
+  rw [lay_run w d (entryOf U q a) (l.map e3) (r.map e3) hif (by omega) hd
+    (by simpa using hr) (by simpa using hl)]
+  change decLay k w d (layOf w d (entryOf U q a) (l.map e3) (r.map e3))
+      = some (cfgSym (fun s => e3 s) (stepByEntry U q a l r))
+  rw [decLay_layOf k w d (entryOf U q a).dst (entryOf U q a).sym (entryOf U q a).dir
+    (l.map e3) (r.map e3) hif.1 (by have := (entryOf_bounds U q a).2.1; omega)
+    hif.2.2 (by omega) hd (by simpa using hl) (by simpa using hr)
+    (entryOf_bounds U q a).1]
+  refine congrArg some ?_
+  unfold stepByEntry
+  rw [hdir]
+  simp only [TM.move, cfgSym]
+  rw [Cfg.mk.injEq]
+  exact ⟨Fin.ext rfl, rfl,
+    decSym_fin3 ⟨(entryOf U q a).sym, by have := (entryOf_bounds U q a).2.1; omega⟩, rfl⟩
+
 end UnivFinS6
 end PvsNP
