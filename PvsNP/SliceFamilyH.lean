@@ -667,8 +667,8 @@ theorem mul_emit (c1 P : ℕ) (L : List (Option Bool)) :
   have h2 : (mulTM c1).run (2 * c1)
       ⟨mPcK c1 c1 (Nat.le_refl c1), List.replicate P oo ++ zz :: L, zz, []⟩
       = ⟨mPcK c1 0 (Nat.zero_le c1), List.replicate (c1 + P) oo ++ zz :: L, zz, []⟩ := by
-    rw [mul_push c1 c1 (Nat.le_refl c1) (List.replicate P oo ++ zz :: L),
-      ← List.append_assoc, ← List.replicate_add]
+    have hp := mul_push c1 c1 (Nat.le_refl c1) (List.replicate P oo ++ zz :: L)
+    rw [hp, List.replicate_add, List.append_assoc]
   have h3 := mul_back c1 P L
   rw [show 2 * P + 3 * c1 + 4 = (P + 2) + (2 * c1 + (c1 + P + 2)) by omega,
     TM.run_add, TM.run_add, h1, h2, h3]
@@ -804,7 +804,11 @@ theorem mulStation (c1 : ℕ) :
     intro n
     refine ⟨List.replicate n none ++ [zz], zz, List.replicate (c1 * n) oo ++ [zz],
       ?_, rfl, 0, 0, by simp, by simp⟩
-    simpa [ofTap, mulTM] using mul_run_final c1 n
+    have ho : ofTap (mulTM c1).start ⟨List.replicate n oo ++ [zz], zz, []⟩
+        = ⟨mc 10, List.replicate n oo ++ [zz], zz, []⟩ := rfl
+    have ha : (mulTM c1).accept = mc 7 := rfl
+    rw [ho, ha]
+    exact mul_run_final c1 n
   safe := by
     refine safe_of_not_halted_pred (M := mulTM c1)
       (In := fun n => ⟨List.replicate n oo ++ [zz], zz, []⟩) (p := fun n => mulSteps c1 n) ?_
@@ -817,7 +821,9 @@ theorem mulStation (c1 : ℕ) :
       rw [show mulSteps c1 n - 1 = 2 + (mulRounds c1 n 0 + 3) by
           simp only [mulSteps]; omega,
         TM.run_add, TM.run_add, mul_prologue c1 n, mul_run_rounds c1 n, mul_run_detect c1 n]
-    rw [TM.halted, hst]
-    simp [mulTM, mc]
+    have ha : (mulTM c1).accept = mc 7 := rfl
+    have hr : (mulTM c1).reject = mc 9 := rfl
+    rw [TM.halted, hst, ha, hr]
+    simp [mc]
 
 end SliceFamilyH
