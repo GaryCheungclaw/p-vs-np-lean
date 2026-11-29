@@ -1,4 +1,7 @@
 import PvsNP.ArithTM
+import PvsNP.HornerIter
+import PvsNP.CntRefillH
+import PvsNP.ExpandTM
 
 /-!
 # G3 前端之一（WIP）：多项式求值（Horner 语义 `polyEval`）
@@ -129,3 +132,384 @@ end PvsNP
 #print axioms PvsNP.EvalPolyTM.polyEval_123_0
 #print axioms PvsNP.EvalPolyTM.polyEval_nil_any
 #print axioms PvsNP.EvalPolyTM.polyEval_123_1
+
+/-! ## 18. L27 · 多项式求值铺段机（`m = q.eval |x|`）
+
+L18 的 `unaryPrinter_ready` 里 `mOf = fun _ => m` 是**外显参数**；本节把它换成
+「机器自己算出来的 `q.eval |x|`」。全部零 sorry、未改本文件任何既有行（纯追加）。
+
+| 名字 | 内容 | 出处 |
+|---|---|---|
+| `dupSeg` | 铺段件：一元对 `(a,b)` → `a*b` 格一元块（一致机、线性步数）| 引 `ExpandTM.expandTM` |
+| `mulUnary` | 一元乘法 `hw^a ++ hx ++ hw^b ↦ hw^{a*b}` | 引 `MulU.mulU` |
+| `mulAddTM` | 乘加一体（冲压式）`q*m+g`，**线性**步数/空间/不停机 | 引 `CntRefillH.cntRefillH` |
+| `hornerProc` / `hornerExit` | Horner 逐轮 `acc := acc*n+c`（每段都是真实 `M.run`）| 本节 |
+| `hornerProc_run` | **主定理**：`hornerProc` 从 `roundIn a n L` 落在 `hornerExit` | 本节 |
+| `evalPoly_run` / `evalPoly_exit` | 全流程 → `hw^{polyEval}` → 再 `decU` → `ho^{polyEval}` | 本节 |
+| `evalPolySteps` / `hornerSteps_*` | 步数闭式 + 逐轮精确分解（度数依赖见 §5）| 本节 |
+| `evalPoly_space` | `space ≤ 入口 space + evalPolySteps` | 本节 |
+| `mOf` / `mOf_eval` | `mOf q := fun x => q.eval x.length`，`mOf (toPoly coeffs) = polyEval coeffs ·` | 本节 |
+-/
+
+namespace PvsNP
+namespace EvalPolyChain
+
+open PvsNP.HeadTM3
+open PvsNP.EvalPolyTM (polyEval polyEval_cons polyEval_eq_foldl_reverse)
+open PvsNP.HornerPoly (roundIn roundOut mulOut)
+
+set_option autoImplicit false
+set_option maxHeartbeats 1000000
+set_option linter.unusedVariables false
+
+/-! ## 1. 铺段件 `dupSeg`（引 `ExpandTM`：一元对 → `a*b` 格，线性） -/
+
+/-- **铺段件**：`a` 段 `o^b z`（一元对）铺成 `a*b` 个 `hw` 格。**一致机**（参数在带上）。 -/
+abbrev dupSeg : TM ℕ ΓH := ExpandTM.expandTM
+
+/-- 步数：`tbl.sum + tbl.length + 1`（线性）。 -/
+def dupSegSteps (tbl : List ℕ) : ℕ := ExpandTM.expandSteps tbl
+
+theorem dupSeg_run (tbl : List ℕ) (L rest : List ΓH) :
+    dupSeg.run (dupSegSteps tbl)
+        (cfH 2 L (PvsNP.TabTM.segs tbl ++ hm :: rest))
+      = cfH 0 (PvsNP.TabTM.pile tbl L) (hm :: rest) :=
+  ExpandTM.expand_run tbl L rest
+
+theorem dupSeg_steps (tbl : List ℕ) : dupSegSteps tbl = tbl.sum + tbl.length + 1 := rfl
+
+/-- 铺出来的 `hw` 格数 = `a * b`（`a` 份、每份 `b` 格）。 -/
+theorem dupSeg_count (a b : ℕ) (rest : List ΓH) :
+(PvsNP.ArithTM.nHw (tapeBits (dupSeg.run (dupSegSteps (List.replicate a b))
+        (cfH 2 [] (PvsNP.TabTM.segs (List.replicate a b) ++ hm :: [])))) = a * b) := by
+  have h := ExpandTM.expand_count_rep a b []
+  simp only [dupSeg, dupSegSteps, PvsNP.ArithTM.nHw, List.filter_nil, List.length_nil,
+    Nat.add_zero] at h ⊢
+  exact h
+
+/-- 铺段前不停机。 -/
+theorem dupSeg_noHalt (tbl : List ℕ) (L rest : List ΓH) :
+    ¬ dupSeg.halted (cfH 2 L (PvsNP.TabTM.segs tbl ++ hm :: rest)) :=
+  ExpandTM.expand_noHalt tbl L rest
+
+/-! ## 2. 一元乘法 `mulUnary`（引 `MulU`）与乘加一体 `mulAddTM`（引 `CntRefillH`） -/
+
+/-- 一元乘法机。 -/
+abbrev mulUnary : TM ℕ ΓH := MulU.mulU
+
+/-- 乘法步数（`O((a*b)^2)`，如实；本项目时间不进账本，只进「多项式」论证）。 -/
+def mulUnarySteps (a b : ℕ) : ℕ := MulU.mulSteps a b
+
+theorem mulUnary_run (a b : ℕ) (L : List ΓH) :
+    mulUnary.run (mulUnarySteps a b) (roundIn a b L) = mulOut a b L :=
+  HornerPoly.mulPhase_run a b L
+
+/-- **乘加一体**（冲压式）：`hw^q ho hw^m ho hw^g ↦ hw^{q*m+g} ++ 原三段`。 -/
+abbrev mulAddTM (q m g : ℕ) : TM ℕ ΓH := CntRefillH.cntRefillH q m g
+
+/-- 步数：`q*m+g+1`（对乘积**线性**）。 -/
+def mulAddSteps (q m g : ℕ) : ℕ := CntRefillH.cntRefillSteps q m g
+
+theorem mulAdd_steps_linear (q m g : ℕ) : mulAddSteps q m g = q * m + g + 1 := rfl
+
+theorem mulAdd_run (q m g : ℕ) (hq : 1 ≤ q) (rest : List ΓH) :
+    (mulAddTM q m g).run (mulAddSteps q m g)
+        ⟨mulAddSteps q m g, [], hw, CntRefillH.cntRefillEntry q m g rest⟩
+      = ⟨0, [], hz,
+          List.replicate (q * m + g) hw ++
+            (List.replicate q hw ++ ho :: List.replicate m hw ++ ho :: List.replicate g hw
+              ++ rest)⟩ :=
+  CntRefillH.cntRefill_run q m g hq rest
+
+theorem mulAdd_noHalt (q m g : ℕ) (rest : List ΓH) :
+    ∀ j < mulAddSteps q m g,
+      ¬ (mulAddTM q m g).halted ((mulAddTM q m g).run j
+        ⟨mulAddSteps q m g, [], hw, CntRefillH.cntRefillEntry q m g rest⟩) :=
+  CntRefillH.cntRefill_noHalt q m g rest
+
+/-! ## 3. Horner 迭代（按系数表逐轮 `acc := acc*n+c`） -/
+
+/-- 左折 Horner 值：按表顺序、`a` 初值。 -/
+def hornerVal (cs : List ℕ) (n a : ℕ) : ℕ := cs.foldl (fun acc c => acc * n + c) a
+
+theorem hornerVal_nil (n a : ℕ) : hornerVal [] n a = a := rfl
+
+theorem hornerVal_cons (c : ℕ) (cs : List ℕ) (n a : ℕ) :
+    hornerVal (c :: cs) n a = hornerVal cs n (a * n + c) := rfl
+
+/-- **系数逆序 + 初值 `0` 就是 `polyEval`**。 -/
+theorem hornerVal_polyEval (coeffs : List ℕ) (n : ℕ) :
+    hornerVal coeffs.reverse n 0 = polyEval coeffs n :=
+  (polyEval_eq_foldl_reverse coeffs n).symm
+
+/-- 一轮满相（含模板重发）的步数。 -/
+def roundSteps (a n c : ℕ) : ℕ := HornerIter.iterStepSteps a n c
+
+/-- 最后一轮（三相位、不重发模板）的步数。 -/
+def lastRoundSteps (a n c : ℕ) : ℕ :=
+  MulU.mulSteps a n + RoundMove.roundMoveSteps (a*n) c + AddU.addSteps (a*n) c
+
+/-- 一轮满相：`iterStep` 是四段真实 `M.run` 的串联。 -/
+theorem round_full (a n c : ℕ) (L : List ΓH) :
+    HornerIter.iterStep a n c (roundIn a n L)
+      = roundIn (a*n+c) n (hz :: (List.replicate (a+n+1) hz ++ L)) :=
+  HornerIter.hornerIterStep_run a n c L
+
+/-- 最后一轮（三相位）：`mulU ▸ roundMove c ▸ addU`，出口 `roundOut`。 -/
+theorem last_round (a n c : ℕ) (L : List ΓH) :
+    AddU.addU.run (AddU.addSteps (a*n) c)
+        ((RoundMove.roundMove c).run (RoundMove.roundMoveSteps (a*n) c)
+          (MulU.mulU.run (MulU.mulSteps a n) (roundIn a n L)))
+      = roundOut a n c L :=
+  RoundMove.hornerRound_full_run a n c L
+
+/-- **全流程**（Cfg 变换）：每轮每一相都是真实 `M.run`。 -/
+def hornerProc (n : ℕ) : List ℕ → ℕ → Cfg ℕ ΓH → Cfg ℕ ΓH
+  | [], _, X => X
+  | [c], a, X =>
+      AddU.addU.run (AddU.addSteps (a*n) c)
+        ((RoundMove.roundMove c).run (RoundMove.roundMoveSteps (a*n) c)
+          (MulU.mulU.run (MulU.mulSteps a n) X))
+  | c :: c' :: rest, a, X => hornerProc n (c' :: rest) (a*n+c) (HornerIter.iterStep a n c X)
+
+/-- 全流程的名义步数（与 `hornerProc` 每段 `run` 逐项对应）。 -/
+def hornerSteps (n : ℕ) : List ℕ → ℕ → ℕ
+  | [], _ => 0
+  | [c], a => lastRoundSteps a n c
+  | c :: c' :: rest, a => roundSteps a n c + hornerSteps n (c' :: rest) (a*n+c)
+
+/-- 最后一轮之后左带的形状（`roundOut` 的左带 = 累积的 `hz` 前缀）。 -/
+def exitLeft (n : ℕ) : List ℕ → ℕ → List ΓH → List ΓH
+  | [], _, L => L
+  | [c], a, L => hz :: (List.replicate (a+n+1) hz ++ L)
+  | c :: c' :: rest, a, L =>
+      exitLeft n (c' :: rest) (a*n+c) (hz :: (List.replicate (a+n+1) hz ++ L))
+
+/-- 全流程的出口格局（`roundOut` 形；`[]` 退化时停在 `roundIn`）。 -/
+def hornerExit (n : ℕ) : List ℕ → ℕ → List ΓH → Cfg ℕ ΓH
+  | [], a, L => roundIn a n L
+  | [c], a, L => roundOut a n c L
+  | c :: c' :: rest, a, L =>
+      hornerExit n (c' :: rest) (a*n+c) (hz :: (List.replicate (a+n+1) hz ++ L))
+
+/-- **`hornerProc_run`（主定理）**：每段真实 `M.run` 串完，落在 `hornerExit`。 -/
+theorem hornerProc_run (n : ℕ) : ∀ (cs : List ℕ) (a : ℕ) (L : List ΓH),
+    hornerProc n cs a (roundIn a n L) = hornerExit n cs a L
+  | [], a, L => rfl
+  | [c], a, L => last_round a n c L
+  | c :: c' :: rest, a, L => by
+      show hornerProc n (c' :: rest) (a*n+c) (HornerIter.iterStep a n c (roundIn a n L))
+        = hornerExit n (c' :: rest) (a*n+c) (hz :: (List.replicate (a+n+1) hz ++ L))
+      rw [round_full]
+      exact hornerProc_run n (c' :: rest) (a*n+c) _
+
+/-- **出口形状**：非空系数表时出口是 `roundOut` 形，`acc` 块宽 = `hornerVal`。 -/
+theorem hornerExit_eq (n : ℕ) : ∀ (cs : List ℕ) (a : ℕ) (L : List ΓH), cs ≠ [] →
+    hornerExit n cs a L
+      = cfH 9 (exitLeft n cs a L) (List.replicate (hornerVal cs n a) hw ++ [hz])
+  | [], _, _, h => absurd rfl h
+  | [c], a, L, _ => by
+      show roundOut a n c L
+        = cfH 9 (hz :: (List.replicate (a+n+1) hz ++ L)) (List.replicate (a*n+c) hw ++ [hz])
+      rfl
+  | c :: c' :: rest, a, L, _ => by
+      show hornerExit n (c' :: rest) (a*n+c) (hz :: (List.replicate (a+n+1) hz ++ L))
+        = cfH 9 (exitLeft n (c' :: rest) (a*n+c) (hz :: (List.replicate (a+n+1) hz ++ L)))
+            (List.replicate (hornerVal (c :: c' :: rest) n a) hw ++ [hz])
+      exact hornerExit_eq n (c' :: rest) (a*n+c) _ (by simp)
+
+/-! ## 4. 全流程：出口 `1^m`、`decU`、步数 -/
+
+/-- 全流程步数：Horner 各相 + `rehead` 一步 + `decU`（`2m+1`）。 -/
+def evalPolySteps (coeffs : List ℕ) (n : ℕ) : ℕ :=
+  hornerSteps n coeffs.reverse 0 + 1 + TranscodeU.decUSteps (polyEval coeffs n)
+
+/-- **`evalPoly_run`**：系数表按逆序喂、`acc` 从 `0` 起，
+落点是 `hw^{polyEval coeffs n}` 的 `roundOut` 形。 -/
+theorem evalPoly_run (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (hne : coeffs ≠ []) :
+    hornerProc n coeffs.reverse 0 (roundIn 0 n L)
+      = cfH 9 (exitLeft n coeffs.reverse 0 L)
+          (List.replicate (polyEval coeffs n) hw ++ [hz]) := by
+  rw [hornerProc_run]
+  have hne' : coeffs.reverse ≠ [] := by simpa using hne
+  rw [hornerExit_eq n coeffs.reverse 0 L hne', hornerVal_polyEval]
+
+/-- `ΓH` 首格（`[]` 读作空白）。 -/
+def hdH (X : List ΓH) : ΓH := X.headD hz
+
+theorem cfH_eta (L : List ΓH) {X : List ΓH} (hX : X ≠ []) :
+    (⟨0, L, hdH X, X.tail⟩ : Cfg ℕ ΓH) = cfH 0 L X := by
+  cases X with
+  | nil => exact absurd rfl hX
+  | cons a r => rfl
+
+/-- **`evalPoly_exit`**：再走 `decU`（状态先拨回 `0`），出口 `ho^{polyEval} ++ [hz]`
+（`Option Bool` 侧即 `1^m ++ 空白`）。 -/
+theorem evalPoly_exit (coeffs : List ℕ) (n : ℕ) (L : List ΓH) :
+    TranscodeU.decU.run (TranscodeU.decUSteps (polyEval coeffs n))
+        ⟨0, exitLeft n coeffs.reverse 0 L,
+         hdH (List.replicate (polyEval coeffs n) hw ++ [hz]),
+         (List.replicate (polyEval coeffs n) hw ++ [hz]).tail⟩
+      = cfH 4 (exitLeft n coeffs.reverse 0 L)
+          (List.replicate (polyEval coeffs n) ho ++ [hz]) := by
+  rw [cfH_eta (exitLeft n coeffs.reverse 0 L) (by simp)]
+  exact TranscodeU.decU_runL (exitLeft n coeffs.reverse 0 L) (polyEval coeffs n) []
+
+theorem evalPolySteps_eq (coeffs : List ℕ) (n : ℕ) :
+    evalPolySteps coeffs n
+      = hornerSteps n coeffs.reverse 0 + 1 + (2 * polyEval coeffs n + 1) := by
+  simp [evalPolySteps, TranscodeU.decUSteps]
+
+/-! ## 5. 步数对 `q` 度数的依赖（逐轮精确分解） -/
+
+theorem hornerSteps_single (n a c : ℕ) :
+    hornerSteps n [c] a
+      = MulU.mulSteps a n + (2*(a*n+c) + 4) + (2*(a*n+c) + 3) := by
+  show lastRoundSteps a n c = _
+  simp [lastRoundSteps, RoundMove.roundMoveSteps, AddU.addSteps]
+
+theorem hornerSteps_cons (n a c c' : ℕ) (rest : List ℕ) :
+    hornerSteps n (c :: c' :: rest) a
+      = MulU.mulSteps a n + (2*(a*n+c) + 4) + (2*(a*n+c) + 3) + (2*(a*n+c+n) + 4)
+        + hornerSteps n (c' :: rest) (a*n+c) := by
+  show roundSteps a n c + hornerSteps n (c' :: rest) (a*n+c) = _
+  simp [roundSteps, HornerIter.iterStepSteps, RoundMove.roundMoveSteps, AddU.addSteps]
+
+/-! ## 6. 空间（相位级：`space ≤ 入口 space + 步数`） -/
+
+/-- `move` 之后空间最多涨一格。 -/
+theorem move_space_le {Q Γ : Type} (M : TM Q Γ) (s : Q) (l : List Γ) (a : Γ)
+    (r : List Γ) (d : Dir) :
+    (M.move s l a r d).space ≤ l.length + 1 + r.length + 1 := by
+  cases d <;> cases l <;> cases r <;> simp [TM.move, Cfg.space] <;> try omega
+
+/-- 单步空间最多涨一格（`move` 只在越过已写区时新增一格）。 -/
+theorem space_step_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    (M.step c).space ≤ c.space + 1 := by
+  obtain ⟨q, l, a, r⟩ := c
+  by_cases h : M.halted ⟨q, l, a, r⟩
+  · rw [TM.step_of_halted M h]
+    simp [Cfg.space]
+  · rw [TM.step, if_neg h]
+    show (M.move (M.δ q a).1 l (M.δ q a).2.1 r (M.δ q a).2.2).space
+      ≤ l.length + 1 + r.length + 1
+    exact move_space_le M (M.δ q a).1 l (M.δ q a).2.1 r (M.δ q a).2.2
+
+/-- `n` 步空间最多涨 `n` 格。 -/
+theorem space_run_le {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) :
+    ∀ (n : ℕ) (c : Cfg Q Γ), (M.run n c).space ≤ c.space + n
+  | 0, c => by simp [TM.run]
+  | n + 1, c => by
+      rw [TM.run]
+      have h1 := space_run_le M n (M.step c)
+      have h2 := space_step_le M c
+      omega
+
+/-- 全流程空间：`hornerProc` 出口 `space ≤ 入口 space + hornerSteps`。 -/
+theorem hornerProc_space (n : ℕ) : ∀ (cs : List ℕ) (a : ℕ) (X : Cfg ℕ ΓH),
+    (hornerProc n cs a X).space ≤ X.space + hornerSteps n cs a
+  | [], a, X => by simp [hornerProc, hornerSteps]
+  | [c], a, X => by
+      show (AddU.addU.run (AddU.addSteps (a*n) c)
+            ((RoundMove.roundMove c).run (RoundMove.roundMoveSteps (a*n) c)
+              (MulU.mulU.run (MulU.mulSteps a n) X))).space
+          ≤ X.space + lastRoundSteps a n c
+      have h1 := space_run_le MulU.mulU (MulU.mulSteps a n) X
+      have h2 := space_run_le (RoundMove.roundMove c) (RoundMove.roundMoveSteps (a*n) c)
+        (MulU.mulU.run (MulU.mulSteps a n) X)
+      have h3 := space_run_le AddU.addU (AddU.addSteps (a*n) c)
+        ((RoundMove.roundMove c).run (RoundMove.roundMoveSteps (a*n) c)
+          (MulU.mulU.run (MulU.mulSteps a n) X))
+      simp only [lastRoundSteps]
+      omega
+  | c :: c' :: rest, a, X => by
+      show (hornerProc n (c' :: rest) (a*n+c) (HornerIter.iterStep a n c X)).space
+          ≤ X.space + (roundSteps a n c + hornerSteps n (c' :: rest) (a*n+c))
+      have h1 := space_run_le MulU.mulU (MulU.mulSteps a n) X
+      have h2 := space_run_le (RoundMove.roundMove c) (RoundMove.roundMoveSteps (a*n) c)
+        (MulU.mulU.run (MulU.mulSteps a n) X)
+      have h3 := space_run_le AddU.addU (AddU.addSteps (a*n) c)
+        ((RoundMove.roundMove c).run (RoundMove.roundMoveSteps (a*n) c)
+          (MulU.mulU.run (MulU.mulSteps a n) X))
+      have h4 := space_run_le (TmplReemit.tmplReemit n) (RoundMove.roundMoveSteps (a*n+c) n)
+        (AddU.addU.run (AddU.addSteps (a*n) c)
+          ((RoundMove.roundMove c).run (RoundMove.roundMoveSteps (a*n) c)
+            (MulU.mulU.run (MulU.mulSteps a n) X)))
+      have h5 := hornerProc_space n (c' :: rest) (a*n+c) (HornerIter.iterStep a n c X)
+      simp only [roundSteps, HornerIter.iterStepSteps, HornerIter.iterStep] at *
+      omega
+
+/-- 交接一步：只把状态拨到 `0`（带子不动）。 -/
+def rehead (c : Cfg ℕ ΓH) : Cfg ℕ ΓH := ⟨0, c.left, c.head, c.right⟩
+
+/-- **`evalPoly_space`**：全流程（含 `decU`）`space ≤ 入口 space + evalPolySteps`。 -/
+theorem evalPoly_space (coeffs : List ℕ) (n : ℕ) (L : List ΓH) :
+    (TranscodeU.decU.run (TranscodeU.decUSteps (polyEval coeffs n))
+        (rehead (hornerProc n coeffs.reverse 0 (roundIn 0 n L)))).space
+      ≤ (roundIn 0 n L).space + evalPolySteps coeffs n := by
+  have h1 := hornerProc_space n coeffs.reverse 0 (roundIn 0 n L)
+  have h2 := space_run_le TranscodeU.decU (TranscodeU.decUSteps (polyEval coeffs n))
+    (rehead (hornerProc n coeffs.reverse 0 (roundIn 0 n L)))
+  have h3 : (rehead (hornerProc n coeffs.reverse 0 (roundIn 0 n L))).space
+      = (hornerProc n coeffs.reverse 0 (roundIn 0 n L)).space := rfl
+  show _ ≤ (roundIn 0 n L).space
+      + (hornerSteps n coeffs.reverse 0 + 1 + TranscodeU.decUSteps (polyEval coeffs n))
+  omega
+
+/-! ## 7. `mOf`：`x ↦ q.eval x.length` -/
+
+/-- 系数表 → 多项式（Horner 形状）。 -/
+noncomputable def toPoly (coeffs : List ℕ) : Polynomial ℕ :=
+  coeffs.foldr (fun c acc => acc * Polynomial.X + Polynomial.C c) 0
+
+/-- **`toPoly_eval`**：多项式的取值 = `polyEval`（同一 Horner 语义）。 -/
+theorem toPoly_eval (coeffs : List ℕ) (n : ℕ) : (toPoly coeffs).eval n = polyEval coeffs n := by
+  induction coeffs with
+  | nil => simp [toPoly, polyEval]
+  | cons c cs ih =>
+      show ((toPoly cs * Polynomial.X + Polynomial.C c).eval n) = _
+      rw [Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
+      rw [ih, polyEval_cons]
+
+/-- **`mOf`**：L18 `unaryPrinter_ready` 里要被替换的那个 `mOf`。 -/
+def mOf (q : Polynomial ℕ) : List Bool → ℕ := fun x => q.eval x.length
+
+/-- **`mOf_eval`**：`mOf` 用 `q.eval`，在系数表 `coeffs` 上就是本机的 `polyEval`。 -/
+theorem mOf_eval (coeffs : List ℕ) :
+    mOf (toPoly coeffs) = fun x : List Bool => polyEval coeffs x.length := by
+  funext x
+  exact toPoly_eval coeffs x.length
+
+/-- **出口带形（对 `encInputTM` 的对接）**：`m = polyEval coeffs n`；出口右带
+`ho^m ++ hz :: []`、读头压块首、左带只有空白前缀。这正是 `encInputTM m tab`
+（`writeTM`：右扫擦除 ▸ 回走 ▸ 写 `W` 右回）入口所需的形状：擦除相只往右、
+回走恰好 `|x|` 步，左带空白不影响。 -/
+theorem evalPoly_exit_shape (coeffs : List ℕ) (n : ℕ) (L : List ΓH) :
+    ∃ m : ℕ, m = polyEval coeffs n ∧
+      TranscodeU.decU.run (TranscodeU.decUSteps m)
+          ⟨0, exitLeft n coeffs.reverse 0 L,
+           hdH (List.replicate m hw ++ [hz]),
+           (List.replicate m hw ++ [hz]).tail⟩
+        = cfH 4 (exitLeft n coeffs.reverse 0 L) (List.replicate m ho ++ [hz]) := by
+  refine ⟨polyEval coeffs n, rfl, ?_⟩
+  exact evalPoly_exit coeffs n L
+
+end EvalPolyChain
+end PvsNP
+
+#print axioms PvsNP.EvalPolyChain.dupSeg_run
+#print axioms PvsNP.EvalPolyChain.dupSeg_count
+#print axioms PvsNP.EvalPolyChain.mulUnary_run
+#print axioms PvsNP.EvalPolyChain.mulAdd_steps_linear
+#print axioms PvsNP.EvalPolyChain.hornerVal_polyEval
+#print axioms PvsNP.EvalPolyChain.hornerProc_run
+#print axioms PvsNP.EvalPolyChain.hornerExit_eq
+#print axioms PvsNP.EvalPolyChain.evalPoly_run
+#print axioms PvsNP.EvalPolyChain.evalPoly_exit
+#print axioms PvsNP.EvalPolyChain.evalPolySteps_eq
+#print axioms PvsNP.EvalPolyChain.hornerSteps_single
+#print axioms PvsNP.EvalPolyChain.hornerSteps_cons
+#print axioms PvsNP.EvalPolyChain.space_run_le
+#print axioms PvsNP.EvalPolyChain.evalPoly_space
+#print axioms PvsNP.EvalPolyChain.toPoly_eval
+#print axioms PvsNP.EvalPolyChain.mOf_eval
