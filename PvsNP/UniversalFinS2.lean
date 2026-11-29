@@ -304,5 +304,379 @@ theorem fixedEnc_length (c : Code) (w : ℕ) (hfit : PadFits w c)
   rw [List.length_append, padN_length w c.header h1, header_length,
     padRows_length w c.rows c.m hlen h2 h3]
 
+/-! ## §2 取指机 `fetchTM`：项相位（按 `a` 数着跳）
+
+带上看码：**项 = 3 个定宽段（`3w` 格）**，项与项之间**一格空白 `none`**。
+机器状态：`3+i` = 「还剩 `i` 项要跳、头正好在某项首格」，`1` = 接受，`2` = 拒绝。
+-/
+
+/-- 一个定宽表项在带上的 `3w` 格。 -/
+def itemCells (w : ℕ) (e : Ent) : List (Option Bool) := (padEnt w e).map some
+
+theorem itemCells_length (w : ℕ) (e : Ent) (h : EntFits w e) : (itemCells w e).length = 3 * w := by
+  unfold itemCells
+  rw [List.length_map, padEnt_length w e h]
+
+/-- 项串：每项后跟一格空白。 -/
+def itemsCells (w : ℕ) (items : List Ent) : List (Option Bool) :=
+  (items.map (fun e => itemCells w e ++ [none])).flatten
+
+theorem itemsCells_cons (w : ℕ) (e : Ent) (es : List Ent) :
+    itemsCells w (e :: es) = itemCells w e ++ none :: itemsCells w es := by
+  simp [itemsCells, List.append_assoc]
+
+/-- **项相位取指机**（状态数 `2m+27`；实际只用到 `m+4` 个）。 -/
+def fetchTM (m : ℕ) : TM (Fin (2 * m + 27)) (Option Bool) where
+  start := ⟨3, by omega⟩
+  accept := ⟨1, by omega⟩
+  reject := ⟨2, by omega⟩
+  blank := none
+  inp := some
+  δ := fun q a =>
+    let i : ℕ := (q : ℕ)
+    if h : 3 ≤ i ∧ i ≤ 3 + m then
+      if i = 3 then (⟨1, by omega⟩, a, Dir.stay)
+      else
+        match a with
+        | none => (⟨3 + (i - 3 - 1), by omega⟩, a, Dir.right)
+        | some _ => (⟨i, by omega⟩, a, Dir.right)
+    else (⟨2, by omega⟩, a, Dir.stay)
+
+/-- 状态数账：活状态 `m+4` 个，装进 `2m+27` 个状态里。 -/
+theorem fetchTM_usedStates (m : ℕ) : m + 4 ≤ 2 * m + 27 := by omega
+
+/-! ### §2.1 单步的三个形态 -/
+
+/-- `δ` 在「走路」状态：读到 `some` 就右移、状态不变。 -/
+theorem fetchTM_delta_some {m i : ℕ} (hi4 : 4 ≤ i) (him : i ≤ 3 + m) (b : Bool) :
+    (fetchTM m).δ ⟨i, by omega⟩ (some b) = (⟨i, by omega⟩, some b, Dir.right) := by
+  have h3m : 3 ≤ i ∧ i ≤ 3 + m := ⟨by omega, him⟩
+  simp only [fetchTM]
+  rw [dite_eq_left h3m]
+  rw [if_neg (show i ≠ 3 by omega)]
+
+/-- 走一格（读到 `some`，状态不变，右移）。 -/
+theorem step_some {m i : ℕ} (hi4 : 4 ≤ i) (him : i ≤ 3 + m) (b : Bool)
+    (l : List (Option Bool)) (c' : Option Bool) (r' : List (Option Bool)) :
+    (fetchTM m).step ⟨⟨i, by omega⟩, l, some b, c' :: r'⟩
+      = ⟨⟨i, by omega⟩, some b :: l, c', r'⟩ := by
+  have hh : ¬ (fetchTM m).halted ⟨⟨i, by omega⟩, l, some b, c' :: r'⟩ := by
+    simp only [TM.halted, fetchTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [if_neg hh, fetchTM_delta_some hi4 him b]
+  simp only [TM.move]
+
+/-- `δ` 在「跨空白」状态：读 `none` 降一格、右移。 -/
+theorem fetchTM_delta_none {m k : ℕ} (hk : 1 ≤ k) (hkm : k ≤ m) :
+    (fetchTM m).δ ⟨3 + k, by omega⟩ (none : Option Bool)
+      = (⟨3 + (k - 1), by omega⟩, none, Dir.right) := by
+  have h3m : 3 ≤ 3 + k ∧ 3 + k ≤ 3 + m := ⟨by omega, by omega⟩
+  simp only [fetchTM]
+  rw [dite_eq_left h3m]
+  rw [if_neg (show 3 + k ≠ 3 by omega)]
+  refine Prod.ext (Fin.ext ?_) rfl
+  simp
+
+/-- 跨过项间空白（`k ≥ 1`：状态 `3+k` 降成 `3+(k-1)`，右移）。 -/
+theorem step_none {m k : ℕ} (hk : 1 ≤ k) (hkm : k ≤ m)
+    (l : List (Option Bool)) (c' : Option Bool) (r' : List (Option Bool)) :
+    (fetchTM m).step ⟨⟨3 + k, by omega⟩, l, none, c' :: r'⟩
+      = ⟨⟨3 + (k - 1), by omega⟩, none :: l, c', r'⟩ := by
+  have hh : ¬ (fetchTM m).halted ⟨⟨3 + k, by omega⟩, l, none, c' :: r'⟩ := by
+    simp only [TM.halted, fetchTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [if_neg hh, fetchTM_delta_none hk hkm]
+  simp only [TM.move]
+
+/-- 零项剩余（状态 3）：就地接受。 -/
+theorem step_accept (m : ℕ) (l : List (Option Bool)) (a : Option Bool)
+    (r : List (Option Bool)) :
+    (fetchTM m).step ⟨⟨3, by omega⟩, l, a, r⟩ = ⟨⟨1, by omega⟩, l, a, r⟩ := by
+  have hh : ¬ (fetchTM m).halted ⟨⟨3, by omega⟩, l, a, r⟩ := by
+    simp only [TM.halted, fetchTM, Fin.mk.injEq]
+    omega
+  have h3m : 3 ≤ 3 ∧ 3 ≤ 3 + m := ⟨by omega, by omega⟩
+  have hδ : (fetchTM m).δ ⟨3, by omega⟩ a = (⟨1, by omega⟩, a, Dir.stay) := by
+    cases a with
+    | none =>
+        simp only [fetchTM]
+        rw [dite_eq_left h3m]
+        simp
+    | some b =>
+        simp only [fetchTM]
+        rw [dite_eq_left h3m]
+        simp
+  unfold TM.step
+  rw [if_neg hh, hδ]
+  rfl
+
+/-- 接受态是停机态，不再动。 -/
+theorem run_accept (m : ℕ) (n : ℕ) (l : List (Option Bool)) (a : Option Bool)
+    (r : List (Option Bool)) :
+    (fetchTM m).run n ⟨⟨1, by omega⟩, l, a, r⟩ = ⟨⟨1, by omega⟩, l, a, r⟩ :=
+  TM.run_of_halted _ (Or.inl rfl) n
+
+/-! ### §2.2 走位：在 `some` 串上走到下一个空白 -/
+
+theorem walk_some_go (m i : ℕ) (hi4 : 4 ≤ i) (him : i ≤ 3 + m) (b : Bool) :
+    ∀ (bs : List Bool) (l : List (Option Bool)) (rest : List (Option Bool)),
+    (fetchTM m).run (bs.length + 1) ⟨⟨i, by omega⟩, l, some b, bs.map some ++ none :: rest⟩
+      = ⟨⟨i, by omega⟩, (b :: bs).reverse.map some ++ l, none, rest⟩
+  | [], l, rest => by
+      rw [show ([].length + 1 : ℕ) = 1 from rfl]
+      rw [show (fetchTM m).run 1 ⟨⟨i, by omega⟩, l, some b, ([].map some : List (Option Bool)) ++ none :: rest⟩
+            = (fetchTM m).step ⟨⟨i, by omega⟩, l, some b, none :: rest⟩ from rfl]
+      rw [step_some hi4 him b l none rest]
+      rfl
+  | c :: cs, l, rest => by
+      rw [show (c :: cs).length + 1 = (cs.length + 1) + 1 from rfl]
+      rw [show (fetchTM m).run ((cs.length + 1) + 1)
+            ⟨⟨i, by omega⟩, l, some b, (c :: cs).map some ++ none :: rest⟩
+          = (fetchTM m).run (cs.length + 1)
+              ((fetchTM m).step ⟨⟨i, by omega⟩, l, some b, (c :: cs).map some ++ none :: rest⟩)
+          from rfl]
+      rw [show (c :: cs).map some ++ none :: rest = some c :: (cs.map some ++ none :: rest) from rfl]
+      rw [step_some hi4 him b l (some c) (cs.map some ++ none :: rest)]
+      rw [walk_some_go m i hi4 him c cs (some b :: l) rest]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-! ### §2.3 跳一项（走到下一项首格） -/
+
+theorem padEnt_length_of_cons {w : ℕ} {e : Ent} {b : Bool} {bs : List Bool}
+    (hb : padEnt w e = b :: bs) (h : EntFits w e) : bs.length + 2 = 3 * w + 1 := by
+  have hlen := padEnt_length w e h
+  rw [hb] at hlen
+  simp at hlen
+  omega
+
+theorem skipOne_go (m k w : ℕ) (hk : 1 ≤ k) (hkm : k ≤ m) (e : Ent) (he : EntFits w e)
+    (b : Bool) (bs : List Bool) (hb : padEnt w e = b :: bs)
+    (l : List (Option Bool)) (c' : Option Bool) (r' : List (Option Bool)) :
+    (fetchTM m).run (3 * w + 1)
+      ⟨⟨3 + k, by omega⟩, l, some b, bs.map some ++ none :: c' :: r'⟩
+      = ⟨⟨3 + (k - 1), by omega⟩, none :: (b :: bs).reverse.map some ++ l, c', r'⟩ := by
+  rw [← padEnt_length_of_cons hb he]
+  rw [show bs.length + 2 = (bs.length + 1) + 1 from rfl]
+  rw [TM.run_add, walk_some_go m (3 + k) (by omega) (by omega) b bs l (c' :: r')]
+  rw [show (fetchTM m).run 1 ⟨⟨3 + k, by omega⟩, (b :: bs).reverse.map some ++ l, none, c' :: r'⟩
+        = (fetchTM m).step ⟨⟨3 + k, by omega⟩, (b :: bs).reverse.map some ++ l, none, c' :: r'⟩
+        from rfl]
+  rw [step_none hk hkm]
+  simp only [List.cons_append]
+
+/-! ### §2.4 按 `a` 数着跳 `a` 项 -/
+
+theorem skipItems_go (m : ℕ) :
+    ∀ (a : ℕ) (ha : a ≤ m) (w : ℕ) (items : List Ent) (hfit : ∀ e ∈ items, EntFits w e),
+    a < items.length →
+    ∀ (l : List (Option Bool)) (c : Option Bool) (r : List (Option Bool)),
+    itemsCells w items = c :: r →
+    ∃ (c' : Option Bool) (r' : List (Option Bool)),
+      itemsCells w (items.drop a) = c' :: r' ∧
+      (fetchTM m).run (a * (3 * w + 1) + 1) ⟨⟨3 + a, by omega⟩, l, c, r⟩
+        = ⟨⟨1, by omega⟩, (itemsCells w (items.take a)).reverse ++ l, c', r'⟩
+  | 0, _, w, items, _, _, l, c, r, hcells => by
+      refine ⟨c, r, by simpa using hcells, ?_⟩
+      have htake : itemsCells w (items.take 0) = ([] : List (Option Bool)) := by
+        simp [itemsCells]
+      rw [htake]
+      simp only [List.reverse_nil, List.nil_append, Nat.zero_mul, Nat.zero_add]
+      rw [show (fetchTM m).run 1 ⟨⟨3, by omega⟩, l, c, r⟩
+            = (fetchTM m).step ⟨⟨3, by omega⟩, l, c, r⟩ from rfl, step_accept]
+  | a + 1, ha, w, items, hfit, hlen, l, c, r, hcells => by
+      obtain ⟨e, es, rfl⟩ : ∃ e es, items = e :: es := by
+        cases items with
+        | nil => simp at hlen
+        | cons e es => exact ⟨e, es, rfl⟩
+      have hlen' : a < es.length := by simpa using hlen
+      obtain ⟨e2, es2, rfl⟩ : ∃ e2 es2, es = e2 :: es2 := by
+        cases es with
+        | nil => simp at hlen'
+        | cons e2 es2 => exact ⟨e2, es2, rfl⟩
+      have he : EntFits w e := hfit e (by simp)
+      obtain ⟨b, bs, hb⟩ : ∃ b bs, padEnt w e = b :: bs :=
+        ⟨true, _, padEnt_cons w e⟩
+      obtain ⟨b2, bs2, hb2⟩ : ∃ b2 bs2, padEnt w e2 = b2 :: bs2 :=
+        ⟨true, _, padEnt_cons w e2⟩
+      rw [itemsCells_cons] at hcells
+      have hc1 : itemsCells w (e2 :: es2)
+          = some b2 :: (bs2.map some ++ none :: itemsCells w es2) := by
+        rw [itemsCells_cons]
+        unfold itemCells
+        rw [hb2, List.map_cons]
+        rfl
+      have hsplit : itemCells w e ++ none :: (some b2 :: (bs2.map some ++ none :: itemsCells w es2))
+          = some b :: (bs.map some ++ none :: some b2 :: (bs2.map some ++ none :: itemsCells w es2)) := by
+        unfold itemCells
+        rw [hb, List.map_cons]
+        rfl
+      have hcr : c :: r = some b :: (bs.map some ++ none :: some b2
+          :: (bs2.map some ++ none :: itemsCells w es2)) := by
+        rw [← hcells, hc1]
+        exact hsplit
+      simp only [List.cons.injEq] at hcr
+      obtain ⟨rfl, rfl⟩ := hcr
+      -- 第一相位：跳掉项 `e`
+      have h1 : (fetchTM m).run (3 * w + 1) ⟨⟨3 + (a + 1), by omega⟩, l, some b,
+            bs.map some ++ none :: some b2 :: (bs2.map some ++ none :: itemsCells w es2)⟩
+          = ⟨⟨3 + a, by omega⟩, none :: (b :: bs).reverse.map some ++ l,
+              some b2, bs2.map some ++ none :: itemsCells w es2⟩ :=
+        skipOne_go m (a + 1) w (by omega) (by omega) e he b bs hb l
+          (some b2) (bs2.map some ++ none :: itemsCells w es2)
+      -- 第二相位：归纳（`a < es.length`）
+      obtain ⟨c', r', hdrop, hrun⟩ := skipItems_go m a (by omega) w (e2 :: es2)
+        (fun x hx => hfit x (by simp [hx])) hlen'
+        (none :: (b :: bs).reverse.map some ++ l) (some b2)
+        (bs2.map some ++ none :: itemsCells w es2) hc1
+      refine ⟨c', r', ?_, ?_⟩
+      · rw [show (e :: e2 :: es2).drop (a + 1) = (e2 :: es2).drop a from rfl]; exact hdrop
+      · rw [show (a + 1) * (3 * w + 1) + 1 = (3 * w + 1) + (a * (3 * w + 1) + 1) from by ring]
+        rw [TM.run_add, h1, hrun]
+        simp only [List.take_succ_cons, itemsCells_cons, List.reverse_append, List.reverse_cons,
+          List.singleton_append, List.append_assoc, itemCells, hb, List.map_cons,
+          List.map_reverse, List.map_append, List.map_nil]
+
+/-! ### §2.5 主定理：`fetchTM_run`（走 `a` 项、停在目标项首格） -/
+
+/-- **取指机主定理**：从某项串首格出发、状态 `3+a`，走 `a·(3w+1)+1` 步后停在第 `a` 项首格。 -/
+theorem fetchTM_run (m : ℕ) (a : ℕ) (ha : a ≤ m) (w : ℕ) (items : List Ent)
+    (hfit : ∀ e ∈ items, EntFits w e) (hlen : a < items.length)
+    (l : List (Option Bool)) (c : Option Bool) (r : List (Option Bool))
+    (hcells : itemsCells w items = c :: r) :
+    ∃ (c' : Option Bool) (r' : List (Option Bool)),
+      itemsCells w (items.drop a) = c' :: r' ∧
+      (fetchTM m).run (a * (3 * w + 1) + 1) ⟨⟨3 + a, by omega⟩, l, c, r⟩
+        = ⟨⟨1, by omega⟩, (itemsCells w (items.take a)).reverse ++ l, c', r'⟩ :=
+  skipItems_go m a ha w items hfit hlen l c r hcells
+
+theorem itemsCells_append (w : ℕ) (l1 l2 : List Ent) :
+    itemsCells w (l1 ++ l2) = itemsCells w l1 ++ itemsCells w l2 := by
+  simp [itemsCells, List.map_append, List.flatten_append]
+
+theorem itemsCells_take_drop (w : ℕ) (items : List Ent) (a : ℕ) :
+    itemsCells w (items.take a) ++ itemsCells w (items.drop a) = itemsCells w items := by
+  rw [← itemsCells_append, List.take_append_drop]
+
+/-- 项串的格数：每项 `3w` 格 + 一格空白。 -/
+theorem itemsCells_length (w : ℕ) (items : List Ent) (h : ∀ e ∈ items, EntFits w e) :
+    (itemsCells w items).length = items.length * (3 * w + 1) := by
+  induction items with
+  | nil => simp [itemsCells]
+  | cons e es ih =>
+      rw [itemsCells_cons, List.length_append, List.length_cons,
+        itemCells_length w e (h e (by simp)), ih (fun x hx => h x (by simp [hx])),
+        List.length_cons]
+      ring
+
+/-- **步数账本**：`a·(3w+1)+1 = |走过的格| + 1`。 -/
+theorem fetchTM_steps_eq (m a w : ℕ) (items : List Ent) (hfit : ∀ e ∈ items, EntFits w e)
+    (hlen : a ≤ items.length) :
+    a * (3 * w + 1) + 1 = (itemsCells w (items.take a)).length + 1 := by
+  rw [itemsCells_length w (items.take a)
+    (fun e he => hfit e (List.mem_of_mem_take he)), List.length_take,
+    Nat.min_eq_left hlen]
+
+/-- **空间账本**：跑完的「已记录宽度」≤ `|左带| + |整个项串|`。 -/
+theorem fetchTM_space_le (m : ℕ) (a : ℕ) (ha : a ≤ m) (w : ℕ) (items : List Ent)
+    (hfit : ∀ e ∈ items, EntFits w e) (hlen : a < items.length)
+    (l : List (Option Bool)) (c : Option Bool) (r : List (Option Bool))
+    (hcells : itemsCells w items = c :: r) :
+    ∃ (c' : Option Bool) (r' : List (Option Bool)),
+      PvsNP.UniversalSim.Cfg.width
+        ((fetchTM m).run (a * (3 * w + 1) + 1) ⟨⟨3 + a, by omega⟩, l, c, r⟩)
+        ≤ l.length + (itemsCells w items).length := by
+  obtain ⟨c', r', hdrop, hrun⟩ := fetchTM_run m a ha w items hfit hlen l c r hcells
+  refine ⟨c', r', ?_⟩
+  have hw : PvsNP.UniversalSim.Cfg.width
+      ((fetchTM m).run (a * (3 * w + 1) + 1) ⟨⟨3 + a, by omega⟩, l, c, r⟩)
+      = (itemsCells w (items.take a)).length + l.length + r'.length := by
+    rw [hrun, PvsNP.UniversalSim.Cfg.width, List.length_append, List.length_reverse]
+  rw [hw]
+  have h1 : (itemsCells w (items.take a)).length + (itemsCells w (items.drop a)).length
+      = (itemsCells w items).length := by
+    rw [← List.length_append, itemsCells_take_drop]
+  have h2 : r'.length + 1 = (itemsCells w (items.drop a)).length := by
+    rw [hdrop, List.length_cons]
+  omega
+
+/-! ### §2.6 语义：停在目标项首格后，定宽解码器读出的就是 `entryOf M q a` -/
+
+/-- 把 `Option Bool` 带子还原成位串（`none → false`，只在码区用，那里没有空白）。 -/
+def deOption (l : List (Option Bool)) : List Bool := l.map (fun o => o.getD false)
+
+theorem deOption_map_some : ∀ (l : List Bool), deOption (l.map some) = l
+  | [] => rfl
+  | b :: bs => by
+      change (some b).getD false :: deOption (bs.map some) = b :: bs
+      rw [deOption_map_some bs]
+      rfl
+
+theorem deOption_itemCells (w : ℕ) (e : Ent) : deOption (itemCells w e) = padEnt w e :=
+  deOption_map_some _
+
+theorem deOption_append (l1 l2 : List (Option Bool)) :
+    deOption (l1 ++ l2) = deOption l1 ++ deOption l2 := List.map_append ..
+
+/-- 项串 → 位串 = 各定宽表项首尾相接（空白变 `false`）。 -/
+theorem deOption_itemsCells_cons (w : ℕ) (e : Ent) (es : List Ent) :
+    deOption (itemsCells w (e :: es)) = padEnt w e ++ false :: deOption (itemsCells w es) := by
+  rw [itemsCells_cons, deOption_append, deOption_itemCells]
+  rfl
+
+/-- **停在项 `a` 的首格时，定宽解码器读出的就是 `items[a]`。 -/
+theorem itemsCells_readEntW (w : ℕ) (items : List Ent) (hfit : ∀ e ∈ items, EntFits w e)
+    (a : ℕ) (ha : a < items.length) :
+    readEntW w (deOption (itemsCells w (items.drop a)))
+      = some (items.get ⟨a, ha⟩, false :: deOption (itemsCells w (items.drop (a + 1)))) := by
+  rw [List.drop_eq_getElem_cons ha, deOption_itemsCells_cons]
+  rw [readEntW_padEnt w _ (hfit _ (List.getElem_mem ha))]
+  rfl
+
+/-! ### §2.7 接到真机上：行 `q` 的项串 -/
+
+/-- 行 `q` 的项串（`m` 项，`q` 行的整行）。 -/
+def rowItems {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) : List Ent :=
+  List.ofFn fun a : Fin m => entryOf M q a
+
+theorem rowItems_length {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) :
+    (rowItems M q).length = m := List.length_ofFn
+
+theorem rowItems_get {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (a : Fin m) :
+    (rowItems M q).get ⟨(a : ℕ), by rw [rowItems_length]; exact a.isLt⟩ = entryOf M q a :=
+  List.getElem_ofFn ..
+
+theorem rowItems_fits {k m : ℕ} (M : TM (Fin k) (Fin m)) (q : Fin k) (w : ℕ)
+    (hw1 : k + 1 < w) (hw2 : m + 1 < w) (hw3 : 3 < w) :
+    ∀ e ∈ rowItems M q, EntFits w e := by
+  intro e he
+  obtain ⟨a, rfl⟩ := List.mem_ofFn.mp he
+  obtain ⟨h1, h2, h3⟩ := entryOf_bounds M q a
+  exact ⟨by omega, by omega, by omega⟩
+
+/-- **`fetchTM_run` 的真机版**：行 `q` 的项串上，走 `a` 项，停在 `entryOf M q a` 的首格。 -/
+theorem fetchTM_run_codeOf {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ)
+    (hw1 : k + 1 < w) (hw2 : m + 1 < w) (hw3 : 3 < w) (q : Fin k) (a : Fin m)
+    (l : List (Option Bool)) (c : Option Bool) (r : List (Option Bool))
+    (hcells : itemsCells w (rowItems M q) = c :: r) :
+    ∃ (c' : Option Bool) (r' : List (Option Bool)),
+      itemsCells w ((rowItems M q).drop (a : ℕ)) = c' :: r' ∧
+      (fetchTM m).run ((a : ℕ) * (3 * w + 1) + 1)
+          ⟨⟨3 + (a : ℕ), by omega⟩, l, c, r⟩
+        = ⟨⟨1, by omega⟩, (itemsCells w ((rowItems M q).take (a : ℕ))).reverse ++ l, c', r'⟩ :=
+  fetchTM_run m (a : ℕ) (by have := a.isLt; omega) w (rowItems M q)
+    (rowItems_fits M q w hw1 hw2 hw3) (by rw [rowItems_length]; exact a.isLt) l c r hcells
+
+/-- **取指的语义**（`q a → entryOf M q a`）：机器停下的位置，定宽解码器读出的正是该表项。 -/
+theorem fetchTM_entry {k m : ℕ} (M : TM (Fin k) (Fin m)) (w : ℕ)
+    (hw1 : k + 1 < w) (hw2 : m + 1 < w) (hw3 : 3 < w) (q : Fin k) (a : Fin m) :
+    readEntW w (deOption (itemsCells w ((rowItems M q).drop (a : ℕ))))
+      = some (entryOf M q a,
+          false :: deOption (itemsCells w ((rowItems M q).drop ((a : ℕ) + 1)))) := by
+  rw [itemsCells_readEntW w (rowItems M q) (rowItems_fits M q w hw1 hw2 hw3) (a : ℕ)
+    (by simpa [rowItems_length] using a.isLt)]
+  rw [rowItems_get]
+
 end UnivFinS2
 end PvsNP
