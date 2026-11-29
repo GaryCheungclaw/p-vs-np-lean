@@ -482,3 +482,16 @@ decide 小例 n=1,t=0（6步→0^3）/ n=1,t=1（16步→0^5）。
 公理：zone2_not_halted_inr/zone_empty_lands/chainSteps_eq [propext]；zone_empty_nh [propext,Quot.sound]；seam_zone_enum 无公理；其余 [propext,Classical.choice,Quot.sound]。
 需先补 olean：lake env lean -o .lake/build/lib/lean/PvsNP/ZoneControl2.olean PvsNP/ZoneControl2.lean（EXIT=0）。
 剩余（非阻塞）：1) zoneTM2 全趟严格 noHalt 需重放 round_nh/all_nh（~100-130 行）；2) n=0 时 A 段接不上（无第一个 1），走 zone_empty_run2 独立腿；3) C 段只到入口等式，枚举本体在 EnumLoop 已有。
+
+--- T15 (2026-11-29) HSemAssembly.lean ---
+PvsNP/HSemAssembly.lean（新文件，未改已存在 .lean）：hsem 骨架装配。
+新证：run_succ_eq_step（零公理）、run_eq_of_step_eq（逐点 step 相等⇒run 相等，零公理）、
+seam_chain_loop（链落点带子+状态重贴 = 环起点，0 步，仅 propext；用 EnumLoop.homeT_state）、
+loop_state_at_budget（LoopBudget b m := (2^m-1)*(b+2m+7)+b+1+(m+1) 步时 state=accept ↔ LoopSem，引 loop_some_reject_accepts+loop_none+run_of_halted）。
+反例：chainFits_X_false（q=X 链造不出）、chainFits_X_add_one_false（q=X+1）—— 链只给 m=n+2(t+1)。
+装配：DeviceLayer（M + 编码关系 sim + 轨迹同步 + 接受保持 + T=Tp+LoopBudget）→ hdev_of_device_layer → hsem_of_device : DeviceLayer → hflip → HSem；enumSem_of_device 走 hsem_iff_enumSem。
+唯一缺口 = DeviceLayer（三小件：内容无关前缀 x↦1^n ~80-120 行；数值拟合 q.eval n=n+2(t+1)（通吃需 EvalPolyTM materialize）；分段 δ + codec ~80-100 行）。
+类型硬事实：hsem 的 M:TM (Fin k) (Fin K) 与环的 Cfg (Qb⊕Fin6) (Option Bool) 不可逐字相等 ⇒ 必须带 sim（CfgCodec 家族）。
+验证 lake env lean PvsNP/HSemAssembly.lean → EXIT=0，零 sorry/admit。
+公理：run_succ_eq_step/run_eq_of_step_eq 无；seam_chain_loop [propext]；其余 ⊆ [propext,Classical.choice,Quot.sound]。
+需先补 olean：lake env lean -o .lake/build/lib/lean/PvsNP/ChainWire.olean PvsNP/ChainWire.lean（EXIT=0）。
