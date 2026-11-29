@@ -380,10 +380,80 @@ theorem no_single_D_suffices : ¬ ∃ D : ℕ, ∀ (s : SpaceDecider) (z : List 
   obtain ⟨s, z, hz, hlt⟩ := no_fixed_budget_faithful D
   exact absurd (hD s z hz) (by omega)
 
+/-! ## 6. 独立性：`hsem` **不能**由 `hspace` / `hstep` / `hhalt` 推出
+
+反例机：1 状态 1 字母、`start = accept`、一步不动就停（`acceptTM`）。
+它的三条账全部平凡成立（`sp := C 1 + X`、`tp := 0`、`T := 0`），
+但只要内层 OTM 是「一律拒绝」的那台（`enumDecider j = ⟨2,3,rejectOTM,0⟩`），
+`sliceLang j q = ∅`，于是 `hsem` 必假（`[]` 是反例）。
+
+⇒ `hsem` 是真数学内容，不是其余三条的推论。 -/
+
+/-- 一律接受的 1 状态 1 字母机器：`start = accept`，停下来不动。 -/
+def acceptTM : TM (Fin 1) (Fin 1) where
+  start := 0
+  accept := 0
+  reject := 0
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (0, 0, Dir.stay)
+
+theorem acceptTM_init_state (x : List Bool) : (acceptTM.init x).state = acceptTM.accept := by
+  cases x <;> rfl
+
+/-- 内层 OTM 一律拒绝 ⇒ `sliceLang` 为空。 -/
+theorem sliceLang_reject_eq_empty (j : ℕ) (q : ℕ[X])
+    (hj : enumDecider j = ⟨2, 3, rejectOTM, 0⟩) : sliceLang j q = ∅ := by
+  have hrel := relativeLang_reject_eq_empty j hj
+  ext x
+  rw [mem_sliceLang_iff_exists_relative]
+  constructor
+  · rintro ⟨y, -, hy⟩
+    rw [hrel] at hy
+    exact hy
+  · intro h
+    exact absurd h (by simp)
+
+/-- **独立性定理**：三条账可同时成立，而 `hsem` 假。 -/
+theorem hsem_not_implied (j : ℕ) (q : ℕ[X])
+    (hj : enumDecider j = ⟨2, 3, rejectOTM, 0⟩) :
+    ∃ (k K : ℕ) (M : TM (Fin k) (Fin K)) (sp tp : ℕ[X]) (T : List Bool → ℕ),
+      1 ≤ k ∧ 1 ≤ K ∧
+      (∀ x, ∀ i ≤ T x, (M.run i (M.init x)).space ≤ sp.eval x.length) ∧
+      (∀ x, T x ≤ tp.eval x.length) ∧
+      (∀ x, M.halted (M.run (T x) (M.init x))) ∧
+      ¬ HSem j q M T := by
+  refine ⟨1, 1, acceptTM, Polynomial.C 1 + Polynomial.X, 0, fun _ => 0,
+    le_refl 1, le_refl 1, ?_, ?_, ?_, ?_⟩
+  · intro x i hi
+    have hi0 : i = 0 := by
+      have hiz : i ≤ 0 := hi
+      omega
+    subst hi0
+    have h1 : (acceptTM.init x).space ≤ x.length + 1 := by
+      cases x with
+      | nil => simp [TM.init, Cfg.space]
+      | cons b bs => simp [TM.init, Cfg.space]; omega
+    have he : (Polynomial.C 1 + Polynomial.X).eval x.length = 1 + x.length := by
+      simp [Polynomial.eval_add]
+    rw [he]
+    show (acceptTM.init x).space ≤ 1 + x.length
+    omega
+  · intro x
+    show 0 ≤ (0 : ℕ[X]).eval x.length
+    simp
+  · intro x
+    exact Or.inl (acceptTM_init_state x)
+  · intro hsem
+    have hempty : sliceLang j q = ∅ := sliceLang_reject_eq_empty j q hj
+    have hmem : ([] : List Bool) ∈ sliceLang j q := (hsem []).1 (acceptTM_init_state [])
+    rw [hempty] at hmem
+    exact hmem
+
 end SelfRefSem
 end PvsNP
 
-/-! ## 6. 公理审计 -/
+/-! ## 7. 公理审计 -/
 
 #print axioms PvsNP.SelfRefSem.mem_sliceLang_iff_exists_otm
 #print axioms PvsNP.SelfRefSem.hsem_iff_enumSem
@@ -401,3 +471,5 @@ end PvsNP
 #print axioms PvsNP.SelfRefSem.trunc_not_faithful
 #print axioms PvsNP.SelfRefSem.no_fixed_budget_faithful
 #print axioms PvsNP.SelfRefSem.no_single_D_suffices
+#print axioms PvsNP.SelfRefSem.sliceLang_reject_eq_empty
+#print axioms PvsNP.SelfRefSem.hsem_not_implied
