@@ -458,5 +458,18 @@ theorem simStepTape {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
   rw [show decSym (entryOf U q a).sym
       = e3 ⟨(entryOf U q a).sym, (entryOf_bounds U q a).2.1⟩ from decSym_fin3 _]
 
+/-- 同一件事的直接写法：非停机时 `stepByEntry = M.step`（S3 `stepByEntry_eq`），
+于是「五趟之后解码出来的配置 = 被模拟机跑了一步」。 -/
+theorem simStepTape_step {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (w d : ℕ) (hif : EntFits w (entryOf U q a)) (hw : 2 ≤ w)
+    (hd : 5 * w + 1 ≤ d) (hl : l.length + 1 < w) (hr : r.length + 1 < w)
+    (hdir : dirOfCode (entryOf U q a).dir = Dir.stay)
+    (hnh : ¬ U.halted ⟨q, l, a, r⟩) :
+    decLay k w d (PvsNP.UnivFinS4.tapeOf ((copySpanTM d).run (5 * roundSteps w d)
+        (layCfg w d (entryOf U q a) (l.map e3) (r.map e3))))
+      = some (cfgSym (fun x => e3 x) (U.step ⟨q, l, a, r⟩)) := by
+  rw [simStepTape U q a l r w d hif hw hd hl hr hdir,
+    stepByEntry_eq U q a l r hnh]
+
 end UnivFinS5b
 end PvsNP

@@ -184,6 +184,7 @@ theorem simStepTape {k} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
 | 11 | **`lay_run`** | 五趟后整条带子闭式：目标区 = 入口 |
 | 12 | `decLay` / `lay_decode` | 解码（状态/符号/两段带子）+ 解码正确 |
 | 13 | **`simStepTape`** | **布局级一步：解码 = `stepByEntry`（`dir = stay`）** |
+| 14 | `simStepTape_step` | 同一件事的直接写法：解码 = `U.step ⟨q,l,a,r⟩`（非停机时，经 S3 `stepByEntry_eq`） |
 | — | `drop_a` / `drop_ABC1` / `drop_ABC2` / `drop_two` / `drop_three` | 右跳工具（`List.drop` 定位） |
 
 ## §6 gate 原始输出
@@ -201,8 +202,11 @@ EXIT=0
 | 1. NOTES 写清选 A 还是 B、为什么 | ✅ 本文件 §1 |
 | 2. `copySpanRoundTM`（或重打版）：`run` + `space` + `correct` + `repeat_p` | ✅ **成**（`repeat_p` / `repeat_p_space` / `repeat_p_correct`；机器复用 `copySpanTM d`，理由见 §1；任意 `p`，含 `p ≤ 5`） |
 | 3. `fivePasses` 修正版闭式（头格/带子/状态逐项） | ✅ **成**（`fivePasses_run` / `fivePasses_run'`，§3） |
-| 4. `simStepTape` 布局级「解码 = `simStepSpec` 结果」 | ✅ **成，但带 `dir = stay` 前提**（§4.2）；非 `stay` 的移头半边是架构硬边界，§4.3 给了证否理由 + 三条最小接口放宽 |
+| 4. `simStepTape` 布局级「解码 = `simStepSpec` 结果」 | ✅ **成，但带 `dir = stay` 前提**（`simStepTape` = `stepByEntry` 形；`simStepTape_step` = `U.step` 形）（§4.2）；非 `stay` 的移头半边是架构硬边界，§4.3 给了证否理由 + 三条最小接口放宽 |
 | 5. `NOTES_L22_S5b.md` | ✅ 本文件 |
+
+**公理检查**：`#print axioms` 对 `repeat_p` / `lay_run` / `simStepTape` 均只列出
+`[propext, Classical.choice, Quot.sound]`（无 `sorryAx`）。
 
 **风险/未做**：§4.3 的三条放宽里只落地了第 1 条；若第 6 段需要全 `dir` 的布局级一步，
 必须先做路 B（第四符号重打编码表），不是「再补几十行」的量级。
