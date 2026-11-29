@@ -592,3 +592,18 @@ Tfour_steps / deviceLayer_inst' / hsem_inst' : T := Tp + LoopBudget 作定义，
 axioms: segment_noHalt/four_run'/three_run ⊆ {propext, Quot.sound}；实例 ⊆ {propext, Classical.choice, Quot.sound}
 零 sorry/admit；未改任何既有 .lean
 残留(可选): 3 段↔4 段整机落点等价（状态重贴 + 轨迹归纳）；demoTM/threeTM 语义串接
+
+== T23（2026-11-29, 基线 dc09d0b, 新文件 PvsNP/DeviceFull2.lean）==
+PvsNP.DevFour.halted_encR — encR c 停机 ⇔ M₂ 在 c 上停机（halted_inr 的格局形）
+PvsNP.DevFour.segment_run_to_nextCfg — 前 n₁+1 步 = encR (nextCfg M₂.start (M₁.run n₁ c₁))
+PvsNP.DevFour.noHalt_seg — 分段机沿途不停机机械化（j≤n₁：segment_run_left+not_halted_inl；
+  j=n₁+1+k：run_add ∘ segment_run_to_nextCfg ∘ segment_run_right 后 halted_encR + h2 k）—— T20 件2 残留的 hNH₂ 内核
+PvsNP.DevFour.four_run' — 无条件 4 段主定理（n₁+n₂+n₃+n₄+3；hNH₂/hNH₃ 两次 noHalt_seg 代入）—— hNH₂/hNH₃ 已消
+PvsNP.DevFour.threeTM — segment(segment(M₁,M₂),M₃)（状态 ((Q₁⊕Q₂)⊕Q₃)）
+PvsNP.DevFour.three_run — 3 段主定理 n₁+n₂+n₃+2（2 接缝；nested_run 直接套；不需要 h3）
+PvsNP.DevFour.four_run_prefix3 — 3 段 ↔ 4 段落点一致：4 段机前 n₁+n₂+n₃+2 步 = encL (encR d₃)
+PvsNP.DevInstance2.hsem_inst' — 3 段机 fin 编码（DevFin.finTM）后的 HSem 0 (qFixed t) 实例，无 hNH₂/hNH₃
+判断：件1/件2/件3/件3b/件4 全成（零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；
+  未改任何已存在 .lean；未跑 lake build / tools/gate.sh）。
+残留：demoTM/3 段真机的 zoneTM2→loopTM 带子对齐的具体实例（nextCfg 传参仍显式）；
+  finTM 整体 Fin k 嵌入受 CandZone.WS 含 ℕ 计数限制（真链需 EvalPolyTM materialize）。
