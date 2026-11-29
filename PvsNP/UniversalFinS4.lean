@@ -943,5 +943,92 @@ theorem copySpan_go (d : ℕ) (hd : 2 ≤ d) :
         List.reverse_singleton, List.reverse_nil, List.tail_cons, List.headD_cons,
         List.cons_append, List.nil_append, List.append_assoc, List.singleton_append]
 
+/-! ### §2.6 一步到位：一口气搬 `|bs|+1` 格 -/
+
+/-- 源区 = 头格 `some b` + `bs`（共 `|bs|+1` 格，紧邻），目标区在 `d` 格外、`|bs|+1` 格空白。
+跑 `(|bs|+1)·(2d+1)` 步：源区整段搬到目标区（**正序、位置不动**），左带攒下逆序源区，
+游标落在目标区之后的第一格空白上。 -/
+theorem copySpan_run (d : ℕ) (hd : 2 ≤ d) (b : Bool) (bs : List Bool)
+    (l after : List (Option Bool)) (hlen : bs.length + 2 ≤ d) (ha : 1 ≤ after.length) :
+    (copySpanTM d).run ((bs.length + 1) * (2 * d + 1))
+        ⟨⟨0, by omega⟩, l, some b,
+          bs.map some ++ (List.replicate (d - (bs.length + 1)) none
+            ++ (List.replicate (bs.length + 1) none ++ after))⟩
+      = ⟨⟨0, by omega⟩, (some b :: bs.map some).reverse ++ l, none,
+          (List.replicate (d - bs.length - 2) none ++ (some b :: bs.map some)) ++ after⟩ := by
+  -- 源区 `b :: bs` 拆成「前 `|bs|` 格 + 最后一格 `z`」
+  obtain ⟨src0, z, hsrc⟩ : ∃ src0 z, (b :: bs) = src0 ++ [z] :=
+    ⟨(b :: bs).dropLast, (b :: bs).getLast (by simp),
+      (List.dropLast_concat_getLast (by simp)).symm⟩
+  have hlen0 : src0.length = bs.length := by
+    have := congrArg List.length hsrc
+    simp only [List.length_append, List.length_cons, List.length_nil] at this
+    omega
+  have hsrcn : (src0 ++ [z]).length = bs.length + 1 := by
+    rw [List.length_append, List.length_cons, List.length_nil]; omega
+  -- 先跑 `|bs|` 个回合
+  rw [show (bs.length + 1) * (2 * d + 1) = src0.length * (2 * d + 1) + (2 * d + 1) from by
+    rw [hlen0]; ring]
+  rw [TM.run_add]
+  rw [show (⟨⟨0, by omega⟩, l, some b,
+        bs.map some ++ (List.replicate (d - (bs.length + 1)) none
+          ++ (List.replicate (bs.length + 1) none ++ after))⟩
+      : Cfg (Fin (3 * d + 5)) (Option Bool))
+      = ⟨⟨0, by omega⟩, l, ((src0 ++ [z]).map some).headD none,
+          (((src0 ++ [z]).map some).drop 1 ++ List.replicate (d - (src0 ++ [z]).length) none)
+            ++ (List.replicate (src0 ++ [z]).length none ++ after)⟩ from by
+    rw [← hsrc, List.map_cons, List.headD_cons, List.drop_succ_cons]
+    simp only [List.length_cons, List.drop_zero, List.append_assoc]]
+  rw [copySpan_go d hd src0.length (src0 ++ [z]) l after (by omega) (by rw [hsrcn]; omega)]
+  -- 把 `take`/`drop` 算清
+  rw [show (src0 ++ [z]).take src0.length = src0 from take_left_append src0 [z]]
+  rw [show (src0 ++ [z]).drop src0.length = [z] from drop_seg src0 [z]]
+  rw [show (src0 ++ [z]).drop (src0.length + 1) = [] from by
+    apply List.drop_eq_nil_of_le
+    simp only [List.length_append, List.length_cons, List.length_nil]; omega]
+  simp only [List.map_nil, List.nil_append, List.map_cons, List.headD_cons,
+    List.length_append, List.length_cons, List.length_nil]
+  rw [show src0.length + (0 + 1) = bs.length + 1 from by omega]
+  rw [show bs.length + 1 - src0.length = 1 from by omega]
+  rw [show List.replicate 1 (none : Option Bool) = [none] from rfl]
+  rw [show List.replicate (d - (bs.length + 1)) none ++ src0.map some ++ ([none] ++ after)
+      = (List.replicate (d - (bs.length + 1)) none ++ src0.map some) ++ (none :: after) from by
+    rw [List.singleton_append, List.append_assoc]]
+  -- 最后一个回合（源位是 `z`）
+  have hmidlen : (List.replicate (d - (bs.length + 1)) none ++ src0.map some).length = d - 1 := by
+    simp only [List.length_append, List.length_replicate, List.length_map]
+    omega
+  rw [copySpan_round (d := d) hd z (src0.reverse.map some ++ l)
+    (List.replicate (d - (bs.length + 1)) none ++ src0.map some) hmidlen after ha]
+  -- 收尾：head、左带、右带
+  have hhead : (List.replicate (d - (bs.length + 1)) (none : Option Bool)
+      ++ src0.map some).headD (none : Option Bool) = none :=
+    headD_replicate_none _ _ (by omega)
+  rw [hhead]
+  have hm : some b :: bs.map some = src0.map some ++ [some z] := by
+    have h := congrArg (List.map some) hsrc
+    simpa using h
+  have hleft : some z :: (List.map some src0.reverse ++ l)
+      = (some b :: List.map some bs).reverse ++ l := by
+    rw [List.map_reverse, hm, List.reverse_append, List.reverse_singleton,
+      List.singleton_append]
+    rfl
+  rw [hleft]
+  have hrep1 : List.replicate (d - (bs.length + 1)) (none : Option Bool)
+      = none :: List.replicate (d - (bs.length + 1) - 1) none := by
+    conv_lhs =>
+      rw [show d - (bs.length + 1) = (d - (bs.length + 1) - 1) + 1 from by omega,
+        List.replicate_succ]
+  have htail : (List.replicate (d - (bs.length + 1)) none ++ src0.map some).tail
+      = List.replicate (d - (bs.length + 1) - 1) none ++ src0.map some := by
+    rw [hrep1, List.cons_append, List.tail_cons]
+  have hright : List.replicate (d - (bs.length + 1) - 1) none ++ (src0.map some ++ some z :: after)
+      = List.replicate (d - bs.length - 2) none ++ (src0 ++ [z]).map some ++ after := by
+    simp only [show d - (bs.length + 1) - 1 = d - bs.length - 2 from by omega,
+      List.map_append, List.map_cons, List.map_nil, List.append_assoc, List.singleton_append]
+  rw [htail, List.append_assoc, hright]
+  rw [show (src0 ++ [z]).map some = some b :: bs.map some from by rw [← hsrc, List.map_cons],
+    List.append_assoc]
+
 end UnivFinS4
 end PvsNP
