@@ -190,3 +190,25 @@ cycle_accepts         : 一拍闭环（经 cycle_run_literal 落 roundInT）一�
 cycleK_state / cycleK_accepts / cycleK_accept_tape : K 拍跑完一步停机，带子逐字保留
 口径：mulSteps（MulU 一元乘法）保留为唯一二次原子，没假装单一公式；K 拍串联仍是 TailEq 口径
 零 sorry/admit；实测公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 一个字未改。
+
+=== D17（f3fcd31 起点）===
+新文件：PvsNP/MulStepsClosed.lean、PvsNP/StreamEnd.lean（已有 .lean 一个字未改）
+— mulSteps 闭式 —
+innerSteps_eq         : innerSteps a b k j = 2ka + 2a + 2b + 2j + 7
+innerChain_eq(_int)   : innerChain a b k n = n*(2ka+2a+2b+7) + n(n-1)   （Σ2j = n(n-1)）
+preSteps_eq           : preSteps a b k + k = 2ka + a + 2b + 4
+resetSteps_eq         : resetSteps a k = 3a + k + 3
+roundSteps_eq_int     : roundSteps a b k = k*2a² + (3a² + 2ab + 6a + 2)
+loopChain_eq(_int)    : loopChain a b 0 n = a²n(n-1) + n(3a² + 2ab + 6a + 2)
+mulSteps_eq           : mulSteps a b = a²b² + 2a²b + 2ab² + 8ab + 3a + 4b + 6   (a,b ≥ 1)
+decide 抽查：1,1=26  2,2=100  3,2=167  2,3=168  3,3=288
+— 流读空判停 —
+streamEnd             : 2 相（0 扫 hw/hx；撞 hz→1；1 再撞 hz→9 accept, stay）
+scan_list             : 任意 {hw,hx} 流 l，l.length+2 步 → cfH 9 (hz::(l.reverse++L)) (hz::R)
+streamEnd_run         : hw^a ++ hx::hw^n，a+n+3 步 → cfH 9 (hz::(hw^n ++ hx::(hw^a++L))) (hz::R)
+streamEnd_accepts_roundInT : streamEnd.run (a+n+3) (roundInT a n L) 直接 halted（不靠 haltTM）
+scan_partial/streamEnd_noHalt : k ≤ a+n+1 时状态恒 0，不 halted（不赖在 roundIn 上假停）
+双空白是真实判据：单 hz 只推到状态 1，第二格才 accept；带子逐字保留（只推进左带）
+零 sorry/admit；MulStepsClosed 公理 ⊆ {propext, Classical.choice, Quot.sound}；
+StreamEnd 公理 ⊆ {propext, Quot.sound}
+还剩：iterStep 四机规格整体改 roundInT（下一棒）；mulSteps_eq 代进 cycleSteps/cycleKSteps
