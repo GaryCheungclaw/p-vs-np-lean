@@ -176,5 +176,229 @@ theorem navR_run_state (Xs : List ΓL) (hXs : ∀ c ∈ Xs, c ≠ s) (L : List �
       rw [TM.run_of_halted navR hh d, h] at h0
       exact absurd h0 (by decide)⟩
 
+
+/-! ## 3. `navRstop`：右走停在 `s` 上 -/
+
+def navRstop : TM (Fin 3) ΓL where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if q = (0 : Fin 3) then
+      (if g = s then ((1 : Fin 3), s, Dir.stay) else ((0 : Fin 3), g, Dir.right))
+    else (q, g, Dir.stay)
+
+theorem navRstop_step_ns (L : List ΓL) (b a : ΓL) (hb : b ≠ s) (R : List ΓL) :
+    navRstop.step ⟨(0 : Fin 3), L, b, a :: R⟩ = ⟨(0 : Fin 3), b :: L, a, R⟩ := by
+  have hnot : ¬ navRstop.halted ⟨(0 : Fin 3), L, b, a :: R⟩ := by simp [TM.halted, navRstop]
+  have hd : navRstop.δ (0 : Fin 3) b = ((0 : Fin 3), b, Dir.right) := by simp [navRstop, hb]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+theorem navRstop_step_s (L : List ΓL) (R : List ΓL) :
+    navRstop.step ⟨(0 : Fin 3), L, s, R⟩ = ⟨(1 : Fin 3), L, s, R⟩ := by
+  have hnot : ¬ navRstop.halted ⟨(0 : Fin 3), L, s, R⟩ := by simp [TM.halted, navRstop]
+  have hd : navRstop.δ (0 : Fin 3) s = ((1 : Fin 3), s, Dir.stay) := by simp [navRstop]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+theorem navRstop_run0 (Xs : List ΓL) (hXs : ∀ c ∈ Xs, c ≠ s) (L : List ΓL) (b : ΓL)
+    (hb : b ≠ s) (R : List ΓL) :
+    navRstop.run (Xs.length + 1) ⟨(0 : Fin 3), L, b, Xs ++ s :: R⟩
+      = ⟨(0 : Fin 3), Xs.reverse ++ b :: L, s, R⟩ := by
+  induction Xs generalizing L b with
+  | nil =>
+    simp only [List.length_nil, List.nil_append, List.reverse_nil, List.nil_append]
+    show navRstop.run 1 ⟨(0 : Fin 3), L, b, s :: R⟩ = ⟨(0 : Fin 3), b :: L, s, R⟩
+    rw [run_one, navRstop_step_ns L b s hb (R := R)]
+  | cons x Xs ih =>
+    have hx : x ≠ s := hXs x (by simp)
+    have hXs' : ∀ c ∈ Xs, c ≠ s := fun c hc => hXs c (by simp [hc])
+    rw [show (x :: Xs).length + 1 = (Xs.length + 1) + 1 from by simp only [List.length_cons], run_succ_eq]
+    simp only [List.cons_append]
+    rw [navRstop_step_ns L b x hb (R := Xs ++ s :: R), ih hXs' (b :: L) x hx,
+      List.reverse_cons, List.append_assoc, List.singleton_append]
+
+/-- **`navRstop` 主定理**：右走 `|Xs|+2` 步停在 `s` 上（接受）。 -/
+theorem navRstop_run (Xs : List ΓL) (hXs : ∀ c ∈ Xs, c ≠ s) (L : List ΓL) (b : ΓL)
+    (hb : b ≠ s) (R : List ΓL) :
+    navRstop.run (Xs.length + 2) ⟨(0 : Fin 3), L, b, Xs ++ s :: R⟩
+      = ⟨(1 : Fin 3), Xs.reverse ++ b :: L, s, R⟩ := by
+  rw [show Xs.length + 2 = (Xs.length + 1) + 1 from rfl, TM.run_add,
+    navRstop_run0 Xs hXs L b hb R, run_one, navRstop_step_s]
+
+theorem navRstop_run_state (Xs : List ΓL) (hXs : ∀ c ∈ Xs, c ≠ s) (L : List ΓL) (b : ΓL)
+    (hb : b ≠ s) (R : List ΓL) (i : ℕ) (hi : i < Xs.length + 2) :
+    (navRstop.run i ⟨(0 : Fin 3), L, b, Xs ++ s :: R⟩).state ≠ (1 : Fin 3) ∧
+    (navRstop.run i ⟨(0 : Fin 3), L, b, Xs ++ s :: R⟩).state ≠ (2 : Fin 3) := by
+  have h0 : (navRstop.run (Xs.length + 1) ⟨(0 : Fin 3), L, b, Xs ++ s :: R⟩).state
+      = (0 : Fin 3) := by rw [navRstop_run0 Xs hXs L b hb R]
+  have hle : i ≤ Xs.length + 1 := by omega
+  obtain ⟨d, hd⟩ : ∃ d, Xs.length + 1 = i + d := ⟨Xs.length + 1 - i, by omega⟩
+  rw [hd, TM.run_add] at h0
+  exact ⟨fun h => by
+      have hh : navRstop.halted (navRstop.run i ⟨(0 : Fin 3), L, b, Xs ++ s :: R⟩) := Or.inl h
+      rw [TM.run_of_halted navRstop hh d, h] at h0
+      exact absurd h0 (by decide),
+    fun h => by
+      have hh : navRstop.halted (navRstop.run i ⟨(0 : Fin 3), L, b, Xs ++ s :: R⟩) := Or.inr h
+      rw [TM.run_of_halted navRstop hh d, h] at h0
+      exact absurd h0 (by decide)⟩
+
+/-! ## 4. `navLpass`（左走撞 `s` 再左一步）/ `navLthenR`（左走撞 `s` 再右一步） -/
+
+/-- 左走直到 `s`，再左走一步（跨过 `s`，落在它左边那一格）。 -/
+def navLpass : TM (Fin 3) ΓL where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if q = (0 : Fin 3) then
+      (if g = s then ((1 : Fin 3), s, Dir.left) else ((0 : Fin 3), g, Dir.left))
+    else (q, g, Dir.stay)
+
+/-- 左走直到 `s`，再右走一步（停在 `s` 右边那一格）。 -/
+def navLthenR : TM (Fin 3) ΓL where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := z
+  inp := fun _ => o
+  δ := fun q g =>
+    if q = (0 : Fin 3) then
+      (if g = s then ((1 : Fin 3), s, Dir.right) else ((0 : Fin 3), g, Dir.left))
+    else (q, g, Dir.stay)
+
+theorem navLpass_step_ns (L : List ΓL) (a b : ΓL) (hb : b ≠ s) (R : List ΓL) :
+    navLpass.step ⟨(0 : Fin 3), a :: L, b, R⟩ = ⟨(0 : Fin 3), L, a, b :: R⟩ := by
+  have hnot : ¬ navLpass.halted ⟨(0 : Fin 3), a :: L, b, R⟩ := by simp [TM.halted, navLpass]
+  have hd : navLpass.δ (0 : Fin 3) b = ((0 : Fin 3), b, Dir.left) := by simp [navLpass, hb]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+theorem navLpass_step_s (L : List ΓL) (y : ΓL) (R : List ΓL) :
+    navLpass.step ⟨(0 : Fin 3), y :: L, s, R⟩ = ⟨(1 : Fin 3), L, y, s :: R⟩ := by
+  have hnot : ¬ navLpass.halted ⟨(0 : Fin 3), y :: L, s, R⟩ := by simp [TM.halted, navLpass]
+  have hd : navLpass.δ (0 : Fin 3) s = ((1 : Fin 3), s, Dir.left) := by simp [navLpass]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+theorem navLthenR_step_ns (L : List ΓL) (a b : ΓL) (hb : b ≠ s) (R : List ΓL) :
+    navLthenR.step ⟨(0 : Fin 3), a :: L, b, R⟩ = ⟨(0 : Fin 3), L, a, b :: R⟩ := by
+  have hnot : ¬ navLthenR.halted ⟨(0 : Fin 3), a :: L, b, R⟩ := by simp [TM.halted, navLthenR]
+  have hd : navLthenR.δ (0 : Fin 3) b = ((0 : Fin 3), b, Dir.left) := by simp [navLthenR, hb]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+theorem navLthenR_step_s (L : List ΓL) (b : ΓL) (R : List ΓL) :
+    navLthenR.step ⟨(0 : Fin 3), L, s, b :: R⟩ = ⟨(1 : Fin 3), s :: L, b, R⟩ := by
+  have hnot : ¬ navLthenR.halted ⟨(0 : Fin 3), L, s, b :: R⟩ := by simp [TM.halted, navLthenR]
+  have hd : navLthenR.δ (0 : Fin 3) s = ((1 : Fin 3), s, Dir.right) := by simp [navLthenR]
+  rw [TM.step, if_neg hnot, hd]
+  rfl
+
+/-- `navLpass` 前缀：走 `|Xs|+1` 步后站在 `s` 上（状态仍 `0`）。 -/
+theorem navLpass_run0 (Xs : List ΓL) (hXs : ∀ c ∈ Xs, c ≠ s) (Ys : List ΓL) (y : ΓL)
+    (a : ΓL) (ha : a ≠ s) (R : List ΓL) :
+    navLpass.run (Xs.length + 1) ⟨(0 : Fin 3), Xs ++ s :: (y :: Ys), a, R⟩
+      = ⟨(0 : Fin 3), y :: Ys, s, Xs.reverse ++ a :: R⟩ := by
+  induction Xs generalizing a R with
+  | nil =>
+    simp only [List.length_nil, List.nil_append, List.reverse_nil]
+    show navLpass.run 1 ⟨(0 : Fin 3), s :: (y :: Ys), a, R⟩ = ⟨(0 : Fin 3), y :: Ys, s, a :: R⟩
+    rw [run_one, navLpass_step_ns (y :: Ys) s a ha (R := R)]
+  | cons x Xs ih =>
+    have hx : x ≠ s := hXs x (by simp)
+    have hXs' : ∀ c ∈ Xs, c ≠ s := fun c hc => hXs c (by simp [hc])
+    rw [show (x :: Xs).length + 1 = (Xs.length + 1) + 1 from by simp only [List.length_cons], run_succ_eq]
+    rw [show navLpass.step ⟨(0 : Fin 3), x :: Xs ++ s :: (y :: Ys), a, R⟩
+        = ⟨(0 : Fin 3), Xs ++ s :: (y :: Ys), x, a :: R⟩ from
+        navLpass_step_ns (Xs ++ s :: (y :: Ys)) x a ha (R := R),
+      ih hXs' x hx (a :: R)]
+    simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
+
+/-- **`navLpass` 主定理**：左走 `|Xs|+2` 步跨过 `s`，落在 `s` 左边那一格。 -/
+theorem navLpass_run (Xs : List ΓL) (hXs : ∀ c ∈ Xs, c ≠ s) (Ys : List ΓL) (y : ΓL)
+    (a : ΓL) (ha : a ≠ s) (R : List ΓL) :
+    navLpass.run (Xs.length + 2) ⟨(0 : Fin 3), Xs ++ s :: (y :: Ys), a, R⟩
+      = ⟨(1 : Fin 3), Ys, y, s :: (Xs.reverse ++ a :: R)⟩ := by
+  rw [show Xs.length + 2 = (Xs.length + 1) + 1 from rfl, TM.run_add,
+    navLpass_run0 Xs hXs Ys y a ha R, run_one, navLpass_step_s]
+
+theorem navLpass_run_state (Xs : List ΓL) (hXs : ∀ c ∈ Xs, c ≠ s) (Ys : List ΓL) (y : ΓL)
+    (a : ΓL) (ha : a ≠ s) (R : List ΓL) (i : ℕ) (hi : i < Xs.length + 2) :
+    (navLpass.run i ⟨(0 : Fin 3), Xs ++ s :: (y :: Ys), a, R⟩).state ≠ (1 : Fin 3) ∧
+    (navLpass.run i ⟨(0 : Fin 3), Xs ++ s :: (y :: Ys), a, R⟩).state ≠ (2 : Fin 3) := by
+  have h0 : (navLpass.run (Xs.length + 1) ⟨(0 : Fin 3), Xs ++ s :: (y :: Ys), a, R⟩).state
+      = (0 : Fin 3) := by rw [navLpass_run0 Xs hXs Ys y a ha R]
+  have hle : i ≤ Xs.length + 1 := by omega
+  obtain ⟨d, hd⟩ : ∃ d, Xs.length + 1 = i + d := ⟨Xs.length + 1 - i, by omega⟩
+  rw [hd, TM.run_add] at h0
+  exact ⟨fun h => by
+      have hh : navLpass.halted (navLpass.run i ⟨(0 : Fin 3), Xs ++ s :: (y :: Ys), a, R⟩) := Or.inl h
+      rw [TM.run_of_halted navLpass hh d, h] at h0
+      exact absurd h0 (by decide),
+    fun h => by
+      have hh : navLpass.halted (navLpass.run i ⟨(0 : Fin 3), Xs ++ s :: (y :: Ys), a, R⟩) := Or.inr h
+      rw [TM.run_of_halted navLpass hh d, h] at h0
+      exact absurd h0 (by decide)⟩
+
+/-- `navLthenR` 前缀：走 `|Ys|+2` 步后站在 `s` 上（状态仍 `0`）。 -/
+theorem navLthenR_run0 (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ s) (t : ΓL) (ht : t ≠ s)
+    (L : List ΓL) (a : ΓL) (ha : a ≠ s) (R : List ΓL) :
+    navLthenR.run (Ys.length + 2) ⟨(0 : Fin 3), Ys ++ t :: (s :: L), a, R⟩
+      = ⟨(0 : Fin 3), L, s, t :: (Ys.reverse ++ a :: R)⟩ := by
+  induction Ys generalizing a R with
+  | nil =>
+    simp only [List.length_nil, List.nil_append, List.reverse_nil]
+    show navLthenR.run (1 + 1) ⟨(0 : Fin 3), t :: (s :: L), a, R⟩ = ⟨(0 : Fin 3), L, s, t :: a :: R⟩
+    rw [TM.run_add, run_one, run_one,
+      navLthenR_step_ns (s :: L) t a ha (R := R),
+      navLthenR_step_ns L s t ht (R := a :: R)]
+  | cons y Ys ih =>
+    have hy : y ≠ s := hYs y (by simp)
+    have hYs' : ∀ c ∈ Ys, c ≠ s := fun c hc => hYs c (by simp [hc])
+    rw [show (y :: Ys).length + 2 = (Ys.length + 2) + 1 from by simp only [List.length_cons], run_succ_eq]
+    rw [show navLthenR.step ⟨(0 : Fin 3), y :: Ys ++ t :: (s :: L), a, R⟩
+        = ⟨(0 : Fin 3), Ys ++ t :: (s :: L), y, a :: R⟩ from
+        navLthenR_step_ns (Ys ++ t :: (s :: L)) y a ha (R := R),
+      ih hYs' y hy (a :: R)]
+    simp only [List.reverse_cons, List.singleton_append, List.append_assoc]
+
+/-- **`navLthenR` 主定理**：左走 `|Ys|+3` 步，跨过 `s` 回到 `s` 右边那一格。 -/
+theorem navLthenR_run (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ s) (t : ΓL) (ht : t ≠ s)
+    (L : List ΓL) (a : ΓL) (ha : a ≠ s) (R : List ΓL) :
+    navLthenR.run (Ys.length + 3) ⟨(0 : Fin 3), Ys ++ t :: (s :: L), a, R⟩
+      = ⟨(1 : Fin 3), s :: L, t, Ys.reverse ++ a :: R⟩ := by
+  rw [show Ys.length + 3 = (Ys.length + 2) + 1 from rfl, TM.run_add,
+    navLthenR_run0 Ys hYs t ht L a ha R, run_one, navLthenR_step_s]
+
+theorem navLthenR_run_state (Ys : List ΓL) (hYs : ∀ c ∈ Ys, c ≠ s) (t : ΓL) (ht : t ≠ s)
+    (L : List ΓL) (a : ΓL) (ha : a ≠ s) (R : List ΓL) (i : ℕ) (hi : i < Ys.length + 3) :
+    (navLthenR.run i ⟨(0 : Fin 3), Ys ++ t :: (s :: L), a, R⟩).state ≠ (1 : Fin 3) ∧
+    (navLthenR.run i ⟨(0 : Fin 3), Ys ++ t :: (s :: L), a, R⟩).state ≠ (2 : Fin 3) := by
+  rcases Nat.lt_or_ge i (Ys.length + 2) with hlt | hge
+  · have h0 : (navLthenR.run (Ys.length + 2)
+        ⟨(0 : Fin 3), Ys ++ t :: (s :: L), a, R⟩).state = (0 : Fin 3) := by
+      rw [navLthenR_run0 Ys hYs t ht L a ha R]
+    have hle : i ≤ Ys.length + 2 := by omega
+    obtain ⟨d, hd⟩ : ∃ d, Ys.length + 2 = i + d := ⟨Ys.length + 2 - i, by omega⟩
+    rw [hd, TM.run_add] at h0
+    exact ⟨fun h => by
+        have hh : navLthenR.halted (navLthenR.run i ⟨(0 : Fin 3), Ys ++ t :: (s :: L), a, R⟩) := Or.inl h
+        rw [TM.run_of_halted navLthenR hh d, h] at h0
+        exact absurd h0 (by decide),
+      fun h => by
+        have hh : navLthenR.halted (navLthenR.run i ⟨(0 : Fin 3), Ys ++ t :: (s :: L), a, R⟩) := Or.inr h
+        rw [TM.run_of_halted navLthenR hh d, h] at h0
+        exact absurd h0 (by decide)⟩
+  · have hi' : i = Ys.length + 2 := by omega
+    rw [hi', navLthenR_run0 Ys hYs t ht L a ha R]
+    exact ⟨by simp, by simp⟩
+
 end StepBridge
 end PvsNP
