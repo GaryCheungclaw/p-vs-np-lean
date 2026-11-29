@@ -381,3 +381,10 @@ SingleFix.lean 全绿（EXIT=0；axioms 全 ⊆ propext/Classical.choice/Quot.so
 rm2→cross 判定：顺序换不动，必须桥机。障碍三条机器检查：cross 入口左带要 hz::hz::(K++L) 而 rm2 出口只有 hz::P'（rm2_exit_left_shallow：P'=[] 时 left=[hz]）；rm2 出口读头是块内格 hw（rm2_exit_head_is_block）⇒ cross 入口条件 hd∉{hk1,hz,hw} 恒假（rm2_exit_head_blocks_cross）。重排也不行：五相出口全部把块留在右带，拿不到 left 上的 hw^c
 剩：①hsafe ×4（从 mulU_run/addU_run/roundMove_run 的分段中间态拼 ∀j；mulU/addU 没有 noHalt 引理，δ 0 hz 直接 accept，必须带带形）②tailIn（或镜像的 crossR）定形并证 run ③8 条 switch 拼装
 踩坑：move_state 在 SingleRun 命名空间（CrossMove 的同名引理签名不同会抢解析）；0+q / 0+(δ).1 非 rfl（Nat.add 对第二参数递归）要 simpa/omega；q≠mulU.accept 不能用 simpa 变 q≠9（结构投影不展开）用 fun h => h1 h；cfH 0 L (replicate an hw ++ …) 在 an 未 cases 时不归约，.left/.head 的 rfl 会失败
+== D31 追加 ==
+SingleChain.lean 全绿（EXIT=0；axioms ⊆ propext/Quot.sound/Classical.choice）：
+①switch_step 通用引理（hδ: singleδ2 q a = (q',a,stay) + q≠70+c+n ⇒ singleTM2.step = ⟨q',l,a,r⟩，带子不动）+ 六条实例（9→40 / 32→43+c / 33→停机 / 52+c→62+c / 54+c→65+c+n / 55+c→停机）
+②🔴机器检查：D30 的 hsafe(∀j) 恒假（hsafe_all_false：j=mulSteps 0 0 处状态=accept=9）⇒ 四条 run_shift2 实例前件不可满足、空转
+③修法：run_shift2_upto（hsafe 有界 ∀j≤k）+ 模板实例 run_upto_mulU。拼装正确形应按「run 到 k-1 + 最后一步走 switch」用
+剩：①hsafe ×4 的有界真命题（j<k 段 ≠accept，需各相首次到 accept 的步数界）②crossR 镜像机（入口=rm2 出口，逐字）③8 段串接 singleTM2_run
+踩坑：.δ 在目标是结构投影 .6（用 show/change，rw 找不到模式）；(cfH 9 [hz] [hz]).state = mulU.accept 需 simp [MulU.mulU, cfH] 而非 rfl；if_false deprecated
