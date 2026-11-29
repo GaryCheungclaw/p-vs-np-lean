@@ -5096,6 +5096,157 @@ theorem printsExactQueryAt_odo_unary {d n : ℕ} (hd : 3 ≤ d) (hn : 2 ≤ n) (
   simpa only [List.length_replicate] using
     (odo_oseq_query s (List.replicate n true) _ _ _ _ hcore)
 
+/-! ### 18.4 任意输入：`odo_run_gen` 与 `printsExactQueryAt_odo`
+
+§18.2 只覆盖一元输入 `1^n`（设置段只吃全 `1` 块）。§8b 把设置段一般化后，
+复制段 / tick 段 / 出口只依赖「块是 `1^n`」这个中间状态，所以整跑直接推广到任意 `x`：
+把 `x = b :: bs` 写成块 `(inp b) :: bs.map inp`，内容位 `(g₀::T).map bitOf` 恰为 `x`。 -/
+
+/-- `inp` 不改长度。 -/
+theorem odo_map_inp_length {d : ℕ} (bs : List Bool) :
+    (bs.map (odoTM d).toTM.inp).length = bs.length := by
+  rw [List.length_map]
+
+/-- `inp` 的位还原：`bitOf (inp b) = b`。 -/
+theorem odo_bitOf_inp {d : ℕ} (b : Bool) : bitOf ((odoTM d).toTM.inp b) = b := by
+  cases b
+  · show bitOf cX = false
+    decide
+  · show bitOf c1 = true
+    decide
+
+/-- `inp` 不出空白。 -/
+theorem odo_inp_ne_c0 {d : ℕ} (b : Bool) : (odoTM d).toTM.inp b ≠ c0 := by
+  cases b
+  · show cX ≠ c0
+    decide
+  · show c1 ≠ c0
+    decide
+
+/-- 输入块的位序列（无首格） = 原输入。 -/
+theorem odo_map_inp_bitOf {d : ℕ} (bs : List Bool) :
+    (bs.map (odoTM d).toTM.inp).map bitOf = bs := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih => rw [List.map_cons, List.map_cons, odo_bitOf_inp, ih]
+
+/-- 输入块（含首格）的位序列 = 原输入。 -/
+theorem odo_map_inp_bitOf_cons {d : ℕ} (b : Bool) (bs : List Bool) :
+    ((odoTM d).toTM.inp b :: bs.map (odoTM d).toTM.inp).map bitOf = b :: bs := by
+  rw [List.map_cons, odo_bitOf_inp, odo_map_inp_bitOf]
+
+/-- `oinit (b :: bs)` 就是 `oQ0` 开头的输入块。 -/
+theorem odo_oinit_gen {d : ℕ} (b : Bool) (bs : List Bool) :
+    (odoTM d).oinit (b :: bs) =
+      ⟨⟨oQ0 d, [], (odoTM d).toTM.inp b, bs.map (odoTM d).toTM.inp⟩, []⟩ := rfl
+
+/-- **整机步数闭式（任意输入 `x`，`|x| ≥ 2`）**：`oinit x` 跑
+`4|x|+7+d + 复制段 + tickSum + ((d-1)(3|x|+3)+|x|+(d+2))` 步，恰停在询问态 `oQ26`，
+缓冲 `1^{|x|} ␣ x 1^{|x|^d+d} ␣`（= `unary |x| ++ x ++ unary (|x|^d+d)`）。 -/
+theorem odo_run_gen {d : ℕ} (hd : 3 ≤ d) {x : List Bool} (hx : 2 ≤ x.length)
+    (O : List Bool → Bool) :
+    (odoTM d).orun O (4 * x.length + 7 + d + odoCopyCost d x.length
+        + (tickSum d x.length (x.length ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * x.length + 3) + (x.length + (d + 2)))))
+        ((odoTM d).oinit x) =
+      ⟨⟨oQ26 d, List.replicate x.length cX ++ tickL d x.length (d - 1), c0, []⟩,
+        List.replicate x.length true ++ [false] ++ x
+          ++ List.replicate (x.length ^ d + d) true ++ [false]⟩ := by
+  cases x with
+  | nil => simp at hx
+  | cons b bs =>
+    simp only [List.length_cons]
+    set buf : List Bool := List.replicate (bs.length + 1) true ++ [false] ++ (b :: bs) with hbuf
+    -- 1) 设置段（一般化）：`oinit x → oQ17`
+    have h1 : (odoTM d).orun O (4 * (bs.length + 1) + 7 + d) ((odoTM d).oinit (b :: bs)) =
+        ⟨⟨oQ17 d, [cC], c1,
+          List.replicate (d - 2) c1 ++ cH :: (odoAll (bs.length + 1) ++ [c0])⟩, buf⟩ := by
+      rw [odo_oinit_gen b bs, hbuf]
+      have hs := odo_setup_run_gen (d := d) (by omega) O ((odoTM d).toTM.inp b)
+        (bs.map (odoTM d).toTM.inp) (odo_inp_ne_c0 b)
+        (fun y hy => by
+          obtain ⟨z, _, rfl⟩ := List.mem_map.1 hy
+          exact odo_inp_ne_c0 z)
+      rw [odo_map_inp_length] at hs
+      rw [odo_map_inp_bitOf_cons] at hs
+      exact hs
+    -- 2) 复制段
+    set C : OCfg (Fin (2 * d + 31)) Γ₅ :=
+      ⟨⟨oQ20 d, tickL d (bs.length + 1) 0, c1,
+        List.replicate (bs.length + 1 - 1) c1 ++ copyB (bs.length + 1) (d - 1)⟩, buf⟩ with hC
+    have h2 : (odoTM d).orun O (odoCopyCost d (bs.length + 1))
+        ⟨⟨oQ17 d, [cC], c1,
+          List.replicate (d - 2) c1 ++ cH :: (odoAll (bs.length + 1) ++ [c0])⟩, buf⟩ = C := by
+      rw [hC]
+      exact copySeg_run (by omega) (by omega) O buf
+    have hCpad : ocfgPad C = tickCfgJ d (bs.length + 1) 0 (List.replicate d 0) buf := by
+      rw [hC]
+      exact copySeg_end_pad (by omega) buf
+    -- 3) tick 段
+    set F : OCfg (Fin (2 * d + 31)) Γ₅ :=
+      ⟨⟨oQ26 d, List.replicate (bs.length + 1) cX ++ tickL d (bs.length + 1) (d - 1), c0, []⟩,
+        buf ++ List.replicate ((bs.length + 1) ^ d + d) true ++ [false]⟩ with hF
+    have h3 : (odoTM d).orun O (tickSum d (bs.length + 1) ((bs.length + 1) ^ d - 1)
+          (List.replicate d 0)
+        + ((d - 1) * (3 * (bs.length + 1) + 3) + ((bs.length + 1) + (d + 2))))
+        (tickCfgJ d (bs.length + 1) 0 (List.replicate d 0) buf) = F := by
+      rw [hF]
+      exact tick_segment (by omega) (by omega) O buf
+    -- 4) `ocfgPad C` 与 `C` 起跑每步只差末端一格
+    have h4 : padRel F ((odoTM d).orun O
+        (tickSum d (bs.length + 1) ((bs.length + 1) ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * (bs.length + 1) + 3) + ((bs.length + 1) + (d + 2)))) C) := by
+      have hp := orun_pad (odoTM d) rfl O
+        (tickSum d (bs.length + 1) ((bs.length + 1) ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * (bs.length + 1) + 3) + ((bs.length + 1) + (d + 2)))) C
+      rw [hCpad, h3] at hp
+      exact hp
+    -- 5) `F.right = []` ⇒ 「至多差一格」退化为相等
+    have h5 : (odoTM d).orun O
+        (tickSum d (bs.length + 1) ((bs.length + 1) ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * (bs.length + 1) + 3) + ((bs.length + 1) + (d + 2)))) C = F := by
+      rcases h4 with h | ⟨_, _, _, hr, _⟩
+      · exact h.symm
+      · rw [hF] at hr
+        have hlen := congrArg List.length hr
+        simp only [List.length_nil, List.length_append, List.length_singleton] at hlen
+        omega
+    -- 6) 拼起来
+    rw [show 4 * (bs.length + 1) + 7 + d + odoCopyCost d (bs.length + 1)
+          + (tickSum d (bs.length + 1) ((bs.length + 1) ^ d - 1) (List.replicate d 0)
+            + ((d - 1) * (3 * (bs.length + 1) + 3) + ((bs.length + 1) + (d + 2))))
+        = (4 * (bs.length + 1) + 7 + d) + (odoCopyCost d (bs.length + 1)
+            + (tickSum d (bs.length + 1) ((bs.length + 1) ^ d - 1) (List.replicate d 0)
+              + ((d - 1) * (3 * (bs.length + 1) + 3) + ((bs.length + 1) + (d + 2))))) from by
+      ring]
+    rw [OTM.orun_add, h1]
+    rw [OTM.orun_add, h2, h5, hF]
+
+/-- **出口（任意输入 `x`，`|x| ≥ 2`）**：复合机 `odoTM d ○ codeEmitOTM (codeTail s)` 在
+`4|x|+7+d + 复制段 + tickSum + ((d-1)(3|x|+3)+|x|+(d+2)) + 1 + |codeTail s|` 步后停在询问态，
+缓冲逐字 `codeQuery s x (|x|^d+d)`。这就是 `PrintsExactQueryAt s (·^d+·)` 的逐点尾巴（任意 `x`）。 -/
+theorem printsExactQueryAt_odo {d : ℕ} (hd : 3 ≤ d) (s : SpaceDecider) {x : List Bool}
+    (hx : 2 ≤ x.length) :
+    ∃ (l' : List Γ₅) (a' : Γ₅) (r' : List Γ₅),
+      ((odoTM d).oseq (codeEmitOTM (codeTail s))).orun codeOracle2
+          (4 * x.length + 7 + d + odoCopyCost d x.length
+            + (tickSum d x.length (x.length ^ d - 1) (List.replicate d 0)
+              + ((d - 1) * (3 * x.length + 3) + (x.length + (d + 2))))
+            + 1 + (codeTail s).length)
+          (((odoTM d).oseq (codeEmitOTM (codeTail s))).oinit x) =
+        ⟨⟨((odoTM d).oseq (codeEmitOTM (codeTail s))).ask, l', a', r'⟩,
+          codeQuery s x (x.length ^ d + d)⟩ := by
+  have hcore : (odoTM d).orun codeOracle2
+      (4 * x.length + 7 + d + odoCopyCost d x.length
+        + (tickSum d x.length (x.length ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * x.length + 3) + (x.length + (d + 2)))))
+      ((odoTM d).oinit x)
+      = ⟨⟨oQ26 d, List.replicate x.length cX ++ tickL d x.length (d - 1), c0, []⟩,
+          CodeBits.unary x.length ++ x ++ CodeBits.unary (x.length ^ d + d)⟩ := by
+    rw [odo_run_gen hd hx]
+    simp only [CodeBits.unary, List.append_assoc]
+  simpa only using (odo_oseq_query s x _ _ _ _ hcore)
+
 /-- **移动的带宽账（右扫到空白停）**：头进了右边新格子，带宽恰 **+1**。 -/
 theorem odoWidth_walkR {Q : Type} (q q' : Q) (l : List Γ₅) (g g' : Γ₅) (W : List Γ₅)
     (buf : List Bool) :
