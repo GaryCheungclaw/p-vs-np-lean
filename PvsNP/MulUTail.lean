@@ -143,6 +143,100 @@ theorem mulU_runT_zeroA_not :
     MulU.mulU.run (MulU.mulSteps 0 1) (LiteralD16.roundInT 0 1 []) ≠ HornerPoly.mulOut 0 1 [] := by
   decide
 
+
+/-! ## 3b. 退化边（`a = 0` / `b = 0`）：出口多留一格空白 -/
+
+/-- 起始相（尾巴参数化 `[hz] ++ P`，`P` 任意）：`a+2` 步到状态 2 的轮首。 -/
+def outerStart (a b : ℕ) (L P : List ΓH) : Cfg ℕ ΓH :=
+  cfH 2 (hx :: (List.replicate (a-1) hw ++ (hs :: L))) (List.replicate b hw ++ ([hz] ++ P))
+
+theorem phase0T (a b : ℕ) (L P : List ΓH) (ha : 1 ≤ a) :
+    MulU.mulU.run (a + 2)
+      (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ ([hz] ++ P)))))
+      = outerStart a b L P := by
+  obtain ⟨a', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : a ≠ 0)
+  have hshape : cfH 0 L (List.replicate (a'+1) hw ++ (hx :: (List.replicate b hw ++ ([hz] ++ P))))
+      = cfH 0 L (hw :: (List.replicate a' hw ++ (hx :: (List.replicate b hw ++ ([hz] ++ P))))) := by
+    simp [List.replicate_succ]
+  rw [hshape]
+  rw [show a' + 1 + 2 = 1 + ((a' + 1) + 1) from by omega]
+  rw [TM.run_add (m := 1), MulU.run_one]
+  rw [MulU.step_stay 0 1 hw hs (by decide) (by decide) MulU.d0_hw L
+        (List.replicate a' hw ++ (hx :: (List.replicate b hw ++ ([hz] ++ P))))]
+  rw [TM.run_add (m := a' + 1)]
+  rw [show (hs :: (List.replicate a' hw ++ (hx :: (List.replicate b hw ++ ([hz] ++ P)))))
+        = (hs :: List.replicate a' hw) ++ (hx :: (List.replicate b hw ++ ([hz] ++ P))) from rfl]
+  rw [show a' + 1 = (hs :: List.replicate a' hw).length from by
+        simp [List.length_replicate]]
+  rw [MulU.rwR_map 1 (by decide) (by decide) id (hs :: List.replicate a' hw) L
+        (hx :: (List.replicate b hw ++ ([hz] ++ P))) (by
+          intro g hg
+          rcases List.mem_cons.mp hg with rfl | hg'
+          · rw [MulU.d1_hs]; rfl
+          · rw [List.eq_of_mem_replicate hg', MulU.d1_hw]; rfl)]
+  rw [List.map_id, List.reverse_cons, rev_rep, MulU.run_one]
+  rw [show List.replicate a' hw ++ [hs] ++ L = List.replicate a' hw ++ (hs :: L) from by
+        rw [List.append_assoc, List.singleton_append]]
+  rw [MulU.step_right 1 2 hx hx (by decide) (by decide) MulU.d1_hx
+        (List.replicate a' hw ++ (hs :: L)) (List.replicate b hw ++ ([hz] ++ P))]
+  simp only [outerStart, Nat.succ_sub_one]
+
+/-- `a = 0`：清零路不踩空，出口右带多留一格 `hz`。 -/
+theorem mulU_runT_zeroA (b : ℕ) (L : List ΓH) :
+    MulU.mulU.run (MulU.mulSteps 0 b) (LiteralD16.roundInT 0 b L)
+      = cfH 9 (List.replicate (b + 1) hz ++ L) [hz, hz] := by
+  rw [LiteralD16.roundInT]
+  simp only [List.replicate_zero, List.nil_append]
+  rw [show MulU.mulSteps 0 b = b + 2 from by rw [MulU.mulSteps, if_pos rfl]]
+  rw [show b + 2 = 1 + (b + 1) from by omega]
+  rw [TM.run_add (m := 1), MulU.run_one]
+  rw [MulU.step_right 0 30 hx hz (by decide) (by decide) MulU.d0_hx L
+        (List.replicate b hw ++ [hz, hz])]
+  rw [TM.run_add (m := b)]
+  rw [MulU.walkR_rep_map 30 (by decide) (by decide) hw hz MulU.d30_hw b (hz :: L) [hz, hz]]
+  rw [MulU.run_one, MulU.rep_cons_eq b hz L]
+  rw [MulU.step_stay 30 9 hz hz (by decide) (by decide) MulU.d30_hz
+        (List.replicate (b + 1) hz ++ L) [hz]]
+
+/-- `b = 0`：同样多留一格 `hz`（`1 ≤ a`）。 -/
+theorem mulU_runT_zeroB (a : ℕ) (L : List ΓH) (ha : 1 ≤ a) :
+    MulU.mulU.run (MulU.mulSteps a 0) (LiteralD16.roundInT a 0 L)
+      = cfH 9 (List.replicate (a + 1) hz ++ L) [hz, hz] := by
+  rw [LiteralD16.roundInT]
+  simp only [List.replicate_zero, List.nil_append]
+  rw [show MulU.mulSteps a 0 = (a + 2) + MulU.zeroBSteps a from by
+        rw [MulU.mulSteps, if_neg (by omega : ¬ a = 0), if_pos rfl]]
+  rw [show ([hz, hz] : List ΓH) = List.replicate 0 hw ++ ([hz] ++ [hz]) from rfl]
+  rw [TM.run_add, phase0T a 0 L [hz] ha]
+  simp only [outerStart, List.replicate_zero, List.nil_append]
+  rw [show ([hz] ++ [hz] : List ΓH) = hz :: [hz] from rfl]
+  rw [MulU.zeroBSteps]
+  rw [TM.run_add (m := 1), MulU.run_one]
+  rw [MulU.step_left 2 20 hz ho (by decide) (by decide) MulU.d2_hz hx
+        (List.replicate (a-1) hw ++ (hs :: L)) [hz]]
+  rw [TM.run_add (m := (List.replicate (a-1) hw).length + 1)]
+  rw [MulU.rwL_map 20 (by decide) (by decide) (fun _ => hz) hx (List.replicate (a-1) hw) hs L
+        (ho :: [hz])
+        (by
+          intro g hg
+          rcases List.mem_cons.mp hg with rfl | hg
+          · exact MulU.d20_other hx (by decide)
+          rw [List.eq_of_mem_replicate hg]; exact MulU.d20_other hw (by decide))]
+  rw [TM.run_add (m := 1), MulU.run_one]
+  rw [show (hs :: (hx :: List.replicate (a-1) hw).reverse.map (fun _ => hz) ++ ho :: ([hz] : List ΓH))
+        = hs :: ((hx :: List.replicate (a-1) hw).reverse.map (fun _ => hz) ++ ho :: [hz]) from by
+        rw [List.cons_append]]
+  rw [MulU.step_right 20 21 hs hz (by decide) (by decide) MulU.d20_hs L
+        ((hx :: List.replicate (a-1) hw).reverse.map (fun _ => hz) ++ ho :: [hz])]
+  rw [TM.run_add (m := a)]
+  rw [show (hx :: List.replicate (a-1) hw).reverse.map (fun _ => hz) = List.replicate a hz from by
+        rw [MulU.rev_cons_map]; congr 1; simp only [List.length_replicate]; omega]
+  rw [MulU.walkR_rep 21 (by decide) (by decide) hz MulU.d21_hz a (hz :: L) (ho :: [hz])]
+  rw [MulU.rep_cons_eq a hz L]
+  rw [MulU.run_one]
+  rw [MulU.step_stay 21 9 ho hz (by decide) (by decide) MulU.d21_ho
+        (List.replicate (a+1) hz ++ L) [hz]]
+
 /-! ## 4. 回填：无假设（`a, n ≥ 1`）的整拍落地 -/
 
 /-- D18 的 `MulUTailSpec` 在 `a, b ≥ 1` 上成立。 -/

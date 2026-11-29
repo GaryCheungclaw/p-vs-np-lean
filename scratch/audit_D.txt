@@ -242,3 +242,8 @@ iterStepT_run_free / runKT_run_free : 无 MulUTailSpec，剩下 1≤a,1≤n
 mulU_runT_zeroA_not : a=0 真反例（decide）⇒ D18 MulUTailSpec 字面为假，通式必须带 1≤a,1≤b
 公理：tail_first ⊆ {propext,Quot.sound}；其余 ⊆ {propext,Classical.choice,Quot.sound}；零 sorry/admit
 未改任何已有 .lean（只新增 PvsNP/MulUTail.lean）
+— D19 补：退化边精确形（也绿） —
+phase0T : run (a+2) (hw^a ++ hx :: (hw^b ++ [hz] ++ P)) = outerStart a b L P   -- P 任意
+mulU_runT_zeroA : run (mulSteps 0 b) (roundInT 0 b L) = cfH 9 (hz^{b+1} ++ L) [hz,hz]
+mulU_runT_zeroB : run (mulSteps a 0) (roundInT a 0 L) = cfH 9 (hz^{a+1} ++ L) [hz,hz]  (1≤a)
+公理：phase0T/zeroA/zeroB ⊆ {propext,Quot.sound}；zeroA_not ⊆ {propext}

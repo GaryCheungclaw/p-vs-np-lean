@@ -55,8 +55,21 @@ mulU_runT_zeroA_not : mulU.run (mulSteps 0 1) (roundInT 0 1 []) ≠ mulOut 0 1 [
 实际是「`1 ≤ a`、`1 ≤ n` 假设版」（`iterStepT_run_free` / `runKT_run_free`）。
 如果下游真需要 `a = 0` / `n = 0`，得在那个入口上补一格（或走 `TailEq`），不能直接套字面等式。
 
+## 3c. 退化边的**精确**出口（已证，`phase0T` 副产品）
+
+```
+phase0T (a b) (L P) (1≤a) : run (a+2) (cfH 0 L (hw^a ++ hx :: (hw^b ++ [hz] ++ P))) = outerStart a b L P
+mulU_runT_zeroA (b) (L)   : run (mulSteps 0 b) (roundInT 0 b L) = cfH 9 (hz^{b+1} ++ L) [hz, hz]
+mulU_runT_zeroB (a) (L) (1≤a) : run (mulSteps a 0) (roundInT a 0 L) = cfH 9 (hz^{a+1} ++ L) [hz, hz]
+```
+
+即：退化边出口 = `mulOut` 的右带**多一格 `hz`**（左带/状态/读头都对）。
+下游要接退化边，只需在 `roundInT` 那一侧把尾巴砍掉一格，或给 `mulOut` 加个 `TailEq`。
+（`phase0T` 是 `phase0` 的尾巴参数化版：`[hz] → [hz] ++ P`，`P` 任意。）
+
 ## 4. 还剩（给下一条线）
 
 1. `cycleKTM` 的 T 入口版：`cycleKTM n c (K+2) a (roundInT a n L)` —— 首拍吸收（`iterStepT_run_free`）+ `cycleKT_run` 同拼，一步可得。
 2. `streamEnd` 接 `roundInT` 出口右带形状。
-3. （可选）`1 ≤ a` 边界的下游影响：查 `HornerIter` 链上 acc 是否可能为 0。
+3. `1 ≤ a` 边界的下游影响：查 `HornerIter` 链上 acc 是否可能为 0；若可能，
+   用 `mulU_runT_zeroA/zeroB` 的「多一格 `hz`」形，别硬套 `mulOut`。
