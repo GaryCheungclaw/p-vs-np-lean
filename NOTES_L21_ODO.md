@@ -474,3 +474,16 @@ orun (k*(3n+3) + (2b + (j+k)(n+1) + 2d + 6))
 ### H.3 接班建议顺序
 `oQ17→oQ20 复制段`（先 `d ≥ 2` 的单轮引理，再对轮数归纳）→ `odo_run` → `odo_space` →
 `_gen` 一般化（§E 表）→ `printsExactQueryAt_odo`。
+
+### H.4 追加（同轮，`b4d3ff0`）
+
+| 名字 | 内容 |
+|---|---|
+| `odo_oseq_oinit` | `(M.oseq N).oinit x = embL (M.oinit x)` |
+| `odo_oinit_unary` | `(odoTM d).oinit (1^n) = ⟨⟨oQ0 d, [], c1, odoAll (n-1)⟩, []⟩`（接 `odo_setup_run` 用）|
+| **`odo_run_via_copy`** | **整跑骨架**：设置段 + 复制段（**假设 `hcopy : orun C (oQ17 态) = tickCfgJ 0 (0^d)`**）+ `tick_segment` ⇒ 到 `oQ26`，缓冲 `1^n ␣ 1^n 1^{n^d+d} ␣`。步数式已写好：`4n+7+d + C + tickSum + (d-1)(3n+3)+n+(d+2)` |
+| `odoWidth` / `odoBlk_length` / `odoTail_length` / `odoSuf_length` / **`tickCfgJ_width`** | tick 段带宽 **恰 `d(n+2)+1`**（取等；`j` 个复位块在前、后接 `d-j-1` 个块）|
+
+⇒ 剩余**唯一**硬缺口仍是 **`hcopy`（复制段 `oQ17 → oQ20`）**：
+补上它 → `odo_run`；再补 `odo_space` 的逐相位（`tickCfgJ_width` 只是配置点，扫描中途带宽不变但要
+「带子长度在移动下不变」的引理）；`_gen`（§E）→ `printsExactQueryAt_odo = odo_oseq_query ∘ odo_run`。
