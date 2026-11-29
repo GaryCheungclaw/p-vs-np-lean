@@ -1,133 +1,203 @@
-# NOTES_L21_ODO — 里程表式 `n^d` 发位机（`PvsNP/ExactBlockOdo.lean`）
+# L21 · 里程表发位机（`PvsNP/ExactBlockOdo.lean`）· 仿真真值 + 分段账 + 状态
 
-**日期**：2026-11-29/30
-**状态**：机器与相位表**完成**、单步表**完成**、里程表走位**完成**；
-`odo_counts` / `odo_run` / `odo_space` / `printsExactQueryAt_odo` **未完成**（如实报，见 §6）。
+> 2026-11-29 22:16 派单（L21b）。**开工即发现另一条 L21 线正在写同一个文件**
+> （22:2x 提交 `e0f2f0c`「56 条单步引理」，22:31 还在追加），所以本条线**没有并行写 Lean**，
+> 只做两件不冲突的事：① 把机器语义**逐行转写成 Python 仿真**，钉死所有 run 定理该写的数字；
+> ② 在**已提交版本**的快照上另开 `/tmp` 副本编译，把验证过的设置段分段引理落进来（`ffb5b03`）。
+>
+> **一句话**：机器是对的。`tick 数 = n^d`、`缓冲 = 1^n ␣ x 1^{n^d+d} ␣`、`带宽 = 2d+dn+1`、
+> `设置段 = 4n+7+d`（仿真逐例核对）。设置段已入库 3 条分段引理；tick 段与出口定理仍未做（见 §5）。
 
-参照：`NOTES_L17_BLOCKDN_SIMREVIEW.md`（旧 `ExactBlockDn.lean` 的 5 处语义缺陷与 §7 建议）。
-旧文件**未改动**；本文件是全新设计（里程表 / odometer）。
+## 1. 方法与复跑
 
----
+把 `odoTM` 的 `constD`/`constW`/`δ`/`wr` 表逐行转写成 Python（下面是**完整可跑**的仿真核心），
+以机器实际行为为唯一真值来源。脚本：`/tmp/sim_odo.py`、`/tmp/an1.py`、`/tmp/dump_odo.py`。
 
-## §1 设计
+```python
+c0,c1,cX,cH,cC = 0,1,2,3,4
+LEFT,RIGHT,STAY = -1,1,0
 
-字母表 `Γ₅ = Fin 5`（`DupTM2.lean:28`）：
+def constD(d,n,g):
+    if n==0: return (('emp0',None), g, STAY) if g==c0 else (('oQ1',None), g, RIGHT)
+    if n==1: return (('oQ2',None), g, STAY) if g==c0 else (('oQ1',None), g, RIGHT)
+    if n==2: return (('oQ3',None), g, LEFT)
+    if n==3: return (('oQ4',None), g, STAY) if g==c0 else (('oQ3',None), g, LEFT)
+    if n==4: return (('oQ5',None), g, RIGHT)
+    if n==5: return (('oQ6',None), c1, RIGHT)
+    if n==6: return (('oQ7',None), c0, LEFT) if g==c0 else (('oQ6',None), c1, RIGHT)
+    if n==7: return (('oQ8',None), g, LEFT)
+    if n==8: return (('oQ9',None), g, STAY) if g==c0 else (('oQ8',None), g, LEFT)
+    if n==9: return (('bud0',None), cH, LEFT)
+    if n==10:
+        if g==cX: return (('oQ10',None), g, RIGHT)
+        if g==c1: return (('oQ11',None), cX, RIGHT)
+        return (('oQ16',None), g, LEFT)
+    if n==11: return (('oQ12',None), c1, STAY) if g==c0 else (('oQ11',None), g, RIGHT)
+    if n==12: return (('oQ13',None), g, STAY) if g==cC else (('oQ12',None), g, LEFT)
+    if n==13: return (('oQ15',None), g, RIGHT)
+    if n==14: return (('oQ24',None), g, RIGHT)
+    if n==15: return (('oQ10',None), g, RIGHT) if g==cH else (('oQ15',None), g, RIGHT)
+    if n==16:
+        if g==cX: return (('oQ16',None), c1, LEFT)
+        if g==c1: return (('oQ16',None), g, LEFT)
+        return (('oQ17',None), g, LEFT)
+    if n==17:
+        if g==c1: return (('oQ18',None), cX, RIGHT)
+        if g==cX: return (('oQ17',None), g, LEFT)
+        if g==cC: return (('oQ14',None), g, STAY)
+        return (('oQ20',None), g, RIGHT)
+    if n==18: return (('oQ19',None), cH, STAY) if g==c0 else (('oQ18',None), g, RIGHT)
+    if n==19: return (('oQ13',None), g, STAY) if g==cC else (('oQ19',None), g, LEFT)
+    if n==20:
+        if g==cX: return (('oQ20',None), g, RIGHT)
+        if g==c1: return (('oQ21',None), cX, RIGHT)
+        if g==cH: return (('oQ22',None), g, LEFT)
+        return (('emp0',None), g, STAY)
+    if n==21:
+        if g==c1: return (('oQ25',None), g, STAY)
+        if g==cH: return (('oQ22',None), g, LEFT)
+        return (('emp0',None), g, STAY)
+    if n==22:
+        if g==cX: return (('oQ22',None), c1, LEFT)
+        if g==c1: return (('oQ22',None), g, LEFT)
+        return (('oQ23',None), g, RIGHT)
+    if n==23:
+        if g==c1: return (('oQ23',None), g, RIGHT)
+        if g==cH: return (('oQ20',None), g, RIGHT)
+        return (('emp0',None), g, STAY)
+    if n==24: return (('oQ20',None), g, RIGHT) if g==cH else (('oQ24',None), g, RIGHT)
+    if n==25: return (('oQ24',None), g, STAY) if g==cC else (('oQ25',None), g, LEFT)
+    if n in (26,27,28): return (('oQ%d'%n,None), g, STAY)
+    if n==29: return (('oQ26',None), g, STAY)
+    raise Exception('constD out of range %d' % n)
 
-| 记号 | 值 | 含义 |
-|---|---|---|
-| `c0` (BL) | 0 | 空白 |
-| `c1` | 1 | 未标记的一元格 |
-| `cX` | 2 | 已标记 |
-| `cH` | 3 | 块分隔符 |
-| `cC` | 4 | 左端锚 |
+def constW(n,g):
+    if n in (0,1): return False if g==c0 else True
+    if n==5: return (g==c1)
+    if n==6: return None if g==c0 else (g==c1)
+    if n==21: return True if (g==c1 or g==c0) else None
+    if n==29: return False
+    return None
 
-发射：`bitOf g = decide (g = c1)`。
+def delta(d,q,g):
+    if q < 30: return constD(d,q,g)
+    if q < 30+d:
+        if q+1 == 30+d: return (('oQ17',None), cC, RIGHT)
+        return (('q+1',q+1), c1, LEFT)
+    if q+1 < 30+2*d: return (('q+1',q+1), g, STAY)
+    return (('oQ29',None), g, STAY)
 
-**带形（定稿）**：
+def wr(d,q,g):
+    if q < 30: return constW(q,g)
+    if q < 30+d: return None
+    return True
 
+def state_id(x,d):
+    if isinstance(x,int): return x
+    nm,v = x
+    if v is not None: return v
+    if nm=='emp0': return 30+d
+    if nm=='bud0': return 30
+    if nm=='oQ29': return 29
+    return int(nm[2:])
+
+def move(d, st, l, a, r, dr):          # a = 写后留在原格的符号
+    if dr == STAY:  return st,l,a,r
+    if dr == LEFT:  return (st,[],c0,[a]+r) if l==[] else (st,l[1:],l[0],[a]+r)
+    if dr == RIGHT: return (st,[a]+l,c0,[]) if r==[] else (st,[a]+l,r[0],r[1:])
 ```
-cC 1^{d-1} cH B₁ cH B₂ cH … cH B_d ␣
+
+入口取 `oinit x`（`x = [True]*n`）：`state 0, l=[], head=c1, right=[c1]*(n-1), buf=[]`；
+`27/28` 停机，`26` = ASK（`O ≡ False` 落 `no = 28`），其余 `δ/wr` 走一步。计数循环：
+
+```python
+while True:
+    if st in (27,28): break
+    q2,g2,dr = delta(d,st,g); w = wr(d,st,g)
+    if w is not None: emits[st] += 1; buf.append(w)
+    st2 = state_id(q2,d)
+    if st2 == 26: break                      # 停在 ASK，buf 就是查询串
+    st,l,g,r = move(d, st2, l, g2, r, dr)    # ← 传 g2（写后符号），不是 g
+    steps += 1
 ```
 
-- 共 `d` 个块，每块长 `n`，块内 `X^k 1^{n-k}`（`X` = `cX` = 已用掉的计数格）；
-- 块间 `cH` 分隔；左端 `cC 1^{d-1} cH` 前缀给回程当"跑道"；
-- 块 k 循环一圈 = `n^k` 个 tick；总 tick 数 = `n^d`。
-- 空间：`d·n + O(d)` ⇒ `O(d·n)`；
-- 步数：每个 tick 要「扫块 + 回左端 + 回第 1 块」= `O(d·n)`，总 `O(d·n^{d+1})`。
+> ⚠️ 踩坑：`move` 第 4 参必须传 `δ` 返回的**写后符号** `g2`。传错（传读到的 `g`）会让
+> `d=1,n=2` 直接发散，看起来像机器坏了，其实是仿真器 bug。
 
-**状态空间**：`Fin (2*d + 31)`；常量相位 `oQ0…oQ29`（`val = 序号`），
-预算链 `bud d i = ⟨30+i⟩`（前 `d-1` 格复位用），空支链 `emp d j = ⟨30+d+j⟩`（发 `d` 个 `true`）。
-`nstates(d) = 30 + 2*d`。起点 `bud0`，空支链起点 `emp0`。
+## 2. 数值真值（`x = 1^n`，`steps` = 到 ASK 的步数）
 
-## §2 相位表（`constD` / `constW`，与 `d` 无关）
+| d \ n | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| **1** | 16 | 29 | 44 | 61 | 80 |
+| **2** | 56 | 128 | 242 | 404 | 620 |
+| **3** | 111 | 312 | 763 | 1608 | 3015 |
+| **4** | 184 | 648 | 2234 | 6340 | 15108 |
 
-| 相位 | 行为 | 去向 |
-|---|---|---|
-| 0 `oQ0` | 非空 → 发 `true` 右行；空 → 发 `false` | `oQ1` / `emp0` |
-| 1 `oQ1` | 非空 → 发 `true` 右行；空 → 发 `false` 停 | `oQ1` / `oQ2` |
-| 2,3 `oQ2/oQ3` | 左行（3 遇空停） | `oQ4` |
-| 4 `oQ4` | 右行 | `oQ5` |
-| 5 `oQ5` | 写 `c1`、发 `bitOf g`、右行 | `oQ6` |
-| 6 `oQ6` | 非空 → 写 `c1` 右行；空 → 左行 | `oQ6` / `oQ7` |
-| 7,8 `oQ7/oQ8` | 左行（8 遇空停） | `oQ9` |
-| 9 `oQ9` | 写 `cH`、左行 | `bud0` |
-| 10 `oQ10` | `cX`→右；`c1`→写 `cX` 右；其它→左 | `oQ10`/`oQ11`/`oQ16` |
-| 11 `oQ11` | 空→写 `c1` 停；非空→右 | `oQ12`/`oQ11` |
-| 12 `oQ12` | `cC`→停；否则左 | `oQ13`/`oQ12` |
-| 13,14 `oQ13/oQ14` | 右行 | `oQ15` / `oQ24` |
-| 15 `oQ15` | `cH`→右（回 C1）；否则右 | `oQ10`/`oQ15` |
-| 16 `oQ16` | `cX`→写 `c1` 左；`c1`→左；其它→左 | `oQ16`/`oQ17` |
-| 17 `oQ17` | `c1`→写 `cX` 右；`cX`→左；`cC`→停；否则右（进里程表） | `oQ18`/`oQ17`/`oQ14`/`oQ20` |
-| 18 `oQ18` | 空→写 `cH` 停；非空→右 | `oQ19`/`oQ18` |
-| 19 `oQ19` | `cC`→停；否则左 | `oQ13`/`oQ19` |
-| **20 `oQ20`** | `cX`→右；`c1`→写 `cX` 右；`cH`→左；其它→停 | `oQ20`/`oQ21`/`oQ22`/`emp0` |
-| **21 `oQ21`** | `c1`→停（发 `true`）；`cH`→左（进位）；其它→停（发 `true`） | `oQ25`/`oQ22`/`emp0` |
-| **22 `oQ22`** | `cX`→写 `c1` 左；`c1`→左；其它→右 | `oQ22`/`oQ23` |
-| **23 `oQ23`** | `c1`→右；`cH`→右；其它→停 | `oQ23`/`oQ20`/`emp0` |
-| **24 `oQ24`** | `cH`→右；其它→右 | `oQ20`/`oQ24` |
-| **25 `oQ25`** | `cC`→停；其它→左 | `oQ24`/`oQ25` |
-| 26/27/28/29 | ASK / ACCEPT / REJECT / `oQ29`(发 `false` → ASK) | — |
+* 缓冲真值数 `= n^d + 2n + d`，`|buf| = n^d + 2n + d + 2`（`d=1..4, n=1..5` 全部等号）。
+* 最大带宽（`left.length+1+right.length`）`= 2d + d·n + 1`（全部等号）⇒ `≤ 2d(n+1)`。
+* 步数上界：采样点全满足 `steps ≤ 4·d·(n+1)^{d+1}`（含 `n=1` 角）⇒ `O(d·n^{d+1})`。
 
-**一个 tick（无进位时）**：`oQ20` 扫过块内 `cX` 前缀 → 第一个 `c1` 写 `cX`（`oQ21`）→ 发一个 `true`
-→ `oQ25` 左行回最左 `cC` → `oQ24` 右行回到块 1 首格 → `oQ20`。
-进位：`oQ21` 见 `cH` → `oQ22` 左行把整块 `cX` 复位成 `c1` → `oQ23` 右行到块右端 `cH` → `oQ20` 进下一块
-（`oQ23` 若撞空白 = 全部溢出 → `emp0` 发 `d` 个 `true` 收尾）。
+## 3. 精确规格（run 定理该写的形状）
 
-## §3 已完成（`EXIT=0`，零 `sorry`，1111 行）
+按**发位状态**记账（`emits[state]` 逐例核对）：
 
-单步层（56 条，`§4.1`）：相位 `0–25` 的每个分支各一条 `ostep` 计算式，例如
-
-- `s_O1_X / s_O1_1 / s_O1_h / s_O1_end`（`oQ20`：跳 `cX` / 标记 `c1` / 见 `cH` / 溢出）
-- `s_O2_1 / s_O2_h / s_O2_blank`（`oQ21`：tick 发射 / 进位 / 溢出停止）
-- `s_O3_X / s_O3_1 / s_O3_h`（`oQ22` 复位）、`s_O4_1 / s_O4_h / s_O4_end`（`oQ23`）
-- `s_O5_h / s_O5_cons`（`oQ24`）、`s_OB_c / s_OB_cons`（`oQ25`）
-- 设置/复制段 `s_oQ0…s_oQ9`、`s_C1…s_CD2` 全部 28 条。
-
-走位层（`§4.3`，全部对**符号串归纳**，不用 `replicate` 算术）：
-
-| 引理 | 语句要点 | 步数 |
-|---|---|---|
-| `o1_scan` | `⟨oQ20, l, cX, L ++ c1 :: b :: R⟩` → `⟨oQ21, cX :: L.reverse ++ cX :: l, b, R⟩`，`L` 全 `cX` | `|L|+2` |
-| `o3_scan` | `⟨oQ22, L ++ cH :: l, cX, b :: R⟩` → `⟨oQ23, cH :: l, c1, L.map _ c1 ++ b :: R⟩`，`L` 全 `cX` | `|L|+2` |
-| `o4_scan` | `⟨oQ23, l, c1, L ++ cH :: b :: R⟩` → `⟨oQ20, cH :: L.reverse ++ c1 :: l, b, R⟩`，`L` 全 `c1` | `|L|+2` |
-| `o5_scan` | 同 `o4_scan` 但起点 `oQ24`（回第 1 块） | `|L|+2` |
-| `ob_left` | `⟨oQ25, L ++ [cC], g, R⟩` → `⟨oQ24, [], cC, L.reverse ++ g :: R⟩`，`L` 无 `cC` | `|L|+2` |
-
-另有 `p1_walk`（第一遍扫描发 `1^n ++ false`）、`s_oQ1_cons/nil/blank`、`orun_one`、
-`stepR/stepRn/stepL/stepLn/stepS`、`hstep`、`d_const`、`wr_const`。
-
-## §4 `/tmp` 模拟数值（设计验证，非 Lean）
-
-`/tmp/l21_sim.py`（相位表逐帧模拟器，`ALL OK`）实测总步数：
-
-| d \ n | 1 | 2 | 3 |
+| 状态 | 发射 | 次数 | 说明 |
 |---|---|---|---|
-| 1 | 17 | 30 | 45 |
-| 2 | 57 | 129 | 243 |
-| 3 | 112 | 313 | 764 |
-| 4 | 185 | 649 | 2235 |
+| `oQ0` | `true` | 1 | 输入首格 |
+| `oQ1` | `true` / 空白处 `false` | `n` + 1 | 第一遍：`1^n ␣` |
+| `oQ5`,`oQ6` | `bitOf g` | `n` | 第二遍：`x`（同时把块改写成 `1^n`） |
+| `oQ21` | `true` | **`n^d`** | 里程表 tick（每次 tick 恰好一个） |
+| `30+d+j`（空支链） | `true` | **`d`** | 收尾（`x=[]` 同链） |
+| `oQ29` | `false` | 1 | 最后一个 `␣` |
 
-空输入（`n=0`）：`d=1:3, d=2:4, d=3:5, d=5:7`（= `d+2`）。
-发射数 = `n^d + d`（`n≥1`）。对照 `n^d+d`：`d=2,n=3 → 9+2=11`；`d=3,n=3 → 27+3=30` ✓
-（模拟器只数发射，未数步数 → 步数上界 `O(d·n^{d+1})` 尚是纸面估计）。
+⇒ `buf = 1^n ␣ x 1^{n^d+d} ␣`，即 `codeQuery s x (n^d+d)` 去掉 `codeTail s`。
+接 `codeEmitOTM (codeTail s)`（`oseq`）即 `PrintsExactQueryAt s (fun n => n^d + d)`；
+取 `d := s.d` 得 `PrintsExactQuery s`。
 
-## §5 下一步（给接棒的 agent）
+**tick 段的两个不变量**（仿真多例核对）：
 
-1. **`tick`**：把 `o1_scan` → `s_O2_1` → `ob_left` → `s_O5_cons` → `o5_scan` 复合。注意：
-   - `ob_left` 要求左上下文恰为 `L ++ [cC]`，故起点左上下文必须写成
-     `cH :: replicate (d-1) c1 ++ [cC]`（`d ≥ 1`）；
-   - `o5_scan` 的 `L` 是"第一个 `c1` 之后"的个数，故 `L = replicate (d-2) c1`（`d ≥ 2`）；
-   - 复合时每步都要先 `simp only [List.cons_append]` 把 `(x :: L') ++ R` 归一成 `x :: (L' ++ R)`，
-     否则 `rw` 找不出现（`::` 优先级 67 > `++` 65）。
-2. **`odo_counts`**：对 `d` 归纳，块 k 的周期 `n^k`；需要"块 k 满 ⇒ 进位到块 k+1"的引理
-   （`o3_scan` + `o4_scan` 已经够用，缺的是把"块内容 = `X^k 1^{n-k}`"写成可归纳的谓词）。
-3. **`odo_run` / `odo_space`**：由 `tick` 迭代 + 预算链得到；`C·d·n^{d+1}` 的常数待定。
-4. **`printsExactQueryAt_odo`**：还需要 §4.2 之后的设置段（`p1_walk` 已到 `oQ2`，
-   还差 rewind `oQ2/oQ3`、第二遍 `oQ5/oQ6`、`oQ7-oQ9`、复制环 `oQ10-oQ19` 的复合）——
-   单步引理全在，缺复合引理。
+* 第 `k` 块（`k` 从 0 起 = 最低位）每 `n^k` 个 tick 变一次 ⇒ 周期 `1,2,4,8,…`（`n=2`）；总 tick `n^d`。
+* 单 tick 最大步数 `= (d+1)·n + 3d + 1`（`n ≥ 2`；`n = 1` 时 `3d+3`）。
 
-## §6 未完成（如实报）
+## 4. 设置段（`oinit x → oQ17`）：已入库的分段引理（`ffb5b03`，EXIT=0）
 
-本轮**没有**交出 `odo_counts`、`odo_run`、`odo_space`、`printsExactQueryAt_odo`。
-已交付的是它们**严格依赖的前两层**：相位表 + 56 条单步引理 + 5 条走位引理（含 `p1_walk`）。
-`n^d` 的计数性质目前只有 `/tmp` 模拟器的数值证据（§4），Lean 里**未**形式化。
+`n = x.length`、`odoAll n := replicate n c1`：
+
+| 段 | 引理 | 步数 | 入口 → 出口 |
+|---|---|---|---|
+| 第一遍 | `odo_p1_run` | `L.length+2` | `⟨oQ0,[],c1,L⟩` → `⟨oQ2, L.rev++[c1], c0, []⟩`，buf `+= 1^{|L|+1} ␣` |
+| 回卷 | `s_oQ2_c0` | 1 | `⟨oQ2, b::l, c0, R⟩` → `⟨oQ3, l, b, c0::R⟩` |
+| 左扫 | `w3_run` | `L.length+2` | `⟨oQ3, L, g, r⟩` → `⟨oQ4, [], c0, (g::L).rev ++ r⟩` |
+| 回卷① | `odo_rew1_run` | `n+3` | `⟨oQ2, odoAll n, c0, []⟩` → `⟨oQ5, [c0], c1, odoAll (n-1) ++ [c0]⟩` |
+
+辅助：`odoAll_ne`（全 `c1` 无空白）、`odoAll_succ`、`odoAll_length`、`odoAll_append_c1`
+（`odoAll n ++ [c1] = c1 :: odoAll n`）、`odoAll_rev_cons`（`(c1 :: odoAll n).rev ++ t = c1 :: (odoAll n ++ t)`）。
+
+### 剩余缺口（精确形状，已仿真核对，写的时候照抄即可）
+
+1. **第二遍 `oQ5 → oQ7`（`n+1` 步，发 `x`）**：
+   入口 `⟨oQ5, [c0], c1, odoAll (n-1) ++ [c0]⟩`，出口 `⟨oQ7, odoAll (n-1) ++ [c0], c1, [c0]⟩`。
+   切法：1 步 `s_oQ5_cons` + 扫描引理
+   `w6_run : orun (k+2) ⟨oQ6, l, c1, replicate k c1 ++ [c0]⟩ = ⟨oQ7, replicate k c1 ++ l, c1, [c0]⟩`（buf `+= replicate (k+1) true`）。
+   ⚠️ `n = 1` 时 `oQ5` 的右邻就是空白，出口头是 `c0` 而不是 `c1`，要单独一支（1 步 `s_oQ6_blank`）。
+2. **回卷② `oQ7 → oQ9`（`n+1` 步）**：`s_oQ7` + `w8_run :
+   orun (k+1) ⟨oQ8, replicate k c1 ++ [c0], c1, r⟩ = ⟨oQ9, [], c0, replicate k c1 ++ r⟩`；
+   ⚠️ 这里 `k = n-1`，所以步数是 `n`（不是 `n+1`），`oQ9` 那一步另算 1。
+3. **预算链 `bud0 → oQ17`（`d` 步）**：`δ` 在 `q.val ≥ 30` 上不认常量表，要写
+   `d_bud : (odoTM d).δ (bud d i hi) g = if i+1 = d then (oQ17, cC, right) else (bud (i+1), c1, left)`、
+   `wr_bud = none`，然后对「剩余 `c1` 个数 `k`」归纳（**不能对 `d` 归纳**，`Fin (2d+31)` 会变型）：
+   出口 `⟨oQ17, [cC], (replicate k c1 ++ cH :: band).head, …tail⟩`。
+4. **总装 `odo_setup_run`（`4n+7+d` 步）**：`(n+1)+(n+3)+(n+1)+(n+1)+1+d`，用 `OTM.orun_add` 串 §4+§5.1–5.3。
+5. **tick 段 / `odo_counts` / `odo_run` / `odo_space` / `printsExactQueryAt_odo`**：未做。
+   `odo_counts` 的**准确陈述**是「第 `k` 块周期 `n^k`，总 tick `n^d`」——**不是**「第 `k` 块长 `n^k`」
+   （`d` 个块长度全是 `n`；仿真实测 `n=2,d=3` 三块都是 2 格，周期 1/2/4）。按字面写会得到假定理。
+
+## 5. 状态与交接
+
+* `ffb5b03`：设置段 4 条引理 + 6 条列表辅助入库，`lake env lean PvsNP/ExactBlockOdo.lean` **EXIT=0**，
+  零 `sorry`/零 `admit`（证明只用 `rw/simp/omega/induction/decide`，未单独跑 `#print axioms`——
+  该模块没有 olean，`#print axioms` 需要临时追加后重编）。
+* **并发提醒**：`e0f2f0c`（56 条单步引理）是另一条 L21 线在 22:2x 提交的；本线只在其后**追加**，未改其内容。
+  若两条线还要继续，**请派单方指定单一归属**，否则仍会撞车。
+* 参考：`NOTES_L17_BLOCKDN_SIMREVIEW.md` §7（里程表方案的原始建议与数值验证方法）、
+  `PvsNP/ExactBlockD1.lean` §12–§13（`oseq` + `printsExactQueryAt_succ` 的出口模板）。
