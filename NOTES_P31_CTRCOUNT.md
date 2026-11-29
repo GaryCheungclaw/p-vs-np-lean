@@ -55,18 +55,29 @@ theorem ctrCount_run (q : ℕ) :
 
 `q = 0` 单独一句（`ctrCount_run_zero`，`by decide`）；`q = k+1` 走上面四段（`ctrCount_run_succ`）。
 
-## 5. 还差什么（诚实清单）
+## 5. `noHalt`：一般 `q` 已证（`ctrCount_noHalt`）
 
-1. **一般 `q` 的 `noHalt`**：目前 `ctrCount_noHalt_small` 只对 `q ≤ 2` 用
-   `interval_cases + decide` 逐拍核对（`t < 5q+4` 期间状态 ≠ `halt`）。
-   **一般 `q` 未做**。卡点很具体：`halt` 只能从 `emit 0` 进来，而要证「`emit 0` 不在 `N-1` 之前出现」
-   就必须知道「home 步是第几步」——即 `scan`/`back` 两段的 **partial-run 记账**
-   （`run j` 对每个 `j ≤ 段长` 的精确形态：`cfC (scan (k+cntHw (W.take j))) (W.drop j ++ [hs]) ((W.take j).reverse.map markC ++ r)`，
-   back 段要跟踪「右边还剩几格」）。两个 partial 引理各 ~25 行，本轮没展开。
-2. **`ΓH` 满 10 符号**：本机只借现有符号（`hx` 标记、`hs` 双用途），没有新增符号——
-   这也意味着「段里不能出现 `hs`」（`segC_ne_hs` 显式列出），是编码前提，不是机器限制。
-3. 把 `cntTM` 接到真管线（`fetchExitRest` 带 → `dropEntry` 带）仍是 C11 的 `transportHyp_holds` 那条路；
-   本机给出的是「`q` 从带子上读出来」这一段，替换 C11 的 `hw` 覆盖。
+`ctrCount_noHalt (q) : ∀ t, t < 5q+4 → (run t ⟨go, segC q ++ [hs], hs, []⟩).state ≠ halt`
+
+做法：三段**相位内状态族不变**引理（这是 C11 没做的那层「partial-run 记账」的最小版本）：
+
+* `scanL_state`：`j ≤ |P|` 时状态仍在 `scan` 族（`P` 全 `≠ hs`）；
+* `back_state`：`j ≤ |B|+1` 时状态恒为 `back k`（home 步在第 `|B|+2` 步，正是转 `emit` 那步）；
+* `emit_state`：`emit r` 起 `i ≤ r` 步状态是 `emit (r-i)`（第 `r+1` 步才可能 `halt`）。
+
+再配四条相位边界（`go` 后 / 扫描后 / 转头后 / `emit` 入口）与步数账
+`5q+9 = (2+|W|) + (|B|+2) + (cntHw W + 1)`（`W = segC (q+1)`，`(W.map markC).reverse = a :: B`），
+用 `omega` 分四段拼起来。`q = 0` 走 `decide`（`ctrCount_noHalt_zero`）。
+另有 `ctrCount_noHalt_small`：`q ≤ 2` 时用 `interval_cases + decide` 逐拍复核（交叉验证）。
+
+## 5′. 还差什么（诚实清单）
+
+1. **`ΓH` 满 10 符号**：本机只借现有符号（`hx` 当「已数」标记、`hs` 双用途：深端哨兵 + home），
+   没有新增符号——代价是「段里不能出现 `hs`」（`segC_ne_hs` 显式列出），这是**编码前提**。
+2. 把 `cntTM` 接到真管线（`fetchExitRest` 带 → `dropEntry` 带）仍走 C11 的 `transportHyp_holds`；
+   本机给出「`q` 从带子上读出来」这一段，替换 C11 那层 `hw` 整段覆盖。
+3. `scanL_state`/`back_state` 只给了「状态族」不是「逐格精确形态」；若要更强的逐拍形态
+   （例如把 `cntTM` 与别的机器逐拍对接），还需要把 `W.take/drop j` 的精确带子写出来（本轮没写）。
 
 ## 6. 长度对齐（纯算术，`§6`）
 
@@ -99,4 +110,6 @@ theorem fetchExitRest_align (hpad : q + 2 ≤ |segsH pre| + |L0|) :
 export PATH="$HOME/.elan/bin:$PATH" && lake env lean PvsNP/CtrCount.lean   # 绿
 ```
 
-零 `sorry` / 零 `admit`；`#print axioms ctrCount_run` = `[propext, Quot.sound]`。
+零 `sorry` / 零 `admit`；`#print axioms`：
+`ctrCount_run` = `[propext, Quot.sound]`，`ctrCount_noHalt` = `[propext, Classical.choice, Quot.sound]`，
+`fetchExitRest_align` = `[propext, Quot.sound]`。

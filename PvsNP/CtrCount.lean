@@ -509,6 +509,195 @@ theorem fetchExitRest_align_deficit (pre : List ℕ) (q m g : ℕ) (L0 : List Γ
   rw [fetchExitRest_len]
   omega
 
+/-! ## 7. 相位内「状态族不变」：`scan` / `back` / `emit` 三段 partial -/
+
+/-- 一步：`scan` 在「非深端」格上总是留在 `scan` 族。 -/
+theorem scan_step_cfC (k : ℕ) {a : ΓH} (ha : a ≠ hs) (P r : List ΓH) :
+    cntTM.run 1 (cfC (CCSt.scan k) ((a :: P) ++ [hs]) r)
+      = cfC (CCSt.scan (k + (if a = hw then 1 else 0))) (P ++ [hs]) (markC a :: r) := by
+  by_cases h : a = hw
+  · subst h
+    rw [if_pos rfl]
+    simpa [markC_hw] using step_scan_hw k (P ++ [hs]) r
+  · rw [if_neg h]
+    rw [markC_of_ne h]
+    exact step_scan_other k (P ++ [hs]) r h ha
+
+/-- 左扫段：头 `|P|` 步内状态恒在 `scan` 族（不碰停机）。 -/
+theorem scanL_state (k : ℕ) (P : List ΓH) (r : List ΓH) (hP : ∀ g ∈ P, g ≠ hs) :
+    ∀ j ≤ P.length, ∃ k', (cntTM.run j (cfC (CCSt.scan k) (P ++ [hs]) r)).state = CCSt.scan k' := by
+  induction P generalizing k r with
+  | nil =>
+    intro j hj
+    have hj0 : j = 0 := by simpa using hj
+    subst hj0
+    exact ⟨k, rfl⟩
+  | cons a P' ih =>
+    have ha : a ≠ hs := hP a (by simp)
+    have hP' : ∀ g ∈ P', g ≠ hs := fun g hg => hP g (List.mem_cons_of_mem _ hg)
+    intro j hj
+    cases j with
+    | zero => exact ⟨k, rfl⟩
+    | succ j =>
+      have hj' : j ≤ P'.length := by simpa using hj
+      rw [show j + 1 = 1 + j from by omega, TM.run_add, scan_step_cfC k ha P' r]
+      exact ih (k + (if a = hw then 1 else 0)) (markC a :: r) hP' j hj'
+
+/-- 右行段：头 `|B|+1` 步内状态恒为 `back k`（home 步在第 `|B|+2` 步）。 -/
+theorem back_state (k : ℕ) (l : List ΓH) (h₀ : ΓH) (B : List ΓH)
+    (hh : h₀ ≠ hs) (hB : ∀ g ∈ B, g ≠ hs) :
+    ∀ j ≤ B.length + 1,
+      (cntTM.run j (⟨CCSt.back k, l, h₀, B ++ [hs]⟩ : Cfg CCSt ΓH)).state = CCSt.back k := by
+  induction B generalizing l h₀ with
+  | nil =>
+    intro j hj
+    have hj1 : j ≤ 1 := by simpa using hj
+    interval_cases j
+    · rfl
+    · show (cntTM.run 1 (⟨CCSt.back k, l, h₀, [hs]⟩ : Cfg CCSt ΓH)).state = CCSt.back k
+      rw [step_back k l hs [] hh]
+  | cons b B' ih =>
+    have hb : b ≠ hs := hB b (by simp)
+    have hB' : ∀ g ∈ B', g ≠ hs := fun g hg => hB g (List.mem_cons_of_mem _ hg)
+    intro j hj
+    cases j with
+    | zero => rfl
+    | succ j =>
+      have hj' : j ≤ B'.length + 1 := by simpa using hj
+      rw [show j + 1 = 1 + j from by omega, TM.run_add]
+      rw [show ((b :: B') ++ [hs]) = b :: (B' ++ [hs]) from rfl]
+      rw [step_back k l b (B' ++ [hs]) hh]
+      exact ih (h₀ :: l) b hb hB' j hj'
+
+/-- `emit (r+1)` 单步后状态是 `emit r`。 -/
+theorem step_emit_state (r' : ℕ) (c : Cfg CCSt ΓH) (h : c.state = CCSt.emit (r' + 1)) :
+    (cntTM.step c).state = CCSt.emit r' := by
+  rcases c with ⟨st, l, hd, rt⟩
+  simp only at h
+  subst h
+  rw [step_of _ (by simp) _ _ _ (cntδ_emit_pos r' hd)]
+  cases rt <;> rfl
+
+/-- 补写段：`emit r` 起 `r` 步内状态恒为 `emit` 族（第 `r+1` 步才可能停机）。 -/
+theorem emit_state (r : ℕ) (c : Cfg CCSt ΓH) (h : c.state = CCSt.emit r) :
+    ∀ i ≤ r, (cntTM.run i c).state = CCSt.emit (r - i) := by
+  intro i
+  induction i generalizing r c with
+  | zero => intro _; show c.state = CCSt.emit (r - 0); rw [Nat.sub_zero]; exact h
+  | succ i ih =>
+    intro hi
+    obtain ⟨r', hr'⟩ : ∃ r', r = r' + 1 := ⟨r - 1, by omega⟩
+    have hc : c.state = CCSt.emit (r' + 1) := hr' ▸ h
+    have hst : (cntTM.run 1 c).state = CCSt.emit r' := step_emit_state r' c hc
+    rw [show i + 1 = 1 + i from by omega, TM.run_add]
+    rw [ih r' (cntTM.run 1 c) hst (by omega)]
+    congr 1
+    omega
+
+/-! ## 8. 停机时刻（一般 `q`） -/
+
+/-- `q = 0`：4 步前不 hail。 -/
+theorem ctrCount_noHalt_zero :
+    ∀ t, t < 4 → (cntTM.run t (⟨CCSt.go, segC 0 ++ [hs], hs, []⟩ : Cfg CCSt ΓH)).state
+      ≠ CCSt.halt := by
+  intro t ht
+  interval_cases t <;> decide
+
+/-- `q = k+1`：一般情形——四段（go / scan / back / emit）各自的相位不变式拼起来。 -/
+theorem ctrCount_noHalt_succ (q : ℕ) :
+    ∀ t, t < 5 * q + 9 →
+      (cntTM.run t (⟨CCSt.go, segC (q + 1) ++ [hs], hs, []⟩ : Cfg CCSt ΓH)).state
+        ≠ CCSt.halt := by
+  set W : List ΓH := segC (q + 1) with hW
+  have hWlen : W.length = 2 * (q + 1) := by rw [hW]; exact segC_length (q + 1)
+  have hcnt : cntHw W = q + 1 := by rw [hW]; exact cntHw_segC (q + 1)
+  have hneW : ∀ g ∈ W, g ≠ hs := by rw [hW]; exact segC_ne_hs (q + 1)
+  have hmbne : (W.map markC).reverse ≠ [] := by
+    intro h
+    have h1 : (W.map markC).length = 0 := by simpa using congrArg List.length h
+    rw [List.length_map, hWlen] at h1
+    omega
+  have hmbne_hs : ∀ g ∈ (W.map markC).reverse, g ≠ hs := by
+    intro g hg
+    rw [List.mem_reverse] at hg
+    exact segC_map_ne_hs (q + 1) g (by rwa [hW] at hg)
+  obtain ⟨a, B, hmb'⟩ : ∃ a B, (W.map markC).reverse = a :: B := by
+    cases h : (W.map markC).reverse with
+    | nil => exact absurd h hmbne
+    | cons a B => exact ⟨a, B, rfl⟩
+  have ha : a ≠ hs := hmbne_hs a (by rw [hmb']; exact List.mem_cons_self)
+  have hBa : ∀ g ∈ B, g ≠ hs := by
+    intro g hg
+    exact hmbne_hs g (by rw [hmb']; exact List.mem_cons_of_mem _ hg)
+  -- 四个边界
+  have e1 : cntTM.run 1 (⟨CCSt.go, W ++ [hs], hs, []⟩ : Cfg CCSt ΓH)
+      = cfC (CCSt.scan 0) (W ++ [hs]) [hs] := by
+    rw [show (⟨CCSt.go, W ++ [hs], hs, []⟩ : Cfg CCSt ΓH)
+        = cfC CCSt.go (hs :: (W ++ [hs])) [] from rfl]
+    exact step_go hs (W ++ [hs]) []
+  have e2 : cntTM.run (1 + W.length) (⟨CCSt.go, W ++ [hs], hs, []⟩ : Cfg CCSt ΓH)
+      = ⟨CCSt.scan (cntHw W), [], hs, (W.map markC).reverse ++ [hs]⟩ := by
+    rw [TM.run_add, e1]
+    rw [scan_run W 0 [hs] hneW, Nat.zero_add]
+  have e3 : cntTM.run (2 + W.length) (⟨CCSt.go, W ++ [hs], hs, []⟩ : Cfg CCSt ΓH)
+      = ⟨CCSt.back (cntHw W), [hs], a, B ++ [hs]⟩ := by
+    rw [show 2 + W.length = (1 + W.length) + 1 from by omega, TM.run_add, e2]
+    rw [show ((W.map markC).reverse ++ [hs]) = a :: (B ++ [hs]) from by rw [hmb']; rfl]
+    rw [step_turn (cntHw W) [] a (B ++ [hs])]
+  have e4 : cntTM.run (2 + W.length + (B.length + 2))
+      (⟨CCSt.go, W ++ [hs], hs, []⟩ : Cfg CCSt ΓH)
+      = ⟨CCSt.emit (cntHw W), ho :: (B.reverse ++ (a :: (hs :: []))), hz, []⟩ := by
+    rw [TM.run_add, e3]
+    rw [show B.length + 2 + 0 = B.length + 2 from by omega]
+    exact turn_back (cntHw W) [] a B ha hBa
+  -- 步数账：`5q+9 = (2+|W|+|B|+2) + (cntHw W + 1)`
+  have hBl : B.length + 1 = W.length := by
+    have h := congrArg List.length hmb'
+    simpa using h.symm
+  have hN : 5 * q + 9 = (2 + W.length + (B.length + 2)) + (cntHw W + 1) := by
+    rw [hcnt]
+    omega
+  intro t ht
+  rw [hN] at ht
+  -- 分段
+  rcases Nat.eq_zero_or_pos t with h0 | hpos
+  · subst h0
+    show (cntTM.run 0 (⟨CCSt.go, W ++ [hs], hs, []⟩ : Cfg CCSt ΓH)).state ≠ CCSt.halt
+    show (CCSt.go : CCSt) ≠ CCSt.halt
+    intro h; cases h
+  rcases Nat.lt_or_ge t (1 + W.length + 1) with hB1 | hB1
+  · -- scan 段（含 go 之后）
+    obtain ⟨j, rfl⟩ : ∃ j, t = 1 + j := ⟨t - 1, by omega⟩
+    have hj : j ≤ W.length := by omega
+    rw [TM.run_add, e1]
+    obtain ⟨k', hk'⟩ := scanL_state 0 W [hs] hneW j hj
+    rw [hk']
+    intro h; cases h
+  rcases Nat.lt_or_ge t (2 + W.length + (B.length + 1) + 1) with hB2 | hB2
+  · -- back 段
+    obtain ⟨j, hj_eq⟩ : ∃ j, t = (2 + W.length) + j := ⟨t - (2 + W.length), by omega⟩
+    have hj : j ≤ B.length + 1 := by omega
+    rw [show t = (2 + W.length) + j from hj_eq, TM.run_add, e3]
+    rw [back_state (cntHw W) [hs] a B ha hBa j hj]
+    intro h; cases h
+  · -- emit 段
+    obtain ⟨i, hi_eq⟩ : ∃ i, t = (2 + W.length + (B.length + 2)) + i :=
+      ⟨t - (2 + W.length + (B.length + 2)), by omega⟩
+    have hi : i ≤ cntHw W := by omega
+    rw [show t = (2 + W.length + (B.length + 2)) + i from hi_eq, TM.run_add, e4]
+    rw [emit_state (cntHw W) _ rfl i hi]
+    intro h; cases h
+
+/-- **`ctrCount_noHalt`**：`5q+4` 步内不进停机态。 -/
+theorem ctrCount_noHalt (q : ℕ) :
+    ∀ t, t < 5 * q + 4 →
+      (cntTM.run t (⟨CCSt.go, segC q ++ [hs], hs, []⟩ : Cfg CCSt ΓH)).state ≠ CCSt.halt := by
+  cases q with
+  | zero => exact ctrCount_noHalt_zero
+  | succ q =>
+    rw [show 5 * (q + 1) + 4 = 5 * q + 9 from by omega]
+    exact ctrCount_noHalt_succ q
+
 /-! ## 7. 停机时刻（`q = 0,1,2` 逐字核对）
 
 `5q + 4` 步整才进 `halt`；之前每一步的状态都 ≠ `halt`。

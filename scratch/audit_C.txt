@@ -237,3 +237,10 @@ fetchExitRest_align (hpad : q+2 ≤ |segsH|+|L0|)：
     |fetchExitRest pre (|cntRev q m g|+1) L0| = q + (|cntRev q m g|+1) + p₀Of pre q L0 + 3
 （即 transportHyp_holds 的 hlen 前提可构造性消掉）
 -- axioms：#print axioms ctrCount_run = [propext, Quot.sound]；零 sorry / 零 admit
+-- noHalt（一般 q 已证）
+scanL_state  ：j ≤ |P| 内状态在 scan 族（P 全 ≠ hs）
+back_state   ：j ≤ |B|+1 内状态恒 back k（第 |B|+2 步才转 emit）
+emit_state   ：emit r 起 i ≤ r 步状态 = emit (r-i)（第 r+1 步才可能 halt）
+ctrCount_noHalt：∀ t < 5q+4，状态 ≠ halt（分段：go / scan / back / emit + omega 步数账）
+ctrCount_noHalt_small(q≤2)：interval_cases + decide 交叉复核
+axioms：ctrCount_run=[propext,Quot.sound]；ctrCount_noHalt=[propext,Classical.choice,Quot.sound]
