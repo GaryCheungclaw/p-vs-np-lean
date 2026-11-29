@@ -91,3 +91,4 @@ PvsNP.DropSegOut3.drop_demo / drop_demo_zero —— decide 小例（1 格 7 步�
 PvsNP.DropSegOut3.drop_out3_landing —— 落地形：dcode、g' 两块抹成深端空白，o^q' ++ T 一字不动
 PvsNP.DropSegOut3.drop_regionRight_landing —— 落地形（A = regionRight W g' q' d rest）
 PvsNP.DropSegOut3.scratch/diff_C6.md —— 三处接口真差 + 最小补齐（没有 stepFetch_all_run 的原因写清）
+【复验 2026-11-29 12:4x】lake env lean PvsNP/DropSegOut3.lean 零 error / 零 warning；#print axioms 六条全是 [propext, Quot.sound]（drop_exact_impossible 另加 Classical.choice）——无 sorry/admit。

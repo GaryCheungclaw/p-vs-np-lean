@@ -649,7 +649,7 @@ theorem core_run (k p₀ : ℕ) (a : ΓH) (ha : a ≠ hctr) (hak : a ≠ hk1) (h
         rw [List.reverse_append]; simp
       rw [show (B'.reverse ++ [b]).reverse ++ a :: hk1 :: R₀
           = b :: (B' ++ a :: hk1 :: R₀) from by
-            rw [hrw, List.reverse_reverse]; simp [List.append_assoc]]
+            rw [hrw, List.reverse_reverse]; simp]
       rw [show dropTM.run 1
           ⟨(k, DPh.walk), List.replicate p₀ hz, hctr, b :: (B' ++ a :: hk1 :: R₀)⟩
           = dropTM.step ⟨(k, DPh.walk), List.replicate p₀ hz, hctr,
