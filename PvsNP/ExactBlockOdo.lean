@@ -3281,4 +3281,208 @@ theorem tickCfgJ_width {d n j : ℕ} (hn : 1 ≤ n) (hd : 1 ≤ d) (b : ℕ) (bs
   have h2 : (d - j - 1) + (j + 1) = d := by omega
   nlinarith [h1, h2]
 
+/-! ## §18 复制段（`oQ17 → oQ20`）：`d-1` 轮「消耗一格预算 + 复制一个块」
+
+`j` 轮完成后（`1 ≤ j ≤ d-2`）的带形（头 = 右数第一格未消耗预算 `c1`）：
+左（近→远）`1^{d-2-j} cX cC`，右 `X^{j-1} cH 1^n (cH 1^n)^j`。
+最后一轮后头落在 `cX` 上（`d-2` 个 `cX` 在左）。 -/
+
+/-- 右带末端补一个空白格。 -/
+def ocfgPad {Q : Type} (c : OCfg Q Γ₅) : OCfg Q Γ₅ :=
+  ⟨{ c.cfg with right := c.cfg.right ++ [c0] }, c.buf⟩
+
+/-- 「`A` 与 `B` 至多差右带末端一个空白格（`A` 多）」。 -/
+def padRel {Q : Type} (A B : OCfg Q Γ₅) : Prop :=
+  A = B ∨ (A.cfg.state = B.cfg.state ∧ A.cfg.left = B.cfg.left ∧ A.cfg.head = B.cfg.head ∧
+    A.cfg.right = B.cfg.right ++ [c0] ∧ A.buf = B.buf)
+
+/-- 一步：末端补的空白格不会改变机器行为（至多把空格吃掉）。 -/
+theorem cstep_pad {Q : Type} [DecidableEq Q] (M : TM Q Γ₅) (hbl : M.blank = c0) (c : Cfg Q Γ₅) :
+    ∃ (s' : Q) (l' : List Γ₅) (a' : Γ₅) (R' : List Γ₅),
+      M.step c = ⟨s', l', a', R'⟩ ∧
+      (M.step ⟨c.state, c.left, c.head, c.right ++ [c0]⟩ = ⟨s', l', a', R' ++ [c0]⟩ ∨
+       M.step ⟨c.state, c.left, c.head, c.right ++ [c0]⟩ = ⟨s', l', a', R'⟩) := by
+  by_cases h : M.halted c
+  · have h2 : M.halted ⟨c.state, c.left, c.head, c.right ++ [c0]⟩ := h
+    exact ⟨c.state, c.left, c.head, c.right,
+      by simp only [TM.step, if_pos h],
+      Or.inl (by simp only [TM.step, if_pos h2])⟩
+  · have h2 : ¬ M.halted ⟨c.state, c.left, c.head, c.right ++ [c0]⟩ := h
+    generalize hδ : M.δ c.state c.head = t
+    obtain ⟨s, a, dr⟩ := t
+    simp only [TM.step, if_neg h, if_neg h2, hδ]
+    cases dr with
+    | stay => exact ⟨s, c.left, a, c.right, rfl, Or.inl rfl⟩
+    | left =>
+        cases hl : c.left with
+        | nil =>
+            exact ⟨s, [], M.blank, a :: c.right,
+              by simp only [TM.move, hl], Or.inl (by simp only [TM.move, hl, List.cons_append])⟩
+        | cons b l' =>
+            exact ⟨s, l', b, a :: c.right,
+              by simp only [TM.move, hl], Or.inl (by simp only [TM.move, hl, List.cons_append])⟩
+    | right =>
+        cases hr : c.right with
+        | nil =>
+            exact ⟨s, a :: c.left, M.blank, [],
+              by simp only [TM.move, hr],
+              Or.inr (by simp only [TM.move, hr, List.nil_append]; rw [hbl])⟩
+        | cons b r' =>
+            exact ⟨s, a :: c.left, b, r',
+              by simp only [TM.move, hr], Or.inl (by simp only [TM.move, hr, List.cons_append])⟩
+
+/-- 末端补空白的一步（OTM 级）：`padRel` 保持。 -/
+theorem ostep_pad {Q : Type} [DecidableEq Q] (M : OTM Q Γ₅) (hbl : M.blank = c0)
+    (O : List Bool → Bool) (c : OCfg Q Γ₅) :
+    padRel (M.ostep O (ocfgPad c)) (M.ostep O c) := by
+  obtain ⟨⟨st, l, a, r⟩, buf⟩ := c
+  by_cases h1 : M.halted (⟨st, l, a, r⟩ : Cfg Q Γ₅)
+  · have h1' : M.halted (⟨st, l, a, r ++ [c0]⟩ : Cfg Q Γ₅) := h1
+    simp only [OTM.ostep, h1, h1', ocfgPad, reduceIte]
+    simp [padRel]
+  · have h1' : ¬ M.halted (⟨st, l, a, r ++ [c0]⟩ : Cfg Q Γ₅) := h1
+    by_cases h2 : st = M.ask
+    · subst h2
+      simp only [OTM.ostep, h1, h1', OTM.answer, ocfgPad, reduceIte]
+      refine Or.inr ⟨rfl, rfl, rfl, rfl, ?_⟩
+      by_cases hb : O buf = true <;> simp [hb]
+    · obtain ⟨s', l', a', R', hstep, hpad⟩ :=
+        cstep_pad (M := M.toTM) hbl (⟨st, l, a, r⟩ : Cfg Q Γ₅)
+      simp only [OTM.ostep, h1, h1', h2, OTM.plain, ocfgPad, reduceIte]
+      rw [hstep] at *
+      rcases hpad with hpad | hpad
+      · simp only [hpad]; simp [padRel]
+      · left; rw [hpad]
+
+/-- `padRel` 就是「相等或末端多一格」。 -/
+theorem padRel_pad {Q : Type} {A B : OCfg Q Γ₅} (h : padRel A B) : A = B ∨ A = ocfgPad B := by
+  rcases h with h | ⟨hs, hl, ha, hr, hb⟩
+  · exact Or.inl h
+  · right
+    obtain ⟨⟨st, l, a, r⟩, buf⟩ := A
+    obtain ⟨⟨st', l', a', r'⟩, buf'⟩ := B
+    simp only [OCfg.mk.injEq, Cfg.mk.injEq, ocfgPad] at hs hl ha hr hb ⊢
+    exact ⟨⟨hs, hl, ha, hr⟩, hb⟩
+
+/-- 一步（任意 `padRel` 对）：`padRel` 保持。 -/
+theorem ostep_padrel {Q : Type} [DecidableEq Q] (M : OTM Q Γ₅) (hbl : M.blank = c0)
+    (O : List Bool → Bool) {A B : OCfg Q Γ₅} (h : padRel A B) :
+    padRel (M.ostep O A) (M.ostep O B) := by
+  rcases padRel_pad h with rfl | hA
+  · exact Or.inl rfl
+  · rw [hA]; exact ostep_pad (M := M) hbl O B
+
+/-- `k` 步：`padRel` 保持。 -/
+theorem orun_padrel {Q : Type} [DecidableEq Q] (M : OTM Q Γ₅) (hbl : M.blank = c0)
+    (O : List Bool → Bool) {A B : OCfg Q Γ₅} (h : padRel A B) (k : ℕ) :
+    padRel (M.orun O k A) (M.orun O k B) := by
+  induction k generalizing A B with
+  | zero => exact h
+  | succ k ih => exact ih (ostep_padrel (M := M) hbl O h)
+
+/-- 末端补空白：跑 `k` 步后仍然只差（至多）一个末端空白格。 -/
+theorem orun_pad {Q : Type} [DecidableEq Q] (M : OTM Q Γ₅) (hbl : M.blank = c0)
+    (O : List Bool → Bool) (k : ℕ) (c : OCfg Q Γ₅) :
+    padRel (M.orun O k (ocfgPad c)) (M.orun O k c) := by
+  apply orun_padrel (M := M) hbl O _ k
+  exact Or.inr ⟨rfl, rfl, rfl, by simp only [ocfgPad], rfl⟩
+
+/-! ### 18.1 扫描引理 -/
+
+/-- 右扫过 `W`（全非空白）到空白，写 `g'` 并停：`|W|+2` 步，不发位。 -/
+theorem walkR_stop {d : ℕ} (O : List Bool → Bool) {q q' : Fin (2 * d + 31)} {n : ℕ}
+    (hq : q.val = n) (hn : n < 26) {g' : Γ₅}
+    (hδ1 : ∀ y : Γ₅, y ≠ c0 → (odoTM d).δ q y = (q, y, Dir.right))
+    (hwr1 : ∀ y : Γ₅, y ≠ c0 → (odoTM d).wr q y = none)
+    (hδ0 : (odoTM d).δ q c0 = (q', g', Dir.stay))
+    (hwr0 : (odoTM d).wr q c0 = none) :
+    ∀ (l : List Γ₅) (g : Γ₅) (W : List Γ₅) (buf : List Bool), g ≠ c0 → (∀ y ∈ W, y ≠ c0) →
+      (odoTM d).orun O (W.length + 2) ⟨⟨q, l, g, W⟩, buf⟩ =
+        ⟨⟨q', W.reverse ++ g :: l, g', []⟩, buf⟩ := by
+  intro l g W
+  induction W generalizing l g with
+  | nil =>
+      intro buf hg _
+      rw [show (([].length : ℕ) + 2) = 1 + 1 by norm_num, OTM.orun_add, orun_one, orun_one]
+      rw [stepRn (d := d) O hq hn (hδ := hδ1 g hg) (hwr := hwr1 g hg),
+        stepS (d := d) O hq hn (hδ := hδ0) (hwr := hwr0)]
+      simp
+  | cons a W' ih =>
+      intro buf hg hW
+      have ha : a ≠ c0 := hW a (List.mem_cons_self ..)
+      have hW' : ∀ y ∈ W', y ≠ c0 := fun y hy => hW y (List.mem_cons_of_mem a hy)
+      rw [show ((a :: W').length + 2) = 1 + (W'.length + 2) by
+        simp only [List.length_cons]; omega, OTM.orun_add, orun_one]
+      rw [stepR (d := d) O hq hn (b := a) (r := W') (hδ := hδ1 g hg) (hwr := hwr1 g hg)]
+      simp only [Option.toList_none, List.append_nil]
+      rw [ih (g :: l) a buf ha hW']
+      simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
+        List.nil_append]
+
+/-- 左扫过 `W`（全 `≠ cC`）到 `cC` 并停：`|W|+2` 步。 -/
+theorem walkL_cC {d : ℕ} (O : List Bool → Bool) {q q' : Fin (2 * d + 31)} {n : ℕ}
+    (hq : q.val = n) (hn : n < 26)
+    (hδ1 : ∀ y : Γ₅, y ≠ cC → (odoTM d).δ q y = (q, y, Dir.left))
+    (hwr1 : ∀ y : Γ₅, y ≠ cC → (odoTM d).wr q y = none)
+    (hδc : (odoTM d).δ q cC = (q', cC, Dir.stay))
+    (hwrc : (odoTM d).wr q cC = none) :
+    ∀ (W : List Γ₅) (g : Γ₅) (R : List Γ₅) (buf : List Bool), g ≠ cC → (∀ y ∈ W, y ≠ cC) →
+      (odoTM d).orun O (W.length + 2) ⟨⟨q, W ++ [cC], g, R⟩, buf⟩ =
+        ⟨⟨q', [], cC, W.reverse ++ g :: R⟩, buf⟩ := by
+  intro W
+  induction W with
+  | nil =>
+      intro g R buf hg _
+      rw [show (([].length : ℕ) + 2) = 1 + 1 by norm_num, OTM.orun_add, orun_one, orun_one]
+      simp only [List.nil_append, List.reverse_nil]
+      rw [stepL (d := d) O hq hn (l := ([] : List Γ₅)) (b := cC) (hδ := hδ1 g hg) (hwr := hwr1 g hg),
+        stepS (d := d) O hq hn (l := ([] : List Γ₅)) (hδ := hδc) (hwr := hwrc)]
+      simp
+  | cons a W' ih =>
+      intro g R buf hg hW
+      have ha : a ≠ cC := hW a (List.mem_cons_self ..)
+      have hW' : ∀ y ∈ W', y ≠ cC := fun y hy => hW y (List.mem_cons_of_mem a hy)
+      rw [show ((a :: W').length + 2) = 1 + (W'.length + 2) by
+        simp only [List.length_cons]; omega, OTM.orun_add, orun_one]
+      simp only [List.cons_append, Option.toList_none, List.append_nil]
+      rw [stepL (d := d) O hq hn (l := W' ++ [cC]) (b := a) (hδ := hδ1 g hg) (hwr := hwr1 g hg)]
+      simp only [Option.toList_none, List.append_nil]
+      rw [ih a (g :: R) buf ha hW']
+      simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
+        List.nil_append]
+
+/-- 右扫过 `W`（全 `≠ cH`）到 `cH`，再右移落在 `b`：`|W|+2` 步。 -/
+theorem walkR_cH {d : ℕ} (O : List Bool → Bool) {q q' : Fin (2 * d + 31)} {n : ℕ}
+    (hq : q.val = n) (hn : n < 26)
+    (hδ1 : ∀ y : Γ₅, y ≠ cH → (odoTM d).δ q y = (q, y, Dir.right))
+    (hwr1 : ∀ y : Γ₅, y ≠ cH → (odoTM d).wr q y = none)
+    (hδh : (odoTM d).δ q cH = (q', cH, Dir.right))
+    (hwrh : (odoTM d).wr q cH = none) :
+    ∀ (l : List Γ₅) (g : Γ₅) (W : List Γ₅) (b : Γ₅) (t : List Γ₅) (buf : List Bool),
+      g ≠ cH → (∀ y ∈ W, y ≠ cH) →
+      (odoTM d).orun O (W.length + 2) ⟨⟨q, l, g, W ++ cH :: b :: t⟩, buf⟩ =
+        ⟨⟨q', cH :: (W.reverse ++ g :: l), b, t⟩, buf⟩ := by
+  intro l g W
+  induction W generalizing l g with
+  | nil =>
+      intro b t buf hg _
+      rw [show (([].length : ℕ) + 2) = 1 + 1 by norm_num, OTM.orun_add, orun_one, orun_one]
+      simp only [List.nil_append, List.reverse_nil]
+      rw [stepR (d := d) O hq hn (b := cH) (r := b :: t) (hδ := hδ1 g hg) (hwr := hwr1 g hg),
+        stepR (d := d) O hq hn (b := b) (r := t) (hδ := hδh) (hwr := hwrh)]
+      simp
+  | cons a W' ih =>
+      intro b t buf hg hW
+      have ha : a ≠ cH := hW a (List.mem_cons_self ..)
+      have hW' : ∀ y ∈ W', y ≠ cH := fun y hy => hW y (List.mem_cons_of_mem a hy)
+      rw [show ((a :: W').length + 2) = 1 + (W'.length + 2) by
+        simp only [List.length_cons]; omega, OTM.orun_add, orun_one]
+      simp only [List.cons_append, Option.toList_none, List.append_nil]
+      rw [stepR (d := d) O hq hn (b := a) (r := W' ++ cH :: b :: t)
+        (hδ := hδ1 g hg) (hwr := hwr1 g hg)]
+      simp only [Option.toList_none, List.append_nil]
+      rw [ih (g :: l) a b t buf ha hW']
+      simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.singleton_append,
+        List.nil_append]
+
 end PvsNP
