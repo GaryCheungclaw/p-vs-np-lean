@@ -673,3 +673,22 @@ PvsNP.PrefixGap.jReject_prefix_closed — 恒假编号（空真）前缀封闭�
   T25 的 flipAccept_otmAccept_prefix_closed 据此**不是** OtmAccept 的结构性质，而是 FlipAccept 强加的义务；
   对 hsem 无影响（hsem ⇔ EnumSem 不变），但 hflip 作为设备义务在这类 j 上是空规格：必须加「OtmAccept 前缀封闭」前提或换 init 形状。
 零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
+
+== T27 (FinalStatement.lean) ==
+PvsNP.FinalStatement.hsem_conditional — DeviceLayer + FlipAccept ⇒ HSem j q M T（**收口命题**）
+PvsNP.FinalStatement.hsem_conditional_of_packaged — 同上，前提打包成「∃ 同一台 B + bb」
+PvsNP.FinalStatement.hsem_residual_obligation — DeviceLayer 下 ¬HSem ⇒ ¬FlipAccept（逆否，定位缺口）
+PvsNP.FinalStatement.hsem_iff_residual_table — 正向 + 逆否的合并对照表
+PvsNP.FinalStatement.ResidualMachine (def) — ∃ Q [inst] B, FlipAccept B j（最省的显式剩余义务）
+PvsNP.FinalStatement.residualMachine_of_residualObligation — HFlipReal.ResidualObligation ⇒ ResidualMachine
+PvsNP.FinalStatement.residual_prefix_closed — 剩余义务 ⇒ OtmAccept 非空前缀封闭（必要性）
+PvsNP.FinalStatement.residual_unsat_of_gap — 前缀缺口 ⇒ ¬ ResidualMachine j
+PvsNP.FinalStatement.residualMachine_jWalk_false — jWalk 上 ¬ ResidualMachine（T26 实例）
+PvsNP.FinalStatement.residualMachine_of_no_otm / _of_all_otm — 恒假/恒真两端剩余义务真
+PvsNP.FinalStatement.residualMachine_nontrivial — ∃j 真 ∧ ∃j 假（既不空也不免费）
+PvsNP.FinalStatement.initShapeResidual_all — ComplementDeciderInit j 无条件 ∀j
+PvsNP.FinalStatement.InitToHomeAtBridge (def) + initToHomeAtBridge_iff — **唯一未证的桥**（init 形状 → homeAt 形状）
+判断：收口命题成立且只需两前提（DeviceLayer / FlipAccept）；反向只证了 ⟸ 与逆否，⟹ 未证且不允断言。
+  剩余义务不是"再想不出机器"，而是表示层：homeAt 逐字返回；jWalk 类目标上根本不存在（T26）。
+  UniversalSpaceSimFin（有限状态真 UTM）仍缺。
+零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
