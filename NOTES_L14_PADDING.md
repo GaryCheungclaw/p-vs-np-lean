@@ -19,7 +19,7 @@ gate：`export PATH="$HOME/.elan/bin:$PATH"; lake env lean PvsNP/Padding.lean` �
 
 ---
 
-## 1. 交付清单（`PvsNP/Padding.lean`，325 行）
+## 1. 交付清单（`PvsNP/Padding.lean`，358 行）
 
 | # | 名字 | 内容 | 状态 |
 |---|---|---|---|
@@ -35,6 +35,7 @@ gate：`export PATH="$HOME/.elan/bin:$PATH"; lake env lean PvsNP/Padding.lean` �
 | 10 | `padLang_mono` / `padLang_inj` | 单调 / **单射**（填充不丢信息） | ✅ |
 | 11 | **`padLang_ssubset`** | `L ⊊ L' ⇒ padLang L c ⊊ padLang L' c`（**严格**序嵌入） | ✅ |
 | 12 | `padLang_empty` / **`padLang_ne_univ`** | `padLang ∅ = ∅` / `padLang univ ≠ univ` | ✅ |
+| 12b | `padLang_union` / `padLang_inter` | 填充是类格的（有限）**并/交嵌入** | ✅ |
 | 13 | `PadLift A c` (def) | **机器义务①**：`L ∈ PSPACE^A ⇒ padLang L c ∈ PSPACE` | 具名 |
 | 14 | `PadReduce A c` (def) | **机器义务②**：`padLang L c ∈ P^A ⇒ L ∈ P^A` | 具名 |
 | 15 | **`pspaceOracle_subset_p`** | 第 3 条：`hPS` + ① + ② ⇒ `PSPACEWith A ⊆ OracleP A` | ✅ 装配 |
@@ -43,6 +44,7 @@ gate：`export PATH="$HOME/.elan/bin:$PATH"; lake env lean PvsNP/Padding.lean` �
 | 18 | `oracleNP_subset_pspaceWith_of_parts` / `collapse_of_padding_slice` | 把 `NP^A ⊆ PSPACE^A` 拆成 `P^A` + 切片两块 | ✅ |
 | 19 | `PadClosurePSPACE c` (def) | `PSPACE` 的填充闭包（**解析机 + 重入 `s`**，无 oracle、无嵌套） | 具名 |
 | 20 | **`padLift_of_interp`** | `A ∈ PSPACE` + `SpaceInterp A` + `PadClosurePSPACE c` ⇒ `PadLift A c`（§4 审计的机检形态） | ✅ |
+| 20b | `padLift_of_pspaceWith_subset_pspace` | 弱形式：直接给 `PSPACE^A ⊆ PSPACE` + `PadClosurePSPACE c` 也行 | ✅ |
 | 21 | `pspace_subset_oracleP_of_pspaceWith` | `PSPACE^A ⊆ P^A` ⇒ `PSPACE ⊆ P^A`（说明 `hPS` 是**弱**前提） | ✅ |
 
 `11`、`12` 是**防自欺守卫**：`padLang` 既严格单调又单射、还不把 `univ` 变成 `univ`

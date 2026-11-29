@@ -181,6 +181,29 @@ theorem padLang_empty (c : ℕ) : padLang (∅ : Language) c = ∅ := by
   · rintro ⟨x, -, hx⟩; exact hx
   · intro h; exact absurd h (by simp)
 
+/-- **并保持**：填充是类格的（有限）并嵌入。 -/
+theorem padLang_union (L L' : Language) (c : ℕ) :
+    padLang (L ∪ L') c = padLang L c ∪ padLang L' c := by
+  ext y
+  constructor
+  · rintro ⟨x, rfl, hx | hx⟩
+    · exact Or.inl ⟨x, rfl, hx⟩
+    · exact Or.inr ⟨x, rfl, hx⟩
+  · rintro (⟨x, rfl, hx⟩ | ⟨x, rfl, hx⟩)
+    · exact ⟨x, rfl, Or.inl hx⟩
+    · exact ⟨x, rfl, Or.inr hx⟩
+
+/-- **交保持**：填充是类格的（有限）交嵌入。（用到单射：两侧解码到同一个 `x`。） -/
+theorem padLang_inter (L L' : Language) (c : ℕ) :
+    padLang (L ∩ L') c = padLang L c ∩ padLang L' c := by
+  ext y
+  constructor
+  · rintro ⟨x, rfl, hx, hx'⟩
+    exact ⟨⟨x, rfl, hx⟩, ⟨x, rfl, hx'⟩⟩
+  · rintro ⟨⟨x, rfl, hx⟩, ⟨x', hx', hx''⟩⟩
+    obtain rfl : x = x' := padWord_injective hx'
+    exact ⟨x, rfl, hx, hx''⟩
+
 /-- **`univ` 不是填充不变的**：`padWord` 长度 `≥ 2`，故 `[] ∉ padLang univ c`。
 （第二个「不得自欺」守卫：填充不是恒等映射。） -/
 theorem padLang_ne_univ (c : ℕ) : padLang (Set.univ : Language) c ≠ Set.univ := by
@@ -298,6 +321,13 @@ theorem padLift_of_interp {A : List Bool → Bool} {c : ℕ}
   intro L hL
   exact hC L (pspaceOracle_eq_pspace hA hI hL)
 
+/-- 同上的弱形式：不必拆成 `oracleLang A ∈ PSPACE` + `SpaceInterp A`，
+直接给 `PSPACE^A ⊆ PSPACE` 也行。 -/
+theorem padLift_of_pspaceWith_subset_pspace {A : List Bool → Bool} {c : ℕ}
+    (h : PSPACEWith A ⊆ PSPACE) (hC : PadClosurePSPACE c) : PadLift A c := by
+  intro L hL
+  exact hC L (h hL)
+
 /-- 反向的「免费」半边：`PSPACEWith A ⊆ OracleP A` 一旦成立，`PSPACE ⊆ OracleP A`
 立刻成立（`PSPACE ⊆ PSPACE^A` 无条件，`OracleInPSPACE.pspace_subset_pspaceWith`）。
 ⇒ 这解释了为什么 §2 的 `hPS` 是**弱前提**：它可由更强的 `PSPACE^A ⊆ P^A` 提供，
@@ -317,9 +347,12 @@ end PvsNP
 #print axioms PvsNP.padLang_inj
 #print axioms PvsNP.padLang_ssubset
 #print axioms PvsNP.padLang_ne_univ
+#print axioms PvsNP.padLang_union
+#print axioms PvsNP.padLang_inter
 #print axioms PvsNP.pspaceOracle_subset_p
 #print axioms PvsNP.mem_oracleP_of_padLang_mem_PSPACE
 #print axioms PvsNP.collapse_of_padding
 #print axioms PvsNP.oracleNP_subset_pspaceWith_of_parts
 #print axioms PvsNP.padLift_of_interp
+#print axioms PvsNP.padLift_of_pspaceWith_subset_pspace
 #print axioms PvsNP.pspace_subset_oracleP_of_pspaceWith
