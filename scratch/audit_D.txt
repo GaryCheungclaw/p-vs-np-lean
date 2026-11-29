@@ -429,3 +429,21 @@ CrossR.lean 全绿（EXIT=0；#print axioms: crossR_run / rm2_out_eq_crossR_in /
       replicate(n+1) vs x::replicate n 要显式 rw [List.replicate_succ, List.cons_append];
       omega 不认 a*b = b*a（先 Nat.mul_comm）; loop_aux 给 S a b (0+b)（收尾 simp only [Nat.zero_add]）
 - 差: singleTM2_run 的 hsafe 半边（同法可省形状：拿 run (N-1) 状态即可）
+
+--- D36（singleTM2 整趟拼装，frontier/p-vs-np-lean@32654e3） ---
+新增：PvsNP/SingleFull.lean（+ olean）、NOTES_D36_SINGLE.md。零 sorry，公理 ⊆ {propext,Quot.sound,Classical.choice}。
+成：
+  run_shift2_lt / run_shift2_lt_cfH —— 开区间 hsafe（∀ j<k，末态可 accept）的相间 run（D31 §4.1 要的形）
+  run_state_lt —— δ 在块内闭合 ⟹ run 状态不出块（把「不停机」升级成 < bnd）
+  phase1_run / phase1_exit —— mulU 相（mulSteps a b 步，出口逐字 cfH 9 (hz^(a+b+1)++L) (hw^(a*b)++[hz])）
+  switch_cfH —— 相接 1 步 9→40（吃 SingleChain.switch_step_mulU）
+  phase2_run —— rm1 相（roundMoveSteps (a*b) c 步，出口状态 0 ⇒ 全局 31）
+  singleTM2_upto_31 —— 整趟 mulSteps + 1 + roundMoveSteps 步 → 全局 31
+  decide ×3
+🔴 缺陷（机器检查 singleTM2_stuck / singleTM2_upto_31_stuck）：
+  roundMove_run 出口状态是 0（roundMove.accept=1 且 rmδ 从不输出 1/2），而 singleδ2 只在 q=32 换相
+  ⇒ singleδ2 n c 31 = (31,g,stay)，从 31 出发任意步原地不动、永不停机。
+  即 mulU→rm1 拼成，rm1→addU 差 1（31 vs 32）；「五相 + singleTM2_run 到 accept」在这台机上是假的。
+修法：新建 singleδ3，在 31→43+c（及 53+c→65+c+n）补换相；或新造 roundMoveR 让出口进 accept=1（动既有引理，不推荐）。
+踩坑：cfH 投影不定义归约（omega/rfl 不认，先 rw [cfH_state]）；Cfg.right 不含读头（出口形别多写一格）；
+  run_shift2_upto 的 j ≤ k 在 k=0 卡死（必须开区间版，且 hb' 只能用 hbd 不能用 hsafe 1）。
