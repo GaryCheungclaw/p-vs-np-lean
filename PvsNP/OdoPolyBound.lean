@@ -64,6 +64,21 @@ theorem mul_succ_le_pow2_succ (a : ℕ) : a * (a + 1) ≤ (a + 1) ^ 2 := by nlin
 theorem one_le_pow2_succ (a : ℕ) : 1 ≤ (a + 1) ^ 2 :=
   Nat.one_le_pow 2 (a + 1) (by omega)
 
+theorem succ_le_pow3_succ (a : ℕ) : a + 1 ≤ (a + 1) ^ 3 := by
+  have h1 : a + 1 ≤ (a + 1) ^ 2 := succ_le_pow2_succ a
+  have h2 : 1 ≤ a + 1 := by omega
+  have h3 : (a + 1) ^ 2 * 1 ≤ (a + 1) ^ 2 * (a + 1) := Nat.mul_le_mul_left _ h2
+  calc a + 1 ≤ (a + 1) ^ 2 := h1
+    _ = (a + 1) ^ 2 * 1 := (Nat.mul_one _).symm
+    _ ≤ (a + 1) ^ 2 * (a + 1) := h3
+    _ = (a + 1) ^ 3 := by ring
+
+theorem pow2_le_pow3_succ (a : ℕ) : (a + 1) ^ 2 ≤ (a + 1) ^ 3 :=
+  pow_le_pow_exp (m := a + 1) (by omega) (by norm_num)
+
+theorem le_pow3_succ (a : ℕ) : a ≤ (a + 1) ^ 3 :=
+  le_trans (le_pow2_succ a) (pow2_le_pow3_succ a)
+
 /-! ## 3. 复制段成本的粗界
 
 `copyCellA d n i = 2(d-1) + 2i(n+1) + 2n + 8`（`i ≤ d`）
@@ -169,3 +184,122 @@ theorem odoCopyCost_le (d n : ℕ) :
   have hsub2 : n * (n - 1) ≤ n * n := Nat.mul_le_mul_left n (Nat.sub_le n 1)
   unfold odoCopyCost
   nlinarith
+
+/-! ## 4. tick 段：`n^d - 1` 次 tick 的总上界
+
+`tickSum_le` 给 `t·(d(4n+4) + 2n+2d+6)`；代入 `t = n^d-1` 后
+`(4dn+6d+2n+6) ≤ 12(d+1)(n+1)`，于是
+
+`tickSum ≤ 12(d+1)(n+1)·n^d ≤ 12(d+1)(n+1)^{d+3}`。
+
+（不需要进位展开：`tickSum_le` 的逐 tick 粗界 × 次数就已经是多项式形状。） -/
+
+theorem tickSum_odo_le {d n : ℕ} (hn : 1 ≤ n) :
+    tickSum d n (n ^ d - 1) (List.replicate d 0) ≤ 12 * (d + 1) ^ 2 * (n + 1) ^ (d + 3) := by
+  have hb : ∀ b ∈ List.replicate d 0, b < n := by
+    intro b hmem
+    obtain ⟨hb0, _⟩ := List.mem_replicate.mp hmem
+    omega
+  have h1 := tickSum_le (d := d) hn (n ^ d - 1) (List.replicate d 0) hb
+  simp only [List.length_replicate] at h1
+  have hX : d * (4 * n + 4) + (2 * n + 2 * d + 6) ≤ 12 * (d + 1) * (n + 1) := by nlinarith
+  have hsub : n ^ d - 1 ≤ n ^ d := Nat.sub_le _ _
+  have s1 : (n ^ d - 1) * (d * (4 * n + 4) + (2 * n + 2 * d + 6))
+      ≤ n ^ d * (12 * (d + 1) * (n + 1)) :=
+    le_trans (Nat.mul_le_mul_right _ hsub) (Nat.mul_le_mul_left _ hX)
+  have hpd : n ^ d ≤ (n + 1) ^ d := Nat.pow_le_pow_left (by omega) d
+  have hP : 12 * (d + 1) * (n + 1) ^ (d + 1) ≤ 12 * (d + 1) * (n + 1) ^ (d + 3) :=
+    Nat.mul_le_mul_left _ (pow_le_pow_exp (by omega) (by omega))
+  calc tickSum d n (n ^ d - 1) (List.replicate d 0)
+      ≤ (n ^ d - 1) * (d * (4 * n + 4) + (2 * n + 2 * d + 6)) := h1
+    _ ≤ n ^ d * (12 * (d + 1) * (n + 1)) := s1
+    _ = 12 * (d + 1) * (n ^ d * (n + 1)) := by ring
+    _ ≤ 12 * (d + 1) * ((n + 1) ^ d * (n + 1)) := Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ hpd)
+    _ = 12 * (d + 1) * (n + 1) ^ (d + 1) := by rw [Nat.pow_succ]
+    _ ≤ 12 * (d + 1) * (n + 1) ^ (d + 3) := hP
+    _ ≤ 12 * (d + 1) ^ 2 * (n + 1) ^ (d + 3) := by
+      have h : d + 1 ≤ (d + 1) ^ 2 := succ_le_pow2_succ d
+      have h2 := Nat.mul_le_mul_right ((n + 1) ^ (d + 3)) h
+      nlinarith
+
+/-! ## 5. 整机步数：定义 + 多项式界 -/
+
+/-- 整机步数的闭式（与 `odo_run_gen` 的步数式逐项相同）。 -/
+def odoTotalSteps (d n : ℕ) : ℕ :=
+  (4 * n + 7 + d) + odoCopyCost d n
+    + tickSum d n (n ^ d - 1) (List.replicate d 0)
+    + ((d - 1) * (3 * n + 3) + n + (d + 2))
+
+/-- `odo_run_gen` 里写出来的步数式（括号形态）与 `odoTotalSteps` 相同。 -/
+theorem odoTotalSteps_eq_run (d n : ℕ) :
+    4 * n + 7 + d + odoCopyCost d n
+        + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * n + 3) + n + (d + 2)))
+      = odoTotalSteps d n := by
+  unfold odoTotalSteps
+  ring
+
+/-- **主界**：`odoTotalSteps d n ≤ 500 (d+1)^3 (n+1)^{d+3}`（`d, n` 任意）。 -/
+theorem odoTotalSteps_le (d n : ℕ) :
+    odoTotalSteps d n ≤ 500 * (d + 1) ^ 3 * (n + 1) ^ (d + 3) := by
+  by_cases hn : 1 ≤ n
+  · have hnpos : 0 < n + 1 := by omega
+    have hdpos : 0 < d + 1 := by omega
+    have hEmid : (d + 1) * (n + 1) ≤ (d + 1) ^ 2 * (n + 1) :=
+      Nat.mul_le_mul_right _ (succ_le_pow2_succ d)
+    have hd1 : d + 1 ≤ (d + 1) * (n + 1) := by
+      have h := Nat.mul_le_mul_left (d + 1) (show 1 ≤ n + 1 by omega)
+      simpa only [Nat.mul_one] using h
+    have hn1 : n + 1 ≤ (d + 1) * (n + 1) := Nat.le_mul_of_pos_left (n + 1) hdpos
+    have hsetup : 4 * n + 7 + d ≤ 8 * ((d + 1) ^ 2 * (n + 1)) := by nlinarith
+    have hcopy : odoCopyCost d n ≤ 200 * ((d + 1) ^ 3 * (n + 1) ^ 2) := by
+      have := odoCopyCost_le d n; nlinarith
+    have htick := tickSum_odo_le (d := d) (n := n) hn
+    have hwrap : (d - 1) * (3 * n + 3) + n + (d + 2) ≤ 6 * ((d + 1) ^ 2 * (n + 1)) := by
+      have hd : d - 1 ≤ d := Nat.sub_le d 1
+      have hmul : (d - 1) * (3 * n + 3) ≤ d * (3 * (n + 1)) := by
+        have := Nat.mul_le_mul_right (3 * n + 3) hd
+        nlinarith
+      nlinarith
+    have hP1 : (n + 1) ≤ (n + 1) ^ (d + 3) := by
+      have := lin_le_pow_d3 n d; simpa using this
+    have hP2 : (n + 1) ^ 2 ≤ (n + 1) ^ (d + 3) := sq_le_pow_d3 n d
+    have hA : (d + 1) ^ 2 * (n + 1) ≤ (d + 1) ^ 2 * (n + 1) ^ (d + 3) :=
+      Nat.mul_le_mul_left _ hP1
+    have hB : (d + 1) ^ 3 * (n + 1) ^ 2 ≤ (d + 1) ^ 3 * (n + 1) ^ (d + 3) :=
+      Nat.mul_le_mul_left _ hP2
+    have hsq23 : (d + 1) ^ 2 * (n + 1) ^ (d + 3) ≤ (d + 1) ^ 3 * (n + 1) ^ (d + 3) := by
+      have h : (d + 1) ^ 2 ≤ (d + 1) ^ 3 := by nlinarith
+      exact Nat.mul_le_mul_right _ h
+    unfold odoTotalSteps
+    nlinarith
+  · have hn0 : n = 0 := by omega
+    subst hn0
+    have hz : 0 ^ d - 1 = 0 := zero_pow_sub_one d
+    have hcopy := odoCopyCost_le d 0
+    have hsub : d - 1 ≤ d := Nat.sub_le d 1
+    have hcube : d + 1 ≤ (d + 1) ^ 3 := succ_le_pow3_succ d
+    have hR : 500 * (d + 1) ^ 3 * (0 + 1) ^ (d + 3) = 500 * (d + 1) ^ 3 := by simp
+    rw [hR]
+    unfold odoTotalSteps
+    rw [hz, tickSum_zero]
+    nlinarith
+
+/-- `odo_run_gen` 那条步数式（不展开成 `odoTotalSteps` 的写法）也吃同一个界。 -/
+theorem odoRunSteps_le (d n : ℕ) :
+    4 * n + 7 + d + odoCopyCost d n
+        + (tickSum d n (n ^ d - 1) (List.replicate d 0)
+          + ((d - 1) * (3 * n + 3) + n + (d + 2)))
+      ≤ 500 * (d + 1) ^ 3 * (n + 1) ^ (d + 3) := by
+  rw [odoTotalSteps_eq_run]
+  exact odoTotalSteps_le d n
+
+/-- **下游口径**：对每个固定 `d`，步数是输入长 `n` 的多项式（`PolyStep`）。 -/
+theorem odoTotalSteps_polyStep (d : ℕ) :
+    PolyStep (fun n => odoTotalSteps d n) :=
+  ⟨500 * (d + 1) ^ 3, d + 3, fun n => odoTotalSteps_le d n⟩
+
+/-- 同一件事的裸写法（不需要 `PolyStep` 定义）：`∃ C D, ∀ n, … ≤ C·(n+1)^D`。 -/
+theorem odoTotalSteps_exists_poly (d : ℕ) :
+    ∃ C D : ℕ, ∀ n, odoTotalSteps d n ≤ C * (n + 1) ^ D :=
+  ⟨500 * (d + 1) ^ 3, d + 3, fun n => odoTotalSteps_le d n⟩
