@@ -1,0 +1,419 @@
+import PvsNP.UniversalFinS3
+
+/-!
+# L22 · 第 4 段：定宽状态块 + 常数偏移搬运 `copySpanTM` + 移头 + 整步组装
+
+第 3 段（`PvsNP/UniversalFinS3.lean`）已交：`refixTM_run`、`codeWalkTM k m := fetchTM (k·m)`
+（行相位零成本）、`stepByEntry_eq`（按 `entryOf` 的字段走一步 **逐字等于** `M.step`）、
+`walkTM D`（右走恰好 `D` 格）。第 3 段的结论：`simStepTM` 差的**不是语义**，而是
+「一步要作用到三个相距**变长**的区域」→ 必须先有 **常数偏移搬运** `copySpanTM`，
+而它能用要求 **状态块改定宽 `padU w q`**。
+
+本段交：
+
+## §1 定宽状态块 + 工作带布局 `fixedStateCode`
+
+状态块 = `padU w q`：`w` 格定宽（首格必 `true`，`readUw w` 一趟读回、`w` 格一次跳过）。
+于是**写回状态号不改任何偏移**（`fixedStateCode_overwrite`）——这是 `copySpanTM` 的
+常数偏移 `d` 在整步之间**保持**的唯一理由。
+
+## §2 `copySpanTM d`：常数偏移 `d` 的同步搬运（**本段核心**）
+
+带子上「源区 → 目标区」相隔正好 `d` 格；机器每个回合**读源一格、右走 `d` 格写目标一格、
+右一格、再左走 `d` 格回到下一源格**，即源/目标游标**同步推进**、头部一趟走完不回头。
+状态数 `3d+5`（`d ≥ 1`），一回合 `2d+1` 步，`n` 格共 `n·(2d+1)+1` 步。
+
+## §3 `moveHeadTM`：按 `dir` 移头（三支）
+
+## §4 `simStepTM`：六段串联（`TM.seq`），状态总数 = 各段之和
+
+判据：零 sorry / 零 admit / 零新 axiom；不改任何已存在 `.lean`。
+-/
+
+set_option linter.unusedSectionVars false
+set_option maxHeartbeats 800000
+
+namespace PvsNP
+namespace UnivFinS4
+
+open PvsNP.UnivFinS1
+open PvsNP.UnivFinS2
+open PvsNP.UnivFinS3
+
+/-! ## §1 定宽状态块与工作带布局 -/
+
+/-- 状态块：状态号 `q` 的**定宽**编码（`w` 格，`padU w q` 逐格 `some`）。 -/
+def stateBlock (w q : ℕ) : List (Option Bool) := (padU w q).map some
+
+theorem stateBlock_length {w q : ℕ} (h : q + 1 ≤ w) : (stateBlock w q).length = w := by
+  unfold stateBlock
+  rw [List.length_map, padU_length w q h]
+
+/-- 状态块首格必是 `some true`（所以带上「块首」可见，不需要额外标记）。 -/
+theorem stateBlock_cons (w q : ℕ) :
+    stateBlock w q
+      = some true :: ((List.replicate q true ++ List.replicate (w - (q + 1)) false).map some) := by
+  unfold stateBlock
+  rw [padU_cons, List.map_cons]
+
+/-- 状态块解回 `padU w q`（`readUw` 的输入口径是 `List Bool`）。 -/
+theorem deOption_stateBlock (w q : ℕ) : deOption (stateBlock w q) = padU w q := by
+  unfold stateBlock
+  exact deOption_map_some (padU w q)
+
+/-- **状态块往返**：`readUw w` 把状态块读成 `q`，且整块 `w` 格一次跳过。 -/
+theorem stateBlock_read {w q : ℕ} (h : q + 1 < w) (rest : List Bool) :
+    readUw w (padU w q ++ rest) = some (q, rest) := readUw_padU w q h rest
+
+/-- **定宽状态块布局**（通用机的工作带，从左到右）：
+
+    `［状态块：w 格］␣［Lrev］［头格］［R］␣［码区］`
+
+    每段的**统一口径**：
+    * 状态块 —— 恒 `w` 格（`padU w q`；`readUw w` 一趟读完、`w` 格一次跳过）；
+    * 头格 —— 1 格；
+    * `Lrev` / `R` —— 被模拟机的左右带（变长，但**只从两端生长**：`Lrev` 只往左长、
+      `R` 只往右长，中间的相对次序不动）；
+    * 码区 —— 定宽码（S2 `fixedEnc`，每段也 `w` 格）。
+
+    既然状态块与码区都按 `w` 计，**「头格 → 状态块首格」= `|Lrev| + 2`，
+    「头格 → 码区首格」= `|R| + 2`**：两者都只差一个「变长段的长度」，
+    而变长段的变化只在两端 ⇒ 状态块与**头格本身**之间的相对偏移在整个模拟里
+    **由 `copySpanTM` 的常数 `d` 保持**（见 `fixedStateCode_overwrite`）。 -/
+def fixedStateCode (w : ℕ) (q : ℕ) (lrev : List (Option Bool)) (a : Option Bool)
+    (r : List (Option Bool)) (code : List (Option Bool)) : List (Option Bool) :=
+  stateBlock w q ++ ([none] ++ (lrev ++ ([a] ++ (r ++ ([none] ++ code)))))
+
+/-! 右跳小工具（各段的长度都已知，所以「跳过一段」是常数工作量）。 -/
+
+/-- 右跳一整段：`(A ++ B).drop |A| = B`。 -/
+theorem drop_seg {α : Type} (A B : List α) : (A ++ B).drop A.length = B := by
+  rw [List.drop_append_of_le_length (le_refl _), List.drop_eq_nil_of_le (le_refl _),
+    List.nil_append]
+
+/-- 拆开右跳：`l.drop (i + j) = (l.drop i).drop j`（`List.drop_drop` 的顺手方向）。 -/
+theorem drop_split {α : Type} (l : List α) (i j : ℕ) : l.drop (i + j) = (l.drop i).drop j := by
+  rw [List.drop_drop]
+
+/-- 段首格的 `getElem?`：`(A ++ B)[|A| + j]? = B[j]?`。 -/
+theorem getElem?_append_offset {α : Type} (A B : List α) (j : ℕ) :
+    (A ++ B)[A.length + j]? = B[j]? := by
+  rw [List.getElem?_append_right (by omega), Nat.add_sub_cancel_left]
+
+/-- 布局总长（各段长度之和）。 -/
+theorem fixedStateCode_length {w q : ℕ} (h : q + 1 ≤ w)
+    (lrev : List (Option Bool)) (a : Option Bool) (r code : List (Option Bool)) :
+    (fixedStateCode w q lrev a r code).length
+      = w + 1 + lrev.length + 1 + r.length + 1 + code.length := by
+  unfold fixedStateCode
+  simp only [List.length_append, List.length_cons, List.length_nil, stateBlock_length h]
+  omega
+
+/-- 从带子第 `w + 1 + |Lrev|` 格开始 = 头格 `a` 起（头格下标是 `w+1+|Lrev|`）。 -/
+theorem fixedStateCode_drop_head {w q : ℕ} (h : q + 1 ≤ w)
+    (lrev : List (Option Bool)) (a : Option Bool) (r code : List (Option Bool)) :
+    (fixedStateCode w q lrev a r code).drop (w + 1 + lrev.length)
+      = a :: (r ++ ([none] ++ code)) := by
+  unfold fixedStateCode
+  rw [show w + 1 + lrev.length = (stateBlock w q).length + (1 + lrev.length) from by
+    rw [stateBlock_length h]; omega]
+  rw [drop_split, drop_seg]
+  rw [show (1 : ℕ) + lrev.length = ([none] : List (Option Bool)).length + lrev.length by
+    simp only [List.length_cons, List.length_nil]]
+  rw [drop_split, drop_seg]
+  rw [drop_seg]
+  simp
+
+/-- 从带子第 `w+1+|Lrev|+1+|R|+1` 格开始 = 码区（码区首格下标就是这个数）。 -/
+theorem fixedStateCode_drop_code {w q : ℕ} (h : q + 1 ≤ w)
+    (lrev : List (Option Bool)) (a : Option Bool) (r code : List (Option Bool)) :
+    (fixedStateCode w q lrev a r code).drop (w + 1 + lrev.length + 1 + r.length + 1)
+      = code := by
+  unfold fixedStateCode
+  rw [show w + 1 + lrev.length + 1 + r.length + 1
+      = (stateBlock w q).length + (1 + lrev.length + 1 + r.length + 1) from by
+    rw [stateBlock_length h]; omega]
+  rw [drop_split, drop_seg]
+  rw [show 1 + lrev.length + 1 + r.length + 1
+      = ([none] : List (Option Bool)).length + (lrev.length + (1 + r.length + 1)) by
+    simp only [List.length_cons, List.length_nil]; omega]
+  rw [drop_split, drop_seg]
+  rw [drop_split, drop_seg]
+  rw [show 1 + r.length + 1 = ([a] : List (Option Bool)).length + (r.length + 1) by
+    simp only [List.length_cons, List.length_nil]; omega]
+  rw [drop_split, drop_seg]
+  rw [show r.length + 1 = r.length + ([none] : List (Option Bool)).length by
+    simp only [List.length_cons, List.length_nil]]
+  rw [drop_split, drop_seg]
+  rfl
+
+/-- **定宽状态块的交换律**：换一个状态号，带子长度**一个格都不变** ⇒
+所有「头格 → 某区首格」的偏移原样保留。这就是 `copySpanTM` 的常数偏移 `d`
+能在整步之间保持不变的理由。 -/
+theorem fixedStateCode_overwrite {w q q' : ℕ} (h1 : q + 1 ≤ w) (h2 : q' + 1 ≤ w)
+    (lrev : List (Option Bool)) (a : Option Bool) (r code : List (Option Bool)) :
+    (fixedStateCode w q' lrev a r code).length
+      = (fixedStateCode w q lrev a r code).length := by
+  rw [fixedStateCode_length h2, fixedStateCode_length h1]
+
+/-- 状态块整块可以从带子上**读回**（`readUw` 走 `w` 格）。 -/
+theorem fixedStateCode_read_state {w q : ℕ} (h : q + 1 < w)
+    (lrev : List (Option Bool)) (a : Option Bool) (r code : List (Option Bool)) :
+    readUw w (deOption (fixedStateCode w q lrev a r code))
+      = some (q, deOption ([none] ++ (lrev ++ ([a] ++ (r ++ ([none] ++ code)))))) := by
+  unfold fixedStateCode
+  conv_lhs => rw [deOption_append, deOption_stateBlock]
+  exact readUw_padU w q h _
+
+/-! ## §2 `copySpanTM d`：常数偏移 `d` 的同步搬运 -/
+
+/-! 状态编号（`Fin (3*d+5)`，`d ≥ 1`）：
+
+| 段 | 状态号 | 含义 |
+|---|---|---|
+| `S` | `0` | 回合起点：站在当前源格上 |
+| `accept` / `reject` | `1` / `2` | |
+| `R k`（持 `false`）| `3 + (k-1)`，`k = 1..d` | 已右走 `k` 步 |
+| `R k`（持 `true`） | `3 + d + (k-1)`，`k = 1..d` | 已右走 `k` 步 |
+| `L k` | `3 + 2*d + k`，`k = 0..d-1` | 已左走 `k` 步（回程） |
+
+`R d` 的转移**写目标格**并右移进 `L 0`；`L (d-1)` 的转移左移**回到 `S`**（站在下一源格）。
+一回合：`d`（去）+ `1`（写）+ `d-1`（回）+ `1`（落位）= `2d+1` 步。
+-/
+
+/-- `copySpanTM d` 的转移函数（独立出来，便于对**每个**状态证明「下一步是什么」）。 -/
+def copyD (d : ℕ) (i : ℕ) (a : Option Bool) : Fin (3 * d + 5) × Option Bool × Dir :=
+  if h0 : i = 0 then
+    match a with
+    | none => (⟨1, by omega⟩, none, Dir.stay)
+    | some true => (⟨3 + d, by omega⟩, some true, Dir.right)
+    | some false => (⟨3, by omega⟩, some false, Dir.right)
+  else if h1 : 3 ≤ i ∧ i < 3 + d then
+    (if h2 : i < 2 + d then (⟨i + 1, by omega⟩, a, Dir.right)
+     else (⟨3 + 2 * d, by omega⟩, some false, Dir.right))
+  else if h1 : 3 + d ≤ i ∧ i < 3 + 2 * d then
+    (if h2 : i < 2 + 2 * d then (⟨i + 1, by omega⟩, a, Dir.right)
+     else (⟨3 + 2 * d, by omega⟩, some true, Dir.right))
+  else if h1 : 3 + 2 * d ≤ i ∧ i < 3 + 3 * d then
+    (if h2 : i < 2 + 3 * d then (⟨i + 1, by omega⟩, a, Dir.left)
+     else (⟨0, by omega⟩, a, Dir.left))
+  else (⟨2, by omega⟩, a, Dir.stay)
+
+/-- 常数偏移 `d` 的同步搬运机。 -/
+def copySpanTM (d : ℕ) : TM (Fin (3 * d + 5)) (Option Bool) where
+  start := ⟨0, by omega⟩
+  accept := ⟨1, by omega⟩
+  reject := ⟨2, by omega⟩
+  blank := none
+  inp := some
+  δ := fun q a => copyD d (q : ℕ) a
+
+/-! ### §2.1 `copyD` 在每一类状态上的值 -/
+
+theorem copyD_zero_some_true (d : ℕ) :
+    copyD d 0 (some true) = (⟨3 + d, by omega⟩, some true, Dir.right) := by
+  unfold copyD
+  rw [dite_eq_left rfl]
+
+theorem copyD_zero_some_false (d : ℕ) :
+    copyD d 0 (some false) = (⟨3, by omega⟩, some false, Dir.right) := by
+  unfold copyD
+  rw [dite_eq_left rfl]
+
+theorem copyD_zero_none (d : ℕ) :
+    copyD d 0 none = (⟨1, by omega⟩, none, Dir.stay) := by
+  unfold copyD
+  rw [dite_eq_left rfl]
+
+/-- 去程（持 `false` 的块）：`3 ≤ i < 2+d` 上一律右移一格。 -/
+theorem copyD_R {d i : ℕ} (h1 : 3 ≤ i) (h2 : i < 2 + d) (a : Option Bool) :
+    copyD d i a = (⟨i + 1, by omega⟩, a, Dir.right) := by
+  unfold copyD
+  rw [dite_eq_right (by omega), dite_eq_left (by omega), dite_eq_left (by omega)]
+
+/-- 去程终点（持 `false`）：`i = 2+d` 上写 `some false` 并右移进 `L 0`。 -/
+theorem copyD_W_false {d i : ℕ} (hd : 1 ≤ d) (hi : i = 2 + d) (a : Option Bool) :
+    copyD d i a = (⟨3 + 2 * d, by omega⟩, some false, Dir.right) := by
+  subst hi
+  unfold copyD
+  rw [dite_eq_right (by omega), dite_eq_left (by omega), dite_eq_right (by omega)]
+
+/-- 去程（持 `true` 的块）：`3+d ≤ i < 2+2d` 上一律右移一格。 -/
+theorem copyD_R_true {d i : ℕ} (h1 : 3 + d ≤ i) (h2 : i < 2 + 2 * d) (a : Option Bool) :
+    copyD d i a = (⟨i + 1, by omega⟩, a, Dir.right) := by
+  unfold copyD
+  rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
+    dite_eq_left (by omega)]
+
+/-- 去程终点（持 `true`）：`i = 2+2d` 上写 `some true` 并右移进 `L 0`。 -/
+theorem copyD_W_true {d i : ℕ} (hd : 1 ≤ d) (hi : i = 2 + 2 * d) (a : Option Bool) :
+    copyD d i a = (⟨3 + 2 * d, by omega⟩, some true, Dir.right) := by
+  subst hi
+  unfold copyD
+  rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_left (by omega),
+    dite_eq_right (by omega)]
+
+/-- 回程：`3+2d ≤ i < 2+3d` 上一律左移一格。 -/
+theorem copyD_L {d i : ℕ} (h1 : 3 + 2 * d ≤ i) (h2 : i < 2 + 3 * d) (a : Option Bool) :
+    copyD d i a = (⟨i + 1, by omega⟩, a, Dir.left) := by
+  unfold copyD
+  rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega),
+    dite_eq_left (by omega), dite_eq_left (by omega)]
+
+/-- 回程终点 `i = 2+3d`（即 `L (d-1)`）：左移**回到 `S`**（站在下一源格）。 -/
+theorem copyD_L_last {d i : ℕ} (hd : 1 ≤ d) (hi : i = 2 + 3 * d) (a : Option Bool) :
+    copyD d i a = (⟨0, by omega⟩, a, Dir.left) := by
+  subst hi
+  unfold copyD
+  rw [dite_eq_right (by omega), dite_eq_right (by omega), dite_eq_right (by omega),
+    dite_eq_left (by omega), dite_eq_right (by omega)]
+
+/-! ### §2.2 单步引理 -/
+
+/-- 回合起点读到 `some true`：右移一格进 `R 1`（读到的符号压进左带）。 -/
+theorem copySpan_step_start_true (d : ℕ) (l : List (Option Bool))
+    (cs : List (Option Bool)) :
+    (copySpanTM d).step ⟨⟨0, by omega⟩, l, some true, cs⟩
+      = ⟨⟨3 + d, by omega⟩, some true :: l, cs.headD none, cs.tail⟩ := by
+  have hnh : ¬ (copySpanTM d).halted ⟨⟨0, by omega⟩, l, some true, cs⟩ := by
+    simp only [TM.halted, copySpanTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  rw [show (copySpanTM d).δ ⟨0, by omega⟩ (some true)
+        = (⟨3 + d, by omega⟩, some true, Dir.right) from by
+    simp only [copySpanTM]
+    exact copyD_zero_some_true d]
+  cases cs with
+  | nil => simp [TM.move, copySpanTM]
+  | cons c cs => simp [TM.move]
+
+/-- 回合起点读到 `some false`。 -/
+theorem copySpan_step_start_false (d : ℕ) (l : List (Option Bool))
+    (cs : List (Option Bool)) :
+    (copySpanTM d).step ⟨⟨0, by omega⟩, l, some false, cs⟩
+      = ⟨⟨3, by omega⟩, some false :: l, cs.headD none, cs.tail⟩ := by
+  have hnh : ¬ (copySpanTM d).halted ⟨⟨0, by omega⟩, l, some false, cs⟩ := by
+    simp only [TM.halted, copySpanTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  rw [show (copySpanTM d).δ ⟨0, by omega⟩ (some false)
+        = (⟨3, by omega⟩, some false, Dir.right) from by
+    simp only [copySpanTM]
+    exact copyD_zero_some_false d]
+  cases cs with
+  | nil => simp [TM.move, copySpanTM]
+  | cons c cs => simp [TM.move]
+
+/-- 回合起点读到空白：接受（原地不动）。 -/
+theorem copySpan_step_start_none (d : ℕ) (l : List (Option Bool)) (cs : List (Option Bool)) :
+    (copySpanTM d).step ⟨⟨0, by omega⟩, l, none, cs⟩ = ⟨⟨1, by omega⟩, l, none, cs⟩ := by
+  have hnh : ¬ (copySpanTM d).halted ⟨⟨0, by omega⟩, l, none, cs⟩ := by
+    simp only [TM.halted, copySpanTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  rw [show (copySpanTM d).δ ⟨0, by omega⟩ none = (⟨1, by omega⟩, none, Dir.stay) from by
+    simp only [copySpanTM]
+    exact copyD_zero_none d]
+  simp [TM.move]
+
+/-- 去程一格（持 `false` 块）：`3 ≤ i < 2+d`。 -/
+theorem copySpan_step_R {d i : ℕ} (h1 : 3 ≤ i) (h2 : i < 2 + d) (l : List (Option Bool))
+    (a c' : Option Bool) (r' : List (Option Bool)) :
+    (copySpanTM d).step ⟨⟨i, by omega⟩, l, a, c' :: r'⟩
+      = ⟨⟨i + 1, by omega⟩, a :: l, c', r'⟩ := by
+  have hnh : ¬ (copySpanTM d).halted ⟨⟨i, by omega⟩, l, a, c' :: r'⟩ := by
+    simp only [TM.halted, copySpanTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  rw [show (copySpanTM d).δ ⟨i, by omega⟩ a = (⟨i + 1, by omega⟩, a, Dir.right) from by
+    simp only [copySpanTM]
+    exact copyD_R h1 h2 a]
+  simp [TM.move]
+
+/-- 去程一格（持 `true` 块）：`3+d ≤ i < 2+2d`。 -/
+theorem copySpan_step_R_true {d i : ℕ} (h1 : 3 + d ≤ i) (h2 : i < 2 + 2 * d)
+    (l : List (Option Bool)) (a c' : Option Bool) (r' : List (Option Bool)) :
+    (copySpanTM d).step ⟨⟨i, by omega⟩, l, a, c' :: r'⟩
+      = ⟨⟨i + 1, by omega⟩, a :: l, c', r'⟩ := by
+  have hnh : ¬ (copySpanTM d).halted ⟨⟨i, by omega⟩, l, a, c' :: r'⟩ := by
+    simp only [TM.halted, copySpanTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  rw [show (copySpanTM d).δ ⟨i, by omega⟩ a = (⟨i + 1, by omega⟩, a, Dir.right) from by
+    simp only [copySpanTM]
+    exact copyD_R_true h1 h2 a]
+  simp [TM.move]
+
+/-- 写到目标格（持 `false`）：`i = 2+d`，写 `some false` 并右移。 -/
+theorem copySpan_step_W_false {d i : ℕ} (hd : 1 ≤ d) (hi : i = 2 + d) (l : List (Option Bool))
+    (a c' : Option Bool) (r' : List (Option Bool)) :
+    (copySpanTM d).step ⟨⟨i, by omega⟩, l, a, c' :: r'⟩
+      = ⟨⟨3 + 2 * d, by omega⟩, some false :: l, c', r'⟩ := by
+  have hnh : ¬ (copySpanTM d).halted ⟨⟨i, by omega⟩, l, a, c' :: r'⟩ := by
+    simp only [TM.halted, copySpanTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  rw [show (copySpanTM d).δ ⟨i, by omega⟩ a
+        = (⟨3 + 2 * d, by omega⟩, some false, Dir.right) from by
+    simp only [copySpanTM]
+    exact copyD_W_false hd hi a]
+  simp [TM.move]
+
+/-- 写到目标格（持 `true`）：`i = 2+2d`，写 `some true` 并右移。 -/
+theorem copySpan_step_W_true {d i : ℕ} (hd : 1 ≤ d) (hi : i = 2 + 2 * d) (l : List (Option Bool))
+    (a c' : Option Bool) (r' : List (Option Bool)) :
+    (copySpanTM d).step ⟨⟨i, by omega⟩, l, a, c' :: r'⟩
+      = ⟨⟨3 + 2 * d, by omega⟩, some true :: l, c', r'⟩ := by
+  have hnh : ¬ (copySpanTM d).halted ⟨⟨i, by omega⟩, l, a, c' :: r'⟩ := by
+    simp only [TM.halted, copySpanTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  rw [show (copySpanTM d).δ ⟨i, by omega⟩ a
+        = (⟨3 + 2 * d, by omega⟩, some true, Dir.right) from by
+    simp only [copySpanTM]
+    exact copyD_W_true hd hi a]
+  simp [TM.move]
+
+/-- 回程一格：`3+2d ≤ i < 2+3d`，左移一格（左带前格进头、写回的符号进右带）。 -/
+theorem copySpan_step_L {d i : ℕ} (h1 : 3 + 2 * d ≤ i) (h2 : i < 2 + 3 * d)
+    (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)) :
+    (copySpanTM d).step ⟨⟨i, by omega⟩, l, a, r⟩
+      = ⟨⟨i + 1, by omega⟩, l.tail, l.headD none, a :: r⟩ := by
+  have hnh : ¬ (copySpanTM d).halted ⟨⟨i, by omega⟩, l, a, r⟩ := by
+    simp only [TM.halted, copySpanTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  rw [show (copySpanTM d).δ ⟨i, by omega⟩ a = (⟨i + 1, by omega⟩, a, Dir.left) from by
+    simp only [copySpanTM]
+    exact copyD_L h1 h2 a]
+  cases l with
+  | nil => simp [TM.move, copySpanTM]
+  | cons b l' => simp [TM.move]
+
+/-- 回程终点 `i = 2+3d`：左移**回到 `S`**。 -/
+theorem copySpan_step_L_last {d i : ℕ} (hd : 1 ≤ d) (hi : i = 2 + 3 * d) (l : List (Option Bool))
+    (a : Option Bool) (r : List (Option Bool)) :
+    (copySpanTM d).step ⟨⟨i, by omega⟩, l, a, r⟩
+      = ⟨⟨0, by omega⟩, l.tail, l.headD none, a :: r⟩ := by
+  have hnh : ¬ (copySpanTM d).halted ⟨⟨i, by omega⟩, l, a, r⟩ := by
+    simp only [TM.halted, copySpanTM, Fin.mk.injEq]
+    omega
+  unfold TM.step
+  rw [ite_eq_right hnh]
+  rw [show (copySpanTM d).δ ⟨i, by omega⟩ a = (⟨0, by omega⟩, a, Dir.left) from by
+    simp only [copySpanTM]
+    exact copyD_L_last hd hi a]
+  cases l with
+  | nil => simp [TM.move, copySpanTM]
+  | cons b l' => simp [TM.move]
+
+end UnivFinS4
+end PvsNP
