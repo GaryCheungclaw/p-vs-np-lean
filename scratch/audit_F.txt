@@ -896,3 +896,15 @@ T33（RejectDecider.lean，lake env lean EXIT=0，0 error/0 sorryAx，公理 ⊆
 - 文件：PvsNP/OracleInline.lean（零 sorry；公理 [propext, Classical.choice, Quot.sound]，已 #print axioms 核）；
   NOTES_G7_INLINE.md。
 - 结论：不要再去证「一条内联引理」——不存在；A = codeOracle2 需要的是编译器（审计 §4-4 一致版 stepHTM 先做，再 400-700 行）。
+
+## 2026-11-29 G3 · 洞#3：ℕ → Fin 状态有限化桥（PvsNP/Finitize.lean）
+- 文件：PvsNP/Finitize.lean（408 行 / 25 声明）；lake env lean → EXIT=0；零 sorry sorryAx。
+- 关键事实：ΓH = Fin 10（abbrev），故「字母表缺口」是伪缺口；缺的只是状态 ℕ → Fin k，m = 10 白送。
+- 前提：StateBounded（ℕ 量词）/ StateClosed（Fin 量词，有限合取，Decidable）；ofClosed / toClosed 互转。
+- 桥：finitize M k hb : TM (Fin k) ΓH；embSt 投影；embSt_inj；embSt_move；finitize_step；finitize_init。
+- 四投影：finitize_run（embSt run = run embSt）+ finitize_run_state / _halted / _accept。
+- 空间与停机口径：finitize_runInSpace、finitize_acceptsInSpaceBound、finitize_acceptsInSpace、
+  finitize_halts、finitize_haltsInSpace_iff、finitize_inSpaceStrictly_iff（整条 InSpaceStrictly 不变）。
+- 直通洞#8：finitize_computesBoolInSpace（ℕ 机器的 ∃ 停格局 ⇒ ComputesBoolInSpace (finitize) f S）。
+- 公理：finitize_halted_iff / finitize_step / ofClosed / toClosed 零公理；其余仅 propext；无 Classical.choice 进入定理项。
+- 剩余：洞#8 还缺 ②布局机同前缀、③模拟器自数符号；以及 oracle 内联引理（非本桥范围）。
