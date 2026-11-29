@@ -721,5 +721,41 @@ theorem field2_run {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
     simp only [List.replicate_succ, replicate_cons_append, List.cons_append, List.append_assoc,
       List.nil_append, Nat.add_sub_cancel, hC]
 
+/-- `bitsList` 拆成三个定宽段的 `some` 化。 -/
+theorem bitsList_eq (w : ℕ) (e : Ent) :
+    bitsList w e = (padU w e.dst).map some ++ (padU w e.sym).map some ++ (padU w e.dir).map some := by
+  simp only [bitsList, padEnt, List.map_append, List.append_assoc]
+
+theorem padU_map_cons (w n : ℕ) :
+    (padU w n).map some = some true :: ((padU w n).map some).tail := by
+  rw [padU]; rfl
+
+theorem length_map_padU (w n : ℕ) (h : n + 1 ≤ w) : ((padU w n).map some).length = w := by
+  rw [List.length_map, padU_length w n h]
+
+theorem headD_map_padU (w n : ℕ) : ((padU w n).map some).headD none = some true := by
+  rw [padU_map_cons]; rfl
+
+theorem tailD_map_padU (w n : ℕ) :
+    ((padU w n).map some).tailD [] = ((padU w n).map some).tail := by
+  rw [padU_map_cons]; rfl
+
+theorem headD_append_map_padU (M : List (Option Bool)) (w n : ℕ) :
+    (((padU w n).map some) ++ M).headD none = some true := by
+  rw [padU_map_cons, List.cons_append]; rfl
+
+theorem tailD_append_map_padU (M : List (Option Bool)) (w n : ℕ) :
+    (((padU w n).map some) ++ M).tailD [] = ((padU w n).map some).tail ++ M := by
+  rw [padU_map_cons, List.cons_append]; rfl
+
+/-- `(bitsList e).tail` 拆成第一段剩尾 + 第二段 + 第三段（逐字）。 -/
+theorem bitsList_tail_decomp (w : ℕ) (q : ℕ) (a : ℕ) (d0 : ℕ) :
+    (bitsList w (⟨q, a, d0⟩ : Ent)).tail
+      = ((padU w q).map some).tail ++ (padU w a).map some ++ (padU w d0).map some := by
+  rw [bitsList_eq]
+  simp only [List.append_assoc]
+  conv_lhs => rw [padU_map_cons]
+  rw [List.cons_append, List.tail_cons]
+
 end UnivDelta
 end PvsNP
