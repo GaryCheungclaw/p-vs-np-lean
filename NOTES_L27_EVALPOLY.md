@@ -161,3 +161,116 @@ theorem evalPoly_mOf : 出口宽度 = mOf (toPoly coeffs) x
 - 踩坑记录：`TmplReemit.tmplReemit n` 与 `RoundMove.roundMove n` 在 `iterStep` 里是**前者**
   （`simp only [iterStep]` 之后 `space_run_le` 必须用同一个名字，否则 `omega` 拿到两套原子）；
   `decU` 的入口状态是 `0` 而 `roundOut` 出口是 `9`，中间那一步 `rehead` 才是 `evalPolySteps` 的 `+1`。
+
+---
+
+# §8（L27b）：压成单台 `TM` —— `serialTM` + `evalPolyTM`
+
+## 8.1 这一棒交了什么
+
+| 出口规格 | 交付 | 位置 |
+|---|---|---|
+| 第 3 条：`evalPolyTM` 实例 | ✅ `def evalPolyTM (coeffs n) : TM (ℕ × ℕ) ΓH := serialTM (phasesOf n coeffs.reverse)` | `EvalPolyChain` |
+| 第 4 条：停下来的带形 = `evalPoly_exit` | ✅ `evalPolyTM_run` | 同上 |
+| 第 5 条：多项式上界 | ✅ `evalPolyTM_steps`（`≤ evalPolySteps + 1 + 相数`）＋ `evalPolyTM_space`（`≤ 入口 space + T`，线性） | 同上 |
+| 第 2 条：`serialTM` + `serialTM_run` / `serialTM_space` | ✅ | 同上 |
+| 第 1 条：`cap` wrapper | ❌ **改用 `phRehead`**（见 8.3） | — |
+| 第 6 条第 1 件 `writeTM_run_from` | ❌ 没做（见 8.5） | — |
+| 第 6 条第 2 件 `encU → roundIn` 的 `hx` 适配 | ❌ 没做（见 8.5） | — |
+
+gate：`lake env lean PvsNP/EvalPolyTM.lean` → `EXIT=0`，1208 行，零 `sorry`/零 `axiom`；
+`#print axioms` 全部 ⊆ `[propext, Classical.choice, Quot.sound]`。
+
+## 8.2 `serialTM` 的状态数怎么算
+
+`serialTM ph : TM (ℕ × ℕ) ΓH`，状态 = **相位下标 × 该相自己的状态**：
+
+* `start = (0, (phaseAt ph 0).M.start)`，`accept = (ph.length, 0)`，`reject = (ph.length, 1)`；
+* 相内：`δ (i,q) g = (i, δ_i q g)`（搬 i 相自己的转移表）；
+* 交棒：`q = (phaseAt ph i).out` 时写回原符号 + `Dir.stay` 到 `(i+1, ·)`。
+
+所以**可达状态数**（不是「类型大小」，类型是无限的 `ℕ × ℕ`）：
+
+```
+|Q| = Σ_{i < |ph|} |Q_i|  +  2          （两个停机态 (|ph|,0) / (|ph|,1)）
+```
+
+`Q_i` 是各相机的**可达**状态集（与输入无关的固定小集合，`roundMove`/`tmplReemit` 那两个
+会随参数长）。`evalPolyTM coeffs n` 有 `|phasesOf n coeffs.reverse| = 4K+1`（`K = coeffs.length`）相：
+非末轮 4 相（乘/搬/加/重发）× (K−1) + 末轮 5 相（乘/搬/加/**rehead**/decU）：
+乘 = `mulU`（0..13,20,21,30 + 拒绝 99，上界 18 态）、搬 = `addU`（0,1,2 + 9/99，5 态）、
+加 = `roundMove c`（9,10,…,11+c,…，≈ `c+12` 态）、重发 = `tmplReemit n` = `roundMove n`（≈ `n+12` 态）、
+`reheadM` = 2 态（9、0）、`decU` = `trTM hw ho`（0,1,2 + 4/5，5 态）。合计
+
+```
+|Q(evalPolyTM)| = (K−1)·(18 + 5 + (c_i≈c+12) + (n+12)) + (18 + 5 + (c_末+12) + 2 + 5) + 2
+```
+
+即 **线性于 K（再加一个 `n`）**，不是指数。注意：这是「固定输入下的可达上界」，
+`sorry`-free 的表述方式就是上面的求和式（类型上是 `ℕ × ℕ`，不需要枚举状态）。
+
+## 8.3 为什么没有 `cap`：`phRehead` 更省
+
+原计划（§7 第 1 条）用 `cap M h` 把每相的 accept 重定向到交接态，避免「相内 `roundMove` 的
+交接态 `0` ≠ 它的 accept `1`」这个坑。实测更便宜的做法是**反过来**：
+
+* `accept` 放 `(|ph|, ·)`，相内状态 `i < |ph|` 永远不是停机态 ⇒ 相机的 accept/reject **根本不用改**；
+* 「相内不停机」用**每台相机自己的 noHalt 引理**（`mulU_not_halted` / `addU_not_halted` /
+  `decU_not_halted` / `roundMove_not_halted`，本文件已证）+ `PhaseRun` 的首达规格
+  `∀ j < t, (M.run j X).state ≠ P.out ∧ ¬ M.halted (M.run j X)` 承担；
+* 唯一真正需要「挪状态」的地方是 `roundOut`（态 `9`）→ `decU`（`start 0`）：这不是重定向，
+  是**带子不动、只拨状态的一步**，于是加一个 2 态的小机 `reheadM`（`δ q g = (0, g, Dir.stay)`）
+  当第 5 相 `phRehead`，代价 **1 步**。`cap` 的 `+1` 步成本一样，但要多带一个 `Sum` 状态空间。
+
+这个 `+1` 正是 `evalPolySteps` 里那个 `hornerSteps + 1 + (2*polyEval+1)` 的 `+1`（§4 里当时只是
+引用头注），现在它是**可指认的一步**：`phRehead`。
+
+**交棒不重置状态**是关键：`δ (i, out_i) g = ((i+1, out_i), g, stay)`。若重置为下一相的 `start`，
+`Chain` 的第 4 个链接口就对不上（`emb (i+1) Z` vs `emb (i+1) X'`），链会断。所以
+`phasesOf` 的相邻两相必须满足「上一相 `out` = 下一相入口态」——`phMul.out = 9 = phMove.start`、
+`phMove.out = 0 = phAdd.start`、`phAdd.out = 9 = phReemit.start`、`phReemit.out = 0`、
+`phRehead.start = 9`、`phRehead.out = 0 = phDec.start`，一条不多一条不少。
+
+## 8.4 步数/空间的确切形式
+
+```lean
+serialTM_run : Chain ps X Y T → ∃ T' ≤ T + ps.length,
+                 (serialTM ph).run T' (emb i X) = emb ph.length ⟨0, Y.left, Y.head, Y.right⟩
+serialTM_space : ((serialTM ph).run k c).space ≤ c.space + k
+phases_chain  : ∃ T ≤ hornerSteps n cs a + decUSteps (hornerVal cs n a) + 1, Chain …
+evalPolyTM_run : ∃ T ≤ hornerSteps n cs 0 + decUSteps (polyEval coeffs n) + 1 + |phases|, …
+evalPolyTM_steps : ∃ T ≤ evalPolySteps coeffs n + 1 + |phases|, …
+```
+
+「各相之和 + 相数」：`+1` 每相来自交棒那一步（最后一相也要一步到 `(|ph|,0)`），所以
+`T + |ph|` 是紧的（不是 `+2·|ph|`）。`phases_chain` 的 `+1` 与 `evalPolyTM_steps` 的 `+1`
+指的是 `phRehead` 那一步，而 `evalPolySteps` 里已含它，故 `evalPolyTM_steps` 的残余开销只有
+`1 + |phases|`（`|phases| = 4K+1`）。
+
+## 8.5 仍未做（明确交棒）
+
+1. **`writeTM` 左带一般化**：`writeTM (W : List Bool) : TM St (Option Bool)`，字母表/状态类都与
+   `serialTM` 的 `TM (ℕ×ℕ) ΓH` 不同，**接不进 `serialTM`**（类型不同，不是证明难度问题）。
+   与它的对接只能放在「`ΓH` → `Option Bool` 的转码相」或在 L18 的 `unaryPrinter_ready` 那一层。
+   `writeTM_run_from` 本身（左带 `L` 一般化，约 15 行）本轮未写：`UnaryPrinter` 的
+   `erase/back/fwd/writeR_trace` 已一般化，抬升是机械的，但与本棒的出口规格无关。
+2. **`encU → roundIn` 的 `hx` 适配**：`encU` 出口是 `hw^n ++ hz :: rest`（左带空、读头在块首），
+   `roundIn 0 n L` 要 `hw^0 ++ [hx] ++ hw^n ++ [hz]` 即 `hx :: hw^n ++ [hz]`——差一个前导 `hx`。
+   单带不许插格，所以要么在 `encU` 写回时顺手写 `hx`（改 `encU`，本棒不许改别的文件），
+   要么给 `roundIn` 加 `a = 0` 的无 `hx` 特例（也要改 `HornerPoly`）。两者都越界，留给下一棒。
+   `evalPolyTM` 的入口因此诚实写成 `emb 0 (roundIn 0 n L)`（`L` 是左带），不假装从 bits 起步。
+3. **`mulSteps` 二次上界**（§7 第 3 条，可选）：仍未做，`evalPolyTM_steps` 里的
+   `hornerSteps`/`decUSteps` 仍是「引用头注的闭式」，不是本仓内的不等式定理。
+
+## 8.6 工程记录（踩坑）
+
+* `omega` **不认 `List.length` 原子**：`(P :: Ps).length` 必须先 `rw [List.length_cons]` 化成
+  `Ps.length + 1`，且 `hlen2` 若写成 `:= rfl`（succ 形）`rw` 匹配不上——必须 `:= by simp`。
+* `omega` 在 `(P :: Ps).length` 还留在上下文时会**给出假反例**（把列表长度当自由变量），
+  所以算术尽量写成 `Nat.add_le_add_left` + `ac_rfl` 的显式链，别硬丢给 `omega`。
+* `match (0,0,Dir.stay) with …` 用 `show` 看不穿（iota 不降），`simp only [TM.move]` 可以。
+* 交棒相 `reheadM` 的 `δ` 必须写**当前读到的符号**（`fun _ g => (0, g, Dir.stay)`），
+  写成写死 `0` 会把读头格改成 `0`，带子就变了。
+* `Chain` 必须是「统一两模式」（`[]` / `P :: Ps`），旧的三分支版在 `ps` 形状未知时卡住。
+* 3 次红态修复的教训：**先 `trace_state` 看真实目标**，别猜（两个 omega 的「不可能」其实都是
+  列表长度没改写 / 子目标其实不可证）。
