@@ -3768,4 +3768,38 @@ theorem copy_sweep_c0 {d : ℕ} (O : List Bool → Bool)
   rw [hrev]
   simp only [List.cons_append, List.append_assoc]
 
+/-- `replicate k cX ++ cX :: L = cX :: (replicate k cX ++ L)`（列表归纳）。 -/
+theorem rep_cons_cX : ∀ (k : ℕ) (L : List Γ₅), List.replicate k cX ++ cX :: L
+    = cX :: (List.replicate k cX ++ L) := by
+  intro k
+  induction k with
+  | zero => intro L; rfl
+  | succ k ih =>
+      intro L
+      rw [List.replicate_succ]
+      exact congrArg (fun t => cX :: t) (ih L)
+
+/-- 复制段一轮收尾：`oQ10` 从块1第1格（已是 `cX`）右扫过 `k` 个 `cX` 撞 `cH`，再退一格进 `oQ16`。
+`k+2` 步。 -/
+theorem copy_scan {d : ℕ} (O : List Bool → Bool) :
+    ∀ (k : ℕ) (L U : List Γ₅) (buf : List Bool),
+      (odoTM d).orun O (k + 2)
+        ⟨⟨oQ10 d, L, cX, List.replicate k cX ++ cH :: U⟩, buf⟩
+        = ⟨⟨oQ16 d, List.replicate k cX ++ L, cX, cH :: U⟩, buf⟩ := by
+  intro k
+  induction k with
+  | zero =>
+      intro L U buf
+      rw [show (0 + 2 : ℕ) = 1 + 1 by norm_num, OTM.orun_add, orun_one, orun_one]
+      simp only [List.replicate_zero, List.nil_append]
+      rw [s_C1_X O L cH U buf]
+      rw [s_C1_h O L cX U buf]
+  | succ k ih =>
+      intro L U buf
+      rw [show (k + 1 + 2 : ℕ) = 1 + (k + 2) by omega, OTM.orun_add, orun_one]
+      simp only [List.replicate_succ, List.cons_append]
+      rw [s_C1_X O L cX (List.replicate k cX ++ cH :: U) buf]
+      rw [ih (cX :: L) U buf]
+      rw [rep_cons_cX]
+
 end PvsNP
