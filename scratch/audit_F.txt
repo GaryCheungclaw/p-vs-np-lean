@@ -1,0 +1,19 @@
+# F1 · PvsNP/AskDevice.lean 审计（2026-11-29）
+# 格式：名字 — 说明
+
+PvsNP.AskDevice.Ctl — 检测机控制态 scan(扫左带找查询块尾) / pending(子机待跑，不动点)
+PvsNP.AskDevice.detect — 包住内层 TM 的检测机：状态 Q⊕Ctl，带字母表 = 内层 Γ（不占额外格）
+PvsNP.AskDevice.not_halted_scan / not_halted_pending — 两个控制态都不是停机态
+PvsNP.AskDevice.step_pending / run_pending / pending_noHalt — pending 是一步不动点、n 步不动点、永不停机
+PvsNP.AskDevice.step_inl — q≠ask 且未停机 ⇒ 与内层机同格同方向走一步（逐字）
+PvsNP.AskDevice.run_mirror — 内层前 t 步不进 ask 不停机 ⇒ 检测机带子逐字相同（induction，generalizing c）
+PvsNP.AskDevice.run_to_scan — 内层第 t 步进 ask ⇒ 检测机 t+1 步在 scan、带子逐字相同（用 TM.run_add）
+PvsNP.AskDevice.scan_run — 左带全非空白、头非空白 ⇒ k+2 步停在 pending（∃ 右带，归纳 l）
+PvsNP.AskDevice.askDetect_run — 主定理：t+1+(k+2) 步到 pending（∃ 右带）
+PvsNP.AskDevice.SubAnswerSpec — 子机接口规格（∃ SpaceDecider 在 |z|^D+D 内判定 A），本棒不实现
+PvsNP.AskDevice.Smoke.noAsk/oneAsk/twoAsk + 6 条 example — decide 小例
+
+步数：t + 1 + (k + 2)（t = 首次进 ask 的步；k = 查询块长 = 进 ask 时左带长）
+decide 小例：无 ask（1 步到 inl accept）/ 一个 ask（4 步到 pending，头=空白，右带=[true]）/ 不动点（+5 步不变）/ 两个 ask（第一次就停，16 步仍 pending）
+没做：跑子机（第二段）、写回（第三段）、自指空间账定理、与 SliceGap 接线
+零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；已存在 .lean 未改。
