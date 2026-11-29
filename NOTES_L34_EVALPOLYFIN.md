@@ -280,7 +280,8 @@ noncomputable def evalPolyFinTM (cs : List ℕ) :
 其中
 * `lCmax cs := cs.foldr max 0`，`lB cs := 128 + lCmax cs`（`cs = coeffs.reverse`）；
 * **`K = (|phasesOfFin cs| + 1) × B`**，`B = 128 + max 系数`。
-  `|phasesOfFin cs| = 4·|cs| + 1`（空相表补 1），所以 `K = (4·(|coeffs|+1)) × (128 + max)`。
+  `|phasesOfFin cs| = 4·|cs| + 1`（`[] → 1`，`[c] → 5`，`c::c'::rest → 4 + |rest 部分|`），
+  所以 `K = (4·|coeffs| + 2) × (128 + max coeffs)`。
   **`K` 只依赖 `coeffs`，与 `n` 无关** —— 这是第 3 条的全部要点。
 
 ### 11.2 ⚠️ 真正的坑：`Fin` 里的**依赖证明项**
