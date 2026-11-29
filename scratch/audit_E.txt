@@ -413,3 +413,10 @@ E27 完成（2026-11-29）：mulU_cnt 解析证明 全绿
   mulU_cnt 已绿：cnt mulU (mulSteps a b) (roundIn a b L) = a*b（a=0 / b=0 / 一般）
   cntFullMulU / cntFullMulU_eq / mulU_cnt_eq_cntFullMulU 已绿（三段显式和 = a*b）
   剩余（需授权动 PadCountMulU.lean）：cntFull（cntFK+streamEnd）显式化 a*n，见 NOTES_E27_MULUCNT §5
+[E29 2026-11-29] 新文件 PvsNP/CntFullExplicit.lean（不改旧文件）→ lake env lean EXIT=0
+  #print axioms cntFK_explicit / cntFull_explicit / seamThenEval_count_explicit → [propext, Classical.choice, Quot.sound]
+  Eiter_eq_mulU_add_rest：Eiter = cnt mulU (mulSteps a n) X + Erest（结合律重排，无条件）
+  cntFKExp（每拍 a*n 的显式算术递归）+ cntFK_explicit（条件：∀ c a X, Eiter a n c X = a*n）
+  cntFull_explicit：cntFull = cntFKExp + streamEnd 段；seamThenEval_count_explicit：j = k - (显式式)
+  无条件：cntFK_nil / cntFull_nil / cntFKExp_single
+  剩余两条义务：(1) iterStep (roundIn …) 形状引理 + mulU_cnt 代入；(2) Erest = 0（roundMove/addU/tmplReemit 非危险步）
