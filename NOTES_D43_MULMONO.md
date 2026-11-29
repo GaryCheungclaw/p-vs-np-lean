@@ -59,3 +59,7 @@ D42 的边是 `roundSteps_mono ⟸ mulSteps_mono`，看起来循环。其实**�
 2. 系数路线搬运机（D22 遗留）。
 3. 可选加固：`preSteps_eq`/`innerSteps_eq` 目前依赖 `k+1≤b`（`1≤a`）；若能以
    `(b-k-1)` 形式保留在原式里即可去假设，但不是当前任何下游所需。
+
+## 6. 附赠
+* `singleSteps_mono_uncond {x y n c} (x ≤ y)`：`IterPhysical.singleSteps` 对首参**无条件**单调
+  （= `RoundStepsMono.singleSteps_mono h (mulSteps_mono_left h)`）。

@@ -203,6 +203,11 @@ theorem roundSteps_mono_uncond {x y n c : ℕ} (h : x ≤ y) :
     PvsNP.IterPhysical.roundSteps x n c ≤ PvsNP.IterPhysical.roundSteps y n c :=
   PvsNP.RoundStepsMono.roundSteps_mono h (mulSteps_mono_left h)
 
+/-- **`singleSteps_mono_uncond`**：`IterPhysical.singleSteps` 对首参**无条件**单调。 -/
+theorem singleSteps_mono_uncond {x y n c : ℕ} (h : x ≤ y) :
+    PvsNP.IterPhysical.singleSteps x n c ≤ PvsNP.IterPhysical.singleSteps y n c :=
+  PvsNP.RoundStepsMono.singleSteps_mono h (mulSteps_mono_left h)
+
 /-- **`iterStepsKP_closed_form'`**：D42 闭式，**去掉单调性假设**（`1 ≤ n`）。 -/
 theorem iterStepsKP_closed_form' (n c K a : ℕ) (hn : 1 ≤ n) :
     PvsNP.IterPhysical.iterStepsKP n c K a
