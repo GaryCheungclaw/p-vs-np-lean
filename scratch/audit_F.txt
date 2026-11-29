@@ -364,3 +364,29 @@ Fin 形态：**成**（通用版，宽于 exists_fin_form）
 验证：lake env lean PvsNP/SelfRefStep.lean → EXIT=0；零 sorry/admit；
      axioms 每条 ⊆ {propext, Classical.choice, Quot.sound}
 补 olean：SelfRef.olean 缺失 → lake env lean -o .lake/build/lib/lean/PvsNP/SelfRef.olean PvsNP/SelfRef.lean（EXIT=0）
+
+================================================================
+T7 · hsem（2026-11-29）新增：PvsNP/SelfRefSem.lean（EXIT=0，零 sorry/admit，axioms ⊆ {propext,Classical.choice,Quot.sound}）
+================================================================
+hsem 逐字：∀ x, ((M.run (T x) (M.init x)).state = M.accept) ↔ x ∈ sliceLang j q     （CollapseFinal.lean:221）
+拆 4 块：
+ §1 hsem ⟺ EnumSem（双向，一分不丢）：EnumSem := ∀ x, 接受 ↔ ∃ y, |y| = q.eval|x| ∧ OtmAccept j y
+    证据：Collapse.mem_sliceLang_iff_exists_relative + mem_relativeLang_iff；定理 hsem_iff_enumSem
+ §2 枚举满射（新，以前没有）：incN_complete：y.length = m ⇒ ∃ k<2^m, incN k (replicate m false) = some y
+    依据 Count.b2n_lt + Count.enum_candidates + Count.b2n_inj；配套 exists_candidate_iff
+ §3 枚举机语义（引 EnumLoop.loop_decides，不重证）：
+    loopSem_iff_exists_reject_candidate（逐字搬）、loopSem_iff_exists_otm（把「第 k 个候选」换成「所有 |y|=m」+ 符号翻转 hflip）
+    装配：hsem_of_loop_layer —— (设备接受⟺以 m:=q.eval|x| 起跑的枚举接受) ∧ (∀m,∃b,InnerOK) ∧ (∀m 符号翻转) ⇒ HSem
+ §4 lane i0 答案落点（已证，AskRoundKStart/SelfRef 层）：
+    askRoundBK_run_accept_iff_lane   ：设备接受 ⟺ 子机退出 lane i = i0
+    askRoundBK_run_head_eq           ：头上写回符号 = v i
+    askRoundBK_run_accept_iff_laneYes：接受 ⟺ LaneYes（首次退出 lane i0；b 的唯一性由 hnone/hsome 给）
+    askRoundBK_run_accept_iff_oracle ：+ AskFaithful（LaneYes ⟺ O w = true）⇒ 接受 ⟺ O (zOf M x t) = true
+缺件（精确）：
+ ① m = q.eval|x| 上台：ComputesMLayer 写成 Prop；反例 no_free_init（= EnumLoop.init_ne_home：TM.init 左文恒 []，
+    枚举起点要 [none] ⇒ 初值必须前置机造）；EvalPolyTM.lean 文件头自陈「机器本体未绿」，卡点=「把一元块 materialize 成 k 份」的机器不存在
+ ② lane 语义 = 忠实 oracle 答案：AskFaithful 写成 Prop；反例 trunc_not_faithful（= upspaceOracleTrunc_ne：截到 D 是另一个 oracle）、
+    no_fixed_budget_faithful（= query_space_unbounded 的「子机自己预算」形态）、no_single_D_suffices（¬∃D, ∀s z, |z|≥2 → |z|^s.d+s.d ≤ |z|^D+D）
+独立性（关键）：hsem_not_implied —— acceptTM（1 状态 1 字母 start=accept）+ enumDecider j = ⟨2,3,rejectOTM,0⟩ 时
+    hspace(sp=C 1+X)/hstep(tp=0,T=0)/hhalt 全真而 hsem 假（sliceLang=∅，[] 是反例）⇒ hsem 不能由其余三条推出
+hsem 整体：**未证**。剩余 = ①（算 m 的机器，缺 materialize-k 件）+ ②（忠实子机，形式化否定固定预算路线）两项机器工程，数学骨架已全部落地。
