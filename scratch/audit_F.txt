@@ -211,3 +211,27 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
   坑：rw [hrun, hbl] 后目标里 qSub3F.start 是投影 ⇒ 用 have h2 : qSub3F.run 2 ⟨qSub3F.start,…⟩ = … 再 rw。
   剩：①qSub3F 空间界 + acceptsInSpace ⇒ SubAnswerSpec qAns3 2；②hangHalt+qSub3F 接 AskBranch.askRoundB 一般形；
       ③Fin k (k≥4) 推广。
+
+=== F15（AskSubFin3Wire.lean，363 行，EXIT=0，零 sorry/admit）===
+  §1 答案函数更正：qSub3F 第一步 Dir.right ⇒ init 语义下判的是「第二格」；
+     qAns3 z = (z.drop 1).head?（[]/单符号 ⇒ false）。不是缺陷，是 hangHalt 交接形态
+     （头在空白、块在右带）的读法。
+  §2 qSub3F_run2_nil/_one/_two（三档 2 步闭式）+ qSub3F_halts；
+     qSub3F_step0_space / qSub3F_init_space / qSub3F_space_run（任意步 ≤ |z|+2，2 步冻结）。
+  §3 two_le_configCount_gen（2 ≤ configCount k m S，要求 2 ≤ k(S+1)）：F13 的 two_le_configCount 只覆盖 m=2，
+     qSub3F 字母表 Fin 3（configCount 4 3 _）需要 m 自由版。
+  §4 qSub3F_acceptsInSpace : acceptsInSpace qSub3F z (|z|^2+2) = qAns3 z
+     ⇒ qSub3_spec : AskDevice.SubAnswerSpec qAns3 2。
+  §5 askRoundB_run_at_accept / _reject：前提给具体块 z（hangHalt_run_at / hangHalt_run_at_rej），
+     结论给真出口格局（无 ∃ r'）。证明 = askRoundB_run_accept 逐行搬，只换来路。
+  §6 askRoundB_qSub3_depends：同一台 askRoundB M ask qSub3F 1 2，两条查询（块首 1/2）
+     ⇒ 出口 head = 1 / 2，且两出口格局 ≠（作为结论第三条）。
+  公理：qSub3_spec / qSub3F_acceptsInSpace / qSub3F_space_run ⇒ {propext, Classical.choice, Quot.sound}；
+       askRoundB_* 四条 ⇒ {propext, Quot.sound}。
+  坑：①qSub3F.run 1 X 与 qSub3F.step X 在 omega 眼里是不同原子 ⇒ 先 show step 形；
+     ②rw 把 goal 化成 1 = 1 会自动关目标，再写 rfl 报 No goals；
+     ③单符号档必须单列（右移跨块尾补空白，head 变 0 ≠ inp b），不能与两符号起共用闭式。
+  剩：①qSub3F 的 m 泛化（机械 ~90 行，空间账已 m 自由）；②真 k 答案要 seqBranchK + writeAnsK + Ctl.out
+      （writeAnsB 只写单个 tru/fal，seqBranch 两路，hangHalt 两出口）；
+     ③Dir.stay 版 Fin 3 子机 + 首格读法 SubAnswerSpec（~40 行，可选）；
+     ④答案依赖还没接 AskSpace 的空间账。
