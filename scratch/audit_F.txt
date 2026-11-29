@@ -185,3 +185,8 @@ PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide examp
 - 剩：①hangHalt_run* 的逐 r' 版（≈40 行，pre_run/run_dispatch_sub 已只吃 hb r'），
       才能字面接 AskBranch.askRoundB；②SubAnswerSpec 实例（需 Fin k/Fin m 移植 + 空间界 ≈60-90 行）；
       ③N 圈循环 / SliceGap 接线（不在本棒范围）。
+- 【追加】§6 字面接上 AskBranch.askRoundB（Fin 3 版）：skel3（start=0=ask）+ qSub3（块首=1⇒acc）；
+  askRoundB_depends_real_literal：同一台 askRoundB skel3 0 qSub3 1 2，输入 [true,true] ⇒ 9 步头格 1、
+  [false,true] ⇒ 头格 2（by decide 内核直算整链 3+2+2+1+1）。公理 {propext}。
+  注意扫描方向：Ctl.scan 往左 ⇒ 子机看到的块 = 原头格::原右带（块首格 = 原头格），
+  所以内层 inp 必须把 true/false 映到不同带符号（Fin 3: blank=0 / hw=1 / 其余=2）。

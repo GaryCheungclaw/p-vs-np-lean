@@ -278,6 +278,46 @@ theorem qAns_not_const : ¬ ∃ c : Bool, ∀ z : List Bool, qAns z = c := by
   simp [qAns] at h1 h2
   cases c <;> simp_all
 
+/-! ## 6. **字面**接上 `AskBranch.askRoundB`（`Fin 3` 版，`decide` 内核直算）
+
+⚠️ 注意扫描的**方向**：`Ctl.scan` 是往左扫，所以子机看到的「查询块」是
+`原头格 :: 原右带`（头格被退到右栈最前）。所以查块首格 = **原头格**。
+因此内层机的 `inp` 必须把两个输入符号映到不同带符号（`Fin 3`：`blank = 0`、`hw = 1`、其余 `2`）。
+
+`AskSingle.hangHalt_run*` 的 `∀ r'` 前提在这里**不能**用，所以这两条只用 `by decide`
+把整条链（`hangHalt` 3 步 ⇒ 子机 2 步 ⇒ 写回 2 步 = 9 步）在内核里算完。 -/
+
+/-- 内层骨架：`start = 0 = ask`，一步到 ask 点（被 `hangHalt` 截走）。 -/
+def skel3 : TM (Fin 3) (Fin 3) where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := 0
+  inp := fun b => if b then 1 else 2
+  δ _ _ := (1, 0, Dir.stay)
+
+/-- 查块机（`Fin 3` 版）：块首格 `= 1`（`hw`）⇒ 接受，否则拒绝。 -/
+def qSub3 : TM QS (Fin 3) where
+  start := QS.st
+  accept := QS.acc
+  reject := QS.rej
+  blank := 0
+  inp := fun b => if b then 1 else 2
+  δ q a :=
+    match q with
+    | QS.st => (QS.go, a, Dir.right)
+    | QS.go => if a = 1 then (QS.acc, a, Dir.stay) else (QS.rej, a, Dir.stay)
+    | _ => (q, a, Dir.stay)
+
+/-- **字面依赖**：同一台 `AskBranch.askRoundB skel3 0 qSub3 1 2`、同一条内层机 `qSub3`，
+两条不同输入（⇒ 不同查询块）9 步后出口头格 `1` / `2`。 -/
+theorem askRoundB_depends_real_literal :
+    ((askRoundB skel3 0 qSub3 (1 : Fin 3) 2).run 9
+        ((askRoundB skel3 0 qSub3 (1 : Fin 3) 2).init [true, true])).head = 1 ∧
+      ((askRoundB skel3 0 qSub3 (1 : Fin 3) 2).run 9
+        ((askRoundB skel3 0 qSub3 (1 : Fin 3) 2).init [false, true])).head = 2 := by
+  refine ⟨?_, ?_⟩ <;> decide
+
 end AskQueryDep
 
 end PvsNP

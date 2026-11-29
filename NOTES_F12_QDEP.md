@@ -61,9 +61,28 @@ qAsk tru fal = seqBranch qSub (writeAnsB tru fal false) WB.entryT WB.entryF
 * `qAns_not_const`：`¬ ∃ c, ∀ z, qAns z = c` —— 正是 F10 里 `constOracle` 挡掉的那类函数，
   `qSub` 越过了它（这条是「接口」一级能拿到的正面结论）。
 
+## 3.5 **字面**接上 `AskBranch.askRoundB`（`Fin 3` 版，`decide` 内核直算）
+
+⚠️ 扫描方向：`Ctl.scan` 往**左**扫，所以子机看到的查询块 = `原头格 :: 原右带`（头格被退到右栈最前）。
+即**查块首格 = 原头格**。所以内层机的 `inp` 必须把两个输入符号映到不同带符号
+（`Fin 3`：`blank = 0`、`hw = 1`、其余 `2`）。
+
+```
+skel3 : TM (Fin 3) (Fin 3)   start = 0 = ask，一步到 ask；inp b = if b then 1 else 2
+qSub3 : TM QS (Fin 3)        查块首格 = 1 ⇒ acc，否则 rej
+```
+
+| 定理 | 内容 |
+|---|---|
+| `askRoundB_depends_real_literal` | **同一台 `askRoundB skel3 0 qSub3 1 2`**、同一内层 `qSub3`：输入 `[true,true]` ⇒ 9 步后头格 `1`；输入 `[false,true]` ⇒ 9 步后头格 `2`（`by decide`，整链 3+2+2+1+1 = 9 步） |
+
+公理：`{propext}`。这是 F11 §6.2 说的「最后一环」在**实例级**的闭环：
+真 `askRoundB` + 真读查询的子机 ⇒ 答案随查询变。
+
 ## 5. 与 `askRoundB`/`SubAnswerSpec` 的**精确缺口**（下一棒照这个接）
 
-1. **字面接 `askRoundB`**：只差 `hangHalt_run*` 的「逐 `r'`」版。
+0. ~~字面接 `askRoundB`~~：**实例级已闭环**（§3.5，`decide`）。一般形还需下条。
+1. **`hangHalt_run*` 的逐 `r'` 版（一般形）**：
    - `AskSingle.hangHalt_pre_run` 与 `run_dispatch_sub` 已经只吃 `hb r'`（**单点**），
      `hangHalt_noHalt` 吃 `∀ r'`（`qSub` 满足：两步内不是停机态，`qSub_early_*` 就是这个）；
    - 唯一阻碍：`hangHalt_pre_run` 给的是 `∃ r'`，要把它与「带子上实际的查询块」对上。
