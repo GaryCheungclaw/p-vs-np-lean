@@ -590,6 +590,32 @@ set_option maxRecDepth 100000 in
 example : (rightBy 2).run 2 ⟨(0 : Fin 4), [], o, [x, w]⟩
     = ⟨(2 : Fin 4), [x, o], w, []⟩ := by decide
 
+/-! ## 5c. 格区拼接：「补一格」的列表层恒等式
+
+`bridge` 的出口相对入口只多一格 `(k', false)`：格区串 = 旧格区串 ++ `encCellW W k'`。
+这两条把这一点钉死在 `encCellsW` / `encCfgW` 上（`bridge` 的 post-condition 直接引用）。 -/
+
+theorem encCellsW_append_cell (W : ℕ) (vs : List (ℕ × Bool)) (v : ℕ) :
+    encCellsW W (vs ++ [(v, false)]) = encCellsW W vs ++ encCellW W v := by
+  induction vs with
+  | nil => simp [encCellsW]
+  | cons p t ih =>
+    obtain ⟨n, h⟩ := p
+    cases h <;> simp [encCellsW, ih, List.append_assoc]
+
+theorem encCfgW_append_cell (W q v : ℕ) (vs : List (ℕ × Bool)) :
+    encCfgW W q (vs ++ [(v, false)]) = encCfgW W q vs ++ encCellW W v := by
+  simp only [encCfgW, encCellsW_append_cell, List.cons_append, List.append_assoc]
+
+/-- 带首符号剥掉后的版本（出口两边都是 `.tail` 形状时用）。 -/
+theorem encCfgW_tail_append_cell (W q v : ℕ) (vs : List (ℕ × Bool)) :
+    (encCfgW W q (vs ++ [(v, false)])).tail = (encCfgW W q vs).tail ++ encCellW W v := by
+  rw [encCfgW_append_cell]
+  simp only [encCfgW, List.cons_append]
+  cases h : encCellW W q with
+  | nil => simp
+  | cons c cs => simp
+
 theorem fillW_not_halted (W : ℕ) (c : List ΓL) (q : Fin (W + 2)) (hq : (q : ℕ) < W)
     (L : List ΓL) (a : ΓL) (R : List ΓL) :
     ¬ (fillW W c).halted ⟨q, L, a, R⟩ := by
