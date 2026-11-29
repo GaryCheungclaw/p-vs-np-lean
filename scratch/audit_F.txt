@@ -495,3 +495,12 @@ loop_state_at_budget（LoopBudget b m := (2^m-1)*(b+2m+7)+b+1+(m+1) 步时 state
 验证 lake env lean PvsNP/HSemAssembly.lean → EXIT=0，零 sorry/admit。
 公理：run_succ_eq_step/run_eq_of_step_eq 无；seam_chain_loop [propext]；其余 ⊆ [propext,Classical.choice,Quot.sound]。
 需先补 olean：lake env lean -o .lake/build/lib/lean/PvsNP/ChainWire.olean PvsNP/ChainWire.lean（EXIT=0）。
+
+=== T18 · hflip 落地（PvsNP/HFlipReal.lean）===
+判断：hflip 是结构性假设（B 自由参数 + OtmAccept 带 noncomputable upspaceOracle），不可由现有机器证明；
+但「符号翻转」一半证死：not_both / reach_reject_iff_not_reach_accept（确定性+停机驻点+InnerOK）。
+等价：hflip_iff_flipAccept —— InnerOK 下 reject 侧 ⟺ accept 侧（FlipAccept）。
+接回：hsem_of_device_flipAccept : DeviceLayer → FlipAccept → HSem（取代 hflip 假设）。
+剩余唯一义务：FlipAccept = 一台「解 tag→挑 spaceDeciderOf→同指数跑→取反」的全判定器；
+不能是单一固定预算子机（OracleAsk.query_space_unbounded）。见 NOTES_T18_HFLIP.md。
+验证：lake env lean PvsNP/HFlipReal.lean → EXIT=0；公理 ⊆ {propext, Classical.choice, Quot.sound}。
