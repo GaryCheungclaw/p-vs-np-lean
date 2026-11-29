@@ -4694,4 +4694,85 @@ theorem copy_round0 {d n : ℕ} (hd : 2 ≤ d) (hn : 2 ≤ n) (O : List Bool →
   rw [run_oQ16_restore (d := d) O (n - 1) l0 a (cH :: List.replicate n c1) buf]
   rw [show n - 1 + 1 = n by omega]
 
+/-- 复制段中段累计成本：`Σ_{j=1..k} (copyCoreCost d n j + j)`。 -/
+def copyMidCost (d n : ℕ) : ℕ → ℕ
+  | 0 => 0
+  | k + 1 => copyMidCost d n k + (copyCoreCost d n (k + 1) + (k + 1))
+
+/-- 复制段中段链：`copyEnt 1` 连跑 `k` 轮（每轮后接桥接）到 `copyEnt (k+1)`。 -/
+theorem copy_mid {d n : ℕ} (hn : 2 ≤ n) (O : List Bool → Bool) (buf : List Bool) :
+    ∀ k, k ≤ d - 3 →
+      (odoTM d).orun O (copyMidCost d n k) (copyEnt d n 1 buf)
+        = copyEnt d n (1 + k) buf := by
+  intro k
+  induction k with
+  | zero =>
+      intro _
+      rw [show copyMidCost d n 0 = 0 from rfl]
+      rw [show (1 : ℕ) + 0 = 1 from rfl]
+      rfl
+  | succ k ih =>
+      intro hk
+      have hk' : k ≤ d - 3 := by omega
+      rw [copyMidCost, OTM.orun_add, ih hk', show (1 : ℕ) + k = k + 1 from by omega]
+      rw [OTM.orun_add]
+      rw [copy_roundCore (d := d) (n := n) (i := k + 1) hn (by omega) (by omega) O buf]
+      rw [copy_bridge (d := d) (n := n) (i := k + 1) (by omega) (by omega) O buf]
+      rw [show k + 1 + 1 = 1 + (k + 1) from by omega]
+
+/-- 复制段总成本（`3 ≤ d`）。 -/
+def odoCopyCost (d n : ℕ) : ℕ :=
+  (2 * (d + n - 1) + 5 + (d + 1) + (n * copyCellA d n 0 + n * (n - 1)) + 2 * (n + 1))
+    + copyMidCost d n (d - 3) + copyCoreCost d n (d - 2) + (2 * d + 1)
+
+/-- 复制段主引理（`3 ≤ d`）：从 `entry(0)` 一路跑到 `oQ20` 的块首，
+右带比 `tickCfgJ` 少一个尾 `c0`。 -/
+theorem copySeg_run {d n : ℕ} (hd : 3 ≤ d) (hn : 2 ≤ n) (O : List Bool → Bool) (buf : List Bool) :
+    (odoTM d).orun O (odoCopyCost d n)
+      ⟨⟨oQ17 d, [cC], c1, List.replicate (d - 2) c1 ++ cH :: (odoAll n ++ [c0])⟩, buf⟩
+      = ⟨⟨oQ20 d, tickL d n 0, c1,
+          List.replicate (n - 1) c1 ++ copyB n (d - 1)⟩, buf⟩ := by
+  -- 1) 第 0 轮 → copyEnt 1
+  have hsplit0 : List.replicate (d - 2) c1 ++ [cX, cC]
+      = c1 :: (List.replicate (d - 2 - 1) c1 ++ [cX, cC]) := by
+    rw [rep_cons_last (d - 2) c1 (by omega), List.cons_append]
+  rw [show odoCopyCost d n
+        = (2 * (d + n - 1) + 5 + (d + 1) + (n * copyCellA d n 0 + n * (n - 1)) + 2 * (n + 1))
+          + (copyMidCost d n (d - 3) + (copyCoreCost d n (d - 2) + (2 * d + 1))) from by
+    rw [odoCopyCost]; ring]
+  rw [OTM.orun_add]
+  rw [copy_round0 (d := d) (n := n) (by omega) hn O c1
+    (List.replicate (d - 2 - 1) c1 ++ [cX, cC]) buf hsplit0]
+  -- 1') `copyEnt 1` 的形状与 `copy_round0` 出口一致
+  have hent1 : (⟨⟨oQ17 d, List.replicate (d - 2 - 1) c1 ++ [cX, cC], c1,
+        cH :: (List.replicate n c1 ++ cH :: List.replicate n c1)⟩, buf⟩
+        : OCfg (Fin (2 * d + 31)) Γ₅)
+      = copyEnt d n 1 buf := by
+    rw [copyEnt]
+    simp only [odoAll, copyB_succ, List.replicate_zero, List.nil_append, List.append_nil,
+      show (1 : ℕ) - 1 = 0 from by omega, show copyB n 0 = ([] : List Γ₅) from rfl]
+  rw [hent1]
+  -- 2) 中段链
+  rw [OTM.orun_add]
+  rw [copy_mid (d := d) (n := n) hn O buf (d - 3) (by omega)]
+  rw [show 1 + (d - 3) = d - 2 from by omega]
+  -- 3) 最后一轮
+  rw [OTM.orun_add]
+  rw [copy_roundCore (d := d) (n := n) (i := d - 2) hn (by omega) (by omega) O buf]
+  -- 4) 出口
+  have hstate : copyP7 d n (d - 2) buf
+      = ⟨⟨oQ17 d, List.replicate (d - 2) cX ++ [cC], cX,
+          cH :: (odoAll n ++ copyB n (d - 1))⟩, buf⟩ := by
+    rw [copyP7]
+    rw [show d - 2 - (d - 2) = 0 from by omega, List.replicate_zero]
+    rw [List.append_nil]
+    rw [show d - 2 + 1 = d - 1 from by omega]
+    rw [show List.replicate (d - 2 - 1) cX ++ [cX, cC] = List.replicate (d - 2) cX ++ [cC] from by
+      rw [show List.replicate (d - 2) cX = List.replicate (d - 2 - 1) cX ++ [cX] from by
+        rw [show d - 2 = d - 2 - 1 + 1 from by omega, rep_succ_append_gen,
+          show d - 2 - 1 + 1 - 1 = d - 2 - 1 from by omega],
+        List.append_assoc, List.singleton_append]]
+  rw [hstate]
+  rw [copy_exit (d := d) (n := n) (by omega) (by omega) O buf]
+
 end PvsNP
