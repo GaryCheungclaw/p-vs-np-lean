@@ -300,6 +300,37 @@ theorem exists_d_frontSteps_bound (b k mw : ℕ) (hk : 1 ≤ k) (hmw : 1 ≤ mw)
   · exact hfront x.length
   · exact hd x.length
 
+/-! ## §5 两半合并：预算半（L47 `BufBudgetRun`）+ 语言半 ⇒ `SliceFamilyCorrect`
+
+`SliceFamilyCorrect`（`FinalBGS.lean:126`）逐字是「`x ∈ sliceOf W q` ⇔
+`T |x|` 步停在接受态且全程 `space ≤ S |x|`」。仓库已有的装配器
+`sliceFamilyCorrect_of_lang_space` 要的是 `SliceFamilySpace`（逐时刻 `space ≤ S`）。
+但 L47 实际交付的预算半是更强的 `SliceFamilyBudget`（`space + buf ≤ S`），
+所以中间只需要一步「`space ≤ space + buf`」。本节的
+`sliceFamilyCorrect_of_lang_budget` 就是这两半的合口。
+
+⚠️ 对 `selChain`（`m` 固定）本身**不能**直接套：`SliceFamilyCorrect` 对**所有** `q` 量化，
+而 `selChain` 的 `m` 是常数（`not_lang_of_fixed_m` 机检了这一步认不出非常数切片）。
+要套必须用前端机把 `m = q.eval |x|` 物化（缺口 G-F，`coeffsOf` 不在本轮）。 -/
+
+/-- 预算半（`space + buf ≤ S`）⇒ 空间半（`space ≤ S`）。 -/
+theorem SliceFamilySpace_of_bufBudget {A : List Bool → Bool}
+    {sel : (W : Language) → ℕ[X] → SliceMachine}
+    (hB : SliceFamilyBudget A sel) : SliceFamilySpace A sel := by
+  intro W q hW x t ht
+  have h := hB W q hW x t ht
+  show ((sel W q).M.orun A t ((sel W q).M.oinit x)).cfg.space ≤ (sel W q).S x.length
+  simp only [SliceMachine.S] at h ⊢
+  omega
+
+/-- **两半合口**：语言半（`SliceFamilyLang`）+ 预算半（`SliceFamilyBudget`，L47）
+⇒ `SliceFamilyCorrect`。 -/
+theorem sliceFamilyCorrect_of_lang_budget {A : List Bool → Bool}
+    {sel : (W : Language) → ℕ[X] → SliceMachine}
+    (hL : SliceFamilyLang A sel) (hB : SliceFamilyBudget A sel) :
+    SliceFamilyCorrect A sel :=
+  sliceFamilyCorrect_of_lang_space hL (SliceFamilySpace_of_bufBudget hB)
+
 end SliceFamilyHalt
 end PvsNP
 
@@ -310,3 +341,5 @@ end PvsNP
 #print axioms PvsNP.SliceFamilyHalt.selChain_lang
 #print axioms PvsNP.SliceFamilyHalt.frontSteps_le_configCount
 #print axioms PvsNP.SliceFamilyHalt.exists_d_frontSteps_bound
+#print axioms PvsNP.SliceFamilyHalt.SliceFamilySpace_of_bufBudget
+#print axioms PvsNP.SliceFamilyHalt.sliceFamilyCorrect_of_lang_budget
