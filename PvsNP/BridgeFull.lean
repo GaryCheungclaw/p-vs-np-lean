@@ -22,7 +22,7 @@ namespace BridgeFull
 
 open PvsNP Lookup Lookup.CfgCodec
 open PvsNP.StepBridge
-open PvsNP.StepB (oneStep oneStepIn oneStepOut oneStepSteps)
+open PvsNP.StepB (oneStep oneStepIn oneStepOut oneStepSteps Qone oneStep_run oneStep_run_state)
 open PvsNP.Search5Run (seq_round)
 
 set_option autoImplicit false
@@ -769,6 +769,23 @@ def brP2 (W mb mn kb kn nA a : ℕ) :
       (Fin (kn + 3 + 2) ⊕ Fin (backLen W nA kn + 2)))))) ΓL :=
   (fillW W (encCellW W mn)).seq (brP3 W kb kn nA a)
 
+/-- `brP3` 的停机态（展开用）。 -/
+theorem brP3_accept (W kb kn nA a : ℕ) :
+    (brP3 W kb kn nA a).accept
+      = Sum.inr (Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).accept))) := rfl
+
+theorem brP3_reject (W kb kn nA a : ℕ) :
+    (brP3 W kb kn nA a).reject
+      = Sum.inr (Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).reject))) := rfl
+
+theorem brP2_accept (W mb mn kb kn nA a : ℕ) :
+    (brP2 W mb mn kb kn nA a).accept
+      = Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).accept)))) := rfl
+
+theorem brP2_reject (W mb mn kb kn nA a : ℕ) :
+    (brP2 W mb mn kb kn nA a).reject
+      = Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).reject)))) := rfl
+
 theorem brP2_run (W mb mn kb kn nA a : ℕ) (hW : 1 ≤ W) (hmb : mb + 2 ≤ W)
     (hmn : mn + 2 ≤ W) (hkb : kb + 2 ≤ W) (hkn : kn + 2 ≤ W)
     (A : List (ℕ × Bool)) (ha : a + 2 ≤ W) (hA : ∀ p ∈ A, p.1 + 2 ≤ W)
@@ -792,20 +809,13 @@ theorem brP2_run (W mb mn kb kn nA a : ℕ) (hW : 1 ≤ W) (hmb : mb + 2 ≤ W)
           ⟨Sum.inl (0 : Fin (W + 2)), L_A, o,
             (encCellW W mb).tail ++ (encCellsW W A ++ (encCellW W a ++
               (encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s))))))⟩).state
-          ≠ Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).accept))))
+          ≠ Sum.inr (brP3 W kb kn nA a).accept
         ∧ ((brP2 W mb mn kb kn nA a).run i
           ⟨Sum.inl (0 : Fin (W + 2)), L_A, o,
             (encCellW W mb).tail ++ (encCellsW W A ++ (encCellW W a ++
               (encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s))))))⟩).state
-          ≠ Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (leftBy (backLen W nA kn)).reject)))) := by
+          ≠ Sum.inr (brP3 W kb kn nA a).reject := by
   have hcw : (encCellW W mn).length = W := encCellW_length W mn hmn
-  have hhead : encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s)))
-      = (encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s)))) := by
-    rw [encHeadW_tail_cons W kb, List.cons_append, List.tail_cons]
-  have hRA : encCellsW W A ++ (encCellW W a ++ (encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s)))))
-      = o :: ((encCellsW W A ++ encCellW W a).tail ++
-          ((encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s)))))) := by
-    rw [cells_cell_app, hhead]
   have hLB' : (encCellW W mn).reverse ++ L_A
       = (Xd ++ encCellW W mn).reverse ++ (o :: (s :: L)) := by
     simp only [hLA, List.reverse_append, List.append_assoc]
@@ -813,34 +823,53 @@ theorem brP2_run (W mb mn kb kn nA a : ℕ) (hW : 1 ≤ W) (hmb : mb + 2 ≤ W)
       = backLen W nA kn := by
     rw [List.length_append, hcw]
     omega
+  have hRA : encCellsW W A ++ (encCellW W a ++ (encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s)))))
+      = o :: ((encCellsW W A ++ encCellW W a).tail ++
+          (encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s))))) :=
+    cells_cell_app W a A (encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s))))
   have hmain := seq_round (fillW W (encCellW W mn)) (brP3 W kb kn nA a) rfl
     (⟨(0 : Fin (W + 2)), L_A, o,
       (encCellW W mb).tail ++ (o :: ((encCellsW W A ++ encCellW W a).tail ++
-        ((encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s)))))))⟩
+        (encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s))))))⟩
       : Cfg (Fin (W + 2)) ΓL)
     W
     (⟨⟨W, by omega⟩, (encCellW W mn).reverse ++ L_A, o,
       (encCellsW W A ++ encCellW W a).tail ++
-        ((encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s)))))⟩
+        (encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s))))⟩
       : Cfg (Fin (W + 2)) ΓL)
     (stageB W mb mn hmb hmn L_A _)
     (by intro i hi
         exact fillW_run_state W (encCellW W mn) i hi L_A o _)
     rfl
     ((W * nA + W) + 1 + (W + 1 + (W + 1 + ((kn + 3) + 1 + backLen W nA kn))))
-    ⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr ⟨backLen W nA kn, by omega⟩))), s :: L, o,
+    (⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr ⟨backLen W nA kn, by omega⟩))), s :: L, o,
       (((Xd ++ encCellW W mn) ++ (encCellsW W A ++ encCellW W a) ++ encHeadW W kb) ++
         encCellW W kn ++ tSeg kn) ++ (y :: R6s)⟩
+      : Cfg (Fin (W * nA + W + 2) ⊕ (Fin (W + 2) ⊕ (Fin (W + 2) ⊕
+          (Fin (kn + 3 + 2) ⊕ Fin (backLen W nA kn + 2))))) ΓL)
     ((brP3_run W kb kn nA a hW hkb hkn A ha hA hAn J y R6s
       ((encCellW W mn).reverse ++ L_A) hJ (Xd ++ encCellW W mn) L hLB' hXd').1)
     ((brP3_run W kb kn nA a hW hkb hkn A ha hA hAn J y R6s
       ((encCellW W mn).reverse ++ L_A) hJ (Xd ++ encCellW W mn) L hLB' hXd').2)
-  simpa only [← hRA] using hmain
+  refine ⟨?_, ?_⟩
+  · simpa only [hRA, brP2] using hmain.1
+  · simpa only [hRA, brP2] using hmain.2
 
 /-! ### 5.6 `brP1 = A ▸ brP2`（= `bridgeTM`） -/
 
 def brP1 (W mb mn kb kn nA a : ℕ) : TM (Qbr W kn nA) ΓL :=
   (rightBy (W + 1)).seq (brP2 W mb mn kb kn nA a)
+
+/-- `brP1` 的停机态（展开用）。 -/
+theorem brP1_accept (W mb mn kb kn nA a : ℕ) :
+    (brP1 W mb mn kb kn nA a).accept
+      = Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr
+          (leftBy (backLen W nA kn)).accept))))) := rfl
+
+theorem brP1_reject (W mb mn kb kn nA a : ℕ) :
+    (brP1 W mb mn kb kn nA a).reject
+      = Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr
+          (leftBy (backLen W nA kn)).reject))))) := rfl
 
 /-- `brP1` 与 `bridgeTM` 定义相同（嵌套逐字一致）。 -/
 theorem brP1_eq_bridgeTM (W mb mn kb kn nA a : ℕ) :
@@ -862,20 +891,19 @@ theorem brP1_run (W mb mn kb kn nA a : ℕ) (hW : 1 ≤ W) (hmb : mb + 2 ≤ W)
     ∀ i < bridgeSteps W nA kn,
         ((brP1 W mb mn kb kn nA a).run i
           ⟨Sum.inl (0 : Fin (W + 1 + 2)), s :: L, o, brInRight W mb kb a A J y R6s⟩).state
-          ≠ Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr
-              (leftBy (backLen W nA kn)).accept)))))
+          ≠ Sum.inr (brP2 W mb mn kb kn nA a).accept
         ∧ ((brP1 W mb mn kb kn nA a).run i
           ⟨Sum.inl (0 : Fin (W + 1 + 2)), s :: L, o, brInRight W mb kb a A J y R6s⟩).state
-          ≠ Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr
-              (leftBy (backLen W nA kn)).reject))))) := by
+          ≠ Sum.inr (brP2 W mb mn kb kn nA a).reject := by
   have hLA1 : ((encCellW W mb) ++ [s]).reverse ++ (s :: L)
       = ((encCellW W mb).tail ++ [s]).reverse ++ (o :: (s :: L)) := by
     rw [encCellW_tail_cons W mb]
     simp only [List.cons_append, List.reverse_append, List.reverse_cons, List.singleton_append,
-      List.append_assoc]
+      List.nil_append, List.tail_cons, List.append_assoc]
   have hXd1 : ((encCellW W mb).tail ++ [s]).length + W + (W * nA + W) + W + W + (kn + 3) + 1
       = backLen W nA kn := by
     rw [List.length_append, List.length_singleton, encCellW_tail_length W mb hmb]
+    simp only [backLen]
     omega
   have hmain := seq_round (rightBy (W + 1)) (brP2 W mb mn kb kn nA a) rfl
     (⟨(0 : Fin (W + 1 + 2)), s :: L, o, brInRight W mb kb a A J y R6s⟩
@@ -889,22 +917,155 @@ theorem brP1_run (W mb mn kb kn nA a : ℕ) (hW : 1 ≤ W) (hmb : mb + 2 ≤ W)
     (by intro i hi
         exact rightBy_run_state (W + 1) i hi (s :: L) o (brInRight W mb kb a A J y R6s))
     rfl
-    (1 + (W + 1 + ((W * nA + W) + 1 + (W + 1 + (W + 1 + ((kn + 3) + 1 +
-      backLen W nA kn))))))
+    (W + 1 + ((W * nA + W) + 1 + (W + 1 + (W + 1 + ((kn + 3) + 1 +
+      backLen W nA kn)))))
     (⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr ⟨backLen W nA kn, by omega⟩)))),
         s :: L, o,
         ((((((encCellW W mb).tail ++ [s]) ++ encCellW W mn) ++
             (encCellsW W A ++ encCellW W a) ++ encHeadW W kb) ++ encCellW W kn ++
           tSeg kn)) ++ (y :: R6s)⟩
-      : Cfg (Fin (W * nA + W + 2) ⊕ (Fin (W + 2) ⊕ (Fin (W + 2) ⊕
-          (Fin (kn + 3 + 2) ⊕ Fin (backLen W nA kn + 2))))) ΓL)
+      : Cfg (Fin (W + 2) ⊕ (Fin (W * nA + W + 2) ⊕ (Fin (W + 2) ⊕ (Fin (W + 2) ⊕
+          (Fin (kn + 3 + 2) ⊕ Fin (backLen W nA kn + 2)))))) ΓL)
     ((brP2_run W mb mn kb kn nA a hW hmb hmn hkb hkn A ha hA hAn J y R6s
       (((encCellW W mb) ++ [s]).reverse ++ (s :: L)) hJ
       ((encCellW W mb).tail ++ [s]) L hLA1 hXd1).1)
     ((brP2_run W mb mn kb kn nA a hW hmb hmn hkb hkn A ha hA hAn J y R6s
       (((encCellW W mb) ++ [s]).reverse ++ (s :: L)) hJ
       ((encCellW W mb).tail ++ [s]) L hLA1 hXd1).2)
-  simpa only [bridgeSteps] using hmain
+  refine ⟨?_, ?_⟩
+  · simpa only [bridgeSteps, brP1] using hmain.1
+  · exact hmain.2
+
+/-! ## 6. 与 `oneStep` 接口的逐字对账 -/
+
+/-- 入口：`oneStepOut` 的带子逐字 = `brInRight`。 -/
+theorem oneStepOut_right_eq_brIn (W mb kb a : ℕ) (A : List (ℕ × Bool)) (J : List ΓL)
+    (y : ΓL) (R6s : List ΓL) :
+    (encCfgW W mb ((mb, false) :: (A ++ [(a, false), (kb, true)]))).tail ++
+        (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))
+      = brInRight W mb kb a A J y R6s := by
+  have hE : encCellsW W ((mb, false) :: (A ++ [(a, false), (kb, true)]))
+      = encCellW W mb ++ (encCellsW W A ++ encCellW W a ++ encHeadW W kb) := by
+    show encCellW W mb ++ encCellsW W (A ++ [(a, false), (kb, true)]) = _
+    rw [encCellsW_appendB]
+    simp [encCellsW]
+  rw [brInRight, encCfgW, hE, encCellW_tail_cons W mb, tSeg]
+  simp only [List.tail_append_of_ne_nil (encCellW_ne_nil W mb), List.cons_append,
+    List.singleton_append, List.nil_append, List.tail_cons, List.append_assoc]
+
+/-- 出口：`brP1` 的右文逐字 = `oneStepIn`（下一趟入口）的右文。 -/
+theorem brOutRight_eq_oneStepIn (W mb mn kb kn a : ℕ) (A : List (ℕ × Bool))
+    (y : ΓL) (R6s : List ΓL) :
+    ((((((encCellW W mb).tail ++ [s]) ++ encCellW W mn) ++
+        (encCellsW W A ++ encCellW W a) ++ encHeadW W kb) ++ encCellW W kn ++
+      tSeg kn)) ++ (y :: R6s)
+      = (encCfgW W mb (((mn, false) :: (A ++ [(a, false)])) ++ [(kb, true), (kn, false)])).tail ++
+          (s :: List.replicate (kn + 1) o ++ z :: (y :: R6s)) := by
+  have hE : encCellsW W ((mn, false) :: (A ++ [(a, false)]) ++ [(kb, true), (kn, false)])
+      = encCellW W mn ++ (encCellsW W A ++ encCellW W a ++ encHeadW W kb ++ encCellW W kn) := by
+    show encCellW W mn ++ encCellsW W ((A ++ [(a, false)]) ++ [(kb, true), (kn, false)]) = _
+    rw [encCellsW_appendB, encCellsW_appendB]
+    simp [encCellsW, List.append_assoc]
+  rw [encCfgW, hE, List.tail_append_of_ne_nil (encCellW_ne_nil W mb), tSeg]
+  simp only [List.cons_append, List.singleton_append, List.nil_append, List.tail_cons,
+    List.append_assoc]
+
+/-! ## 7. `bridge_run` / `bridge_noHalt`：`oneStep ▸ bridge` 一整趟（逐字口径） -/
+
+/-- `bridgeTM` 的停机态（展开用）。 -/
+theorem bridgeTM_accept (W mb mn kb kn nA : ℕ) :
+    (bridgeTM W mb mn kb kn nA).accept
+      = Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr
+          (leftBy (backLen W nA kn)).accept))))) := rfl
+
+theorem bridgeTM_reject (W mb mn kb kn nA : ℕ) :
+    (bridgeTM W mb mn kb kn nA).reject
+      = Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr
+          (leftBy (backLen W nA kn)).reject))))) := rfl
+
+/-- `oneStep ▸ bridge`：题面循环里的「一步仿真 + 补格」整机。 -/
+def bridgeFull (W mb mn kb kn nA : ℕ) : TM (Qone ⊕ Qbr W kn nA) ΓL :=
+  oneStep.seq (bridgeTM W mb mn kb kn nA)
+
+/-- **`bridge_run`（逐字）**：从第 `r` 趟 `oneStepIn` 带子跑
+`oneStepSteps + 1 + bridgeSteps` 步，落在第 `r+1` 趟 `oneStepIn` 带子（右文逐字相等）上，
+且全程不撞 `bridgeFull` 的停机态。 -/
+theorem bridge_run (W mb mn kb kn nA q a v : ℕ) (A : List (ℕ × Bool)) (L J : List ΓL)
+    (y : ΓL) (R6s : List ΓL)
+    (hW : 1 ≤ W) (hmb : mb + 2 ≤ W) (hmn : mn + 2 ≤ W) (hkb : kb + 2 ≤ W)
+    (hkn : kn + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hq : q + 2 ≤ W)
+    (hk : kb + 2 ≤ W - 1) (hm : mb + 2 ≤ W - 1)
+    (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) (hAn : A.length = nA)
+    (hJ : J.length + kb = W + kn) :
+    (bridgeFull W mb mn kb kn nA).run
+        (oneStepSteps W q mb kb a v A + 1 + bridgeSteps W nA kn)
+        ⟨Sum.inl (Sum.inl (Sum.inl (0 : Fin 4))), s :: L, o,
+          (encCfgW W q (((mb, false) :: A) ++ [(a, true), (v, false)])).tail ++
+            (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))⟩
+      = ⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr
+            ⟨backLen W nA kn, by omega⟩)))))), s :: L, o,
+          (encCfgW W mb (((mn, false) :: (A ++ [(a, false)])) ++
+              [(kb, true), (kn, false)])).tail ++
+            (s :: List.replicate (kn + 1) o ++ z :: (y :: R6s))⟩ ∧
+    ∀ i < oneStepSteps W q mb kb a v A + 1 + bridgeSteps W nA kn,
+        ((bridgeFull W mb mn kb kn nA).run i
+          ⟨Sum.inl (Sum.inl (Sum.inl (0 : Fin 4))), s :: L, o,
+            (encCfgW W q (((mb, false) :: A) ++ [(a, true), (v, false)])).tail ++
+              (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))⟩).state
+          ≠ Sum.inr (bridgeTM W mb mn kb kn nA).accept
+        ∧ ((bridgeFull W mb mn kb kn nA).run i
+          ⟨Sum.inl (Sum.inl (Sum.inl (0 : Fin 4))), s :: L, o,
+            (encCfgW W q (((mb, false) :: A) ++ [(a, true), (v, false)])).tail ++
+              (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))⟩).state
+          ≠ Sum.inr (bridgeTM W mb mn kb kn nA).reject := by
+  have hA' : ∀ p ∈ A, p.1 + 2 ≤ W := fun p hp => (hA p hp).2
+  have ha : a + 2 ≤ W := by omega
+  have hbr := brP1_run W mb mn kb kn nA a hW hmb hmn hkb hkn A ha hA' hAn J y R6s L hJ
+  rw [brP1_eq_bridgeTM] at hbr
+  rw [← oneStepOut_right_eq_brIn] at hbr
+  have hmain := seq_round oneStep (bridgeTM W mb mn kb kn nA) rfl
+    (⟨Sum.inl (Sum.inl (0 : Fin 4)), s :: L, o,
+      (encCfgW W q (((mb, false) :: A) ++ [(a, true), (v, false)])).tail ++
+        (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))⟩
+      : Cfg Qone ΓL)
+    (oneStepSteps W q mb kb a v A)
+    (oneStepOut W q mb kb a v A L (J ++ (y :: R6s)))
+    (oneStep_run W q mb kb a v A L (J ++ (y :: R6s)) hq haW hv hk hm hA)
+    (oneStep_run_state W q mb kb a v A L (J ++ (y :: R6s)) hq haW hv hk hm hA)
+    rfl
+    (bridgeSteps W nA kn)
+    (⟨Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr (Sum.inr
+        ⟨backLen W nA kn, by omega⟩))))), s :: L, o,
+      ((((((encCellW W mb).tail ++ [s]) ++ encCellW W mn) ++
+          (encCellsW W A ++ encCellW W a) ++ encHeadW W kb) ++ encCellW W kn ++
+        tSeg kn)) ++ (y :: R6s)⟩
+      : Cfg (Qbr W kn nA) ΓL)
+    hbr.1 hbr.2
+  refine ⟨?_, ?_⟩
+  · simpa only [brOutRight_eq_oneStepIn, bridgeFull] using hmain.1
+  · simpa only [oneStepOut_right_eq_brIn, bridgeFull] using hmain.2
+
+/-- **`bridge_noHalt`**：整趟里一个停机态都不撞（直接取 `bridge_run` 的第二分量）。 -/
+theorem bridge_noHalt (W mb mn kb kn nA q a v : ℕ) (A : List (ℕ × Bool)) (L J : List ΓL)
+    (y : ΓL) (R6s : List ΓL)
+    (hW : 1 ≤ W) (hmb : mb + 2 ≤ W) (hmn : mn + 2 ≤ W) (hkb : kb + 2 ≤ W)
+    (hkn : kn + 2 ≤ W) (haW : a + 2 = W) (hv : v + 2 ≤ W) (hq : q + 2 ≤ W)
+    (hk : kb + 2 ≤ W - 1) (hm : mb + 2 ≤ W - 1)
+    (hA : ∀ p ∈ A, p.2 = false ∧ p.1 + 2 ≤ W) (hAn : A.length = nA)
+    (hJ : J.length + kb = W + kn) :
+    ∀ i < oneStepSteps W q mb kb a v A + 1 + bridgeSteps W nA kn,
+        ((bridgeFull W mb mn kb kn nA).run i
+          ⟨Sum.inl (Sum.inl (Sum.inl (0 : Fin 4))), s :: L, o,
+            (encCfgW W q (((mb, false) :: A) ++ [(a, true), (v, false)])).tail ++
+              (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))⟩).state
+          ≠ Sum.inr (bridgeTM W mb mn kb kn nA).accept
+        ∧ ((bridgeFull W mb mn kb kn nA).run i
+          ⟨Sum.inl (Sum.inl (Sum.inl (0 : Fin 4))), s :: L, o,
+            (encCfgW W q (((mb, false) :: A) ++ [(a, true), (v, false)])).tail ++
+              (s :: List.replicate (kb + 1) o ++ z :: (J ++ (y :: R6s)))⟩).state
+          ≠ Sum.inr (bridgeTM W mb mn kb kn nA).reject :=
+  (bridge_run W mb mn kb kn nA q a v A L J y R6s hW hmb hmn hkb hkn haW hv hq hk hm
+    hA hAn hJ).2
 
 end BridgeFull
 end PvsNP
