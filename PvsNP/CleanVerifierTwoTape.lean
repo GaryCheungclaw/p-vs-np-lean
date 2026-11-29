@@ -78,17 +78,17 @@ theorem ostep_buf_eq (M : OTM Q Γ) (A : List Bool → Bool) (c : OCfg Q Γ) :
        else if c.cfg.state = M.ask then []
        else c.buf ++ (M.wr c.cfg.state c.cfg.head).toList) := by
   by_cases h : M.toTM.halted c.cfg
-  · rw [OTM.ostep, if_pos h, if_pos h]
-  · rw [OTM.ostep, if_neg h, if_neg h]
+  · rw [OTM.ostep, ite_eq_left h, ite_eq_left h]
+  · rw [OTM.ostep, ite_eq_right h, ite_eq_right h]
     by_cases ha : c.cfg.state = M.ask
-    · rw [if_pos ha, if_pos ha, OTM.answer]
-    · rw [if_neg ha, if_neg ha, OTM.plain]
+    · rw [ite_eq_left ha, ite_eq_left ha, OTM.answer]
+    · rw [ite_eq_right ha, ite_eq_right ha, OTM.plain]
 
 /-- `ask` 那一步的完整形状：缓冲清零、状态被钉成 `yes`/`no`，且由 `A 缓冲` 决定是哪个。 -/
 theorem ostep_ask (M : OTM Q Γ) (A : List Bool → Bool) {c : OCfg Q Γ}
     (hnh : ¬ M.toTM.halted c.cfg) (ha : c.cfg.state = M.ask) :
     M.ostep A c = ⟨{ c.cfg with state := (if A c.buf then M.yes else M.no) }, []⟩ := by
-  rw [OTM.ostep, if_neg hnh, if_pos ha, OTM.answer]
+  rw [OTM.ostep, ite_eq_right hnh, ite_eq_left ha, OTM.answer]
 
 /-- **主结构定理**：缓冲从非空变成空的这一步**只能是 `ask`**，于是落点状态 ∈ `{yes, no}`。
 这就是「L29 那堵缓冲墙」的一般形式：清空 ⇒ 决策所在的态被冲掉。 -/
@@ -101,11 +101,11 @@ theorem buf_nil_step (M : OTM Q Γ) (A : List Bool → Bool) {c c' : OCfg Q Γ}
   · rw [ostep_ask M A hnh ha]
     refine ⟨ha, ?_⟩
     by_cases hA : A c.buf
-    · left; rw [if_pos hA]
-    · right; rw [if_neg hA]
+    · left; rw [ite_eq_left hA]
+    · right; rw [ite_eq_right hA]
   · exfalso
     have hb := ostep_buf_eq M A c
-    rw [if_neg hnh, if_neg ha] at hb
+    rw [ite_eq_right hnh, ite_eq_right ha] at hb
     rw [hb] at hbuf'
     exact hbuf (List.append_eq_nil_iff.mp hbuf').1
 
@@ -463,12 +463,12 @@ theorem stashAskM_tapeRestoresBuf (A : List Bool → Bool) (m : ℕ) :
     · left
       show (⟨homeAt (if A [true] then 3 else 4) bs, []⟩ :
         OCfg (Fin 5) (Option Bool)).cfg.state = stashAskM.accept
-      rw [if_pos hA, homeAt_state_self]
+      rw [ite_eq_left hA, homeAt_state_self]
       rfl
     · right
       show (⟨homeAt (if A [true] then 3 else 4) bs, []⟩ :
         OCfg (Fin 5) (Option Bool)).cfg.state = stashAskM.reject
-      rw [if_neg hA, homeAt_state_self]
+      rw [ite_eq_right hA, homeAt_state_self]
       rfl
   · intro i hi
     have hi2 : i = 0 ∨ i = 1 := by omega
