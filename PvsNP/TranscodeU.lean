@@ -233,6 +233,72 @@ theorem trTM_run (s t : ΓH) (hsz : s ≠ hz) (hth : t ≠ hs)
       rw [trTM_back s t hth i (hz :: rest)]
       simp [List.replicate_succ]
 
+
+/-! ### 3.1 推广：左带任意 `L`（链入口把 `some false` 标记格留在左带里，正好用这条） -/
+
+/-- 反向复位（左带带 `L`）：`left = t^m ++ hs :: L`（哨兵还是最左），`m + 2` 步后
+接受、读头在块首 `t`、左带回到 `L`、右带 `t^m ++ R`。 -/
+theorem trTM_backL (s t : ΓH) (hth : t ≠ hs) :
+    ∀ (m : ℕ) (L R : List ΓH),
+      (trTM s t).run (m + 2) (cfH 2 (List.replicate m t ++ hs :: L) (t :: R))
+        = cfH 4 L (t :: (List.replicate (m + 1) t ++ R))
+  | 0, L, R => by
+    show (trTM s t).step ((trTM s t).step (cfH 2 (hs :: L) (t :: R)))
+        = cfH 4 L (t :: (List.replicate 1 t ++ R))
+    rw [trTM_step_back s t hth hs L R, trTM_step_accept s t L (t :: R)]
+    rfl
+  | m + 1, L, R => by
+    show (trTM s t).run ((m + 1) + 2)
+        (cfH 2 (t :: (List.replicate m t ++ hs :: L)) (t :: R))
+        = cfH 4 L (t :: (List.replicate (m + 2) t ++ R))
+    rw [show (m + 1) + 2 = (m + 2) + 1 from rfl, TM.run,
+      trTM_step_back s t hth t (List.replicate m t ++ hs :: L) R]
+    rw [trTM_backL s t hth m L (t :: R)]
+    rw [rep_succ_append m t R]
+
+/-- **主定理（左带任意 `L`）**：`2k + 1` 步把 `cfH 0 L (s^k ++ hz :: rest)` 整块改成 `t^k`，
+左带 `L` 原样保存、读头回块首。 -/
+theorem trTM_runL (s t : ΓH) (hsz : s ≠ hz) (hth : t ≠ hs) (L : List ΓH)
+    (k : ℕ) (rest : List ΓH) :
+    (trTM s t).run (2 * k + 1) (cfH 0 L (List.replicate k s ++ hz :: rest))
+      = cfH 4 L (List.replicate k t ++ hz :: rest) := by
+  cases k with
+  | zero =>
+    show (trTM s t).step (cfH 0 L (hz :: rest)) = cfH 4 L (hz :: rest)
+    rw [trTM_step_empty]
+  | succ j =>
+    have hA : (trTM s t).step (cfH 0 L (List.replicate (j + 1) s ++ hz :: rest))
+        = cfH 1 (hs :: L) (List.replicate j s ++ hz :: rest) := by
+      show (trTM s t).step (cfH 0 L (s :: (List.replicate j s ++ hz :: rest))) = _
+      rw [trTM_step_mark s t hsz L (List.replicate j s ++ hz :: rest)]
+    have hB : (trTM s t).run j (cfH 1 (hs :: L) (List.replicate j s ++ hz :: rest))
+        = cfH 1 (List.replicate j t ++ hs :: L) (hz :: rest) := by
+      have h := trTM_fwd s t hsz j (hs :: L) rest
+      simpa [rev_rep] using h
+    rw [show 2 * (j + 1) + 1 = 1 + (j + (1 + (j + 1))) by omega]
+    rw [TM.run_add (m := 1) (n := j + (1 + (j + 1))), trTM_run_one, hA]
+    rw [TM.run_add (m := j) (n := 1 + (j + 1)), hB]
+    rw [TM.run_add (m := 1) (n := j + 1), trTM_run_one]
+    cases j with
+    | zero =>
+      rw [trTM_run_one]
+      show (trTM s t).step ((trTM s t).step (cfH 1 (hs :: L) (hz :: rest))) = _
+      rw [trTM_step_toBack s t hs L rest, trTM_step_accept s t L (hz :: rest)]
+      rfl
+    | succ i =>
+      show (trTM s t).run (i + 2)
+          ((trTM s t).step (cfH 1 (List.replicate (i + 1) t ++ hs :: L) (hz :: rest)))
+        = cfH 4 L (List.replicate (i + 2) t ++ hz :: rest)
+      rw [show List.replicate (i + 1) t ++ hs :: L
+            = t :: (List.replicate i t ++ hs :: L) by
+            rw [List.replicate_succ, List.cons_append]]
+      rw [trTM_step_toBack s t t (List.replicate i t ++ hs :: L) rest]
+      show (trTM s t).run (i + 2)
+          (cfH 2 (List.replicate i t ++ hs :: L) (t :: hz :: rest))
+        = cfH 4 L (List.replicate (i + 2) t ++ hz :: rest)
+      rw [trTM_backL s t hth i L (hz :: rest)]
+      simp [List.replicate_succ]
+
 /-! ## 4. 两台转码机 -/
 
 /-- `encU`：`1^k`（`ho^k`）→ `ΓH` 一元块 `hw^k`。 -/
@@ -266,6 +332,19 @@ theorem encU_run_bits (k : ℕ) (rest : List ΓH) :
       = cfH 4 [] (List.replicate k hw ++ hz :: rest) := by
   rw [List.map_replicate, c2h_true]
   exact encU_run k rest
+
+
+/-- **`encU` 主定理（左带任意 `L`）**：链入口带着标记格时用它。 -/
+theorem encU_runL (L : List ΓH) (k : ℕ) (rest : List ΓH) :
+    encU.run (encUSteps k) (cfH 0 L (List.replicate k ho ++ hz :: rest))
+      = cfH 4 L (List.replicate k hw ++ hz :: rest) :=
+  trTM_runL ho hw (by decide) (by decide) L k rest
+
+/-- **`decU` 主定理（左带任意 `L`）**。 -/
+theorem decU_runL (L : List ΓH) (k : ℕ) (rest : List ΓH) :
+    decU.run (decUSteps k) (cfH 0 L (List.replicate k hw ++ hz :: rest))
+      = cfH 4 L (List.replicate k ho ++ hz :: rest) :=
+  trTM_runL hw ho (by decide) (by decide) L k rest
 
 /-! ## 6. 「读头复位」接口 `rehead` 与互逆 -/
 
@@ -352,6 +431,10 @@ end PvsNP
 #print axioms PvsNP.TranscodeU.trTM_fwd
 #print axioms PvsNP.TranscodeU.trTM_back
 #print axioms PvsNP.TranscodeU.trTM_run
+#print axioms PvsNP.TranscodeU.trTM_backL
+#print axioms PvsNP.TranscodeU.trTM_runL
+#print axioms PvsNP.TranscodeU.encU_runL
+#print axioms PvsNP.TranscodeU.decU_runL
 #print axioms PvsNP.TranscodeU.encU_run
 #print axioms PvsNP.TranscodeU.decU_run
 #print axioms PvsNP.TranscodeU.decU_encU_tape
