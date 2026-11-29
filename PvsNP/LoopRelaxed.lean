@@ -41,7 +41,7 @@ namespace LoopRelaxed
 
 open TM
 open PvsNP.EnumLoop
-open PvsNP.RelaxedClean (TapeUp HomeUpTo CleanHaltsB' hdD tlL)
+open PvsNP.RelaxedClean (TapeUp HomeUpTo CleanHaltsB' hdD tlL homeUpTo_homeAt)
 open PvsNP.Count (pack inc incN inc_true_split incN_length pack_append pack_replicate)
 
 variable {Qb : Type} [DecidableEq Qb]
@@ -103,7 +103,6 @@ theorem loop_step_accept_relaxed (B : TM Qb (Option Bool)) (bs : List Bool)
       TapeUp (⟨(Sum.inr 1 : Qb ⊕ Fin 6), c.left, c.head, c.right⟩ :
         Cfg (Qb ⊕ Fin 6) (Option Bool)) bs := by
   obtain ⟨q, l, a, r⟩ := c
-  simp only at hst
   subst hst
   exact ⟨loop_step_accept B l a r, hT⟩
 
@@ -141,7 +140,6 @@ theorem loop_inc_keeps_slack (B : TM Qb (Option Bool)) (bs s : List Bool)
         ((loopTM B).run k c).state = Sum.inl B.start ∧ TapeUp ((loopTM B).run k c) s := by
   intro c hst hT
   obtain ⟨q, l, a, r⟩ := c
-  simp only at hst
   subst hst
   obtain ⟨hl, hhead, hdisj⟩ := hT
   simp only at hl hhead hdisj
@@ -201,6 +199,84 @@ theorem loop_inc_keeps_slack (B : TM Qb (Option Bool)) (bs s : List Bool)
             rfl
           · rw [hpack_s]
             simp only [homeT, tlL, List.cons_append, List.append_assoc]
+
+/-! ## §4 ③ 单轮与 `k` 轮归纳 -/
+
+/-- **放松内层机接口**：从任一「放松回位」起点（`homeAt` 或 `homeSlack` 两形之一），
+`B` 在 `b` 步内接受、保持放松形、且之前不停机。`TapeUp` 正好枚举了那两个形状，
+所以这一个假设同时覆盖「首轮从 `homeAt` 起跑」与「后续轮从 `homeSlack` 起跑」。 -/
+def InnerOK' {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool)) (m b : ℕ) : Prop :=
+  ∀ (bs : List Bool), bs.length = m →
+    ∀ (c : Cfg Qb (Option Bool)), c.state = B.start → TapeUp c bs →
+      ∃ t, t ≤ b ∧ (B.run t c).state = B.accept ∧ TapeUp (B.run t c) bs ∧
+        ∀ i < t, (B.run i c).state ≠ B.accept ∧ (B.run i c).state ≠ B.reject
+
+/-- **③ 单轮（放松版）**：从任一放松回位起点出发，内层机接受（`t` 步）→ 交接 1 步 →
+自增 `k₂` 步，回到内层机起点且带子是下一个候选的放松回位形态；总步数
+`t + 1 + k₂ ≤ b + 1 + (2m+6) = b + 2m + 7`。 -/
+theorem loop_round_relaxed (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (b m : ℕ) (hacc : InnerOK' B m b)
+    {bs s : List Bool} (hlen : bs.length = m) (hinc : inc bs = some s)
+    (c : Cfg (Qb ⊕ Fin 6) (Option Bool)) (hst : c.state = Sum.inl B.start)
+    (hT : TapeUp c bs) :
+    ∃ k, k ≤ b + 1 + (2 * m + 6) ∧
+      ((loopTM B).run k c).state = Sum.inl B.start ∧ TapeUp ((loopTM B).run k c) s := by
+  obtain ⟨q, l, a, r⟩ := c
+  subst hst
+  let c₀ : Cfg Qb (Option Bool) := ⟨B.start, l, a, r⟩
+  have hT' : TapeUp c₀ bs := hT
+  obtain ⟨t, ht, hstate, hTape, hsafe⟩ := hacc bs hlen c₀ rfl hT'
+  have hrun : (loopTM B).run t ⟨(Sum.inl B.start : Qb ⊕ Fin 6), l, a, r⟩ =
+      ⟨(Sum.inl (B.run t c₀).state), (B.run t c₀).left, (B.run t c₀).head,
+        (B.run t c₀).right⟩ := loop_run_inl B hblank c₀ t hsafe
+  have hstep : (loopTM B).run 1 ⟨(Sum.inl B.accept : Qb ⊕ Fin 6),
+      (B.run t c₀).left, (B.run t c₀).head, (B.run t c₀).right⟩ =
+      ⟨(Sum.inr 1 : Qb ⊕ Fin 6), (B.run t c₀).left, (B.run t c₀).head,
+        (B.run t c₀).right⟩ := loop_step_accept B _ _ _
+  have hTape₁ : TapeUp (⟨(Sum.inr 1 : Qb ⊕ Fin 6), (B.run t c₀).left, (B.run t c₀).head,
+      (B.run t c₀).right⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool)) bs := hTape
+  obtain ⟨k₂, hk₂, hstate₂, hTape₂⟩ :=
+    loop_inc_keeps_slack B bs s hinc _ rfl hTape₁
+  refine ⟨t + 1 + k₂, by omega, ?_, ?_⟩
+  · rw [show t + 1 + k₂ = t + (1 + k₂) by omega, TM.run_add, hrun, TM.run_add,
+        hstate, hstep, hstate₂]
+  · rw [show t + 1 + k₂ = t + (1 + k₂) by omega, TM.run_add, hrun, TM.run_add,
+        hstate, hstep]
+    exact hTape₂
+
+/-- **③ `k` 轮（放松版）**：`k` 个候选都试过、每轮内层机接受，则机器回到内层机起点，
+带子是第 `k` 个候选的放松回位形态（末尾那格空白逐轮保留）；步数 `k(b+2m+7)` 以内。
+
+初始 `k = 0` 时是字面 `homeAt`（满足 `TapeUp` 的「相同」那一支）；此后每一轮都保持
+`TapeUp` 的两形不变量，所以归纳假设直接用 `HomeUpTo`。 -/
+theorem loop_rounds_relaxed (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (b m : ℕ) (hacc : InnerOK' B m b) :
+    ∀ (k : ℕ) (s : List Bool), incN k (List.replicate m false) = some s →
+      ∃ K, K ≤ k * (b + 2 * m + 7) ∧
+        HomeUpTo ((loopTM B).run K (homeAt (Sum.inl B.start) (List.replicate m false)))
+          (Sum.inl B.start) s
+  | 0, s, h => by
+    simp only [incN, Option.some.injEq] at h
+    subst h
+    exact ⟨0, by simp, homeUpTo_homeAt _ _⟩
+  | k + 1, s, h => by
+    simp only [incN] at h
+    cases h' : incN k (List.replicate m false) with
+    | none => simp [h'] at h
+    | some mid =>
+      simp only [h', Option.bind_some] at h
+      obtain ⟨K1, hK1, hIH⟩ := loop_rounds_relaxed B hblank b m hacc k mid h'
+      have hlen : mid.length = m := by
+        have := incN_length k (List.replicate m false) mid h'
+        simpa using this
+      obtain ⟨k₂, hk₂, hstate, hTape⟩ :=
+        loop_round_relaxed B hblank b m hacc hlen h
+          ((loopTM B).run K1 (homeAt (Sum.inl B.start) (List.replicate m false)))
+          hIH.1 hIH.2
+      refine ⟨K1 + k₂, ?_, ?_⟩
+      · nlinarith
+      · rw [TM.run_add]
+        exact ⟨hstate, hTape⟩
 
 end LoopRelaxed
 end PvsNP
