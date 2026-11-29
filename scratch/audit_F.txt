@@ -390,3 +390,17 @@ hsem 逐字：∀ x, ((M.run (T x) (M.init x)).state = M.accept) ↔ x ∈ slice
 独立性（关键）：hsem_not_implied —— acceptTM（1 状态 1 字母 start=accept）+ enumDecider j = ⟨2,3,rejectOTM,0⟩ 时
     hspace(sp=C 1+X)/hstep(tp=0,T=0)/hhalt 全真而 hsem 假（sliceLang=∅，[] 是反例）⇒ hsem 不能由其余三条推出
 hsem 整体：**未证**。剩余 = ①（算 m 的机器，缺 materialize-k 件）+ ②（忠实子机，形式化否定固定预算路线）两项机器工程，数学骨架已全部落地。
+
+=== T8 · Materialize.lean（一元块追加机）2026-11-29 ===
+文件：PvsNP/Materialize.lean  验证：lake env lean → EXIT=0（零 sorry）
+公理：#print axioms 22 条，全部 = [propext, Classical.choice, Quot.sound]
+交付：
+  padTM c : 1^m ↦ 1^(m+c)，步数 2(m+c)+1（逐字：padTM_run；内容：padTM_run_content）
+  小例 padTM_example（c=2,m=3 ⇒ 1^5）；padTM_halted；padTM_noHalt（状态级）
+  no_free_init 正解：init_left_nil / init_content_cons / init_content_nil /
+    init_content / init_left_ne_of_marker / init_state
+  替代路线：materialize_via_encoding（T=1，把 1^(k*m) 编进输入）
+剩余（精确）：
+  (a) 任意 k 份（c=(k-1)m）需要标记式外循环机，O(k m^2)，约 300–500 行；
+  (b) padTM_run 的 hm: 2≤m 可降到 1≤m（补 m=1 分支，约 15 行）；
+  (c) noHalt 紧致版 ∀t<2(m+c)+1（相位引理改写成 ∀k≤K 状态形，约 60–80 行）。

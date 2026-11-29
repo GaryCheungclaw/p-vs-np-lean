@@ -418,6 +418,13 @@ theorem padTM_run (c m : ℕ) (hc : 1 ≤ c) (hm : 2 ≤ m) :
       = List.replicate (m + c - 1) (some true) from by
     rw [hk]; rw [show (m - 1) + (c - 1) + 1 = m + c - 1 from by omega]]
 
+/-- **没有早停（状态级）**：任何 `q.val < c+3` 的状态都不是停机态
+（本机 `accept = reject = c+3`）⇒ 三个相位中途都不会停。 -/
+theorem padTM_noHalt (c : ℕ) (q : Fin (c + 4)) (h : q.val < c + 3)
+    (l : List (Option Bool)) (g : Option Bool) (r : List (Option Bool)) :
+    ¬ (padTM c).halted ⟨q, l, g, r⟩ :=
+  not_halted c q (by omega) l g r
+
 /-- **内容形式**：`padTM c` 跑完后带子内容正是 `1^(m+c)`。 -/
 theorem padTM_run_content (c m : ℕ) (hc : 1 ≤ c) (hm : 2 ≤ m) :
     tcont ((padTM c).run (2 * (m + c) + 1) ((padTM c).init (List.replicate m true)))
@@ -554,6 +561,7 @@ end PvsNP
 #print axioms PvsNP.Materialize.padTM_run
 #print axioms PvsNP.Materialize.padTM_run_content
 #print axioms PvsNP.Materialize.padTM_example
+#print axioms PvsNP.Materialize.padTM_noHalt
 #print axioms PvsNP.Materialize.padTM_halted
 #print axioms PvsNP.Materialize.init_left_nil
 #print axioms PvsNP.Materialize.init_content
