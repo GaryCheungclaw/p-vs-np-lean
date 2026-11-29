@@ -1,0 +1,48 @@
+-- ============================================================================
+-- A2 线登记行（2026-11-29，P33）：走头腿 WallHeadH + 一回合整机 RoundLoopFull
+-- 用法：贴进 Audit.lean 末尾（本文件不改 Audit.lean 本身）。
+-- 每行 = 定理名 + 一句话；`#print axioms` 行放在最后一段，可直接粘贴。
+-- 全部已 `lake env lean` 验过：零 error / 零 sorry / 零 admit。
+-- ============================================================================
+
+-- ── PvsNP/WallHeadH.lean（走头两条腿）──────────────────────────────────────
+PvsNP.WallHeadH.wh1_scan          -- ① 右扫：引用通用 walkHit，|P|+2 步撞到 hhd，不与 hhd 混写
+PvsNP.WallHeadH.wh1_dec_hz_aux    -- ① 解块体（hz 串相位）：左扫 hz^k，|Z|+1 步落到块的 ho 串首，且沿途不停机
+PvsNP.WallHeadH.wh1_dec_ho_aux    -- ① 解块体（ho 串相位）：左扫 ho^(a+1)，|Ho|+1 步落到 cell a 首格 hz，且沿途不停机
+PvsNP.WallHeadH.wh1_run           -- ① 主定理：墙 → 模拟区首格，nL+2W+2 步，出口=headcell a ++ cell b 的 mswap 入口带形
+PvsNP.WallHeadH.wh1_out_shape     -- ① 出口三元投影：left / head / right 逐项写清
+PvsNP.WallHeadH.wh1_tapeStr       -- ① 整条带子逐字不变：走头一字不写（只有 head 位置变）
+PvsNP.WallHeadH.wh1_noWrite       -- ① δ 层「不踩坏态」：wh1δ 任何一步都不改符号
+PvsNP.WallHeadH.simRegion_to_wall -- ② 模拟区首格 → 墙：引用既有 retWalk，nL+2 步，一字不写
+PvsNP.WallHeadH.wallSteps         -- ② 的步数闭式 nL+2（= retWalk 的 |A|+2）
+PvsNP.WallHeadH.wh1_demo          -- ① 的 decide 复验（W=4,a=0，10 步）
+PvsNP.WallHeadH.wh1_demo_raw      -- ① 同上，逐字写出带子（[hz,ho,hz,hz] → [ho,hz,hz]）
+PvsNP.WallHeadH.simRegion_to_wall_demo -- ② 的 decide 复验（retTM 2 步回墙）
+
+-- ── PvsNP/RoundLoopFull.lean（一回合整机 + k 圈）────────────────────────────
+PvsNP.RoundLoopFull.retLeg        -- ③ 回墙腿：RT.turn 起步 = s_turn 1 步 + retWalk nL+2 步（复合体交接落点）
+PvsNP.RoundLoopFull.mswapRet_run  -- 内层 mswap ▸ ret 整段：2W+2 +1+ nL+3 步，只收 mswap/ret 各自不停机
+PvsNP.RoundLoopFull.swapRig_run   -- 整圈主定理：墙 → 墙，cell a ++ headcell b ↦ headcell a ++ cell b，2nL+4W+9 步
+PvsNP.RoundLoopFull.roundLoop_run -- k 圈迭代：吃 roundIterate_run 的 hR 槽位，K 圈后状态段滚到 stateIn (n+q-k) k k
+PvsNP.RoundLoopFull.rigSteps_eq   -- 整圈步数闭式：rigSteps W nL = 2·nL + 4W + 9
+PvsNP.RoundLoopFull.seq_noHalt_from -- 通用件：把两半的「沿途不停机」抬到 TM.seq 复合体上
+PvsNP.RoundLoopFull.swapRig_run_hnh -- 加固版整圈主定理：只要三台子机各自逐相位不停机（最省义务），出口用格语言写
+PvsNP.RoundLoopFull.swapRig_demo  -- 真机 decide 复验：W=2,a=b=0，真跑 17 步，[hz,ho,hhd,ho] → [hhd,ho,hz,ho]
+PvsNP.RoundLoopFull.swapRig_demo_cell -- 同上，格语言：cell 0 ++ headcell 0 ↦ headcell 0 ++ cell 0
+
+-- ── 可直接粘贴的 #print axioms 行 ───────────────────────────────────────────
+#print axioms PvsNP.WallHeadH.wh1_scan
+#print axioms PvsNP.WallHeadH.wh1_dec_hz_aux
+#print axioms PvsNP.WallHeadH.wh1_dec_ho_aux
+#print axioms PvsNP.WallHeadH.wh1_run
+#print axioms PvsNP.WallHeadH.wh1_tapeStr
+#print axioms PvsNP.WallHeadH.wh1_noWrite
+#print axioms PvsNP.WallHeadH.simRegion_to_wall
+#print axioms PvsNP.RoundLoopFull.retLeg
+#print axioms PvsNP.RoundLoopFull.mswapRet_run
+#print axioms PvsNP.RoundLoopFull.swapRig_run
+#print axioms PvsNP.RoundLoopFull.swapRig_run_hnh
+#print axioms PvsNP.RoundLoopFull.roundLoop_run
+#print axioms PvsNP.RoundLoopFull.seq_noHalt_from
+#print axioms PvsNP.RoundLoopFull.swapRig_demo
+#print axioms PvsNP.RoundLoopFull.swapRig_demo_cell
