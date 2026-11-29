@@ -420,3 +420,12 @@ E27 完成（2026-11-29）：mulU_cnt 解析证明 全绿
   cntFull_explicit：cntFull = cntFKExp + streamEnd 段；seamThenEval_count_explicit：j = k - (显式式)
   无条件：cntFK_nil / cntFull_nil / cntFKExp_single
   剩余两条义务：(1) iterStep (roundIn …) 形状引理 + mulU_cnt 代入；(2) Erest = 0（roundMove/addU/tmplReemit 非危险步）
+
+[E30 2026-11-29] 新文件 PvsNP/CntFullUncond.lean（不改旧文件）→ lake env lean EXIT=0
+  #print axioms Eiter_roundIn_eq / cntFK_roundIn / cntFull_uncond / seamThenEval_count_uncond → [propext, Classical.choice, Quot.sound]
+  形状引理：无需新证 —— HornerIter.hornerIterStep_run（iterStep (roundIn a n L) = roundIn (a*n+c) …）
+  mulU_cnt_roundIn：cnt mulU (mulSteps a n) (roundIn a n L) = a*n（无条件，mulU_cnt 代入）
+  Eiter_roundIn_eq：hrest（Erest a n c (roundIn a n L)=0）→ Eiter a n c (roundIn a n L) = a*n
+  cntFK_roundIn / cntFull_uncond / seamThenEval_count_uncond：hrest 下旧 h 彻底不用
+  Erest_eq_zero_of_parts（三段分解）+ cnt_eq_zero_of_no_danger（通用：每步非危险 ⇒ cnt=0）
+  唯一剩余：hrest —— roundMove/addU/tmplReemit 三段各证「右带在往右走时非空」（逐段读 walk 中间形态，体力活）
