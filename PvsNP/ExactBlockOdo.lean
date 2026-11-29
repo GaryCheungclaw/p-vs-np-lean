@@ -1517,6 +1517,165 @@ theorem odo_setup_run_one {d : ℕ} (hd : d = 1) (O : List Bool → Bool) {n : �
   rw [OTM.orun_add, h1, OTM.orun_add, h2, OTM.orun_add, h3, OTM.orun_add, h4,
     OTM.orun_add, h5, orun_one, h6]
 
+/-! ## §8b 设置段的内容一般化（任意块，`_gen`）
+
+§8 的引理只对全 `1` 输入块成立。但机器在 `oQ0..oQ9` 上**不看块内容**：
+`δ` 只区分「空白 / 非空白」，发射位取 `bitOf`。所以整段对任意非空白块同构。
+一般化后的链路：
+
+* 第一遍「量长」：块原样保留，缓冲 `1^n ␣`（`n` = 块长）；
+* 回卷①：到块首格；
+* 第二遍「抄内容 + 改写」：缓冲追加块内容位，块改写成 `1^n`；
+* 之后 `odo_rew2_run` / `s_oQ9` / `bud_run_ge2` **原样可用**（只依赖「块是 `1^n`」）。
+
+出口：带子 `cC 1^{d-1} cH 1^n ␣`，缓冲 `1^n ␣ x`（`x` = 块内容位）。 -/
+
+/-- 第一遍（任意块）：`oQ0 → oQ2`，`L.length + 2` 步，发 `1^{L.length+1} ␣`，块原样不动。 -/
+theorem odo_p1_run_gen {d : ℕ} (O : List Bool → Bool) (g₀ : Γ₅) (L : List Γ₅) (buf : List Bool)
+    (hg : g₀ ≠ c0) (hL : ∀ y ∈ L, y ≠ c0) :
+    (odoTM d).orun O (L.length + 2) ⟨⟨oQ0 d, [], g₀, L⟩, buf⟩ =
+      ⟨⟨oQ2 d, L.reverse ++ [g₀], c0, []⟩,
+        buf ++ List.replicate (L.length + 1) true ++ [false]⟩ := by
+  induction L generalizing buf with
+  | nil =>
+    rw [show ([].length + 2 : ℕ) = 1 + 1 by simp, OTM.orun_add, orun_one, orun_one]
+    rw [s_oQ0_nil O [] g₀ [] buf hg]
+    rw [s_oQ1_blank O [g₀] (buf ++ [true])]
+    simp
+  | cons b L' ih =>
+    have hb : b ≠ c0 := hL b (List.mem_cons_self ..)
+    have hL' : ∀ y ∈ L', y ≠ c0 := fun y hy => hL y (List.mem_cons_of_mem b hy)
+    rw [show (b :: L').length + 2 = 1 + (L'.length + 2) by
+      simp only [List.length_cons]
+      omega, OTM.orun_add, orun_one]
+    rw [s_oQ0_cons O [] g₀ b L' buf hg]
+    rw [p1_walk O [g₀] b L' (buf ++ [true]) hb hL']
+    simp only [List.length_cons, List.reverse_cons, List.append_assoc, List.cons_append,
+      List.nil_append, List.singleton_append, List.replicate_succ]
+
+/-- 回卷①（任意块）：`oQ2 → oQ5`，`L.length + 3` 步。左上下文 `L` ⇒ 块 = `L.reverse`；
+出口头在块首格 `hd`（`hrev : L.reverse = hd :: tl`），左上下文 `[c0]`，右带 `tl ++ [c0]`。 -/
+theorem odo_rew1_run_gen {d : ℕ} (O : List Bool → Bool) (L : List Γ₅) (hd : Γ₅) (tl : List Γ₅)
+    (buf : List Bool) (hL : ∀ y ∈ L, y ≠ c0) (hrev : L.reverse = hd :: tl) :
+    (odoTM d).orun O (L.length + 3) ⟨⟨oQ2 d, L, c0, []⟩, buf⟩ =
+      ⟨⟨oQ5 d, [c0], hd, tl ++ [c0]⟩, buf⟩ := by
+  cases L with
+  | nil => simp at hrev
+  | cons b l =>
+    have hb : b ≠ c0 := hL b (List.mem_cons_self ..)
+    have hl : ∀ y ∈ l, y ≠ c0 := fun y hy => hL y (List.mem_cons_of_mem b hy)
+    have h1 : (odoTM d).orun O 1 ⟨⟨oQ2 d, b :: l, c0, []⟩, buf⟩ =
+        ⟨⟨oQ3 d, l, b, [c0]⟩, buf⟩ := by
+      rw [orun_one]
+      exact s_oQ2_c0 O b l [] buf
+    have h2 : (odoTM d).orun O (l.length + 2) ⟨⟨oQ3 d, l, b, [c0]⟩, buf⟩ =
+        ⟨⟨oQ4 d, [], c0, (b :: l).reverse ++ [c0]⟩, buf⟩ :=
+      w3_run O l b [c0] buf hl hb
+    have h3 : (odoTM d).orun O 1 ⟨⟨oQ4 d, [], c0, hd :: (tl ++ [c0])⟩, buf⟩ =
+        ⟨⟨oQ5 d, [c0], hd, tl ++ [c0]⟩, buf⟩ := by
+      rw [orun_one]
+      exact s_oQ4 O [] hd (tl ++ [c0]) buf
+    rw [show (b :: l).length + 3 = 1 + ((l.length + 2) + 1) by
+      simp only [List.length_cons]
+      omega]
+    rw [OTM.orun_add, h1, OTM.orun_add, h2]
+    rw [show (b :: l).reverse ++ [c0] = hd :: (tl ++ [c0]) by rw [hrev, List.cons_append]]
+    exact h3
+
+/-- 第二遍（任意块）：`oQ5 → oQ7`，`T.length + 2` 步；块改写成全 `1`，缓冲追加内容位。 -/
+theorem odo_p2_run_gen {d : ℕ} (O : List Bool → Bool) (g₀ : Γ₅) (T : List Γ₅) (buf : List Bool)
+    (hg : g₀ ≠ c0) (hT : ∀ y ∈ T, y ≠ c0) :
+    (odoTM d).orun O (T.length + 2) ⟨⟨oQ5 d, [c0], g₀, T ++ [c0]⟩, buf⟩ =
+      ⟨⟨oQ7 d, List.replicate T.length c1 ++ [c0], c1, [c0]⟩,
+        buf ++ (g₀ :: T).map bitOf⟩ := by
+  cases T with
+  | nil =>
+    rw [show ([].length + 2 : ℕ) = 1 + 1 by simp, OTM.orun_add, orun_one, orun_one]
+    simp only [List.nil_append]
+    rw [s_oQ5_cons O [c0] g₀ c0 [] buf hg]
+    rw [s_oQ6_blank O [c0] c1 [] (buf ++ [bitOf g₀])]
+    simp
+  | cons b T' =>
+    have hb : b ≠ c0 := hT b (List.mem_cons_self ..)
+    have hT' : ∀ y ∈ T', y ≠ c0 := fun y hy => hT y (List.mem_cons_of_mem b hy)
+    have h1 : (odoTM d).orun O 1 ⟨⟨oQ5 d, [c0], g₀, b :: (T' ++ [c0])⟩, buf⟩ =
+        ⟨⟨oQ6 d, c1 :: [c0], b, T' ++ [c0]⟩, buf ++ [bitOf g₀]⟩ := by
+      rw [orun_one]
+      exact s_oQ5_cons O [c0] g₀ b (T' ++ [c0]) buf hg
+    have h2 : (odoTM d).orun O (T'.length + 2)
+        ⟨⟨oQ6 d, c1 :: [c0], b, T' ++ [c0]⟩, buf ++ [bitOf g₀]⟩ =
+        ⟨⟨oQ7 d, List.replicate T'.length c1 ++ (c1 :: [c0]), c1, [c0]⟩,
+          (buf ++ [bitOf g₀]) ++ (b :: T').map bitOf⟩ :=
+      w6_run O (c1 :: [c0]) b T' (buf ++ [bitOf g₀]) hb hT'
+    rw [show (b :: T').length + 2 = 1 + (T'.length + 2) by
+      simp only [List.length_cons]
+      omega, OTM.orun_add]
+    rw [show (b :: T') ++ [c0] = b :: (T' ++ [c0]) from List.cons_append ..]
+    rw [h1, h2]
+    simp only [List.length_cons, List.map_cons, List.cons_append, List.append_assoc,
+      List.singleton_append, List.nil_append, odo_rep_cons_append]
+
+/-- 设置段一般化（`d ≥ 2`，任意非空白块 `g₀ :: T`）：`4*(T.length+1)+7+d` 步，
+`oQ0 → oQ17`；带子 `cC 1^{d-1} cH 1^n ␣`（`n = T.length+1`），
+缓冲 `1^n ␣ x`（`x = (g₀::T).map bitOf` = 块内容位）。 -/
+theorem odo_setup_run_gen {d : ℕ} (hd : 2 ≤ d) (O : List Bool → Bool) (g₀ : Γ₅) (T : List Γ₅)
+    (hg : g₀ ≠ c0) (hT : ∀ y ∈ T, y ≠ c0) :
+    (odoTM d).orun O (4 * (T.length + 1) + 7 + d) ⟨⟨oQ0 d, [], g₀, T⟩, []⟩ =
+      ⟨⟨oQ17 d, [cC], c1,
+          List.replicate (d - 2) c1 ++ cH :: (odoAll (T.length + 1) ++ [c0])⟩,
+        List.replicate (T.length + 1) true ++ [false] ++ (g₀ :: T).map bitOf⟩ := by
+  -- 第一遍：量长（块原样保留）
+  have h1 : (odoTM d).orun O (T.length + 2) ⟨⟨oQ0 d, [], g₀, T⟩, []⟩ =
+      ⟨⟨oQ2 d, T.reverse ++ [g₀], c0, []⟩,
+        List.replicate (T.length + 1) true ++ [false]⟩ :=
+    odo_p1_run_gen O g₀ T [] hg hT
+  -- 回卷①：到块首格
+  have hrev : (T.reverse ++ [g₀]).reverse = g₀ :: T := by
+    rw [List.reverse_append, List.reverse_reverse, List.reverse_singleton, List.singleton_append]
+  have hL : ∀ y ∈ T.reverse ++ [g₀], y ≠ c0 := by
+    intro y hy
+    simp only [List.mem_append, List.mem_reverse, List.mem_singleton] at hy
+    rcases hy with hy | rfl
+    · exact hT y hy
+    · exact hg
+  have h2 : (odoTM d).orun O (T.length + 4)
+      ⟨⟨oQ2 d, T.reverse ++ [g₀], c0, []⟩,
+        List.replicate (T.length + 1) true ++ [false]⟩ =
+      ⟨⟨oQ5 d, [c0], g₀, T ++ [c0]⟩,
+        List.replicate (T.length + 1) true ++ [false]⟩ := by
+    have h := odo_rew1_run_gen (d := d) O (T.reverse ++ [g₀]) g₀ T
+      (List.replicate (T.length + 1) true ++ [false]) hL hrev
+    rw [show (T.reverse ++ [g₀]).length + 3 = T.length + 4 by
+      rw [List.length_append, List.length_reverse, List.length_singleton]] at h
+    exact h
+  -- 第二遍：抄内容 + 改写成 `1^n`
+  have h3 : (odoTM d).orun O (T.length + 2)
+      ⟨⟨oQ5 d, [c0], g₀, T ++ [c0]⟩,
+        List.replicate (T.length + 1) true ++ [false]⟩ =
+      ⟨⟨oQ7 d, odoAll T.length ++ [c0], c1, [c0]⟩,
+        List.replicate (T.length + 1) true ++ [false] ++ (g₀ :: T).map bitOf⟩ := by
+    have h := odo_p2_run_gen (d := d) O g₀ T
+      (List.replicate (T.length + 1) true ++ [false]) hg hT
+    simpa only [odoAll] using h
+  -- 回卷② / `oQ9` / 预算链：原样可用
+  have h4 := odo_rew2_run (d := d) O (n := T.length + 1) (by omega)
+    (List.replicate (T.length + 1) true ++ [false] ++ (g₀ :: T).map bitOf)
+  rw [show (T.length + 1) - 1 = T.length by omega] at h4
+  have h5 : (odoTM d).orun O 1
+      ⟨⟨oQ9 d, [], c0, odoAll (T.length + 1) ++ [c0]⟩,
+        List.replicate (T.length + 1) true ++ [false] ++ (g₀ :: T).map bitOf⟩ =
+      ⟨⟨bud0 d, [], c0, cH :: (odoAll (T.length + 1) ++ [c0])⟩,
+        List.replicate (T.length + 1) true ++ [false] ++ (g₀ :: T).map bitOf⟩ := by
+    rw [orun_one, s_oQ9 (d := d)]
+  have h6 := bud_run_ge2 hd O (odoAll (T.length + 1) ++ [c0])
+    (List.replicate (T.length + 1) true ++ [false] ++ (g₀ :: T).map bitOf)
+  rw [show 4 * (T.length + 1) + 7 + d
+      = (T.length + 2) + ((T.length + 4) + ((T.length + 2) +
+          (((T.length + 1) + 1) + (1 + d)))) by omega]
+  rw [OTM.orun_add, h1, OTM.orun_add, h2, OTM.orun_add, h3, OTM.orun_add, h4,
+    OTM.orun_add, h5]
+  exact h6
+
 /-! ## §9 空输入（`n = 0`）出口：`oQ0 → oQ26`（`d+3` 步）
 
 `x = []` ⇒ 缓冲 `␣ 1^d ␣`，带子不动；`d+2` 步。这是 `PrintsExactQueryAt` 的 `x = []` 支。 -/
