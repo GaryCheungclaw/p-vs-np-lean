@@ -514,3 +514,27 @@ loop_state_at_budget（LoopBudget b m := (2^m-1)*(b+2m+7)+b+1+(m+1) 步时 state
 先补 olean：lake env lean -o .lake/build/lib/lean/PvsNP/HSemAssembly.olean PvsNP/HSemAssembly.lean（EXIT=0）。
 验证：lake env lean PvsNP/DeviceLayerInst.lean → EXIT=0，零 sorry/admit。
 剩余（精确）：(1) Fintype→Fin k 嵌入（sim = 编码像）；(2) 4 段嵌套 segment(segment(segment(prefix,shiftOne),zone),loop)；(3) 各段非停机事实（prefix p1/w/back、shiftOne p1/c/back）；(4) (b) 通吃需 materialize；(5) 每接缝 +1 步，Tp 加 3。
+
+# F2 · PvsNP/FlipAcceptSat.lean 审计（T19 · 2026-11-29）
+# 格式：名字 — 说明
+
+PvsNP.FlipAcceptSat.flipAccept_unfold — FlipAccept 展开只含 TM.run（两参，无 oracle 位置）；Iff.rfl
+PvsNP.FlipAcceptSat.otmAccept_unfold — OtmAccept 展开：orun 的第一个显式参数就是 upspaceOracle；rfl
+PvsNP.FlipAcceptSat.AlwaysAccepts — 「B 对每个输入都跑到 accept」谓词
+PvsNP.FlipAcceptSat.flipAccept_of_never_otm — 全接受 + OtmAccept 恒假 ⇒ FlipAccept
+PvsNP.FlipAcceptSat.not_flipAccept_of_always_accept — 全接受 + OtmAccept 有真点 ⇒ ¬ FlipAccept
+PvsNP.FlipAcceptSat.acceptAllTM / rejectOTM / acceptOTM — 三台平凡机（start=accept / start=reject / start=accept）
+PvsNP.FlipAcceptSat.acceptAllTM_always — 全接受（t=0）
+PvsNP.FlipAcceptSat.rejectDec / acceptDec — 两个 OracleDecider（k=2,m=1,p=0）
+PvsNP.FlipAcceptSat.jReject / jAccept — 由 enumDecider_surjective 取编号（choose/choose_spec）
+PvsNP.FlipAcceptSat.oinit_state / orun_eval_zero — p=0 ⇒ 零步 ⇒ 状态仍是 start
+PvsNP.FlipAcceptSat.not_otmAccept_jReject — 一律拒绝的 j：OtmAccept 恒假（cases + simp）
+PvsNP.FlipAcceptSat.otmAccept_jAccept — 一律接受的 j：OtmAccept 恒真（cases + simp）
+PvsNP.FlipAcceptSat.flipAccept_satisfiable — ∃ j B, FlipAccept B j（可满足！）
+PvsNP.FlipAcceptSat.flipAccept_not_universal — ∃ j, ¬ ∀ Q _ B, FlipAccept B j（非定理！）
+
+类型依据：TM 无 oracle 槽（TuringMachine.lean:33）；OTM 才有 ask/yes/no/wr（Relativization.lean:24）；
+orun 吃显式 oracle（Relativization.lean:50）；FlipAccept : TM Qb (Option Bool)（HFlipReal.lean:76）。
+边界：query_space_unbounded 只否定固定空间预算款（OracleAsk.lean:60/104），FlipAccept 无 D、无空间上界
+⇒ 不能写「FlipAccept 不可满足」。
+零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；已存在 .lean 未改。
