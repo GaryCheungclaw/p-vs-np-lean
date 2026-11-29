@@ -342,3 +342,25 @@ F18 (2026-11-29): k 版整机 —— PvsNP/AskRoundK.lean（新，约 360 行，
 ask_to_sliceGap：**不成**，且不该成（等价的就只剩 hsem=那一步）。按优先级：hsem > hstep > hspace > Fin reindex。
 验证：lake env lean PvsNP/SelfRef.lean → EXIT=0；零 sorry/admit；
      axioms ⊆ {propext, Quot.sound}（引用 sliceGap_of_simulation 那条含 Classical.choice）。
+
+================ T6（2026-11-29）· PvsNP/SelfRefStep.lean ================
+hstep：**成**。hstep_of_poly_bounds(k){pt pb}{t b}(ht)(hb) :
+        ∀ x, t x + k + b x + 7 ≤ (pt + pb + C (k+7)).eval |x|      -- VerifierSimulation.hstep 字段形状
+       exists_tp_device_steps：∃ tp : ℕ[X], ∀ x, t+k+b+7 ≤ tp.eval |x|（tp := pt+pb+C(k+7)）
+hspace：**成，且是 hstep 的推论**（不需要三相位拼接）
+       init_space_le : (M.init x).space ≤ |x| + 1     （零假设）
+       hspace_of_step_bound(M)(hstep) : ∀ i ≤ T x, space ≤ (C 1 + X + tp).eval |x|   → sp := C 1 + X + tp
+       hspace_field{k K}(M : TM (Fin k) (Fin K))：Fin 形态逐字版
+       备用：zero_pow_le_one、askSp d e D、askSp_eval、askSp_bound(hD)：**∀ n（含 n=0）**、
+             hspace_of_phase_bound(M)(d e D)(hD)(hph)：逐相位拼接
+Fin 形态：**成**（通用版，宽于 exists_fin_form）
+       exists_fin_form_general(M : TM Q Γ)[Fintype/DecidableEq Q Γ][Nonempty Q Γ] :
+         ∃ k m N, 0<k ∧ 0<m ∧ ∀ x S, acceptsInSpace N x S = M.acceptsInSpaceBound x S (configCount k m S)
+       exists_spaceDecider_of_device(D)(d)：设备 → SpaceDecider，同预算 |x|^d+d 判定逐字一致
+       askRoundBK_fin_form(k)[Fintype (Ctl k Qs)](D : TM ((Q⊕Ctl k Qs)⊕(Fin k×(Q⊕Ctl k Qs))) Γ)
+       ⚠ 唯一外部机械件：Fintype (PvsNP.SeqBranchK.Ctl k Qs)（Ctl 只 deriving DecidableEq）；
+         写法：一行 `deriving instance Fintype for PvsNP.SeqBranchK.Ctl` 放**新**文件即可免假设
+四条账：hhalt ✅ / hstep ✅ / hspace ✅ / hsem ❌（唯一真内容） / Fin ✅
+验证：lake env lean PvsNP/SelfRefStep.lean → EXIT=0；零 sorry/admit；
+     axioms 每条 ⊆ {propext, Classical.choice, Quot.sound}
+补 olean：SelfRef.olean 缺失 → lake env lean -o .lake/build/lib/lean/PvsNP/SelfRef.olean PvsNP/SelfRef.lean（EXIT=0）
