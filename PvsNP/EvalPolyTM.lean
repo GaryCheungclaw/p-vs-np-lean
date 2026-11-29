@@ -156,7 +156,7 @@ namespace EvalPolyChain
 
 open PvsNP.HeadTM3
 open PvsNP.EvalPolyTM (polyEval polyEval_cons polyEval_eq_foldl_reverse)
-open PvsNP.HornerPoly (roundIn roundOut mulOut)
+open PvsNP.HornerPoly (roundIn roundOut mulOut addIn)
 
 set_option autoImplicit false
 set_option maxHeartbeats 1000000
@@ -590,7 +590,7 @@ def serialTM (ph : List Phase) : TM (ℕ × ℕ) ΓH where
     let P := phaseAt ph s.1
     if s.2 = P.out then
       (if h : s.1 + 1 < ph.length then
-        ((s.1 + 1, (phaseAt ph (s.1 + 1)).M.start), g, Dir.stay)
+        ((s.1 + 1, s.2), g, Dir.stay)
        else ((ph.length, 0), g, Dir.stay))
     else
       let r := P.M.δ s.2 g
@@ -660,27 +660,39 @@ theorem phaseAt_drop : ∀ (ph : List Phase) (i : ℕ), phaseAt ph i = phaseAt (
       rw [List.drop_succ_cons]
       exact phaseAt_drop ps n
 
-/-- 交接一步：在 `out` 上把状态换成下一相的起点（同格、不动头）。 -/
-theorem handoff (ph : List Phase) (i : ℕ) (c : Cfg ℕ ΓH)
-    (hi : i < ph.length) (hout : c.state = (phaseAt ph i).out) :
-    (serialTM ph).step (emb i c)
-      = emb (i + 1) ⟨(phaseAt ph (i + 1)).M.start, c.left, c.head, c.right⟩ := by
+/-- 交接一步（非末相）：状态搬到下一相，带上相位号，带子不动。 -/
+theorem handoff_mid (ph : List Phase) (i : ℕ) (c : Cfg ℕ ΓH)
+    (hout : c.state = (phaseAt ph i).out) (hnext : i + 1 < ph.length) :
+    (serialTM ph).step (emb i c) = emb (i + 1) c := by
   have hhalt : ¬ (serialTM ph).halted (emb i c) := by
     simp only [TM.halted, serialTM, emb]
     rintro (h | h) <;> (have := congrArg Prod.fst h; omega)
-  rw [TM.step, if_neg hhalt]
-  simp only [serialTM, emb]
-  rw [if_pos hout]
-  by_cases hnext : i + 1 < ph.length
-  · rw [dif_pos hnext]
-    rfl
-  · rw [dif_neg hnext]
-    have hlast : i + 1 = ph.length := by omega
-    rw [hlast, phaseAt_dflt ph ph.length (le_refl _)]
-    show (serialTM ph).move (ph.length, 0) c.left c.head c.right Dir.stay
-      = emb ph.length ⟨0, c.left, c.head, c.right⟩
-    simp [TM.move, emb]
+  have hδ : (serialTM ph).δ (emb i c).state (emb i c).head
+      = ((i + 1, c.state), c.head, Dir.stay) := by
+    simp only [serialTM, emb]
+    rw [if_pos hout]
+    split
+    · rfl
+    · omega
+  rw [TM.step, if_neg hhalt, hδ]
+  simp [TM.move, emb]
 
+/-- 交接一步（末相）：直接落到接受态 `(长度, 0)`。 -/
+theorem handoff_last (ph : List Phase) (i : ℕ) (c : Cfg ℕ ΓH)
+    (hout : c.state = (phaseAt ph i).out) (hlast : i + 1 = ph.length) :
+    (serialTM ph).step (emb i c) = emb ph.length ⟨0, c.left, c.head, c.right⟩ := by
+  have hhalt : ¬ (serialTM ph).halted (emb i c) := by
+    simp only [TM.halted, serialTM, emb]
+    rintro (h | h) <;> (have := congrArg Prod.fst h; omega)
+  have hδ : (serialTM ph).δ (emb i c).state (emb i c).head
+      = ((ph.length, 0), c.head, Dir.stay) := by
+    simp only [serialTM, emb]
+    rw [if_pos hout]
+    split
+    · omega
+    · rfl
+  rw [TM.step, if_neg hhalt, hδ]
+  simp [TM.move, emb]
 
 /-! ### 8.2 一相跑完的规格（首达交接态） -/
 
@@ -725,12 +737,10 @@ theorem phaseRun_of (P : Phase) (X Y : Cfg ℕ ΓH) (T : ℕ)
 
 /-! ### 8.3 相位链与串联机的总定理 -/
 
-/-- 一串相跑完（递归规格）：交棒时下一相从自己的 `start` 态起步。 -/
+/-- 一串相跑完（递归规格）：交出 `Z` 后由下一相**接着**跑（状态即上一相 `out`）。 -/
 def Chain : List Phase → Cfg ℕ ΓH → Cfg ℕ ΓH → ℕ → Prop
   | [], X, Y, T => X = Y ∧ T = 0
-  | [P], X, Y, T => PhaseRun P X Y T
-  | P :: P' :: Ps, X, Y, T => ∃ Z T1 T2, PhaseRun P X Z T1 ∧
-      Chain (P' :: Ps) ⟨P'.M.start, Z.left, Z.head, Z.right⟩ Y T2 ∧ T = T1 + T2
+  | P :: Ps, X, Y, T => ∃ Z T1 T2, PhaseRun P X Z T1 ∧ Chain Ps Z Y T2 ∧ T = T1 + T2
 
 /-- **`serialTM_run`（主定理）**：相位链跑完 ⇒ 串联机的真跑，
 步数 = 各相之和 + 相数（每交棒一次 `+1`）。 -/
@@ -740,27 +750,7 @@ theorem serialTM_run (ph : List Phase) :
         ∃ T' ≤ T + ps.length,
           (serialTM ph).run T' (emb i X) = emb ph.length ⟨0, Y.left, Y.head, Y.right⟩
   | [], hne, i, hd, hi, X, Y, T, hc => absurd rfl hne
-  | [P], hne, i, hd, hi, X, Y, T, hc => by
-      have hP : phaseAt ph i = P := by rw [phaseAt_drop, hd]; rfl
-      have hdne : ph.drop i ≠ [] := by rw [hd]; exact List.cons_ne_nil _ _
-      have hil : i < ph.length := by
-        have h : ¬ (ph.length ≤ i) := fun hh => hdne (List.drop_eq_nil_iff.mpr hh)
-        omega
-      have hZ : (serialTM ph).run T (emb i X) = emb i Y := by
-        rw [phase_run ph i hil T X (fun j hj => by rw [hP]; exact hc.2.2 j hj)]
-        rw [hP, hc.1]
-      have hstep := handoff ph i Y hil (by rw [hP]; exact hc.2.1)
-      have hlen : ph.length = i + 1 := by
-        have h1 : (ph.drop i).length = 1 := by rw [hd]; rfl
-        have h2 : (ph.drop i).length = ph.length - i := List.length_drop (l := ph) (i := i)
-        omega
-      refine ⟨T + 1, by simp only [List.length_cons]; omega, ?_⟩
-      have h1 : (serialTM ph).run (T + 1) (emb i X) = (serialTM ph).step (emb i Y) := by
-        rw [TM.run_add, hZ]
-        rfl
-      rw [h1, hstep, hlen, phaseAt_dflt ph (i + 1) (by omega)]
-      rfl
-  | P :: P' :: Ps, hne, i, hd, hi, X, Y, T, hc => by
+  | P :: Ps, hne, i, hd, hi, X, Y, T, hc => by
       obtain ⟨Z, T1, T2, hPR, hC, hT⟩ := hc
       have hP : phaseAt ph i = P := by rw [phaseAt_drop, hd]; rfl
       have hdne : ph.drop i ≠ [] := by rw [hd]; exact List.cons_ne_nil _ _
@@ -770,24 +760,46 @@ theorem serialTM_run (ph : List Phase) :
       have hZ : (serialTM ph).run T1 (emb i X) = emb i Z := by
         rw [phase_run ph i hil T1 X (fun j hj => by rw [hP]; exact hPR.2.2 j hj)]
         rw [hP, hPR.1]
-      have hstep := handoff ph i Z hil (by rw [hP]; exact hPR.2.1)
-      have hd2 : ph.drop (i + 1) = P' :: Ps := by
-        rw [show ph.drop (i + 1) = (ph.drop i).drop 1 from by rw [List.drop_drop], hd]
-        rfl
-      obtain ⟨T'', hT'', hrun⟩ :=
-        serialTM_run ph (P' :: Ps) (List.cons_ne_nil _ _) (i + 1) hd2 (by omega)
-          ⟨P'.M.start, Z.left, Z.head, Z.right⟩ Y T2 hC
-      have hP' : phaseAt ph (i + 1) = P' := by rw [phaseAt_drop, hd2]; rfl
-      rw [hP'] at hstep
-      have hlen2 : (P :: P' :: Ps).length = (P' :: Ps).length + 1 := rfl
+      have hstepZ := handoff_mid ph i Z (by rw [hP]; exact hPR.2.1)
       subst hT
-      refine ⟨T1 + 1 + T'', by omega, ?_⟩
-      have h1 : (serialTM ph).run (T1 + (1 + T'')) (emb i X)
-          = (serialTM ph).run T''
-              (emb (i + 1) ⟨P'.M.start, Z.left, Z.head, Z.right⟩) := by
-        rw [TM.run_add, hZ, TM.run_add,
-          show (serialTM ph).run 1 (emb i Z) = (serialTM ph).step (emb i Z) from rfl, hstep]
-      rw [show T1 + 1 + T'' = T1 + (1 + T'') by omega, h1, hrun]
+      by_cases hPs : Ps = []
+      · subst hPs
+        have hZY : Z = Y := hC.1
+        have hT2 : T2 = 0 := hC.2
+        have hlen : ph.length = i + 1 := by
+          have h1 : (ph.drop i).length = 1 := by rw [hd]; rfl
+          have h2 : (ph.drop i).length = ph.length - i := List.length_drop (l := ph) (i := i)
+          omega
+        have hstep := handoff_last ph i Z (by rw [hP]; exact hPR.2.1) hlen.symm
+        have hlen1 : (P :: ([] : List Phase)).length = 1 := by simp
+        refine ⟨T1 + 1, by rw [hlen1]; omega, ?_⟩
+        rw [← hZY]
+        rw [show (serialTM ph).run (T1 + 1) (emb i X)
+            = emb ph.length ⟨0, Z.left, Z.head, Z.right⟩ from by
+          rw [TM.run_add, hZ]
+          rw [show (serialTM ph).run 1 (emb i Z) = (serialTM ph).step (emb i Z) from rfl]
+          rw [hstep]]
+      · have hd2 : ph.drop (i + 1) = Ps := by
+          rw [show ph.drop (i + 1) = (ph.drop i).drop 1 from by rw [List.drop_drop], hd]
+          rfl
+        obtain ⟨T'', hT'', hrun⟩ :=
+          serialTM_run ph Ps hPs (i + 1) hd2 (by omega) Z Y T2 hC
+        refine ⟨T1 + 1 + T'', ?_, ?_⟩
+        · have h1 : T1 + 1 + T'' ≤ T1 + 1 + (T2 + Ps.length) := Nat.add_le_add_left hT'' _
+          have h2 : T1 + 1 + (T2 + Ps.length) = T1 + T2 + (P :: Ps).length := by
+            rw [List.length_cons]; ac_rfl
+          exact h1.trans_eq h2
+        have hdne2 : ph.drop (i + 1) ≠ [] := by rw [hd2]; exact hPs
+        have hil2 : i + 1 < ph.length := by
+          by_contra h
+          exact hdne2 (List.drop_eq_nil_iff.mpr (by omega))
+        have h1 : (serialTM ph).run (T1 + (1 + T'')) (emb i X)
+            = (serialTM ph).run T'' (emb (i + 1) Z) := by
+          rw [TM.run_add, hZ]
+          rw [TM.run_add]
+          rw [show (serialTM ph).run 1 (emb i Z) = (serialTM ph).step (emb i Z) from rfl]
+          rw [hstepZ hil2]
+        rw [show T1 + 1 + T'' = T1 + (1 + T'') from by ac_rfl, h1, hrun]
 
 /-! ### 8.4 具体相位：Horner 各段 + `decU` 与「不早停」不变量 -/
 
@@ -924,6 +936,254 @@ def phDec : Phase where
   out := 4
   hblank := rfl
   idle := fun L g R => TM.step_of_halted TranscodeU.decU (Or.inl rfl)
+
+/-! ### 8.5 一相一相的 `PhaseRun` 见证 -/
+
+/-- `cfH` 的状态就是第一个参数。 -/
+theorem cfH_state (q : ℕ) (L X : List ΓH) : (cfH q L X).state = q := by cases X <;> rfl
+
+/-- 只改状态、其余照抄 ⇒ 状态相同时等于原配置（结构 eta）。 -/
+theorem setSt_eta (q : ℕ) (c : Cfg ℕ ΓH) (h : q = c.state) :
+    (⟨q, c.left, c.head, c.right⟩ : Cfg ℕ ΓH) = c := by
+  rw [h]
+
+/-- `cfH` 的三个投影。 -/
+theorem cfH_left (q : ℕ) (L X : List ΓH) : (cfH q L X).left = L := by cases X <;> rfl
+theorem cfH_head (q : ℕ) (L X : List ΓH) : (cfH q L X).head = hdH X := by cases X <;> rfl
+theorem cfH_tail (q : ℕ) (L X : List ΓH) : (cfH q L X).right = X.tail := by cases X <;> rfl
+
+/-- 乘法相跑完。 -/
+theorem phaseRun_mul (a n : ℕ) (L : List ΓH) :
+    ∃ t ≤ MulU.mulSteps a n, PhaseRun phMul (roundIn a n L) (mulOut a n L) t := by
+  refine phaseRun_of phMul _ _ _ (HornerPoly.mulPhase_run a n L)
+    (by show (mulOut a n L).state = 9; rw [mulOut, cfH_state]) ?_
+  intro j hj h9
+  exact mulU_not_halted (roundIn a n L) (by rw [roundIn, cfH_state]; decide) j h9
+
+/-- 搬运相跑完。 -/
+theorem phaseRun_move (a n c : ℕ) (L : List ΓH) :
+    ∃ t ≤ RoundMove.roundMoveSteps (a * n) c,
+      PhaseRun (phMove c) (mulOut a n L) (addIn a n c L) t := by
+  have h : (RoundMove.roundMove c).run (RoundMove.roundMoveSteps (a * n) c) (mulOut a n L)
+      = addIn a n c L := by
+    show ((RoundMove.roundMove c).run (RoundMove.roundMoveSteps (a * n) c)
+        (cfH 9 (hz :: (List.replicate (a + n) hz ++ L))
+          (List.replicate (a * n) hw ++ [hz]))) = _
+    rw [addIn]
+    exact RoundMove.roundMove_run (a * n) c (List.replicate (a + n) hz ++ L)
+  refine phaseRun_of (phMove c) _ _ _ h
+    (by show (addIn a n c L).state = 0; rw [addIn, cfH_state]) ?_
+  intro j hj h0
+  exact roundMove_not_halted c (mulOut a n L) (Or.inr (by rw [mulOut, cfH_state])) j h0
+
+/-- 加法相跑完。 -/
+theorem phaseRun_add (a n c : ℕ) (L : List ΓH) :
+    ∃ t ≤ AddU.addSteps (a * n) c, PhaseRun phAdd (addIn a n c L) (roundOut a n c L) t := by
+  refine phaseRun_of phAdd _ _ _ (HornerPoly.addPhase_run a n c L)
+    (by show (roundOut a n c L).state = 9; rw [roundOut, cfH_state]) ?_
+  intro j hj h9
+  exact addU_not_halted (addIn a n c L) (by rw [addIn, cfH_state]; decide) j h9
+
+/-- 模板重发相跑完（`roundOut` → 下一轮 `roundIn`）。 -/
+theorem phaseRun_reemit (a n c : ℕ) (L : List ΓH) :
+    ∃ t ≤ RoundMove.roundMoveSteps (a * n + c) n,
+      PhaseRun (phReemit n) (roundOut a n c L)
+        (roundIn (a * n + c) n (hz :: (List.replicate (a + n + 1) hz ++ L))) t := by
+  refine phaseRun_of (phReemit n) _ _ _ (TmplReemit.tmplReemit_roundOut a n c L)
+    (by show (roundIn (a * n + c) n (hz :: (List.replicate (a + n + 1) hz ++ L))).state = 0
+        rw [roundIn, cfH_state]) ?_
+  intro j hj h0
+  exact roundMove_not_halted n (roundOut a n c L) (Or.inr (by rw [roundOut, cfH_state])) j h0
+
+/-- 交接机：任意状态一步到 `0`。 -/
+def reheadM : TM ℕ ΓH where
+  start := 9
+  accept := 0
+  reject := 0
+  blank := hz
+  inp := fun b => PvsNP.TranscodeU.c2h (some b)
+  δ := fun _ g => (0, g, Dir.stay)
+
+theorem reheadM_δ (q : ℕ) (g : ΓH) : reheadM.δ q g = (0, g, Dir.stay) := rfl
+
+/-- 交接相位（`reheadM`，交接态 `0`）。 -/
+def phRehead : Phase where
+  M := reheadM
+  out := 0
+  hblank := rfl
+  idle := fun L g R => TM.step_of_halted reheadM (Or.inl rfl)
+
+/-- 交接相跑完：`roundOut`（状态 `9`）→ 同带、状态 `0`。 -/
+theorem phaseRun_rehead (a n c : ℕ) (L : List ΓH) :
+    ∃ t ≤ 1, PhaseRun phRehead (roundOut a n c L)
+      ⟨0, (roundOut a n c L).left, (roundOut a n c L).head, (roundOut a n c L).right⟩ t := by
+  have hst : (roundOut a n c L).state = 9 := by rw [roundOut, cfH_state]
+  have hnh : ¬ reheadM.halted (roundOut a n c L) := by
+    intro h
+    rcases h with h | h
+    · rw [hst] at h; simp only [reheadM] at h; omega
+    · rw [hst] at h; simp only [reheadM] at h; omega
+  refine ⟨1, le_refl 1, ?_, rfl, ?_⟩
+  · change reheadM.run 1 (roundOut a n c L)
+      = (⟨0, (roundOut a n c L).left, (roundOut a n c L).head,
+          (roundOut a n c L).right⟩ : Cfg ℕ ΓH)
+    rw [show reheadM.run 1 (roundOut a n c L) = reheadM.step (roundOut a n c L) from rfl]
+    rw [TM.step, if_neg hnh, reheadM_δ]
+    simp only [TM.move]
+  · intro j hj
+    have hj0 : j = 0 := by omega
+    subst hj0
+    refine ⟨?_, hnh⟩
+    show (roundOut a n c L).state ≠ 0
+    rw [hst]; decide
+
+/-- `decU` 的出口形状。 -/
+def decOut (m : ℕ) (L : List ΓH) : Cfg ℕ ΓH := cfH 4 L (List.replicate m ho ++ [hz])
+
+/-- `decU` 相跑完（一元数 → `Option Bool` 串）。 -/
+theorem phaseRun_dec (m : ℕ) (L : List ΓH) :
+    ∃ t ≤ TranscodeU.decUSteps m,
+      PhaseRun phDec
+        ⟨0, L, hdH (List.replicate m hw ++ [hz]), (List.replicate m hw ++ [hz]).tail⟩
+        (decOut m L) t := by
+  refine phaseRun_of phDec _ _ _ ?_
+    (by show (decOut m L).state = 4; rw [decOut, cfH_state]) ?_
+  · rw [cfH_eta L (by simp : List.replicate m hw ++ [hz] ≠ [])]
+    exact TranscodeU.decU_runL L m []
+  · intro j hj h4
+    exact decU_not_halted ⟨0, L, hdH (List.replicate m hw ++ [hz]),
+      (List.replicate m hw ++ [hz]).tail⟩ (by simp) j h4
+
+/-! ### 8.6 整条 Horner 流水线的相位链 -/
+
+/-- 出口格局（与 `evalPoly_exit` 的入口一致）。 -/
+def finalCfg (n : ℕ) : List ℕ → ℕ → List ΓH → Cfg ℕ ΓH
+  | [], a, L => roundIn a n L
+  | [c], a, L => decOut (a * n + c) (hz :: (List.replicate (a + n + 1) hz ++ L))
+  | c :: c' :: rest, a, L =>
+      finalCfg n (c' :: rest) (a * n + c) (hz :: (List.replicate (a + n + 1) hz ++ L))
+
+/-- 相位表：每轮 `[乘, 搬, 加]`（+ 非末轮 `重发`），末轮后接 `decU`。 -/
+def phasesOf (n : ℕ) : List ℕ → List Phase
+  | [] => []
+  | [c] => [phMul, phMove c, phAdd, phRehead, phDec]
+  | c :: c' :: rest => phMul :: phMove c :: phAdd :: phReemit n :: phasesOf n (c' :: rest)
+
+theorem phasesOf_ne_nil (n : ℕ) {cs : List ℕ} (h : cs ≠ []) : phasesOf n cs ≠ [] := by
+  cases cs with
+  | nil => exact absurd rfl h
+  | cons c cs => cases cs <;> simp [phasesOf]
+
+/-- `finalCfg` 的显式形状。 -/
+theorem finalCfg_eq (n : ℕ) : ∀ (cs : List ℕ) (a : ℕ) (L : List ΓH), cs ≠ [] →
+    finalCfg n cs a L = cfH 4 (exitLeft n cs a L) (List.replicate (hornerVal cs n a) ho ++ [hz])
+  | [], _, _, h => absurd rfl h
+  | [c], a, L, _ => rfl
+  | c :: c' :: rest, a, L, _ => by
+      show finalCfg n (c' :: rest) (a * n + c) (hz :: (List.replicate (a + n + 1) hz ++ L))
+        = cfH 4 (exitLeft n (c' :: rest) (a * n + c) (hz :: (List.replicate (a + n + 1) hz ++ L)))
+            (List.replicate (hornerVal (c' :: rest) n (a * n + c)) ho ++ [hz])
+      exact finalCfg_eq n (c' :: rest) (a * n + c) _ (by simp)
+
+/-- **`phases_chain`**：整条流水线的相位链，名义步数 = `hornerSteps + decUSteps`。 -/
+theorem phases_chain (n : ℕ) :
+    ∀ (cs : List ℕ) (a : ℕ) (L : List ΓH), cs ≠ [] →
+      ∃ T ≤ hornerSteps n cs a + TranscodeU.decUSteps (hornerVal cs n a) + 1,
+        Chain (phasesOf n cs) (roundIn a n L) (finalCfg n cs a L) T
+  | [], a, L, h => absurd rfl h
+  | [c], a, L, _ => by
+      obtain ⟨t1, ht1, hp1⟩ := phaseRun_mul a n L
+      obtain ⟨t2, ht2, hp2⟩ := phaseRun_move a n c L
+      obtain ⟨t3, ht3, hp3⟩ := phaseRun_add a n c L
+      obtain ⟨t4, ht4, hp4⟩ := phaseRun_rehead a n c L
+      obtain ⟨t5, ht5, hp5⟩ := phaseRun_dec (a * n + c)
+        (hz :: (List.replicate (a + n + 1) hz ++ L))
+      refine ⟨t1 + t2 + t3 + t4 + t5,
+        by simp [hornerSteps, lastRoundSteps, hornerVal]; omega, ?_⟩
+      refine ⟨mulOut a n L, t1, t2 + t3 + t4 + t5, hp1, ?_, by omega⟩
+      refine ⟨addIn a n c L, t2, t3 + t4 + t5, hp2, ?_, by omega⟩
+      refine ⟨roundOut a n c L, t3, t4 + t5, hp3, ?_, by omega⟩
+      have hZeq : (⟨0, (roundOut a n c L).left, (roundOut a n c L).head,
+          (roundOut a n c L).right⟩ : Cfg ℕ ΓH)
+          = ⟨0, hz :: (List.replicate (a + n + 1) hz ++ L),
+              hdH (List.replicate (a * n + c) hw ++ [hz]),
+              (List.replicate (a * n + c) hw ++ [hz]).tail⟩ := by
+        rw [roundOut, cfH_left, cfH_head, cfH_tail]
+      rw [← hZeq] at hp5
+      exact ⟨⟨0, (roundOut a n c L).left, (roundOut a n c L).head,
+          (roundOut a n c L).right⟩, t4, t5, hp4,
+        ⟨decOut (a * n + c) (hz :: (List.replicate (a + n + 1) hz ++ L)), t5, 0, hp5,
+          ⟨rfl, rfl⟩, by omega⟩, by omega⟩
+  | c :: c' :: rest, a, L, _ => by
+      obtain ⟨t1, ht1, hp1⟩ := phaseRun_mul a n L
+      obtain ⟨t2, ht2, hp2⟩ := phaseRun_move a n c L
+      obtain ⟨t3, ht3, hp3⟩ := phaseRun_add a n c L
+      obtain ⟨t4, ht4, hp4⟩ := phaseRun_reemit a n c L
+      obtain ⟨T5, hT5, hC5⟩ := phases_chain n (c' :: rest) (a * n + c)
+        (hz :: (List.replicate (a + n + 1) hz ++ L)) (by simp)
+      refine ⟨t1 + t2 + t3 + t4 + T5,
+        by simp [hornerSteps, roundSteps, HornerIter.iterStepSteps, hornerVal] at hT5 ⊢; omega, ?_⟩
+      refine ⟨mulOut a n L, t1, t2 + t3 + t4 + T5, hp1, ?_, by omega⟩
+      refine ⟨addIn a n c L, t2, t3 + t4 + T5, hp2, ?_, by omega⟩
+      refine ⟨roundOut a n c L, t3, t4 + T5, hp3, ?_, by omega⟩
+      exact ⟨_, t4, T5, hp4, hC5, by omega⟩
+
+/-- **`evalPolyTM`**：整条流水线压成的一台 `TM`。 -/
+def evalPolyTM (coeffs : List ℕ) (n : ℕ) : TM (ℕ × ℕ) ΓH :=
+  serialTM (phasesOf n coeffs.reverse)
+
+/-- **`evalPolyTM_run`（第 4 条）**：从 `roundIn 0 n L` 进，停下来的带形 = `evalPoly_exit` 那条。 -/
+theorem evalPolyTM_run (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (hne : coeffs ≠ []) :
+    ∃ T ≤ hornerSteps n coeffs.reverse 0 + TranscodeU.decUSteps (polyEval coeffs n) + 1
+        + (phasesOf n coeffs.reverse).length,
+      (evalPolyTM coeffs n).run T (emb 0 (roundIn 0 n L))
+        = emb (phasesOf n coeffs.reverse).length
+            ⟨0, exitLeft n coeffs.reverse 0 L,
+             hdH (List.replicate (polyEval coeffs n) ho ++ [hz]),
+             (List.replicate (polyEval coeffs n) ho ++ [hz]).tail⟩ := by
+  have hne' : coeffs.reverse ≠ [] := by simpa using hne
+  obtain ⟨T, hT, hCh⟩ := phases_chain n coeffs.reverse 0 L hne'
+  rw [finalCfg_eq n coeffs.reverse 0 L hne', hornerVal_polyEval] at hCh
+  obtain ⟨T', hT', hrun⟩ :=
+    serialTM_run (phasesOf n coeffs.reverse) (phasesOf n coeffs.reverse)
+      (phasesOf_ne_nil n hne') 0 rfl (Nat.zero_le _)
+      (roundIn 0 n L) (cfH 4 (exitLeft n coeffs.reverse 0 L)
+        (List.replicate (polyEval coeffs n) ho ++ [hz])) T hCh
+  rw [cfH_left, cfH_head, cfH_tail] at hrun
+  rw [hornerVal_polyEval] at hT
+  exact ⟨T', by omega, hrun⟩
+
+/-- **`evalPolyTM_steps`（第 5 条）**：步数 ≤ `evalPolySteps` + 相数（多项式，度数依赖见 §4）。 -/
+theorem evalPolyTM_steps (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (hne : coeffs ≠ []) :
+    ∃ T ≤ evalPolySteps coeffs n + 1 + (phasesOf n coeffs.reverse).length,
+      (evalPolyTM coeffs n).run T (emb 0 (roundIn 0 n L))
+        = emb (phasesOf n coeffs.reverse).length
+            ⟨0, exitLeft n coeffs.reverse 0 L,
+             hdH (List.replicate (polyEval coeffs n) ho ++ [hz]),
+             (List.replicate (polyEval coeffs n) ho ++ [hz]).tail⟩ := by
+  obtain ⟨T, hT, hrun⟩ := evalPolyTM_run coeffs n L hne
+  refine ⟨T, ?_, hrun⟩
+  rw [evalPolySteps_eq, TranscodeU.decUSteps] at *
+  omega
+
+/-- **`serialTM_space`**：串联机 `k` 步空间 ≤ 入口 + `k`。 -/
+theorem serialTM_space (ph : List Phase) (k : ℕ) (c : Cfg (ℕ × ℕ) ΓH) :
+    ((serialTM ph).run k c).space ≤ c.space + k :=
+  space_run_le (serialTM ph) k c
+
+/-- **`evalPolyTM_space`（第 5 条的空间面）**：`≤ 入口 space + 步数`。 -/
+theorem evalPolyTM_space (coeffs : List ℕ) (n : ℕ) (L : List ΓH) (hne : coeffs ≠ [])
+    (T : ℕ)
+    (hrun : (evalPolyTM coeffs n).run T (emb 0 (roundIn 0 n L))
+      = emb (phasesOf n coeffs.reverse).length
+          ⟨0, exitLeft n coeffs.reverse 0 L,
+           hdH (List.replicate (polyEval coeffs n) ho ++ [hz]),
+           (List.replicate (polyEval coeffs n) ho ++ [hz]).tail⟩) :
+    ((evalPolyTM coeffs n).run T (emb 0 (roundIn 0 n L))).space
+      ≤ (roundIn 0 n L).space + T := by
+  have h := serialTM_space (phasesOf n coeffs.reverse) T (emb 0 (roundIn 0 n L))
+  rw [emb_space] at h
+  exact h
 
 end EvalPolyChain
 end PvsNP
