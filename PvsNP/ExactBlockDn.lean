@@ -110,7 +110,7 @@ def powStep (d j : ℕ) (g : Γ₅) : Fin (3 * d + 46) × Γ₅ × Dir :=
 
 /-- **一般 `d` 的 `n^d` 打印机**：缓冲多出 `1^{|x|^d} ++ 1^d ++ [false]`，停在 `ask`。 -/
 def emitPowTM (d : ℕ) : OTM (Fin (3 * d + 46)) Γ₅ where
-  start := pj d 0 (by decide)
+  start := pj d 1 (by decide)
   accept := pj d 41 (by decide)
   reject := pj d 42 (by decide)
   ask := pj d 40 (by decide)
@@ -160,5 +160,62 @@ theorem emitPow_accept_ne_reject (d : ℕ) :
 theorem emitPow_yes (d : ℕ) : (emitPowTM d).yes = (emitPowTM d).accept := rfl
 
 theorem emitPow_no (d : ℕ) : (emitPowTM d).no = (emitPowTM d).reject := rfl
+
+/-! ## §5 两条链（左走 / 写 cnt） -/
+
+/-- 左走链一步（任意状态 `q`，`q.val < d`）：写回原符号并左移一格。 -/
+theorem chainL_step (d : ℕ) (q : Fin (3 * d + 46)) (hq : q.val < d)
+    (O : List Bool → Bool) (R : List Γ₅) :
+    (emitPowTM d).ostep O ⟨⟨q, [], c0, R⟩, []⟩
+      = ⟨⟨⟨q.val + 1, by omega⟩, [], c0, c0 :: R⟩, []⟩ := by
+  have hacc : ((emitPowTM d).accept).val = 2 * d + 41 := rfl
+  have hrj : ((emitPowTM d).reject).val = 2 * d + 42 := rfl
+  have hask : ((emitPowTM d).ask).val = 2 * d + 40 := rfl
+  have hne1 : q ≠ (emitPowTM d).accept := by
+    intro he; have h := congrArg Fin.val he; simp only [hacc] at h; omega
+  have hne2 : q ≠ (emitPowTM d).reject := by
+    intro he; have h := congrArg Fin.val he; simp only [hrj] at h; omega
+  have hne3 : q ≠ (emitPowTM d).ask := by
+    intro he; have h := congrArg Fin.val he; simp only [hask] at h; omega
+  have hh : ¬ (emitPowTM d).halted ⟨q, [], c0, R⟩ := by
+    simp only [TM.halted]
+    rintro (h | h)
+    · exact hne1 h
+    · exact hne2 h
+  have hδ : (emitPowTM d).δ q c0 = (⟨q.val + 1, by omega⟩, c0, Dir.left) := by
+    simp only [emitPowTM]
+    rw [dif_pos hq]
+  have hwr : (emitPowTM d).wr q c0 = none := by
+    simp only [emitPowTM]
+    rw [if_pos (by omega : q.val < 2 * d + 45), if_neg (by omega : q.val ≠ 2 * d + 38),
+      if_neg (by omega : q.val ≠ 2 * d + 39)]
+  simp only [OTM.ostep, hh, hne3, if_false, OTM.plain, TM.step, hδ, hwr,
+    Option.toList_none, List.append_nil]
+  rfl
+
+/-- 左走链：从状态 `q`（值 `i`）走 `j` 步（`i + j ≤ d`），右边堆 `j` 个空白。 -/
+theorem chainL_aux (d : ℕ) (O : List Bool → Bool) :
+    ∀ (j i : ℕ), (hij : i + j ≤ d) → ∀ (q : Fin (3 * d + 46)), (hq : q.val = i) → ∀ (R : List Γ₅),
+      (emitPowTM d).orun O j ⟨⟨q, [], c0, R⟩, []⟩
+        = ⟨⟨⟨i + j, by omega⟩, [], c0, List.replicate j c0 ++ R⟩, []⟩ := by
+  intro j
+  induction j with
+  | zero =>
+    intro i _ q hq R
+    subst hq
+    rfl
+  | succ n ih =>
+    intro i hi q hq R
+    have hq' : q.val < d := by omega
+    show (emitPowTM d).orun O n ((emitPowTM d).ostep O ⟨⟨q, [], c0, R⟩, []⟩) = _
+    rw [chainL_step d q hq' O R]
+    rw [ih (i + 1) (by omega) ⟨q.val + 1, by omega⟩ (by simp only [Fin.val_mk]; omega : (⟨q.val + 1, by omega⟩ : Fin (3 * d + 46)).val = i + 1) (c0 :: R)]
+    have h1 : i + 1 + n = i + (n + 1) := by omega
+    have h2 : List.replicate n c0 ++ c0 :: R = List.replicate (n + 1) c0 ++ R := by
+      rw [List.replicate_succ']
+      simp [List.append_assoc]
+    have hst : (⟨i + 1 + n, by omega⟩ : Fin (3 * d + 46)) = ⟨i + (n + 1), by omega⟩ := by
+      simp only [Fin.mk.injEq]; exact h1
+    rw [h2, hst]
 
 end PvsNP
