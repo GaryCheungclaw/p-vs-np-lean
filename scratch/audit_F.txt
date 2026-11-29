@@ -433,3 +433,20 @@ hsem 整体：**未证**。剩余 = ①（算 m 的机器，缺 materialize-k �
       enumFromInit_run : 与 SelfRefEnum.enumEnc_run 同一落点 homeAt (Sum.inl B.start) (0^m)
       decide 小例：|x| = 0/1/2/3 各一（含空输入）
 剩余：严格 noHalt（∀k<步数, ¬halted）未做，约 40–60 行；T9 剩余 2（0^(q.eval n) 生产）另计。
+
+=== T11 · PvsNP/CandidateZone.lean（候选区生产 = 二进制计数器，2026-11-29） ===
+文件：PvsNP/CandidateZone.lean（新增，零 sorry / 零 admit）
+判断：候选区不是「2^m 长空白」而是「m 格二进制计数器」（指数只在 incN 的取值里，
+      loop_decides 的带上脚印是 replicate m false）；生产 = init (1^n) → homeAt (0^m)。
+验证：lake env lean PvsNP/CandidateZone.lean → EXIT=0
+公理（#print axioms 实测）：
+  fwd_run                                  → [propext]
+  bwd_run / round_run                      → [propext, Quot.sound]
+  all_run / zone_run / zone_enough         → [propext, Classical.choice, Quot.sound]
+交付：round_run  : 一轮 +2 格 + 洗成 false，2|cs|+6 步，落 homeAt (nx q j)
+      all_run    : j ≥ 1 轮，宽度 |cs|+1 → |cs|+1+2j，2j(|cs|+1)+2j²+2j 步
+      zone_run   : init (1^n)（n ≥ 1）→ homeAt (Sum.inl q) (0^(n+2(t+1)))，2n+2tn+2t²+6t+4 步
+      zone_enough: q.eval n = n+2(t+1) 时落点即 loop_decides 起跑形
+      decide 小例：n=2,t=0（8 步→0^4）/ n=1,t=1（16 步→0^5）
+剩余：1) 长度控制器（把 HornerPoly/PolyEvalTM 接上当外循环计数，或改接口令输入宽度=目标宽度）；
+      2) n=0 边角（空输入首轮另计，7 步）；3) 严格 noHalt（∀k<步数, ¬halted），约 40–60 行。
