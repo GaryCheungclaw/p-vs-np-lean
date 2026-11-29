@@ -529,3 +529,141 @@ orun (k*(3n+3) + (2b + (j+k)(n+1) + 2d + 6))
    两条可行路线见 §D 记录：进位计数 或 无除法全周期递归）。
 3. **`odo_space`**：`tickCfgJ_width` 已有，缺「带长在移动下不变」+ 复制段带形。
 4. **`printsExactQueryAt_odo`**：`odo_oseq_query ∘ odo_run`，前提 `d ≥ 1`；任意 `x` 需 §E 的 `_gen` 一般化。
+
+## H.6 2026-11-30 01:0x–02:0x L21i 进度（复制段：扫描砖块落地 + 形状/步数真值表）
+
+> 本轮派单时看到的 17 error 在我开工时**已被另一条线**（`af81f48` … `8382e83`）修完，`lake env lean` **EXIT=0**，我复查确认。
+> 本轮只在文件末尾追加，未改他人内容。3 次 commit：`12ff41a` / `04087bd` / （本轮最后一条）。
+
+### H.6.1 已入库（全绿、零 sorry）
+
+| 名字 | 内容 |
+|---|---|
+| `walkR_stop_c0` | `walkR_stop` 的「右端带**显式** `[c0]`」版本，`\|W\|+2` 步（复制段第 0 轮要用） |
+| `copyB n k` | `(cH :: 1^n)^k`（右端**无**尾空白；与 `odoSuf` 差一个末尾 `c0`） |
+| `copyB_succ` / `copyB_length` | `(copyB n k).length = k*(n+1)` |
+| **`copy_sweep`** | 一轮开头：`⟨oQ17, A++[cC], c1, W⟩` → `⟨oQ13, [], cC, A.reverse ++ cX :: W ++ [cH]⟩`，`\|A\|+2\|W\|+5` 步（右端无尾空白） |
+| **`copy_sweep_c0`** | 同上，但右端 `W ++ [c0]`（第 0 轮） |
+
+### H.6.2 仿真真值（Python 逐行转写 `δ`/`wr`；与 H.5 的 P1–P8 划分**不同**，以本表为准）
+
+记 `entry(i)` = 第 `i` 轮入口（`i=0..d-2`，状态 `oQ17`，头 = 预算格）：
+
+```
+entry(0) = ⟨oQ17, [cC], c1, (c1)^{d-2} ++ cH :: (1^n ++ [c0])⟩            ← 就是 hcopy 的前提
+entry(i) = ⟨oQ17, (c1)^{d-2-i} ++ cX :: [cC], c1,
+                (cX)^{i-1} ++ cH :: (1^n ++ copyB n i)⟩                 (i ≥ 1)
+P7end(i) = ⟨oQ17, (cX)^{i-1} ++ (c1)^{d-2-i} ++ cX :: [cC], cX,
+                cH :: (1^n ++ copyB n (i+1))⟩                          (i ≥ 1)
+bridge(i): P7end(i) --i 步 s_oQ17_cX--> entry(i+1)                        (1 ≤ i ≤ d-3)
+exit:      P7end(d-2) --(d-2 步 s_oQ17_cX + run_oQ17_cXwalk)--> ⟨oQ14, [], cC, (cX)^{d-1} ++ cH :: (1^n ++ copyB n (d-1))⟩
+           --s_C4b + walkR_cH(q=24,q'=20)--> ⟨oQ20, tickL d n 0, c1, odoTail n 0 ++ copyB n (d-1)⟩
+           而 tickCfgJ d n 0 (0^d) 的 right = odoTail n 0 ++ odoSuf n (0^{d-1}) = 同上 **再多一个尾 `c0`**
+           ⇒ `padRel (tickCfgJ …) (上式)` 用 `Or.inr`（右侧多一格空白）即可，不用改陈述。
+```
+
+单轮相位（`i ≥ 1`；`P = |W| = d-1` 是预算段长，`U = copyB n i`，`|U| = i(n+1)`）：
+
+| 相位 | 引理 | 步数 |
+|---|---|---|
+| P1–P3 | **`copy_sweep`**（A = `(c1)^{d-2-i}`，W = 整个右侧） | `\|A\| + 2\|W\| + 5` |
+| P4 | `run_oQ13_oQ15`（W = 预算段，长 `d-1`） | `d+1` |
+| P5 | 逐格复制 `n` 格（见下） | `n(2P+2\|U\|+2n+8) + n(n-1)` |
+| P6 | `oQ10` 扫过 `n` 个 `cX` 撞 `cH`（`n-1` 步右移 + 1 步左移） | `n` |
+| P7 | `run_oQ16_restore`（`k = n-1`） | `n+1` |
+
+**逐格复制（P5）**：第 `j` 格（`j=0..n-1`）实测 `2P + 2|U| + 2n + 2j + 8` 步，形状
+
+```
+cell j (j≥1): ⟨oQ10, cH :: (W.reverse ++ [cC]), cX,
+                (cX)^{j-1} ++ (c1)^{n-j} ++ U ++ cH :: (c1)^j⟩
+  --(j+1) 步 run_oQ10_consume--> oQ11 头 = 第 j+1 格之后
+  --(|right|+2 步 walkR_stop, 写 c1)--> oQ12
+  --(|left|+1 步 walkL_cC)--> oQ13
+  --(P+2 步 run_oQ13_oQ15)--> 回到 oQ10（头 = 块1第1格，已是 cX）
+cell 0 同形，但头 = c1、标记 1 步（s_C1_1）
+```
+⚠️ **j=0 之后头必是 `cX`**（块 1 第 1 格被标成 X）；只有 cell 0 的入口头才是 `c1` ⇒ 建议写 `copy_cells`（j≥1 归纳）+ `copy_cell0` 两支。
+
+**单轮总步数公式（已与仿真逐例对过，`d=3..7 × n=1..4`）**：
+```
+round(i) = 1 + (d-2-i) + 2*(i + n + i*(n+1)) + 5 + (d+1)
+         + n*(2*(d-1) + 2*i*(n+1) + 2*n + 8) + n*(n-1) + n + (n+1) + 1
+```
+（最后那个 `+1` 实测确实存在（`d=4,n=1..3`、`d=7,n=1` 全差 1）；写 Lean 时用「相位步数相加 + `ring`」，
+哪一项差 1 编译器立刻会指出来，别手算。）
+
+**仿真真值表**（`entry(i)` 绝对步数 / `oQ20` 时刻 / 复制段总成本 = entry(0)→oQ20 / 单轮成本）：
+
+```
+d  n  entry0  entries                          oQ20  copy_total  round(i) i≥1
+2  1  13      [13]                              46    33          —
+2  2  17      [17]                              72    55          —
+2  3  21      [21]                             104    83          —
+3  1  14      [14, 47]                          94    80          —
+3  2  18      [18, 75]                         156   138          —
+3  3  22      [22, 109]                        234   212          —
+4  1  15      [15, 53, 98]                     160   145          [44]
+4  2  19      [19, 83, 164]                    272   253          [80]
+4  3  23      [23, 119, 246]                   414   391          [126]
+5  1  16      [16, 59, 108, 167]               244   228          [48, 57]
+5  2  20      [20, 91, 178, 285]               420   400          [86, 105]
+5  3  24      [24, 129, 264, 433]              644   620          [134, 167]
+6  1  17      [17, 65, 118, 181, 254]          346   329          [52, 61, 70]
+6  2  21      [21, 99, 192, 305, 438]          600   579          [92, 111, 130]
+6  3  25      [25, 139, 282, 459, 670]         924   899          [142, 175, 208]
+7  1  18      [18, 71, 128, 195, 272, 359]     466   448          [56, 65, 74, 83]
+7  2  22      [22, 107, 206, 325, 464, 623]    812   790          [98, 117, 136, 155]
+7  3  26      [26, 149, 300, 485, 704, 957]   1254  1228          [150, 183, 216, 249]
+```
+
+单轮成本逐轮递增 `2(n+1)^2 + 1`（n=1→9，n=2→19，n=3→33）：因为每轮预算段多一格 `cX` 要扫过。
+
+### H.6.3 下一棒的定理清单（陈述已定型，照抄即可）
+
+1. `copy_cell0` / `copy_cells`（P5 两支，归纳于 `j`；成本 `2P+2|U|+2n+2j+8`）
+2. `copy_scan`（P6：`oQ10` 从块1第1格扫 `n` 个 `cX` 到 `cH` 再退一格进 `oQ16`，`n` 步）
+3. `copy_round`（i ≥ 1：`copy_sweep` ∘ `run_oQ13_oQ15` ∘ `copy_cell0` ∘ `copy_cells` ∘ `copy_scan` ∘ `run_oQ16_restore`）
+4. `copy_round0`（第 0 轮：把 `copy_sweep` 换成 `copy_sweep_c0`，其余同形）
+5. `copy_bridge`（P7end(i) --i 步--> entry(i+1)，`i ≤ d-3`）
+6. `copy_exit`（P7end(d-2) → `oQ20`；`run_oQ17_cXwalk` + `s_C4b` + `walkR_cH`）
+7. `copySeg_run`（`copy_round0` + 对 i 归纳 `copy_round`/`copy_bridge` + `copy_exit`）
+   ⇒ 给出 `orun Cc ⟨hcopy 入口⟩ = ⟨oQ20, tickL d n 0, c1, odoTail n 0 ++ copyB n (d-1)⟩`
+   ⇒ `padRel (tickCfgJ d n 0 (replicate d 0)) 上式`（`Or.inr`，右侧多一格 `c0`）
+8. `odo_run`：`copySeg_run` + `padRel` + `orun_pad`/`orun_padrel` + `tick_segment` + `odo_setup_run`；
+   步数上界 `≤ 4d(n+1)^{d+1}+2` 见 §H.5 末尾的告警（`tickSum_le` 太松）。
+
+### H.6.4 复现脚本（Python 逐行转写 `δ`/`wr`，`/tmp` 里跑，别进仓库）
+
+```python
+# 符号：0=␣ 1=1 2=X 3=H 4=C；q 用字符串（'oQ17'/'bud3'/'emp1'）
+BL,C1,CX,CH,CC=0,1,2,3,4
+def delta(d,q,g):
+    if q<30:
+        if q==10: return ('oQ11',CX,'right') if g==C1 else (('oQ10',g,'right') if g==CX else ('oQ16',g,'left'))
+        if q==11: return ('oQ12',C1,'stay') if g==BL else ('oQ11',g,'right')
+        if q==12: return ('oQ13',g,'stay') if g==CC else ('oQ12',g,'left')
+        if q==13: return ('oQ15',g,'right')
+        if q==14: return ('oQ24',g,'right')
+        if q==15: return ('oQ10',g,'right') if g==CH else ('oQ15',g,'right')
+        if q==16: return ('oQ16',C1,'left') if g==CX else (('oQ16',g,'left') if g==C1 else ('oQ17',g,'left'))
+        if q==17: return ('oQ18',CX,'right') if g==C1 else (('oQ17',g,'left') if g==CX else (('oQ14',g,'stay') if g==CC else ('oQ20',g,'right')))
+        if q==18: return ('oQ19',CH,'stay') if g==BL else ('oQ18',g,'right')
+        if q==19: return ('oQ13',g,'stay') if g==CC else ('oQ19',g,'left')
+        if q==24: return ('oQ20',g,'right') if g==CH else ('oQ24',g,'right')
+    ...
+# 完整版见本轮会话的 /tmp/odosim.py（含 constD/constW 全表、oinit、ostep）
+```
+（完整脚本没有进仓库；需要时按 `constD`/`constW` 两张表照抄即可，20 分钟能重写。）
+
+### H.6.5 本轮踩到的坑（下一棒直接避开）
+
+1. **尾空白**：第 0 轮入口的右侧以**显式 `[c0]`** 收尾（设置段留下的）；第 1..d-2 轮**没有**尾空白。
+   ⇒ 扫右必须准备两个版本（`walkR_stop` / `walkR_stop_c0`，成本恰好相同）。
+2. **`rw` 需要先归一结合律**：`A ++ [cC]` 与 `(x :: A) ++ [cC]`、`w0 :: (W'++[c0])` 与 `(w0::W')++[c0]`
+   在目标是**语法**匹配，`simp only [List.cons_append, List.append_assoc]` 或先 `have hshape : … = … := by simp` 再 `rw [hshape]`。
+3. `List.mem_reverse` **不接受 `(l := …)` 命名参数**（本轮编译报错）；改用 `by simpa using h`。
+4. `rcases … with rfl | h` 可能把**另一个变量**消掉（报 unknown identifier）；有风险时改 `rcases … with h1 | h2` + `rw [h1]`。
+5. 单步引理的 `hδ`/`hwr` 参数是**具体格子的等式**，不是 `∀ y`（`stepR/stepL/stepS` 都是）。
+   写 `(hδ := by intro y _; …)` 必炸（这正是一开始 17 error 里 3505/3507 的根因）。
+6. `run_oQ13_oQ15` 现在的成本是 **`|W|+2`**（不是 `+3`，旧版本是 `+3`）。
