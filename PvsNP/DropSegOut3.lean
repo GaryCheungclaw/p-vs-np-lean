@@ -531,5 +531,52 @@ theorem walk_scan (k : ℕ) :
       ih hB' last b hb P (c :: r)]
     simp only [List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
 
+/-! ### 7.4 右行铺（写回一格，最后读标记收趟） -/
+
+theorem sweep_scan (k : ℕ) (hk : k ≠ 0) :
+    ∀ (A : List ΓH), hk1 ∉ A → ∀ (c g : ΓH), c ≠ hk1 → g ≠ hk1 → ∀ (L r : List ΓH),
+      dropTM.run (A.length + 2) ⟨(k, DPh.sweep c), L, g, A ++ (hk1 :: r)⟩
+        = ⟨(k - 1, DPh.start),
+            (if A = [] then c :: L else A.dropLast.reverse ++ g :: c :: L), hk1, r⟩ := by
+  intro A
+  induction A with
+  | nil =>
+    intro _ c g hc hg L r
+    have hstep : dropTM.step ⟨(k, DPh.sweep c), L, g, hk1 :: r⟩
+        = ⟨(k, DPh.sweep g), c :: L, hk1, r⟩ := by
+      rw [step_sweep_left k c L g (hk1 :: r) hg]
+    have hstep2 : dropTM.step ⟨(k, DPh.sweep g), c :: L, hk1, r⟩
+        = ⟨(k - 1, DPh.start), c :: L, hk1, r⟩ := by
+      rw [step_sweep_mk_succ k g (c :: L) r hk]
+    have hdef : dropTM.run (1 + 1) ⟨(k, DPh.sweep c), L, g, hk1 :: r⟩
+        = dropTM.run 1 (dropTM.step ⟨(k, DPh.sweep c), L, g, hk1 :: r⟩) := rfl
+    have hdef2 : dropTM.run 1 ⟨(k, DPh.sweep g), c :: L, hk1, r⟩
+        = dropTM.step ⟨(k, DPh.sweep g), c :: L, hk1, r⟩ := rfl
+    rw [show ([].length + 2) = 1 + 1 from rfl, List.nil_append,
+      show (if ([] : List ΓH) = [] then c :: L else ([] : List ΓH).dropLast.reverse ++ g :: c :: L)
+        = c :: L from by simp]
+    rw [hdef, hstep, hdef2, hstep2]
+  | cons a A' ih =>
+    intro hA c g hc hg L r
+    have ha : a ≠ hk1 := fun h => hA (by simp [h])
+    have hA' : hk1 ∉ A' := fun h => hA (by simp [h])
+    have hstep : dropTM.step ⟨(k, DPh.sweep c), L, g, a :: (A' ++ (hk1 :: r))⟩
+        = ⟨(k, DPh.sweep g), c :: L, a, A' ++ (hk1 :: r)⟩ := by
+      rw [step_sweep_left k c L g (a :: (A' ++ (hk1 :: r))) hg]
+    have hdef : dropTM.run (A'.length + 3)
+        ⟨(k, DPh.sweep c), L, g, (a :: A') ++ (hk1 :: r)⟩
+        = dropTM.run (A'.length + 2)
+            (dropTM.step ⟨(k, DPh.sweep c), L, g, a :: (A' ++ (hk1 :: r))⟩) := rfl
+    rw [show (a :: A').length + 2 = A'.length + 3 from by simp, hdef, hstep,
+      ih hA' g a hg ha (c :: L) r]
+    by_cases hA'' : A' = []
+    · subst hA''
+      simp
+    · have hdl : (a :: A').dropLast = a :: A'.dropLast := by
+        rw [show (a :: A') = [a] ++ A' from rfl, List.dropLast_append_of_ne_nil hA'']
+        rfl
+      rw [hdl, ite_eq_right (List.cons_ne_nil a A'), ite_eq_right hA'']
+      simp only [List.reverse_cons, List.append_assoc, List.cons_append, List.nil_append]
+
 end DropSegOut3
 end PvsNP
