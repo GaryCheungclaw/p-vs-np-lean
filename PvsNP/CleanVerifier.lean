@@ -7,35 +7,30 @@ import PvsNP.EnumLoopOracle
 `EnumLoopOracle.CleanHaltsB_O` 要的是**干净**：从「在家」带子出发，`b` 步内首次停在
 `ohomeAt accept bs []` / `ohomeAt reject bs []`（带子回原位、**缓冲清空**）。
 
-本文件做两件事：
-
 1. **包装机 `cleanWrap M`**：状态空间 `Q ⊕ Fin 2`，左半边逐字仿真 `M`（询问通道、`yes/no`
    回填、`wr` 全部继承），右半边两个新出口态 `inr 0 = 新接受`、`inr 1 = 新拒绝`。
-   * `M` 一旦停在接受/拒绝，包装机**下一步**进对应出口（`Dir.stay`，**不写缓冲**）；
-   * 两个出口态的 `wr` 恒 `none`（故出口既不再写，也不再问）。
-   交付：仿真（`cw_orun_sim`）、语言不变（`cleanWrap_decides`）、步数（`+1`）、出口不写
-   （`hwrA/hwrR`）、**对干净内层机透明**（`cleanWrap_clean_of_clean`）。
+   `M` 停在接受/拒绝时包装机**下一步**进对应出口（`Dir.stay`，**不写缓冲**）；两个出口态的
+   `wr` 恒 `none`。交付：仿真 `cw_orun_sim`、语言不变 `cleanWrap_decides`、步数 `+1`、
+   出口不写 `hwrA/hwrR`、**对干净内层机透明** `cleanWrap_clean_of_clean`。
 
-2. **证否第 6 条**：`ODecidesInTime M A p → CleanHaltsB_O (cleanWrap M) A m (p m + c)`
-   **不成立**，两个独立障碍：
+2. **证否第 6 条**（`ODecidesInTime M A p → CleanHaltsB_O (cleanWrap M) A m (p m + c)`
+   **不成立**）：两个独立障碍——
    * **缓冲残留**：`M` 可以在不停问的情况下把 bit 写进缓冲就停机——包装机无法清空它
      （清空唯一途径是进 `ask`，而 `ask` 的答案只能落到 `yes/no` 两个态上，会把「从哪来」丢掉；
      单 `ask` 态 ⇒ 无法同时服务于仿真询问和出口清空）。反例 `sloppyM`（见 §9）。
    * **带子还原**：`CleanHaltsB_O` 还要求出口带子**逐字等于入口**；`ODecidesInTime` 对此
      一无所知（决定语言的机器可以随便涂改带子）。单带模型下包装机无法还原被覆盖的内容。
 
-   此外还有一处**可修**的接口错位：`ODecidesInTime` 从 `oinit x`（`left = []`）出发，
-   `CleanHaltsB_O` 从 `ohomeAt`（`left = [none]`）出发——两者只差一个显式空白格的表示
-   （`TM.move .left` 对 `[]` 与 `[none]` 完全同款），可另证「补白不变」桥接，但不是本文件的内容。
+   另有一处**可修**的接口错位：`ODecidesInTime` 从 `oinit x`（`left = []`）出发，
+   `CleanHaltsB_O` 从 `ohomeAt`（`left = [none]`）出发——只差一个显式空白格的表示
+   （`TM.move .left` 对 `[]` 与 `[none]` 同款），可另证「补白不变」桥接，不在本文件范围。
 
-## 结论（给 L30 的接口建议）
+## 结论（给 L30）
 
-`CleanHaltsB_O` 不能从 `ODecidesInTime` 推出来；枚举循环的内层机必须**造得就是干净的**
-（`OCat` / `ApplyCompose` 那条线的产物：出口带子逐字回原位）。本文件的
-`cleanWrap_clean_of_clean` 说明包装机对这类干净内层机是**透明**的（只多 1 步），
-所以 `loopOTM (cleanWrap M)` 的接口与 `loopOTM M` 等价。
-
-零 sorry / 零假定理；不改任何已存在文件。
+`CleanHaltsB_O` 推不出 `ODecidesInTime`；枚举循环的内层机必须**造得就是干净的**
+（`OCat` / `ApplyCompose` 线：出口带子逐字回原位）。`cleanWrap_clean_of_clean` 说明
+包装机对这类干净内层机**透明**（只多 1 步），故 `loopOTM (cleanWrap M)` 与 `loopOTM M`
+接口等价。零 sorry / 零假定理；不改任何已存在文件。
 -/
 
 set_option maxHeartbeats 1000000
@@ -535,6 +530,26 @@ theorem not_cleanWrap_sloppy (A : List Bool → Bool) (b : ℕ) :
     · have hst := congrArg (fun c => c.cfg.state) h
       rw [ohomeAt_state_self] at hst
       simp [cwExit] at hst
+
+/-- 反例机确实是「决定语言」的：`1` 步进接受态（对所有输入都接受）。 -/
+theorem sloppyM_decides (A : List Bool → Bool) :
+    ODecidesInTime sloppyM A Set.univ (fun _ => 1) := by
+  intro x
+  have hst : (sloppyM.orun A 1 (sloppyM.oinit x)).cfg.state = (1 : Fin 3) := by
+    cases x <;>
+      simp [OTM.orun, OTM.ostep, OTM.plain, OTM.oinit, TM.step, TM.halted, TM.move, TM.init,
+        sloppyM]
+  refine ⟨Or.inl hst, ?_⟩
+  rw [hst]
+  simp
+
+/-- **第 6 条的完整反例**：一台 `1` 步决定全集的机器，其包装机对**任何** `b` 都不满足
+`CleanHaltsB_O`。故 `ODecidesInTime M A p → CleanHaltsB_O (cleanWrap M) A m (p m + c)`
+作为定理模式是**假的**。 -/
+theorem decides_not_imp_clean (A : List Bool → Bool) :
+    ODecidesInTime sloppyM A Set.univ (fun _ => 1) ∧
+      ∀ b : ℕ, ¬ CleanHaltsB_O (cleanWrap sloppyM) A 1 b :=
+  ⟨sloppyM_decides A, not_cleanWrap_sloppy A⟩
 
 end CleanVerifier
 end PvsNP
