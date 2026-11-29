@@ -538,3 +538,15 @@ singleδ4 = singleδ3，只改块 [65+c+n, 70+c+n) 两处：
   unconditional closure: iterStepsKP n c K a ≤ K * roundSteps ((a+c)*(n+1)^K) n c（无假设，仅 1≤n）
   pitfall: Nat 的 (a-1)+1=a、(b-k-1)+(k+1)=b 需显式 ≥ 前提，omega 不自造
   gap: 相六 singleTM5 端点等式（须新文件新机）; coeff-route mover
+
+=== D44 (2026-11-29) 相六 singleTM5 ===
+绿：PvsNP/SingleFull5.lean EXIT=0；零 sorry/admit；axioms = propext/Quot.sound/Classical.choice。
+- singleδ5 / singleTM5（δ5 = δ4 |_{q<70+c+n}；70+c+n 左移进翻转态 71+c+n；71+c+n 读 hz → 右移归零）
+- halted5_iff / not_halted5 / stepE_cons / stepF_cons / stepF_hz / chain_F（翻转链）
+- Brev / rep_snoc5 / flip_end2（左移+右移互逆）/ tail_eq
+- singleTM5_flip ★ 无条件：run (singleSteps + (a*n+c+1+n) + 2) = cfH 0 (hz::hz::hz^(a+n)++L) (hw^(a*n+c)++hx::hw^n++[hz])
+  （= iterStepP 端点逐字，比「|S|+1」多 1 步）
+- 不可能性（NOTES_D44_SIX §2）：|S|+1 步 + 逐字端点对任何 (状态,符号) 局部 δ 为假（a vs a+1 同一读符号前缀）
+- step_agree45 / run_agree45
+- singleTM5_run / iterStep_single ★（mod (1)：∀ i < singleSteps, TM4.run i 的 state < 70+c+n）
+剩余（与相六无关）：(1) singleδ4 在 [0,70+c+n] 闭合 + 排掉 =70+c+n ⟹ 去掉单条前提
