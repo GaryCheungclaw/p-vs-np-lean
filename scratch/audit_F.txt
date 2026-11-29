@@ -833,3 +833,20 @@ T33（RejectDecider.lean，lake env lean EXIT=0，0 error/0 sorryAx，公理 ⊆
     由 no_reach_of_width_gt 得永不等于出口（twoStepTM_not_reach）⇒ 拒绝=死掉。
     lengthTwo_not_headObservable：该族不是首格类（[true] vs [true,true] 同首格不同归属）。
     residual_iff_prefixClosed_of_lengthTwo：T30 那一格在第二族上亦闭合。
+
+## T39（2026-11-29）· 放松「逐字回 homeAt」→「状态回位 + 右端多一格空白」
+- 新文件 PvsNP/RelaxedClean.lean（不改任何已存在 .lean）。零 sorry/admit；
+  公理 ⊆ {propext, Classical.choice, Quot.sound}；`lake env lean PvsNP/RelaxedClean.lean` EXIT=0。
+- 规格：TapeUp（left=[none]、head=hdD none (pack s)、right=tlL (pack s) 或 ++[none]）
+  + HomeUpTo（+ state=q）+ CleanHaltsB'（每长度 m 存在 t≤b 回位；刻意不含「首次停机」，
+  因为 homeUpTo_of_state_reject 只用冻结）。
+- 放宽性：clean_relaxed_of_clean（字面 CleanHaltsB ⇒ CleanHaltsB'）。
+- 宽度：tapeUp_width_le / relaxed_width_slack（≤ max1|s|+1）/ tapeUp_width_grew（+1 支恰
+  max1|s|+1）⇒ relaxed_width_not_constant：T33 width_eq_of_home_reach 的前提不成立。
+- 放松版 config_of_state_reject：homeUpTo_of_state_reject（∃干净停机 + 状态 reject ⇒ HomeUpTo reject）。
+- 真机器 walkTM（rs f / ls f / yes / no，f = anyT 前缀）：run_rs / run_ls1 / run_ls2 ⟹
+  walkTM_run_home_nonempty（2|s|+2 步 = homeAt 形态 + 右端恰多一格空白，s≠[]）、
+  walkTM_run_home_nil、walkTM_clean（∀m, CleanHaltsB' walkTM m (2m+4)）、
+  walkTM_reject_iff（∃t 状态=reject ⟺ anyT s=false）、
+  relaxed_clean_full_reader（接口+hS 形状成立，且 anyT 非延长不变：¬∀s≠[],e ...）。
+- 未做：loop_rounds_relaxed（loopTM 那一族在放松语义下的镜像）；见 NOTES_T39_RELAXED.md §4。
