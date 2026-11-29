@@ -524,3 +524,17 @@ singleδ4 = singleδ3，只改块 [65+c+n, 70+c+n) 两处：
   unconditional closure: iterStepsKP n c K a ≤ K * roundSteps ((a+c)*(n+1)^K) n c
     （mod 一条 mulSteps 单调性；已把全部难度收进这一格）
   gap: mulSteps_mono_left（唯一硬格）; 相六 singleTM5（须新文件，不改旧机）; coeff-route mover
+
+[D43] MulStepsMono.lean — lake env lean EXIT=0（2026-11-29）
+  key: MulU.roundSteps 不含 mulSteps（只有 preSteps/innerChain/resetSteps）→ 单调性可自底向上证，不循环
+  green: preTail_len / preSteps_eq / innerSteps_eq / resetSteps_eq / zeroBSteps_eq
+         preSteps_mono / innerSteps_mono / innerChain_mono / innerChain_le_add / innerChain_le
+         roundSteps_mono_mul / loopChain_mono / finSteps_mono
+         mulSteps_zero_b / mulSteps_zero_a / mulSteps_gen
+         **mulSteps_mono_left**（D42 唯一硬格，已补）
+         roundSteps_mono_uncond / iterStepsKP_closed_form' / wholeRun_closed_form'（去假设）
+  no sorry/admit; no new machines; no edits to existing .lean
+  axioms: mulSteps_mono_left = [propext, Quot.sound]; closed_form' = [+ Classical.choice]
+  unconditional closure: iterStepsKP n c K a ≤ K * roundSteps ((a+c)*(n+1)^K) n c（无假设，仅 1≤n）
+  pitfall: Nat 的 (a-1)+1=a、(b-k-1)+(k+1)=b 需显式 ≥ 前提，omega 不自造
+  gap: 相六 singleTM5 端点等式（须新文件新机）; coeff-route mover
