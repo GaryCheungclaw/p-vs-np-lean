@@ -641,3 +641,18 @@ PvsNP.SyncLemma.hflip_shape_not_refuted — 两条打包
 零 sorry/admit；公理 ⊆ {propext, Classical.choice, Quot.sound}；未改任何已存在 .lean。
 PvsNP.SyncLemma.flipAccept_eagerTM / flipAccept_neverTM — 立刻接受机/永不接受机满足 FlipAccept（显式 B 版）
 PvsNP.SyncLemma.flipAccept_does_not_force_all — T22 §4 拟证方向在真实编号 jReject 上为假（eagerTM 反例 + FlipAcceptSat.not_otmAccept_jReject）
+
+=== T24 · ThreeSemantic.lean（三段机裸输入语义）===
+PvsNP.DevThree.prefix_run_pred — prefixTM 停机前一步（2|x| 步）落 back 态 + 全 some true 带（x=b0::bs）
+PvsNP.DevThree.prefix_noHalt — prefixTM 在 (if x=[] then 1 else 2|x|+1) 步内沿途不停机（not_halted_run_le 倒推）
+PvsNP.DevThree2.bwd_run_pred — zoneTM2 回程相位差最后一步（k+1 步）落 b(j+1) 态、左文 []
+PvsNP.DevThree2.round_run_pred0 — 最后一轮（j=0）差最后一步：2|cs|+5 步落 b 1 态
+PvsNP.DevThree2.all_run_pred — zoneTM2 整趟 2j(|cs|+1)+2j²+2j-1 步落 b 1 态（j≥1）
+PvsNP.DevThree3.zone_seam_step4 — 空输入接缝入口（左底 [none]）4 步落 homeAt (nx q t) [false,false]
+PvsNP.DevThree3.zone_run_seam — zoneTM2 从接缝入口 2(t+1)n+2(t+1)²+2(t+1) 步、宽度 n→n+2(t+1)
+PvsNP.DevThree3.zone_noHalt_seam — 同窗口内沿途不停机（倒数第一步 b 1 + not_halted_run_le）
+PvsNP.DevThree4.threeTM_init — threeTM.init x = encL (encL (prefixTM.init x))
+PvsNP.DevThree4.three_run_from_init — 裸 init x → 三段串 → encR (homeAt (inr 4) s)，步数 threeS1 x + threeS2 t |x| + n₃ + 2
+PvsNP.DevThree4.three_halted — 第三段到 accept ⇒ 整机停机
+decide 小例 ×2（threeTM () 0 demoB，x=[]，60 步后 reject/停机；maxRecDepth 200000）+ 步数实例（threeS1 [true]=3, threeS2 0 1=6）
+零 sorry/admit；公理 ⊆ {propext, Quot.sound, Classical.choice}；未改任何已存在 .lean。
