@@ -621,8 +621,9 @@ d  n  entry0  entries                          oQ20  copy_total  round(i) i≥1
 
 ### H.6.3 下一棒的定理清单（陈述已定型，照抄即可）
 
-1. `copy_cell0` / `copy_cells`（P5 两支，归纳于 `j`；成本 `2P+2|U|+2n+2j+8`）
-2. `copy_scan`（P6：`oQ10` 从块1第1格扫 `n` 个 `cX` 到 `cH` 再退一格进 `oQ16`，`n` 步）
+1. `copy_cell0` / `copy_cells`（P5 两支，归纳于 `j`；实测步 `2|W|+2|U|+2n+2j+8`。
+   手算相位相加容易差 1，建议把成本写成**四个子引理成本的相加式**让 `ring` 定；形状见 H.6.2）
+2. `copy_scan` ✅ 已入库（P6）
 3. `copy_round`（i ≥ 1：`copy_sweep` ∘ `run_oQ13_oQ15` ∘ `copy_cell0` ∘ `copy_cells` ∘ `copy_scan` ∘ `run_oQ16_restore`）
 4. `copy_round0`（第 0 轮：把 `copy_sweep` 换成 `copy_sweep_c0`，其余同形）
 5. `copy_bridge`（P7end(i) --i 步--> entry(i+1)，`i ≤ d-3`）
