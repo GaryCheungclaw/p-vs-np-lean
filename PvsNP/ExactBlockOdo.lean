@@ -1990,4 +1990,79 @@ theorem run_O1_block {d : ℕ} (O : List Bool → Bool) (l : List Γ₅) (k : �
   rw [orun_one, List.reverse_replicate]
   rw [s_O1_1 O (List.replicate k cX ++ cX :: l) b t buf]
 
+/-! ### 12.3 里程表算术：`odoInc` 保界、值 `+1`
+
+这两条是 `tick` 段（总 tick 数 `n^d`、进位总数 `(n^d-n)/(n-1)`）的算术底座：
+只要每位都 `< n`，`odoInc` 就保持「每位 `< n`」且值恰 `+1`。 -/
+
+/-- `odoInc` 保持「每位 `< n`」。 -/
+theorem odoInc_bound {n : ℕ} :
+    ∀ {bs : List ℕ}, (∀ b ∈ bs, b < n) →
+      ∀ bs', odoInc n bs = some bs' → ∀ b ∈ bs', b < n := by
+  intro bs
+  induction bs with
+  | nil =>
+    intro hb bs' h
+    simp only [odoInc] at h
+    exact absurd h (by simp)
+  | cons a as ih =>
+    intro hb bs' h
+    have ha : a < n := hb a (List.mem_cons_self ..)
+    have has : ∀ y ∈ as, y < n := fun y hy => hb y (List.mem_cons_of_mem a hy)
+    simp only [odoInc] at h
+    by_cases hc : a + 1 < n
+    · rw [if_pos hc] at h
+      simp only [Option.some.injEq] at h
+      subst h
+      intro b hbm
+      rcases List.mem_cons.mp hbm with rfl | h'
+      · omega
+      · exact has b h'
+    · rw [if_neg hc] at h
+      rcases he : odoInc n as with _ | t
+      · rw [he] at h
+        exact absurd h (by simp)
+      · rw [he] at h
+        simp only [Option.map_some, Option.some.injEq] at h
+        subst h
+        intro b hbm
+        rcases List.mem_cons.mp hbm with rfl | h'
+        · omega
+        · exact ih has t he b h'
+
+/-- `odoInc` 成功时值恰 `+1`。 -/
+theorem odoInc_val {n : ℕ} :
+    ∀ {bs : List ℕ}, (∀ b ∈ bs, b < n) →
+      ∀ bs', odoInc n bs = some bs' → odoVal n bs' = odoVal n bs + 1 := by
+  intro bs
+  induction bs with
+  | nil =>
+    intro hb bs' h
+    simp only [odoInc] at h
+    exact absurd h (by simp)
+  | cons a as ih =>
+    intro hb bs' h
+    have ha : a < n := hb a (List.mem_cons_self ..)
+    have has : ∀ y ∈ as, y < n := fun y hy => hb y (List.mem_cons_of_mem a hy)
+    simp only [odoInc] at h
+    by_cases hc : a + 1 < n
+    · rw [if_pos hc] at h
+      simp only [Option.some.injEq] at h
+      subst h
+      simp only [odoVal]
+      omega
+    · rw [if_neg hc] at h
+      rcases he : odoInc n as with _ | t
+      · rw [he] at h
+        exact absurd h (by simp)
+      · rw [he] at h
+        simp only [Option.map_some, Option.some.injEq] at h
+        subst h
+        have hih : odoVal n t = odoVal n as + 1 := ih has t he
+        have hae : a + 1 = n := by omega
+        have hmul : n * (odoVal n as + 1) = a + n * odoVal n as + 1 := by
+          rw [Nat.mul_add, Nat.mul_one]
+          omega
+        simp only [odoVal, Nat.zero_add, hih, hmul]
+
 end PvsNP
