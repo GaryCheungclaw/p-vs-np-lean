@@ -388,3 +388,11 @@ SingleChain.lean 全绿（EXIT=0；axioms ⊆ propext/Quot.sound/Classical.choic
 ③修法：run_shift2_upto（hsafe 有界 ∀j≤k）+ 模板实例 run_upto_mulU。拼装正确形应按「run 到 k-1 + 最后一步走 switch」用
 剩：①hsafe ×4 的有界真命题（j<k 段 ≠accept，需各相首次到 accept 的步数界）②crossR 镜像机（入口=rm2 出口，逐字）③8 段串接 singleTM2_run
 踩坑：.δ 在目标是结构投影 .6（用 show/change，rw 找不到模式）；(cfH 9 [hz] [hz]).state = mulU.accept 需 simp [MulU.mulU, cfH] 而非 rfl；if_false deprecated
+== D32 追加 ==
+CrossR.lean 全绿（EXIT=0；#print axioms: crossR_run / rm2_out_eq_crossR_in / roundMove_then_crossR / crossR_noHalt 全 = [propext, Quot.sound]）：
+①crossR 右带走带机（0 右行、撞 hz 进 4；accept=5 reject=6）+ stepR_cons + walkR_run（走 |R1|+1 步 → R1.reverse ++ a::L）
+②crossR_run：入口=rm2 出口逐字 ⟨0, hz::P', hw, hw^(an-1) ++ hx :: (hw^c ++ [hz])⟩，步数 an+c+2，出口左带以 hw^c 段开头 ⟨4, hw :: (hw^(c-1) ++ hx :: (hw^(an-1) ++ hw :: hz :: P')), hz, []⟩
+③rm2_out_eq_crossR_in：cfH 0 (hz::P') (hw^an ++ hx :: (hw^c ++ [hz])) 逐字 = crossR 入口（an≥1）——入口对齐成立
+④roundMove_then_crossR：相四 + crossR 拼接，步数显式；⑤crossR_noHalt（{0,4} 恒不停）；decide 小例 (2,1)/(3,1)/(2,2)
+剩：①crossR 的 copy 版 ferry（若 crossTM 要「写到左带+擦原位」语义）②有界 hsafe ×4 ③singleTM2_run 串接
+踩坑：Cfg.left 近端在前（move .right = a :: l，别写 L ++ [a]）；cfH 0 L (hw :: X ++ Y) 要 List.cons_append 才配 cfH_cons；rw[halted_iff] 后 .state 投影不归约，omega 前要 show … = q from rfl；run 2 需两次 run_one；replicate an hw = hw :: replicate (an-1) hw 用 List.replicate_succ
