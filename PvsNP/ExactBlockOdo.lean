@@ -2749,4 +2749,264 @@ theorem tick_one {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool → Bo
       = tickCfgJ d n (j + k) (b :: bs) buf from tick_carry_k hn O j k b (by omega) bs buf]
   rw [tick_end_step hn hd O (j + k) b (by omega) hb bs buf]
 
+/-! ## §16 tick 段连跑：单 tick 代价 · `n^d` 次迭代
+
+§15 的 `tick_one` 是「块形给定」的一次 tick。这里把它做成**与 `odoInc` 对齐**的形状：
+`tickCost` 逐块累加步数（不满块收尾 `2b+2d+6`，每个满块进位 `4n+4`），
+于是「一次 tick = `tickCost` 步 + 值 `+1` + 发一个 `true`」可对 `odoInc` 归纳，
+再迭代成「总 tick `n^d`」。 -/
+
+/-- 单 tick 的步数（按 `odoInc` 的走向逐块累加）。 -/
+def tickCost (d n : ℕ) : List ℕ → ℕ
+  | [] => 0
+  | b :: bs => if b + 1 < n then 2 * b + 2 * d + 6 else (4 * n + 4) + tickCost d n bs
+
+/-- `a^j ++ a :: L = a^{j+1} ++ L`（任意类型）。 -/
+theorem replicate_append_self_cons {α : Type} (j : ℕ) (a : α) (L : List α) :
+    List.replicate j a ++ a :: L = List.replicate (j + 1) a ++ L := by
+  induction j with
+  | zero => rfl
+  | succ k ih =>
+    have h1 : List.replicate (k + 1) a ++ a :: L = a :: (List.replicate k a ++ a :: L) := by
+      rw [List.replicate_succ, List.cons_append]
+    have h2 : List.replicate (k + 1 + 1) a ++ L = a :: (List.replicate (k + 1) a ++ L) := by
+      rw [List.replicate_succ, List.cons_append]
+    rw [h1, ih, h2]
+
+/-- 层 0 进、`k` 个满块进位后在层 `k` 收尾：一次 tick（不成文：层 0 入口）。 -/
+theorem tick_one_zero {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool → Bool)
+    (j b : ℕ) (bs : List ℕ) (buf : List Bool) (hb : b < n) (hbn : b + 1 < n) :
+    (odoTM d).orun O (j * (3 * n + 3) + (2 * b + j * (n + 1) + 2 * d + 6))
+        (tickCfgJ d n 0 (List.replicate j (n - 1) ++ b :: bs) buf) =
+      tickCfgJ d n 0 (List.replicate j 0 ++ (b + 1) :: bs) (buf ++ [true]) := by
+  conv_lhs => rw [OTM.orun_add]
+  rw [show (odoTM d).orun O (j * (3 * n + 3))
+        (tickCfgJ d n 0 (List.replicate j (n - 1) ++ b :: bs) buf)
+      = tickCfgJ d n (0 + j) (b :: bs) buf from tick_carry_k hn O 0 j b hb bs buf]
+  rw [Nat.zero_add]
+  exact tick_end_step hn hd O j b hb hbn bs buf
+
+/-- **一次 tick（`odoInc` 版）**：`j` 个满块在前，代价 `j*(4n+4) + tickCost`。 -/
+theorem tick_one_gen {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool → Bool) :
+    ∀ (j : ℕ) (ds ds' : List ℕ) (buf : List Bool), (∀ b ∈ ds, b < n) →
+      odoInc n ds = some ds' →
+      (odoTM d).orun O (j * (4 * n + 4) + tickCost d n ds)
+          (tickCfgJ d n 0 (List.replicate j (n - 1) ++ ds) buf) =
+        tickCfgJ d n 0 (List.replicate j 0 ++ ds') (buf ++ [true]) := by
+  intro j ds
+  induction ds generalizing j with
+  | nil =>
+    intro ds' buf hb hinc
+    simp only [odoInc] at hinc
+    exact absurd hinc (by simp)
+  | cons b bs ih =>
+    intro ds' buf hb hinc
+    have hbn0 : b < n := hb b (List.mem_cons_self ..)
+    have hbs : ∀ y ∈ bs, y < n := fun y hy => hb y (List.mem_cons_of_mem b hy)
+    rw [tickCost]
+    by_cases hc : b + 1 < n
+    · rw [if_pos hc]
+      simp only [odoInc, if_pos hc, Option.some.injEq] at hinc
+      subst hinc
+      rw [show j * (4 * n + 4) + (2 * b + 2 * d + 6)
+          = j * (3 * n + 3) + (2 * b + j * (n + 1) + 2 * d + 6) from by ring]
+      exact tick_one_zero hn hd O j b bs buf hbn0 hc
+    · rw [if_neg hc]
+      have hbe : b = n - 1 := by omega
+      simp only [odoInc, if_neg hc] at hinc
+      rcases he : odoInc n bs with _ | t
+      · rw [he] at hinc
+        exact absurd hinc (by simp)
+      · rw [he, Option.map_some, Option.some.injEq] at hinc
+        subst hinc
+        rw [show List.replicate j (n - 1) ++ (b :: bs) = List.replicate (j + 1) (n - 1) ++ bs from by
+          rw [hbe, replicate_append_self_cons]]
+        rw [show j * (4 * n + 4) + (4 * n + 4 + tickCost d n bs)
+            = (j + 1) * (4 * n + 4) + tickCost d n bs from by ring]
+        rw [ih (j + 1) t buf hbs he]
+        rw [← replicate_append_self_cons j (0 : ℕ) t]
+
+/-- 一次 tick（层 0 入口）：代价恰 `tickCost`。 -/
+theorem tick_one' {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool → Bool)
+    (ds ds' : List ℕ) (buf : List Bool) (hb : ∀ b ∈ ds, b < n)
+    (hinc : odoInc n ds = some ds') :
+    (odoTM d).orun O (tickCost d n ds) (tickCfgJ d n 0 ds buf) =
+      tickCfgJ d n 0 ds' (buf ++ [true]) := by
+  have h := tick_one_gen hn hd O 0 ds ds' buf hb hinc
+  simp only [Nat.zero_mul, Nat.zero_add, List.replicate_zero, List.nil_append] at h
+  exact h
+
+/-- 正向迭代：`t` 次 tick 后的里程表状态（`odoInc` 溢出则原地不动）。 -/
+def tickIter (n t : ℕ) (bs : List ℕ) : List ℕ :=
+  (fun bs => (odoInc n bs).getD bs)^[t] bs
+
+theorem tickIter_zero (n : ℕ) (bs : List ℕ) : tickIter n 0 bs = bs := rfl
+
+theorem tickIter_succ (n t : ℕ) (bs : List ℕ) :
+    tickIter n (t + 1) bs = (odoInc n (tickIter n t bs)).getD (tickIter n t bs) := by
+  show (fun bs => (odoInc n bs).getD bs)^[t + 1] bs = _
+  rw [Function.iterate_succ_apply']
+  rfl
+
+theorem tickIter_succ' (n t : ℕ) (bs : List ℕ) :
+    tickIter n (t + 1) bs = tickIter n t ((odoInc n bs).getD bs) := by
+  show (fun bs => (odoInc n bs).getD bs)^[t + 1] bs = _
+  rw [Function.iterate_succ_apply]
+  rfl
+
+/-- 迭代保「每位 `< n`」。 -/
+theorem tickIter_bound {n : ℕ} (hn : 1 ≤ n) :
+    ∀ (t : ℕ) {bs : List ℕ}, (∀ b ∈ bs, b < n) → ∀ b ∈ tickIter n t bs, b < n := by
+  intro t
+  induction t with
+  | zero => intro bs hb; exact hb
+  | succ k ih =>
+    intro bs hb
+    rw [tickIter_succ]
+    have hb' : ∀ y ∈ tickIter n k bs, y < n := ih hb
+    rcases he : odoInc n (tickIter n k bs) with _ | bs'
+    · exact hb'
+    · exact odoInc_bound hb' bs' he
+
+/-- 迭代保长。 -/
+theorem tickIter_length {n : ℕ} (hn : 1 ≤ n) :
+    ∀ (t : ℕ) (bs : List ℕ), (∀ b ∈ bs, b < n) → (tickIter n t bs).length = bs.length := by
+  intro t
+  induction t with
+  | zero => intro bs _; rfl
+  | succ k ih =>
+    intro bs hb
+    rw [tickIter_succ]
+    have hb' : ∀ y ∈ tickIter n k bs, y < n := tickIter_bound hn k hb
+    rcases he : odoInc n (tickIter n k bs) with _ | bs'
+    · exact ih bs hb
+    · show bs'.length = bs.length
+      rw [odoInc_length (bs := tickIter n k bs) bs' he, ih bs hb]
+
+theorem tickIter_succ_of {n : ℕ} {bs bs' : List ℕ} (he : odoInc n bs = some bs') (k : ℕ) :
+    tickIter n (k + 1) bs = tickIter n k bs' := by
+  rw [tickIter_succ', he]
+  rfl
+
+/-- 迭代值：有空间（值 `+ t < n^k`）时值恰 `+ t`。 -/
+theorem tickIter_val {n : ℕ} (hn : 1 ≤ n) :
+    ∀ (t : ℕ) (bs : List ℕ), (∀ b ∈ bs, b < n) → odoVal n bs + t < n ^ bs.length →
+      odoVal n (tickIter n t bs) = odoVal n bs + t := by
+  intro t
+  induction t with
+  | zero => intro bs _ _; rfl
+  | succ k ih =>
+    intro bs hb hlt
+    have hne : odoInc n bs ≠ none := by
+      intro h
+      have hall := (odoInc_none hb).mp h
+      have hv := odoVal_all_last hn bs hall
+      omega
+    rcases he : odoInc n bs with _ | bs'
+    · exact absurd he hne
+    · rw [tickIter_succ_of he k]
+      have hval : odoVal n bs' = odoVal n bs + 1 := odoInc_val hb bs' he
+      have hb' : ∀ b ∈ bs', b < n := odoInc_bound hb bs' he
+      have hlen : bs'.length = bs.length := odoInc_length bs' he
+      have hlt' : odoVal n bs' + k < n ^ bs'.length := by rw [hval, hlen]; omega
+      rw [ih bs' hb' hlt', hval]
+      omega
+
+/-- `t` 个 tick 的总步数（沿 `odoInc` 路径逐 tick 累加）。 -/
+def tickSum (d n : ℕ) : ℕ → List ℕ → ℕ
+  | 0, _ => 0
+  | t + 1, bs => tickCost d n bs + tickSum d n t ((odoInc n bs).getD bs)
+
+/-- **总 tick**：从任意（每位 `< n`、值 `+ t < n^d`）状态连跑 `t` 次 tick，
+状态恰为 `tickIter`、缓冲恰多 `t` 个 `true`，步数恰为 `tickSum`。 -/
+theorem tick_carry {d n : ℕ} (hn : 2 ≤ n) (hd : 1 ≤ d) (O : List Bool → Bool) :
+    ∀ (t : ℕ) (bs : List ℕ) (buf : List Bool), (∀ b ∈ bs, b < n) →
+      odoVal n bs + t < n ^ bs.length →
+      (odoTM d).orun O (tickSum d n t bs) (tickCfgJ d n 0 bs buf) =
+        tickCfgJ d n 0 (tickIter n t bs) (buf ++ List.replicate t true) := by
+  intro t
+  induction t with
+  | zero =>
+    intro bs buf hb hlt
+    simp only [tickSum, tickIter_zero, List.replicate_zero, List.append_nil]
+    rfl
+  | succ k ih =>
+    intro bs buf hb hlt
+    have hne : odoInc n bs ≠ none := by
+      intro h
+      have hall := (odoInc_none hb).mp h
+      have hv := odoVal_all_last (by omega : 1 ≤ n) bs hall
+      omega
+    rcases he : odoInc n bs with _ | bs'
+    · exact absurd he hne
+    · have hb' : ∀ b ∈ bs', b < n := odoInc_bound hb bs' he
+      have hval : odoVal n bs' = odoVal n bs + 1 := odoInc_val hb bs' he
+      have hlen : bs'.length = bs.length := odoInc_length bs' he
+      have hlt' : odoVal n bs' + k < n ^ bs'.length := by rw [hval, hlen]; omega
+      have hsum : tickSum d n (k + 1) bs = tickCost d n bs + tickSum d n k bs' := by
+        simp only [tickSum, he, Option.getD_some]
+      rw [hsum]
+      conv_lhs => rw [OTM.orun_add]
+      rw [tick_one' hn hd O bs bs' buf hb he]
+      rw [tickIter_succ_of he k]
+      rw [ih bs' (buf ++ [true]) hb' hlt']
+      rw [List.append_assoc, List.singleton_append, ← List.replicate_succ]
+
+theorem tickSum_zero (d n : ℕ) (bs : List ℕ) : tickSum d n 0 bs = 0 := rfl
+
+theorem tickSum_succ (d n t : ℕ) (bs : List ℕ) :
+    tickSum d n (t + 1) bs = tickCost d n bs + tickSum d n t ((odoInc n bs).getD bs) := rfl
+
+/-- 单 tick 代价上界。 -/
+theorem tickCost_le {d n : ℕ} (hn : 1 ≤ n) :
+    ∀ (bs : List ℕ), (∀ b ∈ bs, b < n) →
+      tickCost d n bs ≤ bs.length * (4 * n + 4) + (2 * n + 2 * d + 6) := by
+  intro bs
+  induction bs with
+  | nil => intro _; simp only [tickCost]; omega
+  | cons b bs ih =>
+    intro hb
+    have hbn : b < n := hb b (List.mem_cons_self ..)
+    have hbs : ∀ y ∈ bs, y < n := fun y hy => hb y (List.mem_cons_of_mem b hy)
+    rw [tickCost]
+    by_cases hc : b + 1 < n
+    · rw [if_pos hc]
+      simp only [List.length_cons]
+      have h1 : b ≤ n - 1 := by omega
+      have h2 : (bs.length + 1) * (4 * n + 4) = bs.length * (4 * n + 4) + (4 * n + 4) := by ring
+      omega
+    · rw [if_neg hc]
+      simp only [List.length_cons]
+      have h1 := ih hbs
+      have h2 : (bs.length + 1) * (4 * n + 4) = bs.length * (4 * n + 4) + (4 * n + 4) := by ring
+      omega
+
+/-- 总 tick 步数上界。 -/
+theorem tickSum_le {d n : ℕ} (hn : 1 ≤ n) :
+    ∀ (t : ℕ) (bs : List ℕ), (∀ b ∈ bs, b < n) →
+      tickSum d n t bs ≤ t * (bs.length * (4 * n + 4) + (2 * n + 2 * d + 6)) := by
+  intro t
+  induction t with
+  | zero => intro bs _; rw [tickSum_zero]; exact Nat.zero_le _
+  | succ k ih =>
+    intro bs hb
+    rw [tickSum_succ]
+    have hb' : ∀ b ∈ (odoInc n bs).getD bs, b < n := by
+      rcases he : odoInc n bs with _ | bs'
+      · exact hb
+      · exact odoInc_bound hb bs' he
+    have hlen : ((odoInc n bs).getD bs).length = bs.length := by
+      rcases he : odoInc n bs with _ | bs'
+      · rfl
+      · show bs'.length = bs.length
+        rw [odoInc_length bs' he]
+    have h1 := tickCost_le (d := d) hn bs hb
+    have h2 := ih ((odoInc n bs).getD bs) hb'
+    rw [hlen] at h2
+    have h3 : (k + 1) * (bs.length * (4 * n + 4) + (2 * n + 2 * d + 6))
+        = k * (bs.length * (4 * n + 4) + (2 * n + 2 * d + 6))
+          + (bs.length * (4 * n + 4) + (2 * n + 2 * d + 6)) := by ring
+    rw [h3]
+    omega
+
 end PvsNP
