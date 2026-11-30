@@ -15,6 +15,7 @@ gate：`EXIT=0`（只编本文件）；axioms ⊆ `[propext, Classical.choice, Q
 | `mvErase_not_halted` | 末态 `4+b` 不是停机态 | propext, Quot.sound |
 | `mvErase_run_not_halted` | **出口不停机**：跑满步数后 still not halted（上层可续跑） | propext, Quot.sound |
 | `mvErase_end_stay` | 末态是静默态：`δ (4+b) g = (4+b, g, stay)`，多跑几步无副作用 | propext, choice, Quot.sound |
+| `meδ_fst_ne_accept` / `meδ_fst_ne_reject` | **`δ` 永不输出停机号**（`5+b`/`6+b`）：任何前缀都不会意外停机 | propext, Quot.sound |
 | `walkR_hw` / `blankR` / `walkL_hz` / `walkL_hw_pad` | 4 条走路引理 | propext, Quot.sound |
 | `phase1/phase2/phase3_pos/phase3_zero/phase4_pos/phase4_zero` | 四相分相引理（`m=0` 与 `m≥1` 各一套） | propext, Quot.sound |
 | `mvErase_run_0_0 … _3_1` | 6 条 `decide` 真跑（b,m ∈ {0,1,2,3}） | — |

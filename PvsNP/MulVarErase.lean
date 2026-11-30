@@ -121,6 +121,16 @@ theorem d_ph4_hz (b : ℕ) : (mvErase b).δ (3 + b) hz = (4 + b, hz, Dir.right) 
   have hne : hz ≠ hw := hz_ne_hw
   simp [mvErase, meδ, h0, h1, hc, hne]
 
+/-- `δ` 永不输出 `accept = 5+b`：机器跑动中不会意外停机。 -/
+theorem meδ_fst_ne_accept (b q : ℕ) (g : ΓH) : (meδ b q g).1 ≠ 5 + b := by
+  unfold meδ
+  split_ifs <;> simp <;> omega
+
+/-- `δ` 永不输出 `reject = 6+b`。 -/
+theorem meδ_fst_ne_reject (b q : ℕ) (g : ΓH) : (meδ b q g).1 ≠ 6 + b := by
+  unfold meδ
+  split_ifs <;> simp <;> omega
+
 /-! ## 3. 单步骨架 -/
 
 theorem step_cfH_me (b q : ℕ) (hq : q ≠ 5 + b) (hq' : q ≠ 6 + b)
