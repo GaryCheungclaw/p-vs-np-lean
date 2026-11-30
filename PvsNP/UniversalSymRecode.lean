@@ -473,6 +473,42 @@ theorem symRecode_run (w : ℕ) (e : Ent) (a : Sym6) (l rest : List Sym6)
   rw [runOne, stepRetDone]
   simp [List.append_assoc]
 
+
+/-- `enc6 (padU w n)` 的首格 = `phi true`，其余 = `(padU w n).tail` 的像。 -/
+theorem enc6_padU_cons (w n : ℕ) :
+    enc6 (padU w n) = phi true :: ((padU w n).tail.map phi) := by
+  rw [show padU w n
+      = true :: (List.replicate n true ++ List.replicate (w - (n + 1)) false)
+      from padU_cons w n]
+  simp [enc6]
+
+/-- `f6 ∘ some = phi`（`ent6b` 与 `enc6` 的对齐点）。 -/
+theorem comp_some_eq : (f6 ∘ some) = phi := by
+  funext b
+  rfl
+
+/-- `ent6b` 按五个 `w` 格字段展开（`dst / sym / dir / 0 / 0`）。 -/
+theorem ent6b_split (w : ℕ) (e : Ent) :
+    ent6b w e = enc6 (padU w e.dst) ++ enc6 (padU w e.sym) ++ enc6 (padU w e.dir)
+      ++ enc6 (padU w 0) ++ enc6 (padU w 0) := by
+  unfold ent6b ent5 padEnt enc6
+  simp only [List.map_append, List.map_map, comp_some_eq, List.append_assoc]
+
+/-- **`ent6b` 版主定理**（装配用）：头在入口块首格，读右邻格 `a`，把 `sym` 字段改成
+`enc6 (padU w (symIdx a))`，头回块首；`12w+4` 步。 -/
+theorem symRecode_ent6b (w : ℕ) (e : Ent) (a : Sym6) (l rest : List Sym6)
+    (hfit : EntFits w e) (hw : 4 ≤ w) (hav : symIdx a + 1 < w) :
+    (symRecode w).run (12 * w + 4)
+      ⟨(5 * w, 0), l, (ent6b w e).headD blankS, (ent6b w e).tailD [] ++ a :: rest⟩
+      = ⟨(0, 9), l, (ent6b w ⟨e.dst, symIdx a, e.dir⟩).headD blankS,
+          (ent6b w ⟨e.dst, symIdx a, e.dir⟩).tailD [] ++ a :: rest⟩ := by
+  rw [ent6b_split, ent6b_split]
+  rw [enc6_padU_cons (w := w) (n := e.dst)]
+  rw [enc6_padU_cons (w := w) (n := e.sym), enc6_padU_cons (w := w) (n := e.dir)]
+  simp only [List.headD_cons, List.tailD_cons, List.cons_append]
+  simpa only [List.append_assoc] using symRecode_run w e a l rest hfit hw hav
+
 end UnivSymRecode
 end PvsNP
+
 
