@@ -156,5 +156,86 @@ theorem hhalt_perQ {Qb QH QCT : Type} [DecidableEq Qb] [DecidableEq QH] [Decidab
       (p := SliceFamilyFront.frontSteps (coeffsOf q) hsteps ctsteps)
       (dom := fun _ => True) hfront trivial (s := s) hih
 
+/-! ## 4. 装配：`hspace`（逐 `q`，只剩 `hPsp` 一条槽）
+
+`hideal` 由 L90 `chainTM_space_le_normE_restricted`（吃 `Witness` + 数值）供给，
+`hih` 由 L80 `chainTM_ideal_halted_budget_restricted` 供给，
+`hCsp`/`hhalt` 是 §2/§3，剩下的**唯一**机器语义槽是前端空间 `hPsp`。 -/
+theorem hspace_normE_filled {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (q : ℕ[X]) (x : List Bool) {e : ℕ}
+    {hsteps ctsteps : ℕ → ℕ}
+    (hH : SliceFamilyFront.Station (Hof (coeffsOf q)) (fun n => SliceFamilyFront.oneEntry n)
+      (fun n => SliceFamilyFront.oneEntry (EvalPolyTM.polyEval (coeffsOf q) n)) hsteps)
+    (hCT : SliceFamilyFront.Station CT (fun m => SliceFamilyFront.oneEntry m)
+      (fun m => entryTape B l m) ctsteps)
+    (a : Bool) (as : List Bool) (htab : l.flatMap CodeBits.unary = a :: as) (hl : l ≠ [])
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    {b C E0 : ℕ}
+    (hb : b + 2 * q.eval x.length + 7 ≤ C * (q.eval x.length) ^ E0)
+    (W : Witness B b (q.eval x.length))
+    (hm : 1 ≤ q.eval x.length) (hn : 1 ≤ x.length) (he : 1 ≤ e)
+    (hPsp : ((SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT).run
+      (SliceFamilyFront.frontSteps (coeffsOf q) hsteps ctsteps x)
+      ((SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT).init x)).space ≤ x.length ^ e + e)
+    (T : ℕ) :
+    ∀ t ≤ T,
+      ((PvsNP.SliceFamilyPerQ.fullTM B l Hof CT q).run t
+        ((PvsNP.SliceFamilyPerQ.fullTM B l Hof CT q).init x)).space
+        ≤ x.length ^ (normE (coeffsOf q) (l.flatMap CodeBits.unary) + e + 1)
+          + (normE (coeffsOf q) (l.flatMap CodeBits.unary) + e + 1) := by
+  -- 步数上界：L90 / L80 受限版的显式预算
+  let Nq : ℕ := (q.eval x.length + 1) + (l.sum + l.length) + 1
+    + ((2 * (q.eval x.length) + 2) + 1 + (2 ^ (q.eval x.length) * (C * (q.eval x.length) ^ E0)))
+  -- `ChainFront`：由 `sliceChainFront` 机检（前端站 + `CT` 站）
+  have hfront : ChainFront B l (fun y => EvalPolyTM.polyEval (coeffsOf q) y.length)
+      (fun _ => True) (SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT)
+      (SliceFamilyFront.frontSteps (coeffsOf q) hsteps ctsteps) := by
+    simpa [PvsNP.SliceFamilyCoeffs.polyEval_coeffsOf] using
+      PvsNP.SliceFamilyFront.sliceChainFront B l (coeffsOf q) (Hof (coeffsOf q)) CT hH hCT
+  -- `hideal`：L90 链槽（`q.eval` 形 → 摊平到 `polyEval` 形）
+  have hideal : ∀ j ≤ Nq, ((chainTM B l.length).run j
+      ((chainTM B l.length).init
+        (encInput (EvalPolyTM.polyEval (coeffsOf q) x.length) (l.flatMap CodeBits.unary)
+          (List.replicate (EvalPolyTM.polyEval (coeffsOf q) x.length) false)))).space
+      ≤ x.length ^ normE (coeffsOf q) (l.flatMap CodeBits.unary)
+          + normE (coeffsOf q) (l.flatMap CodeBits.unary) := by
+    intro j hj
+    have h := PvsNP.SliceFamilyPerQ.chainTM_space_le_normE_restricted B (q.eval x.length) hm
+      l hl a as htab hblank hne hb W q x.length hn rfl j hj
+    simpa [PvsNP.SliceFamilyCoeffs.polyEval_coeffsOf] using h
+  -- `hih`：L80 理想停机
+  have hih : (chainTM B l.length).halted
+      ((chainTM B l.length).run Nq
+        ((chainTM B l.length).init
+          (encInput (EvalPolyTM.polyEval (coeffsOf q) x.length) (l.flatMap CodeBits.unary)
+            (List.replicate (EvalPolyTM.polyEval (coeffsOf q) x.length) false)))) := by
+    have h := PvsNP.SliceFamilyBC2.chainTM_ideal_halted_budget_restricted B (q.eval x.length) hm
+      l hl a as htab hblank hne hb W (s := Nq) le_rfl
+    simpa [PvsNP.SliceFamilyCoeffs.polyEval_coeffsOf] using h
+  -- 前端空间抬到 `n^(normE+e+1)`
+  have harith : x.length ^ e + e
+      ≤ x.length ^ (normE (coeffsOf q) (l.flatMap CodeBits.unary) + e + 1)
+        + (normE (coeffsOf q) (l.flatMap CodeBits.unary) + e + 1) :=
+    PvsNP.SliceFamilyV2.pow_add_le_pow_add he (by omega)
+  -- `s := Nq` 步内整链 ≤ `n^N + N`
+  have hbound := PvsNP.SliceFamilySpace.sliceMachineForAll_frontChain_space
+    B l Hof CT q x (s := Nq)
+    (Bsp := x.length ^ (normE (coeffsOf q) (l.flatMap CodeBits.unary) + e + 1)
+      + (normE (coeffsOf q) (l.flatMap CodeBits.unary) + e + 1))
+    hH hCT (le_trans hPsp harith)
+    (fun j hj => by
+      simpa only [PvsNP.SliceFamilyPerQ.handoffCfg] using
+        hCsp_perQ B l Hof CT q x (s := Nq) (e := e) hfront hideal he hPsp j hj)
+  exact PvsNP.SliceFamilySpace.space_all_steps_of_halted _ x hbound
+    (hhalt_perQ B l Hof CT q x (s := Nq) hfront hih) T
+
+/-! ## 5. 公理审计 -/
+
+#print axioms PvsNP.SliceFamilyCspHalt.hCsp_perQ
+#print axioms PvsNP.SliceFamilyCspHalt.hhalt_perQ
+#print axioms PvsNP.SliceFamilyCspHalt.hspace_normE_filled
+
 end SliceFamilyCspHalt
 end PvsNP
