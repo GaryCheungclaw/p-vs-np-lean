@@ -470,3 +470,8 @@ theorem runF_shape (c : ℕ) (cs' : List ℕ) (b : ℕ) (an : ℕ → ℕ) (L : 
 
 end MulVarPolyFinal2
 end PvsNP
+
+#print axioms PvsNP.MulVarPolyFinal2.blockSimFin_station_pad
+#print axioms PvsNP.MulVarPolyFinal2.hornerPoly_front_station
+#print axioms PvsNP.MulVarPolyFinal2.mvEraseFin_back_station
+#print axioms PvsNP.MulVarPolyFinal2.runF_shape
