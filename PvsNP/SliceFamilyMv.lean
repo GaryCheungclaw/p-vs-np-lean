@@ -539,6 +539,12 @@ theorem mv_s11 (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool
   rw [run_one]
   simp [TM.step, TM.halted, mvTM, TM.move]
 
+/-- `state 11`（左邻是闸 `Z`：a 令牌已用尽）：一步进收尾入口 `state 26`。 -/
+theorem mv_s11z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(11 : Fin Kmv), L, zz, R⟩ = ⟨(26 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
 /-- `state 12`：吃掉这个 `1` 令牌（写 `none`，右一步）。 -/
 theorem mv_s12 (L : List (Option Bool)) (h' : Option Bool) (t' : List (Option Bool)) :
     mvTM.run 1 ⟨(12 : Fin Kmv), L, oo, h' :: t'⟩ = ⟨(2 : Fin Kmv), none :: L, h', t'⟩ := by
@@ -1338,6 +1344,265 @@ theorem mv_copy_all (b P : ℕ) (L : List (Option Bool)) :
           simp [copyCost],
       TM.run_add, h1, h2]
     simp [List.replicate_succ, List.cons_append, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
+
+/-! ### 外环（`8 → 9 → 10 → 11 → 12 → 2 → 14 → (抄段) 8`）
+
+不变量（头在分隔 `Z`、`state 8`；`j` 个 a 令牌已耗、`m` 个还剩、积区 `j·b` 格）：
+`⟨8, none^j ++ 1^m ++ [Z], Z, 1^b ++ [Z] ++ 1^{j·b}⟩`。
+单轮：吃一个 a 令牌（`9/10/11/12/2`）→ 从 `14` 抄一遍 b 段（`mv_copy_all`）。
+当 `m = 1` 时吃令牌的路径直接落到 `state 26`（收尾入口）。
+-/
+
+/-- 外环单轮步数（`j` = 已耗令牌数；`j = 0` 走 `s9o`，`j ≥ 1` 走 `w9`）。 -/
+def roundCost (j b : ℕ) : ℕ := (if j = 0 then 6 else 2 * j + 6) + copyCost b (j * b)
+
+/-- 外环 `k` 轮总步数（从第 `j` 个令牌起算）。 -/
+def loopCost : ℕ → ℕ → ℕ → ℕ
+  | _, 0, _ => 0
+  | j, k + 1, b => roundCost j b + loopCost (j + 1) k b
+
+/-- 两侧块边界换形：`x^{j+1} ++ Y = x^j ++ x :: Y`。 -/
+theorem rep_succ_left {j : ℕ} (x : Option Bool) (Y : List (Option Bool)) :
+    List.replicate (j + 1) x ++ Y = List.replicate j x ++ x :: Y := by
+  induction j generalizing Y with
+  | zero => rfl
+  | succ j ih =>
+    conv_rhs => rw [List.replicate_succ, List.cons_append]
+    rw [show j + 1 + 1 = (j + 1) + 1 from rfl, List.replicate_succ, List.cons_append, ih]
+
+/-- 外环第 `0` 轮（还没耗过令牌；`m` = 剩余 `1` 数，`m ≥ 2`）：`6 + copyCost b 0` 步。 -/
+theorem mv_round0 (m b : ℕ) (hm : 2 ≤ m) :
+    mvTM.run (6 + copyCost b 0)
+      ⟨(8 : Fin Kmv), List.replicate m oo ++ [zz], zz, List.replicate b oo ++ zz :: []⟩
+      = ⟨(8 : Fin Kmv), List.replicate 1 none ++ (List.replicate (m - 1) oo ++ [zz]), zz,
+          List.replicate b oo ++ zz :: List.replicate b oo⟩ := by
+  have h1 : mvTM.run 1 ⟨(8 : Fin Kmv), List.replicate m oo ++ [zz], zz,
+        List.replicate b oo ++ zz :: []⟩
+      = ⟨(9 : Fin Kmv), List.replicate (m - 1) oo ++ [zz], oo,
+          zz :: (List.replicate b oo ++ zz :: [])⟩ := by
+    rw [rep_succ_cons (by omega : 1 ≤ m) oo [zz]]
+    exact mv_s8 oo _ _
+  have h2 : mvTM.run 1 ⟨(9 : Fin Kmv), List.replicate (m - 1) oo ++ [zz], oo,
+        zz :: (List.replicate b oo ++ zz :: [])⟩
+      = ⟨(10 : Fin Kmv), List.replicate (m - 1) oo ++ [zz], oo,
+          zz :: (List.replicate b oo ++ zz :: [])⟩ :=
+    mv_s9o _ _
+  have h3 : mvTM.run 1 ⟨(10 : Fin Kmv), List.replicate (m - 1) oo ++ [zz], oo,
+        zz :: (List.replicate b oo ++ zz :: [])⟩
+      = ⟨(11 : Fin Kmv), List.replicate (m - 1 - 1) oo ++ [zz], oo,
+          oo :: (zz :: (List.replicate b oo ++ zz :: []))⟩ := by
+    rw [rep_succ_cons (by omega : 1 ≤ m - 1) oo [zz]]
+    exact mv_s10 oo _ _
+  have h4 : mvTM.run 1 ⟨(11 : Fin Kmv), List.replicate (m - 1 - 1) oo ++ [zz], oo,
+        oo :: (zz :: (List.replicate b oo ++ zz :: []))⟩
+      = ⟨(12 : Fin Kmv), oo :: (List.replicate (m - 1 - 1) oo ++ [zz]), oo,
+          zz :: (List.replicate b oo ++ zz :: [])⟩ :=
+    mv_s11 _ oo _
+  have h5 : mvTM.run 1 ⟨(12 : Fin Kmv), oo :: (List.replicate (m - 1 - 1) oo ++ [zz]), oo,
+        zz :: (List.replicate b oo ++ zz :: [])⟩
+      = ⟨(2 : Fin Kmv), none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz])), zz,
+          List.replicate b oo ++ zz :: []⟩ :=
+    mv_s12 _ zz _
+  have h6 : mvTM.run 1 ⟨(2 : Fin Kmv), none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz])),
+        zz, List.replicate b oo ++ zz :: []⟩
+      = ⟨(14 : Fin Kmv), none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz])), zz,
+          List.replicate b oo ++ zz :: []⟩ :=
+    mv_s2z _ _
+  have h7 : mvTM.run (copyCost b 0) ⟨(14 : Fin Kmv),
+        none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz])), zz,
+        List.replicate b oo ++ zz :: []⟩
+      = ⟨(8 : Fin Kmv), none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz])), zz,
+          List.replicate b oo ++ zz :: List.replicate b oo⟩ := by
+    have h := mv_copy_all b 0 (none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz])))
+    rwa [List.replicate_zero, Nat.zero_add] at h
+  rw [show 6 + copyCost b 0 = 1 + (1 + (1 + (1 + (1 + (1 + copyCost b 0))))) by omega,
+    TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4, TM.run_add, h5,
+    TM.run_add, h6, h7]
+  rw [List.replicate_one, List.singleton_append, rep_succ_cons (by omega : 1 ≤ m - 1) oo [zz]]
+
+/-- 外环第 `j ≥ 1` 轮：`2j + 6 + copyCost b (j·b)` 步。 -/
+theorem mv_round (j m b : ℕ) (hj : 1 ≤ j) (hm : 2 ≤ m) :
+    mvTM.run (2 * j + 6 + copyCost b (j * b))
+      ⟨(8 : Fin Kmv), List.replicate j none ++ (List.replicate m oo ++ [zz]), zz,
+        List.replicate b oo ++ zz :: List.replicate (j * b) oo⟩
+      = ⟨(8 : Fin Kmv), List.replicate (j + 1) none ++ (List.replicate (m - 1) oo ++ [zz]), zz,
+          List.replicate b oo ++ zz :: List.replicate ((j + 1) * b) oo⟩ := by
+  have h1 : mvTM.run 1 ⟨(8 : Fin Kmv),
+        List.replicate j none ++ (List.replicate m oo ++ [zz]), zz,
+        List.replicate b oo ++ zz :: List.replicate (j * b) oo⟩
+      = ⟨(9 : Fin Kmv), List.replicate (j - 1) none ++ (List.replicate m oo ++ [zz]), none,
+          zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo)⟩ := by
+    rw [rep_succ_cons hj none (List.replicate m oo ++ [zz])]
+    exact mv_s8 none _ _
+  have h2 : mvTM.run (j + 1) ⟨(9 : Fin Kmv),
+        List.replicate (j - 1) none ++ (List.replicate m oo ++ [zz]), none,
+        zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo)⟩
+      = ⟨(10 : Fin Kmv), List.replicate (m - 1) oo ++ [zz], oo,
+          List.replicate j none ++
+            (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo))⟩ := by
+    rw [rep_succ_cons (by omega : 1 ≤ m) oo [zz]]
+    exact mv_w9 j hj (List.replicate (m - 1) oo ++ [zz])
+      (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo))
+  have h3 : mvTM.run 1 ⟨(10 : Fin Kmv), List.replicate (m - 1) oo ++ [zz], oo,
+        List.replicate j none ++
+          (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo))⟩
+      = ⟨(11 : Fin Kmv), List.replicate (m - 1 - 1) oo ++ [zz], oo,
+          oo :: (List.replicate j none ++
+            (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo)))⟩ := by
+    rw [rep_succ_cons (by omega : 1 ≤ m - 1) oo [zz]]
+    exact mv_s10 oo _ _
+  have h4 : mvTM.run 1 ⟨(11 : Fin Kmv), List.replicate (m - 1 - 1) oo ++ [zz], oo,
+        oo :: (List.replicate j none ++
+          (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo)))⟩
+      = ⟨(12 : Fin Kmv), oo :: (List.replicate (m - 1 - 1) oo ++ [zz]), oo,
+          List.replicate j none ++
+            (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo))⟩ :=
+    mv_s11 _ oo _
+  have h5 : mvTM.run 1 ⟨(12 : Fin Kmv), oo :: (List.replicate (m - 1 - 1) oo ++ [zz]), oo,
+        List.replicate j none ++
+          (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo))⟩
+      = ⟨(2 : Fin Kmv), none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz])), none,
+          List.replicate (j - 1) none ++
+            (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo))⟩ := by
+    rw [rep_succ_cons hj none
+      (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo))]
+    exact mv_s12 _ none _
+  have h6 : mvTM.run (j + 1) ⟨(2 : Fin Kmv),
+        none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz])), none,
+        List.replicate (j - 1) none ++
+          (zz :: (List.replicate b oo ++ zz :: List.replicate (j * b) oo))⟩
+      = ⟨(14 : Fin Kmv),
+          List.replicate j none ++ (none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz]))),
+          zz, List.replicate b oo ++ zz :: List.replicate (j * b) oo⟩ :=
+    mv_w2 j hj _ (List.replicate b oo ++ zz :: List.replicate (j * b) oo)
+  have h7 : mvTM.run (copyCost b (j * b)) ⟨(14 : Fin Kmv),
+        List.replicate j none ++ (none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz]))), zz,
+        List.replicate b oo ++ zz :: List.replicate (j * b) oo⟩
+      = ⟨(8 : Fin Kmv),
+          List.replicate j none ++ (none :: (oo :: (List.replicate (m - 1 - 1) oo ++ [zz]))), zz,
+          List.replicate b oo ++ zz :: List.replicate (j * b + b) oo⟩ :=
+    mv_copy_all b (j * b) _
+  rw [show 2 * j + 6 + copyCost b (j * b)
+      = 1 + ((j + 1) + (1 + (1 + (1 + ((j + 1) + copyCost b (j * b)))))) by omega,
+    TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4, TM.run_add, h5,
+    TM.run_add, h6, h7]
+  rw [rep_succ_left none (List.replicate (m - 1) oo ++ [zz]),
+    rep_succ_cons (by omega : 1 ≤ m - 1) oo [zz], Nat.succ_mul]
+
+/-- 外环 `k` 轮串接（`j` 起手，`m ≥ k + 1`）。 -/
+theorem mv_loop (b : ℕ) :
+    ∀ (j m k : ℕ), k + 1 ≤ m →
+      mvTM.run (loopCost j k b)
+        ⟨(8 : Fin Kmv), List.replicate j none ++ (List.replicate m oo ++ [zz]), zz,
+          List.replicate b oo ++ zz :: List.replicate (j * b) oo⟩
+        = ⟨(8 : Fin Kmv), List.replicate (j + k) none ++ (List.replicate (m - k) oo ++ [zz]),
+            zz, List.replicate b oo ++ zz :: List.replicate ((j + k) * b) oo⟩ := by
+  intro j m k
+  induction k generalizing j m with
+  | zero =>
+    intro _
+    simp [loopCost]
+  | succ k ih =>
+    intro h
+    have hstep : mvTM.run (roundCost j b) ⟨(8 : Fin Kmv),
+          List.replicate j none ++ (List.replicate m oo ++ [zz]), zz,
+          List.replicate b oo ++ zz :: List.replicate (j * b) oo⟩
+        = ⟨(8 : Fin Kmv),
+            List.replicate (j + 1) none ++ (List.replicate (m - 1) oo ++ [zz]), zz,
+            List.replicate b oo ++ zz :: List.replicate ((j + 1) * b) oo⟩ := by
+      rcases j with _ | j'
+      · simpa [roundCost, List.replicate_one, Nat.zero_mul] using mv_round0 m b (by omega)
+      · simpa [roundCost] using mv_round (j' + 1) m b (by omega) (by omega)
+    have hrest := ih (j + 1) (m - 1) (by omega)
+    rw [show loopCost j (k + 1) b = roundCost j b + loopCost (j + 1) k b from rfl,
+      TM.run_add, hstep, hrest, show j + (k + 1) = (j + 1) + k by omega,
+      show m - (k + 1) = (m - 1) - k by omega]
+
+/-- 外环收口：`m = 1` 时吃最后一个令牌的路直落收尾入口 `state 26`（`a ≥ 1`，`a-1` 个已耗）。 -/
+theorem mv_handoff (a b : ℕ) (ha : 1 ≤ a) :
+    mvTM.run (a + 3)
+      ⟨(8 : Fin Kmv), List.replicate (a - 1) none ++ (oo :: [zz]), zz,
+        List.replicate b oo ++ zz :: List.replicate ((a - 1) * b) oo⟩
+      = ⟨(26 : Fin Kmv), [], zz,
+          oo :: (List.replicate (a - 1) none ++
+            zz :: (List.replicate b oo ++ zz :: List.replicate ((a - 1) * b) oo))⟩ := by
+  obtain ⟨n, rfl⟩ : ∃ n, a = n + 1 := ⟨a - 1, by omega⟩
+  rw [show n + 1 - 1 = n from rfl, show n + 1 + 3 = n + 4 by omega]
+  rcases n with _ | n
+  · -- `a = 1`：`s8 → s9o → s10 → 26`
+    simp only [Nat.zero_mul, List.replicate_zero, List.nil_append]
+    have h1 : mvTM.run 1 ⟨(8 : Fin Kmv), oo :: [zz], zz,
+          List.replicate b oo ++ zz :: []⟩
+        = ⟨(9 : Fin Kmv), [zz], oo,
+            zz :: (List.replicate b oo ++ zz :: [])⟩ :=
+      mv_s8 oo [zz] _
+    have h2 : mvTM.run 1 ⟨(9 : Fin Kmv), [zz], oo,
+          zz :: (List.replicate b oo ++ zz :: [])⟩
+        = ⟨(10 : Fin Kmv), [zz], oo,
+            zz :: (List.replicate b oo ++ zz :: [])⟩ :=
+      mv_s9o _ _
+    have h3 : mvTM.run 1 ⟨(10 : Fin Kmv), [zz], oo,
+          zz :: (List.replicate b oo ++ zz :: [])⟩
+        = ⟨(11 : Fin Kmv), [], zz,
+            oo :: (zz :: (List.replicate b oo ++ zz :: []))⟩ :=
+      mv_s10 zz [] _
+    have h4 : mvTM.run 1 ⟨(11 : Fin Kmv), [], zz,
+          oo :: (zz :: (List.replicate b oo ++ zz :: []))⟩
+        = ⟨(26 : Fin Kmv), [], zz,
+            oo :: (zz :: (List.replicate b oo ++ zz :: []))⟩ :=
+      mv_s11z [] _
+    rw [show 0 + 4 = 1 + (1 + (1 + 1)) by omega, TM.run_add, h1, TM.run_add, h2,
+      TM.run_add, h3, h4]
+  · -- `a ≥ 2`：`s8 → w9(a-1) → s10 → 26`
+    have h1 : mvTM.run 1 ⟨(8 : Fin Kmv), List.replicate (n + 1) none ++ (oo :: [zz]), zz,
+          List.replicate b oo ++ zz :: List.replicate ((n + 1) * b) oo⟩
+        = ⟨(9 : Fin Kmv), List.replicate n none ++ (oo :: [zz]), none,
+            zz :: (List.replicate b oo ++ zz :: List.replicate ((n + 1) * b) oo)⟩ := by
+      rw [show List.replicate (n + 1) none = none :: List.replicate n none from rfl,
+        List.cons_append]
+      exact mv_s8 none _ _
+    have h2 : mvTM.run (n + 2) ⟨(9 : Fin Kmv), List.replicate n none ++ (oo :: [zz]), none,
+          zz :: (List.replicate b oo ++ zz :: List.replicate ((n + 1) * b) oo)⟩
+        = ⟨(10 : Fin Kmv), [zz], oo,
+            List.replicate (n + 1) none ++
+              (zz :: (List.replicate b oo ++ zz :: List.replicate ((n + 1) * b) oo))⟩ :=
+      mv_w9 (n + 1) (by omega) [zz]
+        (zz :: (List.replicate b oo ++ zz :: List.replicate ((n + 1) * b) oo))
+    have h3 : mvTM.run 1 ⟨(10 : Fin Kmv), [zz], oo,
+          List.replicate (n + 1) none ++
+            (zz :: (List.replicate b oo ++ zz :: List.replicate ((n + 1) * b) oo))⟩
+        = ⟨(11 : Fin Kmv), [], zz,
+            oo :: (List.replicate (n + 1) none ++
+              (zz :: (List.replicate b oo ++ zz :: List.replicate ((n + 1) * b) oo)))⟩ :=
+      mv_s10 zz [] _
+    have h4 : mvTM.run 1 ⟨(11 : Fin Kmv), [], zz,
+          oo :: (List.replicate (n + 1) none ++
+            (zz :: (List.replicate b oo ++ zz :: List.replicate ((n + 1) * b) oo)))⟩
+        = ⟨(26 : Fin Kmv), [], zz,
+            oo :: (List.replicate (n + 1) none ++
+              (zz :: (List.replicate b oo ++ zz :: List.replicate ((n + 1) * b) oo)))⟩ :=
+      mv_s11z [] _
+    rw [show n + 1 + 4 = 1 + ((n + 2) + (1 + 1)) by omega, TM.run_add, h1, TM.run_add, h2,
+      TM.run_add, h3, h4]
+
+/-- 外环整段：`8 → 26`（收尾入口），`loopCost 0 (a-1) b + (a+3)` 步（`a ≥ 1`）。 -/
+theorem mv_outer (a b : ℕ) (ha : 1 ≤ a) :
+    mvTM.run (loopCost 0 (a - 1) b + (a + 3))
+      ⟨(8 : Fin Kmv), List.replicate a oo ++ [zz], zz, List.replicate b oo ++ zz :: []⟩
+      = ⟨(26 : Fin Kmv), [], zz,
+          oo :: (List.replicate (a - 1) none ++
+            zz :: (List.replicate b oo ++ zz :: List.replicate ((a - 1) * b) oo))⟩ := by
+  have h1 : mvTM.run (loopCost 0 (a - 1) b)
+        ⟨(8 : Fin Kmv), List.replicate a oo ++ [zz], zz, List.replicate b oo ++ zz :: []⟩
+      = ⟨(8 : Fin Kmv), List.replicate (a - 1) none ++ (oo :: [zz]), zz,
+          List.replicate b oo ++ zz :: List.replicate ((a - 1) * b) oo⟩ := by
+    have h := mv_loop b 0 a (a - 1)
+      (le_of_eq (Nat.sub_add_cancel (by omega : 1 ≤ a)))
+    have hsub : a - (a - 1) = 1 := Nat.sub_sub_self ha
+    rw [hsub, Nat.zero_add, Nat.zero_mul, List.replicate_zero] at h
+    simpa using h
+  have h2 := mv_handoff a b ha
+  rw [TM.run_add, h1, h2]
 
 /-! ### 收尾段（`26`–`38`）
 
