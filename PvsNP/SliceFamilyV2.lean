@@ -36,7 +36,8 @@
 2. `hideal`：理想入口整链 ≤ `|x|^dT5 + dT5`
    —— **可直接由 L76 `chainTM_space_le_dT5'` 填**（需 `hacc`/`k₀`/`hbody`/`hsafe` 等语义见证，
    即「`B` 是多项式判定器」那条线）；本文件只当接口收；
-3. `hih`：理想入口整链在 `s` 步内已停机
+3. `hih`：理想入口整链在 `sfun q x` 步内已停机（`sfun` 是 `q,x` 的函数：步数预算随
+   `q.eval |x|` 增长，**不能**用一个全局常数，否则 `hih` 对泛 `q` 必假）
    —— **可直接由 L76 `chainTM_ideal_halted_budget'` 填**（同一套语义见证 + 数值 `hs`）。
 
 **数值**：`1 ≤ e`、`T5.dT5 + e + 3 ≤ d`。
@@ -290,7 +291,7 @@ theorem sliceFamilyCorrect_v2
     (hbr : ∀ (W : Language), W ∈ OracleP A →
       ∀ (m : ℕ) (y : List Bool), y.length = m → (SliceFamilyLang.RejB B y ↔ y ∈ W))
     (b : ℕ → ℕ) (hclean : ∀ m : ℕ, PvsNP.EnumLoop.CleanHaltsPTB B m (b m) 1)
-    {s e : ℕ}
+    (sfun : ℕ[X] → List Bool → ℕ) {e : ℕ}
     (he : 1 ≤ e)
     -- 槽 1：泛 `q` 前端空间（`+e` 形）
     (hPsp : ∀ (q : ℕ[X]) (x : List Bool), 1 ≤ q.eval x.length →
@@ -299,7 +300,7 @@ theorem sliceFamilyCorrect_v2
         ((frontTM (Hof (coeffsOf q)) CT).init x)).space ≤ x.length ^ e + e)
     -- 槽 2：理想入口整链空间（L76 `chainTM_space_le_dT5'` 可填）
     (hideal : ∀ (q : ℕ[X]) (x : List Bool), 1 ≤ q.eval x.length →
-      ∀ j ≤ s, ((EnumChain.chainTM B l.length).run j
+      ∀ j ≤ sfun q x, ((EnumChain.chainTM B l.length).run j
         ((EnumChain.chainTM B l.length).init
           (encInput (q.eval x.length) (l.flatMap CodeBits.unary)
             (List.replicate (q.eval x.length) false)))).space
@@ -307,7 +308,7 @@ theorem sliceFamilyCorrect_v2
     -- 槽 3：理想入口整链停机（L76 `chainTM_ideal_halted_budget'` 可填）
     (hih : ∀ (q : ℕ[X]) (x : List Bool), 1 ≤ q.eval x.length →
       (EnumChain.chainTM B l.length).halted
-        ((EnumChain.chainTM B l.length).run s
+        ((EnumChain.chainTM B l.length).run (sfun q x)
           ((EnumChain.chainTM B l.length).init
             (encInput (q.eval x.length) (l.flatMap CodeBits.unary)
               (List.replicate (q.eval x.length) false)))))
@@ -353,7 +354,7 @@ theorem sliceFamilyCorrect_v2
         ((frontTM (Hof (coeffsOf q)) CT).init x)).space ≤ x.length ^ F + F :=
       le_trans (hPsp q x hm) (pow_add_le_pow_add he (by omega))
     -- 槽 2+3 → `hCsp`（§3 桥）
-    have hCspF : ∀ j ≤ s, ((EnumChain.chainTM B l.length).run j
+    have hCspF : ∀ j ≤ sfun q x, ((EnumChain.chainTM B l.length).run j
       (⟨(EnumChain.chainTM B l.length).start,
         ((frontTM (Hof (coeffsOf q)) CT).run
           (frontSteps (coeffsOf q) (hsteps (coeffsOf q)) ctsteps x)
@@ -368,20 +369,20 @@ theorem sliceFamilyCorrect_v2
       have hnum : (x.length ^ T5.dT5 + T5.dT5) + (x.length ^ e + e) ≤ x.length ^ F + F :=
         pow_add_pow_add_le (by have := T5.two_le_dT5; omega) he (by omega)
       simpa [hfront] using chainTM_hCsp_pad (B := B) (l := l) hfront (x := x) trivial
-        (s := s) (e := e) (Bsp0 := x.length ^ T5.dT5 + T5.dT5) (E := F)
+        (s := sfun q x) (e := e) (Bsp0 := x.length ^ T5.dT5 + T5.dT5) (E := F)
         (fun j hj => hideal q x hm j hj) (hPsp q x hm) hnum
     -- 槽 3 → `hhalt`（§2 桥）
     have hhaltF : (((frontTM (Hof (coeffsOf q)) CT).seq
         (EnumChain.chainTM B l.length)).halted
       ((((frontTM (Hof (coeffsOf q)) CT).seq (EnumChain.chainTM B l.length)).run
-        (frontSteps (coeffsOf q) (hsteps (coeffsOf q)) ctsteps x + 1 + s)
+        (frontSteps (coeffsOf q) (hsteps (coeffsOf q)) ctsteps x + 1 + sfun q x)
         (((frontTM (Hof (coeffsOf q)) CT).seq (EnumChain.chainTM B l.length)).init x)))) := by
       simpa using seq_chain_halted_of_ideal (B := B) (l := l)
         (mOf := fun y => q.eval y.length) (P := frontTM (Hof (coeffsOf q)) CT)
         (p := frontSteps (coeffsOf q) (hsteps (coeffsOf q)) ctsteps)
-        (dom := fun _ => True) hfront trivial (s := s) (hih q x hm)
+        (dom := fun _ => True) hfront trivial (s := sfun q x) (hih q x hm)
     -- 组装：§4
-    have hmain := sliceMachineForAll_space_all_pad B l Hof CT q x (s := s) (e := F) (D := d)
+    have hmain := sliceMachineForAll_space_all_pad B l Hof CT q x (s := sfun q x) (e := F) (D := d)
       (hH (coeffsOf q)) hCT hPspF hCspF (by omega) (by omega) hhaltF
       ((sliceMachineForAll B l Hof CT d q).T x.length)
     exact hmain t ht
