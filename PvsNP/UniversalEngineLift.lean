@@ -148,5 +148,170 @@ theorem deltaEngine6_run_proj_seven {k w : ℕ} (U : TM (Fin k) (Fin 3))
       = (UnivDelta.deltaEngineTM U w).run (7 * w + 3) (proj6 c) :=
   deltaEngine6_run_proj U (7 * w + 3) c
 
+/-! ## §3 窗口判据：头不进锚 ⇒ 锚计数守恒（符号级，不算下标）
+
+引擎 `deltaEngine6` 的写入**恒为 `f6` 的像**（`mapTM` 的定义，`rfl`），而 `f6` 的像不含
+`mkA`/`mkB`。所以「状态不写锚」**不是假设、是定理**；唯一需要的外部前提是
+「执行期间头从不踩在锚上」——一个只读 `.head` 的符号级条件（`CntA_run_eq` 那套）。 -/
+
+/-- 带子上「是锚（`mkA` 或 `mkB`）」的个数。 -/
+def cntAnch : List Sym6 → ℕ
+  | [] => 0
+  | x :: xs => (if x = mkA ∨ x = mkB then 1 else 0) + cntAnch xs
+
+theorem cntAnch_nil : cntAnch [] = 0 := rfl
+
+theorem cntAnch_cons (x : Sym6) (xs : List Sym6) :
+    cntAnch (x :: xs) = (if x = mkA ∨ x = mkB then 1 else 0) + cntAnch xs := rfl
+
+theorem cntAnch_append (A B : List Sym6) : cntAnch (A ++ B) = cntAnch A + cntAnch B := by
+  induction A with
+  | nil => simp [cntAnch]
+  | cons x xs ih =>
+    rw [List.cons_append, cntAnch_cons, cntAnch_cons, ih]
+    omega
+
+theorem cntAnch_single (x : Sym6) :
+    cntAnch [x] = (if x = mkA ∨ x = mkB then 1 else 0) := by
+  rw [cntAnch_cons, cntAnch_nil, Nat.add_zero]
+
+/-- 同位置换：两个符号「同为锚或同不为锚」⇒ 计数不变。 -/
+theorem cntAnch_eq_of_iff (X : List Sym6) (a a' : Sym6) (r : List Sym6)
+    (h : (a' = mkA ∨ a' = mkB) ↔ (a = mkA ∨ a = mkB)) :
+    cntAnch (X ++ a' :: r) = cntAnch (X ++ a :: r) := by
+  rw [cntAnch_append, cntAnch_append, cntAnch_cons, cntAnch_cons]
+  congr 1
+  by_cases ha : a = mkA ∨ a = mkB
+  · rw [if_pos ha, if_pos (h.mpr ha)]
+  · rw [if_neg ha, if_neg (fun hh => ha (h.mp hh))]
+
+/-- `move` 后摊平带子的锚数（`M.blank` 非锚）。 -/
+theorem cntAnch_tapeOf_move {Q : Type} (M : TM Q Sym6) (hbA : M.blank ≠ mkA)
+    (hbB : M.blank ≠ mkB) (s : Q) (l : List Sym6) (a : Sym6) (r : List Sym6) (dd : Dir) :
+    cntAnch (PvsNP.UnivFinS4.tapeOf (TM.move (M := M) s l a r dd))
+      = cntAnch (l.reverse ++ a :: r) := by
+  cases dd with
+  | stay => rfl
+  | left =>
+    cases l with
+    | nil =>
+      show cntAnch (M.blank :: (a :: r)) = cntAnch (a :: r)
+      rw [cntAnch_cons, if_neg (by
+        intro h
+        rcases h with h | h
+        · exact hbA h
+        · exact hbB h), Nat.zero_add]
+    | cons e l' =>
+      simp only [TM.move, PvsNP.UnivFinS4.tapeOf, List.reverse_cons, List.singleton_append,
+        List.append_assoc]
+  | right =>
+    cases r with
+    | nil =>
+      simp [TM.move, PvsNP.UnivFinS4.tapeOf, List.reverse_cons, cntAnch_append, cntAnch_single,
+        cntAnch_cons, hbA, hbB, List.append_assoc]
+    | cons e r' =>
+      simp only [TM.move, PvsNP.UnivFinS4.tapeOf, List.reverse_cons, List.singleton_append,
+        List.append_assoc]
+
+/-- 配置摊平后锚的个数。 -/
+def CntAnch {Q : Type} (c : Cfg Q Sym6) : ℕ := cntAnch (PvsNP.UnivFinS4.tapeOf c)
+
+/-- **★ 一步的锚计数守恒**：空白非锚、写入非锚、且头当下不在锚上 ⇒ 锚数不变。 -/
+theorem CntAnch_step_eq {Q : Type} [DecidableEq Q] (M : TM Q Sym6)
+    (hbA : M.blank ≠ mkA) (hbB : M.blank ≠ mkB)
+    (hwA : ∀ q a, (M.δ q a).2.1 ≠ mkA) (hwB : ∀ q a, (M.δ q a).2.1 ≠ mkB)
+    (c : Cfg Q Sym6) (hA : c.head ≠ mkA) (hB : c.head ≠ mkB) :
+    CntAnch (M.step c) = CntAnch c := by
+  obtain ⟨st, l, a, r⟩ := c
+  by_cases h : M.halted ⟨st, l, a, r⟩
+  · rw [TM.step_of_halted _ h]
+  · cases hδ : M.δ st a with
+    | mk s' p =>
+      obtain ⟨a', dd⟩ := p
+      have hstep : M.step ⟨st, l, a, r⟩ = TM.move (M := M) s' l a' r dd := by
+        rw [TM.step, if_neg h, hδ]
+      have ha' : a' = (M.δ st a).2.1 := by rw [hδ]
+      rw [hstep]
+      simp only [CntAnch]
+      rw [cntAnch_tapeOf_move M hbA hbB s' l a' r dd]
+      show cntAnch (l.reverse ++ a' :: r) = cntAnch (l.reverse ++ a :: r)
+      exact cntAnch_eq_of_iff l.reverse a a' r (by
+        constructor
+        · intro h1
+          rcases h1 with h1 | h1
+          · rw [ha'] at h1; exact absurd h1 (hwA st a)
+          · rw [ha'] at h1; exact absurd h1 (hwB st a)
+        · intro h1
+          rcases h1 with h1 | h1
+          · exact absurd h1 hA
+          · exact absurd h1 hB)
+
+/-- **★ `run` 层锚计数守恒**：`n` 步内头从不踩在锚上 ⇒ 锚数不变。
+判据只看 `(run i c).head`，没有任何列表下标簿记。 -/
+theorem CntAnch_run_eq {Q : Type} [DecidableEq Q] (M : TM Q Sym6)
+    (hbA : M.blank ≠ mkA) (hbB : M.blank ≠ mkB)
+    (hwA : ∀ q a, (M.δ q a).2.1 ≠ mkA) (hwB : ∀ q a, (M.δ q a).2.1 ≠ mkB)
+    (n : ℕ) (c : Cfg Q Sym6)
+    (h : ∀ i < n, (M.run i c).head ≠ mkA ∧ (M.run i c).head ≠ mkB) :
+    CntAnch (M.run n c) = CntAnch c := by
+  induction n generalizing c with
+  | zero => rfl
+  | succ n ih =>
+    show CntAnch (M.run n (M.step c)) = CntAnch c
+    have h0 := h 0 (Nat.succ_pos n)
+    have htail : ∀ i < n,
+        (M.run i (M.step c)).head ≠ mkA ∧ (M.run i (M.step c)).head ≠ mkB := by
+      intro i hi
+      have hr : M.run i (M.step c) = M.run (i + 1) c := rfl
+      rw [hr]
+      exact h (i + 1) (Nat.succ_lt_succ hi)
+    rw [ih (M.step c) htail,
+      CntAnch_step_eq M hbA hbB hwA hwB c h0.1 h0.2]
+
+/-! ### 落到 `deltaEngine6` -/
+
+/-- `deltaEngine6` 的空白 = `f6 none`。 -/
+theorem deltaEngine6_blank_eq {k w : ℕ} (U : TM (Fin k) (Fin 3)) :
+    (deltaEngine6 U w).blank = f6 none := rfl
+
+theorem deltaEngine6_blank_ne_mkA {k w : ℕ} (U : TM (Fin k) (Fin 3)) :
+    (deltaEngine6 U w).blank ≠ mkA := by
+  rw [deltaEngine6_blank_eq]
+  exact f6_ne_mkA none
+
+theorem deltaEngine6_blank_ne_mkB {k w : ℕ} (U : TM (Fin k) (Fin 3)) :
+    (deltaEngine6 U w).blank ≠ mkB := by
+  rw [deltaEngine6_blank_eq]
+  exact f6_ne_mkB none
+
+/-- `deltaEngine6` 的写回值恒为 `f6` 的像（故永不是锚）。 -/
+theorem deltaEngine6_delta_snd {k w : ℕ} (U : TM (Fin k) (Fin 3))
+    (q : UnivDelta.DSt k) (a : Sym6) :
+    ((deltaEngine6 U w).δ q a).2.1
+      = f6 ((UnivDelta.deltaEngineTM U w).δ q (dec6 a)).2.1 := rfl
+
+theorem deltaEngine6_delta_ne_mkA {k w : ℕ} (U : TM (Fin k) (Fin 3))
+    (q : UnivDelta.DSt k) (a : Sym6) :
+    ((deltaEngine6 U w).δ q a).2.1 ≠ mkA := by
+  rw [deltaEngine6_delta_snd]
+  exact f6_ne_mkA _
+
+theorem deltaEngine6_delta_ne_mkB {k w : ℕ} (U : TM (Fin k) (Fin 3))
+    (q : UnivDelta.DSt k) (a : Sym6) :
+    ((deltaEngine6 U w).δ q a).2.1 ≠ mkB := by
+  rw [deltaEngine6_delta_snd]
+  exact f6_ne_mkB _
+
+/-- ★ **`deltaEngine6` 的窗口判据（`7w+3` 步）**：
+若整段执行期间头从不踩在锚上，则锚计数守恒。这是 §2 的投影同态能安全搬运到锚世界的条件。 -/
+theorem deltaEngine6_CntAnch_run_eq {k w : ℕ} (U : TM (Fin k) (Fin 3))
+    (c : Cfg (UnivDelta.DSt k) Sym6)
+    (h : ∀ i < 7 * w + 3,
+        ((deltaEngine6 U w).run i c).head ≠ mkA ∧ ((deltaEngine6 U w).run i c).head ≠ mkB) :
+    CntAnch ((deltaEngine6 U w).run (7 * w + 3) c) = CntAnch c :=
+  CntAnch_run_eq (deltaEngine6 U w) (deltaEngine6_blank_ne_mkA U)
+    (deltaEngine6_blank_ne_mkB U) (fun q a => deltaEngine6_delta_ne_mkA U q a)
+    (fun q a => deltaEngine6_delta_ne_mkB U q a) (7 * w + 3) c h
+
 end UnivEngineLift
 end PvsNP
