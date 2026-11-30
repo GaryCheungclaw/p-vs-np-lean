@@ -84,3 +84,50 @@ fl i↦7+L+i, hk↦7+2L, acc↦8+2L, rej↦9+2L`（`ctToFin` 已实现；单射/
      （模板看 `ChainFrontUnary.lean` 的 `rewrite_run`/`return_run`）。
 - 接 `sliceChainFront`：`Station ctTM (fun m => oneEntry m) (fun m => entryTape B l m) ctSteps`，
   `ctSteps m := 3*m*m + 2*m*L + 8*m + 4*L + 6`（§4；`L = (tabOf l).length`，需 `0 < L`，即 `l ≠ []`，这是 `sliceChainFront` 的既有前提）。
+
+---
+
+## 7. 收口进度（L56d，2026-11-30 上午）
+
+`lake env lean PvsNP/SliceFamilyCT.lean` → **EXIT=0**（全绿，无 sorry）。
+
+### 已完成（全部可复用、已提交）
+| 引理 | 结论（关键形状） |
+|---|---|
+| `phase0` | `run (2m+2L+3) (startCfg m) = cfgLoop m 0` |
+| `rw2_phase` | `run (2+(m+L)) (cfgLoop m k) = ⟨l0, Zeros (k+L-1) ++ (Ones (m-k) ++ (F :: Ones k ++ [none])), F, [F]⟩`（`k<m`） |
+| `l0_phase` | `run (N+1) ⟨l0, Zeros N ++ T :: l, F, r⟩ = ⟨l0, l, T, Zeros (N+1) ++ r⟩` |
+| `l1_phase` | `run (M+2) ⟨l1, Ones M ++ F :: l, T, r⟩ = ⟨gl, T :: l, T, Ones M ++ r⟩` |
+| `l1_last` | `run 2 ⟨l1, l, F, b :: r⟩ = ⟨rw, T :: l, F, r⟩` |
+| `l1_gl` | `run (M+3) ⟨l1, Ones M ++ (F :: l), T, T :: r⟩ = ⟨rw, T :: l, F, Ones M ++ (T :: r)⟩` |
+| `return_phase` | `run (m+L+2) ⟨l0, Zeros (k+L-1) ++ (Ones (m-k) ++ (F :: Ones k ++ [none])), F, [F]⟩ = cfgLoop m (k+1)`（`k<m`，按 `m-k-1=0` 双分支） |
+| `iter_phase` | `run (2m+2L+4) (cfgLoop m k) = cfgLoop m (k+1)`（`k<m`） |
+| `loop_phase` | `∀ k ≤ m, run (k*(2m+2L+4)) (cfgLoop m 0) = cfgLoop m k` |
+| `loop_phase_full` | `run (m*(2m+2L+4)) (cfgLoop m 0) = cfgLoop m m` |
+| 工具 | `Zeros_add`、`Ones_Zeros_shape`、`Zeros_cons_append`、`Ones_cons_append`、`Zeros_cons`、`Ones_cons`、`rest_rev`、`run_one` |
+
+### `ctSteps` 已数值核对（`/tmp/ctsim.py`，逐字对拍）
+`ctSteps L m = 2m² + 2mL + 7m + 4L + 6`，与真机步数完全一致（L=1,m=0..3 → 10/21/36/55；L=2,m=1 → 27；L=3,m=3 → 75）。终态带子核对：`m=1,tab=[F] → "_1000"`（头在第一个 `1`，左文一格空白）。
+
+### 还差的四块（下一棒从这里接）
+1. **末相 `fl` 走带**：`cfgLoop m m = ⟨rw, Ones m ++ [none], F, F :: (Zeros (L-1) ++ Zeros m)⟩`（`hL` 给 `L≥1`）。
+   - `rw` 一步 → `⟨ck, F :: (Ones m ++ [none]), F, Zeros (L-1) ++ Zeros m⟩`
+   - `ck` 遇 `F` → `fl ⟨0,hL⟩`（δ_ck_false）
+   - **`fl_walk`**（待写，按 `L-1-i` 归纳）：
+     `run (L-1-i) ⟨fl ⟨i,hi⟩, l, some (tab.get ⟨i,hi⟩), Zeros (L-1-i) ++ R⟩ = ⟨fl ⟨L-1,·⟩, ((tab.map some).take i).reverse ++ l, some (tab.get ⟨L-1,·⟩), R⟩`
+   - `δ_fl_last` → `⟨hk, ((tab.map some).take (L-1)).reverse ++ (F :: (Ones m ++ [none])), some (tab.get ⟨L-1,·⟩), Zeros m⟩`
+   - **`hk_phase`**（待写）：`run (l.length+1) ⟨hk, l ++ [none], g, r⟩ = ⟨acc, [none], (l.reverse ++ (g::r)).head!, (l.reverse ++ (g::r)).tail⟩`，配 `∀ y ∈ l, y ≠ none`
+   - 末相步数合计 `1 + 1 + L + (m+L+1) = m+2L+3`（**注意**：核算 `hk` 的左表长度 = `(L-1)+1+m+1 = m+L+1`，实际步数请以真机对拍为准，m=2,L=1 末相 7 步）
+2. **`ctTM_run`**：`2m+2L+3` + `m*(2m+2L+4)` + `m+2L+3 = ctSteps`，接 `phase0 → loop_phase_full → final_phase`；
+   终点 `⟨acc, [none], (outOf tab m).head, (outOf tab m).right⟩`（`outOf` 的 head 是 `↑((contentOf tab m).head!)`，right = `(contentOf tab m).tail.map some`，可用 `up_*` 系列换形）。
+3. **`ctTM_space`**：`≤ 2m+L+2`，照 `SliceFamilyFrontSpace2.run_space_le_of_final`；末态 `space = 2m+L+2 = |out|+1`。
+4. **`ctTM_noHalt` + `ctStation`**：需按段给 partial 形状（`run j` 停在段中某态）+ `Station.safe` 的 `∀ j < p n` 级联（`acc` 只从 `hk`+none、`rej` 只从 `l0`/`l1`+none 进）。
+   `Station`：`In m = 1^m`、`Out m = entryTape B l m`、`p m = ctSteps (tab.length) m`、`exit` 用 `p=1,q=0`。
+
+### 踩过的坑（务必别再踩）
+- **`++` 左结合**：`A ++ B ++ C` = `(A++B)++C`，而 `x :: Y` 比 `++` 紧。所有涉及三段的形状都要**显式加括号**，否则 `rw` 匹配不上（本文件已在多处显式右嵌套）。
+- `simp [Ones, List.replicate_succ]` 会 **recursion depth 爆**；一律 `ONes_cons` / `Zeros_cons` + 显式 `rw`，`simp only [TM.move, blank_none]`。
+- `rw [← List.singleton_append]` 会重写**所有** cons，改用 `show` 定点。
+- `List.reverse_cons` 的参数名是 `a`/`as`（不是 `l`）。
+- 段的 LHS 必须与 h 结论**同一棵树**：先 `TM.run_add` 再按序 rw，别先改写段的输入（否则 `hl0` 之类匹配不上）。
+- `run 0 x` 不是 `rfl`（`0*X` 更不是），要 `rw [Nat.zero_mul]; rfl`。
