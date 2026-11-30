@@ -66,6 +66,7 @@ import PvsNP.RoundSystemReal
 import PvsNP.Reemit2H
 import PvsNP.ReemitSegsH
 import PvsNP.ReemitOrderH
+import PvsNP.RoundRegionReset
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -1520,3 +1521,483 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.ReemitOrderH.twoSegs_id_tape
 #print axioms PvsNP.ReemitOrderH.nineSegs_order
 #print axioms PvsNP.ReemitOrderH.segsTape_append
+
+-- ===== 以下由 scratch/audit_A.txt 合并（主会话，2026-11-29） =====
+-- ============================================================================
+-- A2 线登记行（2026-11-29，P33）：走头腿 WallHeadH + 一回合整机 RoundLoopFull
+-- 用法：贴进 Audit.lean 末尾（本文件不改 Audit.lean 本身）。
+-- 每行 = 定理名 + 一句话；`#print axioms` 行放在最后一段，可直接粘贴。
+-- 全部已 `lake env lean` 验过：零 error / 零 sorry / 零 admit。
+-- ============================================================================
+-- ── PvsNP/WallHeadH.lean（走头两条腿）──────────────────────────────────────
+-- PvsNP.WallHeadH.wh1_scan          -- ① 右扫：引用通用 walkHit，|P|+2 步撞到 hhd，不与 hhd 混写
+-- PvsNP.WallHeadH.wh1_dec_hz_aux    -- ① 解块体（hz 串相位）：左扫 hz^k，|Z|+1 步落到块的 ho 串首，且沿途不停机
+-- PvsNP.WallHeadH.wh1_dec_ho_aux    -- ① 解块体（ho 串相位）：左扫 ho^(a+1)，|Ho|+1 步落到 cell a 首格 hz，且沿途不停机
+-- PvsNP.WallHeadH.wh1_run           -- ① 主定理：墙 → 模拟区首格，nL+2W+2 步，出口=headcell a ++ cell b 的 mswap 入口带形
+-- PvsNP.WallHeadH.wh1_out_shape     -- ① 出口三元投影：left / head / right 逐项写清
+-- PvsNP.WallHeadH.wh1_tapeStr       -- ① 整条带子逐字不变：走头一字不写（只有 head 位置变）
+-- PvsNP.WallHeadH.wh1_noWrite       -- ① δ 层「不踩坏态」：wh1δ 任何一步都不改符号
+-- PvsNP.WallHeadH.simRegion_to_wall -- ② 模拟区首格 → 墙：引用既有 retWalk，nL+2 步，一字不写
+-- PvsNP.WallHeadH.wallSteps         -- ② 的步数闭式 nL+2（= retWalk 的 |A|+2）
+-- PvsNP.WallHeadH.wh1_demo          -- ① 的 decide 复验（W=4,a=0，10 步）
+-- PvsNP.WallHeadH.wh1_demo_raw      -- ① 同上，逐字写出带子（[hz,ho,hz,hz] → [ho,hz,hz]）
+-- PvsNP.WallHeadH.simRegion_to_wall_demo -- ② 的 decide 复验（retTM 2 步回墙）
+-- ── PvsNP/RoundLoopFull.lean（一回合整机 + k 圈）────────────────────────────
+-- PvsNP.RoundLoopFull.retLeg        -- ③ 回墙腿：RT.turn 起步 = s_turn 1 步 + retWalk nL+2 步（复合体交接落点）
+-- PvsNP.RoundLoopFull.mswapRet_run  -- 内层 mswap ▸ ret 整段（**无条件**）：2W+2 +1+ nL+3 步
+-- PvsNP.RoundLoopFull.swapRig_run   -- 整圈主定理：墙 → 墙，cell a ++ headcell b ↦ headcell a ++ cell b，2nL+4W+9 步
+-- PvsNP.RoundLoopFull.roundLoop_run -- k 圈迭代：吃 roundIterate_run 的 hR 槽位，K 圈后状态段滚到 stateIn (n+q-k) k k
+-- PvsNP.RoundLoopFull.rigSteps_eq   -- 整圈步数闭式：rigSteps W nL = 2·nL + 4W + 9
+-- PvsNP.RoundLoopFull.seq_noHalt_from -- 通用件：把两半的「沿途不停机」抬到 TM.seq 复合体上
+-- PvsNP.RoundLoopFull.swapRig_run_hnh -- 整圈主定理格语言版（**无条件**，2nL+4W+9 步）
+-- PvsNP.RoundLoopFull.swapRig_demo  -- 真机 decide 复验：W=2,a=b=0，真跑 17 步，[hz,ho,hhd,ho] → [hhd,ho,hz,ho]
+-- PvsNP.RoundLoopFull.swapRig_demo_cell -- 同上，格语言：cell 0 ++ headcell 0 ↦ headcell 0 ++ cell 0
+-- ── 可直接粘贴的 #print axioms 行 ───────────────────────────────────────────
+#print axioms PvsNP.WallHeadH.wh1_scan
+#print axioms PvsNP.WallHeadH.wh1_dec_hz_aux
+#print axioms PvsNP.WallHeadH.wh1_dec_ho_aux
+#print axioms PvsNP.WallHeadH.wh1_run
+#print axioms PvsNP.WallHeadH.wh1_tapeStr
+#print axioms PvsNP.WallHeadH.wh1_noWrite
+#print axioms PvsNP.WallHeadH.simRegion_to_wall
+#print axioms PvsNP.RoundLoopFull.retLeg
+#print axioms PvsNP.RoundLoopFull.mswapRet_run
+#print axioms PvsNP.RoundLoopFull.swapRig_run
+#print axioms PvsNP.RoundLoopFull.swapRig_run_hnh
+#print axioms PvsNP.RoundLoopFull.roundLoop_run
+#print axioms PvsNP.RoundLoopFull.seq_noHalt_from
+#print axioms PvsNP.RoundLoopFull.swapRig_demo
+#print axioms PvsNP.RoundLoopFull.swapRig_demo_cell
+-- ============================================================================
+-- A3 线登记行（2026-11-29，P33）：停表义务补完 + 标签回入口族
+-- ============================================================================
+-- ── PvsNP/WallHeadH.lean（逐相位不停机）──────────────────────────────────────
+-- PvsNP.WallHeadH.not_halted_run_le  -- 停机吸收：¬halted(run n) ⇒ ∀j≤n, ¬halted(run j)（一个端点够全程）
+-- PvsNP.WallHeadH.wh1_penult         -- wh1Steps-1 步后状态 = dec2（h1nh 的端点检查）
+-- PvsNP.WallHeadH.wh1_noHalt         -- **h1nh 成品**：i < wh1Steps ⇒ 状态 ≠ done ∧ ≠ bad
+-- PvsNP.WallHeadH.ms_penult          -- mswapSteps-1 步后状态 = 3（h2nh 的端点检查）
+-- PvsNP.WallHeadH.ms_noHalt          -- **h2nh 成品**：i < mswapSteps ⇒ 状态 ≠ 0 ∧ ≠ 4
+-- PvsNP.WallHeadH.retWalk_penult     -- walk 相位倒数一格：|A|+1 步后头到 hs、状态仍 walk
+-- PvsNP.WallHeadH.rt_penult          -- turn 起步 |A|+2 步后状态仍 walk（h3nh 的端点检查）
+-- PvsNP.WallHeadH.ret_noHalt         -- **h3nh 成品**：i < |A|+3 ⇒ 状态 ≠ done
+-- ── PvsNP/RoundLoopFull.lean（无条件化 + 标签回入口族）──────────────────────
+-- PvsNP.RoundLoopFull.mswapRet_noHalt -- 内层 mswap ▸ ret 全程 ≠ inr done（seq_noHalt_from 实例）
+-- PvsNP.RoundLoopFull.swapRig_noHalt  -- 整圈机全程 ≠ inr (inr done) 且 ≠ inl bad（给 loopTM 同步用）
+-- PvsNP.RoundLoopFull.swapRig_run_cell -- 整圈主定理（出口格语言 headcell a ++ cell b）
+-- PvsNP.RoundLoopFull.loopTM          -- 回合机：同表 + 1 条回标边（accept/reject 挪到不可达 inl bad）
+-- PvsNP.RoundLoopFull.loop_step_eq    -- 非接缝格局上 loopTM.step = swapRigTM.step
+-- PvsNP.RoundLoopFull.loop_eq_swapRig -- 接缝前 loopTM 与 swapRigTM 逐字同步
+-- PvsNP.RoundLoopFull.loopRound_swap  -- **一回合：标签回入口族**（入口 inr (inr done) → 同一标签，带子搬标记）
+-- PvsNP.RoundLoopFull.loopK_run       -- K 回合记账（costSum；每圈账由 loopRound_swap 供给）
+-- PvsNP.RoundLoopFull.loopRound_demo  -- decide 真机复验（W=2,a=b=0，18 步，入口标签=出口标签）
+#print axioms PvsNP.WallHeadH.not_halted_run_le
+#print axioms PvsNP.WallHeadH.wh1_noHalt
+#print axioms PvsNP.WallHeadH.ms_noHalt
+#print axioms PvsNP.WallHeadH.rt_penult
+#print axioms PvsNP.WallHeadH.ret_noHalt
+#print axioms PvsNP.RoundLoopFull.mswapRet_noHalt
+#print axioms PvsNP.RoundLoopFull.swapRig_run
+#print axioms PvsNP.RoundLoopFull.swapRig_run_cell
+#print axioms PvsNP.RoundLoopFull.swapRig_noHalt
+#print axioms PvsNP.RoundLoopFull.loopRound_swap
+#print axioms PvsNP.RoundLoopFull.loopK_run
+#print axioms PvsNP.RoundLoopFull.loopRound_demo
+-- ============================================================================
+-- A4 线登记行（2026-11-29，P33）：区域复位机 RoundRegionReset
+-- 文件：PvsNP/RoundRegionReset.lean（只 lake env lean 验过：零 error/零 sorry/零 admit）
+-- ============================================================================
+-- PvsNP.RoundRegionReset.rstTM            -- 9 态复位机：headcell a ++ cell b ↦ cell a ++ headcell b（W/a/b 不进状态）
+-- PvsNP.RoundRegionReset.reset_run        -- ① 主定理（逐字搬区，头回墙 hs、左带 L 不变）
+-- PvsNP.RoundRegionReset.reset_out_shape  -- ①′ 出口带形
+-- PvsNP.RoundRegionReset.reset_noWrite    -- ①″ 复位机不写任何新符号（只抹旧标记、补新标记）
+-- PvsNP.RoundRegionReset.rst_noHalt       -- ② 全程不停机（rstSteps 之内状态 ≠ fin/≠ bad）
+-- PvsNP.RoundRegionReset.reset_noHalt     -- ②′ 对外名
+-- PvsNP.RoundRegionReset.reset_space      -- ③ 空间中性
+-- PvsNP.RoundRegionReset.reset_demo       -- ④ W=2 的 decide 小实例（12 步真跑）
+-- PvsNP.RoundRegionReset.seqTripTM        -- ⑤ TM.seq 直连：swapRigTM.seq rstTM
+-- PvsNP.RoundRegionReset.seqTrip_run      -- ⑤′ 一圈：入口区逐字回到入口区，落 inr fin
+-- PvsNP.RoundRegionReset.loop2TM          -- ⑥ 单台接缝机（回合 accept → 复位起点；复位 accept → 回合起点）
+-- PvsNP.RoundRegionReset.trip2_run        -- ⑥′ 一圈真机：trip2Steps 步后带回入口形与入口标签
+-- PvsNP.RoundRegionReset.trip2Steps_eq    -- ⑥″ 步数闭式 4·nL + 6·W + 19
+-- PvsNP.RoundRegionReset.loopK_family_run -- ⑦ k 圈族版（右带 reg : ℕ → List ΓH 逐圈给）
+-- PvsNP.RoundRegionReset.loopK_trip2_run  -- ⑦′ K 圈真机：K·trip2Steps 步后带子逐字不动
+-- PvsNP.RoundRegionReset.loopK_trip2_family -- ⑦″ 族版实例
+-- PvsNP.RoundRegionReset.swapRig_nh       -- ⑧ 自带副本（本 checkout 的 RoundLoopFull.olean 落后于源码）
+#print axioms PvsNP.RoundRegionReset.reset_run
+#print axioms PvsNP.RoundRegionReset.reset_noHalt
+#print axioms PvsNP.RoundRegionReset.trip2_run
+#print axioms PvsNP.RoundRegionReset.loopK_family_run
+#print axioms PvsNP.RoundRegionReset.loopK_trip2_run
+#print axioms PvsNP.RoundRegionReset.seqTrip_run
+#print axioms PvsNP.RoundRegionReset.reset_demo
+
+
+-- ===== 以下由 scratch/audit_B.txt 合并（主会话，2026-11-29） =====
+-- ============================================================================
+-- B 线登记行（P33：ReemitSwapH + ReemitPermH）
+-- 用法：主会话把下面每行（去掉行首「-- 」）粘进 Audit.lean 的对应分组。
+-- 不改 Audit.lean 本身；本文件只是登记清单。
+-- ============================================================================
+-- --- PvsNP/ReemitSwapH.lean：把 LayoutSegH 的段交换接到「源区任意位置」 ---
+-- PvsNP.ReemitSwapH.dsegs —— 带前后定界的段表，与 segsTape 只差首尾各一个 hz
+-- PvsNP.ReemitSwapH.dsegs_shift —— dsegs ns = hz :: segsTape ns ++ [hz]（ns ≠ []）
+-- PvsNP.ReemitSwapH.dsegs_pair —— 段表里「位置 |L|、|L|+1」那两段的显式拆分
+-- PvsNP.ReemitSwapH.dsegs_mark —— dsegs L = (markLeft L).reverse ++ [hz]
+-- PvsNP.ReemitSwapH.dsegs_length —— |dsegs ns| = |ns| + ns.sum + 1
+-- PvsNP.ReemitSwapH.dsegs_length_swap —— 换位不改源区总长（hz^N 框架不变）
+-- PvsNP.ReemitSwapH.swapGen_le —— 复用 bubbleR_run：段交换的左侧上下文泛化（a ≤ b，3(b−a) 步）
+-- PvsNP.ReemitSwapH.swapGen_ge —— 复用 bubbleL_run：同上，另一方向（b ≤ a，3(a−b) 步）
+-- PvsNP.ReemitSwapH.markTM —— 标定机：走到换位对前的定界把它临时改成 hx，再走到段间定界停下
+-- PvsNP.ReemitSwapH.mark_run —— 标定整机：从源区左墙起跑，|L| + L.sum + a + 3 步到交换入口
+-- PvsNP.ReemitSwapH.unmarkTM —— 还原机：左行越过新首段、把假墙改回 hz、再左行回墙
+-- PvsNP.ReemitSwapH.unmarkCore —— 还原核心：b + |V| + 3 步，出口左栈空、读头在左墙
+-- PvsNP.ReemitSwapH.relay_le —— 三机接力（a ≤ b）：交换出口交给还原机，出口带逐字 = 换位后的源区
+-- PvsNP.ReemitSwapH.relay_ge —— 同上，b ≤ a
+-- PvsNP.ReemitSwapH.relay_tape_le —— 接力出口带串 = hx :: permTape (L ++ [b,a] ++ M) D
+-- PvsNP.ReemitSwapH.relay_tape_ge —— 同上，左向
+-- PvsNP.ReemitSwapH.stage_tape_le —— 整段（标定→交换→还原）从源区入口 ⇒ 换位后的源区入口带串
+-- PvsNP.ReemitSwapH.stage_tape_ge —— 同上，左向
+-- --- PvsNP/ReemitPermH.lean：把接力串成任意排列的冒泡脚本 ---
+-- PvsNP.ReemitPermH.swapAt —— 段表第 i、i+1 段互换（可计算，一元位置编码）
+-- PvsNP.ReemitPermH.swapAt_length —— 换位不改段数
+-- PvsNP.ReemitPermH.swapAt_split —— swapAt |L| (L ++ [a,b] ++ M) = L ++ [b,a] ++ M
+-- PvsNP.ReemitPermH.AtEntry —— 源区入口谓词：左栈空、读头在左墙、右边 = permTape ns D
+-- PvsNP.ReemitPermH.stageCfg —— 一步整段（三台机），入口由段表 + 上一步配置给出
+-- PvsNP.ReemitPermH.stageCfg_eq —— 一步的出口仍是源区入口形，段表换成 swapAt i ns
+-- PvsNP.ReemitPermH.runScript —— 脚本：逐步在位置 i 换位，每步从上一出口带重新起机
+-- PvsNP.ReemitPermH.ValidScript —— 脚本合法性：逐步校验 i + 1 < |ns_t|
+-- PvsNP.ReemitPermH.runScript_tape —— 任意合法脚本：整条跑完的带串 = hx :: permTape (applyScript σ ns) D
+-- PvsNP.ReemitPermH.reemitPerm_run —— 主定理：任意合法脚本从源区入口起跑，出口 = 排列后的源区带串
+-- PvsNP.ReemitPermH.markLeft_length —— |markLeft L| = L.sum + |L|
+-- PvsNP.ReemitPermH.stageCost_closed —— 一步代价全闭式：2(L.sum+|L|) + a + b + 3|a−b| + 6
+-- PvsNP.ReemitPermH.scriptCost —— 脚本总代价（逐步累加，段表随步更新）
+-- PvsNP.ReemitPermH.perm_k2 —— k=2：applyScript [0] [a,b] = [b,a]
+-- PvsNP.ReemitPermH.valid_k2 —— k=2 的脚本合法
+-- PvsNP.ReemitPermH.perm_k3 —— k=3：applyScript [1,0] [1,2,3] = [3,1,2]（decide）
+-- PvsNP.ReemitPermH.valid_k3 —— k=3 的脚本合法（decide）
+-- PvsNP.ReemitPermH.tape_k2 —— k=2 的出口带串（直接套主定理）
+-- PvsNP.ReemitPermH.tape_k3 —— k=3 的出口带串
+-- ============================================================================
+-- 公理（各定理只应依赖这三条）：
+--   propext, Classical.choice, Quot.sound
+-- 建议 Audit.lean 里对上面列出的主定理各加一行 #print axioms。
+-- 注：本文件未加任何 axiom，也没用 native_decide（k=3 的实例走 decide，只依赖内核归约）。
+-- ============================================================================
+
+
+-- ===== 以下由 scratch/audit_C.txt 合并（主会话，2026-11-29） =====
+-- PvsNP.UniformStepWire.stepRTM —— 执行半边接成的一台机（PS ▸ 一步换相 ▸ SSt，零编译期参数）
+-- PvsNP.UniformStepWire.step_inl —— PS 相位单步运输：stepRTM.step 就是 patchSymFrom.step 打 Sum.inl
+-- PvsNP.UniformStepWire.step_switch —— PS.halt 处一步 stay 换相到 SSt.s0（带子不动）
+-- PvsNP.UniformStepWire.step_inr —— SSt 相位单步运输：stepRTM.step 就是 setStateFrom.step 打 Sum.inr
+-- PvsNP.UniformStepWire.run_inl —— PS 相位整段运输（带显式闸门：n 步内不进 PS.halt）
+-- PvsNP.UniformStepWire.run_inr —— SSt 相位整段运输（无条件，done 在两台机里都是停机态）
+-- PvsNP.UniformStepWire.halted_inr_iff —— stepRTM 在 inr s 上停机 ⇔ setStateFrom 在 s 上停机
+-- PvsNP.UniformStepWire.stepRTM_run_glue —— 接线主引理：patchSymFrom 端点 + 闸门 + setStateFrom 端点 ⇒ 整步端点
+-- PvsNP.UniformStepWire.pRegion_bridge —— 参数区 pRegion++hz::rest 与 hw::regionRight 两种写法一致
+-- PvsNP.UniformStepWire.gate_right —— Dir.right 入口起 N1 步内状态不踩 PS.halt（搬 PhaseNoHalt.patchSymFrom_noHalt）
+-- PvsNP.UniformStepWire.stepRTM_run_right —— 整步主规格（right）：入口带形 → 出口带形逐字，步数 N1+1+(2q'+2q+12)
+-- PvsNP.UniformStepWire.stepRTM_noHalt_right —— 整步全程不停机：NoHaltG 到 N1+1+(2q'+2q+10)（真证，非口述）
+-- PvsNP.UniformStepWire.entryL_eq_stateIn —— 入口左带就是回合布局状态段 RoundDrv.stateIn（rfl）
+-- PvsNP.UniformStepWire.exitL_eq_stateOut —— 出口左带就是回合布局新状态段 RoundDrv.stateOut
+-- PvsNP.UniformStepWire.agree_patchState_right —— 与旧 patchStateTM(=applyTM▸setStateTM) 逐字一致：右带同一表达式（前提：带上显式给 q' 与 W、n≥q'+1）
+-- PvsNP.UniformStepWire.agree_left_tape —— 新旧出口左带只差 hz^(q'+1)（= 新机带上多出的 hw^q'++[hz] 被抹平），贴 hs 的 ho^(q'+1)::[hz] 逐字相同
+-- PvsNP.PhaseNoHaltD.pRegion_bridge —— pRegion d ++ hz::rest = hw :: regionRight d rest（三向通用桥）
+-- PvsNP.PhaseNoHaltD.patchSymFrom_prefix —— .pre → 读参数区 → back → scan d（A+2+(W+g'+q'+5)+(|pRegion|+1+|A|+2) 步，d 通用）
+-- PvsNP.PhaseNoHaltD.patchSymFrom_run_prev_stay —— stay 核心段跑到停机前一步（状态 home，2|cellsL|+2W+3 步）
+-- PvsNP.PhaseNoHaltD.patchSymFrom_run_prev_left —— left 核心段（含 seekL 2W）跑到停机前一步（2|cellsL|+2W+3 步）
+-- PvsNP.PhaseNoHaltD.patchSymFrom_noHalt_stay —— stay 全程不停机（上界 2|格区|+2(W+g'+q'+5)+2|cellsL|+2W+9）
+-- PvsNP.PhaseNoHaltD.patchSymFrom_noHalt_left —— left 全程不停机（同一上界，cellsL = vsL'++[w]）
+-- PvsNP.UniformStepDL.gate_stay —— stay 相位闸门（上界 stepsPSD，无填充步）
+-- PvsNP.UniformStepDL.gate_left —— left 相位闸门（上界 stepsPSL）
+-- PvsNP.UniformStepDL.stepRTM_run_stay —— stay 整步主规格（入口带形→出口带形逐字，stepsPSD+1+2q'+2q+12）
+-- PvsNP.UniformStepDL.stepRTM_run_left —— left 整步主规格（出口 headcell W w ++ cell W g'，stepsPSL+1+2q'+2q+12）
+-- PvsNP.UniformStepDL.stepRTM_noHalt_stay —— stay 全程不停机（stepsPSD+1+2q'+2q+10）
+-- PvsNP.UniformStepDL.stepRTM_noHalt_left —— left 全程不停机（stepsPSL+1+2q'+2q+10）
+-- PvsNP.UniformStepDL.agree_patchState_stay —— 与旧 patchStateTM stay 逐字一致（右带同一表达式）
+-- PvsNP.UniformStepDL.agree_patchState_left —— 与旧 patchStateTM left 逐字一致（出口 headcell W w ++ cell W g'）
+-- PvsNP.UniformStepFetch.stepFetchTM —— 整步机（含读表）：fetch3H ▸ 一步换相 ▸ stepRTM，一台机一个 δ，状态 (ℕ⊕ℕ)⊕(PS⊕SSt)
+-- PvsNP.UniformStepFetch.step_inl —— 读表相位单步运输（前提 s ≠ fetchHalt=inr 3）
+-- PvsNP.UniformStepFetch.step_switch —— fetchHalt 处一步 stay 换相到 stepRTM.start（带子一字不动）
+-- PvsNP.UniformStepFetch.halted_inr_iff —— 复合机在 inr s 上停机 ⇔ stepRTM 在 s 上停机
+-- PvsNP.UniformStepFetch.step_inr —— 执行相位单步运输（无条件：停机态两边一致）
+-- PvsNP.UniformStepFetch.run_inl_fetch —— 读表相位整段运输（显式闸门：n 步内不进 fetchHalt）
+-- PvsNP.UniformStepFetch.run_inr_step —— 执行相位整段运输（无条件）
+-- PvsNP.UniformStepFetch.stepFetch_run_glue —— 接线主引理：读表端点+闸门+换相 1 步+执行端点 ⇒ 整步端点（步数 N₁+1+N₂）
+-- PvsNP.UniformStepFetch.stepFetch_run_right —— 整步（right）：入口带形→出口带形逐字，步数 = N₁+1+(stepsPS+1+2q'+2q+12)
+-- PvsNP.UniformStepFetch.stepFetch_run_stay —— 整步（stay）：出口载荷 rtPayloadStay，步数 N₁+1+(stepsPSD+1+…)
+-- PvsNP.UniformStepFetch.stepFetch_run_left —— 整步（left）：出口载荷 rtPayloadLeft，步数 N₁+1+(stepsPSL+1+…)
+-- PvsNP.UniformStepFetch.fetch3H_reads —— 读表内容面：fetch3H 出口左带 out3 q' g' dcode（三元组读成 o 块）
+-- PvsNP.UniformStepFetch.fetch3H_reads_tape —— 读表带串面：整条带上三元组 = entry q' g' dcode，跳过的项原封不动
+-- PvsNP.UniformStepFetch.demo_switch —— decide 实例：换相一步（fetchHalt → inl PS.pre），带子不动
+-- PvsNP.UniformStepFetch.demo_stable —— decide 实例：接受态上再跑 3 步不动
+-- PvsNP.UniformStepFetch.demo_stepFetch_right —— 主规格 N₁=0 / W=4 实例（换相 + 执行半边一条链）
+-- PvsNP.UniformStepAlign.exitL_align —— 左带逐字对齐：BL.length = n+q'+1 ⇒ exitL n q q' = 旧机出口左带
+-- PvsNP.UniformStepAlign.payload_align —— 右带载荷逐字对齐（right）：rtPayload = cellsOf++cell W g'++headcell W u++cellsOf（rfl）
+-- PvsNP.UniformStepAlign.payload_stay_align —— 同上（stay，头标留在本格）
+-- PvsNP.UniformStepAlign.payload_left_align —— 同上（left，头标在左邻格 w）
+-- PvsNP.UniformStepAlign.align_exit_tape —— 出口带串逐字一致：新 stepFetch 出口 = 旧 stepHTM 出口（前提 BL.length=n+q'+1 与尾巴 hw::regionRight = trace++hd::rest）
+-- PvsNP.SegOut3.segOut3TM —— o 块段 → 状态段搬运机（状态 0..6，只有 6 停；长度全在带上，状态不烧计数）
+-- PvsNP.SegOut3.scanMark —— 通用扫块：a+1 格 σ 全改写成 ρ，读头回到块后一格
+-- PvsNP.SegOut3.retPrev —— 阶段 5 右行 cells 再撞 hs（不含最后停机那步）
+-- PvsNP.SegOut3.segOut3_run_pre —— 停机前一步：srcSeg q q' (n+1) 跑 2(n+1)+2q+2q'+9 → ⟨5, entryL (n+2) q q', hs⟩
+-- PvsNP.SegOut3.segOut3_run_succ —— 主定理：跑 2(n+1)+2q+2q'+10 → ⟨6, entryL (n+2) q q', hs⟩（出口逐字）
+-- PvsNP.SegOut3.segOut3_noHalt —— 整段 2(n+1)+2q+2q'+10 步内状态恒 ≠ 6（真证）
+-- PvsNP.SegOut3.noHaltG_iff_state —— halted c ↔ c.state = 6（唯一停机态）
+-- PvsNP.FetchPhaseNoHalt.skipMul_noHalt_gen —— skipMul 全程不停机（左带尾巴任意）
+-- PvsNP.FetchPhaseNoHalt.fetchPhase_noHalt —— fetch3H 整段闸门：cntSteps+skipSteps+1+((q'+1)+(g'+1)+(dcode+1)) 步内状态 ≠ fetchHalt
+-- PvsNP.FetchPhaseNoHalt.stepFetch_noHalt_right —— 整步不停机（right）
+-- PvsNP.FetchPhaseNoHalt.stepFetch_noHalt_stay —— 整步不停机（stay）
+-- PvsNP.FetchPhaseNoHalt.stepFetch_noHalt_left —— 整步不停机（left）
+-- PvsNP.SegOut3.segOut3_run_pre —— srcSeg q q' (n+1) 跑 2(n+1)+2q+2q'+9 步到 ⟨5, entryL (n+2) q q', hs, r0⟩（停机前一步）
+-- PvsNP.SegOut3.segOut3_run_succ —— 主定理：…+10 步逐字到 ⟨6, entryL (n+2) q q', hs, r0⟩
+-- PvsNP.SegOut3.segOut3_run —— 一般 K ≥ 1：2K+2q+2q'+10 步 → entryL (K+1) q q'（长度全在带上）
+-- PvsNP.SegOut3.segOut3_noHalt —— 整段 2(n+1)+2q+2q'+10 步内状态恒 ≠ 6
+-- PvsNP.SegOut3.segOut3_NoHaltG' —— 同上，NoHaltG 口径（一般 K ≥ 1）
+
+
+-- ===== 以下由 scratch/audit_D.txt 合并（主会话，2026-11-29） =====
+-- PvsNP.EnumChainFull.move_padded — TM.move 保持「只差远端空白」的带子关系（六个方向/边界）
+-- PvsNP.EnumChainFull.move_state — TM.move 不改状态
+-- PvsNP.EnumChainFull.step_padded — 单步保持 PaddedTape 且状态相同（状态可用等式对齐）
+-- PvsNP.EnumChainFull.run_padded — 任意步数保持 PaddedTape 且状态相同
+-- PvsNP.EnumChainFull.init_tap_eq — 两台 inp=some 的机在同一输入上 TM.init 带子逐字相同
+-- PvsNP.EnumChainFull.chainFront_accept_iff — (前端 ▸ 整链) 从 TM.init x 起接受 ⟺ 存在长度 mOf x 的被拒候选（双向，步数 p x + 1 + N）
+-- PvsNP.EnumChainFull.idAccTM_front — 零步直通机满足 ChainFront 接口（接口非空）
+-- PvsNP.EnumChainFull.chainFront_nonvacuous — 非空性推论：输入即编码时复合机接受 ⟺ 存在被拒候选
+-- PvsNP.EnumChainFull.closeTM_Bpar_one_accept — decide 真跑：closeTM Bpar 在 m=1 上 19 步接受
+-- PvsNP.EnumChainFull.loopTM_Bpar_one_step5 — decide 真跑：枚举机同一候选 5 步进自增态
+-- PvsNP.ChainFrontUnary.unaryTM_run — 一元物化机主定理：TM.init x 跑 2|x|+4 步 → ⟨accept, [], some false, 1^{|x|} ++ [none]⟩
+-- PvsNP.ChainFrontUnary.unaryTM_noHalt — 交接前不停机：j < 2|x|+4 时状态既非接受也非拒绝
+-- PvsNP.ChainFrontUnary.unaryTM_front — 出口带形与一元块入口 UnaryEntry(|x|) 只差远端一格空白（PaddedTape）
+-- PvsNP.ChainFrontUnary.unaryTM_frontHalf — unaryTM 满足 ChainFront 前一半（blank / 出口 / 不停机），步数 2|x|+4
+-- PvsNP.ChainFrontUnary.rewrite_run — 右扫相位整段真跑：|R|+1 步把 g::R 全改写成 1，头停末尾空白
+-- PvsNP.ChainFrontUnary.return_run — 左扫相位整段真跑：k+2 步把 1^k 搬进右文、头落标记 0 上接受
+-- PvsNP.ChainFrontUnary.rewrite_state — 右扫相位状态轨迹：i < |R|+1 时状态恒为 2
+-- PvsNP.ChainFrontUnary.return_state — 左扫相位状态轨迹：i < k+2 时状态恒为 3
+-- PvsNP.ChainFrontUnary.unaryTM_run_zero — decide 真跑：|x|=0 出口带形
+-- PvsNP.ChainFrontUnary.unaryTM_run_one — decide 真跑：|x|=1 出口带形
+-- PvsNP.ChainFrontUnary.unaryTM_run_two — decide 真跑：|x|=2 出口带形
+-- PvsNP.TranscodeU.trTM_run — 三段式转码机主定理：s^k 整块改 t^k，跑 2k+1 步（线性），读头回块首、左带空、状态 4
+-- PvsNP.TranscodeU.trTM_runL — 左带任意 L 版：左带 L 原样保存，读头回块首（链入口带标记格靠这条）
+-- PvsNP.TranscodeU.encU_run — encU 主定理：ho^k ↦ hw^k，2k+1 步逐字到出口
+-- PvsNP.TranscodeU.decU_run — decU 主定理：hw^k ↦ ho^k，2k+1 步逐字到出口
+-- PvsNP.TranscodeU.decU_encU_tape — decU∘encU = id 带层面：转出去再转回来整条带子一格不差
+-- PvsNP.TranscodeU.decU_encU_tape_bits — Option Bool 带面往返：1^k ↦ hw^k ↦ 1^k（c2h 映射逐格）
+-- PvsNP.TranscodeU.map_h2c_c2h — 带面往返 h2c∘c2h = id（Option Bool 三符号嵌入的左逆）
+-- PvsNP.TranscodeU.encU_run_three — decide 真跑：k=3 ho^3 ↦ hw^3
+-- PvsNP.HornerUnary.horner_chain — 链契约：任意算术机 A 把 hw^n↦hw^m（左带原样、读头回块首），整链 markTM→encU→A→decU 从 some false::1^n++rest 跑到 some false::1^m++rest，步数 1+(2n+1)+tA+(2m+1)
+-- PvsNP.HornerUnary.horner_run — 恒等多项式 polyEval[0,1] n = n 的完整实例：三段转码全真跑，出口 1^{polyEval[0,1] n} ++ rest
+-- PvsNP.HornerUnary.horner_run_blank — 同上，rest 全空白前提版
+-- PvsNP.HornerUnary.polyEval_linear — polyEval [0,1] n = n
+-- PvsNP.HornerUnary.markTM_step — 标记格跳过机单步（some false 格留左带，读头进块首）
+-- PvsNP.HornerUnary.c2h_chain — Option Bool 链入口逐格搬到 ΓH
+-- PvsNP.HornerUnary.horner_run_three — decide 真跑：n=3 整条链
+
+
+-- PvsNP.RoundIterateFit.costSum_const             -- 0 常成本：costSum (fun _ => c) K = K*c
+-- PvsNP.RoundIterateFit.roundIterate_family_run   -- 1 ★ 族槽位主定理（reg : ℕ → List ΓH 逐圈给，st 也逐圈给）
+-- PvsNP.RoundIterateFit.roundIterate_family_run_closed -- 1′ 族版闭式（K≥1 ⇒ 左带 stateIn (n+q-k) k k、右带 reg K）
+-- PvsNP.RoundIterateFit.roundIterate_family_run_fixed  -- 1″ 不动点版（p.2.1=p.2.2 ⇒ roundIterate r p = p）
+-- PvsNP.RoundIterateFit.roundIterate_run_of_family     -- 2 旧固定右带版 = 族版取常函数（接口对账：旧槽位容不下族）
+-- PvsNP.RoundIterateFit.loop2TM_family_step       -- 3 loop2TM 逐圈事实（吃 trip2_run，三元组 (n,k,k) 原样不动）
+-- PvsNP.RoundIterateFit.loop2TM_K_iterate         -- 3′ ★ K 圈真机整段主定理（costSum (fun _ => trip2Steps) K）
+-- PvsNP.RoundIterateFit.loop2TM_K_closed          -- 3″ 闭式：K≥1 圈带子逐字回入口形，步数 K*trip2Steps
+-- PvsNP.RoundIterateFit.loop2TM_K_closed_explicit -- 3‴ 步数显式 K*(4*nL+6*W+19)
+-- PvsNP.RoundIterateFit.loop2TM_K_shape           -- 3⁗ 接参数区（pRegionC ↦ pRegion，同 rounds_full_shape）
+-- PvsNP.RoundIterateFit.loop2TM_demo_two          -- 4 decide 小例 W=2,K=2：62 步真跑，带子 [hz,ho,hhd,ho] 回原样
+-- PvsNP.RoundIterateFit.loop2TM_demo_two_raw      -- 4′ 同一条从主定理出（不靠 62 步 decide）
+-- PvsNP.DropSegOut3.cellCount_run_mono —— 格数单调：一次 step 不减少 left.length + right.length（逐字删格不可能的根）
+-- PvsNP.DropSegOut3.drop_exact_impossible —— 单带机跑不成「B ++ T → T」（B ≠ []）；axioms: propext, Classical.choice, Quot.sound
+-- PvsNP.DropSegOut3.drop_exact_impossible_cons —— 共享首格版（c₀ :: B ++ T → c₀ :: T）也不行
+-- PvsNP.DropSegOut3.drop_out3_srcSeg_impossible —— out3 q' g' dcode T 跑成 srcSeg q q' K 不可能（接口按字面不可满足）
+-- PvsNP.DropSegOut3.delBlk / delBlk_length —— 被删块 o^dcode · z · o^g' · z，长 dcode+g'+2
+-- PvsNP.DropSegOut3.out3_split —— out3 = z :: (delBlk ++ o^q' ++ T)
+-- PvsNP.DropSegOut3.run_pad —— 左带深端垫任意 pads，整段运行逐字不变（L 从不空）
+-- PvsNP.DropSegOut3.pRegion_regionRight —— 右带参数区 pRegion 与 regionRight 三向逐字统一（一次要 W,g',q' 三段一元槽）
+-- PvsNP.DropSegOut3.regionRight_dir_blocks —— dcode 只选方向 d，不进带子
+-- PvsNP.DropSegOut3.step_after_seg_right/stay/left —— 搬运机出口 → 执行半边（两款载荷 rtPayloadStay/rtPayloadLeft 真接上）
+-- PvsNP.DropSegOut3.step_after_srcSeg_right —— srcSeg 起「搬运+执行+分流」无条件主定理
+-- PvsNP.DropSegOut3.walk_scan —— 左行到 hctr，|B|+1 步，逐字
+-- PvsNP.DropSegOut3.sweep_scan —— 右行写回并读标记收趟，|A|+2 步
+-- PvsNP.DropSegOut3.core_run —— 一趟 = 2|B|+4 步（深端垫片 +1）
+-- PvsNP.DropSegOut3.pass_run —— start 起步一整趟 = 2|A|+5 步
+-- PvsNP.DropSegOut3.iterSteps / iterSteps_succ / iterSteps_closed —— 步数递推 + 闭式（m ≤ N: iterSteps m N t + m² = 2m(N+t) + 4m）
+-- PvsNP.DropSegOut3.iter_run —— m 趟主定理（计数 m ↦ 0，长度全在带上，状态不烧 q/g）
+-- PvsNP.DropSegOut3.drop_run —— 删格主定理：+2 步收尾，出口 hz :: (A ++ hctr :: z^(p₀+m))，读头在标记右邻；axioms: propext, Quot.sound
+-- PvsNP.DropSegOut3.drop_noHalt —— 全程状态 ≠ (0, halt)（not_halted_run_le 倒推）；axioms: propext, Quot.sound
+-- PvsNP.DropSegOut3.drop_demo / drop_demo_zero —— decide 小例（1 格 7 步；0 格 2 步）
+-- PvsNP.DropSegOut3.drop_out3_landing —— 落地形：dcode、g' 两块抹成深端空白，o^q' ++ T 一字不动
+-- PvsNP.DropSegOut3.drop_regionRight_landing —— 落地形（A = regionRight W g' q' d rest）
+-- PvsNP.DropSegOut3.scratch/diff_C6.md —— 三处接口真差 + 最小补齐（没有 stepFetch_all_run 的原因写清）
+-- PvsNP.UniformStepFinal.TrH / tapH —— ΓH 带子三元组（去状态，跨状态类型可比）
+-- PvsNP.UniformStepFinal.PadEq —— 方向版深端垫片：t'.left = t.left ++ hz^m，读头/右带逐字同
+-- PvsNP.UniformStepFinal.padEq_refl / padEq_trans / padEq_length —— 单位 / 合成（m+k）/ 长度 +m
+-- PvsNP.UniformStepFinal.padEq_unique —— 垫片格数由长度差唯一确定（口径钉死）
+-- PvsNP.UniformStepFinal.PadEqRel / padEqRel_refl/symm/trans —— 两向垫片等价（真等价关系，propext）
+-- PvsNP.UniformStepFinal.padEq_to_rel —— 方向版 ⇒ 两向版
+-- PvsNP.UniformStepFinal.PadEq_run —— PadEq m 在整段 run 下保持（未垫左带全程不空；底层 run_pad）
+-- PvsNP.UniformStepFinal.exitL_eq / exitL_pad / exitL_pad_length —— exitL (n+m) = exitL n ++ hz^m
+-- PvsNP.UniformStepFinal.stepFetch_final_run —— 主定理：stepFetchTM 出口 vs 旧 stepHTM 出口 = PadEq m（读头/右带逐字，左带差 m 格深端空白）
+-- PvsNP.UniformStepFinal.stepFetch_final_pad_tight —— 垫片格数 = |delBlk dcode g'| = dcode+g'+2（最紧）
+-- PvsNP.UniformStepFinal.PadEq_reindex —— 按算出的格数换名
+-- PvsNP.UniformStepFinal.stepHTM_accept_eq/reject_eq/halted_exit / stepFetch_halted_exit —— 两侧出口态都是停机态
+-- PvsNP.UniformStepFinal.out3_landing_decomp / out3_landing_cells —— 共享 hz 格数守恒（缺口 2 = 读数口径，不是真缺一格）
+-- PvsNP.UniformStepFinal.landing_eq_srcSeg / drop_out3_to_srcSeg —— 删格机出口逐字 = srcSeg q q' K ++ hz^(p₀+|delBlk|)
+-- PvsNP.UniformStepFinal.demo_padEq / demo_padEq_not_three / demo_padEq_run / demo_exitL_pad —— decide 小例（含真跑 3 步）
+-- PvsNP.MulU.mulU_run — 主定理（a=0 / b=0 / 一般三分，零 sorry）
+-- PvsNP.MulU.finalize — 收尾相 S a b b → cfH 9 (hz^{a+b+1}) (hw^{a*b} ++ [hz])
+-- PvsNP.MulU.finSteps_eq — finSteps a b = 2*a*b + 2*a + 2*b + 4
+-- PvsNP.MulU.reset_step — 归零相 E (a-1) → S (k+1)（含机器修订 δ7 hy = (7,hy,left)）
+-- PvsNP.MulU.mulU_run_{0,1,2,3}_{0,1,2,3} — 16 个 decide 真跑（含 a*b=0）
+-- PvsNP.MulU.walkL_gen' / d8_first / rev_cons_map / rep_append_single / walkR_rep_map — 新零件
+-- PvsNP.AddU.addU_run — 主定理：hw^p ++ hx :: hw^q ++ [hz] → hz :: L | hw^{p+q} ++ [hz]，2*(p+q)+3 步（线性）
+-- PvsNP.AddU.addSteps — 2*(p+q) + 3
+-- PvsNP.AddU.phaseA_p1 / phaseA_p0 / phaseB / phaseB0 — 四段分相（p≥1 / p=0 / 转身回程 s≥1 / s=0）
+-- PvsNP.AddU.walkR_rep / walkL_hw / walkL_hz — 走路零件（左行「吃到接缝格」版）
+-- PvsNP.AddU.addU_run_{0,1,2}_{0,1,2} — 9 个 decide 真跑（含 p=0 / q=0 边角）
+-- PvsNP.HornerPoly.mulPhase_run — mulU.run (mulSteps a n) (roundIn a n L) = mulOut a n L
+-- PvsNP.HornerPoly.addPhase_run — addU.run (addSteps (a*n) c) (addIn a n c L) = roundOut a n c L
+-- PvsNP.HornerPoly.hornerRound_run — 一轮 acc := acc*n+c（搬运 htr 显式：tr.run K ... = addIn）
+-- PvsNP.HornerPoly.hornerRound_run_of_cfg — 搬运给成配置等式 T = addIn a n c L 的版本
+-- PvsNP.RoundMove.roundMove — 搬运机（c 参数化；start 9，accept 1，reject 2，blank hz）
+-- PvsNP.RoundMove.rmδ / rmδ_snd_ne_reject — 转移表 + 永不输出 reject（2）
+-- PvsNP.RoundMove.walkR_rep / walkL_hw / step_left_hz_nil — 走路零件（含 cfH … [] 首步版）
+-- PvsNP.RoundMove.scan_phase / emit_run / approach_pos / approach_zero / back_hx_hz — 四相分相
+-- PvsNP.RoundMove.roundMoveSteps — 2*(m+c)+4（线性）
+-- PvsNP.RoundMove.roundMove_run — 主定理：cfH 9 (hz::P') (hw^m ++ [hz]) → cfH 0 (hz::P') (hw^m ++ hx :: hw^c ++ [hz])
+-- PvsNP.RoundMove.roundMove_noHalt — 三个分相边界都不 halted + 定理 cfH_state / not_halted_cfH
+-- PvsNP.RoundMove.roundMove_run_{0,1,2}_{0,1,2} — 9 个 decide 真跑
+-- PvsNP.RoundMove.roundMove_mulOut — HornerPoly.mulOut a n L → HornerPoly.addIn a n c L（m = a*n, P' = hz^{a+n} ++ L）
+-- PvsNP.RoundMove.hornerRound_full_run — 一轮 acc := acc*n+c，htr 变定理（D8 的前提被兑现）
+-- PvsNP.TmplReemit.tmplReemit — n 模板重发机 = roundMove n（c 位换模板宽）
+-- PvsNP.TmplReemit.tmplReemitSteps / tmplReemitSteps_eq — 2*(m+n)+4（线性）
+-- PvsNP.TmplReemit.tmplReemit_run — 逐字：cfH 9 (hz::P') (hw^m ++ [hz]) → cfH 0 (hz::P') (hw^m ++ hx :: hw^n ++ [hz])
+-- PvsNP.TmplReemit.tmplReemit_roundOut — 两轮转接：roundOut a n c L → roundIn (a*n+c) n (hz :: hz^{a+n+1} ++ L)
+-- PvsNP.TmplReemit.tmplReemit_run_{0_0,1_1,2_2} — 3 个 decide 真跑
+-- PvsNP.HornerIter.iterStep / iterStepSteps — 一拍（mulU→roundMove→addU→tmplReemit）+ 名义步数
+-- PvsNP.HornerIter.hornerIterStep_run — 前提只在入口形 roundIn
+-- PvsNP.HornerIter.accK / hzPrefixK / runK / iterStepsK — K 轮累计接口（左带前缀参数化）
+-- PvsNP.HornerIter.hzPrefixK_layer — 层拼接（k 轮前缀 + 首轮 hz 层 = k+1 轮前缀）
+-- PvsNP.HornerIter.runK_run — K 轮闭式：roundIn a n L → roundIn (accK K a) n (hzPrefixK K a ++ L)
+-- PvsNP.SimLoop.idTM — 出口哑机（start=accept=reject=0，从不跑）
+-- PvsNP.SimLoop.simLoopTM — 主循环机 = HT.branchLoop idTM STEP HT.start（测试→继续/停→一步→跳回）
+-- PvsNP.SimLoop.up — 抬进循环机（状态进 inl，带子三格原样）
+-- PvsNP.SimLoop.exitCfg — 出口格局（状态 inr (inl 0) = 接受态）
+-- PvsNP.SimLoop.simLoopTM_start/accept/reject/blank — 循环机四条状态常量
+-- PvsNP.SimLoop.bl_not_halted_inl — branchLoop 的 inl 侧永不停机
+-- PvsNP.SimLoop.bl_delta_inl/accept/reject — branchLoop 的 inl 侧 δ 三条
+-- PvsNP.SimLoop.bl_step_inl — branchLoop 在 M 未停时与 M 单步同步
+-- PvsNP.SimLoop.bl_step_accept — M 接受 → 交带 Nok.start（同带子）
+-- PvsNP.SimLoop.bl_step_reject — M 拒绝 → 交带 Nno.start（同带子）
+-- PvsNP.SimLoop.bl_run_inl — branchLoop 在 M 未停区间逐字跟走（整趟）
+-- PvsNP.SimLoop.LoopSpec — 接口束（STEP/HT/ht/hs/b/entry + 8 条逐格前提）
+-- PvsNP.SimLoop.LoopSpec.sim — 循环机本体
+-- PvsNP.SimLoop.LoopSpec.unit — 一圈步数 = ht + 1 + hs + 1
+-- PvsNP.SimLoop.LoopSpec.cost — 总步数闭式 = b * unit + (ht + 1)
+-- PvsNP.SimLoop.LoopSpec.cost_eq — cost = b * (ht + 2 + hs) + (ht + 1)（ring）
+-- PvsNP.SimLoop.LoopSpec.run_test — 测试段 ht 步停在 HT.reject（带子不动）
+-- PvsNP.SimLoop.LoopSpec.run_handoff — 交接 1 步：HT.reject → inr (inr STEP.start)
+-- PvsNP.SimLoop.LoopSpec.run_step — 仿真段 hs 步停在 inr (inr STEP.accept)，带子 = entry (i+1)
+-- PvsNP.SimLoop.LoopSpec.run_iter — 整一圈 unit 步：entry i → entry (i+1)
+-- PvsNP.SimLoop.LoopSpec.run_rounds — k 圈到 entry k（k ≤ b，induction）
+-- PvsNP.SimLoop.LoopSpec.run — 主定理：run cost = exitCfg (entry b)，带子逐字 = 内层 b 步后
+-- PvsNP.SimLoop.LoopSpec.inl_not_halted — inl 那一侧永不是停机态
+-- PvsNP.SimLoop.LoopSpec.test_seg_noHalt — 测试段 j < ht 不停机
+-- PvsNP.SimLoop.LoopSpec.test_end_noHalt — 测试结束那一格不停机
+-- PvsNP.SimLoop.LoopSpec.handoff_end_noHalt — 交接后 inr (inr STEP.start) 不停机
+-- PvsNP.SimLoop.LoopSpec.step_seg_noHalt — 仿真段 ht+1+j（j < hs）不停机
+-- PvsNP.SimLoop.LoopSpec.step_end_noHalt — 仿真结束 inr (inr STEP.accept) 不停机
+-- PvsNP.SimLoop.LoopSpec.run_iter_noHalt — 一整圈（j < unit）不停机
+-- PvsNP.SimLoop.LoopSpec.noHalt_prefix — 前 k 圈（j < k*unit）不停机
+-- PvsNP.SimLoop.LoopSpec.noHalt — 整趟 cost 步（j < cost）不停机
+-- PvsNP.SimLoop.Toy.HT — 停机测试机（读头一格：x→accept，别的→reject，1 步）
+-- PvsNP.SimLoop.Toy.STEP — 一步仿真机（o→写 o 右移，x→原地接受，1 步）
+-- PvsNP.SimLoop.Toy.entry — 内层第 i 步后带子（i=0,1 头在 o；i=2 头在 x）
+-- PvsNP.SimLoop.Toy.spec — LoopSpec 实例（b=2，每格 decide/rfl 真证）
+-- PvsNP.BridgeFull.bridge_run — 逐字（入口 oneStepOut 带子 → 出口 oneStepIn 带子），步数 oneStepSteps+1+bridgeSteps；不需要 PadEq
+-- PvsNP.BridgeFull.bridge_noHalt — bridge_run 第二分量；整趟不撞 bridgeTM 停机态
+-- PvsNP.BridgeFull.bridge_hlink — LoopSpec.step_run/step_safe 形状；⚠ 参数族 vs 定机：真循环还需查表机把 (mn,kn) 从带子解出
+-- PvsNP.BridgeFull.brP1..brP6 + *_run — 六段阶梯（A..F），全部 run ∧ nohalt
+-- PvsNP.BridgeFull.stageE1 — 修：签名加 (hkn : kn+2≤W)；hta pe 改定向 congrArg（原 rw [← htape] 两边都重写）
+-- PvsNP.BridgeFull.oneStepOut_right_eq_brIn — 入口带子逐字对账
+-- PvsNP.BridgeFull.brOutRight_eq_oneStepIn — 出口带子逐字对账（A' = A ++ [(a,false)]）
+-- PvsNP.BridgeDet.Qdet — 定机状态空间 = Qone ⊕ Qbr（闭，不含任何参数）
+-- PvsNP.BridgeDet.bridgeDet — 定机 oneStep.seq bridge；bridgeDet_noParams : 定义里零参数
+-- PvsNP.BridgeDet.bridgeDet_run — 整趟逐字（oneStepIn 带形 → 下一趟 oneStepIn 带形），步数 oneStepSteps+1+brT
+-- PvsNP.BridgeDet.bridgeDet_safe — 全程不撞 bridgeDet.accept/reject（seq_round .2）
+-- PvsNP.BridgeDet.decodeCell + decodeCell_rep/encCellW/encHeadW/first_cell/tSeg — 格值从带子读回（= v+1）
+-- PvsNP.BridgeDet.readHdr_run — 查表机 navR：W+1 步从状态槽扫到格子区第一格（步数由带子定）
+-- PvsNP.BridgeDet.next_hdr_m/a/k — 出口带子上解出来的 = 下一趟参数（参数由带子提供）
+-- PvsNP.BridgeDet.invA_len — |Aof i| = |A₀| + i（迭代不变量 |A| = i 的加初值版）
+-- PvsNP.BridgeDet.invA_run — 值界逐趟保持（p.2=false ∧ p.1+2≤W）
+-- PvsNP.BridgeDet.invA_cells — 显式界 |encCellsW W (Aof i)| = W*(|A₀|+i)
+-- PvsNP.BridgeDet.grow_pres / grow_len_nA — 一趟之内 hA / hAn 的传递
+-- PvsNP.WriteBack.navL — 4 态符号驱动左行：0 跨 s / 1 走到槽首标记 x 停（无计数器，步数=|U|+3）
+-- PvsNP.WriteBack.navL_run — (s::U)++x::s::L --|U|+3--> ⟨2, s::L, x, U.reverse ++ s::a::R⟩
+-- PvsNP.WriteBack.navL_noHalt / writeBack_safe — 左行段 W+2 步内不撞 2/3
+-- PvsNP.WriteBack.writeValue = StepCopy2.copyRun — 入口 x|w^pad|s|o^(k+1)|z（copyRun 的入口头写死为 x，正好等于 navL 落点）
+-- PvsNP.WriteBack.writeBack_run — navL ▸ copyRun 逐字成立，步数 (W-1)+3+1+((k+1)*(2(W-1)+8)+(W-1)+2k+8)，固定 k 对 W 线性
+-- PvsNP.AskDevice.Ctl — 检测机控制态 scan(扫左带找查询块尾) / pending(子机待跑，不动点)
+-- PvsNP.AskDevice.detect — 包住内层 TM 的检测机：状态 Q⊕Ctl，带字母表 = 内层 Γ（不占额外格）
+-- PvsNP.AskDevice.not_halted_scan / not_halted_pending — 两个控制态都不是停机态
+-- PvsNP.AskDevice.step_pending / run_pending / pending_noHalt — pending 是一步不动点、n 步不动点、永不停机
+-- PvsNP.AskDevice.step_inl — q≠ask 且未停机 ⇒ 与内层机同格同方向走一步（逐字）
+-- PvsNP.AskDevice.run_mirror — 内层前 t 步不进 ask 不停机 ⇒ 检测机带子逐字相同（induction，generalizing c）
+-- PvsNP.AskDevice.run_to_scan — 内层第 t 步进 ask ⇒ 检测机 t+1 步在 scan、带子逐字相同（用 TM.run_add）
+-- PvsNP.AskDevice.scan_run — 左带全非空白、头非空白 ⇒ k+2 步停在 pending（∃ 右带，归纳 l）
+-- PvsNP.AskDevice.askDetect_run — 主定理：t+1+(k+2) 步到 pending（∃ 右带）
+-- PvsNP.AskDevice.SubAnswerSpec — 子机接口规格（∃ SpaceDecider 在 |z|^D+D 内判定 A），本棒不实现
+-- PvsNP.AskDevice.Smoke.noAsk/oneAsk/twoAsk + 6 条 example — decide 小例
+-- PvsNP.AskHang.Ctl — 挂接机控制态 scan / pending / sub qs / after（参数化在子机状态 Qs 上）
+-- PvsNP.AskHang.hang — 检测（同 detect）→ pending 交接 1 步 → 子机 b 步 → 收尾 1 步到 after；带字母表 = Γ
+-- PvsNP.AskHang.run_succ — run (n+1) = step ∘ run n（Seq.lean 未导入，本地重证）
+-- PvsNP.AskHang.step_inl / run_mirror / run_to_scan / scan_run — F1 四条逐字搬运（δ 前半段同形）
+-- PvsNP.AskHang.hang_pre_run — 同 askDetect_run：t+1+(k+2) 步到 ⟨pending, [], blank, r'⟩
+-- PvsNP.AskHang.step_pending — 交接一步（stay，带子不动）
+-- PvsNP.AskHang.step_sub — 子机没停 ⇒ 带子逐字按 S 走（需 M.blank = S.blank）
+-- PvsNP.AskHang.step_finish / step_reject — sub accept / sub reject → after（各一步 stay）
+-- PvsNP.AskHang.step_after — after 是不动点（留给第三段写回）
+-- PvsNP.AskHang.run_sub — 子机 b 步（自己界内不撞 accept/reject）⇒ 带子 = 子机 b 步后的带子
+-- PvsNP.AskHang.run_dispatch_sub — 1+j 步：pending → 子机 j 步后的状态（包 sub）
+-- PvsNP.AskHang.hang_run — 主定理：t+1+(k+2)+(1+b+1) 步到 after，带子逐字 = 子机 b 步后的带子
+-- PvsNP.AskHang.step_inr_inr / run_inr / hang_noHalt — 整段状态都在 Sum.inr ⇒ 不撞外层 accept/reject（不需子机界前提）
+-- PvsNP.AskHang.Smoke.oneStep — 1 步接受子机（Fin 3）+ 4 条 decide example（3 步 pending→after / 7 步整段 / after 不动点 / 不 halt）
+
+-- PvsNP.Whole2.cellW_len — if 形式格子长 = W（encCellW/encHeadW 分情况）
+-- PvsNP.Whole2.cellW_tail_len — if 形式格子 tail 长 +1 = W
+-- PvsNP.Whole2.hdrLeft_tail_length — hdrRight 头段长 = W-1
+-- PvsNP.Whole2.cellW_cons — if 形式格子 = o :: tail（头符永远是 o）
+-- PvsNP.Whole2.encCellsW_two — encCellsW 开头两格展开
+-- PvsNP.Whole2.hdrRight_drop_twoW — ★ 2W 对齐：drop (2W) = 第二格 tail ++ 其余格子区（落在 tail 里，非整格开头）
+-- PvsNP.Whole2.hdrRight_split_twoW — ★ E13 的 hsplit 是编码推论（Lg 长 2W，b::R = 第二格 tail ++ 其余）
+-- PvsNP.Whole2.encCellW_zero_tail — encCellW W 0 的 tail = z :: w^(W-2)
+-- PvsNP.Whole2.encCellsW_cell_headD — 桥入口侧（2W 之后）头符号恒为 o
+-- PvsNP.Whole2.brInRight_eq — brInRight = reemitStr ++ 格子区 ++ …（前 2W 符号就是 reemitStr）
+-- PvsNP.Whole2.hrest_false_q0 — ★ 证死：第二格 (0,false) 时 hrest 必假（数据侧 z vs 桥侧 o）
+-- PvsNP.Whole2.relayR_entry_irrel — ★ 入口口径：前 2W 内容无关（relayR 无条件覆写），整趟只依赖 (b,R) 与 |Lg|
+-- PvsNP.Whole2.whole2_run_data — ★ hsplit 消去，只剩具体对齐下的 hrest
+-- PvsNP.Whole2.padHead — 垫片：head 格 tail ++ [o]（长 W）
+-- PvsNP.Whole2.hdrRightP — 垫片后出口右文 = padHead ++ encCellsW W t（长 W + W|t|）
+-- PvsNP.Whole2.padHead_length — |padHead| = W
+-- PvsNP.Whole2.pad_align — ★ |padHead| + W + 1 = 2W+1（relayR 窗口与格边界对齐）
+-- PvsNP.Whole2.hdrRightP_length — |hdrRightP| = W + W|t|
+-- PvsNP.Whole2.hdrRightP_drop_twoW — ★ drop (2W) = encCellsW W (q::t2)（整格，不再落在 tail 里）
+-- PvsNP.Whole2.hdrRightP_drop_headD — ★ 2W 后数据侧头 = o（E14 的 z 障碍消失）
+-- PvsNP.Whole2.hdrRightP_split_twoW — ★ hsplit 垫片版：Lg 长 2W，b = o，b::R = encCellsW W (q::t2)
+-- PvsNP.Whole2.hrest_padded_iff — ★ hrest 垫片版 ⇔ 纯格子表等式（reemitStr 可约掉）
+-- PvsNP.Whole2.hrest_padded_of_cells — ★ hrest 可证版（数据即桥串时 rfl）
+-- PvsNP.Whole2.run_from_hdr — ★ 整趟（一般出口右文 Hd）：入口 tail ++ s :: o :: Hd，终态/步数与 whole2_run 同
+-- PvsNP.Whole2.whole2_run_aligned — ★ 垫片口径整趟：入口 o :: hdrRightP，hrest 退化为纯格子表等式
+-- PvsNP.CrossSeam.embSym_inj — ΓL(Fin7) ↪ ΓH(Fin10)：z↦hz o↦1 s↦hx x↦4 w↦hw y↦5 t↦6
+-- PvsNP.CrossSeam.eExit_shape — ★ E 侧整趟出口 = (eExitLeft, z, eExitRight)（= whole2_run_aligned，定义相等）
+-- PvsNP.CrossSeam.dEntry_shape — roundIn a n L = cfH 0 L (dEntryRight a n)（rfl）
+-- PvsNP.CrossSeam.crossSeam_gap — ★ 偏移 a = W-mb-2：E 侧 hz，D 侧 hx
+-- PvsNP.CrossSeam.crossSeam_ne — ★ 两带不相等（hz ≠ hx）；差一块：E 的 z^{mb+3} vs D 的 hx :: hw^{mb+1} ++ [hz]（同长 mb+3）
+-- PvsNP.CrossSeam.bridgeThenEval_run — ★ 条件式闭环：sh 把 c 带到 roundIn a n L' ⇒ 出口 cfH 9 (hz :: …) ∧ halted ∧ 步数 shSteps + arbSteps
+-- PvsNP.CrossSeam.bridgeThenEval_run_seam — 具体版（c = seamIn）
+-- PvsNP.SeamShift.seamSh — ΓH 上状态型 ℕ：0 起步/收工 · 1 右行压 hw · 2 块内写 hw · 3 修尾回 hz · 4 左行回块首；accept=reject=12（故状态 0 可当工作态，seamIn(状态0) 能直接喂）
+-- PvsNP.SeamShift.seamSh_run — ★ 从 (0, L, hz, hw^n ++ (hz^{mb+3} ++ (hw :: r))) 起，n + 2mb + 9 步到 (0, hw^n ++ (hz :: L), hw, hx :: (hw^{mb+1} ++ (hz :: (hw :: r))))
+-- PvsNP.SeamShift.run1 — 状态 1 起跑版（n + 2mb + 8 步）；代 n = W-mb-2 总步数 = W + mb + 7
+-- PvsNP.SeamShift.walk1 / walk2 / back4 — 三个相位引理（右行压 hw / 块内写 hw / 左行回块首）
+-- PvsNP.SeamShift.rep_cons / peel1 — replicate 与 ++ 形状小件（peel1 是 rfl）
