@@ -127,6 +127,21 @@ theorem cntA6_layIso6 (w d : ℕ) (e : Ent) (L R : List (Option Bool)) :
     cntA6_append_mkB_zero (R.map f6) _ (map_f6_no_mkA R),
     cntA6_append_mkB_zero (L.map f6) _ (map_f6_no_mkA L), cntA6_nil]
 
+/-- **★ 移位布局的解码一步**：把 `layOf6` 换成 `layIso6`，`decLay6` 的解码结论**逐字不变**
+（`step6_decode_of_tape` 的「落点 = `layIso6`」版）。 -/
+theorem decLay6_layIso6_step {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (w d : ℕ) (hif : EntFits w (entryOf U q a))
+    (hstate : (stepByEntry U q a l r).state.val < k)
+    (hdirw : (entryOf U q a).dir + 1 < w) (hhw : (stepByEntry U q a l r).head.val + 1 < w)
+    (hsw : (stepByEntry U q a l r).state.val + 1 < w) :
+    decLay6 k w d (layIso6 w d
+        ⟨(stepByEntry U q a l r).state.val, (stepByEntry U q a l r).head.val,
+          (entryOf U q a).dir⟩
+        ((stepByEntry U q a l r).left.map e3) ((stepByEntry U q a l r).right.map e3))
+      = some (cfgSym (fun s => e3 s) (stepByEntry U q a l r)) := by
+  rw [decLay6_layIso6]
+  exact decLay6_layStep6 U q a l r w d hif hstate hdirw hhw hsw
+
 /-! ### §1.1 写窗口：`[p+d, p+d+5w)` —— 精确的几何冲突与精确的解耦
 
 `copySpan6n d` 每回合写一格；第 `k` 回合写的位置 = 头起始 `p` 加 `k`（回程落位）加 `d`。
@@ -154,6 +169,156 @@ theorem layIso6_anchor_right_outside_window (w d : ℕ) :
 theorem layIso6_anchors_outside_window (w d : ℕ) (hd : 1 ≤ d) :
     ¬ (d ≤ d - 1 ∧ d - 1 < d + 5 * w) ∧ ¬ (d ≤ d + 5 * w ∧ d + 5 * w < d + 5 * w) :=
   ⟨layIso6_anchor_left_outside_window w d hd, layIso6_anchor_right_outside_window w d⟩
+
+
+/-! ## §2 机器级版本：原地版（前缀 `d`）的第 `d` 格被写成 `f6 (some b)`
+
+L74 §3 说「写目标恰好落在锚格上」，但**没写成定理**（它明说「那需要 `copySpan5_run` 的头位置追踪，
+正是本文件刻意回避的下标簿记」）。这里给出一个**不需要任何逐格追踪**的路子：
+先用投影同态 `copySpan6n_run_proj` 把 `Sym6` 的 `run` 换成纯机 `copySpanTM` 的 `run`，
+再用现成闭式 `copySpan_run` 算出落点带子，然后在**落点**读第 `|L|+d` 格。
+
+结论 `copySpan6n_drop_target_dec`：落点带子第 `|L| + d` 格**解码成 `some b`**；
+而 `mkA`/`mkB` 都解码成 `none`，所以那一格**不可能是锚**
+（`copySpan6n_drop_target_ne_mkA` / `..._ne_mkB`）。
+在 `layOf6` 里 `L = []`、第 `d` 格正是第一个 `mkA` ⇒ 那个锚必被抹平。 -/
+
+/-- 投影不改带子长度。 -/
+theorem proj6_left_length {Q : Type} (c : Cfg Q Sym6) : (proj6 c).left.length = c.left.length := by
+  simp [proj6, cfgSym]
+
+theorem proj6_right_length {Q : Type} (c : Cfg Q Sym6) : (proj6 c).right.length = c.right.length := by
+  simp [proj6, cfgSym]
+
+theorem proj6_state {Q : Type} (c : Cfg Q Sym6) : (proj6 c).state = c.state := rfl
+
+/-- 摊平带子与投影交换：`tapeOf (proj6 c) = (tapeOf c).map dec6`。 -/
+theorem tapeOf_proj {Q : Type} (c : Cfg Q Sym6) :
+    PvsNP.UnivFinS4.tapeOf (proj6 c) = (PvsNP.UnivFinS4.tapeOf c).map dec6 :=
+  tapeOf_cfgSym dec6 c
+
+/-- `map` 与 `drop` 交换（Mathlib 里没有 `List.drop_map`，这里补一条）。 -/
+theorem drop_map_iso {α β : Type} (f : α → β) : ∀ (l : List α) (n : ℕ),
+    (l.map f).drop n = (l.drop n).map f
+  | [], _ => by simp
+  | _ :: _, 0 => rfl
+  | a :: t, n + 1 => by
+    rw [List.map_cons, List.drop_succ_cons, List.drop_succ_cons, drop_map_iso f t n]
+
+/-- `dec6` 在 `some b` 上的纤维是单点（有限检查）。 -/
+theorem dec6_eq_some {x : Sym6} {b : Bool} (h : dec6 x = some b) : x = f6 (some b) := by
+  revert h
+  fin_cases x <;> (intro h; cases b <;> first | rfl | (exfalso; revert h; decide))
+
+/-- `drop` 落回第二段源区：`S ++ x :: (replicate k x ++ (S ++ A))` 的第 `|S|+k+1` 格起。 -/
+theorem drop_replicate_self {α : Type} (S : List α) (x : α) (k : ℕ) (A : List α) :
+    List.drop (S.length + k + 1) (S ++ x :: (List.replicate k x ++ (S ++ A))) = S ++ A := by
+  rw [List.drop_append, List.drop_eq_nil_of_le (by omega), List.nil_append,
+    show S.length + k + 1 - S.length = k + 1 from by omega, List.drop_succ_cons,
+    List.drop_append_of_le_length (by simp)]
+  simp
+
+/-- `drop (|P| + m) (P ++ rest) = drop m rest`。 -/
+theorem drop_length_append {α : Type} : ∀ (P rest : List α) (m : ℕ),
+    List.drop (P.length + m) (P ++ rest) = List.drop m rest
+  | [], rest, m => by simp
+  | a :: t, rest, m => by
+    have h : (a :: t).length + m = (t.length + m) + 1 := by simp only [List.length_cons]; omega
+    rw [h, List.cons_append, List.drop_succ_cons]
+    exact drop_length_append t rest m
+
+/-- 带子形如 `P ++ y :: (S ++ x :: (replicate k x ++ y :: (S ++ A)))` 时，第 `|P|+|S|+k+2` 格 = `y`。
+（这是「落点第二段源区首格」的通用读法；纯 `drop` 代数。） -/
+theorem drop_pad_head {α : Type} (P : List α) (y : α) (S : List α) (x : α) (k : ℕ)
+    (A : List α) :
+    (List.drop (P.length + (S.length + (k + 2)))
+      (P ++ y :: (S ++ (x :: (List.replicate k x ++ (y :: (S ++ A))))))).head? = some y := by
+  rw [drop_length_append]
+  rw [show S.length + (k + 2) = (S.length + (k + 1)) + 1 from by omega, List.drop_succ_cons]
+  rw [drop_length_append]
+  rw [show k + 1 = k + 1 from rfl, List.drop_succ_cons]
+  rw [List.drop_append_of_le_length (by simp), List.drop_eq_nil_of_le (by simp)]
+  simp
+
+/-- **★ 落点第 `|L|+d` 格解码成 `some b`**（投影版，`map dec6` 形状）。
+初始：头在 `a0`（解码 `some b`）、左上下文 `L`、右带 `R`，且 `R` 解码后是
+`bs` 的像 + `d` 格空白 + `after`。跑 `(|bs|+1)(2d+1)` 步后，落点带子第 `|L|+d` 格解码成 `some b`。 -/
+theorem copySpan6n_drop_target_dec {d : ℕ} (hd : 2 ≤ d) {b : Bool} {bs : List Bool}
+    (hlen : bs.length + 2 ≤ d) {after : List (Option Bool)} (ha : 1 ≤ after.length)
+    (L : List Sym6) {a0 : Sym6} (hdec : dec6 a0 = some b) (R : List Sym6)
+    (hR : R.map dec6
+      = bs.map some ++ (List.replicate (d - (bs.length + 1)) none
+          ++ (List.replicate (bs.length + 1) none ++ after))) :
+    (((PvsNP.UnivFinS4.tapeOf ((copySpan6n d).run ((bs.length + 1) * (2 * d + 1))
+        ⟨⟨0, by omega⟩, L, a0, R⟩)).drop (L.length + d)).head?).map dec6 = some (some b) := by
+  -- 初始配置的投影
+  have hproj : proj6 (⟨⟨0, by omega⟩, L, a0, R⟩ : Cfg (Fin (3 * d + 5)) Sym6)
+      = ⟨⟨0, by omega⟩, L.map dec6, some b,
+          bs.map some ++ (List.replicate (d - (bs.length + 1)) none
+            ++ (List.replicate (bs.length + 1) none ++ after))⟩ := by
+    simp only [proj6, cfgSym, hdec, hR]
+  have hrun := copySpan6n_run_proj d ((bs.length + 1) * (2 * d + 1))
+    (⟨⟨0, by omega⟩, L, a0, R⟩ : Cfg (Fin (3 * d + 5)) Sym6)
+  rw [hproj, copySpan_run d hd b bs (L.map dec6) after hlen ha] at hrun
+  -- 落点摊平（纯机闭式的读法）
+  have htape : PvsNP.UnivFinS4.tapeOf (proj6 ((copySpan6n d).run ((bs.length + 1) * (2 * d + 1))
+        ⟨⟨0, by omega⟩, L, a0, R⟩))
+      = (L.map dec6).reverse ++ (some b :: bs.map some)
+        ++ none :: (List.replicate (d - bs.length - 2) none
+          ++ ((some b :: bs.map some) ++ after)) := by
+    rw [hrun]
+    simp only [PvsNP.UnivFinS4.tapeOf, List.reverse_append, List.reverse_reverse,
+      List.cons_append, List.append_assoc]
+  rw [tapeOf_proj] at htape
+  rw [← List.head?_map, ← drop_map_iso, htape]
+  -- 落点带子第 `|L|+d` 格 = 第二段源区首格（纯 `drop` 代数，无逐格追踪）
+  have hidx : L.length + d
+      = (L.map dec6).reverse.length
+        + ((bs.map some).length + ((d - bs.length - 2) + 2)) := by
+    simp only [List.length_reverse, List.length_map, List.length_cons]
+    omega
+  rw [hidx]
+  simpa only [List.cons_append, List.append_assoc] using
+    drop_pad_head (L.map dec6).reverse (some b) (bs.map some) none (d - bs.length - 2) after
+
+/-- **★ 锚被抹平（机器级）**：落点第 `|L|+d` 格**不是 `mkA`**（也不是 `mkB`）。
+`layOf6` 里 `L = []` 且第 `d` 格恰是第一个 `mkA` ⇒ 那个锚必被抹平。 -/
+theorem copySpan6n_drop_target_ne_mkA {d : ℕ} (hd : 2 ≤ d) {b : Bool} {bs : List Bool}
+    (hlen : bs.length + 2 ≤ d) {after : List (Option Bool)} (ha : 1 ≤ after.length)
+    (L : List Sym6) {a0 : Sym6} (hdec : dec6 a0 = some b) (R : List Sym6)
+    (hR : R.map dec6
+      = bs.map some ++ (List.replicate (d - (bs.length + 1)) none
+          ++ (List.replicate (bs.length + 1) none ++ after))) :
+    ((PvsNP.UnivFinS4.tapeOf ((copySpan6n d).run ((bs.length + 1) * (2 * d + 1))
+        ⟨⟨0, by omega⟩, L, a0, R⟩)).drop (L.length + d)).head? ≠ some mkA := by
+  intro h
+  have hdec6 := copySpan6n_drop_target_dec hd hlen ha L hdec R hR
+  rw [h] at hdec6
+  simp [dec6_mkA] at hdec6
+
+/-- 同款：那一格也不是 `mkB`。 -/
+theorem copySpan6n_drop_target_ne_mkB {d : ℕ} (hd : 2 ≤ d) {b : Bool} {bs : List Bool}
+    (hlen : bs.length + 2 ≤ d) {after : List (Option Bool)} (ha : 1 ≤ after.length)
+    (L : List Sym6) {a0 : Sym6} (hdec : dec6 a0 = some b) (R : List Sym6)
+    (hR : R.map dec6
+      = bs.map some ++ (List.replicate (d - (bs.length + 1)) none
+          ++ (List.replicate (bs.length + 1) none ++ after))) :
+    ((PvsNP.UnivFinS4.tapeOf ((copySpan6n d).run ((bs.length + 1) * (2 * d + 1))
+        ⟨⟨0, by omega⟩, L, a0, R⟩)).drop (L.length + d)).head? ≠ some mkB := by
+  intro h
+  have hdec6 := copySpan6n_drop_target_dec hd hlen ha L hdec R hR
+  rw [h] at hdec6
+  simp [dec6_mkB] at hdec6
+
+/-! ## §3 `K6`：不变（引用 L74）
+
+隔离区的**段机**（把表项搬进纯区 / 搬回 / 摆头）本次**没有建**，所以不新增状态数断言。
+现有段集合的账仍是 L74 的 `K6_final : K6b ≤ 11d + 23`，本文件不动它。 -/
+
+/-- `K6` 不变（L74 `K6_final` 的直接引用，`k, w ≤ d`）。 -/
+theorem K6_unchanged (k w d : ℕ) (hk : k ≤ d) (hw : w ≤ d) :
+    K6b k w d ≤ 11 * d + 23 :=
+  K6_final k w d hk hw
 
 end UnivIsolate
 end PvsNP
