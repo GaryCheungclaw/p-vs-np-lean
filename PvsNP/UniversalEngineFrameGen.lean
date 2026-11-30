@@ -187,8 +187,154 @@ theorem deltaEngine_run_any {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a 
   rw [wr_run_any U q a he' (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) 0 pre post b (some true) _ (by rw [hlen]; ring) hshape]
   simp only [List.drop_zero]
 
+/-! ## §2 守卫版帧引理（`mapTM` 单步 / `n` 步）
+
+L117 的 `mapTM_step_frame` 侧条件是 `X = [] → Lp = []`：这在起点 `X = []`、`Lp ≠ []` 时**直接假**
+（L120 §1 的反例）。真正需要的不是「窗口非空」，而是「**在窗口左边界上时这一步不左移**」——
+因为帧 `Lp` 只在「左移且窗口空」时才会被弹出去改写。本节的守卫就是这条方向条件（内容无关：
+引擎里只有 `back (r ≠ 0)` 会左移）。 -/
+
+/-- **一步（守卫版）**：只要「`X = []` 时本步不左移」「`Y = []` 时本步不右移」，帧两侧同步一步、帧一字不动。 -/
+theorem mapTM_step_frameS {Q Γ Γ' : Type} [DecidableEq Q]
+    (f : Γ → Γ') (g : Γ' → Γ) (M : TM Q Γ) (hg : ∀ x, g (f x) = x)
+    (s : Q) (X Y : List Γ) (a : Γ) (Lp Rp : List Γ')
+    (hh : ¬ M.halted ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩)
+    (hgl : X = [] → (M.δ s a).2.2 ≠ Dir.left)
+    (hgr : Y = [] → (M.δ s a).2.2 ≠ Dir.right) :
+    ∃ (X₁ Y₁ : List Γ),
+      (PvsNP.UnivFinS6.mapTM f g M).step ⟨s, X.map f ++ Lp, f a, Y.map f ++ Rp⟩
+        = ⟨(M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state, X₁.map f ++ Lp,
+           f (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head, Y₁.map f ++ Rp⟩
+      ∧ (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).left = X₁ ++ Lp.map g
+      ∧ (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).right = Y₁ ++ Rp.map g := by
+  have hh' : ¬ (PvsNP.UnivFinS6.mapTM f g M).halted
+      ⟨s, X.map f ++ Lp, f a, Y.map f ++ Rp⟩ := hh
+  cases hδ : M.δ s a with
+  | mk s' p =>
+    obtain ⟨a₀, d⟩ := p
+    have hδ' : (PvsNP.UnivFinS6.mapTM f g M).δ s (f a) = (s', f a₀, d) := by
+      show (let r := M.δ s (g (f a)); (r.1, f r.2.1, r.2.2)) = (s', f a₀, d)
+      rw [hg a, hδ]
+    simp only [TM.step, if_neg hh, if_neg hh', hδ, hδ']
+    cases d with
+    | stay => exact ⟨X, Y, by simp [TM.move, PvsNP.UnivFinS6.mapTM], by simp [TM.move, PvsNP.UnivFinS6.mapTM], by simp [TM.move, PvsNP.UnivFinS6.mapTM]⟩
+    | left =>
+      cases X with
+      | nil => exact absurd (by rw [hδ]) (hgl rfl)
+      | cons x X' =>
+        exact ⟨X', a₀ :: Y, by simp [TM.move, PvsNP.UnivFinS6.mapTM],
+          by simp [TM.move, PvsNP.UnivFinS6.mapTM], by simp [TM.move, PvsNP.UnivFinS6.mapTM]⟩
+    | right =>
+      cases Y with
+      | nil => exact absurd (by rw [hδ]) (hgr rfl)
+      | cons y Y' =>
+        exact ⟨a₀ :: X, Y', by simp [TM.move, PvsNP.UnivFinS6.mapTM],
+          by simp [TM.move, PvsNP.UnivFinS6.mapTM], by simp [TM.move, PvsNP.UnivFinS6.mapTM]⟩
+
+/-- **★ 守卫版帧引理（`n` 步）**：若投影机上「在左/右边界上时不朝边界外走」，
+则 `Sym6` 侧第 `n` 步配置 = 投影配置换 `f`，且**两侧帧 `Lp`/`Rp` 一字不动**。 -/
+theorem mapTM_run_frameS {Q Γ Γ' : Type} [DecidableEq Q]
+    (f : Γ → Γ') (g : Γ' → Γ) (M : TM Q Γ) (hg : ∀ x, g (f x) = x)
+    (Lp Rp : List Γ') :
+    ∀ (n : ℕ) (s : Q) (X Y : List Γ) (a : Γ),
+      (∀ i, i ≤ n → (M.run i ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).left.length = Lp.length →
+        (M.δ (M.run i ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state
+             (M.run i ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head).2.2 ≠ Dir.left) →
+      (∀ i, i ≤ n → (M.run i ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).right.length = Rp.length →
+        (M.δ (M.run i ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state
+             (M.run i ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head).2.2 ≠ Dir.right) →
+      ∃ (X' Y' : List Γ),
+        (PvsNP.UnivFinS6.mapTM f g M).run n ⟨s, X.map f ++ Lp, f a, Y.map f ++ Rp⟩
+          = ⟨(M.run n ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state, X'.map f ++ Lp,
+             f (M.run n ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head, Y'.map f ++ Rp⟩
+        ∧ (M.run n ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).left = X' ++ Lp.map g
+        ∧ (M.run n ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).right = Y' ++ Rp.map g := by
+  intro n
+  induction n with
+  | zero =>
+    intro s X Y a hgl hgr
+    exact ⟨X, Y, rfl, rfl, rfl⟩
+  | succ n ih =>
+    intro s X Y a hgl hgr
+    have hgl0 : X = [] → (M.δ s a).2.2 ≠ Dir.left := by
+      intro hX
+      refine hgl 0 (Nat.zero_le _) ?_
+      rw [hX]
+      show (List.map g Lp).length = Lp.length
+      rw [List.length_map]
+    have hgr0 : Y = [] → (M.δ s a).2.2 ≠ Dir.right := by
+      intro hY
+      refine hgr 0 (Nat.zero_le _) ?_
+      rw [hY]
+      show (List.map g Rp).length = Rp.length
+      rw [List.length_map]
+    by_cases hh : M.halted ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩
+    · -- 已停机：两侧都不动
+      have hc' : (PvsNP.UnivFinS6.mapTM f g M).halted
+          ⟨s, X.map f ++ Lp, f a, Y.map f ++ Rp⟩ := hh
+      refine ⟨X, Y, ?_, ?_, ?_⟩
+      · rw [(PvsNP.UnivFinS6.mapTM f g M).run_of_halted hc' (n + 1),
+          M.run_of_halted hh (n + 1)]
+      · rw [M.run_of_halted hh (n + 1)]
+      · rw [M.run_of_halted hh (n + 1)]
+    · -- 未停机：走一步（守卫版），再用归纳假设
+      obtain ⟨X₁, Y₁, hA, hB, hC⟩ :=
+        mapTM_step_frameS f g M hg s X Y a Lp Rp hh hgl0 hgr0
+      have hcfg : (⟨(M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state,
+            X₁ ++ Lp.map g, (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head,
+            Y₁ ++ Rp.map g⟩ : Cfg Q Γ)
+          = M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩ := by
+        rw [← hB, ← hC]
+      have hid : ∀ k, M.run (k + 1) ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩
+          = M.run k (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩) := fun k => rfl
+      have hgl' : ∀ i, i ≤ n →
+          (M.run i ⟨(M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state,
+            X₁ ++ Lp.map g, (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head,
+            Y₁ ++ Rp.map g⟩).left.length = Lp.length →
+          (M.δ (M.run i ⟨(M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state,
+            X₁ ++ Lp.map g, (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head,
+            Y₁ ++ Rp.map g⟩).state
+             (M.run i ⟨(M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state,
+            X₁ ++ Lp.map g, (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head,
+            Y₁ ++ Rp.map g⟩).head).2.2 ≠ Dir.left := by
+        intro i hi
+        have h1 := hgl (i + 1) (by omega)
+        rw [hid i, ← hcfg] at h1
+        exact h1
+      have hgr' : ∀ i, i ≤ n →
+          (M.run i ⟨(M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state,
+            X₁ ++ Lp.map g, (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head,
+            Y₁ ++ Rp.map g⟩).right.length = Rp.length →
+          (M.δ (M.run i ⟨(M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state,
+            X₁ ++ Lp.map g, (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head,
+            Y₁ ++ Rp.map g⟩).state
+             (M.run i ⟨(M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state,
+            X₁ ++ Lp.map g, (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head,
+            Y₁ ++ Rp.map g⟩).head).2.2 ≠ Dir.right := by
+        intro i hi
+        have h1 := hgr (i + 1) (by omega)
+        rw [hid i, ← hcfg] at h1
+        exact h1
+      obtain ⟨X₂, Y₂, h2a, h2b, h2c⟩ :=
+        ih (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state X₁ Y₁
+          (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head hgl' hgr'
+      have hgoal : M.run (n + 1) ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩
+          = M.run n ⟨(M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).state, X₁ ++ Lp.map g,
+              (M.step ⟨s, X ++ Lp.map g, a, Y ++ Rp.map g⟩).head, Y₁ ++ Rp.map g⟩ :=
+        congrArg (fun c => M.run n c) hcfg.symm
+      refine ⟨X₂, Y₂, ?_, ?_, ?_⟩
+      · show (PvsNP.UnivFinS6.mapTM f g M).run n
+            ((PvsNP.UnivFinS6.mapTM f g M).step ⟨s, X.map f ++ Lp, f a, Y.map f ++ Rp⟩) = _
+        rw [hA, h2a, ← hgoal]
+      · rw [hgoal]
+        exact h2b
+      · rw [hgoal]
+        exact h2c
+
 end UnivEngineFrameGen
 end PvsNP
 
 #print axioms PvsNP.UnivEngineFrameGen.wr_run_any
 #print axioms PvsNP.UnivEngineFrameGen.deltaEngine_run_any
+#print axioms PvsNP.UnivEngineFrameGen.mapTM_step_frameS
+#print axioms PvsNP.UnivEngineFrameGen.mapTM_run_frameS
