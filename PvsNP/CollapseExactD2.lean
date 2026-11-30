@@ -996,32 +996,27 @@ theorem core_run (A : List Bool → Bool) (b : List Γ₅) (hne : b ≠ [])
     | nil => exact absurd rfl hne
     | cons g t =>
       have hg : g ≠ 0 := hall g (by simp)
+      have hcfg : (⟨⟨⟨0, by decide⟩, [], (g :: t).headD 0, (g :: t).tail⟩, pre⟩ :
+          OCfg (Fin 21) Γ₅) = ⟨⟨⟨0, by decide⟩, [], g, t⟩, pre⟩ := rfl
+      rw [hcfg]
       have hstep : d2Core.orun A 1
           (⟨⟨⟨0, by decide⟩, [], g, t⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
           ⟨⟨⟨1, by decide⟩, [g], t.headD 0, t.tail⟩, pre ++ [true]⟩ :=
         d2_s0_right (A := A) (g := g) hg (l := ([] : List Γ₅)) (r := t) (pre := pre)
       cases t with
       | nil =>
-        rw [show ((g :: []).length + 1) = 1 + 1 from by simp, OTM.orun_add,
-          show (([g] : List Γ₅).headD (0 : Γ₅)) = g from rfl,
-          show ([g].tail : List Γ₅) = [] from rfl,
-          hstep,
+        rw [show ((g :: []).length + 1) = 1 + 1 from by simp, OTM.orun_add, hstep,
           show ([].headD (0 : Γ₅)) = 0 from rfl, show ([].tail : List Γ₅) = [] from rfl,
-          d2_s1_blank (A := A) (l := [g]) (r := ([] : List Γ₅)) (pre := pre ++ [true])]
-        rw [hB0]
+          d2_s1_blank (A := A) (l := [g]) (r := ([] : List Γ₅)) (pre := pre ++ [true]), hB0]
         rfl
       | cons a t' =>
         have ha : a ≠ 0 := hall a (by simp)
         have ht' : ∀ x ∈ t', x ≠ 0 := fun x hx => hall x (by simp [hx])
         rw [show ((g :: a :: t').length + 1) = 1 + (t'.length + 2) from by
             simp only [List.length_cons]; omega,
-          OTM.orun_add,
-          show (((g :: a :: t') : List Γ₅).headD (0 : Γ₅)) = g from rfl,
-          show ((g :: a :: t') : List Γ₅).tail = (a :: t') from rfl,
-          hstep,
+          OTM.orun_add, hstep,
           show ((a :: t').headD (0 : Γ₅)) = a from rfl, show (a :: t').tail = t' from rfl,
-          A_run A a t' ha ht' [g] (pre ++ [true]),
-          hB0]
+          A_run A a t' ha ht' [g] (pre ++ [true]), hB0]
         simp [List.reverse_cons, List.append_assoc]
   -- ② 回卷到块左
   have hp2a : d2Core.orun A (b.length + 2)
