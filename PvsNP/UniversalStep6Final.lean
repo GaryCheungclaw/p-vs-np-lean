@@ -30,6 +30,7 @@ namespace UnivStep6Final
 
 open PvsNP.UnivFinS1
 open PvsNP.UnivFinS2
+open PvsNP.UnivFinS3
 open PvsNP.UnivFinS4
 open PvsNP.UnivFinS5b
 open PvsNP.UnivFinS6
@@ -126,6 +127,95 @@ theorem deltaEngine6_tape_wr_done_mkA {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : 
       = l.reverse ++ f6 none :: rest := by
   rw [deltaEngine6_step_wr_done_mkA]
   simp [PvsNP.UnivFinS4.tapeOf]
+
+/-! ## §3 段状态表（`dir` 三分支）：`stay` 恰好闭、`right`/`left` 差一个 `sym` 字段
+
+`layStep6` 用 `e := ⟨step.state, step.head, entryOf.dir⟩` 组新入口块 ⇒ 新 `T` 的
+`sym` 字段必须是**新头格的内容**（`(stepByEntry).head.val`），而引擎 `wr` 相写的是
+`(entryOf U q a).sym`（= `U.δ` 的写入符号号）。二者何时相同？
+
+* `dir = stay`：头格不动、内容恰为写入符号 ⇒ **恒等**（§3.1，机检）。
+* `dir = right / left`：新头是**邻格内容** ⇒ 一般**不等**（§4，机检反例）。
+
+这就是 S5/S7 的机检依据（L101 §3.2 标「待核」的那条）。 -/
+
+/-- **§3.1 `stay` 分支闭**：`dir = stay` 时 `stepByEntry` 的头号 = `entryOf.sym`。 -/
+theorem stepByEntry_stay_head {k : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) (h : (U.δ q a).2.2 = Dir.stay) :
+    ((stepByEntry U q a l r).head : ℕ) = (entryOf U q a).sym := by
+  simp only [stepByEntry, entryOf, h, dirOfCode_dirCode, TM.move]
+
+/-- **§3.2 S5 的「值那一半」是通的**：`symRecode` 写进 `sym` 字段的 `symIdx (f6 (e3 s))`
+恰是模拟机符号号 `s.val`。⇒ 重编码机在**值**上对；缺的只是**接线顺序**
+（必须先让邻格贴到块右边界，再读它）。 -/
+theorem symIdx_f6_e3 (s : Fin 3) : PvsNP.UnivSymRecode.symIdx (f6 (e3 s)) = (s : ℕ) := by
+  fin_cases s <;> rfl
+
+/-! ## §4 S5/S7 反例（机检）：`right` 分支 `sym` 字段确实对不上
+
+取具体模拟机 `Ugap`：唯一状态、写 `1`、**右移**。入口 `(0,0)`，右邻格内容 `0`。
+则 `stepByEntry.head = 0`，而 `entryOf.sym = 1`。⇒ 引擎写出的入口块 `sym` 字段（= 1）
+**不是** `layStep6` 要的（= 0）。`left` 同理（镜像）。 -/
+
+/-- 反例机：`Fin 1` 状态、读任意符号都写 `1`、右移。 -/
+def Ugap : TM (Fin 1) (Fin 3) where
+  start := 0
+  accept := 0
+  reject := 0
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (0, 1, Dir.right)
+
+/-- **§4.1 `right` 反例**：`(stepByEntry).head.val = 0 ≠ 1 = entryOf.sym`。 -/
+theorem S5_gap_right :
+    ((stepByEntry Ugap 0 0 [] [0]).head : ℕ) ≠ (entryOf Ugap 0 0).sym := by
+  have h1 : (entryOf Ugap 0 0).sym = 1 := rfl
+  have h2 : ((stepByEntry Ugap 0 0 [] [0]).head : ℕ) = 0 := by
+    unfold stepByEntry
+    rfl
+  rw [h1, h2]
+  decide
+
+/-- 镜像反例机：写 `1`、**左移**。 -/
+def UgapL : TM (Fin 1) (Fin 3) where
+  start := 0
+  accept := 0
+  reject := 0
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (0, 1, Dir.left)
+
+/-- **§4.2 `left` 反例**：左邻格内容 `0` 成为新头，仍 `≠ 1 = entryOf.sym`。 -/
+theorem S7_gap_left :
+    ((stepByEntry UgapL 0 0 [0] []).head : ℕ) ≠ (entryOf UgapL 0 0).sym := by
+  have h1 : (entryOf UgapL 0 0).sym = 1 := rfl
+  have h2 : ((stepByEntry UgapL 0 0 [0] []).head : ℕ) = 0 := by
+    unfold stepByEntry
+    rfl
+  rw [h1, h2]
+  decide
+
+/-! ## §5 `K6` 账（不变）
+
+段集合没变（本轮只做记账，没加段机）⇒ 沿用 L68 `K6b_le`：`K6b ≤ 11d + 23`。 -/
+
+/-- `K6` 不变（`k, w ≤ d`）。 -/
+theorem K6_unchanged (k w d : ℕ) (hk : k ≤ d) (hw : w ≤ d) :
+    K6b k w d ≤ 11 * d + 23 :=
+  K6b_le k w d hk hw
+
+/-! ## §6 `step6TM_run` 的目标形（**只是记账**，不声称成立）
+
+把「要证什么」写成 `Prop`，供 L116 帧引理直接照抄目标。**本文件不证明它**。 -/
+
+/-- `step6TM_run` 的**目标形**（未证）：存在一台 `M`、步数 `t`，使
+`decLay6` 把 `M` 在布局带上的落点解成 `stepByEntry` 的 `e3` 像。
+这里只固定「目标长什么样」，不声称有解。 -/
+def Step6Spec (k w d : ℕ) (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (l r : List (Fin 3)) : Prop :=
+  ∃ (M : TM ℕ Sym6) (t : ℕ) (c0 : Cfg ℕ Sym6),
+    decLay6 k w d (PvsNP.UnivFinS4.tapeOf (M.run t c0))
+      = some (cfgSym (fun s => e3 s) (stepByEntry U q a l r))
 
 end UnivStep6Final
 end PvsNP
