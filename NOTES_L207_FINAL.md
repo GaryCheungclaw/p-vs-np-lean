@@ -124,3 +124,26 @@ P' n := hz^^(blankR - 1) ++ L n ++ hz^^(iF n - NB n)  -- left 前缀（blankR �
 * 零 sorry / 零 admit。绝不写假定理 ⇒ 条件版必须**显式**带 `hIJ`；无前提版必须走 (B)。
 * gate：`export PATH="$HOME/.elan/bin:$PATH"; nice -n 10 lake env lean PvsNP/MulVarPolyFinal.lean`。
 * 缺 olean 先 `-o`：`MulVarErasePad.olean` 依赖 `MulVarPolyStationFix.olean`（L203 NOTES 已记）。
+
+---
+
+## 8. L210 追加更正（路线 B 的两处修正，下一卡必读）
+
+1. **`NB` 不是 1，而是 `mvEraseSteps (m n) b`。** `station_*` 模板把「入口补白」与「模拟步数」
+   绑成同一个参数：入口补 `P`、跑 `11*N` 步，且 `blockSim_run_aux` 要求 `P ≥ N`。
+   后段要跑到 `accept = 4+b`，必须 `N = mvEraseSteps (m n) b`，于是入口补白 `NB = mvEraseSteps`。
+   §4 里「取 `NB := 1`」只在 `N` 能自由取时才成立，实际不行。
+2. **所以前段补白要抬到 `N + NB + 1`（不是 `N+1`），且前段 `hout` 不是 `PaddedTape` 加宽而是
+   两段块带*逐字相等***（`p = q = 0`）：
+   * 左：`hz^blankR ++ L ++ hz^iF = hz :: (hz^{blankR-1} ++ L ++ hz^{iF-NB}) ++ hz^NB`
+   * 右：前段 `out.right ++ hz^jF` 与后段 `right ++ hz^NB` 逐字相等（`m := valR`，`cc := jF+1-NB`，需 `jF ≥ NB`）
+   * 头：`valR = 0` 时 `hx`，否则 `hw`（两边同形）。
+   由 `blockSim_run_aux Mh … (N+NB+1) N` 免费得 `iF, jF ≥ NB+1`。
+3. **已落地**（`PvsNP/MulVarPolyFinal2.lean`，gate 零错）：
+   `blockSimFin_*_succ`（`N+1` 版）、`blockSimFin_*_pad`（一般 `P ≥ N` 版 + `Station` 模板）、
+   `hornerPoly_front_station` / `mvEraseFin_back_station`（`hstart/hhalt/hacc` 全部填死，
+   只剩 `hland`/`hout`）、以及 `cfS_left_rep` / `cfS_head_rep` / `runF_shape`。
+4. **剩余下一步**（纯列表代数，不需再探索结构）：`cfS` 右尾公式（`m=0` / `m≥1` 两支）、
+   `align_left`、右带对齐、`hland`（两段各用 `Classical.choose` 取 `iF,jF,iFB,jFB`），
+   再 `mulPoly_station_block` 复合 + `mulPoly_run` 出 `mulVarPoly_final`。
+   ⚠️ `runLenR` 的四次界需要系数上界（`pc` 取值无约束），与 `meSteps_le_four` 不同源。

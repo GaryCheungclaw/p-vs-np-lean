@@ -446,5 +446,27 @@ theorem mvEraseFin_back_station (b : ℕ) (m cc : ℕ → ℕ) (P' : ℕ → Lis
       simpa [cInB, nB, mvEraseFin_accept] using h)
     hland hout
 
+
+/-! ## 8. 阶段 3 施工：前段出口与 `cfS` 的显式形状（右尾/左带对齐留给下一卡） -/
+
+/-- `cfS` 在 `hw^m ++ (hx :: rest)` 上的左带（与 `m` 无关）。 -/
+theorem cfS_left_rep {Q' : Type} (q : Q') (L : List ΓH) (m : ℕ) (rest : List ΓH) :
+    (cfS q L (List.replicate m hw ++ (hx :: rest))).left = L := by
+  cases m <;> rfl
+
+/-- `cfS` 在上述带上的头格：`m = 0 ⇒ hx`，否则 `hw`。 -/
+theorem cfS_head_rep {Q' : Type} (q : Q') (L : List ΓH) (m : ℕ) (rest : List ΓH) :
+    (cfS q L (List.replicate m hw ++ (hx :: rest))).head = if m = 0 then hx else hw := by
+  cases m <;> rfl
+
+/-- **前段跑完的精确格局**（`hornerPoly_run` 的 `cInF`/`nF` 版）。 -/
+theorem runF_shape (c : ℕ) (cs' : List ℕ) (b : ℕ) (an : ℕ → ℕ) (L : ℕ → List ΓH) (n : ℕ) :
+    (hornerPolyTM (c :: cs') b).run (nF c cs' b an n) (cInF c cs' b an L n)
+      = cfS (HSt.running 0 (Sum.inr 0))
+          (List.replicate (blankR (c :: cs') b (c :: cs').length (an n)) hz ++ L n)
+          (List.replicate (valR (c :: cs') b (c :: cs').length (an n)) hw
+            ++ (hx :: (List.replicate b hw ++ [hz]))) :=
+  hornerPoly_run c cs' b (an n) (L n)
+
 end MulVarPolyFinal2
 end PvsNP
