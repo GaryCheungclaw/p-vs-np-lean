@@ -122,7 +122,8 @@ def d2Core : OTM (Fin 21) Γ₅ where
 
 /-! ## §2 停机 / 询问态的小事实 -/
 
-theorem d2_not_halted (k : ℕ) (hk : k < 15) (l : List Γ₅) (g : Γ₅) (r : List Γ₅) :
+theorem d2_not_halted (k : ℕ) (hk : k < 21) (h15 : k ≠ 15) (h16 : k ≠ 16)
+    (l : List Γ₅) (g : Γ₅) (r : List Γ₅) :
     ¬ d2Core.halted (⟨⟨k, by omega⟩, l, g, r⟩ : Cfg (Fin 21) Γ₅) := by
   intro h
   rcases h with h | h
@@ -130,12 +131,12 @@ theorem d2_not_halted (k : ℕ) (hk : k < 15) (l : List Γ₅) (g : Γ₅) (r : 
     rw [show (@Fin.val 21 ⟨k, by omega⟩) = k from rfl] at h2
     have h3 : (d2Core.accept : Fin 21).val = 15 := rfl
     rw [h3] at h2
-    omega
+    exact h15 h2
   · have h2 := congrArg Fin.val h
     rw [show (@Fin.val 21 ⟨k, by omega⟩) = k from rfl] at h2
     have h3 : (d2Core.reject : Fin 21).val = 16 := rfl
     rw [h3] at h2
-    omega
+    exact h16 h2
 
 theorem d2_ask_val : (d2Core.ask : Fin 21).val = 14 := rfl
 
@@ -146,13 +147,20 @@ theorem d2_not_ask (k : ℕ) (hk : k < 21) (hne : k ≠ 14) :
   rw [show (@Fin.val 21 ⟨k, by omega⟩) = k from rfl, d2_ask_val] at hv
   exact hne hv
 
+/-- `cH` 与其它符号的区分（找/标记段用）。 -/
+theorem cH_ne_zero : cH ≠ (0 : Γ₅) := by decide
+theorem zero_ne_cH : (0 : Γ₅) ≠ cH := by decide
+theorem cH_ne_c1 : cH ≠ c1 := by decide
+theorem cH_ne_cX : cH ≠ cX := by decide
+
 /-! ## §3 单步分解与三种模板 -/
 
-theorem d2_plain_step {A : List Bool → Bool} {k : ℕ} (hk : k < 15) (hne : k ≠ 14)
+theorem d2_plain_step {A : List Bool → Bool} {k : ℕ} (hk : k < 21) (hne : k ≠ 14)
+    (h15 : k ≠ 15) (h16 : k ≠ 16)
     (l : List Γ₅) (g : Γ₅) (r : List Γ₅) (pre : List Bool) :
     d2Core.orun A 1 (⟨⟨⟨k, by omega⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
       d2Core.plain (⟨⟨⟨k, by omega⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) := by
-  have hnh := d2_not_halted k hk l g r
+  have hnh := d2_not_halted k hk h15 h16 l g r
   have hna := d2_not_ask k (by omega) hne
   show d2Core.ostep A (⟨⟨⟨k, by omega⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) = _
   unfold OTM.ostep
@@ -161,12 +169,13 @@ theorem d2_plain_step {A : List Bool → Bool} {k : ℕ} (hk : k < 15) (hne : k 
   · exact absurd h2 hna
   · rfl
 
-theorem d2_move_step {k k' : ℕ} (hk : k < 15) (hk' : k' < 21) {g g' : Γ₅} {d : Dir}
+theorem d2_move_step {k k' : ℕ} (hk : k < 21) (h15 : k ≠ 15) (h16 : k ≠ 16)
+    (hk' : k' < 21) {g g' : Γ₅} {d : Dir}
     (hδ : d2Core.δ (⟨k, by omega⟩ : Fin 21) g = (⟨k', by omega⟩, g', d))
     (l : List Γ₅) (r : List Γ₅) :
     d2Core.toTM.step (⟨⟨k, by omega⟩, l, g, r⟩ : Cfg (Fin 21) Γ₅)
       = d2Core.toTM.move ⟨k', by omega⟩ l g' r d := by
-  have hnh := d2_not_halted k hk l g r
+  have hnh := d2_not_halted k hk h15 h16 l g r
   rw [TM.step, if_neg hnh, hδ]
 
 theorem d2_blank : (d2Core.blank : Γ₅) = 0 := rfl
@@ -185,38 +194,38 @@ theorem d2_move_left {k' : ℕ} (hk' : k' < 21) (l : List Γ₅) (g' : Γ₅) (r
       = ⟨⟨k', by omega⟩, l.tail, l.headD 0, g' :: r⟩ := by
   cases l <;> first | rfl | (rw [d2_blank]; rfl)
 
-theorem d2_step_right {A : List Bool → Bool} {k k' : ℕ} (hk : k < 15) (hne : k ≠ 14)
-    (hk' : k' < 21) {g g' : Γ₅} {o : Option Bool}
+theorem d2_step_right {A : List Bool → Bool} {k k' : ℕ} (hk : k < 21) (hne : k ≠ 14)
+    (h15 : k ≠ 15) (h16 : k ≠ 16) (hk' : k' < 21) {g g' : Γ₅} {o : Option Bool}
     (hδ : d2Core.δ (⟨k, by omega⟩ : Fin 21) g = (⟨k', by omega⟩, g', Dir.right))
     (hwr : d2Core.wr (⟨k, by omega⟩ : Fin 21) g = o)
     (l r : List Γ₅) (pre : List Bool) :
     d2Core.orun A 1 (⟨⟨⟨k, by omega⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
       ⟨⟨⟨k', by omega⟩, g' :: l, r.headD 0, r.tail⟩, pre ++ o.toList⟩ := by
-  rw [d2_plain_step (A := A) hk hne]
+  rw [d2_plain_step (A := A) hk hne h15 h16]
   simp only [OTM.plain]
-  rw [d2_move_step (k := k) (k' := k') hk hk' hδ, d2_move_right hk', hwr]
+  rw [d2_move_step (k := k) (k' := k') hk h15 h16 hk' hδ, d2_move_right hk', hwr]
 
-theorem d2_step_left {A : List Bool → Bool} {k k' : ℕ} (hk : k < 15) (hne : k ≠ 14)
-    (hk' : k' < 21) {g g' : Γ₅} {o : Option Bool}
+theorem d2_step_left {A : List Bool → Bool} {k k' : ℕ} (hk : k < 21) (hne : k ≠ 14)
+    (h15 : k ≠ 15) (h16 : k ≠ 16) (hk' : k' < 21) {g g' : Γ₅} {o : Option Bool}
     (hδ : d2Core.δ (⟨k, by omega⟩ : Fin 21) g = (⟨k', by omega⟩, g', Dir.left))
     (hwr : d2Core.wr (⟨k, by omega⟩ : Fin 21) g = o)
     (l r : List Γ₅) (pre : List Bool) :
     d2Core.orun A 1 (⟨⟨⟨k, by omega⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
       ⟨⟨⟨k', by omega⟩, l.tail, l.headD 0, g' :: r⟩, pre ++ o.toList⟩ := by
-  rw [d2_plain_step (A := A) hk hne]
+  rw [d2_plain_step (A := A) hk hne h15 h16]
   simp only [OTM.plain]
-  rw [d2_move_step (k := k) (k' := k') hk hk' hδ, d2_move_left hk', hwr]
+  rw [d2_move_step (k := k) (k' := k') hk h15 h16 hk' hδ, d2_move_left hk', hwr]
 
-theorem d2_step_stay {A : List Bool → Bool} {k k' : ℕ} (hk : k < 15) (hne : k ≠ 14)
-    (hk' : k' < 21) {g g' : Γ₅} {o : Option Bool}
+theorem d2_step_stay {A : List Bool → Bool} {k k' : ℕ} (hk : k < 21) (hne : k ≠ 14)
+    (h15 : k ≠ 15) (h16 : k ≠ 16) (hk' : k' < 21) {g g' : Γ₅} {o : Option Bool}
     (hδ : d2Core.δ (⟨k, by omega⟩ : Fin 21) g = (⟨k', by omega⟩, g', Dir.stay))
     (hwr : d2Core.wr (⟨k, by omega⟩ : Fin 21) g = o)
     (l r : List Γ₅) (pre : List Bool) :
     d2Core.orun A 1 (⟨⟨⟨k, by omega⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
       ⟨⟨⟨k', by omega⟩, l, g', r⟩, pre ++ o.toList⟩ := by
-  rw [d2_plain_step (A := A) hk hne]
+  rw [d2_plain_step (A := A) hk hne h15 h16]
   simp only [OTM.plain]
-  rw [d2_move_step (k := k) (k' := k') hk hk' hδ, d2_move_stay (k' := k') hk', hwr]
+  rw [d2_move_step (k := k) (k' := k') hk h15 h16 hk' hδ, d2_move_stay (k' := k') hk', hwr]
 
 /-- 拼接两个独立 run。 -/
 theorem d2_run_add {A : List Bool → Bool} {a b : ℕ} {c c' c'' : OCfg (Fin 21) Γ₅}
@@ -317,5 +326,197 @@ theorem d2_w_18 (g : Γ₅) : d2Core.wr (⟨18, by decide⟩ : Fin 21) g = some 
 theorem d2_w_19 (g : Γ₅) : d2Core.wr (⟨19, by decide⟩ : Fin 21) g = some true := rfl
 theorem d2_w_20 (g : Γ₅) : d2Core.wr (⟨20, by decide⟩ : Fin 21) g = some false := rfl
 
+/-! ## §5 逐格单步引理 -/
+
+theorem d2_s0_right {A : List Bool → Bool} {g : Γ₅} (hg : g ≠ 0) (l r : List Γ₅)
+    (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨0, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨1, by decide⟩, g :: l, r.headD 0, r.tail⟩, pre ++ [true]⟩ := by
+  rw [d2_step_right (k := 0) (k' := 1) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some true) (by rw [d2_δ_0, if_neg hg]) (by rw [d2_w_0, if_neg hg])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s0_blank {A : List Bool → Bool} (l r : List Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨0, by decide⟩, l, (0 : Γ₅), r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨17, by decide⟩, l, 0, r⟩, pre⟩ := by
+  rw [d2_step_stay (k := 0) (k' := 17) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_0, if_pos rfl]) (by rw [d2_w_0, if_pos rfl])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s1_right {A : List Bool → Bool} {g : Γ₅} (hg : g ≠ 0) (l r : List Γ₅)
+    (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨1, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨1, by decide⟩, g :: l, r.headD 0, r.tail⟩, pre ++ [true]⟩ := by
+  rw [d2_step_right (k := 1) (k' := 1) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some true) (by rw [d2_δ_1, if_neg hg]) (by rw [d2_w_1, if_neg hg])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s1_blank {A : List Bool → Bool} (l r : List Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨1, by decide⟩, l, (0 : Γ₅), r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨2, by decide⟩, l, 0, r⟩, pre ++ [false]⟩ := by
+  rw [d2_step_stay (k := 1) (k' := 2) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some false) (by rw [d2_δ_1, if_pos rfl]) (by rw [d2_w_1, if_pos rfl])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s2_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨2, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨3, by decide⟩, l.tail, l.headD 0, g :: r⟩, pre⟩ := by
+  rw [d2_step_left (k := 2) (k' := 3) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_2]) (by rw [d2_w_2])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s3_left {A : List Bool → Bool} {g : Γ₅} (hg : g ≠ 0) (l r : List Γ₅)
+    (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨3, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨3, by decide⟩, l.tail, l.headD 0, g :: r⟩, pre⟩ := by
+  rw [d2_step_left (k := 3) (k' := 3) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_3, if_neg hg]) (by rw [d2_w_3])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s3_blank {A : List Bool → Bool} (l r : List Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨3, by decide⟩, l, (0 : Γ₅), r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨4, by decide⟩, l, 0, r⟩, pre⟩ := by
+  rw [d2_step_stay (k := 3) (k' := 4) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_3, if_pos rfl]) (by rw [d2_w_3])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s4_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨4, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨5, by decide⟩, g :: l, r.headD 0, r.tail⟩, pre⟩ := by
+  rw [d2_step_right (k := 4) (k' := 5) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_4]) (by rw [d2_w_4])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s5_right {A : List Bool → Bool} {g : Γ₅} (hg : g ≠ 0) (l r : List Γ₅)
+    (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨5, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨5, by decide⟩, g :: l, r.headD 0, r.tail⟩, pre ++ [bitOf g]⟩ := by
+  rw [d2_step_right (k := 5) (k' := 5) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some (bitOf g)) (by rw [d2_δ_5, if_neg hg]) (by rw [d2_w_5, if_neg hg])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s5_blank {A : List Bool → Bool} (l r : List Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨5, by decide⟩, l, (0 : Γ₅), r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨6, by decide⟩, l, 0, r⟩, pre⟩ := by
+  rw [d2_step_stay (k := 5) (k' := 6) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_5, if_pos rfl]) (by rw [d2_w_5, if_pos rfl])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s6_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨6, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨7, by decide⟩, l.tail, l.headD 0, g :: r⟩, pre⟩ := by
+  rw [d2_step_left (k := 6) (k' := 7) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_6]) (by rw [d2_w_6])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s7_skip {A : List Bool → Bool} (l r : List Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨7, by decide⟩, l, cH, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨7, by decide⟩, l.tail, l.headD 0, cH :: r⟩, pre⟩ := by
+  rw [d2_step_left (k := 7) (k' := 7) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_7, if_pos rfl]) (by rw [d2_w_7])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s7_done {A : List Bool → Bool} (l r : List Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨7, by decide⟩, l, (0 : Γ₅), r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨11, by decide⟩, l, 0, r⟩, pre⟩ := by
+  rw [d2_step_stay (k := 7) (k' := 11) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_7, if_neg zero_ne_cH, if_pos rfl]) (by rw [d2_w_7])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s7_mark {A : List Bool → Bool} {g : Γ₅} (hg : g ≠ 0) (hgH : g ≠ cH)
+    (l r : List Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨7, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨8, by decide⟩, l.tail, l.headD 0, cH :: r⟩, pre⟩ := by
+  rw [d2_step_left (k := 7) (k' := 8) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_7, if_neg hgH, if_neg hg]) (by rw [d2_w_7])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s8_left {A : List Bool → Bool} {g : Γ₅} (hg : g ≠ 0) (l r : List Γ₅)
+    (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨8, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨8, by decide⟩, l.tail, l.headD 0, g :: r⟩, pre⟩ := by
+  rw [d2_step_left (k := 8) (k' := 8) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_8, if_neg hg]) (by rw [d2_w_8])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s8_blank {A : List Bool → Bool} (l r : List Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨8, by decide⟩, l, (0 : Γ₅), r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨9, by decide⟩, l, 0, r⟩, pre⟩ := by
+  rw [d2_step_stay (k := 8) (k' := 9) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_8, if_pos rfl]) (by rw [d2_w_8])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s9_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨9, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨10, by decide⟩, g :: l, r.headD 0, r.tail⟩, pre⟩ := by
+  rw [d2_step_right (k := 9) (k' := 10) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_9]) (by rw [d2_w_9])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s10_sweep {A : List Bool → Bool} {g : Γ₅} (hg : g ≠ 0) (l r : List Γ₅)
+    (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨10, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨10, by decide⟩, g :: l, r.headD 0, r.tail⟩, pre ++ [true]⟩ := by
+  rw [d2_step_right (k := 10) (k' := 10) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some true) (by rw [d2_δ_10, if_neg hg]) (by rw [d2_w_10, if_neg hg])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s10_blank {A : List Bool → Bool} (l r : List Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨10, by decide⟩, l, (0 : Γ₅), r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨6, by decide⟩, l, 0, r⟩, pre⟩ := by
+  rw [d2_step_stay (k := 10) (k' := 6) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := none) (by rw [d2_δ_10, if_pos rfl]) (by rw [d2_w_10, if_pos rfl])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s11_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨11, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨12, by decide⟩, l, g, r⟩, pre ++ [true]⟩ := by
+  rw [d2_step_stay (k := 11) (k' := 12) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some true) (by rw [d2_δ_11]) (by rw [d2_w_11])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s12_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨12, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨13, by decide⟩, l, g, r⟩, pre ++ [true]⟩ := by
+  rw [d2_step_stay (k := 12) (k' := 13) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some true) (by rw [d2_δ_12]) (by rw [d2_w_12])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s13_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨13, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨14, by decide⟩, l, g, r⟩, pre ++ [false]⟩ := by
+  rw [d2_step_stay (k := 13) (k' := 14) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some false) (by rw [d2_δ_13]) (by rw [d2_w_13])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s17_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨17, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨18, by decide⟩, l, g, r⟩, pre ++ [false]⟩ := by
+  rw [d2_step_stay (k := 17) (k' := 18) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some false) (by rw [d2_δ_17]) (by rw [d2_w_17])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s18_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨18, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨19, by decide⟩, l, g, r⟩, pre ++ [true]⟩ := by
+  rw [d2_step_stay (k := 18) (k' := 19) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some true) (by rw [d2_δ_18]) (by rw [d2_w_18])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s19_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨19, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨20, by decide⟩, l, g, r⟩, pre ++ [true]⟩ := by
+  rw [d2_step_stay (k := 19) (k' := 20) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some true) (by rw [d2_δ_19]) (by rw [d2_w_19])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
+theorem d2_s20_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre : List Bool) :
+    d2Core.orun A 1 (⟨⟨⟨20, by decide⟩, l, g, r⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨14, by decide⟩, l, g, r⟩, pre ++ [false]⟩ := by
+  rw [d2_step_stay (k := 20) (k' := 14) (by decide) (by decide) (by decide) (by decide) (by decide)
+    (o := some false) (by rw [d2_δ_20]) (by rw [d2_w_20])]
+  simp [TM.move, Option.toList_none, Option.toList_some]
+
 end D2Proof
 end PvsNP
+
