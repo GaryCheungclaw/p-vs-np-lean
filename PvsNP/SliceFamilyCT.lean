@@ -1098,6 +1098,431 @@ theorem hk_phase (ls' : List (Option Bool)) (z a : Option Bool) (hz : z ≠ none
         List.reverse_cons, List.append_assoc, List.append_assoc]
       rfl
 
+theorem Ones_eq_append (n : ℕ) (h : 1 ≤ n) : Ones n = Ones (n - 1) ++ [some true] := by
+  show List.replicate n (some true) = List.replicate (n - 1) (some true) ++ [some true]
+  conv_lhs => rw [show n = (n - 1) + 1 by omega]
+  rw [List.replicate_succ']
+
+theorem map_some_ne_none (A : List Bool) : ∀ x ∈ A.map some, x ≠ none := by
+  intro x hx
+  obtain ⟨b, -, rfl⟩ := List.mem_map.mp hx
+  simp
+
+theorem hk_left_pos (X : List (Option Bool)) (m : ℕ) (h : 1 ≤ m) :
+    X ++ (some false :: (Ones m ++ [none]))
+      = ((X ++ [some false]) ++ Ones (m - 1) ++ [some true]) ++ [none] := by
+  rw [Ones_eq_append m h]
+  simp only [List.cons_append, List.append_assoc]
+  rfl
+
+theorem hk_left_zero (X : List (Option Bool)) :
+    X ++ (some false :: (Ones 0 ++ [none])) = (X ++ [some false]) ++ [none] := by
+  rw [List.append_assoc]; rfl
+
+theorem tab_split_two (h : 2 ≤ tab.length) (i : Fin tab.length) (hi : i.val = tab.length - 2)
+    (j : Fin tab.length) (hj : j.val = tab.length - 1) :
+    tab = tab.take (tab.length - 2) ++ [tab.get i, tab.get j] := by
+  have h1 : tab = tab.take (tab.length - 1) ++ [tab.get ⟨tab.length - 1, by omega⟩] := by
+    have hh := List.take_append_getElem (l := tab) (i := tab.length - 1) (by omega)
+    rw [show tab.length - 1 + 1 = tab.length by omega, List.take_length] at hh
+    exact hh.symm
+  have h2 : tab.take (tab.length - 1) =
+      tab.take (tab.length - 2) ++ [tab.get ⟨tab.length - 2, by omega⟩] := by
+    have hh := List.take_append_getElem (l := tab) (i := tab.length - 2) (by omega)
+    rw [show tab.length - 2 + 1 = tab.length - 1 by omega] at hh
+    exact hh.symm
+  have hii : (⟨tab.length - 2, by omega⟩ : Fin tab.length) = i := Fin.ext hi.symm
+  have hjj : (⟨tab.length - 1, by omega⟩ : Fin tab.length) = j := Fin.ext hj.symm
+  calc tab = tab.take (tab.length - 1) ++ [tab.get ⟨tab.length - 1, by omega⟩] := h1
+    _ = (tab.take (tab.length - 2) ++ [tab.get ⟨tab.length - 2, by omega⟩])
+          ++ [tab.get ⟨tab.length - 1, by omega⟩] := by rw [h2]
+    _ = tab.take (tab.length - 2) ++ [tab.get i, tab.get j] := by
+        rw [hii, hjj]
+        rw [List.append_assoc]
+        rfl
+
+theorem tab_eq_single_get (h : tab.length = 1) (i : Fin tab.length) (hi : i.val = 0) :
+    tab = [tab.get i] := by
+  cases tab with
+  | nil => simp at h
+  | cons b t =>
+    cases t with
+    | nil =>
+      have hi' : i = ⟨0, by omega⟩ := Fin.ext (by simpa using hi)
+      rw [hi']
+      rfl
+    | cons c u => simp at h
+
+theorem tab_map_single_cons (h : tab.length = 1) (i : Fin tab.length) (hi : i.val = 0)
+    (Z : List (Option Bool)) : some (tab.get i) :: Z = tab.map some ++ Z := by
+  cases tab with
+  | nil => simp at h
+  | cons b t =>
+    cases t with
+    | nil =>
+      have hi' : i = ⟨0, by omega⟩ := Fin.ext (by simpa using hi)
+      rw [hi']
+      rfl
+    | cons c u => simp at h
+
+theorem tab_map_eq (h : 2 ≤ tab.length) (i : Fin tab.length) (hi : i.val = tab.length - 2)
+    (j : Fin tab.length) (hj : j.val = tab.length - 1) :
+    tab.map some = (tab.take (tab.length - 2)).map some ++ [some (tab.get i), some (tab.get j)] := by
+  conv_lhs => rw [tab_split_two h i hi j hj]
+  simp only [List.map_append, List.map_cons, List.map_nil]
+
+theorem tab_map_drop_two (h : 2 ≤ tab.length) (i : Fin tab.length) (hi : i.val = tab.length - 2)
+    (j : Fin tab.length) (hj : j.val = tab.length - 1) (Z : List (Option Bool)) :
+    (tab.take (tab.length - 2)).map some ++ some (tab.get i) :: some (tab.get j) :: Z
+      = tab.map some ++ Z := by
+  rw [tab_map_eq h i hi j hj]
+  rw [List.append_assoc]
+  rfl
+
+theorem tab_map_single_nil (h : tab.length = 1) (i : Fin tab.length) (hi : i.val = 0) :
+    some (tab.get i) :: Zeros 0 = tab.map some := by
+  have h1 := tab_map_single_cons h i hi (Zeros 0)
+  have h2 : tab.map some ++ Zeros 0 = tab.map some := by
+    rw [show Zeros 0 = ([] : List (Option Bool)) from rfl, List.append_nil]
+  exact h1.trans h2
+
+theorem tab_map_drop_two_nil (h : 2 ≤ tab.length) (i : Fin tab.length) (hi : i.val = tab.length - 2)
+    (j : Fin tab.length) (hj : j.val = tab.length - 1) :
+    (tab.take (tab.length - 2)).map some ++ some (tab.get i) :: some (tab.get j) :: Zeros 0
+      = tab.map some := by
+  have h1 := tab_map_drop_two h i hi j hj (Zeros 0)
+  have h2 : tab.map some ++ Zeros 0 = tab.map some := by
+    rw [show Zeros 0 = ([] : List (Option Bool)) from rfl, List.append_nil]
+  exact h1.trans h2
+
+theorem contentOf_succ (m : ℕ) :
+    contentOf tab (m + 1) =
+      true :: (List.replicate m true ++ [false] ++ tab ++ List.replicate (m + 1) false) := by
+  show List.replicate (m + 1) true ++ [false] ++ tab ++ List.replicate (m + 1) false = _
+  rw [List.replicate_succ]
+  simp only [List.cons_append]
+
+theorem contentOf_head! {m : ℕ} (h : 1 ≤ m) : (contentOf tab m).head! = true := by
+  obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+  rw [contentOf_succ]
+  rfl
+
+theorem contentOf_tail_map {m : ℕ} (h : 1 ≤ m) :
+    (contentOf tab m).tail.map some = Ones (m - 1) ++ [some false] ++ tab.map some ++ Zeros m := by
+  obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
+  rw [contentOf_succ, List.tail_cons]
+  show (List.replicate m' true ++ [false] ++ tab ++ List.replicate (m' + 1) false).map some
+    = Ones (m' + 1 - 1) ++ [some false] ++ tab.map some ++ Zeros (m' + 1)
+  rw [show m' + 1 - 1 = m' by omega]
+  simp only [List.map_append, List.map_cons, List.map_nil, List.map_replicate,
+    List.replicate_succ, Ones, Zeros]
+
+theorem contentOf_zero : contentOf tab 0 = false :: tab := by
+  show List.replicate 0 true ++ [false] ++ tab ++ List.replicate 0 false = false :: tab
+  simp
+
+theorem contentOf_zero_tail : (contentOf tab 0).tail.map some = tab.map some := by
+  rw [contentOf_zero]; rfl
+
+theorem contentOf_zero_head! : (contentOf tab 0).head! = false := by
+  rw [contentOf_zero]; rfl
+
+theorem fl_local (m : ℕ) :
+    (ctStTM tab hL).run (tab.length + 1) (cfgLoop tab m m) =
+      ⟨(.fl ⟨tab.length - 1, by omega⟩ : CtSt tab.length),
+        ((tab.take (tab.length - 1)).reverse.map some) ++ (some false :: (Ones m ++ [none])),
+        some false, Zeros m⟩ := by
+  have hZ : Zeros tab.length ++ Zeros m = some false :: (Zeros (tab.length - 1) ++ Zeros m) := by
+    rw [Zeros_cons tab.length hL, List.cons_append]
+  have hcfg : cfgLoop tab m m = ⟨.rw, Ones m ++ [none], some false, Zeros tab.length ++ Zeros m⟩ := by
+    rw [cfgLoop, Nat.sub_self]
+    rfl
+  have hs1 : (ctStTM tab hL).run 1 (cfgLoop tab m m) =
+      ⟨.ck, some false :: (Ones m ++ [none]), some false, Zeros (tab.length - 1) ++ Zeros m⟩ := by
+    rw [run_one, hcfg, step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_rw, hZ]
+    simp only [TM.move]
+  have hs2 : (ctStTM tab hL).run 1
+      ⟨.ck, some false :: (Ones m ++ [none]), some false, Zeros (tab.length - 1) ++ Zeros m⟩ =
+      ⟨.fl ⟨0, hL⟩, some false :: (Ones m ++ [none]), some false,
+        Zeros (tab.length - 1) ++ Zeros m⟩ := by
+    rw [run_one, step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_ck_false]
+    simp only [TM.move]
+  have hpre : (ctStTM tab hL).run 2 (cfgLoop tab m m) =
+      ⟨.fl ⟨0, hL⟩, some false :: (Ones m ++ [none]), some false,
+        Zeros (tab.length - 1) ++ Zeros m⟩ := by
+    rw [show 2 = 1 + 1 by omega, TM.run_add, hs1, hs2]
+  have hfl := fl_aux (tab := tab) (hL := hL) (n := tab.length - 1) ⟨0, hL⟩ (by simp)
+    (some false :: (Ones m ++ [none])) (Zeros m)
+  have hfl' : (ctStTM tab hL).run (tab.length - 1)
+      ⟨.fl ⟨0, hL⟩, some false :: (Ones m ++ [none]), some false,
+        Zeros (tab.length - 1) ++ Zeros m⟩ =
+      ⟨(.fl ⟨tab.length - 1, by omega⟩ : CtSt tab.length),
+        ((tab.take (tab.length - 1)).reverse.map some) ++ (some false :: (Ones m ++ [none])),
+        some false, Zeros m⟩ := by
+    rw [hfl, List.drop_zero]
+  rw [show tab.length + 1 = 2 + (tab.length - 1) by omega, TM.run_add, hpre, hfl']
+
+theorem hk_pre_nil (a : Option Bool) (ha : a ≠ none) (r : List (Option Bool)) :
+    (ctStTM tab hL).run 1 ⟨.hk, [none], a, r⟩ = ⟨.hk, [], none, a :: r⟩ := by
+  have h1 : (ctStTM tab hL).step ⟨.hk, [none], a, r⟩ = ⟨.hk, [], none, a :: r⟩ := by
+    cases a with
+    | none => exact absurd rfl ha
+    | some b =>
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_some b]
+      simp only [TM.move, blank_none]
+  rw [show (ctStTM tab hL).run 1 ⟨.hk, [none], a, r⟩
+      = (ctStTM tab hL).step ⟨.hk, [none], a, r⟩ from rfl, h1]
+
+theorem hk_pre (ls' : List (Option Bool)) (z a : Option Bool) (hz : z ≠ none) (ha : a ≠ none)
+    (r : List (Option Bool)) (hne : ∀ x ∈ ls', x ≠ none) :
+    (ctStTM tab hL).run (ls'.length + 2) ⟨.hk, (ls' ++ [z]) ++ [none], a, r⟩
+      = ⟨.hk, [], none, z :: (ls'.reverse ++ a :: r)⟩ := by
+  induction ls' generalizing a r with
+  | nil =>
+    have h1 : (ctStTM tab hL).step ⟨.hk, [z, none], a, r⟩ = ⟨.hk, [none], z, a :: r⟩ := by
+      cases a with
+      | none => exact absurd rfl ha
+      | some b =>
+        cases z with
+        | none => exact absurd rfl hz
+        | some c =>
+          rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_some b]
+          simp only [TM.move, blank_none]
+    have h2 : (ctStTM tab hL).step ⟨.hk, [none], z, a :: r⟩ = ⟨.hk, [], none, z :: a :: r⟩ := by
+      cases z with
+      | none => exact absurd rfl hz
+      | some c =>
+        rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_some c]
+        simp only [TM.move, blank_none]
+    have e : ((([] : List (Option Bool)) ++ [z]) ++ [none]) = [z, none] := rfl
+    rw [e, show ([] : List (Option Bool)).length + 2 = 1 + 1 from rfl, TM.run_add,
+      show (ctStTM tab hL).run 1 ⟨.hk, [z, none], a, r⟩
+        = (ctStTM tab hL).step ⟨.hk, [z, none], a, r⟩ from rfl, h1,
+      show (ctStTM tab hL).run 1 ⟨.hk, [none], z, a :: r⟩
+        = (ctStTM tab hL).step ⟨.hk, [none], z, a :: r⟩ from rfl, h2]
+    rfl
+  | cons x t ih =>
+    have hx : x ≠ none := hne x (List.mem_cons_self ..)
+    have hne' : ∀ y ∈ t, y ≠ none := fun y hy => hne y (List.mem_cons_of_mem _ hy)
+    have h1gen : ∀ (a' : Option Bool), a' ≠ none →
+        (ctStTM tab hL).step ⟨.hk, x :: ((t ++ [z]) ++ [none]), a', r⟩
+          = ⟨.hk, (t ++ [z]) ++ [none], x, a' :: r⟩ := by
+      intro a' ha'
+      cases a' with
+      | none => exact absurd rfl ha'
+      | some b =>
+        cases x with
+        | none => exact absurd rfl hx
+        | some c =>
+          rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_some b]
+          simp only [TM.move, blank_none]
+    have h1 := h1gen a ha
+    have e : (((x :: t) ++ [z]) ++ [none]) = x :: ((t ++ [z]) ++ [none]) := rfl
+    rw [e, show ((x :: t).length + 2) = 1 + (t.length + 2) by
+        simp only [List.length_cons]; omega,
+      TM.run_add,
+      show (ctStTM tab hL).run 1 ⟨.hk, x :: ((t ++ [z]) ++ [none]), a, r⟩
+        = (ctStTM tab hL).step ⟨.hk, x :: ((t ++ [z]) ++ [none]), a, r⟩ from rfl, h1,
+      ih x hx (a :: r) hne']
+    cases t with
+    | nil => rfl
+    | cons y u =>
+      rw [show (x :: y :: u).reverse = u.reverse ++ [y, x] by
+          rw [List.reverse_cons, List.reverse_cons, List.append_assoc]; rfl,
+        List.reverse_cons, List.append_assoc, List.append_assoc]
+      rfl
+
+/-- 末相前半 + `fl` 末笔 + `hk` 走到倒数第二步：`m + 2L + 2` 步，停在 `⟨.hk, [], none, 内容⟩`。 -/
+theorem final_aux (m : ℕ) :
+    ∀ A : List Bool, A = (tab.take (tab.length - 1)).reverse →
+      (ctStTM tab hL).run (m + 2 * tab.length + 2) (cfgLoop tab m m)
+        = ⟨.hk, [], none, ↑(contentOf tab m).head! :: (contentOf tab m).tail.map some⟩ := by
+  intro A hA
+  have hfl := fl_local (tab := tab) (hL := hL) m
+  rw [← hA] at hfl
+  cases A with
+  | nil =>
+    simp only [List.map_nil, List.nil_append] at hfl
+    have hL1 : tab.length = 1 := by
+      have hlen : tab.length - 1 = 0 := by
+        have h0 : (tab.take (tab.length - 1)).reverse = [] := hA.symm
+        have h1 : (tab.take (tab.length - 1)).length = 0 := by
+          rw [← List.length_reverse, h0]; rfl
+        rwa [List.length_take_of_le (Nat.sub_le _ _)] at h1
+      have hle : tab.length ≤ 1 := Nat.sub_eq_zero_iff_le.mp hlen
+      omega
+    have hlast := fl_last (tab := tab) (hL := hL) (Ones m ++ [none]) (some false) (Zeros m)
+    have hstep : (ctStTM tab hL).run (tab.length + 2) (cfgLoop tab m m) =
+        ⟨.hk, Ones m ++ [none], some false,
+          some (tab.get ⟨tab.length - 1, by omega⟩) :: Zeros m⟩ := by
+      rw [show tab.length + 2 = (tab.length + 1) + 1 by omega, TM.run_add, hfl, hlast]
+    by_cases hm : m = 0
+    · subst hm
+      have hstep' : (ctStTM tab hL).run (tab.length + 2) (cfgLoop tab 0 0) =
+          ⟨.hk, [none], some false, [some (tab.get ⟨tab.length - 1, by omega⟩)]⟩ := by
+        rw [hstep]
+        simp only [Ones, Zeros, List.replicate_zero, List.nil_append]
+      have hnil := hk_pre_nil (tab := tab) (hL := hL) (some false) (by simp)
+        [some (tab.get ⟨tab.length - 1, by omega⟩)]
+      rw [show 0 + 2 * tab.length + 2 = (tab.length + 2) + 1 by rw [hL1],
+        TM.run_add, hstep', hnil]
+      rw [contentOf_zero_head!, contentOf_zero_tail]
+      refine congrArg (fun r : List (Option Bool) => ({ state := CtSt.hk, left := [], head := (none : Option Bool), right := r } : Cfg (CtSt tab.length) (Option Bool))) ?_
+      exact congrArg (some false :: ·)
+        (tab_map_single_nil hL1 ⟨tab.length - 1, by omega⟩ (by omega))
+    · have hm1 : 1 ≤ m := by omega
+      have hstep' : (ctStTM tab hL).run (tab.length + 2) (cfgLoop tab m m) =
+          ⟨.hk, (Ones (m - 1) ++ [some true]) ++ [none], some false,
+            some (tab.get ⟨tab.length - 1, by omega⟩) :: Zeros m⟩ := by
+        rw [hstep, Ones_eq_append m hm1]
+      have hhk := hk_pre (tab := tab) (hL := hL) (Ones (m - 1)) (some true) (some false)
+        (by simp) (by simp) (some (tab.get ⟨tab.length - 1, by omega⟩) :: Zeros m)
+        (ones_ne_none (m - 1))
+      rw [show m + 2 * tab.length + 2
+          = (tab.length + 2) + ((Ones (m - 1)).length + 2) by
+        rw [hL1, show (Ones (m - 1)).length = m - 1 by simp [Ones]]
+        omega, TM.run_add, hstep', hhk]
+      rw [contentOf_head! hm1, contentOf_tail_map hm1]
+      refine congrArg (fun r : List (Option Bool) => ({ state := CtSt.hk, left := [], head := (none : Option Bool), right := r } : Cfg (CtSt tab.length) (Option Bool))) ?_
+      rw [show (Ones (m - 1)).reverse = Ones (m - 1) by simp [Ones]]
+      simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
+        using congrArg (some true :: ·)
+          (congrArg (fun t => Ones (m - 1) ++ some false :: t)
+            (tab_map_single_cons hL1 ⟨tab.length - 1, by omega⟩ (by omega) (Zeros m)))
+  | cons a A' =>
+    have hne : tab.take (tab.length - 1) ≠ [] := by
+      intro h0
+      rw [h0, List.reverse_nil] at hA
+      exact List.cons_ne_nil a A' hA
+    have hL2 : 2 ≤ tab.length := by
+      have hlen : (tab.take (tab.length - 1)).length ≠ 0 :=
+        fun h0 => hne (List.eq_nil_of_length_eq_zero h0)
+      rw [List.length_take_of_le (Nat.sub_le _ _)] at hlen
+      have h1 : 1 ≤ tab.length - 1 := Nat.one_le_iff_ne_zero.mpr hlen
+      have h2 : tab.length - 1 ≤ tab.length := Nat.sub_le _ _
+      omega
+    have hsplit : (tab.take (tab.length - 1)).reverse =
+        tab.get ⟨tab.length - 2, by omega⟩ :: (tab.take (tab.length - 2)).reverse := by
+      have h2 : tab.take (tab.length - 1) =
+          tab.take (tab.length - 2) ++ [tab.get ⟨tab.length - 2, by omega⟩] := by
+        have := List.take_append_getElem (l := tab) (i := tab.length - 2) (by omega)
+        rw [show tab.length - 2 + 1 = tab.length - 1 by omega] at this
+        exact this.symm
+      rw [h2, List.reverse_append, List.reverse_singleton]
+      rfl
+    obtain ⟨ha, hA'⟩ := List.cons.inj (hA.trans hsplit)
+    have hArev : tab.take (tab.length - 2) = A'.reverse := by
+      rw [hA', List.reverse_reverse]
+    simp only [List.map_cons, List.cons_append] at hfl
+    have hlast := fl_last (tab := tab) (hL := hL)
+      (A'.map some ++ (some false :: (Ones m ++ [none]))) (some a) (Zeros m)
+    have hstep : (ctStTM tab hL).run (tab.length + 2) (cfgLoop tab m m) =
+        ⟨.hk, A'.map some ++ (some false :: (Ones m ++ [none])), some a,
+          some (tab.get ⟨tab.length - 1, by omega⟩) :: Zeros m⟩ := by
+      rw [show tab.length + 2 = (tab.length + 1) + 1 by omega, TM.run_add, hfl, hlast]
+    by_cases hm : m = 0
+    · subst hm
+      have hstep' : (ctStTM tab hL).run (tab.length + 2) (cfgLoop tab 0 0) =
+          ⟨.hk, (A'.map some ++ [some false]) ++ [none], some a,
+            some (tab.get ⟨tab.length - 1, by omega⟩) :: Zeros 0⟩ := by
+        rw [hstep, hk_left_zero (A'.map some)]
+      have hhk := hk_pre (tab := tab) (hL := hL) (A'.map some) (some false) (some a)
+        (by simp) (by simp) (some (tab.get ⟨tab.length - 1, by omega⟩) :: Zeros 0)
+        (map_some_ne_none A')
+      have hAlen : A'.length = tab.length - 2 := by
+        rw [hA', List.length_reverse, List.length_take_of_le (Nat.sub_le _ _)]
+      rw [show 0 + 2 * tab.length + 2
+          = (tab.length + 2) + ((A'.map some).length + 2) by
+        simp only [List.length_map, hAlen]; omega, TM.run_add, hstep', hhk]
+      rw [contentOf_zero_head!, contentOf_zero_tail]
+      refine congrArg (fun r : List (Option Bool) => ({ state := CtSt.hk, left := [], head := (none : Option Bool), right := r } : Cfg (CtSt tab.length) (Option Bool))) ?_
+      rw [show (A'.map some).reverse = A'.reverse.map some by rw [List.map_reverse]]
+      rw [← hArev, ha]
+      simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
+        using congrArg (some false :: ·)
+          (tab_map_drop_two_nil hL2 ⟨tab.length - 2, by omega⟩ rfl ⟨tab.length - 1, by omega⟩ rfl)
+    · have hm1 : 1 ≤ m := by omega
+      have hstep' : (ctStTM tab hL).run (tab.length + 2) (cfgLoop tab m m) =
+          ⟨.hk, ((A'.map some ++ [some false]) ++ Ones (m - 1) ++ [some true]) ++ [none],
+            some a, some (tab.get ⟨tab.length - 1, by omega⟩) :: Zeros m⟩ := by
+        rw [hstep, hk_left_pos (A'.map some) m hm1]
+      have hneA : ∀ x ∈ A'.map some ++ [some false] ++ Ones (m - 1), x ≠ none := by
+        intro x hx
+        rcases List.mem_append.mp hx with h1 | h1
+        · rcases List.mem_append.mp h1 with h2 | h2
+          · exact map_some_ne_none A' x h2
+          · rw [List.mem_singleton] at h2; subst h2; simp
+        · exact ones_ne_none _ x h1
+      have hhk := hk_pre (tab := tab) (hL := hL) (A'.map some ++ [some false] ++ Ones (m - 1))
+        (some true) (some a) (by simp) (by simp)
+        (some (tab.get ⟨tab.length - 1, by omega⟩) :: Zeros m) hneA
+      have hAlen : A'.length = tab.length - 2 := by
+        rw [hA', List.length_reverse, List.length_take_of_le (Nat.sub_le _ _)]
+      rw [show m + 2 * tab.length + 2
+          = (tab.length + 2)
+              + ((A'.map some ++ [some false] ++ Ones (m - 1)).length + 2) by
+        simp only [List.length_append, List.length_map, List.length_cons, List.length_nil,
+          Ones, List.length_replicate, hAlen]
+        omega, TM.run_add, hstep', hhk]
+      rw [contentOf_head! hm1, contentOf_tail_map hm1]
+      refine congrArg (fun r : List (Option Bool) => ({ state := CtSt.hk, left := [], head := (none : Option Bool), right := r } : Cfg (CtSt tab.length) (Option Bool))) ?_
+      rw [show (A'.map some ++ [some false] ++ Ones (m - 1)).reverse
+          = Ones (m - 1) ++ [some false] ++ A'.reverse.map some by
+          rw [List.reverse_append, List.reverse_append, List.reverse_singleton,
+            show (A'.map some).reverse = A'.reverse.map some by rw [List.map_reverse],
+            show (Ones (m - 1)).reverse = Ones (m - 1) by simp [Ones],
+            List.append_assoc]]
+      rw [← hArev, ha]
+      simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
+        using congrArg (some true :: ·)
+          (congrArg (fun t => Ones (m - 1) ++ [some false] ++ t)
+            (tab_map_drop_two hL2 ⟨tab.length - 2, by omega⟩ rfl ⟨tab.length - 1, by omega⟩ rfl
+              (Zeros m)))
+
+/-- **末相倒数第二步**：`m + 2L + 2` 步后停在 `hk`，头在内容首符号上。 -/
+theorem final_pre (m : ℕ) :
+    (ctStTM tab hL).run (m + 2 * tab.length + 2) (cfgLoop tab m m)
+      = ⟨.hk, [], none, ↑(contentOf tab m).head! :: (contentOf tab m).tail.map some⟩ :=
+  final_aux m _ rfl
+
+/-- `hk` 最后一笔：左邻空白 ⇒ 接受。 -/
+theorem hk_finish (z : Option Bool) (ha : z ≠ none) (R : List (Option Bool)) :
+    (ctStTM tab hL).run 1 ⟨.hk, [], none, z :: R⟩ = ⟨.acc, [none], z, R⟩ := by
+  have h1 : (ctStTM tab hL).step ⟨.hk, ([] : List (Option Bool)), none, z :: R⟩
+      = ⟨.acc, [none], z, R⟩ := by
+    rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_none]
+    simp only [TM.move, blank_none]
+  rw [show (ctStTM tab hL).run 1 ⟨.hk, [], none, z :: R⟩
+      = (ctStTM tab hL).step ⟨.hk, [], none, z :: R⟩ from rfl, h1]
+
+/-- **末相整段**：`cfgLoop m m →` 接受态，`m + 2L + 3` 步。 -/
+theorem final_phase (m : ℕ) :
+    (ctStTM tab hL).run (m + 2 * tab.length + 3) (cfgLoop tab m m)
+      = ⟨.acc, [none], ↑(contentOf tab m).head!, (contentOf tab m).tail.map some⟩ := by
+  have h1 := final_pre (tab := tab) (hL := hL) m
+  have h2 : (↑(contentOf tab m).head! : Option Bool) ≠ none := by
+    cases m with
+    | zero => rw [contentOf_zero_head!]; simp
+    | succ k => rw [contentOf_head! (Nat.succ_le_succ (Nat.zero_le k))]; simp
+  rw [show m + 2 * tab.length + 3 = (m + 2 * tab.length + 2) + 1 by omega, TM.run_add, h1,
+    hk_finish (tab := tab) (hL := hL) (↑(contentOf tab m).head!) h2
+      ((contentOf tab m).tail.map some)]
+
+/-- **整机走带**：`startCfg` 跑 `ctSteps L m` 步到接受态、终带 = 内容。 -/
+theorem ct_run (m : ℕ) :
+    (ctStTM tab hL).run (ctSteps tab.length m) (startCfg tab hL m)
+      = ⟨.acc, [none], ↑(contentOf tab m).head!, (contentOf tab m).tail.map some⟩ := by
+  have hsp : ctSteps tab.length m
+      = (2 * m + 2 * tab.length + 3)
+        + (m * (2 * m + 2 * tab.length + 4) + (m + 2 * tab.length + 3)) := by
+    simp only [ctSteps, Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm,
+      Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
+    omega
+  rw [hsp, TM.run_add, phase0]
+  rw [show (⟨.rw, [none], some false, Ones m ++ Zeros tab.length⟩ :
+      Cfg (CtSt tab.length) (Option Bool)) = cfgLoop tab m 0 from by simp [cfgLoop, Ones, Zeros]]
+  rw [TM.run_add, loop_phase_full, final_phase]
+
 end Loop
 
 /-! ### 真机数值校验（`decide`） -/
