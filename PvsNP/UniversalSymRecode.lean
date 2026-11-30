@@ -277,55 +277,99 @@ theorem replicate_rev_cons {α : Type} (n : ℕ) (P : α) (l : List α) :
   rw [List.replicate_succ, List.reverse_cons]
   simp [List.append_assoc]
 
-/-- **写 `|k|+1` 个 `phi true`**（`tag = 20+(|k|+1)` 递减到 20）。 -/
-theorem writeOnes_run {w : ℕ} (k : List Sym6) (x : Sym6) (l : List Sym6) (h : Sym6)
-    (rest : List Sym6) :
+/-- **写 `|k|+1` 个 `phi true`**（`tag` 从 `20+(|k|+1)` 递减到 20；计数器 `C` 减到 `C-(|k|+1)`）。 -/
+theorem writeOnes_run {w : ℕ} (k : List Sym6) (x : Sym6) (C : ℕ) (hC : k.length + 1 ≤ C)
+    (l : List Sym6) (h : Sym6) (rest : List Sym6) :
     (symRecode w).run (k.length + 1)
-        ⟨(k.length + 1, 20 + (k.length + 1)), l, h, k ++ (x :: rest)⟩
-      = ⟨(0, 20), (List.replicate (k.length + 1) (phi true)).reverse ++ l, x, rest⟩ := by
-  induction k generalizing l h with
+        ⟨(C, 20 + (k.length + 1)), l, h, k ++ (x :: rest)⟩
+      = ⟨(C - (k.length + 1), 20),
+          (List.replicate (k.length + 1) (phi true)).reverse ++ l, x, rest⟩ := by
+  induction k generalizing l h C with
   | nil =>
-    show (symRecode w).step ⟨(1, 21), l, h, x :: rest⟩ = _
-    rw [show (21 : ℕ) = 20 + (0 + 1) from rfl, stepW1 1 21 (by omega) (by omega) l h (x :: rest)]
+    show (symRecode w).step ⟨(C, 20 + (0 + 1)), l, h, x :: rest⟩ = _
+    rw [show (20 + (0 + 1) : ℕ) = 21 from rfl,
+      stepW1 C 21 (by omega) (by omega) l h (x :: rest)]
     simp
   | cons c ks ih =>
     have hT : (c :: ks).length + 1 = 1 + (ks.length + 1) := by rw [List.length_cons]; omega
     rw [hT, TM.run_add, runOne]
     show (symRecode w).run (ks.length + 1)
         ((symRecode w).step
-          ⟨(1 + (ks.length + 1), 20 + (1 + (ks.length + 1))), l, h,
+          ⟨(C, 20 + (1 + (ks.length + 1))), l, h,
             c :: (ks ++ (x :: rest))⟩) = _
-    rw [stepW1 (1 + (ks.length + 1)) (20 + (1 + (ks.length + 1))) (by omega) (by omega)
+    rw [stepW1 C (20 + (1 + (ks.length + 1))) (by omega) (by omega)
       l h (c :: (ks ++ (x :: rest)))]
     simp only [List.tailD_cons, List.headD_cons]
-    rw [show 1 + (ks.length + 1) - 1 = ks.length + 1 from by omega,
+    rw [show C - 1 = C - 1 from rfl,
         show 20 + (1 + (ks.length + 1)) - 1 = 20 + (ks.length + 1) from by omega]
-    rw [ih (l := phi true :: l) (h := c)]
+    rw [ih (l := phi true :: l) (h := c) (C := C - 1) (hC := by omega)]
+    rw [show C - 1 - (ks.length + 1) = C - (1 + (ks.length + 1)) from by omega]
     rw [show 1 + (ks.length + 1) = (ks.length + 1) + 1 from by omega]
     rw [← replicate_rev_cons (n := ks.length + 1) (P := phi true) (l := l)]
 
-/-- **写 `|k|+1` 个 `phi false`**（`tag = 20` 不变）。 -/
-theorem writeZeros_run {w : ℕ} (k : List Sym6) (x : Sym6) (l : List Sym6) (h : Sym6)
-    (rest : List Sym6) :
-    (symRecode w).run (k.length + 1) ⟨(k.length + 1, 20), l, h, k ++ (x :: rest)⟩
-      = ⟨(0, 20), (List.replicate (k.length + 1) (phi false)).reverse ++ l, x, rest⟩ := by
-  induction k generalizing l h with
+/-- **写 `|k|+1` 个 `phi false`**（`tag = 20` 不变；计数器 `C` 减到 `C-(|k|+1)`）。 -/
+theorem writeZeros_run {w : ℕ} (k : List Sym6) (x : Sym6) (C : ℕ) (hC : k.length + 1 ≤ C)
+    (l : List Sym6) (h : Sym6) (rest : List Sym6) :
+    (symRecode w).run (k.length + 1) ⟨(C, 20), l, h, k ++ (x :: rest)⟩
+      = ⟨(C - (k.length + 1), 20),
+          (List.replicate (k.length + 1) (phi false)).reverse ++ l, x, rest⟩ := by
+  induction k generalizing l h C with
   | nil =>
-    show (symRecode w).step ⟨(1, 20), l, h, x :: rest⟩ = _
-    rw [stepW0 1 (by omega) l h (x :: rest)]
+    show (symRecode w).step ⟨(C, 20), l, h, x :: rest⟩ = _
+    rw [stepW0 C (by omega) l h (x :: rest)]
     simp
   | cons c ks ih =>
     have hT : (c :: ks).length + 1 = 1 + (ks.length + 1) := by rw [List.length_cons]; omega
     rw [hT, TM.run_add, runOne]
     show (symRecode w).run (ks.length + 1)
-        ((symRecode w).step ⟨(1 + (ks.length + 1), 20), l, h, c :: (ks ++ (x :: rest))⟩) = _
-    rw [show 1 + (ks.length + 1) = ks.length + 2 from by omega]
-    rw [stepW0 (ks.length + 2) (by omega) l h (c :: (ks ++ (x :: rest)))]
+        ((symRecode w).step ⟨(C, 20), l, h, c :: (ks ++ (x :: rest))⟩) = _
+    rw [stepW0 C (by omega) l h (c :: (ks ++ (x :: rest)))]
     simp only [List.tailD_cons, List.headD_cons]
-    rw [show ks.length + 2 - 1 = ks.length + 1 from by omega]
-    rw [ih (l := phi false :: l) (h := c)]
-    rw [show ks.length + 2 = (ks.length + 1) + 1 from by omega]
+    rw [ih (l := phi false :: l) (h := c) (C := C - 1) (hC := by omega)]
+    rw [show C - 1 - (ks.length + 1) = C - (1 + (ks.length + 1)) from by omega]
+    rw [show 1 + (ks.length + 1) = (ks.length + 1) + 1 from by omega]
     rw [← replicate_rev_cons (n := ks.length + 1) (P := phi false) (l := l)]
+
+/-- **整段 `sym` 字段改写**：从字段首格起写 `w` 格，正好写成 `enc6 (padU w v)`。 -/
+theorem writeField_run {w v : ℕ} (hv : v + 1 < w) (F : List Sym6) (q : Sym6)
+    (Q' : List Sym6) (l : List Sym6) (h : Sym6) (hF : F.length = w - 1) :
+    (symRecode w).run ((F.take v).length + 1 + (w - v - 1))
+        ⟨(w, 20 + (v + 1)), l, h, F ++ q :: Q'⟩
+      = ⟨(0, 20), (enc6 (padU w v)).reverse ++ l, q, Q'⟩ := by
+  obtain ⟨y, F2, hF2⟩ : ∃ y F2, F.drop v = y :: F2 := by
+    cases hd : F.drop v with
+    | nil =>
+      exfalso
+      have hh : (F.drop v).length = 0 := by rw [hd]; rfl
+      rw [List.length_drop, hF] at hh
+      omega
+    | cons y F2 => exact ⟨y, F2, rfl⟩
+  have hF2len : F2.length = w - v - 2 := by
+    have hh : (F.drop v).length = F2.length + 1 := by rw [hF2]; rfl
+    rw [List.length_drop, hF] at hh
+    omega
+  have hsplit : F ++ q :: Q' = (F.take v) ++ y :: (F2 ++ q :: Q') := by
+    conv_lhs => rw [← List.take_append_drop (i := v) (l := F)]
+    simp only [hF2, List.append_assoc, List.cons_append]
+  rw [hsplit]
+  rw [show 20 + (v + 1) = 20 + ((F.take v).length + 1) from by rw [List.length_take]; omega]
+  rw [TM.run_add]
+  rw [writeOnes_run (w := w) (k := F.take v) (x := y) (C := w)
+    (hC := by rw [List.length_take]; omega) (l := l) (h := h) (rest := F2 ++ q :: Q')]
+  rw [show w - ((F.take v).length + 1) = F2.length + 1 from by
+    rw [List.length_take]; omega]
+  rw [show w - v - 1 = F2.length + 1 from by omega]
+  rw [writeZeros_run (w := w) (k := F2) (x := q) (C := F2.length + 1) (hC := by omega)
+    (l := (List.replicate ((F.take v).length + 1) (phi true)).reverse ++ l)
+    (h := y) (rest := Q')]
+  rw [show F2.length + 1 - (F2.length + 1) = 0 from by omega]
+  rw [show (F.take v).length + 1 = v + 1 from by rw [List.length_take]; omega]
+  rw [← List.append_assoc]
+  congr 1
+  rw [show padU w v = List.replicate (v + 1) true ++ List.replicate (w - (v + 1)) false from rfl]
+  rw [show w - (v + 1) = w - v - 1 from by omega]
+  simp only [enc6, List.map_append, List.map_replicate, List.reverse_append]
+  rw [show F2.length + 1 = w - v - 1 from by omega]
 
 end UnivSymRecode
 end PvsNP
