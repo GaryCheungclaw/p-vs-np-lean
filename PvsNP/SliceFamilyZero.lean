@@ -151,6 +151,22 @@ theorem hzero_fst_of_not_rejB_nil (B : TM Qb (Option Bool))
 
 end RejB
 
+/-- **`hzero` 的形状分解**：把机器半抽成 `P`，`hzero` 正好是
+「语言半（⟺ `¬ RejB B []`）∧ 机器半」。这就是 `hzero` 的全部真内容。 -/
+theorem hzero_shape {Qb : Type} [DecidableEq Qb] {P : ℕ[X] → List Bool → Prop}
+    (B : TM Qb (Option Bool))
+    (hbr : ∀ (m : ℕ) (y : List Bool), y.length = m →
+      (SliceFamilyLang.RejB B y ↔ y ∈ W)) :
+    (∀ (q : ℕ[X]) (x : List Bool), q.eval x.length = 0 → (x ∉ sliceOf W q ∧ P q x))
+      ↔ (¬ SliceFamilyLang.RejB B [] ∧
+          ∀ (q : ℕ[X]) (x : List Bool), q.eval x.length = 0 → P q x) := by
+  constructor
+  · intro h
+    exact ⟨(evalZero_lang_iff B hbr).mp (fun q x h0 => (h q x h0).1),
+      fun q x h0 => (h q x h0).2⟩
+  · rintro ⟨hn, hP⟩ q x h0
+    exact ⟨(evalZero_lang_iff B hbr).mpr hn q x h0, hP q x h0⟩
+
 /-! ## 3. 反例：`W = univ` 时语言半恒假
 
 这一条只用到 §1，不用任何机器 —— 它说明「`hzero` 的语言半」不是命题证明题，
@@ -332,6 +348,7 @@ end PvsNP
 
 #print axioms PvsNP.SliceFamilyZero.mem_sliceOf_eval_zero
 #print axioms PvsNP.SliceFamilyZero.evalZero_lang_iff
+#print axioms PvsNP.SliceFamilyZero.hzero_shape
 #print axioms PvsNP.SliceFamilyZero.hzero_fst_forces_nil_not_mem
 #print axioms PvsNP.SliceFamilyZero.hzero_language_half_fails
 #print axioms PvsNP.SliceFamilyZero.rejAllTM_meets_hypotheses
