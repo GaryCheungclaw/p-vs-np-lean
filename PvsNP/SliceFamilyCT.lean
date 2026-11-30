@@ -1615,5 +1615,123 @@ def checkOut (tab : List Bool) (hL : 0 < tab.length) (m : ℕ) : Bool :=
 #eval ((ctStTM [true, false] (by decide)).run (ctSteps 2 1)
     (startCfg [true, false] (by decide) 1)).state
 
+/-! ## 8. `ctStation`：`Station` 契约
+
+三件事：`blank_none`（`rfl`）、`exit`（`ct_run` 搬到 `PaddedTape` 口径）、
+`safe`（**回到尾部再看**：末相倒数一步是 `hk`，而停机态是格局不动点 ⇒ 若某步
+已是 `acc`，则最后一步前也必然是 `acc`，与 `hk` 矛盾；同理 `rej`）。 -/
+
+section StationProof
+
+variable {tab : List Bool} {hL : 0 < tab.length}
+
+/-- **末相倒数一步**：`ctSteps - 1`（写成加式）步后停在 `hk`、头在内容首符号上。 -/
+theorem ct_run_last (m : ℕ) :
+    (ctStTM tab hL).run
+        ((2 * m + 2 * tab.length + 3)
+          + (m * (2 * m + 2 * tab.length + 4) + (m + 2 * tab.length + 2)))
+        (startCfg tab hL m)
+      = ⟨.hk, [], none, ↑(contentOf tab m).head! :: (contentOf tab m).tail.map some⟩ := by
+  rw [TM.run_add, phase0]
+  rw [show (⟨.rw, [none], some false, Ones m ++ Zeros tab.length⟩ :
+      Cfg (CtSt tab.length) (Option Bool)) = cfgLoop tab m 0 from by simp [cfgLoop, Ones, Zeros]]
+  rw [TM.run_add, loop_phase_full, final_pre]
+
+/-- 步数恒等式：`ctSteps = 末相倒数一步的加式 + 1`。 -/
+theorem ctSteps_succ (m : ℕ) :
+    ctSteps tab.length m
+      = ((2 * m + 2 * tab.length + 3)
+          + (m * (2 * m + 2 * tab.length + 4) + (m + 2 * tab.length + 2))) + 1 := by
+  simp only [ctSteps, Nat.mul_add, Nat.add_mul, Nat.mul_assoc, Nat.mul_left_comm, Nat.mul_comm,
+    Nat.add_assoc, Nat.add_left_comm, Nat.add_comm]
+  omega
+
+/-- **交接前不停机**：`j < ctSteps` 时状态既不是 `acc` 也不是 `rej`。
+
+用「尾部倒推」：末相倒数一步的状态是 `hk`；若某 `j` 已是停机态，则其后（含最后
+倒数一步）一直是同一状态（`TM.step` 在停机态上是不动点），矛盾。 -/
+theorem ct_safe (m j : ℕ) (hj : j < ctSteps tab.length m) :
+    ((ctStTM tab hL).run j (startCfg tab hL m)).state ≠ .acc ∧
+    ((ctStTM tab hL).run j (startCfg tab hL m)).state ≠ .rej := by
+  have hlast := ct_run_last (tab := tab) (hL := hL) m
+  set N := (2 * m + 2 * tab.length + 3)
+      + (m * (2 * m + 2 * tab.length + 4) + (m + 2 * tab.length + 2)) with hN
+  have hNst : ((ctStTM tab hL).run N (startCfg tab hL m)).state = .hk := congrArg Cfg.state hlast
+  have hjN : j ≤ N := by
+    have h := ctSteps_succ (tab := tab) m
+    omega
+  constructor
+  · intro hacc
+    have hlastN : (ctStTM tab hL).run N (startCfg tab hL m)
+        = (ctStTM tab hL).run j (startCfg tab hL m) := by
+      rw [show N = j + (N - j) by omega, TM.run_add]
+      exact TM.run_of_halted _ (Or.inl hacc) (N - j)
+    have hEq : (.acc : CtSt tab.length) = .hk := by
+      rw [← hNst]
+      rw [hlastN, hacc]
+    exact absurd hEq (by intro h; cases h)
+  · intro hrej
+    have hlastN : (ctStTM tab hL).run N (startCfg tab hL m)
+        = (ctStTM tab hL).run j (startCfg tab hL m) := by
+      rw [show N = j + (N - j) by omega, TM.run_add]
+      exact TM.run_of_halted _ (Or.inr hrej) (N - j)
+    have hEq : (.rej : CtSt tab.length) = .hk := by
+      rw [← hNst]
+      rw [hlastN, hrej]
+    exact absurd hEq (by intro h; cases h)
+
+end StationProof
+
+/-! ### `tap ∘ init` 的逐字形状 -/
+
+/-- 「`inp := some`」的机在非空输入上的入口带子。 -/
+theorem tap_init_some {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool)) (hinp : M.inp = some)
+    {c : List Bool} (hc : c ≠ []) :
+    tap (M.init c) = ⟨[], ↑c.head!, c.tail.map some⟩ := by
+  obtain ⟨b, bs, rfl⟩ := List.exists_cons_of_ne_nil hc
+  simp [TM.init, tap, hinp]
+
+theorem ctContent_ne_nil (l : List ℕ) (m : ℕ) : ctContent l m ≠ [] := by
+  intro h
+  have h2 := congrArg List.length h
+  simp [ctContent] at h2
+
+/-- `entryTape` 的逐字形状（`tab = tabOf l`）。 -/
+theorem entryTape_shape {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (l : List ℕ) (m : ℕ) :
+    entryTape B l m
+      = ⟨[], ↑(contentOf (tabOf l) m).head!, (contentOf (tabOf l) m).tail.map some⟩ := by
+  rw [entryTape_content]
+  rw [tap_init_some (PvsNP.EnumChain.chainTM B l.length)
+    (PvsNP.EnumChainFull.chainTM_inp B l.length) (ctContent_ne_nil l m)]
+  rfl
+
+/-! ### 主交付：`Station` 实例 -/
+
+/-- **`CT` 站满足 `Station` 契约**：`oneEntry m ↦ entryTape B l m`，`ctSteps` 步。 -/
+theorem ctStation {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool)) (l : List ℕ)
+    (hL : 0 < (tabOf l).length) :
+    Station (ctTM (tabOf l) hL) (fun m => oneEntry m) (fun m => entryTape B l m)
+      (fun m => ctSteps (tabOf l).length m) where
+  blank_none := rfl
+  exit := by
+    intro m
+    have hcfg : ofTap (ctTM (tabOf l) hL).start (oneEntry m)
+        = mapCfg (ctEquiv (tabOf l).length) (startCfg (tabOf l) hL m) := rfl
+    refine ⟨[none], ↑(contentOf (tabOf l) m).head!,
+      (contentOf (tabOf l) m).tail.map some, ?_, ?_⟩
+    · rw [hcfg, ctTM_run_map, ct_run]
+      rfl
+    · rw [entryTape_shape B l m]
+      exact ⟨rfl, 1, 0, by simp, by simp⟩
+  safe := by
+    intro m j hj
+    have hcfg : ofTap (ctTM (tabOf l) hL).start (oneEntry m)
+        = mapCfg (ctEquiv (tabOf l).length) (startCfg (tabOf l) hL m) := rfl
+    have hs := ct_safe (tab := tabOf l) (hL := hL) m j hj
+    rw [hcfg, ctTM_run_map]
+    exact ⟨fun h => hs.1 ((ctEquiv (tabOf l).length).injective h),
+      fun h => hs.2 ((ctEquiv (tabOf l).length).injective h)⟩
+
 end SliceFamilyCT
 end PvsNP
