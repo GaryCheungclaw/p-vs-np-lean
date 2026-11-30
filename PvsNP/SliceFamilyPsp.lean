@@ -4,7 +4,29 @@ import PvsNP.ChainFrontUnary
 
 /-!
 # L66 · 前端空间账 `hPsp` 的打包
-(开发中)
+
+`SliceFamilyAssembly2`（L64）的 `wholeChain_space_le_max` / `SliceFamilySpace` 的
+`sliceMachineForAll_space` 都留了一个 `hPsp` 槽：前端机
+`frontTM = (HTM c₀ c₁).seq CT` 跑完 `frontSteps` 步时的带子要装进 `|x|^e`。
+本文件把这个槽**真填**（零 sorry / 零 admit），并给出显式的 `e`。
+
+| 名字 | 内容 |
+|---|---|
+| `HTM_run_exact` | 站 `H` 的**精确出口格局**（`B^{n+1} Z 1^{c₀+c₁n} ␣`），`CT` 段起点 |
+| `step_pad_gap` / `run_pad_space_le` | **远端空白的空间账**：带子多 `p+q` 格空白 ⇒ 跑 `j` 步后只多 `≤ p+q` |
+| `PspB` / `PspC` / `PspC'` / `PspE` | 预算与**显式的 `e`** |
+| `front2_space` | `HTM ▸ CT` 从 `oneEntry n` 起全程 `≤ PspB` |
+| `frontTM_space` | **整前端** `unary ▸ (H ▸ CT)` 从 `init x` 起全程 `≤ PspB` |
+| `hPsp` | 终点版：`≤ |x|^e + e`（`e = PspE c0 c1 csp ksp`） |
+| `hPsp_pow` | `2 ≤ |x|` 时 `+e` 吸进指数：`≤ |x|^(e+1)` |
+| `wholeChain_space_le_max_psp` | 逐字喂给 L64 的槽（`A := PspB`） |
+
+⚠️ 两个诚实的边界（详见 `NOTES_L66_HPSP.md`）：
+
+1. `CT` 的段实际从 **加宽带子** `B^{n+1} Z` 起步（`H` 的出口），不是 `oneEntry m`；
+   `run_pad_space_le` 把它桥成 `+ (n+1)`。所以 `CT` 那半只需证**窄带子**版本。
+2. L64 字面的 `hPsp` 形状是 `≤ |x|^e`（无 `+e`）。它在 `|x| ≤ 1` 时**可证伪**
+   （`space ≥ 1 > 0 = |x|^e`，`e ≥ 1`），本文件给的是 `≤ |x|^e + e`（全 `x` 真）。
 -/
 
 namespace PvsNP
@@ -375,6 +397,47 @@ theorem hPsp_pow {QCT : Type} [DecidableEq QCT] (c0 c1 csp ksp : ℕ)
     _ = 2 * x.length ^ PspE c0 c1 csp ksp := by ring
     _ ≤ x.length * x.length ^ PspE c0 c1 csp ksp := by nlinarith
     _ = x.length ^ (PspE c0 c1 csp ksp + 1) := by rw [pow_succ, Nat.mul_comm]
+
+/-! ## 8. 装进 L64 的槽（逐字对 `wholeChain_space_le_max`） -/
+
+/-- **整链空间账（本文件填 `hPsp`）**：`wholeChain_space_le_max`（L64）直接吃
+`A := PspB c0 c1 csp ksp |x|`；`hPsp` 那一槽由 `frontTM_space` 自动封。
+`hCsp`（链段）仍是参数（L59 的 handoff 版里它也自动填）。 -/
+theorem wholeChain_space_le_max_psp {Qb : Type} [DecidableEq Qb]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (c0 c1 csp ksp : ℕ)
+    {QCT : Type} [DecidableEq QCT] (CT : TM QCT (Option Bool)) {ctsteps : ℕ → ℕ}
+    (hCT : Station CT (fun m => oneEntry m) (fun m => entryTape B l m) ctsteps)
+    (hCTsp : ∀ (m j : ℕ), j ≤ ctsteps m →
+      ((CT.run j (ofTap CT.start (oneEntry m))).space) ≤ csp * m + ksp)
+    {x : List Bool} {s C : ℕ}
+    (hCsp : ∀ j ≤ s, ((PvsNP.EnumChain.chainTM B l.length).run j
+      ⟨(PvsNP.EnumChain.chainTM B l.length).start,
+        ((frontTM (HTM c0 c1) CT).run (frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x)
+          ((frontTM (HTM c0 c1) CT).init x)).left,
+        ((frontTM (HTM c0 c1) CT).run (frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x)
+          ((frontTM (HTM c0 c1) CT).init x)).head,
+        ((frontTM (HTM c0 c1) CT).run (frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x)
+          ((frontTM (HTM c0 c1) CT).init x)).right⟩).space ≤ C) :
+    ∀ t ≤ frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x + 1 + s,
+      (((frontTM (HTM c0 c1) CT).seq (PvsNP.EnumChain.chainTM B l.length)).run t
+        (((frontTM (HTM c0 c1) CT).seq (PvsNP.EnumChain.chainTM B l.length)).init x)).space
+        ≤ max (PspB c0 c1 csp ksp x.length) C :=
+  PvsNP.SliceFamilyAssembly2.wholeChain_space_le_max B l c0 c1 CT hCT
+    (frontTM_space c0 c1 csp ksp CT hCT.blank_none hCTsp x
+      (frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x) le_rfl) hCsp
+
+/-! ## 9. 公理审计 -/
+
+#print axioms HTM_run_exact
+#print axioms step_pad_gap
+#print axioms run_pad_space_le
+#print axioms PspB_le
+#print axioms linear_le_pow_add
+#print axioms front2_space
+#print axioms frontTM_space
+#print axioms hPsp
+#print axioms hPsp_pow
+#print axioms wholeChain_space_le_max_psp
 
 end SliceFamilyPsp
 end PvsNP
