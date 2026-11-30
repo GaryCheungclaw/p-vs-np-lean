@@ -1,6 +1,6 @@
 # L68 · 通用机总装：δ 引擎抬到六符号 —— 以及「按原样焊」被证否
 
-> 文件：`PvsNP/UniversalStep6.lean`（**EXIT=0**，247 行，零 sorry / 零 admit / 零新 axiom）
+> 文件：`PvsNP/UniversalStep6.lean`（**EXIT=0**，339 行，零 sorry / 零 admit / 零新 axiom）
 > `import PvsNP.UniversalDelta`，**不改任何已存在 `.lean`**。
 > gate：`lake env lean PvsNP/UniversalStep6.lean` → `EXIT=0`（唯一输出是 mathlib 仓库本地改动的环境警告，与本文件无关）。
 
@@ -11,7 +11,8 @@
 | 1. `step6TM` = `copySpan6 ▸ navTo ▸ deltaEngine ▸ rewriteT ▸ shift` 串成一台机 | ❌ **按原样不可行（已证否）** | `no_cfgSym_f6_eq_layOf6` / `copySpan6_not_layOf6` |
 | 1'. δ 引擎抬到 `Sym6`（总装必需的一块） | ✅ | `deltaEngine6` / `deltaEngine6_run` / `deltaEngine6_tape` / `deltaEngine6_steps` / `deltaEngine6_space` |
 | 2. `step6TM_run`（跑完解码 = `layStep6 …`） | ❌ **未成**（原因见 §2，不是符号不是解码，是**段机基底字母表**） | —— |
-| 3. `K6` 状态账 | ✅（沿用 L53 的 `K6`，本段**零新增状态**） | `K6b` / `K6b_eq_K6` / `K6b_le` |
+| 3. `K6` 状态账 | ✅（引擎零新增状态；导航项从 L53 的占位 `2` 换成**真的 `d+1`**） | `K6b` / `K6b_le_K6` / `K6b_le` |
+| 3'. 导航段 `navTo`（右走机，`n+1` 个状态） | ✅ **建了并证明** | `navTM` / `navTM_step'` / `navTM_run` / `take_reverse_cons` / `headD_take_reverse` |
 | 4. 本 NOTES | ✅ | §1–§5 |
 | 5. 装配侧接口（落点有锚骨架 ⇒ 解码逐字段） | ✅ | `decLay6_shape_pre` / `decLay6_shape` / `layOf6_eq_shape` |
 
@@ -74,8 +75,9 @@ mkA_mem_layOf6 / mkB_mem_layOf6 : mkA ∈ layOf6 … / mkB ∈ layOf6 …
 
 1. **重基引擎**（5 符号基底 `Option Bool + mkA + mkB`，或直接 `Sym6` 定义）——`deltaEngine6` 的 `run` 现成可仿。
 2. **重基搬运段**（`copySpan` 的基底要含锚；现在是 `Emb` 自 `Option Bool`）——`copySpan6_run` 的证明结构可照抄。
-3. **导航段**（按 `d` 计数的右走机）：状态 `Fin (d+1)`，`O(d)`；本段**没写**（时间账见 §5），
-   但它是纯组合、无新思想，`TM` 直接定义 + 归纳即可。
+3. ~~导航段~~ ✅ **已建**：`navTM n`（`Fin (n+1)` 状态，`O(d)`），`navTM_run` 给出**闭合式**：
+   走 `k` 步后带子**一格不动**，只是拉链切开点右移 `k` 格（左带 `(带首 k 格)^rev ++ l`、头 = 第 `k+1` 格）。
+   它可以**直接焊**进布局（它不经过 `mapTM`，δ 对 6 个符号都有定义）——这是 §2 结论的一个正面印证。
 4. **改写段 `rewriteT` / 移位段 `shiftR6`/`shiftL6`**：`shiftLeft6_gen` 落点尾部**写死 `sym0`**，
    而 `dir=right` 要往 `L` 新首格写的是 `δ.sym`——需要**带参数符号**的移位机（状态乘 6，或先把 `δ.sym` 摆到头下再移）。
 5. **收尾段**：`tapeOf = layStep6` 是**逐字相等**，头位置被钉死（`tapeOf` 在头处切开），
@@ -99,8 +101,8 @@ decLay6_shape (k w d) (pre T R L) (hpre : pre 无 mkA) (hT : T 无 mkA) (hR : R 
 
 ## §4 状态/空间账
 
-- `K6b k w d := (3d+5) + 8 + (3k + 2w+8) + 2`，`K6b_eq_K6 : K6b = K6`（**rfl**），
-  `K6b_le (hk : k ≤ d) (hw : w ≤ d) : K6b ≤ 11d + 23` ⇒ `O(d)`（与 L53 §2 同阶，仍多项式）。
+- `K6b k w d := (3d+5) + (d+1) + 8 + (3k + 2w+8)`（**导航项是真值 `d+1`**，不是 L53 的占位 `2`），
+  `K6b_le_K6 : K6b ≤ K6 + (d+1)`，`K6b_le (hk : k ≤ d) (hw : w ≤ d) : K6b ≤ 11d + 23` ⇒ `O(d)`。
 - `deltaEngine6` **零新增状态**（`mapTM` 不动状态集）：引擎项仍是 `3k + (2w+8)`。
 - 空间：引擎只在前 `3w` 格改写（`deltaEngine6_space`），布局锚 4 格常数，段长随被模拟带子 `≤ w`
   ⇒ 同阶 `O(w·S + d)`（与 L49/L51/L53 一致，未变）。
@@ -110,6 +112,7 @@ decLay6_shape (k w d) (pre T R L) (hpre : pre 无 mkA) (hT : T 无 mkA) (hR : R 
 - 本段花在：读 L53 NOTES + `deltaEngine_run` 逐字结论 + `decLay6_parts`/`step6_decode_of_tape` + `mapTM`/`TM` 基础（≈ 700 行定点读），
   然后**先写了「按原样焊」的版本**，被 `mapTM` 的 `Retract`/`cfgSym` 类型系统挡下（两条 `mapTM` 同名、`tapeOf`/`cfgSym` 同名歧义），
   顺着类型错误**发现了 §2 的互斥**，于是把它做成定理而不是绕过。
+- 导航段只花了 ~5 轮编译（`Nat` 减法与 `rw` 的坑：`drop` 长度用 `Nat.sub_eq_zero_iff_le`、`headD` 版专门开引理）。
 - **建议**：下一步不要重写 894 行的引擎证明。走「隔离区」路线最省：
   `copySpan`（重基，含锚）把目标表项搬到一段右侧纯空白的隔离区 → 用现成 `deltaEngine6` 跑 →
   再搬回 `mkA` 后的槽位 → 移位段（`δ.sym` 参数化）→ 回绕摆头。
@@ -118,6 +121,7 @@ decLay6_shape (k w d) (pre T R L) (hpre : pre 无 mkA) (hT : T 无 mkA) (hR : R 
 ## §6 判据
 
 - 零 sorry / 零 admit / 零新 axiom。`#print axioms` 实测：
-  `deltaEngine6_run` / `deltaEngine6_tape` / `deltaEngine6_space` / `no_cfgSym_f6_eq_layOf6` / `copySpan6_not_layOf6`
-  ⊆ `{propext, Classical.choice, Quot.sound}`；`decLay6_shape` / `K6b_le` ⊆ `{propext, Quot.sound}`。
+  `deltaEngine6_run` / `deltaEngine6_tape` / `deltaEngine6_space` / `navTM_run` / `navTM_step'` /
+  `no_cfgSym_f6_eq_layOf6` / `copySpan6_not_layOf6` ⊆ `{propext, Classical.choice, Quot.sound}`；
+  `decLay6_shape` / `K6b_le` / `K6b_le_K6` ⊆ `{propext, Quot.sound}`。
 - 不改任何已存在 `.lean`；仅新增 `PvsNP/UniversalStep6.lean` + 本 NOTES。

@@ -226,17 +226,108 @@ theorem layOf6_eq_shape (w d : ℕ) (e : Ent) (L R : List (Option Bool)) :
   unfold layOf6
   simp only [List.append_assoc]
 
-/-! ## §4 状态账：加上 δ 引擎后的 `K6b`
+
+/-! ## §5 导航段：右走机 `navTM`（`n+1` 个状态，走 `n` 步）
+
+`step6TM` 里的 `navTo`：把头从 0 号格右移到目标槽。状态 = 已走步数（`Fin (n+1)`），
+`⟨i⟩ ↦ ⟨i+1⟩` 并右移一格，`⟨n⟩` 接受。状态数 `n+1 = O(d)`。 -/
+
+/-- 右走机：`n+1` 个状态，`⟨i⟩ ↦ ⟨i+1⟩`（`i < n`）并右移一格，停/接受在 `⟨n⟩`。 -/
+def navTM (n : ℕ) : TM (Fin (n + 1)) Sym6 where
+  start := ⟨0, Nat.succ_pos n⟩
+  accept := ⟨n, Nat.lt_succ_self n⟩
+  reject := ⟨n, Nat.lt_succ_self n⟩
+  blank := f6 none
+  inp := fun b => f6 (some b)
+  δ := fun q g =>
+    if q.val = n then (q, g, Dir.stay)
+    else (⟨if q.val + 1 ≤ n then q.val + 1 else n, by have hq := q.isLt; split <;> omega⟩,
+      g, Dir.right)
+
+/-- 右走机的单步（`k < n` 时）：状态 `⟨k⟩ ↦ ⟨k+1⟩`，右移一格，不写符号。 -/
+theorem navTM_step' {n : ℕ} (k : ℕ) (hk : k < n) (l : List Sym6) (a : Sym6) (r : List Sym6) :
+    (navTM n).step ⟨⟨k, by omega⟩, l, a, r⟩
+      = ⟨⟨k + 1, by omega⟩, a :: l, r.headD (f6 none), r.tail⟩ := by
+  have hnh : ¬ (navTM n).halted ⟨⟨k, by omega⟩, l, a, r⟩ := by
+    intro h
+    rcases h with h | h
+    · have hv : k = n := by
+        have h2 := congrArg Fin.val h
+        simpa [navTM] using h2
+      omega
+    · have hv : k = n := by
+        have h2 := congrArg Fin.val h
+        simpa [navTM] using h2
+      omega
+  rw [TM.step, if_neg hnh]
+  simp only [navTM, Fin.val_mk, if_neg (show ¬ (k = n) from by omega),
+    if_pos (show k + 1 ≤ n from by omega)]
+  cases r with
+  | nil => rfl
+  | cons x xs => rfl
+
+/-- `x :: (l.take k).reverse = (l.take (k+1)).reverse`（`x` = `l.drop k` 的首格）。 -/
+theorem take_reverse_cons : ∀ (l : List Sym6) (k : ℕ) (x : Sym6) (xs : List Sym6),
+    l.drop k = x :: xs → x :: (l.take k).reverse = (l.take (k + 1)).reverse
+  | [], 0, _, _, h => by simp at h
+  | [], _ + 1, _, _, h => by simp at h
+  | y :: ys, 0, x, xs, h => by
+      simp only [List.drop_zero, List.cons.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      rfl
+  | y :: ys, k + 1, x, xs, h => by
+      simp only [List.drop_succ_cons] at h
+      have ih := take_reverse_cons ys k x xs h
+      simp only [List.take_succ_cons, List.reverse_cons, List.append_assoc, List.singleton_append]
+      rw [← List.cons_append, ih]
+
+/-- `headD` 版：`(l.drop k) 的首格 :: (l.take k)^rev = (l.take (k+1))^rev`（`k < |l|`）。 -/
+theorem headD_take_reverse {l : List Sym6} (k : ℕ) (b : Sym6) (h : k < l.length) :
+    (l.drop k).headD b :: (l.take k).reverse = (l.take (k + 1)).reverse := by
+  obtain ⟨x, xs, hx⟩ : ∃ x xs, l.drop k = x :: xs := by
+    cases hh : l.drop k with
+    | nil =>
+        have h0 : (l.drop k).length = 0 := by rw [hh]; rfl
+        rw [List.length_drop] at h0
+        have hle : l.length ≤ k := Nat.sub_eq_zero_iff_le.mp h0
+        omega
+    | cons x xs => exact ⟨x, xs, rfl⟩
+  rw [hx]
+  exact take_reverse_cons l k x xs hx
+
+/-- **`navTM` 走 `k` 步的闭式**：带子摊平后**一格不动**，只是「拉链切开点」右移 `k` 格：
+左带 = `(带首 k 格)^rev ++ l`、头 = 第 `k+1` 格、右带 = 其后。 -/
+theorem navTM_run (n : ℕ) (k : ℕ) (l : List Sym6) (a : Sym6) (r : List Sym6)
+    (hk : k ≤ n) (hlen : k + 1 ≤ (a :: r).length) :
+    (navTM n).run k ⟨⟨0, Nat.succ_pos n⟩, l, a, r⟩
+      = ⟨⟨k, by omega⟩, ((a :: r).take k).reverse ++ l,
+          ((a :: r).drop k).headD (f6 none), (a :: r).drop (k + 1)⟩ := by
+  induction k generalizing l a r with
+  | zero => simp [TM.run]
+  | succ k ih =>
+      rw [TM.run_succ, ih l a r (by omega) (by omega)]
+      have hlt : k < (a :: r).length := by
+        have hd : (a :: r).length = r.length + 1 := by simp
+        omega
+      have hkn : k < n := by omega
+      have hrr : (a :: r).drop (k + 1 + 1) = List.tail ((a :: r).drop (k + 1)) := by
+        rw [← List.tail_drop]
+      rw [navTM_step' k hkn, ← List.cons_append, headD_take_reverse k (f6 none) hlt, hrr]
+
+/-! ## §6 状态账：加上 δ 引擎后的 `K6b`
 
 L53 的 `K6` 已经把引擎项（`3k + 2w + 8`）记进去了。L68 的正面交付（`deltaEngine6`）
 **没有新增状态**（`mapTM` 不动状态集，`deltaEngine6` 的状态集就是 `DSt k`）。
 所以总账仍是 `K6`；这里只把它写成「搬运 + 移位 + 引擎 + 导航」四项和，并给出与 `K6` 的恒等式。 -/
 
-/-- 总装状态账（目标账，段未全建）：搬运 `3d+5` + 移位 `8` + 引擎 `3k+(2w+8)` + 导航 `2`。 -/
-def K6b (k w d : ℕ) : ℕ := (3 * d + 5) + 8 + (3 * k + (2 * w + 8)) + 2
+/-- 总装状态账（目标账，段未全建）：搬运 `3d+5` + **导航 `d+1`**（`navTM` 已建，§5）
++ 移位 `8` + 引擎 `3k+(2w+8)`。 -/
+def K6b (k w d : ℕ) : ℕ := (3 * d + 5) + (d + 1) + 8 + (3 * k + (2 * w + 8))
 
-/-- `K6b` 与 L53 的 `K6` 逐字相同（同一份账，换个名字以便在装配文件里引用）。 -/
-theorem K6b_eq_K6 (k w d : ℕ) : K6b k w d = K6 k w d := rfl
+/-- `K6b` 与 L53 的 `K6` 同阶：`K6b ≤ K6 + (d+1)`（L53 的导航项记 `2`，本段把它换成真的 `d+1`）。 -/
+theorem K6b_le_K6 (k w d : ℕ) : K6b k w d ≤ K6 k w d + (d + 1) := by
+  unfold K6b K6
+  omega
 
 /-- `K6b` 是 `O(d)` 的显式形态：`w`、`k` 视为不超过 `d` 的常数倍时它是多项式（此处给出线性上界）。 -/
 theorem K6b_le (k w d : ℕ) (hk : k ≤ d) (hw : w ≤ d) : K6b k w d ≤ 11 * d + 23 := by
