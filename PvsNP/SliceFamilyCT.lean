@@ -939,6 +939,32 @@ theorem return_phase (m k : ℕ) (hk : k < m) :
         rw [Ones_cons (k + 1) (by omega), show k + 1 - 1 = k by omega, List.cons_append]]
     rw [List.append_nil]
 
+/-- **单轮**：`cfgLoop k → cfgLoop (k+1)`，`2m + 2L + 4` 步。 -/
+theorem iter_phase (m k : ℕ) (hk : k < m) :
+    (ctStTM tab hL).run (2 * m + 2 * tab.length + 4) (cfgLoop tab m k)
+      = cfgLoop tab m (k + 1) := by
+  rw [show 2 * m + 2 * tab.length + 4
+      = (2 + (m + tab.length)) + (m + tab.length + 2) by omega,
+    TM.run_add, rw2_phase m k hk, return_phase m k hk]
+
+/-- **主循环**：`m` 轮，`cfgLoop 0 → cfgLoop m`。 -/
+theorem loop_phase (m : ℕ) :
+    ∀ k ≤ m, (ctStTM tab hL).run (k * (2 * m + 2 * tab.length + 4)) (cfgLoop tab m 0)
+      = cfgLoop tab m k := by
+  intro k
+  induction k with
+  | zero => intro _; rw [Nat.zero_mul]; rfl
+  | succ k ih =>
+    intro hk
+    have hkm : k < m := by omega
+    rw [Nat.succ_mul, TM.run_add, ih (by omega), iter_phase m k hkm]
+
+/-- **主循环（取满 `m` 轮）**。 -/
+theorem loop_phase_full (m : ℕ) :
+    (ctStTM tab hL).run (m * (2 * m + 2 * tab.length + 4)) (cfgLoop tab m 0)
+      = cfgLoop tab m m :=
+  loop_phase m m le_rfl
+
 end Loop
 
 /-! ### 真机数值校验（`decide`） -/
