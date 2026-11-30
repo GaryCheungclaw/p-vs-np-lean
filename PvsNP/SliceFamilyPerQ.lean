@@ -152,5 +152,108 @@ theorem chainTM_space_le_normE_restricted {Qb : Type} [DecidableEq Qb]
     exact q_encInput_le q (l.flatMap CodeBits.unary) n hn
   exact le_trans h1 h2
 
+/-! ## 3. 算术：`x^e + e ≤ x^D + D`（`1 ≤ e`、`e + 2 ≤ D`） -/
+
+theorem pow_add_le_pow_add {n e D : ℕ} (he : 1 ≤ e) (hD : e + 2 ≤ D) :
+    n ^ e + e ≤ n ^ D + D := by
+  have heD : e ≤ D := by omega
+  exact Nat.add_le_add (pow_le_pow_of_le heD he) heD
+
+/-! ## 4. `hspace` 形状，逐 `q` 指数
+
+`SliceFamilySpace.sliceMachineForAll_frontChain_space` 吃**任意** `Bsp`
+（`hPsp`/`hCsp` 都只要 `≤ Bsp`），所以把 `Bsp := x.length ^ (D q) + D q` 一塞，
+滞回 `+e` 形的两个槽，再 `space_all_steps_of_halted` 冻结到任意 `T` 步。
+**这就是 `hspace` 在逐 `q` 指数下的已证装配**：剩余前提只有 `hPsp`/`hCsp`/`hhalt`。 -/
+
+
+/-- 前端交出带子后、链起跑的那个格局（`hCsp` 里反复出现的四元组）。
+状态取链的起点，带子就是前端最后一步的带子（同一块带子）。 -/
+noncomputable def handoffCfg {Qb QH QCT : Type} [DecidableEq Qb] [DecidableEq QH]
+    [DecidableEq QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (hsteps ctsteps : ℕ → ℕ)
+    (q : ℕ[X]) (x : List Bool) :
+    Cfg (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool) :=
+  let A := (SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT).run
+    (SliceFamilyFront.frontSteps (coeffsOf q) hsteps ctsteps x)
+    ((SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT).init x)
+  ⟨(chainTM B l.length).start, A.left, A.head, A.right⟩
+
+/-- `hspace` 里的「整链」：前端 `▸` 枚举链（一个 `seq`）。 -/
+noncomputable abbrev fullTM {Qb QH QCT : Type} [DecidableEq Qb] [DecidableEq QH]
+    [DecidableEq QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (q : ℕ[X]) :
+    TM ((Fin 6 ⊕ QH ⊕ QCT) ⊕ Fin (l.length + 6) ⊕ Fin 4 ⊕ Qb ⊕ Fin 6) (Option Bool) :=
+  (SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT).seq (chainTM B l.length)
+
+/-- **`hspace`（逐 `q` 指数）**：`q` 的整链每步空间 `≤ |x| ^ (Dq q) + Dq q`，
+前提只有三条**命名槽**（与 V2 §4 同构，`d` 换成 `Dq q`）：
+
+1. `hPsp`：前端跑完 `frontSteps` 步时带子 `≤ |x|^e + e`；
+2. `hCsp`：枚举链从交接带跑 `s` 步时带子 `≤ |x|^e + e`；
+3. `hhalt`：整链在 `frontSteps + 1 + s` 步已停机（`space_all_steps_of_halted` 用）；
+算术 `1 ≤ e`、`e + 2 ≤ Dq q` 把 `+e` 吸进指数。 -/
+theorem hspace_perQ_pad {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (Dq : ℕ[X] → ℕ) (q : ℕ[X]) (x : List Bool) {s e : ℕ}
+    {hsteps ctsteps : ℕ → ℕ}
+    (hH : SliceFamilyFront.Station (Hof (coeffsOf q)) (fun n => SliceFamilyFront.oneEntry n)
+      (fun n => SliceFamilyFront.oneEntry (EvalPolyTM.polyEval (coeffsOf q) n)) hsteps)
+    (hCT : SliceFamilyFront.Station CT (fun m => SliceFamilyFront.oneEntry m)
+      (fun m => PvsNP.EnumChainFull.entryTape B l m) ctsteps)
+    (he : 1 ≤ e) (hD : e + 2 ≤ Dq q)
+    (hPsp : ((SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT).run
+      (SliceFamilyFront.frontSteps (coeffsOf q) hsteps ctsteps x)
+      ((SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT).init x)).space ≤ x.length ^ e + e)
+    (hCsp : ∀ j ≤ s,
+      ((chainTM B l.length).run j (handoffCfg B l Hof CT hsteps ctsteps q x)).space
+        ≤ x.length ^ e + e)
+    (hhalt : (fullTM B l Hof CT q).halted
+      ((fullTM B l Hof CT q).run
+        (SliceFamilyFront.frontSteps (coeffsOf q) hsteps ctsteps x + 1 + s)
+        ((fullTM B l Hof CT q).init x)))
+    (T : ℕ) :
+    ∀ t ≤ T,
+      ((fullTM B l Hof CT q).run t ((fullTM B l Hof CT q).init x)).space
+        ≤ x.length ^ (Dq q) + Dq q := by
+  have harith : x.length ^ e + e ≤ x.length ^ (Dq q) + Dq q := pow_add_le_pow_add he hD
+  have hbound := PvsNP.SliceFamilySpace.sliceMachineForAll_frontChain_space
+    B l Hof CT q x (s := s) (Bsp := x.length ^ (Dq q) + Dq q) hH hCT
+    (le_trans hPsp harith) (fun j hj => le_trans (hCsp j hj) harith)
+  exact PvsNP.SliceFamilySpace.space_all_steps_of_halted _ x hbound hhalt T
+
+/-- **`hspace_normE`**：取 `Dq q := normE (coeffsOf q) (l.flatMap CodeBits.unary)`
+—— 正是 `sliceMachineForAllD` 的 `S`（`sliceMachineForAllD_S`），逐 `q` 复现 `hspace` 右端。 -/
+theorem hspace_normE {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (q : ℕ[X]) (x : List Bool) {s e : ℕ}
+    {hsteps ctsteps : ℕ → ℕ}
+    (hH : SliceFamilyFront.Station (Hof (coeffsOf q)) (fun n => SliceFamilyFront.oneEntry n)
+      (fun n => SliceFamilyFront.oneEntry (EvalPolyTM.polyEval (coeffsOf q) n)) hsteps)
+    (hCT : SliceFamilyFront.Station CT (fun m => SliceFamilyFront.oneEntry m)
+      (fun m => PvsNP.EnumChainFull.entryTape B l m) ctsteps)
+    (he : 1 ≤ e) (hD : e + 2 ≤ normE (coeffsOf q) (l.flatMap CodeBits.unary))
+    (hPsp : ((SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT).run
+      (SliceFamilyFront.frontSteps (coeffsOf q) hsteps ctsteps x)
+      ((SliceFamilyFront.frontTM (Hof (coeffsOf q)) CT).init x)).space ≤ x.length ^ e + e)
+    (hCsp : ∀ j ≤ s,
+      ((chainTM B l.length).run j (handoffCfg B l Hof CT hsteps ctsteps q x)).space
+        ≤ x.length ^ e + e)
+    (hhalt : (fullTM B l Hof CT q).halted
+      ((fullTM B l Hof CT q).run
+        (SliceFamilyFront.frontSteps (coeffsOf q) hsteps ctsteps x + 1 + s)
+        ((fullTM B l Hof CT q).init x)))
+    (T : ℕ) :
+    ∀ t ≤ T,
+      ((fullTM B l Hof CT q).run t ((fullTM B l Hof CT q).init x)).space
+        ≤ x.length ^ normE (coeffsOf q) (l.flatMap CodeBits.unary)
+          + normE (coeffsOf q) (l.flatMap CodeBits.unary) :=
+  hspace_perQ_pad (Dq := fun q => normE (coeffsOf q) (l.flatMap CodeBits.unary))
+    B l Hof CT q x hH hCT he hD hPsp hCsp hhalt T
+
 end SliceFamilyPerQ
 end PvsNP
