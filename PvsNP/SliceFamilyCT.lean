@@ -1529,6 +1529,63 @@ end Loop
 
 
 
+/-! ## 7. 空间账：整趟 `ctSteps` 步内 `space ≤ 2m + (L+2)` -/
+
+section Space
+
+variable {tab : List Bool} {hL : 0 < tab.length}
+
+/-- 单步不缩带（本地重述，免依赖 `SpaceBoundTM`）。 -/
+theorem ct_step_space_ge {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    c.space ≤ (M.step c).space := by
+  obtain ⟨q, l, a, r⟩ := c
+  by_cases h : M.halted (⟨q, l, a, r⟩ : Cfg Q Γ)
+  · rw [TM.step, if_pos h]
+  · rcases hδ : M.δ q a with ⟨s, g, d⟩
+    rw [TM.step, if_neg h, hδ]
+    cases d with
+    | stay => simp [TM.move, Cfg.space]
+    | left =>
+      cases l with
+      | nil => simp [TM.move, Cfg.space] <;> omega
+      | cons b l' => simp [TM.move, Cfg.space] <;> omega
+    | right =>
+      cases r with
+      | nil => simp [TM.move, Cfg.space] <;> omega
+      | cons b r' => simp [TM.move, Cfg.space] <;> omega
+
+/-- `space` 沿 `run` 单调不减（本地重述）。 -/
+theorem ct_run_space_mono {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    ∀ {i t : ℕ}, i ≤ t → (M.run i c).space ≤ (M.run t c).space := by
+  intro i t h
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le h
+  clear h
+  induction d with
+  | zero => simp
+  | succ d ih =>
+    have h1 : (M.run (i + (d + 1)) c) = M.step (M.run (i + d) c) := by
+      rw [show i + (d + 1) = i + d + 1 by omega, TM.run_add]
+      rfl
+    rw [h1]
+    exact le_trans ih (ct_step_space_ge M (M.run (i + d) c))
+
+/-- **空间界**：`ctStTM` 在 `ctSteps L m` 步内的任一时刻，带子占用 `≤ 2m + (L+2)`。 -/
+theorem ct_space (m j : ℕ) (hj : j ≤ ctSteps tab.length m) :
+    ((ctStTM tab hL).run j (startCfg tab hL m)).space
+      ≤ 2 * m + (tab.length + 2) := by
+  refine le_trans (ct_run_space_mono (ctStTM tab hL) (startCfg tab hL m) hj) ?_
+  rw [ct_run]
+  show 2 + ((contentOf tab m).tail.map some).length ≤ 2 * m + (tab.length + 2)
+  have hlen : ((contentOf tab m).tail.map some).length = 2 * m + tab.length := by
+    rw [List.length_map, List.length_tail]
+    have hc : (contentOf tab m).length = 2 * m + tab.length + 1 := by
+      simp [contentOf, List.length_append, List.length_replicate, Nat.mul_comm,
+        Nat.mul_left_comm, Nat.mul_assoc] <;> omega
+    omega
+  omega
+
+end Space
+
 /-! ### 真机数值校验（`decide`） -/
 
 /-- 三元组比较（`Triple` 没有 `DecidableEq`）。 -/
