@@ -410,17 +410,72 @@ theorem sepU_run (c m : ℕ) (L₁ : List ΓH) :
   · obtain ⟨c', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : c ≠ 0)
     exact sepU_run_succ (c' + 1) c' rfl m L₁
 
-/-! ## 6. 小例（`decide` 真跑） -/
+/-! ## 6. `TM.seq` 的 `cfS` 形式小件 -/
 
-theorem sepU_run_0_0 :
-    (sepU 0).run (sepSteps 0 0) (cfS SepSt.scan [hz] [hz])
-      = cfS SepSt.halt0 [hz] [hx, hz] := by decide
+theorem seq_step_accept_cfS {Q₁ Q₂ : Type} [DecidableEq Q₁] [DecidableEq Q₂]
+    (M : TM Q₁ ΓH) (N : TM Q₂ ΓH) (L R : List ΓH) :
+    (M.seq N).step (cfS (Sum.inl M.accept) L R) = cfS (Sum.inr N.start) L R := by
+  cases R with
+  | nil =>
+    simp only [cfS_nil]
+    rw [TM.seq_step_accept]
+  | cons a r =>
+    simp only [cfS_cons]
+    rw [TM.seq_step_accept]
 
-theorem sepU_run_1_1 :
-    (sepU 1).run (sepSteps 1 1) (cfS SepSt.scan [hz] [hw, hz])
-      = cfS SepSt.halt0 [hz] [hw, hx, hw, hz] := by decide
+theorem cfS_inl' {Q₁ Q₂ : Type} (q : Q₁) (L R : List ΓH) :
+    (⟨Sum.inl (cfS q L R).state, (cfS q L R).left, (cfS q L R).head,
+      (cfS q L R).right⟩ : Cfg (Q₁ ⊕ Q₂) ΓH) = cfS (Sum.inl q) L R := by
+  cases R <;> rfl
 
-#print axioms PvsNP.MulVarRound.sepU_run
+theorem cfS_inr' {Q₁ Q₂ : Type} (q : Q₂) (L R : List ΓH) :
+    (⟨Sum.inr (cfS q L R).state, (cfS q L R).left, (cfS q L R).head,
+      (cfS q L R).right⟩ : Cfg (Q₁ ⊕ Q₂) ΓH) = cfS (Sum.inr q) L R := by
+  cases R <;> rfl
+
+theorem cfS_inl_cfH {Q₂ : Type} (q : ℕ) (L R : List ΓH) :
+    (⟨Sum.inl (cfH q L R).state, (cfH q L R).left, (cfH q L R).head,
+      (cfH q L R).right⟩ : Cfg (ℕ ⊕ Q₂) ΓH) = cfS (Sum.inl q) L R := by
+  cases R <;> rfl
+
+theorem cfS_inr_cfH {Q₁ : Type} (q : ℕ) (L R : List ΓH) :
+    (⟨Sum.inr (cfH q L R).state, (cfH q L R).left, (cfH q L R).head,
+      (cfH q L R).right⟩ : Cfg (Q₁ ⊕ ℕ) ΓH) = cfS (Sum.inr q) L R := by
+  cases R <;> rfl
+
+/-! ## 7. 复合机不停机搬运（`TM.seq` 的两段拼） -/
+
+/-- 复合机在前 `t+1+s` 步里不停机（两个前提：各段自己不停机）。 -/
+theorem seq_no_halt {Q₁ Q₂ : Type} [DecidableEq Q₁] [DecidableEq Q₂]
+    (M : TM Q₁ ΓH) (N : TM Q₂ ΓH) (hbl : M.blank = N.blank)
+    (c c' : Cfg Q₁ ΓH) (t s : ℕ)
+    (hrun : M.run t c = c') (hacc : c'.state = M.accept)
+    (hM : ∀ i, i < t → ¬ M.halted (M.run i c))
+    (hN : ∀ i, i < s → ¬ N.halted (N.run i ⟨N.start, c'.left, c'.head, c'.right⟩)) :
+    ∀ i, i < t + 1 + s →
+      ¬ (M.seq N).halted ((M.seq N).run i ⟨Sum.inl c.state, c.left, c.head, c.right⟩) := by
+  intro i hi
+  have hnh_inl : ∀ (q : Q₁) (l : List ΓH) (a : ΓH) (r : List ΓH),
+      ¬ (M.seq N).halted (⟨Sum.inl q, l, a, r⟩ : Cfg (Q₁ ⊕ Q₂) ΓH) := by
+    intro q l a r; rintro (h | h) <;> exact Sum.inl_ne_inr h
+  rcases lt_or_ge i (t + 1) with hlt | hge
+  · -- i ≤ t：还在 M 段，状态是 inl
+    have hi' : i ≤ t := by omega
+    have hp : ∀ j, j < i → ¬ M.halted (M.run j c) := fun j hj => hM j (by omega)
+    rw [TM.seq_run_inl_from M N c i (fun j hj => not_halted_pair M _ (hp j hj))]
+    exact hnh_inl _ _ _ _
+  · -- i ≥ t+1：已交接，走 N 段
+    obtain ⟨k, hk⟩ : ∃ k, i = t + 1 + k := ⟨i - (t + 1), by omega⟩
+    have hk' : k < s := by omega
+    have hbridge : (M.seq N).run (t + 1) ⟨Sum.inl c.state, c.left, c.head, c.right⟩
+        = ⟨Sum.inr N.start, c'.left, c'.head, c'.right⟩ := by
+      rw [TM.run_succ (M := M.seq N) t,
+        TM.seq_run_inl_from M N c t (fun j hj => not_halted_pair M _ (hM j hj)), hrun, hacc]
+      exact TM.seq_step_accept M N c'.left c'.head c'.right
+    rw [hk, show t + 1 + k = t + 1 + k from rfl, TM.run_add (m := t + 1), hbridge]
+    rw [TM.seq_run_inr M N hbl c'.left c'.head c'.right k
+      (fun j hj => not_halted_pair N _ (hN j (by omega)))]
+    exact fun hh => hN k hk' (by simpa [TM.halted, TM.seq] using hh)
 
 end MulVarRound
 end PvsNP
