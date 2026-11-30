@@ -44,6 +44,7 @@ open PvsNP.UnivFinS2
 open PvsNP.UnivFinS4
 open PvsNP.UnivFinS5b
 open PvsNP.UnivFinS6
+open PvsNP.UnivFinS8
 open PvsNP.UnivFinS9
 open PvsNP.UnivFinS10
 open PvsNP.UnivStep6BC
@@ -200,6 +201,107 @@ theorem shiftLeft_gen_cfg (b : Sym4) (bs rest p0 : List Sym4) (hb : b ≠ mk4)
   rw [show 2 * (bs.length + 1) + 2 = (bs.length + 1) + (bs.length + 3) from by omega,
     shiftTM.run_add, scan_run bs (mk4 :: p0) b rest hb hbs]
   exact back_run_gen_cfg b bs rest p0 hb hbs
+
+/-! ## §2 Sym6 Cfg 级左移 + 参数化填充串联 -/
+
+/-- `f6' = emb5 ∘ emb4`（`Sym4` 的符号沿两层像进 `Sym6`）的 `headD` 账。 -/
+theorem map_headD_pad (bs : List Sym4) :
+    emb5 (emb4 ((bs ++ [sym0]).headD sym0))
+      = ((bs.map (fun s => emb5 (emb4 s))) ++ [emb5 (emb4 sym0)]).headD (emb5 (emb4 sym0)) := by
+  cases bs with
+  | nil => simp
+  | cons z zs => rfl
+
+/-- 同上的 `tailD` 账。 -/
+theorem map_tailD_pad (bs : List Sym4) :
+    ((bs ++ [sym0]).tailD []).map (fun s => emb5 (emb4 s))
+      = ((bs.map (fun s => emb5 (emb4 s))) ++ [emb5 (emb4 sym0)]).tailD [] := by
+  cases bs with
+  | nil => simp
+  | cons z zs => simp
+
+/-- **`shiftLeft6_gen` 的 Cfg 级版**：`shiftTM6` 跑 `2|bs|+4` 步后的**完整配置**。
+`bs = []` ⇒ 头 = 填充格（旧 `sym0` 的 `f6'` 像）；否则头 = 移位后块首格。 -/
+theorem shiftLeft6_cfg (b : Sym4) (bs rest p0 : List Sym4) (hb : b ≠ mk4)
+    (hbs : ∀ x ∈ bs, x ≠ mk4) :
+    (shiftTM6).run (2 * (bs.length + 1) + 2)
+        (cfgSym (fun s => emb5 (emb4 s))
+          (⟨⟨0, by omega⟩, mk4 :: p0, b, bs ++ (mk4 :: rest)⟩ : Cfg (Fin 8) Sym4))
+      = ⟨⟨6, by omega⟩, mkA :: p0.map (fun s => emb5 (emb4 s)),
+          (bs.map (fun s => emb5 (emb4 s)) ++ [emb5 (emb4 sym0)]).headD (emb5 (emb4 sym0)),
+          (bs.map (fun s => emb5 (emb4 s)) ++ [emb5 (emb4 sym0)]).tailD []
+            ++ (mkA :: rest.map (fun s => emb5 (emb4 s)))⟩ := by
+  unfold shiftTM6 PvsNP.UnivFinS8.shiftTM5
+  rw [← cfgSym_comp emb4 emb5
+    (⟨⟨0, by omega⟩, mk4 :: p0, b, bs ++ (mk4 :: rest)⟩ : Cfg (Fin 8) Sym4)]
+  rw [← PvsNP.UnivFinS6.mapTM_run emb5 dec65 (PvsNP.UnivFinS6.mapTM emb4 dec54 shiftTM)
+    dec65_emb5]
+  rw [← PvsNP.UnivFinS6.mapTM_run emb4 dec54 shiftTM dec54_emb4]
+  rw [shiftLeft_gen_cfg b bs rest p0 hb hbs, cfgSym_comp emb4 emb5]
+  simp only [cfgSym, List.map_cons, List.map_append, List.map_nil, List.nil_append,
+    List.cons_append]
+  rw [show emb5 (emb4 mk4) = mkA from by rw [emb4_mk4, emb5_mk5], map_headD_pad bs,
+    map_tailD_pad bs]
+
+/-- **从「头 = 移位后块首格」沿右走 `|bs|` 格到填充位、写任意 `s`**（Cfg 级，`fillR`）。
+`bs = []` 时头本身就在填充格（1 步写）；否则沿走 `|bs|` 格再写。 -/
+theorem fillR_after_shift (s A F : Sym6) (bs rest p0 : List Sym6) :
+    (fillR s).run (bs.length + 1)
+        ⟨bs.length + 1, A :: p0, (bs ++ [F]).headD F, (bs ++ [F]).tailD [] ++ (A :: rest)⟩
+      = ⟨0, bs.reverse ++ A :: p0, s, A :: rest⟩ := by
+  induction bs with
+  | nil =>
+    show (fillR s).step ⟨1, A :: p0, F, A :: rest⟩ = _
+    rw [fillR_step_write]
+    simp
+  | cons z zs _ =>
+    rw [show (z :: zs).length + 1 = (zs.length + 1) + 1 from by rw [List.length_cons], TM.run_add]
+    simp only [List.headD_cons, List.tailD_cons, List.cons_append, List.append_assoc]
+    show (fillR s).run 1 ((fillR s).run (zs.length + 1)
+      ⟨zs.length + 2, A :: p0, z, zs ++ (F :: A :: rest)⟩) = _
+    rw [fillR_walk s zs F z (A :: p0) (A :: rest)]
+    show (fillR s).step ⟨1, zs.reverse ++ z :: (A :: p0), F, A :: rest⟩ = _
+    rw [fillR_step_write, List.reverse_cons]
+    simp
+
+/-- **`shiftLeft6` + 任意填充一条链**：`3|bs|+5` 步后头停在写入的任意 `s` 上。 -/
+theorem shiftFill6_run (s : Sym6) (b : Sym4) (bs rest p0 : List Sym4) (hb : b ≠ mk4)
+    (hbs : ∀ x ∈ bs, x ≠ mk4) :
+    (fillR s).run (bs.length + 1)
+        (recast (bs.length + 1)
+          ((shiftTM6).run (2 * (bs.length + 1) + 2)
+            (cfgSym (fun s => emb5 (emb4 s))
+              (⟨⟨0, by omega⟩, mk4 :: p0, b, bs ++ (mk4 :: rest)⟩ : Cfg (Fin 8) Sym4))))
+      = ⟨0, (bs.map (fun s => emb5 (emb4 s))).reverse
+            ++ mkA :: p0.map (fun s => emb5 (emb4 s)),
+          s, mkA :: rest.map (fun s => emb5 (emb4 s))⟩ := by
+  rw [shiftLeft6_cfg b bs rest p0 hb hbs]
+  show (fillR s).run (bs.length + 1)
+      ⟨bs.length + 1, mkA :: p0.map (fun s => emb5 (emb4 s)),
+        (bs.map (fun s => emb5 (emb4 s)) ++ [emb5 (emb4 sym0)]).headD (emb5 (emb4 sym0)),
+        (bs.map (fun s => emb5 (emb4 s)) ++ [emb5 (emb4 sym0)]).tailD []
+          ++ (mkA :: rest.map (fun s => emb5 (emb4 s)))⟩ = _
+  rw [show bs.length + 1 = (bs.map (fun s => emb5 (emb4 s))).length + 1 from by rw [List.length_map]]
+  exact fillR_after_shift s mkA (emb5 (emb4 sym0)) (bs.map (fun s => emb5 (emb4 s)))
+    (rest.map (fun s => emb5 (emb4 s))) (p0.map (fun s => emb5 (emb4 s)))
+
+/-- 步数账：`2|bs|+4`（shift）+ `|bs|+1`（走到填充位 + 写）= `3|bs|+5`。 -/
+theorem shiftFill6_steps (n : ℕ) : 2 * (n + 1) + 2 + (n + 1) = 3 * n + 5 := by omega
+
+/-- 落点 `tapeOf` 版（给「落点 = 布局」接口用）：移位后块 + 尾填任意 `s`。 -/
+theorem shiftFill6_tape (s : Sym6) (b : Sym4) (bs rest p0 : List Sym4) (hb : b ≠ mk4)
+    (hbs : ∀ x ∈ bs, x ≠ mk4) :
+    PvsNP.UnivFinS4.tapeOf
+        ((fillR s).run (bs.length + 1)
+          (recast (bs.length + 1)
+            ((shiftTM6).run (2 * (bs.length + 1) + 2)
+              (cfgSym (fun s => emb5 (emb4 s))
+                (⟨⟨0, by omega⟩, mk4 :: p0, b, bs ++ (mk4 :: rest)⟩ : Cfg (Fin 8) Sym4)))))
+      = (p0.map (fun s => emb5 (emb4 s))).reverse ++ mkA ::
+          ((bs.map (fun s => emb5 (emb4 s))) ++ s
+            :: (mkA :: rest.map (fun s => emb5 (emb4 s)))) := by
+  rw [shiftFill6_run s b bs rest p0 hb hbs]
+  simp [PvsNP.UnivFinS4.tapeOf]
 
 end UnivShiftCfg
 end PvsNP
