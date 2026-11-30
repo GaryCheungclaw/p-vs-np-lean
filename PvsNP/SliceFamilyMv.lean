@@ -2352,4 +2352,28 @@ theorem mv_run_a0 (b : ℕ) :
         = (2 * (b' + 1) + 6) + (2 * (b' + 1) + 9) by omega,
       TM.run_add, mv_a0_pre (b' + 1) (by omega), mv_a0_tail (b' + 1) (by omega)]
 
+/-- 整机步数：`a = 0` 支 `4b + 15`，`a ≥ 1` 支 = 序章 + 外环 + 收尾。 -/
+def mvSteps (a b : ℕ) : ℕ :=
+  match a with
+  | 0 => 4 * b + 15
+  | n + 1 => ((n + 1) + 2 * b + 6) + (loopCost 0 n b + ((n + 1) + 3) + tailCost (n + 1) b)
+
+/-- **整机（合体）**：`1^a Z 1^b ↦ 1^a Z 1^{ab}`，`a, b` 任意。
+（`a = 0` 时积区空，末带为 `Z` + `b+1` 个空白；`a ≥ 1` 时恰好两个空白——都归入
+`List.replicate (if a = 0 then b + 1 else 2) none`。） -/
+theorem mv_run (a b : ℕ) :
+    mvTM.run (mvSteps a b)
+      ⟨(0 : Fin Kmv), [], zz,
+        List.replicate a oo ++ zz :: (List.replicate b oo ++ [none])⟩
+    = ⟨(44 : Fin Kmv), [], zz,
+        List.replicate a oo ++ zz :: (List.replicate (a * b) oo ++
+          List.replicate (if a = 0 then b + 1 else 2) none)⟩ := by
+  rcases a with _ | n
+  · simpa [mvSteps, Nat.zero_mul] using mv_run_a0 b
+  · have hms : mvSteps (n + 1) b
+        = ((n + 1) + 2 * b + 6) + (loopCost 0 n b + ((n + 1) + 3) + tailCost (n + 1) b) :=
+      rfl
+    rw [hms]
+    simpa [Nat.succ_ne_zero] using mv_run_ge1 (n + 1) b (by omega)
+
 end SliceFamilyMv
