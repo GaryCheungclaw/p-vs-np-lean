@@ -153,8 +153,162 @@ theorem ins1_cost (R : List Γ) : R.length + 1 + 1 ≤ 2 * (R.length + 1) := by
 
 end Ins1
 
+/-! ## §2 合成机 `landStepTM`：扫描/判空 + `exStepTM` 单符号整步
+
+状态 = `⟨ph, es⟩`：`ph` 是地标机的相位（`sc → ad → ck → es / ht`），`es` 是 `exStepTM` 的子状态。
+`ck` 判空：空白 ⇒ `ht`（停机）；否则**一步**把 `es` 重置到 `exStepTM` 的起始子状态并进 `es` 相位。
+`es` 相位**无条件**把一步委托给 `exStepTM`（`exStepTM` 停机时其 `δ` 是恒等，故委托永远一致）。
+这样「判空后交棒，走完整条 `exStep_run`」就是一次 `run` 的直接拼接。 -/
+
+inductive LxPh
+  | sc | ad | ck | es | ht
+  deriving DecidableEq, Repr
+
+/-- 合成机状态：地标相位 + `exStepTM` 子状态。 -/
+structure LxSt (Γ : Type) where
+  ph : LxPh
+  es : ESSt Γ
+  deriving DecidableEq
+
+section LandStep
+
+variable {Γ : Type} [DecidableEq Γ] {mark pad : Γ} {blk : Γ → BlockSim.Blk4}
+  {ι : Option Bool → Γ}
+
+/-- `exStepTM` 的起始子状态（`a0 = ⊥`）。 -/
+def lxStart (pad : Γ) : ESSt Γ := ⟨⟨pad, EPh.rd⟩, ⟨pad, pad, pad, ShPh.run⟩, StPh.ex⟩
+
+/-- **合成机**：`sc/ad/ck` 与 `landTM` 同相；`es` 无条件委托 `exStepTM`；`ht` 停机。 -/
+def landStepTM (mark pad : Γ) (blk : Γ → BlockSim.Blk4) (ι : Option Bool → Γ) :
+    TM (LxSt Γ) Γ where
+  start := ⟨LxPh.sc, lxStart pad⟩
+  accept := ⟨LxPh.ht, lxStart pad⟩
+  reject := ⟨LxPh.ht, lxStart pad⟩
+  blank := pad
+  inp := fun _ => pad
+  δ := fun st g =>
+    match st.ph with
+    | LxPh.sc => if g = mark then (⟨LxPh.ad, st.es⟩, g, Dir.stay)
+                 else (⟨LxPh.sc, st.es⟩, g, Dir.left)
+    | LxPh.ad => (⟨LxPh.ck, st.es⟩, g, Dir.right)
+    | LxPh.ck => if g = pad then (⟨LxPh.ht, st.es⟩, g, Dir.stay)
+                 else (⟨LxPh.es, lxStart pad⟩, g, Dir.stay)
+    | LxPh.es =>
+        let ⟨es', a', d⟩ := (exStepTM blk ι pad).δ st.es g
+        (⟨LxPh.es, es'⟩, a', d)
+    | LxPh.ht => (st, g, Dir.stay)
+
+/-- 非 `ht` 相位不停机。 -/
+theorem lx_not_halted (ph : LxPh) (hph : ph ≠ LxPh.ht) (es : ESSt Γ)
+    (L : List Γ) (g : Γ) (R : List Γ) :
+    ¬ (landStepTM mark pad blk ι).halted ⟨⟨ph, es⟩, L, g, R⟩ := by
+  rintro (h | h) <;> (have := congrArg LxSt.ph h; simp [landStepTM] at this; exact hph this)
+
+/-- `exStepTM` 停在停机态 ⇒ 其子状态相位是 `done`。 -/
+theorem exStep_halt_ph {es : ESSt Γ} {L : List Γ} {g : Γ} {R : List Γ}
+    (h : (exStepTM blk ι pad).halted ⟨es, L, g, R⟩) : es.ph = StPh.done := by
+  rcases h with h | h
+  · have h' := congrArg ESSt.ph h; simpa [exStepTM] using h'
+  · have h' := congrArg ESSt.ph h; simpa [exStepTM] using h'
+
+/-- `TM.move` 只改头位置、状态原样带出；两台机 `blank` 相同时纸带部分完全一致。 -/
+theorem move_lx (es : ESSt Γ) (L : List Γ) (a : Γ) (R : List Γ) (d : Dir) :
+    TM.move (M := landStepTM mark pad blk ι) ⟨LxPh.es, es⟩ L a R d
+      = ⟨⟨LxPh.es, (TM.move (M := exStepTM blk ι pad) es L a R d).state⟩,
+          (TM.move (M := exStepTM blk ι pad) es L a R d).left,
+          (TM.move (M := exStepTM blk ι pad) es L a R d).head,
+          (TM.move (M := exStepTM blk ι pad) es L a R d).right⟩ := by
+  cases d <;> cases L <;> cases R <;> rfl
+
+/-- **委托模拟（单步、无条件）**：`es` 相位一步 = `exStepTM` 一步的状态上抬。
+`exStepTM` 停机时其 `δ` 是恒等，故无需任何前提。 -/
+theorem lx_step_es (es : ESSt Γ) (L : List Γ) (g : Γ) (R : List Γ) :
+    (landStepTM mark pad blk ι).step ⟨⟨LxPh.es, es⟩, L, g, R⟩
+      = ⟨⟨LxPh.es, ((exStepTM blk ι pad).step ⟨es, L, g, R⟩).state⟩,
+          ((exStepTM blk ι pad).step ⟨es, L, g, R⟩).left,
+          ((exStepTM blk ι pad).step ⟨es, L, g, R⟩).head,
+          ((exStepTM blk ι pad).step ⟨es, L, g, R⟩).right⟩ := by
+  by_cases h : (exStepTM blk ι pad).halted ⟨es, L, g, R⟩
+  · have hph := exStep_halt_ph (blk := blk) (ι := ι) (pad := pad) h
+    have hL : (landStepTM mark pad blk ι).step ⟨⟨LxPh.es, es⟩, L, g, R⟩
+        = ⟨⟨LxPh.es, es⟩, L, g, R⟩ := by
+      rw [TM.step, if_neg (lx_not_halted (blk := blk) (ι := ι) LxPh.es (by simp) es L g R)]
+      have hδ : (landStepTM mark pad blk ι).δ ⟨LxPh.es, es⟩ g
+          = (⟨LxPh.es, es⟩, g, Dir.stay) := by
+        simp [landStepTM, exStepTM, hph]
+      rw [hδ]
+      rfl
+    rw [hL, TM.step, if_pos h]
+  · rw [TM.step, if_neg (lx_not_halted (blk := blk) (ι := ι) LxPh.es (by simp) es L g R)]
+    rw [TM.step, if_neg h]
+    cases hd : (exStepTM blk ι pad).δ es g with
+    | mk es' ad =>
+      cases ad with
+      | mk a' d =>
+        have hδ : (landStepTM mark pad blk ι).δ ⟨LxPh.es, es⟩ g
+            = (⟨LxPh.es, es'⟩, a', d) := by
+          simp [landStepTM, hd]
+        rw [hδ]
+        dsimp only []
+        exact move_lx es' L a' R d
+
+/-- **委托模拟（`n` 步、无条件）**：`es` 相位的整条 `run` = `exStepTM` 整条 `run` 的状态上抬。 -/
+theorem lx_sim (n : ℕ) (es : ESSt Γ) (L : List Γ) (g : Γ) (R : List Γ) :
+    (landStepTM mark pad blk ι).run n ⟨⟨LxPh.es, es⟩, L, g, R⟩
+      = ⟨⟨LxPh.es, ((exStepTM blk ι pad).run n ⟨es, L, g, R⟩).state⟩,
+          ((exStepTM blk ι pad).run n ⟨es, L, g, R⟩).left,
+          ((exStepTM blk ι pad).run n ⟨es, L, g, R⟩).head,
+          ((exStepTM blk ι pad).run n ⟨es, L, g, R⟩).right⟩ := by
+  induction n generalizing es L g R with
+  | zero => rfl
+  | succ n ih =>
+      have hstep : (landStepTM mark pad blk ι).run (n + 1) ⟨⟨LxPh.es, es⟩, L, g, R⟩
+          = (landStepTM mark pad blk ι).run n
+              ((landStepTM mark pad blk ι).step ⟨⟨LxPh.es, es⟩, L, g, R⟩) := rfl
+      rw [hstep, lx_step_es (blk := blk) (ι := ι) es L g R]
+      rw [ih]
+      rfl
+
+/-- 判空：遇非空白 ⇒ 一步进 `es` 相位、`exStepTM` 子状态重置到起点。 -/
+theorem lx_step_ck_go (es : ESSt Γ) (L : List Γ) (g : Γ) (R : List Γ) (hg : g ≠ pad) :
+    (landStepTM mark pad blk ι).step ⟨⟨LxPh.ck, es⟩, L, g, R⟩
+      = ⟨⟨LxPh.es, lxStart pad⟩, L, g, R⟩ := by
+  rw [TM.step, if_neg (lx_not_halted (blk := blk) (ι := ι) LxPh.ck (by simp) es L g R)]
+  have hδ : (landStepTM mark pad blk ι).δ ⟨LxPh.ck, es⟩ g
+      = (⟨LxPh.es, lxStart pad⟩, g, Dir.stay) := by
+    simp [landStepTM, hg]
+  rw [hδ]
+  rfl
+
+/-- **单符号整步**：判空（1 步）+ `exStep_run`（`4+1+(|R|+1+3)` 步），
+纸带效果 = `exStep_run` 的上抬：写出 `(blk c)` 的 4 格、后缀 `g :: R` 右移 3 格，头落其后空白。 -/
+theorem land_step_run (es : ESSt Γ) (L : List Γ) (c b1 b2 b3 g : Γ) (R : List Γ)
+    (hc : c ≠ pad) (hg : g ≠ pad) (hR : ∀ x ∈ R, x ≠ pad) :
+    (landStepTM mark pad blk ι).run (1 + (4 + 1 + (R.length + 1 + 3)))
+        ⟨⟨LxPh.ck, es⟩, L, c, b1 :: b2 :: b3 :: (g :: R)⟩
+      = ⟨⟨LxPh.es, ⟨⟨c, EPh.done⟩, ⟨pad, pad, pad, ShPh.run⟩, StPh.ins⟩⟩,
+          ([pad, pad, pad] ++ (g :: R)).reverse ++
+            (ι (blk c).c3 :: ι (blk c).c2 :: ι (blk c).c1 :: ι (blk c).c0 :: L),
+          pad, []⟩ := by
+  rw [TM.run_add (M := landStepTM mark pad blk ι) 1 (4 + 1 + (R.length + 1 + 3))]
+  rw [show (landStepTM mark pad blk ι).run 1 ⟨⟨LxPh.ck, es⟩, L, c, b1 :: b2 :: b3 :: (g :: R)⟩
+        = (landStepTM mark pad blk ι).step ⟨⟨LxPh.ck, es⟩, L, c, b1 :: b2 :: b3 :: (g :: R)⟩
+        from rfl]
+  rw [lx_step_ck_go (blk := blk) (ι := ι) es L c (b1 :: b2 :: b3 :: (g :: R)) hc]
+  rw [lx_sim (blk := blk) (ι := ι) (4 + 1 + (R.length + 1 + 3)) (lxStart pad) L c
+        (b1 :: b2 :: b3 :: (g :: R))]
+  rw [show lxStart pad
+        = (⟨⟨pad, EPh.rd⟩, ⟨pad, pad, pad, ShPh.run⟩, StPh.ex⟩ : ESSt Γ) from rfl]
+  rw [exStep_run (blk := blk) (ι := ι) (blank := pad) pad L c b1 b2 b3 g R hg hR]
+
+end LandStep
+
 #print axioms PvsNP.InterpBTranscribeFin4.ins1_run
 #print axioms PvsNP.InterpBTranscribeFin4.ins1_allCells₀
+#print axioms PvsNP.InterpBTranscribeFin4.ins1_cost
+#print axioms PvsNP.InterpBTranscribeFin4.lx_step_es
+#print axioms PvsNP.InterpBTranscribeFin4.lx_sim
+#print axioms PvsNP.InterpBTranscribeFin4.land_step_run
 
 end InterpBTranscribeFin4
 end PvsNP
