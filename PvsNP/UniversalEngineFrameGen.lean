@@ -498,9 +498,94 @@ theorem deltaEngine_run_any_pen {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k)
     ← List.dropLast_eq_take]
   simp
 
+/-! ## §5 `EngineFrameGen` 总陈述的**判决**（L132）
+
+L124 把目标形固定成 `EngineFrameGen`（`UniversalStep6RouteA:140`）。**它字面上缺 `EntFits` 假设**：
+`d0 : ℕ` 完全任意，但 `bitsList w ⟨q,a,d0⟩` 的长度只有在 `EntFits w ⟨q,a,d0⟩`（即 `d0 + 1 < w`）时
+才等于 `3w`。`d0 ≥ w` 时第三段 `padU w d0` 长 `d0 + 1 > w`，整条入口长 `2w + d0 + 1 ≠ 3w`，
+而引擎固定只走 `7w+3` 步 ⇒ 落点不可能逐字等于「整条 `padEnt w (entryOf U q a)` 反向 ++ `L`」。
+
+### §5.0 机制引理（一般）
+
+-/
+
+/-- `padU` 在「装不下」时长度是 `n + 1`（定宽就失效了）。 -/
+theorem padU_length_of_le {w n : ℕ} (h : w ≤ n) : (padU w n).length = n + 1 := by
+  unfold padU
+  rw [List.length_append, List.length_replicate, List.length_replicate,
+    Nat.sub_eq_zero_of_le (by omega)]
+
+/-! ### §5.1 机检反例：`EngineFrameGen` 是**假**的
+
+取 `w = 3`、`d0 = 99`（第三段长 `100 > 3`），`U` 取 `δ ≡ (0,0,stay)` 的平凡机。
+此时入口串长 `3 + 3 + 100 = 106 ≠ 9 = 3w`，引擎只走 `24` 步，落点与声称式不同。
+用纯 `decide`（无 `native_decide`、无 `sorry`、axioms ⊆ `[propext, Classical.choice, Quot.sound]`）机检。
+-/
+
+/-- 反例里用的平凡 TM：`δ` 恒返回 `(0, 0, stay)`。 -/
+def testU : TM (Fin 1) (Fin 3) where
+  start := 0
+  accept := 0
+  reject := 0
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (0, 0, Dir.stay)
+
+/-- 入口串长度：`w = 3, d0 = 99` 时是 `106`（而不是 `3w = 9`）。 -/
+theorem bitsList_99_len :
+    (bitsList 3 (⟨(0 : ℕ), (0 : ℕ), (99 : ℕ)⟩ : Ent)).length = 106 := by decide
+
+/-- 声称式的左边（`w = 3, d0 = 99`，左帧/尾皆空、裸哨兵 `0`）。 -/
+def lhsCfg : Cfg (DSt 1) Sym6 :=
+  (deltaEngine6 testU 3).run (7 * 3 + 3)
+    ⟨DSt.go1 0, [], f6 (some true),
+      (bitsList 3 (⟨(0 : ℕ), (0 : ℕ), (99 : ℕ)⟩ : Ent)).tail.map f6 ++ (0 : Sym6) :: []⟩
+
+/-- 声称式的右边。 -/
+def rhsCfg : Cfg (DSt 1) Sym6 :=
+  ⟨DSt.haltAccept, ((bitsList 3 (entryOf testU 0 0)).map f6).reverse ++ [],
+    f6 (dec6 (0 : Sym6)), []⟩
+
+/-- 两边确实不等（机检）。 -/
+theorem lhsCfg_ne_rhsCfg : lhsCfg ≠ rhsCfg := by decide
+
+/-- **★ `EngineFrameGen` 字面上为假**：`w = 3, d0 = 99` 时结论式不成立。
+⇒ `engineFrameGen_proof : EngineFrameGen k w U q a d0` **不存在**（不是「难证」，是命题假）。 -/
+theorem engineFrameGen_false : ¬ EngineFrameGen 1 3 testU 0 0 99 := by
+  intro h
+  exact lhsCfg_ne_rhsCfg (h [] 0 [])
+
+/-! ### §5.2 正确的「像窗口」版（无条件成立）
+
+把 `L`、`g`、`rest` 都取成 `f6` 的像（`L0.map f6`、`f6 b`、`rest0.map f6`），
+`EngineFrameGen` 的**结论完全成立**，且**不需要任何守卫/帧引理**——
+直接由 `mapTM_run`（像窗口下轨迹逐字交换）+ 本文件 `deltaEngine_run_any`（哨兵任意 `b`）给出。
+这就是 `EngineFrameGen` 唯一可无条件兑现的形态；剩下的「裸 `g` + 任意左帧」才是 §3 的守卫账（相 3b）。
+-/
+
+theorem engineFrameGen_image {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3) (d0 : ℕ)
+    (he : EntFits w (⟨(q : ℕ), (a : ℕ), d0⟩ : Ent)) (he' : EntFits w (entryOf U q a))
+    (hq : (q : ℕ) + 2 < w) (ha : (a : ℕ) + 2 < w)
+    (L0 : List (Option Bool)) (b : Option Bool) (rest0 : List (Option Bool)) :
+    (deltaEngine6 U w).run (7 * w + 3)
+        ⟨DSt.go1 0, L0.map f6, f6 (some true),
+          (bitsList w (⟨(q : ℕ), (a : ℕ), d0⟩ : Ent)).tail.map f6 ++ f6 b :: rest0.map f6⟩
+      = ⟨DSt.haltAccept, ((bitsList w (entryOf U q a)).map f6).reverse ++ L0.map f6,
+          f6 b, rest0.map f6⟩ := by
+  have h := PvsNP.UnivFinS6.mapTM_run f6 dec6 (deltaEngineTM U w) dec6_f6 (7 * w + 3)
+    ⟨DSt.go1 0, L0, some true,
+      (bitsList w (⟨(q : ℕ), (a : ℕ), d0⟩ : Ent)).tail ++ b :: rest0⟩
+  rw [deltaEngine_run_any U q a d0 he he' hq ha L0 rest0 b] at h
+  simp only [cfgSym, List.map_append, List.map_cons] at h
+  unfold deltaEngine6
+  rw [← h]
+  simp only [List.map_reverse]
+
 end UnivEngineFrameGen
 end PvsNP
 
+#print axioms PvsNP.UnivEngineFrameGen.engineFrameGen_false
+#print axioms PvsNP.UnivEngineFrameGen.engineFrameGen_image
 #print axioms PvsNP.UnivEngineFrameGen.wr_run_any
 #print axioms PvsNP.UnivEngineFrameGen.deltaEngine_run_any
 #print axioms PvsNP.UnivEngineFrameGen.mapTM_step_frameS
