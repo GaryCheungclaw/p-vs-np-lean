@@ -299,5 +299,58 @@ theorem mulRound_noHalt (a b c : ℕ) (L : List ΓH) :
   rw [hentry] at h
   simpa only [mulRound] using h
 
+/-! ## 8. 乘法相：整段跑完 = `mulRound` 的 `run`（状态包成 `running r (Sum.inl ·)`） -/
+
+/-- **`run_mul`**：`hornerTM` 的乘法相从前 `t ≤ mulRoundSteps` 步与 `mulRound` 逐字同步。 -/
+theorem run_mul (b c K r a : ℕ) (L : List ΓH) :
+    ∀ (t : ℕ), t ≤ mulRoundSteps a b c →
+      (hornerTM b c K).run t (cfS (HSt.running r mulEntry) L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))) =
+        ⟨HSt.running r (Sum.inl ((mulRound c).run t
+            (cfS (Sum.inl 0) L
+              (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).state),
+          ((mulRound c).run t (cfS (Sum.inl 0) L
+            (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).left,
+          ((mulRound c).run t (cfS (Sum.inl 0) L
+            (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).head,
+          ((mulRound c).run t (cfS (Sum.inl 0) L
+            (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).right⟩
+  | 0, _ => by
+    simp only [TM.run, cfS_state', cfS_left, cfS_head', cfS_right', cfS_hdTl, mulEntry]
+  | (t + 1), ht => by
+    rw [TM.run_succ (M := hornerTM b c K) t, run_mul b c K r a L t (by omega)]
+    -- 当前配置 = ⟨running r (Sum.inl ms_t), l_t, h_t, r_t⟩，转成 cfS 形
+    rw [← cfS_cons]
+    obtain ⟨hacc, hrej⟩ :=
+      not_halted_pair (mulRound c) ((mulRound c).run t (cfS (Sum.inl 0) L
+        (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))))
+        (mulRound_noHalt a b c L t (by omega))
+    rw [hstep_mul b c K r _ hacc hrej]
+    rw [← TM.run_succ (M := mulRound c) t]
+
+/-- **`run_dup`**：`hornerTM` 的复制相从前 `t ≤ dupTSteps` 步与 `dupT` 逐字同步
+（前提：前 `t` 步 `dupT` 内态均 `≥ 9`，于是绝不误触 `0/1/2`）。 -/
+theorem run_dup (b c K r : ℕ) (q0 m₁ : ℕ) (Lo Ro : List ΓH) :
+    ∀ (t : ℕ), t ≤ PvsNP.MulVarHorner.dupTSteps m₁ b →
+      (∀ i, i < t → 9 ≤ ((PvsNP.MulVarHorner.dupT b).run i
+        (cfS q0 Lo Ro)).state) →
+      (hornerTM b c K).run t (cfS (HSt.running r (Sum.inr q0)) Lo Ro) =
+        ⟨HSt.running r (Sum.inr ((PvsNP.MulVarHorner.dupT b).run t
+            (cfS q0 Lo Ro)).state),
+          ((PvsNP.MulVarHorner.dupT b).run t (cfS q0 Lo Ro)).left,
+          ((PvsNP.MulVarHorner.dupT b).run t (cfS q0 Lo Ro)).head,
+          ((PvsNP.MulVarHorner.dupT b).run t (cfS q0 Lo Ro)).right⟩
+  | 0, _, _ => by
+    simp only [TM.run, cfS_state', cfS_left, cfS_head', cfS_right', cfS_hdTl]
+  | (t + 1), ht, hge => by
+    rw [TM.run_succ (M := hornerTM b c K) t,
+      run_dup b c K r q0 m₁ Lo Ro t (by omega) (fun i hi => hge i (by omega))]
+    rw [← cfS_cons]
+    have hq9 := hge t (by omega)
+    have hq0 : ((PvsNP.MulVarHorner.dupT b).run t (cfS q0 Lo Ro)).state ≠ 0 :=
+      fun hc => by rw [hc] at hq9; omega
+    rw [hstep_dup b c K r _ hq0 hq9]
+    rw [← TM.run_succ (M := PvsNP.MulVarHorner.dupT b) t]
+
 end MulVarHornerTM
 end PvsNP
