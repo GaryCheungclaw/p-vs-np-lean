@@ -208,6 +208,31 @@ theorem smallOTM_ostep_zero (s : SpaceDecider) (A : List Bool → Bool) (g : Γ�
       pre ++ []⟩ : OCfg (Fin (sqAsk s + 3)) Γ₅) = _
   rw [List.append_nil]
 
+/-- **跳转一步**：三个跳转态一步落到 `ask`（不写缓冲）。 -/
+theorem smallOTM_ostep_jump (s : SpaceDecider) (A : List Bool → Bool) (v : ℕ) (g : Γ₅)
+    (hv : v < sqAsk s)
+    (hj : v = sqL0 s + 1 ∨ v = sqL0 s + sqL1 s + 2 ∨ v = sqL0 s + 2 * sqL1 s + 3)
+    (l r : List Γ₅) (pre : List Bool) :
+    (smallOTM s).ostep A (⟨⟨⟨v, by omega⟩, l, g, r⟩, pre⟩ : OCfg (Fin (sqAsk s + 3)) Γ₅)
+      = ⟨⟨⟨sqAsk s, by omega⟩, l, g, r⟩, pre⟩ := by
+  have hnn : ¬ ((⟨v, by omega⟩ : Fin (sqAsk s + 3)) = (smallOTM s).accept ∨
+      (⟨v, by omega⟩ : Fin (sqAsk s + 3)) = (smallOTM s).reject) := by
+    rintro (h | h)
+    · have hv' := congrArg Fin.val h
+      rw [smallOTM_accept_val, Fin.val_mk] at hv'; omega
+    · have hv' := congrArg Fin.val h
+      rw [smallOTM_reject_val, Fin.val_mk] at hv'; omega
+  have hnh : ¬ (smallOTM s).toTM.halted
+      (⟨⟨v, by omega⟩, l, g, r⟩ : Cfg (Fin (sqAsk s + 3)) Γ₅) := hnn
+  have hne : (⟨⟨v, by omega⟩, l, g, r⟩ : Cfg (Fin (sqAsk s + 3)) Γ₅).state ≠ (smallOTM s).ask := by
+    intro h; have hv' := congrArg Fin.val h
+    rw [smallOTM_ask_val, Fin.val_mk] at hv'; omega
+  have hnext : sqNext s v g = sqAsk s := qNext_jump s v g hj
+  simp only [OTM.ostep, if_neg hnh, if_neg hne, OTM.plain, TM.step, if_neg hnh]
+  rw [smallOTM_wr_none s ⟨v, by omega⟩ (Or.inr hj) g]
+  simp only [smallOTM]
+  simp only [hnext, TM.move, Option.toList_none, List.append_nil, Fin.val_mk]
+
 /-- `orun` 对步数可加（本地副本，避免依赖重文件）。 -/
 theorem orun_add' {Q Γ : Type} [DecidableEq Q] (M : OTM Q Γ) (O : List Bool → Bool) :
     ∀ (a b : ℕ) (c : OCfg Q Γ), M.orun O (a + b) c = M.orun O b (M.orun O a c)
@@ -225,6 +250,68 @@ theorem c1_ne_zero : c1 ≠ (0 : Γ₅) := by decide
 theorem cX_ne_zero : cX ≠ (0 : Γ₅) := by decide
 theorem cX_ne_c1 : cX ≠ c1 := by decide
 
+/-- 空输入：派发（空白头格）+ 发射 `sq0` + 跳转。 -/
+theorem small_run_nil (s : SpaceDecider) (hd : 1 ≤ s.d) (A : List Bool → Bool) :
+    (smallOTM s).orun A (sqL0 s + 2) ((smallOTM s).oinit ([] : List Bool)) =
+      (⟨⟨⟨sqAsk s, by omega⟩, [], (0 : Γ₅), []⟩,
+        codeQuery s [] (0 ^ s.d + s.d)⟩ : OCfg (Fin (sqAsk s + 3)) Γ₅) := by
+  have hL1 : 1 ≤ (sq1 s).length := qL1_pos s
+  have hdisp : (smallOTM s).orun A 1 ((smallOTM s).oinit ([] : List Bool))
+      = (⟨⟨⟨1, by omega⟩, [], (0 : Γ₅), []⟩, []⟩ : OCfg (Fin (sqAsk s + 3)) Γ₅) := by
+    have h0 : (smallOTM s).oinit ([] : List Bool)
+        = (⟨⟨⟨0, by omega⟩, [], (0 : Γ₅), []⟩, []⟩ : OCfg (Fin (sqAsk s + 3)) Γ₅) := rfl
+    rw [h0]
+    change (smallOTM s).ostep A
+      (⟨⟨⟨0, by omega⟩, [], (0 : Γ₅), []⟩, []⟩ : OCfg (Fin (sqAsk s + 3)) Γ₅) = _
+    have hq : sqNext s 0 (0 : Γ₅) = 1 := by rw [qNext_zero]; simp
+    rw [smallOTM_ostep_zero s A 0 [] [] []]
+    simp only [hq]
+  have hemit := emitRun (smallOTM s) A (sq0 s) 1
+    (by simp only [sqL0, sqAsk]; omega) ?_ ?_ ?_ ?_ ?_
+    (sq0 s).length (le_refl _) [] [] (0 : Γ₅) []
+  · rw [show sqL0 s + 2 = (1 + (sq0 s).length) + 1 from by simp only [sqL0]; omega,
+      orun_add' (M := smallOTM s) A (1 + (sq0 s).length) 1,
+      orun_add' (M := smallOTM s) A 1 (sq0 s).length,
+      hdisp, hemit, List.take_length, List.nil_append]
+    change (smallOTM s).ostep A
+      (⟨⟨⟨1 + (sq0 s).length, _⟩, [], (0 : Γ₅), []⟩, sq0 s⟩ :
+        OCfg (Fin (sqAsk s + 3)) Γ₅) = _
+    rw [smallOTM_ostep_jump s A (1 + (sq0 s).length) 0
+      (by simp only [sqAsk, sqL0, sqL1]; omega)
+      (Or.inl (by simp only [sqL0]; omega)) [] [] (sq0 s)]
+    rw [show codeQuery s [] (0 ^ s.d + s.d) = sq0 s from by
+      rw [sq0, show 0 ^ s.d + s.d = s.d from by
+        rw [Nat.zero_pow (by omega), Nat.zero_add]]]
+  · intro j hj g
+    simp only [smallOTM, Fin.val_mk]
+    rw [if_neg (by simp only [sqL0, sqL1]; omega)]
+    rw [show 1 + j - 1 = j from by omega]
+    exact band_block0 s j (by simpa [sqL0] using hj)
+  · intro j hj g
+    simp only [smallOTM]
+    refine Prod.ext (Fin.ext ?_) rfl
+    simp only [Fin.val_mk]
+    rw [qNext_succ s (1 + j) g (by omega)
+      (by simp only [sqL0]; omega)
+      (by simp only [sqL0, sqL1]; omega)
+      (by simp only [sqL0, sqL1]; omega)
+      (by simp only [sqAsk, sqL0, sqL1]; omega)]
+  · intro j hj
+    intro h
+    have h0 := congrArg Fin.val h
+    simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1] at h0
+    omega
+  · intro j hj
+    intro h
+    have h0 := congrArg Fin.val h
+    simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1] at h0
+    omega
+  · intro j hj
+    intro h
+    have h0 := congrArg Fin.val h
+    simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1] at h0
+    omega
+
 end PvsNP
 
 #print axioms PvsNP.qNext_lt
@@ -232,3 +319,6 @@ end PvsNP
 #print axioms PvsNP.band_block2
 #print axioms PvsNP.smallOTM_ostep_zero
 #print axioms PvsNP.orun_add'
+
+#print axioms PvsNP.smallOTM_ostep_jump
+#print axioms PvsNP.small_run_nil
