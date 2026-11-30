@@ -331,6 +331,173 @@ theorem mapTM_run_frameS {Q Γ Γ' : Type} [DecidableEq Q]
       · rw [hgoal]
         exact h2c
 
+/-! ## §3 守卫 ⇒ `EngineFrameGen`（本卡主交付） -/
+
+/-! ### §3.0 列表簿记 -/
+
+/-- `f (末元) :: (dropLast).reverse.map f = (map f).reverse`。 -/
+theorem cons_dropLast_reverse_map {α β : Type} (f : α → β) (l : List α) (h : l ≠ []) :
+    f (l.getLast h) :: (l.dropLast.reverse).map f = (l.map f).reverse := by
+  conv_rhs => rw [← List.map_reverse]
+  conv_rhs => rw [← List.dropLast_append_getLast h]
+  simp only [List.reverse_append, List.reverse_singleton, List.map_append, List.map_cons,
+    List.map_nil, List.nil_append, List.cons_append]
+
+/-! ### §3.1 `wr` 相中途（哨兵任意）：`m` 步后的配置 -/
+
+theorem wr_run_any_mid {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (he' : EntFits w (entryOf U q a)) :
+    ∀ (m j : ℕ) (cells : List (Option Bool)) (l post : List (Option Bool)) (b hd : Option Bool)
+      (rest : List (Option Bool)),
+      j + cells.length = 3 * w → hd :: rest = cells ++ b :: post → m ≤ cells.length →
+      (deltaEngineTM U w).run m ⟨DSt.wr q a j, l, hd, rest⟩
+        = ⟨DSt.wr q a (j + m), (((bitsList w (entryOf U q a)).drop j).take m).reverse ++ l,
+           (cells.drop m ++ b :: post).headD b, (cells.drop m ++ b :: post).tail⟩ := by
+  intro m
+  induction m with
+  | zero =>
+    intro j cells l post b hd rest hj hshape _
+    rw [TM.run]
+    simp only [List.take_zero, List.reverse_nil, List.nil_append, List.drop_zero, Nat.add_zero]
+    rw [← hshape]
+    simp
+  | succ m ih =>
+    intro j cells l post b hd rest hj hshape hm
+    have hm' : m < cells.length := by omega
+    have hcell : cells ≠ [] := by intro hh; rw [hh] at hm'; simp at hm'
+    have hrest : rest = cells.tail ++ b :: post := by
+      have h2 := hshape
+      rw [← List.cons_head_tail hcell] at h2
+      injection h2 with _ hh
+    have hjw : j ≠ 3 * w := by omega
+    have hdrop : cells.tail.drop m = cells.drop (m + 1) := by
+      match cells with
+      | [] => simp
+      | _ :: _ => rfl
+    rw [show (deltaEngineTM U w).run (m + 1) ⟨DSt.wr q a j, l, hd, rest⟩
+          = (deltaEngineTM U w).run m
+              ((deltaEngineTM U w).step ⟨DSt.wr q a j, l, hd, rest⟩) from rfl,
+      step_wr_go U q a hjw l hd rest]
+    rw [ih (j + 1) cells.tail (some (bitAt U w q a j) :: l) post b
+          (rest.headD none) (rest.tailD [])
+          (by rw [← List.cons_head_tail hcell, List.length_cons] at hj; omega)
+          (by rw [hrest]; cases cells.tail <;> simp)
+          (by rw [List.length_tail]; omega)]
+    have hlen3 : (bitsList w (entryOf U q a)).length = 3 * w := by
+      rw [bitsList, List.length_map, padEnt_length w _ he']
+    have hX : (bitsList w (entryOf U q a)).drop j
+        = some (bitAt U w q a j) :: (bitsList w (entryOf U q a)).drop (j + 1) := by
+      rw [List.drop_eq_getElem_cons (h := by rw [hlen3]; omega),
+        bitsList_getElem U q a (j := j) (by rw [padEnt_length w _ he']; omega)]
+    have hleft : ((bitsList w (entryOf U q a)).drop j).take (m + 1)
+        = some (bitAt U w q a j) :: ((bitsList w (entryOf U q a)).drop (j + 1)).take m := by
+      rw [hX, List.take_succ_cons]
+    have hst : j + 1 + m = j + (m + 1) := by omega
+    rw [hleft, List.reverse_cons, List.append_assoc, List.singleton_append, hst, hdrop]
+
+/-! ### §3.2 引擎在 `7w+1` 步（进入 `wr` 相、写到第 `3w-1` 格前）的投影配置 -/
+
+theorem deltaEngine_run_any_pen {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (d0 : ℕ) (he : EntFits w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) (he' : EntFits w (entryOf U q a))
+    (hq : (q:ℕ) + 2 < w) (ha : (a:ℕ) + 2 < w)
+    (pre post : List (Option Bool)) (b : Option Bool) :
+    (deltaEngineTM U w).run (7 * w + 1)
+        ⟨DSt.go1 0, pre, some true,
+          (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).tail ++ b :: post⟩
+      = ⟨DSt.wr q a (3 * w - 1),
+          ((bitsList w (entryOf U q a)).dropLast).reverse ++ pre,
+          ((bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).drop (3 * w - 1)).headD b,
+          b :: post⟩ := by
+  rw [bitsList_tail_decomp]
+  simp only [List.append_assoc]
+  rw [show 7 * w + 1 = w + (w + (1 + (2*w + (1 + (3*w - 1))))) from by omega]
+  rw [TM.run_add]
+  rw [field1_run U q hq pre (((padU w (a:ℕ)).map some) ++ ((padU w d0).map some ++ b :: post)),
+    headD_append_map_padU, tailD_append_map_padU]
+  rw [TM.run_add]
+  rw [field2_run U q a ha (((padU w (q:ℕ)).map some).reverse ++ pre)
+        (((padU w d0).map some) ++ b :: post), headD_append_map_padU, tailD_append_map_padU]
+  rw [TM.run_add]
+  rw [show (deltaEngineTM U w).run 1
+        ⟨DSt.skip2 q a, ((padU w (a:ℕ)).map some).reverse ++ (((padU w (q:ℕ)).map some).reverse ++ pre), some true,
+          ((padU w d0).map some).tail ++ b :: post⟩
+      = (deltaEngineTM U w).step ⟨DSt.skip2 q a, ((padU w (a:ℕ)).map some).reverse ++ (((padU w (q:ℕ)).map some).reverse ++ pre), some true,
+          ((padU w d0).map some).tail ++ b :: post⟩ from rfl]
+  rw [step_skip2_true U q a _ _]
+  rw [TM.run_add]
+  rw [show 2 * w = List.length (((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse) from by
+        rw [List.length_append, List.length_reverse, List.length_reverse,
+          length_map_padU w (a:ℕ) (by omega), length_map_padU w (q:ℕ) (by omega)]
+        ring]
+  rw [← List.append_assoc]
+  rw [back_run_gen U q a (((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse) pre (some true)
+        (((padU w d0).map some).tail ++ b :: post)
+        (by intro h; have hh := congrArg List.length h
+            rw [List.length_append, List.length_reverse, List.length_reverse,
+              length_map_padU w (a:ℕ) (by omega), length_map_padU w (q:ℕ) (by omega)] at hh
+            simp at hh; omega)]
+  have hLrev : ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).reverse)
+      = ((padU w (q:ℕ)).map some) ++ ((padU w (a:ℕ)).map some) := by
+    rw [List.reverse_append, List.reverse_reverse, List.reverse_reverse]
+  have hhead : ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).reverse).headD none = some true := by
+    rw [hLrev]; exact headD_append_map_padU ((padU w (a:ℕ)).map some) w (q:ℕ)
+  rw [show ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).reverse).headD none = some true from hhead]
+  rw [TM.run_add]
+  rw [show (deltaEngineTM U w).run 1
+        ⟨DSt.back q a 0, pre, some true,
+          ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).dropLast).reverse
+            ++ some true :: (((padU w d0).map some).tail ++ b :: post)⟩
+      = (deltaEngineTM U w).step
+        ⟨DSt.back q a 0, pre, some true,
+          ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).dropLast).reverse
+            ++ some true :: (((padU w d0).map some).tail ++ b :: post)⟩ from rfl]
+  rw [step_back_zero U q a pre (some true) _]
+  -- 相位 6 的前 `3w-1` 步（哨兵任意）
+  have hlen : (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).length = 3 * w := by
+    rw [bitsList, List.length_map, padEnt_length w _ he]
+  have hrest : ((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).dropLast).reverse
+        ++ some true :: (((padU w d0).map some).tail ++ b :: post)
+      = ((padU w (q:ℕ)).map some).tail ++ (((padU w (a:ℕ)).map some)
+          ++ (((padU w d0).map some) ++ b :: post)) := by
+    rw [dropLast_reverse_tail, hLrev, tail_append_map_padU]
+    have hd0 : some true :: (((padU w d0).map some).tail ++ b :: post)
+        = ((padU w d0).map some) ++ b :: post := by
+      rw [← List.cons_append, ← padU_map_cons]
+    rw [hd0]
+    simp only [List.append_assoc]
+  have hshape : some true ::
+        (((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).dropLast).reverse
+          ++ some true :: (((padU w d0).map some).tail ++ b :: post))
+      = (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) ++ b :: post := by
+    rw [hrest]
+    have hq0 : some true :: (((padU w (q:ℕ)).map some).tail ++ (((padU w (a:ℕ)).map some)
+          ++ (((padU w d0).map some) ++ b :: post)))
+        = ((padU w (q:ℕ)).map some) ++ (((padU w (a:ℕ)).map some)
+          ++ (((padU w d0).map some) ++ b :: post)) := by
+      rw [← List.cons_append, ← padU_map_cons]
+    rw [hq0, bitsList_eq]
+    simp only [List.append_assoc]
+  rw [wr_run_any_mid U q a he' (3 * w - 1) 0 (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)) pre post b
+        (some true)
+        (((((padU w (a:ℕ)).map some).reverse ++ ((padU w (q:ℕ)).map some).reverse).dropLast).reverse
+          ++ some true :: (((padU w d0).map some).tail ++ b :: post))
+        (by rw [hlen]; omega) hshape (by rw [hlen]; omega)]
+  have hlen' : (bitsList w (entryOf U q a)).length = 3 * w := by
+    rw [bitsList, List.length_map, padEnt_length w _ he']
+  have htail0 : ((bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).drop (3 * w - 1)).tail = [] := by
+    rw [List.tail_drop, show 3 * w - 1 + 1 = 3 * w from by omega,
+      List.drop_eq_nil_of_le (by rw [hlen])]
+  have hne : (bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).drop (3 * w - 1) ≠ [] := by
+    intro hh
+    have h0 : ((bitsList w (⟨(q:ℕ), (a:ℕ), d0⟩ : Ent)).drop (3 * w - 1)).length = 0 := by
+      rw [hh]; rfl
+    rw [List.length_drop, hlen] at h0
+    omega
+  rw [List.tail_append_of_ne_nil hne, htail0, List.nil_append, List.drop_zero,
+    show 3 * w - 1 = (bitsList w (entryOf U q a)).length - 1 from by rw [hlen'],
+    ← List.dropLast_eq_take]
+  simp
+
 end UnivEngineFrameGen
 end PvsNP
 
@@ -338,3 +505,6 @@ end PvsNP
 #print axioms PvsNP.UnivEngineFrameGen.deltaEngine_run_any
 #print axioms PvsNP.UnivEngineFrameGen.mapTM_step_frameS
 #print axioms PvsNP.UnivEngineFrameGen.mapTM_run_frameS
+#print axioms PvsNP.UnivEngineFrameGen.cons_dropLast_reverse_map
+#print axioms PvsNP.UnivEngineFrameGen.wr_run_any_mid
+#print axioms PvsNP.UnivEngineFrameGen.deltaEngine_run_any_pen
