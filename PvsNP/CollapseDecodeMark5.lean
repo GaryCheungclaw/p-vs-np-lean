@@ -1062,6 +1062,251 @@ theorem total5 (m : ℕ) (hm : 2 ≤ m) :
       = 3 * (j + 1) * (j + 1) + 2 * (j + 1) := by ring
   omega
 
+/-! ## 6. 整机 `run`：轮次归纳 -/
+
+/-- 切片取尾：`take (n+1) = take n ++ [第 n 位]`。 -/
+theorem take_succ_getElem {α : Type} (l : List α) (n : ℕ) (h : n < l.length) :
+    l.take (n + 1) = l.take n ++ [l[n]] := by
+  induction l generalizing n with
+  | nil => simp at h
+  | cons a as ih =>
+    cases n with
+    | zero => rfl
+    | succ k =>
+      have hk : k < as.length := by simpa using h
+      rw [List.take_succ_cons, ih k hk]
+      rfl
+
+/-- 切片取头：`drop n = 第 n 位 :: drop (n+1)`。 -/
+theorem drop_getElem_cons {α : Type} (l : List α) (n : ℕ) (h : n < l.length) :
+    l.drop n = l[n] :: l.drop (n + 1) := by
+  induction l generalizing n with
+  | nil => simp at h
+  | cons a as ih =>
+    cases n with
+    | zero => rfl
+    | succ k =>
+      have hk : k < as.length := by simpa using h
+      rw [List.drop_succ_cons, ih k hk]
+      rfl
+
+/-- 初始格局：计数块 `m` 位（头在第一个 `dC` 上），z 段是 `map in5 Z`。
+    ⚠️ 这个格局**不能由 `TM.init` 直接产生**（`TM.init` 只写 `dT`/`dF`，造不出计数块
+    `dC` 与终止符 `dS`）；它是「格式化输入带」。4 符号版（L271/L277）的 `TM.init`
+    版本见 `decodeMarkTM_run2`。 -/
+def initCfg5 (m : ℕ) (Z : List Bool) (tl : List (Fin 5)) : Cfg (Fin 10) (Fin 5) :=
+  ⟨qScan, [], dC,
+    List.replicate (m - 1) dC ++ (dS :: (List.map in5 Z ++ (dS :: tl)))⟩
+
+/-- 接受格局。 -/
+def accFinal5 (P : List (Fin 5)) (m : ℕ) (Zr : List (Fin 5)) : Cfg (Fin 10) (Fin 5) :=
+  ⟨qAcc, P.reverse ++ [dB], dS, List.replicate P.length dB ++ (Zr ++ (dS :: []))⟩
+
+/-- **接受扫（通用）**：数据前缀 `P`（长 `|P|`）+ `dS` + `|P|` 个已吃 z 位 + 余下 z。 -/
+theorem accept5_gen (P : List (Fin 5)) (hP : ∀ a ∈ P, a = dT ∨ a = dF)
+    (Z : List Bool) (tl : List (Fin 5)) :
+    sweepMark5.run (P.length + 2)
+      ⟨qScan, [], dB,
+        P ++ (dS :: (List.replicate P.length dB ++ (List.map in5 Z ++ (dS :: tl))))⟩
+      = ⟨qAcc, P.reverse ++ [dB], dS,
+        List.replicate P.length dB ++ (List.map in5 Z ++ (dS :: tl))⟩ := by
+  rw [show P.length + 2 = (P.length + 1) + 1 by omega]
+  rw [TM.run_add sweepMark5 (P.length + 1) 1,
+    run_scan_dB P hP [] dS (List.replicate P.length dB ++ (List.map in5 Z ++ (dS :: tl)))]
+  rw [run_one5, step_scan_S]
+
+/-- **配对循环（通用形式，按剩余计数量 `m` 归纳）**：
+    `P` 已压实（`|P| = |Zp|`）、还剩 `m` 个 `dC`、`Z` 是未吃 z 位。
+    整段（含收尾接受）步数 `3m² + 4m|P| + 6m + |P| + 2`。 -/
+theorem decode5_gen (m : ℕ) (P : List (Fin 5)) (hP : ∀ a ∈ P, a = dT ∨ a = dF) (hPne : P ≠ [])
+    (Zp : List (Fin 5)) (hZp : ∀ a ∈ Zp, a = dB) (hlen : Zp.length = P.length)
+    (Z : List Bool) (hZm : m ≤ Z.length) (tl : List (Fin 5)) :
+    sweepMark5.run (3 * m * m + 4 * m * P.length + 6 * m + P.length + 2)
+      ⟨qScan, [], dB,
+        P ++ (List.replicate m dC ++ (dS :: (Zp ++ (List.map in5 Z ++ (dS :: tl)))))⟩
+      = ⟨qAcc, (P ++ List.map in5 (Z.take m)).reverse ++ [dB], dS,
+        List.replicate (P.length + m) dB ++ (List.map in5 (Z.drop m) ++ (dS :: tl))⟩ := by
+  induction m generalizing P Zp Z with
+  | zero =>
+    have hZw : Zp = List.replicate P.length dB := by
+      rw [← hlen]; exact eq_replicate_of_all dB Zp hZp
+    simpa [hZw] using accept5_gen P hP Z tl
+  | succ m' ih =>
+    cases Z with
+    | nil => simp at hZm
+    | cons bb Zr =>
+      have hZm' : m' ≤ Zr.length := by simpa using hZm
+      have hbb : in5 bb = dT ∨ in5 bb = dF := in5_split bb
+      have hPnew : ∀ a ∈ P ++ [in5 bb], a = dT ∨ a = dF := by
+        intro a ha
+        rcases List.mem_append.mp ha with h | h
+        · exact hP a h
+        · rw [List.mem_singleton.mp h]; exact hbb
+      have hZpnew : ∀ a ∈ Zp ++ [dB], a = dB := by
+        intro a ha
+        rcases List.mem_append.mp ha with h | h
+        · exact hZp a h
+        · rw [List.mem_singleton.mp h]
+      have hlennew : (Zp ++ [dB]).length = (P ++ [in5 bb]).length := by simp [hlen]
+      have hPnenew : P ++ [in5 bb] ≠ [] := by simp
+      have hmap : List.map in5 (bb :: Zr) = in5 bb :: List.map in5 Zr := List.map_cons ..
+      have hIH := ih (P ++ [in5 bb]) hPnew hPnenew (Zp ++ [dB]) hZpnew hlennew Zr hZm'
+      cases m' with
+      | zero =>
+        -- 只剩 1 个 `dC`：末轮 `4|P|+8`，然后接受扫
+        have hround : sweepMark5.run (4 * P.length + 8)
+            ⟨qScan, [], dB,
+              P ++ (dC :: (dS :: (Zp ++ (in5 bb :: (List.map in5 Zr ++ (dS :: tl))))))⟩
+            = ⟨qScan, [], dB,
+              (P ++ [in5 bb]) ++ (dS :: (Zp ++ (dB :: (List.map in5 Zr ++ (dS :: tl)))))⟩ := by
+          rcases hbb with h | h
+          · rw [h]
+            exact round5_last_T P hP hPne Zp hZp hlen (List.map in5 Zr) tl
+          · rw [h]
+            exact round5_last_F P hP hPne Zp hZp hlen (List.map in5 Zr) tl
+        rw [show 3 * (0 + 1) * (0 + 1) + 4 * (0 + 1) * P.length + 6 * (0 + 1) + P.length + 2
+            = (4 * P.length + 8)
+              + (3 * 0 * 0 + 4 * 0 * (P ++ [in5 bb]).length + 6 * 0
+                + (P ++ [in5 bb]).length + 2) by
+          simp only [List.length_append, List.length_singleton]; ring]
+        rw [TM.run_add sweepMark5 (4 * P.length + 8) _]
+        rw [show (⟨qScan, [], dB,
+              P ++ (List.replicate (0 + 1) dC ++ (dS :: (Zp ++ (List.map in5 (bb :: Zr)
+                ++ (dS :: tl)))))⟩ : Cfg (Fin 10) (Fin 5))
+            = ⟨qScan, [], dB,
+              P ++ (dC :: (dS :: (Zp ++ (in5 bb :: (List.map in5 Zr ++ (dS :: tl))))))⟩ from by
+          rw [hmap, List.replicate_succ]; simp]
+        rw [hround]
+        rw [show (⟨qScan, [], dB,
+              (P ++ [in5 bb]) ++ (dS :: (Zp ++ (dB :: (List.map in5 Zr ++ (dS :: tl)))))⟩
+              : Cfg (Fin 10) (Fin 5))
+            = ⟨qScan, [], dB, (P ++ [in5 bb]) ++ (List.replicate 0 dC
+                ++ (dS :: ((Zp ++ [dB]) ++ (List.map in5 Zr ++ (dS :: tl)))))⟩ from by
+          simp]
+        rw [hIH]
+        simp [List.take_zero, List.drop_zero, List.singleton_append, List.map_cons]
+      | succ m'' =>
+        have hround : sweepMark5.run
+            (4 * P.length + 2 * ((List.replicate m'' dC).length + 1) + 8)
+            ⟨qScan, [], dB,
+              P ++ (dC :: ((dC :: List.replicate m'' dC)
+                ++ (dS :: (Zp ++ (in5 bb :: (List.map in5 Zr ++ (dS :: tl)))))))⟩
+            = ⟨qScan, [], dB,
+              (P ++ [in5 bb]) ++ ((dC :: List.replicate m'' dC)
+                ++ (dS :: (Zp ++ (dB :: (List.map in5 Zr ++ (dS :: tl))))))⟩ := by
+          rcases hbb with h | h
+          · rw [h]
+            exact round5_step_T P hP hPne Zp hZp hlen dC rfl (List.replicate m'' dC)
+              (fun a ha => (List.mem_replicate.mp ha).2) (List.map in5 Zr) tl
+          · rw [h]
+            exact round5_step_F P hP hPne Zp hZp hlen dC rfl (List.replicate m'' dC)
+              (fun a ha => (List.mem_replicate.mp ha).2) (List.map in5 Zr) tl
+        rw [show 3 * ((m'' + 1) + 1) * ((m'' + 1) + 1) + 4 * ((m'' + 1) + 1) * P.length
+            + 6 * ((m'' + 1) + 1) + P.length + 2
+            = (4 * P.length + 2 * ((List.replicate m'' dC).length + 1) + 8)
+              + (3 * (m'' + 1) * (m'' + 1) + 4 * (m'' + 1) * (P ++ [in5 bb]).length
+                + 6 * (m'' + 1) + (P ++ [in5 bb]).length + 2) by
+          simp only [List.length_append, List.length_singleton, List.length_replicate]
+          ring]
+        rw [TM.run_add sweepMark5 (4 * P.length
+          + 2 * ((List.replicate m'' dC).length + 1) + 8) _]
+        rw [show (⟨qScan, [], dB,
+              P ++ (List.replicate ((m'' + 1) + 1) dC ++ (dS :: (Zp ++ (List.map in5 (bb :: Zr)
+                ++ (dS :: tl)))))⟩ : Cfg (Fin 10) (Fin 5))
+            = ⟨qScan, [], dB,
+              P ++ (dC :: ((dC :: List.replicate m'' dC)
+                ++ (dS :: (Zp ++ (in5 bb :: (List.map in5 Zr ++ (dS :: tl)))))))⟩ from by
+          rw [hmap]; simp [List.replicate_succ]]
+        rw [hround]
+        rw [show (⟨qScan, [], dB,
+              (P ++ [in5 bb]) ++ ((dC :: List.replicate m'' dC)
+                ++ (dS :: (Zp ++ (dB :: (List.map in5 Zr ++ (dS :: tl))))))⟩
+              : Cfg (Fin 10) (Fin 5))
+            = ⟨qScan, [], dB, (P ++ [in5 bb]) ++ (List.replicate (m'' + 1) dC
+                ++ (dS :: ((Zp ++ [dB]) ++ (List.map in5 Zr ++ (dS :: tl)))))⟩ from by
+          simp [List.replicate_succ]]
+        rw [hIH]
+        simp [List.take_succ_cons, List.drop_succ_cons, List.map_cons, List.append_assoc,
+          List.singleton_append]
+        omega
+
+/-- **整机 `run`（辅助形式，`m = j+2`）**：首轮 `2j+9` + 配对循环 + 收尾接受。 -/
+theorem decodeMarkTM5_run_aux (j : ℕ) (b : Bool) (Zr : List Bool) (tl : List (Fin 5))
+    (hZr : j + 1 ≤ Zr.length) :
+    sweepMark5.run (3 * (j + 2) * (j + 2) + 6 * (j + 2) + 1)
+      ⟨qScan, [], dC,
+        List.replicate (j + 1) dC ++ (dS :: (in5 b :: (List.map in5 Zr ++ (dS :: tl))))⟩
+      = ⟨qAcc, (in5 b :: List.map in5 (Zr.take (j + 1))).reverse ++ [dB], dS,
+        List.replicate (j + 2) dB ++ (List.map in5 (Zr.drop (j + 1)) ++ (dS :: tl))⟩ := by
+  have hcnt : List.replicate (j + 1) dC = dC :: List.replicate j dC := List.replicate_succ ..
+  have htr : ∀ a ∈ List.replicate j dC, a = dC := fun a ha => (List.mem_replicate.mp ha).2
+  have hfirst : sweepMark5.run (2 * j + 9)
+      ⟨qScan, [], dC,
+        List.replicate (j + 1) dC ++ (dS :: (in5 b :: (List.map in5 Zr ++ (dS :: tl))))⟩
+      = ⟨qScan, [], dB, [in5 b] ++ (List.replicate (j + 1) dC
+          ++ (dS :: ([dB] ++ (List.map in5 Zr ++ (dS :: tl)))))⟩ := by
+    have h := round5_first b (List.replicate j dC) htr Zr tl
+    simpa [hcnt, List.length_replicate, List.singleton_append, List.append_assoc] using h
+  have hgen := decode5_gen (j + 1) [in5 b]
+    (fun a ha => by
+      rw [List.mem_singleton.mp ha]; exact in5_split b)
+    (by simp) [dB] (fun a ha => by rw [List.mem_singleton.mp ha]) (by simp) Zr (by omega) tl
+  rw [show 3 * (j + 2) * (j + 2) + 6 * (j + 2) + 1
+      = (2 * j + 9)
+        + (3 * (j + 1) * (j + 1) + 4 * (j + 1) * ([in5 b] : List (Fin 5)).length
+          + 6 * (j + 1) + ([in5 b] : List (Fin 5)).length + 2) by
+    simp only [List.length_singleton]; ring]
+  rw [TM.run_add sweepMark5 (2 * j + 9) _, hfirst]
+  rw [hgen]
+  simp [List.singleton_append, List.length_singleton]
+  omega
+
+/-- **整机 `run`**：`m ≥ 2` 个计数单元、z 段 `Z`（`|Z| ≥ m`）。
+    格式化输入带 → 接受格局，步数闭式 **`3m² + 6m + 1`**。
+
+    ⚠️ 边界：起点是**格式化输入带**（含计数块 `dC^m`、终止符 `dS`），
+    **不能由 `TM.init` 产生**（`TM.init` 只写 `dT`/`dF`）。4 符号版的 `TM.init`
+    定理见 `decodeMarkTM_run2`。 -/
+theorem decodeMarkTM5_run (m : ℕ) (hm : 2 ≤ m) (Z : List Bool) (hZm : m ≤ Z.length)
+    (tl : List (Fin 5)) :
+    sweepMark5.run (3 * m * m + 6 * m + 1) (initCfg5 m Z tl)
+      = ⟨qAcc, (List.map in5 (Z.take m)).reverse ++ [dB], dS,
+        List.replicate m dB ++ (List.map in5 (Z.drop m) ++ (dS :: tl))⟩ := by
+  obtain ⟨j, rfl⟩ : ∃ j, m = j + 2 := ⟨m - 2, by omega⟩
+  cases Z with
+  | nil => simp at hZm
+  | cons b Zr =>
+    have hZr : j + 1 ≤ Zr.length := by simpa using hZm
+    have h := decodeMarkTM5_run_aux j b Zr tl hZr
+    simpa [initCfg5, Nat.add_sub_cancel_left, List.map_cons, List.take_succ_cons,
+      List.drop_succ_cons] using h
+
+/-- **整机步界（整词 `O(|w|²)`）**：`m + 2 ≤ L`（`L = |w|` 量级）时，
+    存在 `≤ 8L²` 步的运行把格式化输入带送到接受格局。 -/
+theorem decodeMarkTM5_run_budget (m L : ℕ) (hm : 2 ≤ m) (hL : m + 2 ≤ L)
+    (Z : List Bool) (hZm : m ≤ Z.length) (tl : List (Fin 5)) :
+    ∃ s, s ≤ 8 * L ^ 2 ∧
+      sweepMark5.run s (initCfg5 m Z tl)
+        = ⟨qAcc, (List.map in5 (Z.take m)).reverse ++ [dB], dS,
+          List.replicate m dB ++ (List.map in5 (Z.drop m) ++ (dS :: tl))⟩ := by
+  have h1 : 3 * m * m + 6 * m + 1 ≤ 3 * m * m + 12 * m + 12 := by omega
+  have h2 : 3 * m * m + 12 * m + 12 = 3 * (m + 2) ^ 2 := by ring
+  have h3 : 3 * (m + 2) ^ 2 ≤ 8 * (m + 2) ^ 2 := by
+    have hp : 0 < (m + 2) ^ 2 := by positivity
+    nlinarith
+  have h4 : 8 * (m + 2) ^ 2 ≤ 8 * L ^ 2 := Nat.mul_le_mul_left 8 (Nat.pow_le_pow_left hL 2)
+  refine ⟨3 * m * m + 6 * m + 1, ?_, decodeMarkTM5_run m hm Z hZm tl⟩
+  calc 3 * m * m + 6 * m + 1
+      ≤ 3 * m * m + 12 * m + 12 := h1
+    _ = 3 * (m + 2) ^ 2 := h2
+    _ ≤ 8 * (m + 2) ^ 2 := h3
+    _ ≤ 8 * L ^ 2 := h4
+
+#print axioms decodeMarkTM5_run
+#print axioms decodeMarkTM5_run_budget
+#print axioms decode5_gen
+#print axioms pairing_budget5
+#print axioms decode_budget5
 
 end DecodeMark5
 end PvsNP
