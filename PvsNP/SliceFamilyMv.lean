@@ -705,7 +705,7 @@ theorem mv_s25z (L : List (Option Bool)) (R : List (Option Bool)) :
 /-- 抄段循环步数：`i` 已耗、`n` 待耗、`P` 已有积格数。 -/
 def copyLoop : ℕ → ℕ → ℕ → ℕ
   | i, 0, P => 2 * i + 5
-  | i, n + 1, P => (2 * i + 2 * (n + 1) + 2 * P + 12) + copyLoop (i + 1) n (P + 1)
+  | i, n + 1, P => (2 * i + 2 * n + 2 * P + 12) + copyLoop (i + 1) n (P + 1)
 
 /-- 整段抄写步数：b 段 `b` 格抄进已有 `P` 格的积区。 -/
 def copyCost : ℕ → ℕ → ℕ
@@ -1214,6 +1214,99 @@ theorem mv_iter (i n P : ℕ) (L : List (Option Bool)) :
         TM.run_add, e5, TM.run_add, e6, TM.run_add, e7, TM.run_add, e8, e9]
       simp [cons_replicate_append, List.replicate_succ, List.replicate_add, List.replicate_one,
         List.append_assoc, List.replicate_zero, List.nil_append, List.cons_append]
+
+
+/-- 整段抄写主定理：`14`（头在分隔 `Z`）走完整个 b 段（`i` 已点耗、`n` 未点耗）
+回到 `8`（stLoop），b 段恢复成全 `1`，积区从 `P` 长到 `P + n`。 -/
+theorem mv_copy (i n P : ℕ) (L : List (Option Bool)) :
+    mvTM.run (copyLoop i n P)
+      ⟨(14 : Fin Kmv), L, zz,
+        List.replicate i none ++ List.replicate n oo ++ zz :: List.replicate P oo⟩
+      = ⟨(8 : Fin Kmv), L, zz,
+          List.replicate (i + n) oo ++ zz :: List.replicate (P + n) oo⟩ := by
+  induction n generalizing i P with
+  | zero =>
+    rcases i with _ | i'
+    · -- i = 0、b 段已读空
+      have e1 : mvTM.run 1 ⟨(14 : Fin Kmv), L, zz, zz :: List.replicate P oo⟩
+          = ⟨(15 : Fin Kmv), zz :: L, zz, List.replicate P oo⟩ := by
+        rw [run_one]
+        simp [TM.step, TM.halted, mvTM, TM.move]
+      have e2 : mvTM.run 1 ⟨(15 : Fin Kmv), zz :: L, zz, List.replicate P oo⟩
+          = ⟨(16 : Fin Kmv), zz :: L, zz, List.replicate P oo⟩ := by
+        rw [run_one]
+        simp [TM.step, TM.halted, mvTM, TM.move]
+      have e3 : mvTM.run 1 ⟨(16 : Fin Kmv), zz :: L, zz, List.replicate P oo⟩
+          = ⟨(24 : Fin Kmv), zz :: L, zz, List.replicate P oo⟩ := by
+        rw [run_one]
+        simp [TM.step, TM.halted, mvTM, TM.move]
+      have e4 : mvTM.run 1 ⟨(24 : Fin Kmv), zz :: L, zz, List.replicate P oo⟩
+          = ⟨(25 : Fin Kmv), L, zz, zz :: List.replicate P oo⟩ :=
+        mv_s24 zz L (List.replicate P oo)
+      have e5 : mvTM.run 1 ⟨(25 : Fin Kmv), L, zz, zz :: List.replicate P oo⟩
+          = ⟨(8 : Fin Kmv), L, zz, zz :: List.replicate P oo⟩ :=
+        mv_s25z L (zz :: List.replicate P oo)
+      simp only [List.replicate_zero, List.nil_append, List.append_nil]
+      rw [show copyLoop 0 0 P = 1 + (1 + (1 + (1 + 1))) by simp [copyLoop, Nat.mul_zero],
+        TM.run_add, e1, TM.run_add, e2, TM.run_add, e3, TM.run_add, e4, e5]
+      simp [Nat.zero_add, Nat.add_zero]
+    · -- i = i'+1：还有 i'+1 个已点耗记号要走
+      have e1 : mvTM.run 1 ⟨(14 : Fin Kmv), L, zz,
+          List.replicate (i' + 1) none ++ zz :: List.replicate P oo⟩
+          = ⟨(15 : Fin Kmv), zz :: L, none,
+              List.replicate i' none ++ zz :: List.replicate P oo⟩ := by
+        rw [run_one]
+        simp [TM.step, TM.halted, mvTM, TM.move, List.replicate_succ]
+      have e2 : mvTM.run (i' + 2) ⟨(15 : Fin Kmv), zz :: L, none,
+          List.replicate i' none ++ zz :: List.replicate P oo⟩
+          = ⟨(16 : Fin Kmv), List.replicate (i' + 1) none ++ zz :: L, zz,
+              List.replicate P oo⟩ :=
+        run_walkR (M := mvTM) (15 : Fin Kmv) (16 : Fin Kmv) none
+          (by decide) (by decide) mvTM_δ15_none (fun g hg => mvTM_δ15_ne hg) i'
+          (zz :: L) zz (List.replicate P oo) (by decide)
+      have e3 : mvTM.run 1 ⟨(16 : Fin Kmv), List.replicate (i' + 1) none ++ zz :: L, zz,
+          List.replicate P oo⟩
+          = ⟨(24 : Fin Kmv), List.replicate (i' + 1) none ++ zz :: L, zz,
+              List.replicate P oo⟩ := by
+        rw [run_one]
+        simp [TM.step, TM.halted, mvTM, TM.move]
+      have e4 : mvTM.run 1 ⟨(24 : Fin Kmv), List.replicate (i' + 1) none ++ zz :: L, zz,
+          List.replicate P oo⟩
+          = ⟨(25 : Fin Kmv), List.replicate i' none ++ zz :: L, none,
+              zz :: List.replicate P oo⟩ := by
+        have h := mv_s24 none (List.replicate i' none ++ zz :: L) (List.replicate P oo)
+        simpa [List.replicate_succ] using h
+      have e5 : mvTM.run (i' + 2) ⟨(25 : Fin Kmv), List.replicate i' none ++ zz :: L, none,
+          zz :: List.replicate P oo⟩
+          = ⟨(8 : Fin Kmv), L, zz, List.replicate (i' + 1) oo ++ zz :: List.replicate P oo⟩ :=
+        mv_w25 i' L (zz :: List.replicate P oo)
+      simp only [List.replicate_zero, List.nil_append, List.append_nil]
+      rw [show copyLoop (i' + 1) 0 P = 1 + ((i' + 2) + (1 + (1 + (i' + 2)))) by
+            simp [copyLoop]
+            omega,
+        TM.run_add, e1, TM.run_add, e2, TM.run_add, e3, TM.run_add, e4, e5]
+      simp
+  | succ n ih =>
+    have e1 : mvTM.run (2 * i + 2 * n + 2 * P + 12)
+        ⟨(14 : Fin Kmv), L, zz,
+          List.replicate i none ++ List.replicate (n + 1) oo ++ zz :: List.replicate P oo⟩
+        = ⟨(14 : Fin Kmv), L, zz,
+            List.replicate i none ++ none ::
+              (List.replicate n oo ++ zz :: oo :: List.replicate P oo)⟩ := by
+      have h := mv_iter i n P L
+      simpa [List.replicate_succ, cons_replicate_append] using h
+    have e2 : mvTM.run (copyLoop (i + 1) n (P + 1))
+        ⟨(14 : Fin Kmv), L, zz,
+          List.replicate i none ++ none ::
+            (List.replicate n oo ++ zz :: oo :: List.replicate P oo)⟩
+        = ⟨(8 : Fin Kmv), L, zz,
+            List.replicate (i + 1 + n) oo ++ zz :: List.replicate (P + 1 + n) oo⟩ := by
+      have h := ih (i + 1) (P + 1)
+      simpa [List.replicate_succ, cons_replicate_append, List.nil_append] using h
+    rw [show copyLoop i (n + 1) P
+        = (2 * i + 2 * n + 2 * P + 12) + copyLoop (i + 1) n (P + 1) from rfl,
+      TM.run_add, e1, e2]
+    simp [List.replicate_succ, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
 
 end SliceFamilyMv
 end PvsNP
