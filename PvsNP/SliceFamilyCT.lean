@@ -302,6 +302,228 @@ def startCfg (tab : List Bool) (hL : 0 < tab.length) (m : ℕ) :
     Cfg (CtSt tab.length) (Option Bool) :=
   ⟨.ps, [], some false, Ones m ++ [none]⟩
 
+/-! ## 5. 逐段轨迹：走带引理 -/
+
+section Trace
+
+variable {tab : List Bool} {hL : 0 < tab.length}
+
+/-- `ctStTM` 的空白符号。 -/
+theorem blank_none : (ctStTM tab hL).blank = none := rfl
+
+/-- 非停机态的 `step` 展开。 -/
+theorem step_of (c : Cfg (CtSt tab.length) (Option Bool)) (h1 : c.state ≠ .acc)
+    (h2 : c.state ≠ .rej) :
+    (ctStTM tab hL).step c =
+      (ctStTM tab hL).move ((ctStTM tab hL).δ c.state c.head).1 c.left
+        ((ctStTM tab hL).δ c.state c.head).2.1 c.right ((ctStTM tab hL).δ c.state c.head).2.2 := by
+  have hh : ¬ (ctStTM tab hL).halted c := by
+    rintro (h | h)
+    · exact h1 h
+    · exact h2 h
+  simp [TM.step, hh]
+
+/-! ### 转移函数的逐条形式 -/
+
+theorem δ_ps_none : (ctStTM tab hL).δ .ps none = (.ph ⟨0, hL⟩, none, Dir.stay) := rfl
+theorem δ_ps_some (b : Bool) : (ctStTM tab hL).δ .ps (some b) = (.ps, some b, Dir.right) := rfl
+theorem δ_ph_lt (i : Fin tab.length) (hi : i.val + 1 < tab.length) (g : Option Bool) :
+    (ctStTM tab hL).δ (.ph i) g = (.ph ⟨i.val + 1, hi⟩, some false, Dir.right) := by
+  simp only [ctStTM]
+  rw [dif_pos hi]
+theorem δ_ph_last (i : Fin tab.length) (hi : ¬ i.val + 1 < tab.length) (g : Option Bool) :
+    (ctStTM tab hL).δ (.ph i) g = (.hq, some false, Dir.left) := by
+  simp only [ctStTM]
+  rw [dif_neg hi]
+theorem δ_hq_none : (ctStTM tab hL).δ .hq none = (.rw, none, Dir.right) := rfl
+theorem δ_hq_some (b : Bool) : (ctStTM tab hL).δ .hq (some b) = (.hq, some b, Dir.left) := rfl
+theorem δ_rw (g : Option Bool) : (ctStTM tab hL).δ .rw g = (.ck, some false, Dir.right) := rfl
+theorem δ_ck_true : (ctStTM tab hL).δ .ck (some true) = (.rw2, some true, Dir.right) := rfl
+theorem δ_ck_false : (ctStTM tab hL).δ .ck (some false) = (.fl ⟨0, hL⟩, some false, Dir.stay) := rfl
+theorem δ_ck_none : (ctStTM tab hL).δ .ck none = (.fl ⟨0, hL⟩, some false, Dir.stay) := rfl
+theorem δ_rw2_none : (ctStTM tab hL).δ .rw2 none = (.l0, some false, Dir.left) := rfl
+theorem δ_rw2_some (b : Bool) : (ctStTM tab hL).δ .rw2 (some b) = (.rw2, some b, Dir.right) := rfl
+theorem δ_l0_true : (ctStTM tab hL).δ .l0 (some true) = (.l1, some true, Dir.left) := rfl
+theorem δ_l0_false : (ctStTM tab hL).δ .l0 (some false) = (.l0, some false, Dir.left) := rfl
+theorem δ_l0_none : (ctStTM tab hL).δ .l0 none = (.rej, none, Dir.stay) := rfl
+theorem δ_l1_true : (ctStTM tab hL).δ .l1 (some true) = (.l1, some true, Dir.left) := rfl
+theorem δ_l1_false : (ctStTM tab hL).δ .l1 (some false) = (.gl, some true, Dir.right) := rfl
+theorem δ_l1_none : (ctStTM tab hL).δ .l1 none = (.rej, none, Dir.stay) := rfl
+theorem δ_gl (g : Option Bool) : (ctStTM tab hL).δ .gl g = (.rw, some false, Dir.stay) := rfl
+theorem δ_fl_lt (i : Fin tab.length) (hi : i.val + 1 < tab.length) (g : Option Bool) :
+    (ctStTM tab hL).δ (.fl i) g = (.fl ⟨i.val + 1, hi⟩, some (tab.get i), Dir.right) := by
+  simp only [ctStTM]
+  rw [dif_pos hi]
+theorem δ_fl_last (i : Fin tab.length) (hi : ¬ i.val + 1 < tab.length) (g : Option Bool) :
+    (ctStTM tab hL).δ (.fl i) g = (.hk, some (tab.get i), Dir.left) := by
+  simp only [ctStTM]
+  rw [dif_neg hi]
+theorem δ_hk_none : (ctStTM tab hL).δ .hk none = (.acc, none, Dir.right) := rfl
+theorem δ_hk_some (b : Bool) : (ctStTM tab hL).δ .hk (some b) = (.hk, some b, Dir.left) := rfl
+
+/-- `0^n` 前缀里再塞一个 `0`（列表合并版）。 -/
+theorem Zeros_cons_append (n : ℕ) (l : List (Option Bool)) :
+    Zeros n ++ some false :: l = Zeros (n + 1) ++ l := by
+  simp only [Zeros]
+  rw [← List.singleton_append, ← List.append_assoc, ← List.replicate_succ']
+
+/-- 同上，`1^n` 版。 -/
+theorem Ones_cons_append (n : ℕ) (l : List (Option Bool)) :
+    Ones n ++ some true :: l = Ones (n + 1) ++ l := by
+  simp only [Ones]
+  rw [← List.singleton_append, ← List.append_assoc, ← List.replicate_succ']
+
+/-! ### 三段通用走带引理 -/
+
+/-- 右行（任意非空白符号；状态不变），走完 `a :: r` 后停在新建的空白上。 -/
+theorem walk_right {s : CtSt tab.length} (hacc : s ≠ .acc) (hrej : s ≠ .rej)
+    (hδ : ∀ g : Option Bool, g ≠ none → (ctStTM tab hL).δ s g = (s, g, Dir.right)) :
+    ∀ (r : List (Option Bool)) (l : List (Option Bool)) (a : Option Bool),
+      (∀ x ∈ a :: r, x ≠ none) →
+      (ctStTM tab hL).run (r.length + 1) ⟨s, l, a, r⟩
+        = ⟨s, r.reverse ++ a :: l, none, []⟩
+  | [], l, a, hne => by
+    have ha : a ≠ none := hne a (by simp)
+    have hstep : (ctStTM tab hL).step ⟨s, l, a, []⟩ = ⟨s, a :: l, none, []⟩ := by
+      rw [step_of _ hacc hrej, hδ a ha]
+      simp [TM.move, blank_none]
+    show (ctStTM tab hL).run 1 ⟨s, l, a, []⟩ = ⟨s, a :: l, none, []⟩
+    rw [show (ctStTM tab hL).run 1 ⟨s, l, a, []⟩
+        = (ctStTM tab hL).step ⟨s, l, a, []⟩ from rfl, hstep]
+  | b :: r, l, a, hne => by
+    have ha : a ≠ none := hne a (by simp)
+    have hne' : ∀ x ∈ b :: r, x ≠ none := fun x hx => hne x (by simp at hx ⊢; tauto)
+    have hstep : (ctStTM tab hL).step ⟨s, l, a, b :: r⟩ = ⟨s, a :: l, b, r⟩ := by
+      rw [step_of _ hacc hrej, hδ a ha]
+      simp [TM.move, blank_none]
+    show (ctStTM tab hL).run (r.length + 1) ((ctStTM tab hL).step ⟨s, l, a, b :: r⟩)
+        = ⟨s, (b :: r).reverse ++ a :: l, none, []⟩
+    rw [hstep, walk_right hacc hrej hδ r (a :: l) b hne']
+    simp
+
+/-- 右行版本：右侧显式带一格远端空白（`r ++ [none]`），走完 `r` 后头正好落在它上面。 -/
+theorem walk_right_nil {s : CtSt tab.length} (hacc : s ≠ .acc) (hrej : s ≠ .rej)
+    (hδ : ∀ g : Option Bool, g ≠ none → (ctStTM tab hL).δ s g = (s, g, Dir.right)) :
+    ∀ (r : List (Option Bool)) (l : List (Option Bool)) (a : Option Bool),
+      (∀ x ∈ a :: r, x ≠ none) →
+      (ctStTM tab hL).run (r.length + 1) ⟨s, l, a, r ++ [none]⟩
+        = ⟨s, r.reverse ++ a :: l, none, []⟩
+  | [], l, a, hne => by
+    have ha : a ≠ none := hne a (by simp)
+    have hstep : (ctStTM tab hL).step ⟨s, l, a, [none]⟩ = ⟨s, a :: l, none, []⟩ := by
+      rw [step_of _ hacc hrej, hδ a ha]
+      simp [TM.move, blank_none]
+    show (ctStTM tab hL).run 1 ⟨s, l, a, [none]⟩ = ⟨s, a :: l, none, []⟩
+    rw [show (ctStTM tab hL).run 1 ⟨s, l, a, [none]⟩
+        = (ctStTM tab hL).step ⟨s, l, a, [none]⟩ from rfl, hstep]
+  | b :: r, l, a, hne => by
+    have ha : a ≠ none := hne a (by simp)
+    have hne' : ∀ x ∈ b :: r, x ≠ none := fun x hx => hne x (by simp at hx ⊢; tauto)
+    have hstep : (ctStTM tab hL).step ⟨s, l, a, b :: (r ++ [none])⟩
+        = ⟨s, a :: l, b, r ++ [none]⟩ := by
+      rw [step_of _ hacc hrej, hδ a ha]
+      simp [TM.move, blank_none]
+    show (ctStTM tab hL).run (r.length + 1) ((ctStTM tab hL).step ⟨s, l, a, b :: (r ++ [none])⟩)
+        = ⟨s, (b :: r).reverse ++ a :: l, none, []⟩
+    rw [hstep, walk_right_nil hacc hrej hδ r (a :: l) b hne']
+    simp
+
+/-- 左行（任意非空白符号；状态不变），走完 `l` 后停在左侧空白上。 -/
+theorem walk_left {s : CtSt tab.length} (hacc : s ≠ .acc) (hrej : s ≠ .rej)
+    (hδ : ∀ g : Option Bool, g ≠ none → (ctStTM tab hL).δ s g = (s, g, Dir.left)) :
+    ∀ (l : List (Option Bool)) (a : Option Bool) (r : List (Option Bool)),
+      (∀ x ∈ a :: l, x ≠ none) →
+      (ctStTM tab hL).run (l.length + 1) ⟨s, l, a, r⟩
+        = ⟨s, [], none, l.reverse ++ a :: r⟩
+  | [], a, r, hne => by
+    have ha : a ≠ none := hne a (by simp)
+    have hstep : (ctStTM tab hL).step ⟨s, [], a, r⟩ = ⟨s, [], none, a :: r⟩ := by
+      rw [step_of _ hacc hrej, hδ a ha]
+      simp [TM.move, blank_none]
+    show (ctStTM tab hL).run 1 ⟨s, [], a, r⟩ = ⟨s, [], none, a :: r⟩
+    rw [show (ctStTM tab hL).run 1 ⟨s, [], a, r⟩
+        = (ctStTM tab hL).step ⟨s, [], a, r⟩ from rfl, hstep]
+  | b :: l, a, r, hne => by
+    have ha : a ≠ none := hne a (by simp)
+    have hne' : ∀ x ∈ b :: l, x ≠ none := fun x hx => hne x (by simp at hx ⊢; tauto)
+    have hstep : (ctStTM tab hL).step ⟨s, b :: l, a, r⟩ = ⟨s, l, b, a :: r⟩ := by
+      rw [step_of _ hacc hrej, hδ a ha]
+      simp [TM.move, blank_none]
+    show (ctStTM tab hL).run (l.length + 1) ((ctStTM tab hL).step ⟨s, b :: l, a, r⟩)
+        = ⟨s, [], none, (b :: l).reverse ++ a :: r⟩
+    rw [hstep, walk_left hacc hrej hδ l b (a :: r) hne']
+    simp
+
+/-! ### 相 0：`ps` 右行、`ph` 写 `0^L` -/
+
+theorem ps_phase (m : ℕ) :
+    (ctStTM tab hL).run (m + 2) (startCfg tab hL m) =
+      ⟨.ph ⟨0, hL⟩, Ones m ++ [some false], none, []⟩ := by
+  show (ctStTM tab hL).run (m + 2) ⟨.ps, [], some false, Ones m ++ [none]⟩ = _
+  have hδ : ∀ g : Option Bool, g ≠ none → (ctStTM tab hL).δ .ps g = (.ps, g, Dir.right) := by
+    intro g hg
+    cases g with
+    | none => exact absurd rfl hg
+    | some b => exact δ_ps_some b
+  have hne : ∀ x ∈ some false :: Ones m, x ≠ none := by
+    intro x hx
+    rcases List.mem_cons.mp hx with rfl | hx
+    · simp
+    · exact ones_ne_none m x hx
+  have h1 := walk_right_nil (hL := hL) (s := .ps) (by rintro h; cases h) (by rintro h; cases h) hδ
+    (Ones m) [] (some false) hne
+  rw [show m + 2 = ((Ones m).length + 1) + 1 by simp [Ones], TM.run_add, h1]
+  have h2 : (ctStTM tab hL).step ⟨.ps, (Ones m).reverse ++ [some false], none, []⟩
+      = ⟨.ph ⟨0, hL⟩, Ones m ++ [some false], none, []⟩ := by
+    rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_ps_none]
+    simp [TM.move, Ones, List.reverse_replicate]
+  rw [show (ctStTM tab hL).run 1 ⟨.ps, (Ones m).reverse ++ [some false], none, []⟩
+      = (ctStTM tab hL).step ⟨.ps, (Ones m).reverse ++ [some false], none, []⟩ from rfl, h2]
+
+/-- 相 0 第二段：`ph` 从第一个空白起右行写 `0^L` 占位块；`j` 步后到 `ph (L-1-j)`。 -/
+theorem ph_walk :
+    ∀ (j : ℕ) (hj : j ≤ tab.length - 1) (l : List (Option Bool)),
+      (ctStTM tab hL).run j ⟨.ph ⟨tab.length - 1 - j, by omega⟩, l, none, []⟩
+        = ⟨.ph ⟨tab.length - 1, by omega⟩, Zeros j ++ l, none, []⟩ := by
+  intro j
+  induction j with
+  | zero =>
+    intro hj l
+    show (ctStTM tab hL).run 0 ⟨.ph ⟨tab.length - 1 - 0, by omega⟩, l, none, []⟩ = _
+    simp [Zeros]
+  | succ j ih =>
+    intro hj l
+    have hj' : j ≤ tab.length - 1 := by omega
+    have hlt : (⟨tab.length - 1 - (j + 1), by omega⟩ : Fin tab.length).val + 1 < tab.length := by
+      simp only [Fin.val_mk]; omega
+    have hfin : (⟨(⟨tab.length - 1 - (j + 1), by omega⟩ : Fin tab.length).val + 1, hlt⟩ :
+        Fin tab.length) = ⟨tab.length - 1 - j, by omega⟩ :=
+      Fin.ext (by simp only [Fin.val_mk]; omega)
+    have hstep : (ctStTM tab hL).step
+        ⟨(.ph ⟨tab.length - 1 - (j + 1), by omega⟩ : CtSt tab.length), l, none, []⟩
+        = ⟨.ph ⟨tab.length - 1 - j, by omega⟩, some false :: l, none, []⟩ := by
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h),
+        δ_ph_lt ⟨tab.length - 1 - (j + 1), by omega⟩ hlt none]
+      simp [TM.move, blank_none, hfin]
+    show (ctStTM tab hL).run j ((ctStTM tab hL).step
+        ⟨.ph ⟨tab.length - 1 - (j + 1), by omega⟩, l, none, []⟩) = _
+    rw [hstep, ih hj' (some false :: l)]
+    rw [Zeros_cons_append]
+
+/-- 相 0 第二段收尾：`ph (L-1)` 写最后一格 `0` 并左移进 `hq`。 -/
+theorem ph_last (b : Option Bool) (l' : List (Option Bool)) :
+    (ctStTM tab hL).step ⟨(.ph ⟨tab.length - 1, by omega⟩ : CtSt tab.length),
+        b :: l', none, []⟩
+      = ⟨.hq, l', b, [some false]⟩ := by
+  have hlast : ¬ (⟨tab.length - 1, by omega⟩ : Fin tab.length).val + 1 < tab.length := by
+    simp only [Fin.val_mk]; omega
+  rw [step_of _ (by rintro h; cases h) (by rintro h; cases h),
+    δ_ph_last ⟨tab.length - 1, by omega⟩ hlast none]
+  simp [TM.move, blank_none]
+
+end Trace
+
+/-! ### 真机数值校验（`decide`） -/
 /-! ### 真机数值校验（`decide`） -/
 
 /-- 三元组比较（`Triple` 没有 `DecidableEq`）。 -/
