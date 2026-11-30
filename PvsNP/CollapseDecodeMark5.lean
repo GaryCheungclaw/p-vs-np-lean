@@ -268,5 +268,243 @@ theorem replicate_cons_append5 (n : ℕ) (a : Fin 5) (l : List (Fin 5)) :
     rw [List.replicate_succ, List.cons_append, ih]
     simp [List.replicate_succ, List.cons_append]
 
+/-! ## 4. 相位级行走（`run` 级，一相一条） -/
+
+/-- 单步是 `run 1` 的定义展开。 -/
+theorem run_one5 (c : Cfg (Fin 10) (Fin 5)) : sweepMark5.run 1 c = sweepMark5.step c := rfl
+
+/-- 两步是两次 `step`。 -/
+theorem run_two5 (c : Cfg (Fin 10) (Fin 5)) :
+    sweepMark5.run 2 c = sweepMark5.step (sweepMark5.step c) := rfl
+
+/-- 全 `a` 列表的换位：`a :: (T ++ X) = T ++ a :: X`。 -/
+theorem cons_append_swap (a : Fin 5) (T : List (Fin 5)) (hT : ∀ b ∈ T, b = a)
+    (X : List (Fin 5)) : a :: (T ++ X) = T ++ a :: X := by
+  induction T with
+  | nil => rfl
+  | cons y ys ih =>
+    have hy : y = a := hT y List.mem_cons_self
+    have hys : ∀ b ∈ ys, b = a := fun b hb => hT b (List.mem_cons_of_mem y hb)
+    subst hy
+    simp only [List.cons_append]
+    rw [ih hys]
+
+/-- 全 `a` 列表等于等长 `replicate`。 -/
+theorem eq_replicate_of_all (a : Fin 5) (T : List (Fin 5)) (hT : ∀ b ∈ T, b = a) :
+    T = List.replicate T.length a := by
+  induction T with
+  | nil => rfl
+  | cons y ys ih =>
+    have hy : y = a := hT y List.mem_cons_self
+    have hys : ∀ b ∈ ys, b = a := fun b hb => hT b (List.mem_cons_of_mem y hb)
+    subst hy
+    rw [List.length_cons, List.replicate_succ, ← ih hys]
+
+/-- **扫相右行走过压实前缀**（领头格已在 `qScan` 且其右为前缀 `P`）：
+    `|P|+1` 步后头落到前缀后那个格子上，前缀被搬到左带（反转）。 -/
+theorem run_scan_cons (P : List (Fin 5)) (hP : ∀ a ∈ P, a = dT ∨ a = dF) :
+    ∀ (q : Fin 5), (q = dT ∨ q = dF) → ∀ (L : List (Fin 5)) (a : Fin 5) (rest : List (Fin 5)),
+      sweepMark5.run (P.length + 1) ⟨qScan, L, q, P ++ a :: rest⟩
+        = ⟨qScan, (q :: P).reverse ++ L, a, rest⟩ := by
+  induction P with
+  | nil =>
+    intro q hq L a rest
+    rw [List.length_nil, Nat.zero_add, run_one5]
+    rcases hq with h | h
+    · simp [h, step_scan_T]
+    · simp [h, step_scan_F]
+  | cons y ys ih =>
+    intro q hq L a rest
+    have hy : y = dT ∨ y = dF := hP y List.mem_cons_self
+    have hys : ∀ z ∈ ys, z = dT ∨ z = dF := fun z hz => hP z (List.mem_cons_of_mem y hz)
+    rw [List.length_cons]
+    have hsplit : ys.length + 1 + 1 = 1 + (ys.length + 1) := by omega
+    rw [hsplit, TM.run_add sweepMark5 1 (ys.length + 1)]
+    simp only [List.cons_append, run_one5]
+    rcases hq with h | h
+    · rw [h, step_scan_T, ih hys y hy (dT :: L) a rest]
+      simp [List.reverse_cons, List.append_assoc]
+    · rw [h, step_scan_F, ih hys y hy (dF :: L) a rest]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-- **扫相从头（左端哨兵 `dB`）右行走过压实前缀**：`|P|+1` 步后头落到前缀后的格子。 -/
+theorem run_scan_dB (P : List (Fin 5)) (hP : ∀ a ∈ P, a = dT ∨ a = dF)
+    (L : List (Fin 5)) (a : Fin 5) (rest : List (Fin 5)) :
+    sweepMark5.run (P.length + 1) ⟨qScan, L, dB, P ++ a :: rest⟩
+      = ⟨qScan, P.reverse ++ (dB :: L), a, rest⟩ := by
+  cases P with
+  | nil => rw [List.length_nil, Nat.zero_add, run_one5]; exact step_scan_blank L a rest
+  | cons p P' =>
+    have hp : p = dT ∨ p = dF := hP p List.mem_cons_self
+    have hP' : ∀ z ∈ P', z = dT ∨ z = dF := fun z hz => hP z (List.mem_cons_of_mem p hz)
+    rw [List.length_cons]
+    have hsplit : P'.length + 1 + 1 = 1 + (P'.length + 1) := by omega
+    rw [hsplit, TM.run_add sweepMark5 1 (P'.length + 1)]
+    simp only [List.cons_append, run_one5]
+    rw [step_scan_blank, run_scan_cons P' hP' p hp (dB :: L) a rest]
+
+/-- **计数区右行**：跳过 `|T|` 个计数单元、跨过终止符 `dS`，头落到 z 段首个已消耗格（`dB`）。
+    步数 `|T|+2`（含当前格那个计数单元）。 -/
+theorem run_go1_cons (T : List (Fin 5)) (hT : ∀ a ∈ T, a = dC) :
+    ∀ (L : List (Fin 5)) (a : Fin 5) (rest : List (Fin 5)),
+      sweepMark5.run (T.length + 2) ⟨qGo1, L, dC, T ++ dS :: a :: rest⟩
+        = ⟨qGo2, dS :: (List.replicate T.length dC ++ dC :: L), a, rest⟩ := by
+  induction T with
+  | nil =>
+    intro L a rest
+    rw [List.length_nil, Nat.zero_add, run_two5]
+    simp [step_go1_C, step_go1_S]
+  | cons x xs ih =>
+    intro L a rest
+    have hx : x = dC := hT x List.mem_cons_self
+    have hxs : ∀ z ∈ xs, z = dC := fun z hz => hT z (List.mem_cons_of_mem x hz)
+    subst hx
+    rw [List.length_cons]
+    have hsplit : xs.length + 1 + 2 = 1 + (xs.length + 2) := by omega
+    rw [hsplit, TM.run_add sweepMark5 1 (xs.length + 2)]
+    simp only [List.cons_append, run_one5]
+    rw [step_go1_C, ih hxs (dC :: L) a rest, replicate_cons_append5]
+
+/-- **z 区右行（通用）**：跳过 `|Z|+1` 个已消耗空白、吃掉首个活数据位 `b`，转入携带态 `q1`。
+    步数 `|Z|+2`。 -/
+theorem run_go2_gen (q1 : Fin 10) (b : Fin 5)
+    (hSkip : ∀ (l : List (Fin 5)) (a : Fin 5) (r : List (Fin 5)),
+      sweepMark5.step ⟨qGo2, l, dB, a :: r⟩ = ⟨qGo2, dB :: l, a, r⟩)
+    (hEat : ∀ (l r : List (Fin 5)), sweepMark5.step ⟨qGo2, l, b, r⟩ = ⟨q1, l, dB, r⟩)
+    (Z : List (Fin 5)) (hZ : ∀ a ∈ Z, a = dB) :
+    ∀ (L : List (Fin 5)) (Zr : List (Fin 5)),
+      sweepMark5.run (Z.length + 2) ⟨qGo2, L, dB, Z ++ b :: Zr⟩
+        = ⟨q1, dB :: (List.replicate Z.length dB ++ L), dB, Zr⟩ := by
+  induction Z with
+  | nil =>
+    intro L Zr
+    rw [List.length_nil, Nat.zero_add, run_two5, List.nil_append, hSkip, hEat]
+    simp
+  | cons x xs ih =>
+    intro L Zr
+    have hx : x = dB := hZ x List.mem_cons_self
+    have hxs : ∀ z ∈ xs, z = dB := fun z hz => hZ z (List.mem_cons_of_mem x hz)
+    subst hx
+    rw [List.length_cons]
+    have hsplit : xs.length + 1 + 2 = 1 + (xs.length + 2) := by omega
+    rw [hsplit, TM.run_add sweepMark5 1 (xs.length + 2)]
+    simp only [List.cons_append, run_one5]
+    rw [hSkip, ih hxs (dB :: L) Zr, replicate_cons_append5]
+
+/-- `dT` 分支的 `run_go2_gen`。 -/
+theorem run_go2_cons_T (Z : List (Fin 5)) (hZ : ∀ a ∈ Z, a = dB) (L Zr : List (Fin 5)) :
+    sweepMark5.run (Z.length + 2) ⟨qGo2, L, dB, Z ++ dT :: Zr⟩
+      = ⟨qCt1, dB :: (List.replicate Z.length dB ++ L), dB, Zr⟩ :=
+  run_go2_gen qCt1 dT step_go2_blank step_go2_T Z hZ L Zr
+
+/-- `dF` 分支的 `run_go2_gen`。 -/
+theorem run_go2_cons_F (Z : List (Fin 5)) (hZ : ∀ a ∈ Z, a = dB) (L Zr : List (Fin 5)) :
+    sweepMark5.run (Z.length + 2) ⟨qGo2, L, dB, Z ++ dF :: Zr⟩
+      = ⟨qCf1, dB :: (List.replicate Z.length dB ++ L), dB, Zr⟩ :=
+  run_go2_gen qCf1 dF step_go2_blank step_go2_F Z hZ L Zr
+
+/-- **携带相左行（通用）**：越过 `|Zp|` 个已消耗空白、跨终止符 `dS`，头落到计数区最右格。
+    步数 `|Zp|+2`。 -/
+theorem run_ct1_gen (q1 q2 : Fin 10)
+    (hB : ∀ (b : Fin 5) (l' rest : List (Fin 5)),
+      sweepMark5.step ⟨q1, b :: l', dB, rest⟩ = ⟨q1, l', b, dB :: rest⟩)
+    (hS : ∀ (b : Fin 5) (l' rest : List (Fin 5)),
+      sweepMark5.step ⟨q1, b :: l', dS, rest⟩ = ⟨q2, l', b, dS :: rest⟩)
+    (Zp : List (Fin 5)) (hZp : ∀ a ∈ Zp, a = dB) (c : Fin 5) (Cnt' R : List (Fin 5)) :
+    sweepMark5.run (Zp.length + 2) ⟨q1, Zp ++ dS :: c :: Cnt', dB, R⟩
+      = ⟨q2, Cnt', c, dS :: (List.replicate Zp.length dB ++ dB :: R)⟩ := by
+  induction Zp generalizing R with
+  | nil =>
+    rw [List.length_nil, Nat.zero_add, run_two5, List.nil_append, hB, hS]
+    simp
+  | cons x xs ih =>
+    have hx : x = dB := hZp x List.mem_cons_self
+    have hxs : ∀ z ∈ xs, z = dB := fun z hz => hZp z (List.mem_cons_of_mem x hz)
+    subst hx
+    rw [List.length_cons]
+    have hsplit : xs.length + 1 + 2 = 1 + (xs.length + 2) := by omega
+    rw [hsplit, TM.run_add sweepMark5 1 (xs.length + 2)]
+    simp only [List.cons_append, run_one5]
+    rw [hB, ih hxs (dB :: R), replicate_cons_append5]
+
+/-- `dT` 分支（`qCt1 → qCt2`）。 -/
+theorem run_ct1_cons_T (Zp : List (Fin 5)) (hZp : ∀ a ∈ Zp, a = dB)
+    (c : Fin 5) (Cnt' R : List (Fin 5)) :
+    sweepMark5.run (Zp.length + 2) ⟨qCt1, Zp ++ dS :: c :: Cnt', dB, R⟩
+      = ⟨qCt2, Cnt', c, dS :: (List.replicate Zp.length dB ++ dB :: R)⟩ :=
+  run_ct1_gen qCt1 qCt2 step_ct1_blank_cons step_ct1_S Zp hZp c Cnt' R
+
+/-- `dF` 分支（`qCf1 → qCf2`）。 -/
+theorem run_ct1_cons_F (Zp : List (Fin 5)) (hZp : ∀ a ∈ Zp, a = dB)
+    (c : Fin 5) (Cnt' R : List (Fin 5)) :
+    sweepMark5.run (Zp.length + 2) ⟨qCf1, Zp ++ dS :: c :: Cnt', dB, R⟩
+      = ⟨qCf2, Cnt', c, dS :: (List.replicate Zp.length dB ++ dB :: R)⟩ :=
+  run_ct1_gen qCf1 qCf2 step_cf1_blank_cons step_cf1_S Zp hZp c Cnt' R
+
+/-- **计数区左行 + 压实写入（通用）**：越过 `|W|` 个剩余计数单元，把携带位 `w` 写进刚吃掉的格。
+    步数 `|W|+2`。 -/
+theorem run_ct2_gen (q2 : Fin 10) (w : Fin 5)
+    (hC : ∀ (b : Fin 5) (l' rest : List (Fin 5)),
+      sweepMark5.step ⟨q2, b :: l', dC, rest⟩ = ⟨q2, l', b, dC :: rest⟩)
+    (hB : ∀ (b : Fin 5) (l' rest : List (Fin 5)),
+      sweepMark5.step ⟨q2, b :: l', dB, rest⟩ = ⟨qL, l', b, w :: rest⟩)
+    (W : List (Fin 5)) (hW : ∀ a ∈ W, a = dC) (pl : Fin 5) (Prest R : List (Fin 5)) :
+    sweepMark5.run (W.length + 2) ⟨q2, W ++ dB :: pl :: Prest, dC, R⟩
+      = ⟨qL, Prest, pl, w :: (List.replicate (W.length + 1) dC ++ R)⟩ := by
+  induction W generalizing R with
+  | nil =>
+    rw [List.length_nil, Nat.zero_add, run_two5, List.nil_append, hC, hB]
+    simp
+  | cons x xs ih =>
+    have hx : x = dC := hW x List.mem_cons_self
+    have hxs : ∀ z ∈ xs, z = dC := fun z hz => hW z (List.mem_cons_of_mem x hz)
+    subst hx
+    rw [List.length_cons]
+    have hsplit : xs.length + 1 + 2 = 1 + (xs.length + 2) := by omega
+    rw [hsplit, TM.run_add sweepMark5 1 (xs.length + 2)]
+    simp only [List.cons_append, run_one5]
+    rw [hC, ih hxs (dC :: R), replicate_cons_append5]
+
+/-- `dT` 分支（`qCt2`，写回 `dT`）。 -/
+theorem run_ct2_cons_T (W : List (Fin 5)) (hW : ∀ a ∈ W, a = dC)
+    (pl : Fin 5) (Prest R : List (Fin 5)) :
+    sweepMark5.run (W.length + 2) ⟨qCt2, W ++ dB :: pl :: Prest, dC, R⟩
+      = ⟨qL, Prest, pl, dT :: (List.replicate (W.length + 1) dC ++ R)⟩ :=
+  run_ct2_gen qCt2 dT step_ct2_C step_ct2_blank_cons W hW pl Prest R
+
+/-- `dF` 分支（`qCf2`，写回 `dF`）。 -/
+theorem run_ct2_cons_F (W : List (Fin 5)) (hW : ∀ a ∈ W, a = dC)
+    (pl : Fin 5) (Prest R : List (Fin 5)) :
+    sweepMark5.run (W.length + 2) ⟨qCf2, W ++ dB :: pl :: Prest, dC, R⟩
+      = ⟨qL, Prest, pl, dF :: (List.replicate (W.length + 1) dC ++ R)⟩ :=
+  run_ct2_gen qCf2 dF step_cf2_C step_cf2_blank_cons W hW pl Prest R
+
+/-- **穿前缀相左行**（`qL`）：越过前缀 `Prest`、撞到左端哨兵 `dB` 停住转 `qScan`。
+    步数 `|Prest|+2`。 -/
+theorem run_L_gen (Prest : List (Fin 5)) (hPrest : ∀ a ∈ Prest, a = dT ∨ a = dF) :
+    ∀ (pl : Fin 5), (pl = dT ∨ pl = dF) → ∀ (R : List (Fin 5)),
+      sweepMark5.run (Prest.length + 2) ⟨qL, Prest ++ [dB], pl, R⟩
+        = ⟨qScan, [], dB, (pl :: Prest).reverse ++ R⟩ := by
+  induction Prest with
+  | nil =>
+    intro pl hpl R
+    rw [List.length_nil, Nat.zero_add, run_two5, List.nil_append]
+    rcases hpl with h | h
+    · rw [h, step_L_T]; rfl
+    · rw [h, step_L_F]; rfl
+  | cons y ys ih =>
+    intro pl hpl R
+    have hy : y = dT ∨ y = dF := hPrest y List.mem_cons_self
+    have hys : ∀ z ∈ ys, z = dT ∨ z = dF := fun z hz => hPrest z (List.mem_cons_of_mem y hz)
+    rw [List.length_cons]
+    have hsplit : ys.length + 1 + 2 = 1 + (ys.length + 2) := by omega
+    rw [hsplit, TM.run_add sweepMark5 1 (ys.length + 2)]
+    simp only [List.cons_append, run_one5]
+    rcases hpl with hp | hp
+    · rw [hp, step_L_T, ih hys y hy (dT :: R)]
+      simp [List.reverse_cons, List.append_assoc]
+    · rw [hp, step_L_F, ih hys y hy (dF :: R)]
+      simp [List.reverse_cons, List.append_assoc]
+
 end DecodeMark5
 end PvsNP
