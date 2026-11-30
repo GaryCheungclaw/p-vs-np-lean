@@ -347,7 +347,8 @@ end Go
 不变量：纸带 = `J ++ [▷] ++ expSeq ds ++ regSeq ws ++ T ++ [头格]`，头在尾部、右带空，
 其中 `J` 是左侧沉积的垃圾（旧 `▷`、块、空白），`T` 是全非空白的尾巴（`sep` 沉积）。 -/
 
-variable {Γ : Type} [DecidableEq Γ]
+variable {Γ : Type} [DecidableEq Γ] {mark pad sep : Γ} {blk : Γ → BlockSim.Blk4}
+  {ι : Option Bool → Γ}
 
 /-- 未展开区（tape 顺序）。 -/
 def regSeq (sep : Γ) : List Γ → List Γ
@@ -365,6 +366,13 @@ def expSeq (mark pad : Γ) (blk : Γ → BlockSim.Blk4) (ι : Option Bool → Γ
 theorem regSeq_cons (sep s : Γ) (ss : List Γ) :
     regSeq sep (s :: ss) = s :: sep :: sep :: sep :: regSeq sep ss := rfl
 
+/-- `expSeq` 拼接：已展开区按符号前缀可拆。 -/
+theorem expSeq_append (ds ws : List Γ) :
+    expSeq mark pad blk ι (ds ++ ws) = expSeq mark pad blk ι ds ++ expSeq mark pad blk ι ws := by
+  induction ds with
+  | nil => simp [expSeq]
+  | cons c cs ih => simp [expSeq, ih, List.append_assoc]
+
 /-- `regSeq` 的头长度账。 -/
 theorem regSeq_length_le (sep : Γ) (ws : List Γ) : ws.length ≤ (regSeq sep ws).length := by
   induction ws with
@@ -375,6 +383,7 @@ theorem regSeq_length_le (sep : Γ) (ws : List Γ) : ws.length ≤ (regSeq sep w
 #print axioms PvsNP.InterpBTranscribeFin4.lx_reach_next
 #print axioms PvsNP.InterpBTranscribeFin4.sc_run
 #print axioms PvsNP.InterpBTranscribeFin4.go_run8
+#print axioms PvsNP.InterpBTranscribeFin4.expSeq_append
 
 end InterpBTranscribeFin4
 end PvsNP
