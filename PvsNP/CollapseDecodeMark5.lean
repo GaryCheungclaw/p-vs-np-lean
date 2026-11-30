@@ -1005,6 +1005,51 @@ theorem round5_first (bz : Bool) (Tr : List (Fin 5)) (hTr : ∀ a ∈ Tr, a = dC
     exact round5_first_gen false qCf1 qCf2 dF rfl step_go2_F step_cf1_blank_cons step_cf1_S
       step_cf2_blank_nil (fun W hW R => run_ct2_nil_F W hW R) Tr hTr Zr tl
 
+/-! ## 5. 配对预算（`O(|w|)` 轮 × `O(|w|)` 步 = `O(|w|²)`） -/
+
+/-- **配对预算（5 符号版）**：`n` 轮、每轮 `4m+8` 步，若 `n ≤ L` 且 `m+2 ≤ L`，
+    则总步数 `n(4m+8) ≤ 4L²`。与 L277 的 `pairing_budget` 同形：机器侧每轮代价由
+    `round5_step_T/F`（`4|P| + 2(|T|+1) + 8`，其中 `|P|, |T| ≤ m`）给出，此处只做算术。 -/
+theorem pairing_budget5 (n m L : ℕ) (hn : n ≤ L) (hm : m + 2 ≤ L) :
+    n * (4 * m + 8) ≤ 4 * L ^ 2 := by
+  have h1 : n * (4 * m + 8) = 4 * (n * (m + 2)) := by ring
+  have hnm : n * (m + 2) ≤ L * L := Nat.mul_le_mul hn hm
+  calc n * (4 * m + 8) = 4 * (n * (m + 2)) := h1
+    _ ≤ 4 * (L * L) := Nat.mul_le_mul_left 4 hnm
+    _ = 4 * L ^ 2 := by ring
+
+/-- **两段配对总账（5 符号版）**：两段各 `≤ L` ⇒ 合计 `≤ 8L²`（`C = 8`、`d = 2`）。 -/
+theorem pairing_budget5_two (nz mz nS mS L : ℕ)
+    (h1 : nz ≤ L) (h2 : mz + 2 ≤ L) (h3 : nS ≤ L) (h4 : mS + 2 ≤ L) :
+    nz * (4 * mz + 8) + nS * (4 * mS + 8) ≤ 8 * L ^ 2 := by
+  have hA := pairing_budget5 nz mz L h1 h2
+  have hB := pairing_budget5 nS mS L h3 h4
+  calc nz * (4 * mz + 8) + nS * (4 * mS + 8)
+      ≤ 4 * L ^ 2 + 4 * L ^ 2 := Nat.add_le_add hA hB
+    _ = 8 * L ^ 2 := by ring
+
+/-- **整机总预算（算术层）**：首轮 `2m+5`、中间 `m-2` 轮各 `4m+8`、收尾接受 `m+2`，
+    合计 `≤ 8L²`（`L = |w|` 量级）。 -/
+theorem decode_budget5 (m L : ℕ) (hm : 2 ≤ m) (hL : m + 2 ≤ L) :
+    (2 * m + 5) + (m - 2) * (4 * m + 8) + (m + 2) ≤ 8 * L ^ 2 := by
+  have hsub : (m - 2) * (4 * m + 8) ≤ m * (4 * m + 8) :=
+    Nat.mul_le_mul_right _ (Nat.sub_le m 2)
+  have hexp : (2 * m + 5) + m * (4 * m + 8) + (m + 2) = 4 * (m * m) + 11 * m + 7 := by
+    ring
+  have hsq : 8 * (m + 2) ^ 2 ≤ 8 * L ^ 2 := Nat.mul_le_mul_left 8 (Nat.pow_le_pow_left hL 2)
+  have hmid : 4 * (m * m) + 11 * m + 7 ≤ 8 * (m + 2) ^ 2 := by
+    have h1 : 4 * (m * m) + 11 * m + 7 ≤ 4 * (m * m) + 16 * m + 16 := by omega
+    have h2 : 4 * (m * m) + 16 * m + 16 = 4 * (m + 2) ^ 2 := by ring
+    have h3 : 4 * (m + 2) ^ 2 ≤ 8 * (m + 2) ^ 2 := by
+      have hp : 0 < (m + 2) ^ 2 := by positivity
+      nlinarith
+    omega
+  calc (2 * m + 5) + (m - 2) * (4 * m + 8) + (m + 2)
+      ≤ (2 * m + 5) + m * (4 * m + 8) + (m + 2) := by
+        exact add_le_add (add_le_add (le_refl _) hsub) (le_refl _)
+    _ = 4 * (m * m) + 11 * m + 7 := hexp
+    _ ≤ 8 * (m + 2) ^ 2 := hmid
+    _ ≤ 8 * L ^ 2 := hsq
 
 end DecodeMark5
 end PvsNP
