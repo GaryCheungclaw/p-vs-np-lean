@@ -13,7 +13,7 @@
 | **回锚**（`wAnchor`，1 步） | `∀ j < 1, ¬ halted` | ✅ **证成** | `wAnchor_no_halt`（+`wAnchor_not_halted`） |
 | **引擎相**（`deltaEngine6`，`7w+3` 步 + 切相 + 补锚） | `∀ j < 7w+5, ¬ ea6.halted` | ✅ **证成**（像带具体起点，无条件） | `stay_no_halt_image`（链条：`deltaEngineTM_state_seven_two` → `deltaEngineTM_no_halt_image` → `deltaEngine6_no_halt_image` → `ea6_sync`） |
 | **重编码**（`symRecode`，`12w+4` 步） | `∀ i < 12w+4, ¬ halted` | ✅ **证成** | `symRecode_state_prev`（**倒数一步态 = `(0,11)`**）+ `symRecode_no_halt_image` |
-| **移位**（`shiftRightSameFrame` / `asymShift`，`2|bs|+4` 步） | `∀ j < 2|bs|+4, ¬ halted` | ⏳ **未证**（见 §4） | — |
+| **移位**（`shiftRightSameFrame` / `asymShift`，`2|bs|+4` 步） | `∀ j < 2|bs|+4, ¬ halted` | ⏳ **未证**；**已交关键一块**：`asymCarry_state_prev_ne`（携带相倒数一步态 = `carryA _ ≠ ⟨8⟩`，见 §6） | — |
 
 胶水（"捏成一条"的那层）也证成了：
 
@@ -85,3 +85,37 @@ theorem asymCarry_state_prev_ne (v a : Sym6) (cells l₀ X : List Sym6) (ha : a 
 * `step6_no_halt_concrete` 的三条假设：**引擎相已完全消掉**（`stay_no_halt_image`，无条件）；
   右/左两支化归到「移位 + 重编码」两条（重编码也已交付），**只剩移位**。
 * 另：L144 那三条 `Prop` 的全称形状是**假的**（§3），调用方须用 `m ≤ 12w+4` 与具体起点。
+
+
+---
+
+## §6 追加（同日第二提交）：移位段的「携带相倒数一步」
+
+**已机检**（`asymCarry_state_prev_ne`，EXIT=0，公理 ⊆ {propext, Classical.choice, Quot.sound}）：
+
+```lean
+theorem asymCarry_state_prev_ne (v a : Sym6) (cells l₀ X : List Sym6) (ha : a ≠ mkA)
+    (hc : ∀ x ∈ cells, x ≠ mkA) :
+    ((asymShift).run (cells.length + 1)
+      ⟨carryA v, cells ++ (mkA :: l₀), a, X⟩).state ≠ (⟨8, by omega⟩ : Fin 10)
+```
+证明照 `asymCarry_run` 的归纳（`cells = []` 时 `run 1 = step` 给 `carryA a`，`carryA v = ⟨2+v⟩ ≤ ⟨7⟩`；
+`cells = c :: …` 时 `run (n+1+1) = run (n+1) (step …)`，`ih` 接力），零新数学。
+
+**为什么就差这一块还补不上整条移位**（给 L149 的交接）：
+
+1. `asymShift` 的倒数一步在 `asymBack_run` 的 `cons` 分支里，而那一支的左表是
+   `u.tailD [] ++ (mkA :: p0)`（`u = bs'.reverse ++ [b]`）——把 `⟨⟨0⟩, bs.reverse ++ (b :: mkA :: p0), mkB, rest⟩`
+   前 2 步（`asymShift_step0_mark` → `asymShift_step1`）后的左表**对齐**到 `u.tailD ++ (mkA :: p0)`
+   需要 `headD_tail_cons6` / `tailD_tail_cons6`（`UniversalShiftAsym.lean:213/218`）那套簿记，
+   且 `bs' = []` 与 `bs' ≠ []` 两况形状不同（`u.tailD` 在 `bs' = []` 时是 `[b]`）。本轮未走完。
+2. 若这一步补上，`asymShift` 的 `2|bs|+3` 态 = `carryA _` ⇒ `TM.not_halted_run_le` 直接给
+   `∀ j < 2|bs|+4, ¬ asymShift.halted`。
+3. 两条移位机**不需要各自重证**：
+   * 左支（`lw6`，起点 `⟨⟨0⟩, mkA :: p0, b, bs ++ (mkB :: rest)⟩`）= `asymShift` 本体，**直接可用**；
+   * 右支：`shiftRightSameFrame = mapTM σ σ asymShiftR`，`asymShiftR = asymShift.mirror`，
+     而 `asymShift` 的起点 `c := ⟨⟨0⟩, mkA :: p0.map σ, b, bs ++ (mkB :: rest.map σ)⟩` 满足
+     `cfgSym σ (mirrorCfg c) = ⟨⟨0⟩, bs ++ (mkA :: rest), b, mkB :: p0⟩`（照 `shiftRightSameFrame_run`
+     里 `hin` 的同一计算），停机性走 `halted` 只看状态（`mapTM` 不改 `accept/reject`）+ `TM.mirror_halted`。
+
+⇒ L149 的活：`asymBack_state_prev_ne`（`cons` 分支簿记）→ `asymShift_state_prev_ne` → 两条移位机。

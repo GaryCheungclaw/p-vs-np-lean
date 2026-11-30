@@ -534,3 +534,13 @@ theorem asymCarry_state_prev_ne (v a : Sym6) (cells l₀ X : List Sym6) (ha : a 
 
 end UnivStep6Halt
 end PvsNP
+
+#print axioms PvsNP.UnivStep6Halt.wAnchor_no_halt
+#print axioms PvsNP.UnivStep6Halt.wire_no_halt
+#print axioms PvsNP.UnivStep6Halt.right_no_halt_of
+#print axioms PvsNP.UnivStep6Halt.left_no_halt_of
+#print axioms PvsNP.UnivStep6Halt.deltaEngineTM_no_halt_image
+#print axioms PvsNP.UnivStep6Halt.stay_no_halt_image
+#print axioms PvsNP.UnivStep6Halt.symRecode_state_prev
+#print axioms PvsNP.UnivStep6Halt.symRecode_no_halt_image
+#print axioms PvsNP.UnivStep6Halt.asymCarry_state_prev_ne
