@@ -223,5 +223,182 @@ theorem copySpan6n_anchorB_iff (d : ℕ) (hd : 1 ≤ d) (q : Fin (3 * d + 5)) :
     ((copySpan6n d).δ q mkB).2.1 = mkB ↔ (q : ℕ) ≠ 2 + d ∧ (q : ℕ) ≠ 2 + 2 * d :=
   copyD6_mkB_iff d hd (q : ℕ)
 
+/-! ## §3 锚计数守恒：把「锚是否被踩碎」从位置追踪降成符号级判定
+
+`CntA c` = 带子上 `mkA` 的个数。关键结论（均**无需**位置追踪）：
+* `CntA (step c) ≤ CntA c`（锚永不凭空生出）；
+* `CntA (step c) = CntA c` ⟺ 头不在锚上、或状态非两个写目标；
+* `CntA (run n c) = CntA c` 当且仅当**每一步**头都不在锚上于写目标状态。
+
+这就是路线 B 的「计数层」交付：追踪锚只剩一个**符号级**问题（`(run i c).head = mkA`），
+没有任何列表下标簿记。 -/
+
+/-- 手写 `mkA` 计数（避免依赖 `List.count` 的参数顺序）。 -/
+def cntA6 : List Sym6 → ℕ
+  | [] => 0
+  | x :: xs => (if x = mkA then 1 else 0) + cntA6 xs
+
+@[simp] theorem cntA6_nil : cntA6 ([] : List Sym6) = 0 := rfl
+
+theorem cntA6_cons (x : Sym6) (xs : List Sym6) :
+    cntA6 (x :: xs) = (if x = mkA then 1 else 0) + cntA6 xs := rfl
+
+theorem cntA6_append (A B : List Sym6) : cntA6 (A ++ B) = cntA6 A + cntA6 B := by
+  induction A with
+  | nil => simp [cntA6]
+  | cons x xs ih =>
+    rw [List.cons_append, cntA6_cons, cntA6_cons, ih]
+    omega
+
+theorem cntA6_single (x : Sym6) : cntA6 [x] = (if x = mkA then 1 else 0) := by
+  rw [cntA6_cons, cntA6_nil, Nat.add_zero]
+
+theorem cntA6_reverse (A : List Sym6) : cntA6 A.reverse = cntA6 A := by
+  induction A with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [List.reverse_cons, cntA6_append, cntA6_single, ih, cntA6_cons]
+    omega
+
+/-- 若两个单格符号在「是否 = `mkA`」上一致，则计数不变。 -/
+theorem cntA6_eq_of_iff (X : List Sym6) (a a' : Sym6) (r : List Sym6)
+    (h : a' = mkA ↔ a = mkA) :
+    cntA6 (X ++ a' :: r) = cntA6 (X ++ a :: r) := by
+  rw [cntA6_append, cntA6_append, cntA6_cons, cntA6_cons]
+  congr 1
+  by_cases ha : a = mkA
+  · rw [if_pos ha, if_pos (h.mpr ha)]
+  · rw [if_neg ha, if_neg (fun hh => ha (h.mp hh))]
+
+
+/-- 若 `a' = mkA → a = mkA`，则 `a'` 处的计数不超过 `a` 处的。 -/
+theorem cntA6_le_cons (a a' : Sym6) (r : List Sym6) (h : a' = mkA → a = mkA) :
+    cntA6 (a' :: r) ≤ cntA6 (a :: r) := by
+  rw [cntA6_cons, cntA6_cons]
+  by_cases ha : a = mkA
+  · rw [if_pos ha]
+    split <;> omega
+  · rw [if_neg ha, if_neg (fun hh => ha (h hh))]
+
+/-- `move` 不改 `mkA` 计数（`blank ≠ mkA`）：摊平带子的计数 = `l^rev` + 新头格 + `r`。 -/
+theorem cntA6_tapeOf_move {Q : Type} (M : TM Q Sym6) (hb : M.blank ≠ mkA)
+    (s : Q) (l : List Sym6) (a : Sym6) (r : List Sym6) (dd : Dir) :
+    cntA6 (PvsNP.UnivFinS4.tapeOf (TM.move (M := M) s l a r dd))
+      = cntA6 (l.reverse ++ a :: r) := by
+  cases dd with
+  | stay => rfl
+  | left =>
+    cases l with
+    | nil =>
+      show cntA6 (M.blank :: (a :: r)) = cntA6 (a :: r)
+      rw [cntA6_cons, if_neg hb, Nat.zero_add]
+    | cons e l' =>
+      simp only [TM.move, PvsNP.UnivFinS4.tapeOf, List.reverse_cons, List.singleton_append,
+        List.append_assoc]
+  | right =>
+    cases r with
+    | nil =>
+      simp [TM.move, PvsNP.UnivFinS4.tapeOf, List.reverse_cons, cntA6_append,
+        cntA6_single, cntA6_cons, hb, List.append_assoc, List.singleton_append]
+    | cons e r' =>
+      simp only [TM.move, PvsNP.UnivFinS4.tapeOf, List.reverse_cons, List.singleton_append,
+        List.append_assoc]
+
+/-- 配置摊平后 `mkA` 的个数。 -/
+def CntA {Q : Type} (c : Cfg Q Sym6) : ℕ := cntA6 (PvsNP.UnivFinS4.tapeOf c)
+
+/-- **写回保锚的充分条件**：`writeBack a o = mkA → a = mkA`（锚只能「被保留」，不能「被写出」）。 -/
+theorem writeBack_eq_mkA (a : Sym6) (o : Option Bool) : writeBack a o = mkA → a = mkA := by
+  unfold writeBack
+  by_cases h : o = dec6 a
+  · rw [if_pos h]; intro hh; exact hh
+  · rw [if_neg h]; intro hh; exact absurd hh (f6_ne_mkA o)
+
+/-- `copySpan6n` 的 `δ` 第二分量 = `writeBack` 式。 -/
+theorem copySpan6n_delta_snd (d : ℕ) (q : Fin (3 * d + 5)) (a : Sym6) :
+    ((copySpan6n d).δ q a).2.1 = writeBack a (copyD d (q : ℕ) (dec6 a)).2.1 := rfl
+
+/-- **★ 一步的计数不变判据**：头不是「站在 `mkA` 上且状态是写目标」 ⇒ `CntA` 严格不变。 -/
+theorem CntA_step_eq (d : ℕ) (hd : 1 ≤ d) (c : Cfg (Fin (3 * d + 5)) Sym6)
+    (hW : ¬ (c.head = mkA ∧ ((c.state : ℕ) = 2 + d ∨ (c.state : ℕ) = 2 + 2 * d))) :
+    CntA ((copySpan6n d).step c) = CntA c := by
+  obtain ⟨st, l, a, r⟩ := c
+  by_cases h : (copySpan6n d).halted ⟨st, l, a, r⟩
+  · rw [TM.step_of_halted _ h]
+  · cases hδ : (copySpan6n d).δ st a with
+    | mk s' p =>
+      obtain ⟨a', dd⟩ := p
+      have hstep : (copySpan6n d).step ⟨st, l, a, r⟩
+          = TM.move (M := copySpan6n d) s' l a' r dd := by
+        rw [TM.step, if_neg h, hδ]
+      have a'_eq : a' = writeBack a (copyD d (st : ℕ) (dec6 a)).2.1 := by
+        have hh : ((copySpan6n d).δ st a).2.1 = a' := by rw [hδ]
+        rw [copySpan6n_delta_snd] at hh
+        exact hh.symm
+      rw [hstep]
+      simp only [CntA]
+      rw [cntA6_tapeOf_move (copySpan6n d) (copySpan6n_blank_ne_mkA d) s' l a' r dd]
+      show cntA6 (l.reverse ++ a' :: r) = cntA6 (l.reverse ++ a :: r)
+      exact cntA6_eq_of_iff l.reverse a a' r (by
+        constructor
+        · intro h1
+          rw [a'_eq] at h1
+          exact writeBack_eq_mkA a _ h1
+        · intro h1
+          have hnotW : (st : ℕ) ≠ 2 + d ∧ (st : ℕ) ≠ 2 + 2 * d :=
+            ⟨fun e => hW ⟨h1, Or.inl e⟩, fun e => hW ⟨h1, Or.inr e⟩⟩
+          rw [a'_eq, h1, dec6_mkA, copyD_none_sym d (st : ℕ) hnotW.1 hnotW.2]
+          simp [writeBack, dec6_mkA])
+
+/-- **一步的计数单调**：`CntA (step c) ≤ CntA c`。 -/
+theorem CntA_step_le (d : ℕ) (c : Cfg (Fin (3 * d + 5)) Sym6) :
+    CntA ((copySpan6n d).step c) ≤ CntA c := by
+  obtain ⟨st, l, a, r⟩ := c
+  by_cases h : (copySpan6n d).halted ⟨st, l, a, r⟩
+  · rw [TM.step_of_halted _ h]
+  · cases hδ : (copySpan6n d).δ st a with
+    | mk s' p =>
+      obtain ⟨a', dd⟩ := p
+      have hstep : (copySpan6n d).step ⟨st, l, a, r⟩
+          = TM.move (M := copySpan6n d) s' l a' r dd := by
+        rw [TM.step, if_neg h, hδ]
+      have a'_eq : a' = writeBack a (copyD d (st : ℕ) (dec6 a)).2.1 := by
+        have hh : ((copySpan6n d).δ st a).2.1 = a' := by rw [hδ]
+        rw [copySpan6n_delta_snd] at hh
+        exact hh.symm
+      rw [hstep]
+      simp only [CntA]
+      rw [cntA6_tapeOf_move (copySpan6n d) (copySpan6n_blank_ne_mkA d) s' l a' r dd]
+      show cntA6 (l.reverse ++ a' :: r) ≤ cntA6 (l.reverse ++ a :: r)
+      rw [cntA6_append, cntA6_append]
+      exact Nat.add_le_add_left
+        (cntA6_le_cons a a' r (fun hh => by
+          rw [a'_eq] at hh
+          exact writeBack_eq_mkA a _ hh)) _
+
+/-- **★ `run` 层的锚计数守恒**：若跑 `n` 步期间**从不**头停锚于写目标状态，则锚数不变。
+这是一条**符号级**判据（只看 `(run i c).head` / `(run i c).state`），不需要任何列表下标追踪。 -/
+theorem CntA_run_eq (d : ℕ) (hd : 1 ≤ d) (n : ℕ) (c : Cfg (Fin (3 * d + 5)) Sym6)
+    (h : ∀ i < n,
+        ¬ (((copySpan6n d).run i c).head = mkA ∧
+            ((((copySpan6n d).run i c).state : ℕ) = 2 + d ∨
+             (((copySpan6n d).run i c).state : ℕ) = 2 + 2 * d))) :
+    CntA ((copySpan6n d).run n c) = CntA c := by
+  induction n generalizing c with
+  | zero => rfl
+  | succ n ih =>
+    show CntA ((copySpan6n d).run n ((copySpan6n d).step c)) = CntA c
+    have h0 : ¬ (c.head = mkA ∧ ((c.state : ℕ) = 2 + d ∨ (c.state : ℕ) = 2 + 2 * d)) :=
+      h 0 (Nat.succ_pos n)
+    have htail : ∀ i < n,
+        ¬ (((copySpan6n d).run i ((copySpan6n d).step c)).head = mkA ∧
+            ((((copySpan6n d).run i ((copySpan6n d).step c)).state : ℕ) = 2 + d ∨
+             (((copySpan6n d).run i ((copySpan6n d).step c)).state : ℕ) = 2 + 2 * d)) := by
+      intro i hi
+      have hr : (copySpan6n d).run i ((copySpan6n d).step c) = (copySpan6n d).run (i + 1) c := rfl
+      rw [hr]
+      exact h (i + 1) (Nat.succ_lt_succ hi)
+    rw [ih ((copySpan6n d).step c) htail, CntA_step_eq d hd c h0]
+
 end UnivStep6Full
 end PvsNP
