@@ -108,6 +108,75 @@ theorem fixedOracle_upspace_disagree_of_accepted {i₀ i : ℕ} (h : i ≠ i₀)
   rw [hu]
   exact Bool.false_ne_true
 
+/-! ## 4b. 一台「开局即接受」的见证机（把 `not_universal` 的存在性落实） -/
+
+/-- 空机：`start = accept`（`Fin 1` 上均为 `0`），任何输入上即刻接受。 -/
+def acceptAllTM : TM (Fin 1) (Fin 1) :=
+  TM.ofData (0, 0, 0, 0, (fun _ => 0), (fun _ _ => (0, 0, Dir.stay)))
+
+theorem acceptAllTM_halted_init :
+    acceptAllTM.halted (acceptAllTM.init ([] : List Bool)) := Or.inl rfl
+
+theorem acceptAllTM_init_space : (acceptAllTM.init ([] : List Bool)).space = 1 := rfl
+
+/-- `acceptAllTM` 在空输入上、任何空间界 `S ≥ 1` 下都接受（`|[]| = 0`，初始格局空间 = 1）。 -/
+theorem acceptAllTM_accepts_nil (S : ℕ) (hS : 1 ≤ S) :
+    acceptsInSpace acceptAllTM ([] : List Bool) S = true := by
+  have hsp : (acceptAllTM.init ([] : List Bool)).space ≤ S := by
+    rw [acceptAllTM_init_space]; exact hS
+  have hall : ∀ i ≤ configCount 1 1 S,
+      (acceptAllTM.run i (acceptAllTM.init [])).space ≤ S := by
+    intro i _
+    rw [TM.run_of_halted acceptAllTM acceptAllTM_halted_init i]
+    exact hsp
+  have hrun : acceptAllTM.runInSpace S (configCount 1 1 S) (acceptAllTM.init []) =
+      some (acceptAllTM.init []) := by
+    rw [TM.runInSpace_eq_run acceptAllTM S (configCount 1 1 S) (acceptAllTM.init []) hall]
+    rw [TM.run_of_halted acceptAllTM acceptAllTM_halted_init]
+  unfold acceptsInSpace TM.acceptsInSpaceBound
+  rw [hrun]
+  simp [acceptAllTM, TM.ofData, TM.init]
+
+/-- 两个「接受一切」的判定器，仅次数 `d` 不同 ⇒ 值不同。 -/
+def accAll1 : SpaceDecider := ⟨1, 1, acceptAllTM, 1⟩
+def accAll2 : SpaceDecider := ⟨1, 1, acceptAllTM, 2⟩
+
+theorem accAll1_ne_accAll2 : accAll1 ≠ accAll2 := by
+  intro h
+  have hd : (1 : ℕ) = 2 := congrArg SpaceDecider.d h
+  omega
+
+theorem accAll1_accepts_nil :
+    acceptsInSpace accAll1.M ([] : List Bool)
+      (((0 : ℕ) ^ accAll1.d) + accAll1.d) = true := by
+  simpa [accAll1] using acceptAllTM_accepts_nil 1 (by decide)
+
+theorem accAll2_accepts_nil :
+    acceptsInSpace accAll2.M ([] : List Bool)
+      (((0 : ℕ) ^ accAll2.d) + accAll2.d) = true := by
+  simpa [accAll2] using acceptAllTM_accepts_nil 2 (by decide)
+
+/-- **`fixedOracle i₀` 与 `upspaceOracle` 不等价**（存在性，落地分歧机制）。
+两个 `acceptAll` 判定器给出两个**不同**下标 `i₁ ≠ i₂`，故至少一个 `≠ i₀`；
+在该下标上对空串 `[]` 二者答案相反（`false` vs `true`）。 -/
+theorem fixedOracle_not_universal (i₀ : ℕ) : fixedOracle i₀ ≠ upspaceOracle := by
+  intro heq
+  obtain ⟨i₁, h1⟩ := enumSpaceDecider_surjective accAll1
+  obtain ⟨i₂, h2⟩ := enumSpaceDecider_surjective accAll2
+  have hne12 : i₁ ≠ i₂ := fun hij =>
+    accAll1_ne_accAll2 (by rw [← h1, ← h2]; exact congrArg enumSpaceDecider hij)
+  have hsome : i₁ ≠ i₀ ∨ i₂ ≠ i₀ := by
+    by_contra hc
+    push_neg at hc
+    exact hne12 (by rw [hc.1, hc.2])
+  rcases hsome with hne | hne
+  · have hacc := accAll1_accepts_nil
+    rw [← h1] at hacc
+    exact fixedOracle_upspace_disagree_of_accepted hne [] hacc (by rw [heq])
+  · have hacc := accAll2_accepts_nil
+    rw [← h2] at hacc
+    exact fixedOracle_upspace_disagree_of_accepted hne [] hacc (by rw [heq])
+
 /-! ## 5. `NP^{fixedOracle i₀} ⊆ PSPACE` 的组装 -/
 
 /-- **组装**：`NP^{fixedOracle i₀} ⊆ PSPACE` 只需两项（都已把 oracle 换成了固定判定器）：
@@ -135,4 +204,6 @@ end PvsNP
 #print axioms PvsNP.fixedOracle_tag_eq_spaceLang
 #print axioms PvsNP.fixedOracle_lang_mem_PSPACE
 #print axioms PvsNP.fixedOracle_upspace_disagree_of_accepted
+#print axioms PvsNP.acceptAllTM_accepts_nil
+#print axioms PvsNP.fixedOracle_not_universal
 #print axioms PvsNP.np_fixedOracle_subset_pspace
