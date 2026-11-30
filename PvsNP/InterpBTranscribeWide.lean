@@ -285,12 +285,139 @@ theorem wide_rewind_run₀ (R : List Γ) (hR : ∀ x ∈ R, x ≠ base.blank) :
 
 end Rewind
 
-/-! ## §5 判据 -/
+/-! ## §5 展开内核：状态携带符号、运笔写 4 个不同格（L206 卡点的正面解）
+
+窄状态（`Fin (stateCount …)`，与字母表无关）在固定读格 `c` 处写值**只由状态定**
+⇒ 写不出 4 个不同格（`carrier_requires_card`）。宽状态 `ESt Γ = ⟨a : Γ, ph⟩` 把当前符号
+`a` 随身带，于是「读 `c` → 写 `(blk c).c0 … .c3` 到连续 4 格」可做。本段把这一步
+（单符号、写进右侧 3 个空白工作格）真证，是整段 1→4 展开的原子步。
+
+（整条的 1→4 展开在单带上必须把每个符号右侧的后缀右移 3 格 —— 那部分要「走到空白再走回」
+的搬运相，见 NOTES §3/§5 的诚实边界；本段只交**原子步**，不含多符号搬运循环。） -/
+
+/-- 展开原子步相位：读 / 写 c1 / 写 c2 / 写 c3 / 停机。 -/
+inductive EPh
+  | rd | w1 | w2 | w3 | done
+  deriving DecidableEq, Repr
+
+/-- 展开原子步状态：携带当前符号 `a` + 相位。 -/
+structure ESt (Γ : Type) where
+  a : Γ
+  ph : EPh
+  deriving DecidableEq
+
+/-- **展开原子步机**：读当前格 `c`（存入 `a`），把 `(blk c)` 的 4 格 `ι`-像写进
+当前位置起的连续 4 格（`c0` 在此格、`c1c2c3` 在右侧 3 格）。 -/
+def exOne {Γ : Type} (blk : Γ → PvsNP.BlockSim.Blk4) (ι : Option Bool → Γ)
+    (blank : Γ) : TM (ESt Γ) Γ where
+  start := ⟨blank, EPh.rd⟩
+  accept := ⟨blank, EPh.done⟩
+  reject := ⟨blank, EPh.done⟩
+  blank := blank
+  inp := fun _ => blank
+  δ := fun st g =>
+    match st.ph with
+    | EPh.rd => (⟨g, EPh.w1⟩, ι (blk g).c0, Dir.right)
+    | EPh.w1 => (⟨st.a, EPh.w2⟩, ι (blk st.a).c1, Dir.right)
+    | EPh.w2 => (⟨st.a, EPh.w3⟩, ι (blk st.a).c2, Dir.right)
+    | EPh.w3 => (⟨st.a, EPh.done⟩, ι (blk st.a).c3, Dir.stay)
+    | EPh.done => (st, g, Dir.stay)
+
+/-- 非 `done` 相位不停机。 -/
+theorem exOne_not_halted {Γ : Type} [DecidableEq Γ] (blk : Γ → PvsNP.BlockSim.Blk4)
+    (ι : Option Bool → Γ) (blank : Γ) (a : Γ) (ph : EPh) (hph : ph ≠ EPh.done)
+    (L : List Γ) (g : Γ) (R : List Γ) :
+    ¬ (exOne blk ι blank).halted ⟨⟨a, ph⟩, L, g, R⟩ := by
+  rintro (h | h)
+  · have h' : ph = EPh.done := by
+      have := congrArg ESt.ph h; simpa [exOne] using this
+    exact hph h'
+  · have h' : ph = EPh.done := by
+      have := congrArg ESt.ph h; simpa [exOne] using this
+    exact hph h'
+
+section ExOne
+
+variable {Γ : Type} [DecidableEq Γ] {blk : Γ → PvsNP.BlockSim.Blk4}
+  {ι : Option Bool → Γ} {blank : Γ}
+
+/-- 读步：读 `c` 存入 `a`、写 `c0`、右移。 -/
+theorem ex_step_rd (a0 : Γ) (L : List Γ) (c b1 : Γ) (r : List Γ) :
+    (exOne blk ι blank).step ⟨⟨a0, EPh.rd⟩, L, c, b1 :: r⟩
+      = ⟨⟨c, EPh.w1⟩, ι (blk c).c0 :: L, b1, r⟩ := by
+  have hnh := exOne_not_halted blk ι blank a0 EPh.rd (by simp) L c (b1 :: r)
+  rw [TM.step, if_neg hnh]
+  have hδ : (exOne blk ι blank).δ ⟨a0, EPh.rd⟩ c
+      = (⟨c, EPh.w1⟩, ι (blk c).c0, Dir.right) := by simp [exOne]
+  rw [hδ]; rfl
+
+/-- 写 `c1` 步。 -/
+theorem ex_step_w1 (c : Γ) (L : List Γ) (b1 b2 : Γ) (r : List Γ) :
+    (exOne blk ι blank).step ⟨⟨c, EPh.w1⟩, L, b1, b2 :: r⟩
+      = ⟨⟨c, EPh.w2⟩, ι (blk c).c1 :: L, b2, r⟩ := by
+  have hnh := exOne_not_halted blk ι blank c EPh.w1 (by simp) L b1 (b2 :: r)
+  rw [TM.step, if_neg hnh]
+  have hδ : (exOne blk ι blank).δ ⟨c, EPh.w1⟩ b1
+      = (⟨c, EPh.w2⟩, ι (blk c).c1, Dir.right) := by simp [exOne]
+  rw [hδ]; rfl
+
+/-- 写 `c2` 步。 -/
+theorem ex_step_w2 (c : Γ) (L : List Γ) (b1 b2 : Γ) (r : List Γ) :
+    (exOne blk ι blank).step ⟨⟨c, EPh.w2⟩, L, b1, b2 :: r⟩
+      = ⟨⟨c, EPh.w3⟩, ι (blk c).c2 :: L, b2, r⟩ := by
+  have hnh := exOne_not_halted blk ι blank c EPh.w2 (by simp) L b1 (b2 :: r)
+  rw [TM.step, if_neg hnh]
+  have hδ : (exOne blk ι blank).δ ⟨c, EPh.w2⟩ b1
+      = (⟨c, EPh.w3⟩, ι (blk c).c2, Dir.right) := by simp [exOne]
+  rw [hδ]; rfl
+
+/-- 写 `c3` 步（原地）。 -/
+theorem ex_step_w3 (c : Γ) (L : List Γ) (b3 : Γ) (r : List Γ) :
+    (exOne blk ι blank).step ⟨⟨c, EPh.w3⟩, L, b3, r⟩
+      = ⟨⟨c, EPh.done⟩, L, ι (blk c).c3, r⟩ := by
+  have hnh := exOne_not_halted blk ι blank c EPh.w3 (by simp) L b3 r
+  rw [TM.step, if_neg hnh]
+  have hδ : (exOne blk ι blank).δ ⟨c, EPh.w3⟩ b3
+      = (⟨c, EPh.done⟩, ι (blk c).c3, Dir.stay) := by simp [exOne]
+  rw [hδ]; rfl
+
+/-- **展开原子步 `run`**：从 `⟨rd, L, c, b1::b2::b3::R⟩` 走 4 步，把 `c` 连同右侧 3 格
+换成 `(blk c).toList` 的 `ι`-像，头停在块末格 `ι c3` 上，状态 `done`（携带 `c`）。 -/
+theorem ex_one_run (a0 : Γ) (L : List Γ) (c b1 b2 b3 : Γ) (R : List Γ) :
+    (exOne blk ι blank).run 4 ⟨⟨a0, EPh.rd⟩, L, c, b1 :: b2 :: b3 :: R⟩
+      = ⟨⟨c, EPh.done⟩, ι (blk c).c2 :: ι (blk c).c1 :: ι (blk c).c0 :: L,
+          ι (blk c).c3, R⟩ := by
+  rw [show (4 : ℕ) = 3 + 1 from rfl, TM.run]
+  rw [show (3 : ℕ) = 2 + 1 from rfl, TM.run]
+  rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run]
+  rw [show (1 : ℕ) = 0 + 1 from rfl, TM.run]
+  rw [ex_step_rd (blk := blk) (ι := ι) (blank := blank) a0 L c b1 (b2 :: b3 :: R)]
+  rw [ex_step_w1 (blk := blk) (ι := ι) (blank := blank) c (ι (blk c).c0 :: L) b1 b2 (b3 :: R)]
+  rw [ex_step_w2 (blk := blk) (ι := ι) (blank := blank) c
+        (ι (blk c).c1 :: ι (blk c).c0 :: L) b2 b3 R]
+  rw [ex_step_w3 (blk := blk) (ι := ι) (blank := blank) c
+        (ι (blk c).c2 :: ι (blk c).c1 :: ι (blk c).c0 :: L) b3 R]
+  rfl
+
+/-- **原子步的纸带效果**：`⟨c, b1, b2, b3⟩` 段被换成 `(blk c).toList` 的 `ι`-像。 -/
+theorem ex_one_allCells (a0 : Γ) (L : List Γ) (c b1 b2 b3 : Γ) (R : List Γ) :
+    PvsNP.InterpBTranscribe.allCells
+        ((exOne blk ι blank).run 4 ⟨⟨a0, EPh.rd⟩, L, c, b1 :: b2 :: b3 :: R⟩)
+      = L.reverse ++ (PvsNP.BlockSim.Blk4.toList (blk c)).map ι ++ R := by
+  rw [ex_one_run]
+  simp [PvsNP.InterpBTranscribe.allCells, PvsNP.BlockSim.Blk4.toList, List.reverse_cons,
+    List.append_assoc]
+
+end ExOne
+
+/-! ## §6 判据 -/
 
 #print axioms PvsNP.InterpBTranscribeWide.wide_not_halted
 #print axioms PvsNP.InterpBTranscribeWide.wide_scan_run
 #print axioms PvsNP.InterpBTranscribeWide.wide_rewind_run
 #print axioms PvsNP.InterpBTranscribeWide.wide_rewind_run₀
+#print axioms PvsNP.InterpBTranscribeWide.ex_one_run
+#print axioms PvsNP.InterpBTranscribeWide.ex_one_allCells
 
 end InterpBTranscribeWide
 end PvsNP
