@@ -228,7 +228,7 @@ theorem mul_le_pow_self (C : ℕ) : ∀ n : ℕ, 2 ≤ n → C * n ≤ n ^ C := 
     intro n hn
     cases C with
     | zero =>
-      simpa using hn
+      simp
     | succ C' =>
       have h1 : (C' + 1) * n ≤ n ^ (C' + 1) := ih n hn
       have h2 : n ≤ n ^ (C' + 1) := by
