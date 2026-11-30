@@ -25,6 +25,7 @@
 import PvsNP.SliceFamilyHbr
 import PvsNP.SliceFamilyAssembly
 import PvsNP.SliceFamilyCoeffs
+import PvsNP.SliceFamilyNorm
 import PvsNP.SimIterate
 
 namespace PvsNP
@@ -139,6 +140,25 @@ theorem stepOk_sat :
   · decide
   · exact ⟨0, [], rfl, by decide⟩
   · exact ⟨1, [0], rfl, by decide, by decide⟩
+
+/-! ## §4 `hspace` / `hideal` 全局-`d` 槽的**算术否证接口**
+
+`hspace` 的右端是 `S n = n^d + d`（`sliceMachineForAll_S`），与 `q` 无关。
+链在 `q = X^(d+1)`、`n = 2` 处的**自然**空间是 `X^dT5 + dT5`（`X = 2·2^(d+1)+1`，
+`chainTM_space_le_dT5'` 提供的刻画），而 `X^dT5 + dT5 > 2^d + d`（`two_pow_counter`）。
+
+所以：**只要链在该 `q,n` 处真的用满自然空间，任何「≤ n^d+d」形式的槽就假**。
+本仓库没有机器级空间**下界**（只有上界），所以这条只能证成「接口」而非「槽为假」——
+这也正是 L90 改走 per-`q` 的 `d` 的理由。 -/
+
+theorem uniform_d_slot_false_of_chain_space (d T : ℕ) (sp : ℕ → ℕ)
+    (hsp : sp T = (2 * 2 ^ (d + 1) + 1) ^ PvsNP.T5.dT5 + PvsNP.T5.dT5) :
+    ¬ (∀ t ≤ T, sp t ≤ 2 ^ d + d) := by
+  intro h
+  have h1 : sp T ≤ 2 ^ d + d := h T le_rfl
+  rw [hsp] at h1
+  have h2 := PvsNP.SliceFamilyNorm.two_pow_counter d
+  omega
 
 end AuditVacuity
 end PvsNP
