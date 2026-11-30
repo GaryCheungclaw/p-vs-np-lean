@@ -1,4 +1,5 @@
 import PvsNP.InterpBTranscribeFin4Step
+import PvsNP.InterpBTranscribeFin4Landmark
 
 /-!
 # L234 · 地标机收尾：`ins1TM` + 单符号整步合成 `landStepTM`
@@ -303,12 +304,35 @@ theorem land_step_run (es : ESSt Γ) (L : List Γ) (c b1 b2 b3 g : Γ) (R : List
 
 end LandStep
 
+/-! ## §3 步数总账：每符号 `2s+8` 沿后缀长度 `L, L-1, …, 1` 求和
+
+每符号一整轮的步数 `≤ 2s+8`（`s` = 该轮未展开尾长度）。`s` 从 `L` 递减到 `1`，
+故总步数 `≤ Σ_{i<L} (2(L-i)+8) = Σ_{s=1..L}(2s+8)`。本段把该和压到 `L(2L+8)`，
+再交 L229 的 `land_total_cost` 闭到 `transcribeCost L`。 -/
+
+/-- 每符号 `2s+8` 沿 `s = L, L-1, …, 1` 求和 ≤ `L(2L+8)`（每项都 ≤ `2L+8`）。 -/
+theorem land_suffix_sum_le (L : ℕ) :
+    Finset.sum (Finset.range L) (fun i => 2 * (L - i) + 8) ≤ L * (2 * L + 8) := by
+  calc Finset.sum (Finset.range L) (fun i => 2 * (L - i) + 8)
+      ≤ Finset.sum (Finset.range L) (fun _ => 2 * L + 8) := by
+        refine Finset.sum_le_sum ?_
+        intro i _
+        omega
+    _ = L * (2 * L + 8) := by simp
+
+/-- **二次总账（逐轮版）**：`Σ_{s≤L}(2s+8) ≤ transcribeCost L`，与 L229 的 `land_total_cost` 一致。 -/
+theorem land_multi_cost (L : ℕ) :
+    Finset.sum (Finset.range L) (fun i => 2 * (L - i) + 8) ≤
+      PvsNP.InterpBTranscribe.transcribeCost L :=
+  le_trans (land_suffix_sum_le L) (land_total_cost L)
+
 #print axioms PvsNP.InterpBTranscribeFin4.ins1_run
 #print axioms PvsNP.InterpBTranscribeFin4.ins1_allCells₀
 #print axioms PvsNP.InterpBTranscribeFin4.ins1_cost
 #print axioms PvsNP.InterpBTranscribeFin4.lx_step_es
 #print axioms PvsNP.InterpBTranscribeFin4.lx_sim
 #print axioms PvsNP.InterpBTranscribeFin4.land_step_run
+#print axioms PvsNP.InterpBTranscribeFin4.land_multi_cost
 
 end InterpBTranscribeFin4
 end PvsNP
