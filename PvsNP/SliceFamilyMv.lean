@@ -1454,5 +1454,49 @@ theorem mv_w36 (i : ℕ) (b : Option Bool) (hb : b ≠ oo) (L' : List (Option Bo
   run_walkLw (M := mvTM) (36 : Fin Kmv) (44 : Fin Kmv) oo oo
     (by decide) (by decide) mvTM_δ36_oo (fun g hg => mvTM_δ36_ne hg) i L' b R hb
 
+/-- `state 27` 右行把**任意**非 `Z` 前缀（`pre`）全改写成 `1`，到闸 `Z` 进 `state 28`：
+`pre.length + 2` 步。（收尾段入口第一格是 `1`，不能套 `mv_w27`，用这条。） -/
+theorem mv_w27g (pre : List (Option Bool)) :
+    (∀ g ∈ pre, g ≠ zz) →
+    ∀ (L R : List (Option Bool)) (h : Option Bool), h ≠ zz →
+    mvTM.run (pre.length + 2) ⟨(27 : Fin Kmv), L, h, pre ++ zz :: R⟩
+      = ⟨(28 : Fin Kmv), List.replicate (pre.length + 1) oo ++ L, zz, R⟩ := by
+  induction pre with
+  | nil =>
+    intro _ L R h hh
+    simp only [List.nil_append, List.length_nil]
+    have h1 : mvTM.step ⟨(27 : Fin Kmv), L, h, zz :: R⟩
+        = ⟨(27 : Fin Kmv), oo :: L, zz, R⟩ := by
+      simp [TM.step, TM.halted, mvTM, TM.move, hh]
+    have h2 : mvTM.step ⟨(27 : Fin Kmv), oo :: L, zz, R⟩
+        = ⟨(28 : Fin Kmv), oo :: L, zz, R⟩ := by
+      simp [TM.step, TM.halted, mvTM, TM.move]
+    rw [show (0 : ℕ) + 2 = 1 + 1 by omega, TM.run_add, run_one, run_one, h1, h2]
+    simp
+  | cons g gs ih =>
+    intro hpre L R h hh
+    have hg : g ≠ zz := hpre g (by simp)
+    have hpre' : ∀ x ∈ gs, x ≠ zz := fun x hx => hpre x (List.mem_cons_of_mem g hx)
+    have h1 : mvTM.step ⟨(27 : Fin Kmv), L, h, g :: gs ++ zz :: R⟩
+        = ⟨(27 : Fin Kmv), oo :: L, g, gs ++ zz :: R⟩ := by
+      simp [TM.step, TM.halted, mvTM, TM.move, hh]
+    rw [show (g :: gs : List (Option Bool)).length + 2 = 1 + (gs.length + 2) by
+        simp only [List.length_cons]; omega,
+      TM.run_add, run_one, h1, ih hpre' (oo :: L) R g hg]
+    rw [show List.replicate ((g :: gs : List (Option Bool)).length + 1) (oo : Option Bool) ++ L
+          = List.replicate (gs.length + 1) oo ++ oo :: L by
+        rw [List.length_cons, List.replicate_succ, List.cons_append, cons_replicate_append]]
+
+/-- `state 30`（右边已是空白，积区为空）：在闸格写 `1`，右一步进 `state 31`。 -/
+theorem mv_s30z (L : List (Option Bool)) (h : Option Bool) :
+    mvTM.run 1 ⟨(30 : Fin Kmv), L, h, []⟩ = ⟨(31 : Fin Kmv), oo :: L, none, []⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 31`（头已在空白上）：一步进 `state 32`。 -/
+theorem mv_s31z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(31 : Fin Kmv), L, none, R⟩ = ⟨(32 : Fin Kmv), L, none, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM_δ31_ne (by decide : (none : Option Bool) ≠ oo), mvTM, TM.move]
+
 end SliceFamilyMv
-end PvsNP
