@@ -967,5 +967,131 @@ theorem finish_run (A : List Bool → Bool) (n : ℕ) (hn : 1 ≤ n) (pre : List
     show (pre ++ [true] ++ [true] ++ [false]) = pre ++ [true, true, false] from by
       simp [List.append_assoc]]
 
+/-! ## §8 整台核机器（从 `oinit` 出发） -/
+
+/-- `b` 全空白/非空白判断的辅助：`b.headD 0 :: b.tail = b`（`b ≠ []`）。 -/
+theorem core_headD_cons {b : List Γ₅} (h : b ≠ []) : b.headD 0 :: b.tail = b := by
+  cases b with
+  | nil => exact absurd rfl h
+  | cons g t => rfl
+
+/-- **核机器整段**（`n = |b| ≥ 1`）：`2n² + 8n + 10` 步。 -/
+theorem core_run (A : List Bool → Bool) (b : List Γ₅) (hne : b ≠ [])
+    (hall : ∀ x ∈ b, x ≠ 0) (hallH : ∀ x ∈ b, x ≠ cH) (pre : List Bool) :
+    d2Core.orun A (2 * b.length * b.length + 8 * b.length + 10)
+        (⟨⟨⟨0, by decide⟩, [], b.headD 0, b.tail⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨14, by decide⟩, [], 0, List.replicate (b.length - 1) cH ++ cH :: [0]⟩,
+        pre ++ b.map (fun _ => true) ++ [false] ++ b.map bitOf
+          ++ List.replicate (b.length * b.length) true ++ [true, true, false]⟩ := by
+  set B0 : List Bool := pre ++ b.map (fun _ => true) ++ [false] with hB0
+  set B1 : List Bool := B0 ++ b.map bitOf with hB1
+  have hlen1 : 1 ≤ b.length := by
+    have h0 : b.length ≠ 0 := by simpa using hne
+    omega
+  -- ① 第一段：`1ⁿ0`
+  have hp1 : d2Core.orun A (b.length + 1)
+      (⟨⟨⟨0, by decide⟩, [], b.headD 0, b.tail⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨2, by decide⟩, b.reverse, 0, []⟩, B0⟩ := by
+    cases b with
+    | nil => exact absurd rfl hne
+    | cons g t =>
+      have hg : g ≠ 0 := hall g (by simp)
+      have hstep : d2Core.orun A 1
+          (⟨⟨⟨0, by decide⟩, [], g, t⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+          ⟨⟨⟨1, by decide⟩, [g], t.headD 0, t.tail⟩, pre ++ [true]⟩ :=
+        d2_s0_right (A := A) (g := g) hg (l := ([] : List Γ₅)) (r := t) (pre := pre)
+      cases t with
+      | nil =>
+        rw [show ((g :: []).length + 1) = 1 + 1 from by simp, OTM.orun_add,
+          show (([g] : List Γ₅).headD (0 : Γ₅)) = g from rfl,
+          show ([g].tail : List Γ₅) = [] from rfl,
+          hstep,
+          show ([].headD (0 : Γ₅)) = 0 from rfl, show ([].tail : List Γ₅) = [] from rfl,
+          d2_s1_blank (A := A) (l := [g]) (r := ([] : List Γ₅)) (pre := pre ++ [true])]
+        rw [hB0]
+        rfl
+      | cons a t' =>
+        have ha : a ≠ 0 := hall a (by simp)
+        have ht' : ∀ x ∈ t', x ≠ 0 := fun x hx => hall x (by simp [hx])
+        rw [show ((g :: a :: t').length + 1) = 1 + (t'.length + 2) from by
+            simp only [List.length_cons]; omega,
+          OTM.orun_add,
+          show (((g :: a :: t') : List Γ₅).headD (0 : Γ₅)) = g from rfl,
+          show ((g :: a :: t') : List Γ₅).tail = (a :: t') from rfl,
+          hstep,
+          show ((a :: t').headD (0 : Γ₅)) = a from rfl, show (a :: t').tail = t' from rfl,
+          A_run A a t' ha ht' [g] (pre ++ [true]),
+          hB0]
+        simp [List.reverse_cons, List.append_assoc]
+  -- ② 回卷到块左
+  have hp2a : d2Core.orun A (b.length + 2)
+      (⟨⟨⟨2, by decide⟩, b.reverse, 0, []⟩, B0⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨4, by decide⟩, [], 0, b ++ [0]⟩, B0⟩ := by
+    have hbr : b.reverse ≠ [] := by simp [hne]
+    have hrev : ∀ x ∈ b.reverse, x ≠ 0 := fun x hx => hall x (by simpa using hx)
+    have hlast : b.reverse.headD (0 : Γ₅) ≠ 0 := headD_ne_zero hbr hrev
+    have hcell : b.reverse.headD (0 : Γ₅) :: b.reverse.tail = b.reverse := cons_headD_tail hbr
+    have hlen1 : 1 ≤ b.length := by
+      have h0 : b.length ≠ 0 := by simpa using hne
+      omega
+    rw [show (b.length + 2) = 1 + (b.reverse.tail.length + 2) from by
+        simp only [List.length_tail, List.length_reverse]; omega,
+      OTM.orun_add,
+      d2_s2_step (A := A) (l := b.reverse) (g := 0) (r := ([] : List Γ₅)) (pre := B0),
+      show ((0 : Γ₅) :: ([] : List Γ₅)) = [0] from rfl,
+      B_run A (b.reverse.headD 0) (b.reverse.tail) hlast
+        (fun x hx => hrev x (List.mem_of_mem_tail hx)) [0] B0,
+      hcell, List.reverse_reverse]
+  -- ③ 第二遍发 `x`
+  have hp2b : d2Core.orun A (b.length + 2)
+      (⟨⟨⟨4, by decide⟩, [], 0, b ++ [0]⟩, B0⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨6, by decide⟩, b.reverse ++ [0], 0, []⟩, B1⟩ := by
+    cases b with
+    | nil => exact absurd rfl hne
+    | cons g t =>
+      have hg : g ≠ 0 := hall g (by simp)
+      have ht' : ∀ x ∈ t, x ≠ 0 := fun x hx => hall x (by simp [hx])
+      rw [show ((g :: t).length + 2) = 1 + (t.length + 2) from by
+          simp only [List.length_cons]; omega,
+        OTM.orun_add,
+        d2_s4_step (A := A) (l := ([] : List Γ₅)) (g := 0) (r := (g :: t) ++ [0]) (pre := B0),
+        show ((((g :: t) ++ [0]) : List Γ₅).headD (0 : Γ₅)) = g from by simp,
+        show (((g :: t) ++ [0]) : List Γ₅).tail = t ++ [0] from by simp,
+        C_run A g t hg ht' [0] [] B0,
+        hB1]
+      simp [List.reverse_cons, List.append_assoc]
+  -- ④ 标记循环：`n` 轮发 `n²` 个 `true`
+  have hp3 : d2Core.orun A (b.length * (2 * (0 + b.reverse.length) + 4))
+      (⟨⟨⟨6, by decide⟩, List.replicate 0 cH ++ b.reverse ++ [0], 0, []⟩, B1⟩ :
+        OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨6, by decide⟩, List.replicate (0 + b.length) cH ++ b.reverse.drop b.length ++ [0],
+        0, []⟩, B1 ++ List.replicate (b.length * (0 + b.reverse.length)) true⟩ :=
+    loop_run A b.length 0 b.reverse B1
+      (fun x hx => ⟨hall x (by simpa using hx), hallH x (by simpa using hx)⟩)
+      (by rw [List.length_reverse])
+  -- ⑤ 收尾
+  have hp4 : d2Core.orun A (b.length + 5)
+      (⟨⟨⟨6, by decide⟩,
+        List.replicate (0 + b.length) cH ++ b.reverse.drop b.length ++ [0], 0, []⟩,
+        B1 ++ List.replicate (b.length * (0 + b.reverse.length)) true⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨14, by decide⟩, [], 0, List.replicate (b.length - 1) cH ++ cH :: [0]⟩,
+        B1 ++ List.replicate (b.length * (0 + b.reverse.length)) true
+          ++ [true, true, false]⟩ := by
+    have hdrop : b.reverse.drop b.length = [] := by
+      rw [← List.length_reverse]
+      exact List.drop_length
+    rw [show (List.replicate (0 + b.length) cH ++ b.reverse.drop b.length ++ [0])
+        = (List.replicate b.length cH ++ [0]) from by
+          rw [hdrop, Nat.zero_add, List.append_nil]]
+    exact finish_run A b.length hlen1 _
+  -- 拼
+  have hchain := d2_run_add (d2_run_add (d2_run_add hp1 hp2a) hp2b) hp3
+  have hfull := d2_run_add hchain hp4
+  rw [show (b.length + 1) + (b.length + 2) + (b.length + 2)
+        + b.length * (2 * (0 + b.reverse.length) + 4) + (b.length + 5)
+      = 2 * b.length * b.length + 8 * b.length + 10 from by
+    rw [List.length_reverse]; ring] at hfull
+  rw [hfull, hB1, hB0, List.length_reverse, Nat.zero_add]
+
 end D2Proof
 end PvsNP
