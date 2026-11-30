@@ -20,9 +20,19 @@ Gate：`lake env lean PvsNP/MvFrontEncTwoPass.lean` → EXIT=0。
 `|R|+1+3` 步的收尾恰好停在「延迟线全空、头空白、`s.ph = run`」之前，
 故全程 `ph = ins`。L242 的 `expandOne_run` 出口即此形状。
 
-## 2. 未做（诚实口径）
+## 2. 第二批：单符号 `Station` 三字段齐
 
-1. **单符号 `Station` 三字段实例**（`blank_none`/`exit`/`safe`）：`blank_none`（`expandOneDone_blank`）
-   与 `exit`（`expandOneDone_run'`）已就绪；`safe` 需要 `S+3` 步内的完整轨迹（含收尾 3 步：
-   `ins → flush(ins,done) → ph=done(e.a=c≠⊥) → accept`），本卡时间盒内未完成。
-2. **两趟栈机外层胶水**（第一趟搬上左栈、第二趟物理反序写回 4 格块）未做。
+| # | 名字 | 内容 |
+|---|---|---|
+| 7 | `expandOneDone_tail3_safe` | 收尾 3 步内（`k < 3`）**都不是 `accept`**：`k=0,1` 相位 `ins`；`k=2` 相位 `done` 但 `e.a = c ≠ ⊥` |
+| 8 | `ssIn` / `ssOut` / `ssSteps` | 单符号站输入族（`n` = 后缀长，后缀 `n` 个非空白）、输出带形（`encLeft4 quad [c]`）、步数 `S+3` |
+| 9 | `ssIn_cfg` / `finTM_accept_ph` / `finTM_reject_ph` | 入口格局展开（`rfl`）、停机态相位 `done`（`rfl`） |
+| 10 | **`singleSymbol_station`** | `Station expandOneDoneTM (ssIn c g) (ssOut c g) ssSteps`，`c ≠ ⊥`、`g ≠ ⊥` —— **三字段全齐** |
+
+`safe` 的分段：`j ≤ S` 用 `fin_run_eq_of_never_done` 同步到 `exStepTM` 后由 `exStep_run_ne_done`
+得 `ph ≠ done`；`S < j < S+3` 用 `expandOneDone_tail3_safe`（`reject = accept` 由 `rfl` 桥接）。
+
+## 3. 未做（诚实口径）
+
+1. **两趟栈机外层胶水**（第一趟搬上左栈、第二趟物理反序写回 4 格块）未做。
+2. `hnd` 的 `ex` 相 5 步逐相细节未单列（`exStep_ex_run_ph` + `exStep_run5_shape` 已覆盖所需）。

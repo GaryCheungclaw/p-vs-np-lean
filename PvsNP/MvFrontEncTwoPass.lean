@@ -1,4 +1,5 @@
 import PvsNP.MvFrontEncStack
+import PvsNP.SliceFamilyFront
 
 /-!
 # L245 · `hnd` 无条件化：`ins` 相全程 `ph = ins` 且 `s.ph = run`
@@ -210,6 +211,138 @@ theorem expandOneDone_run' (a0 : Option Bool) (L : List (Option Bool)) (c : Opti
   PvsNP.MvFrontEncStack.expandOneDone_run a0 L c g R hg hc hR
     (exStep_run_ne_done' a0 L c g R hg hR)
 
+
+/-! ## 6. 收尾 3 步的「不停机」（`Station.safe` 的尾部） -/
+
+/-- 收尾 3 步内（`k < 3`）都**不是** `accept`：
+`k=0,1` 相位仍是 `ins`；`k=2` 相位 `done` 但 `e.a = c ≠ ⊥`（`accept` 要 `e.a = ⊥`）。 -/
+theorem expandOneDone_tail3_safe (c : Option Bool) (hc : c ≠ none) (L : List (Option Bool)) :
+    ∀ k, k < 3 →
+      ((PvsNP.MvFrontEncStack.finTM quad id none).run k
+        ⟨⟨⟨c, EPh.done⟩, ⟨none, none, none, ShPh.run⟩, StPh.ins⟩, L, none, []⟩).state ≠
+      (PvsNP.MvFrontEncStack.finTM quad id none).accept := by
+  intro k hk
+  interval_cases k
+  · intro h
+    have h2 := congrArg (fun x => x.ph) h
+    simp [PvsNP.MvFrontEncStack.finTM] at h2
+  · rw [show (1 : ℕ) = 0 + 1 from rfl, TM.run]
+    rw [PvsNP.MvFrontEncStack.fin_step_eq quad id none ⟨c, EPh.done⟩
+      ⟨none, none, none, ShPh.run⟩ StPh.ins (by simp) L none []]
+    rw [PvsNP.MvFrontEncStack.exStep_ins_flush_done quad id none ⟨c, EPh.done⟩ L none [] rfl]
+    intro h
+    have h2 := congrArg (fun x => x.ph) h
+    simp [PvsNP.MvFrontEncStack.finTM] at h2
+  · rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run]
+    rw [show (1 : ℕ) = 0 + 1 from rfl, TM.run]
+    rw [PvsNP.MvFrontEncStack.fin_step_eq quad id none ⟨c, EPh.done⟩
+      ⟨none, none, none, ShPh.run⟩ StPh.ins (by simp) L none []]
+    rw [PvsNP.MvFrontEncStack.exStep_ins_flush_done quad id none ⟨c, EPh.done⟩ L none [] rfl]
+    rw [PvsNP.MvFrontEncStack.fin_step_eq quad id none ⟨c, EPh.done⟩
+      ⟨none, none, none, ShPh.done⟩ StPh.ins (by simp) L none []]
+    rw [PvsNP.MvFrontEncStack.exStep_ins_done_step quad id none ⟨c, EPh.done⟩
+      ⟨none, none, none, ShPh.done⟩ rfl L none []]
+    intro h
+    have h2 := congrArg (fun x => x.e.a) h
+    simp [PvsNP.MvFrontEncStack.finTM] at h2
+    exact hc h2
+
+/-! ## 7. 单符号 `Station` 三字段（`blank_none` / `exit` / `safe`） -/
+
+/-- 单符号站输入族：`n` = 未处理后缀长度（后缀 `n` 个非空白符号 `some true`）。 -/
+def ssIn (c g : Option Bool) (n : ℕ) : PvsNP.EnumChainFull.Triple :=
+  ⟨[], c, none :: none :: none :: (g :: List.replicate n (some true))⟩
+
+/-- 单符号站输出带形（`encLeft4 quad [c]` 形态）。 -/
+def ssOut (c g : Option Bool) (n : ℕ) : PvsNP.EnumChainFull.Triple :=
+  ⟨(g :: List.replicate n (some true)).reverse ++ [none, none, none] ++
+      PvsNP.BlockSim.encLeft4 quad [c], none, []⟩
+
+/-- 单符号站步数：`S + 3`（`S = 4+1+(n+1+3)`）。 -/
+def ssSteps (n : ℕ) : ℕ := 4 + 1 + (n + 1 + 3) + 3
+
+/-- 入口格局展开（`ofTap`/`ssIn` 的定义式，`rfl` 可证）。 -/
+theorem ssIn_cfg (c g : Option Bool) (n : ℕ) :
+    PvsNP.EnumChainFull.ofTap (PvsNP.MvFrontEncStack.finTM quad id none).start (ssIn c g n)
+      = ⟨⟨⟨none, EPh.rd⟩, ⟨none, none, none, ShPh.run⟩, StPh.ex⟩, [], c,
+          none :: none :: none :: (g :: List.replicate n (some true))⟩ := rfl
+
+/-- `accept` 的相位是 `done`（`finTM` 的停机态）。 -/
+theorem finTM_accept_ph :
+    (PvsNP.MvFrontEncStack.finTM quad id none).accept.ph = StPh.done := rfl
+
+theorem finTM_reject_ph :
+    (PvsNP.MvFrontEncStack.finTM quad id none).reject.ph = StPh.done := rfl
+
+/-- **单符号站的三字段齐**（`c ≠ ⊥`、`g ≠ ⊥`）：`expandOneDoneTM` 是一台合法的单段前端机。 -/
+theorem singleSymbol_station (c g : Option Bool) (hc : c ≠ none) (hg : g ≠ none) :
+    PvsNP.SliceFamilyFront.Station PvsNP.MvFrontEncStack.expandOneDoneTM
+      (ssIn c g) (ssOut c g) ssSteps where
+  blank_none := PvsNP.MvFrontEncStack.expandOneDone_blank
+  exit := by
+    intro n
+    have hR : ∀ x ∈ List.replicate n (some true), x ≠ none := by
+      intro x hx
+      simp only [List.mem_replicate] at hx
+      obtain ⟨-, rfl⟩ := hx
+      simp
+    have hrun := expandOneDone_run' none [] c g (List.replicate n (some true)) hg hc hR
+    refine ⟨(ssOut c g n).left, none, [], ?_, PvsNP.SliceFamilyFront.pad_refl _⟩
+    rw [show PvsNP.MvFrontEncStack.expandOneDoneTM =
+      PvsNP.MvFrontEncStack.finTM quad id none from rfl]
+    rw [ssIn_cfg]
+    simpa [ssSteps, ssOut, List.append_nil] using hrun
+  safe := by
+    intro n j hj
+    have hR : ∀ x ∈ List.replicate n (some true), x ≠ none := by
+      intro x hx
+      simp only [List.mem_replicate] at hx
+      obtain ⟨-, rfl⟩ := hx
+      simp
+    rw [show PvsNP.MvFrontEncStack.expandOneDoneTM =
+      PvsNP.MvFrontEncStack.finTM quad id none from rfl]
+    simp only [ssSteps, PvsNP.EnumChainFull.ofTap] at hj
+    simp only [ssIn]
+    rw [show PvsNP.EnumChainFull.ofTap (PvsNP.MvFrontEncStack.finTM quad id none).start
+        ⟨[], c, none :: none :: none :: (g :: List.replicate n (some true))⟩
+        = ⟨⟨⟨none, EPh.rd⟩, ⟨none, none, none, ShPh.run⟩, StPh.ex⟩, [], c,
+            none :: none :: none :: (g :: List.replicate n (some true))⟩ from rfl]
+    rcases Nat.lt_or_ge j (4 + 1 + (n + 1 + 3) + 1) with hA | hB
+    · -- `j ≤ S`：前 `S` 步与 `exStepTM` 同步，`ph ≠ done` ⇒ 未停机
+      have hnd := exStep_run_ne_done none [] c g (List.replicate n (some true)) hg hR
+      rw [PvsNP.MvFrontEncStack.fin_run_eq_of_never_done quad id none j _
+        (fun i hi => hnd i (by simp only [List.length_replicate] at *; omega))]
+      constructor
+      · intro h
+        have h2 := congrArg (fun x => x.ph) h
+        rw [finTM_accept_ph] at h2
+        exact hnd j (by simp only [List.length_replicate]; omega) h2
+      · intro h
+        have h2 := congrArg (fun x => x.ph) h
+        rw [finTM_reject_ph] at h2
+        exact hnd j (by simp only [List.length_replicate]; omega) h2
+    · -- `S < j < S+3`：收尾 3 步
+      obtain ⟨k, hk, hkl⟩ : ∃ k, j = (4 + 1 + (n + 1 + 3)) + k ∧ k < 3 :=
+        ⟨j - (4 + 1 + (n + 1 + 3)), by omega, by omega⟩
+      have hS := expandOneDone_tail3_safe c hc
+        (([none, none, none] ++ (g :: List.replicate n (some true))).reverse ++
+          (id (quad c).c3 :: id (quad c).c2 :: id (quad c).c1 :: id (quad c).c0 :: [])) k hkl
+      rw [hk, PvsNP.TM.run_add (M := PvsNP.MvFrontEncStack.finTM quad id none)
+        (4 + 1 + (n + 1 + 3)) k]
+      rw [PvsNP.MvFrontEncStack.fin_run_eq_of_never_done quad id none
+        (4 + 1 + (n + 1 + 3)) _
+        (fun i hi => exStep_run_ne_done none [] c g (List.replicate n (some true)) hg hR i
+          (by simp only [List.length_replicate] at *; omega))]
+      have hstep := PvsNP.InterpBTranscribeFin4.exStep_run (blk := quad) (ι := id) (blank := none)
+        none [] c none none none g (List.replicate n (some true)) hg hR
+      simp only [List.length_replicate] at hstep
+      rw [hstep]
+      refine ⟨hS, ?_⟩
+      intro h
+      have hr : (PvsNP.MvFrontEncStack.finTM quad id none).reject
+          = (PvsNP.MvFrontEncStack.finTM quad id none).accept := rfl
+      exact hS (hr ▸ h)
+
 end MvFrontEncTwoPass
 end PvsNP
 
@@ -219,3 +352,5 @@ end PvsNP
 #print axioms PvsNP.MvFrontEncTwoPass.exStep_run_ne_done
 #print axioms PvsNP.MvFrontEncTwoPass.exStep_run_ne_done'
 #print axioms PvsNP.MvFrontEncTwoPass.expandOneDone_run'
+#print axioms PvsNP.MvFrontEncTwoPass.expandOneDone_tail3_safe
+#print axioms PvsNP.MvFrontEncTwoPass.singleSymbol_station
