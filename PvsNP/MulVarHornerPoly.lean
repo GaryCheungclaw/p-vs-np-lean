@@ -121,5 +121,249 @@ theorem poly_step_eq (cs : List ℕ) (b K' r : ℕ) (inner : (ℕ ⊕ (SepSt ⊕
     rw [hδ]
     exact move_eq cs b c K' _ l _ R _
 
+/-! ## 4. 本轮的系数 `pc cs r` 与累积器（按「剩余轮数」递归） -/
+
+/-- 当前剩余 `r` 轮时该用的系数：`cs.getD (cs.length - r) 0`。
+`r = cs.length` 时取 `c₁`，逐轮递减到 `r = 1` 时取 `c_K`。 -/
+def pc (cs : List ℕ) (r : ℕ) : ℕ := cs.getD (cs.length - r) 0
+
+/-- 多项式值：从 `a` 起，剩余 `r, r-1, …, 1` 轮依次 `a ↦ a*b + pc cs r`。
+`valR cs b cs.length 0 = (((…(0*b+c₁)*b+c₂)…)*b+c_K)`。 -/
+def valR (cs : List ℕ) (b : ℕ) : ℕ → ℕ → ℕ
+  | 0, a => a
+  | (r + 1), a => valR cs b r (a * b + pc cs (r + 1))
+
+/-- 左带空白前缀累计宽度（每轮加 `a + b + 2`）。 -/
+def blankR (cs : List ℕ) (b : ℕ) : ℕ → ℕ → ℕ
+  | 0, _ => 0
+  | (r + 1), a => (a + b + 2) + blankR cs b r (a * b + pc cs (r + 1))
+
+/-- 总步数（每轮 `mulRoundSteps + 1 + dupTSteps + 1`）。 -/
+def runLenR (cs : List ℕ) (b : ℕ) : ℕ → ℕ → ℕ
+  | 0, _ => 0
+  | (r + 1), a =>
+      (mulRoundSteps a b (pc cs (r + 1)) + 1
+        + PvsNP.MulVarHorner.dupTSteps (a * b + pc cs (r + 1)) b + 1)
+      + runLenR cs b r (a * b + pc cs (r + 1))
+
+/-- `poly_step_eq` 的 `cfS` 入口版（与 `hstep_*` 的 `cfS` 形对齐）。 -/
+theorem poly_step_eq_cfS (cs : List ℕ) (b K' r : ℕ) (inner : (ℕ ⊕ (SepSt ⊕ ℕ)) ⊕ ℕ)
+    (c : ℕ) (hc : c = cs.getD (cs.length - r) 0)
+    (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerPolyTM cs b).step (cfS (HSt.running r inner) L (g :: R)) =
+      (hornerTM b c K').step (cfS (HSt.running r inner) L (g :: R)) := by
+  rw [cfS_cons]
+  exact poly_step_eq cs b K' r inner c hc L g R
+
+/-! ## 5. 各相的单步（经 `poly_step_eq` 换到 horner 版） -/
+
+/-- 乘法相单步（poly 版）：与 `mulRound (pc cs r)` 逐字一致。 -/
+theorem poly_hstep_mul (cs : List ℕ) (b K' r a : ℕ)
+    (ms : ℕ ⊕ (SepSt ⊕ ℕ))
+    (hacc : ms ≠ (mulRound (pc cs r)).accept) (hrej : ms ≠ (mulRound (pc cs r)).reject)
+    (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerPolyTM cs b).step (cfS (HSt.running r (Sum.inl ms)) L (g :: R)) =
+      ⟨HSt.running r (Sum.inl ((mulRound (pc cs r)).step ⟨ms, L, g, R⟩).state),
+        ((mulRound (pc cs r)).step ⟨ms, L, g, R⟩).left,
+        ((mulRound (pc cs r)).step ⟨ms, L, g, R⟩).head,
+        ((mulRound (pc cs r)).step ⟨ms, L, g, R⟩).right⟩ := by
+  rw [poly_step_eq_cfS cs b K' r (Sum.inl ms) (pc cs r) rfl L g R]
+  exact hstep_mul b (pc cs r) K' r ms hacc hrej L g R
+
+/-- 乘法相出口（poly 版）：一步切复制相。 -/
+theorem poly_hstep_bridge (cs : List ℕ) (b K' r : ℕ) (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerPolyTM cs b).step (cfS (HSt.running r (Sum.inl ((mulRound (pc cs r)).accept))) L (g :: R)) =
+      cfS (HSt.running r (Sum.inr 9)) L (g :: R) := by
+  rw [poly_step_eq_cfS cs b K' r (Sum.inl ((mulRound (pc cs r)).accept)) (pc cs r) rfl L g R]
+  exact hstep_bridge b (pc cs r) K' r L g R
+
+theorem poly_hstep_bridge_list (cs : List ℕ) (b K' r : ℕ) (L R : List ΓH) :
+    (hornerPolyTM cs b).step (cfS (HSt.running r (Sum.inl (Sum.inr (Sum.inr 9)))) L R) =
+      cfS (HSt.running r (Sum.inr 9)) L R := by
+  cases R with
+  | nil =>
+    rw [show cfS (HSt.running r (Sum.inl (Sum.inr (Sum.inr 9)))) L ([] : List ΓH)
+        = cfS (HSt.running r (Sum.inl (Sum.inr (Sum.inr 9)))) L [hz] from rfl]
+    exact poly_hstep_bridge cs b K' r L hz []
+  | cons g R' => exact poly_hstep_bridge cs b K' r L g R'
+
+/-- 复制相单步（poly 版）：`q ≠ 0` 时与 `dupT` 逐字一致。 -/
+theorem poly_hstep_dup (cs : List ℕ) (b K' r : ℕ) (q : ℕ) (hq : q ≠ 0) (hq9 : 9 ≤ q)
+    (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerPolyTM cs b).step (cfS (HSt.running r (Sum.inr q)) L (g :: R)) =
+      ⟨HSt.running r (Sum.inr ((PvsNP.MulVarHorner.dupT b).step ⟨q, L, g, R⟩).state),
+        ((PvsNP.MulVarHorner.dupT b).step ⟨q, L, g, R⟩).left,
+        ((PvsNP.MulVarHorner.dupT b).step ⟨q, L, g, R⟩).head,
+        ((PvsNP.MulVarHorner.dupT b).step ⟨q, L, g, R⟩).right⟩ := by
+  rw [poly_step_eq_cfS cs b K' r (Sum.inr q) (pc cs r) rfl L g R]
+  exact hstep_dup b (pc cs r) K' r q hq hq9 L g R
+
+/-- 复制相出口（poly 版）：一步切下一轮 / 终态。 -/
+theorem poly_hstep_reset (cs : List ℕ) (b K' r : ℕ) (hr : 1 ≤ r)
+    (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerPolyTM cs b).step (cfS (HSt.running r (Sum.inr 0)) L (g :: R)) =
+      (if r ≤ 1 then cfS (HSt.running 0 (Sum.inr 0)) L (g :: R)
+       else cfS (HSt.running (r - 1) mulEntry) L (g :: R)) := by
+  rw [poly_step_eq_cfS cs b K' r (Sum.inr 0) (pc cs r) rfl L g R]
+  exact hstep_reset b (pc cs r) K' r hr L g R
+
+theorem poly_hstep_reset_list (cs : List ℕ) (b K' r : ℕ) (hr : 1 ≤ r) (L R : List ΓH) :
+    (hornerPolyTM cs b).step (cfS (HSt.running r (Sum.inr 0)) L R) =
+      (if r ≤ 1 then cfS (HSt.running 0 (Sum.inr 0)) L R
+       else cfS (HSt.running (r - 1) mulEntry) L R) := by
+  cases R with
+  | nil =>
+    rw [show cfS (HSt.running r (Sum.inr 0)) L ([] : List ΓH)
+        = cfS (HSt.running r (Sum.inr 0)) L [hz] from rfl]
+    rw [poly_hstep_reset cs b K' r hr L hz []]
+    rfl
+  | cons g R' => exact poly_hstep_reset cs b K' r hr L g R'
+
+/-! ## 6. 整相 `run` 与 `hornerTM` 逐字同步 -/
+
+/-- 乘法相整段（poly 版）。 -/
+theorem poly_run_mul (cs : List ℕ) (b K' r a : ℕ) (L : List ΓH) :
+    ∀ (t : ℕ), t ≤ mulRoundSteps a b (pc cs r) →
+      (hornerPolyTM cs b).run t (cfS (HSt.running r mulEntry) L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))) =
+        ⟨HSt.running r (Sum.inl ((mulRound (pc cs r)).run t
+            (cfS (Sum.inl 0) L
+              (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).state),
+          ((mulRound (pc cs r)).run t (cfS (Sum.inl 0) L
+            (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).left,
+          ((mulRound (pc cs r)).run t (cfS (Sum.inl 0) L
+            (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).head,
+          ((mulRound (pc cs r)).run t (cfS (Sum.inl 0) L
+            (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).right⟩
+  | 0, _ => by
+    simp only [TM.run, cfS_state', cfS_left, cfS_head', cfS_right', cfS_hdTl, mulEntry]
+  | (t + 1), ht => by
+    rw [TM.run_succ (M := hornerPolyTM cs b) t, poly_run_mul cs b K' r a L t (by omega)]
+    rw [← cfS_cons]
+    obtain ⟨hacc, hrej⟩ :=
+      not_halted_pair (mulRound (pc cs r)) ((mulRound (pc cs r)).run t (cfS (Sum.inl 0) L
+        (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))))
+        (mulRound_noHalt a b (pc cs r) L t (by omega))
+    rw [poly_hstep_mul cs b K' r a _ hacc hrej]
+    rw [← TM.run_succ (M := mulRound (pc cs r)) t]
+
+/-- 复制相整段（poly 版）。 -/
+theorem poly_run_dup (cs : List ℕ) (b K' r : ℕ) (q0 m₁ : ℕ) (Lo Ro : List ΓH) :
+    ∀ (t : ℕ), t ≤ PvsNP.MulVarHorner.dupTSteps m₁ b →
+      (∀ i, i < t → 9 ≤ ((PvsNP.MulVarHorner.dupT b).run i
+        (cfS q0 Lo Ro)).state) →
+      (hornerPolyTM cs b).run t (cfS (HSt.running r (Sum.inr q0)) Lo Ro) =
+        ⟨HSt.running r (Sum.inr ((PvsNP.MulVarHorner.dupT b).run t
+            (cfS q0 Lo Ro)).state),
+          ((PvsNP.MulVarHorner.dupT b).run t (cfS q0 Lo Ro)).left,
+          ((PvsNP.MulVarHorner.dupT b).run t (cfS q0 Lo Ro)).head,
+          ((PvsNP.MulVarHorner.dupT b).run t (cfS q0 Lo Ro)).right⟩
+  | 0, _, _ => by
+    simp only [TM.run, cfS_state', cfS_left, cfS_head', cfS_right', cfS_hdTl]
+  | (t + 1), ht, hge => by
+    rw [TM.run_succ (M := hornerPolyTM cs b) t,
+      poly_run_dup cs b K' r q0 m₁ Lo Ro t (by omega) (fun i hi => hge i (by omega))]
+    rw [← cfS_cons]
+    have hq9 := hge t (by omega)
+    have hq0 : ((PvsNP.MulVarHorner.dupT b).run t (cfS q0 Lo Ro)).state ≠ 0 :=
+      fun hc => by rw [hc] at hq9; omega
+    rw [poly_hstep_dup cs b K' r _ hq0 hq9]
+    rw [← TM.run_succ (M := PvsNP.MulVarHorner.dupT b) t]
+
+/-! ## 7. 一轮：`mulRound ▸ 切换 ▸ dup ▸ 切换`（poly 版） -/
+
+theorem poly_round_run (cs : List ℕ) (b K' r a : ℕ) (hr : 1 ≤ r) (L : List ΓH)
+    (hge : ∀ i, i < PvsNP.MulVarHorner.dupTSteps (a * b + pc cs r) b →
+      9 ≤ ((PvsNP.MulVarHorner.dupT b).run i
+        (cfH 9 (hz :: (List.replicate (a + b + 1) hz ++ L))
+          (List.replicate (a * b + pc cs r) hw ++ [hz]))).state) :
+    (hornerPolyTM cs b).run
+        (mulRoundSteps a b (pc cs r) + 1 + PvsNP.MulVarHorner.dupTSteps (a * b + pc cs r) b + 1)
+        (cfS (HSt.running r mulEntry) L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+      = (if r ≤ 1 then
+          cfS (HSt.running 0 (Sum.inr 0))
+            (hz :: (List.replicate (a + b + 1) hz ++ L))
+            (List.replicate (a * b + pc cs r) hw ++ (hx :: (List.replicate b hw ++ [hz])))
+         else
+          cfS (HSt.running (r - 1) mulEntry)
+            (hz :: (List.replicate (a + b + 1) hz ++ L))
+            (List.replicate (a * b + pc cs r) hw ++ (hx :: (List.replicate b hw ++ [hz])))) := by
+  have hsplit : mulRoundSteps a b (pc cs r) + 1 + PvsNP.MulVarHorner.dupTSteps (a * b + pc cs r) b + 1
+      = mulRoundSteps a b (pc cs r) + (1 + (PvsNP.MulVarHorner.dupTSteps (a * b + pc cs r) b + 1)) := by omega
+  rw [hsplit]
+  rw [TM.run_add (m := mulRoundSteps a b (pc cs r))]
+  rw [poly_run_mul cs b K' r a L (mulRoundSteps a b (pc cs r)) le_rfl]
+  have hmr := PvsNP.MulVarRoundHalt.mulRound_run_uncond a b (pc cs r) L
+  rw [hmr]
+  rw [cfS_state', cfS_left, cfS_head', cfS_right', ← cfS_hdTl]
+  rw [TM.run_add (m := 1)]
+  rw [run_one' (M := hornerPolyTM cs b)]
+  rw [poly_hstep_bridge_list cs b K' r]
+  rw [TM.run_add (m := PvsNP.MulVarHorner.dupTSteps (a * b + pc cs r) b)]
+  rw [poly_run_dup cs b K' r 9 (a * b + pc cs r)
+      (hz :: (List.replicate (a + b + 1) hz ++ L))
+      (List.replicate (a * b + pc cs r) hw ++ [hz])
+      (PvsNP.MulVarHorner.dupTSteps (a * b + pc cs r) b) le_rfl hge]
+  rw [dupT_spec_cfS (a * b + pc cs r) b (List.replicate (a + b + 1) hz ++ L)]
+  rw [cfS_state', cfS_left, cfS_head', cfS_right', ← cfS_hdTl]
+  rw [run_one' (M := hornerPolyTM cs b)]
+  rw [poly_hstep_reset_list cs b K' r hr]
+
+/-! ## 8. `r` 轮（按「剩余轮数」归纳，单机不换表） -/
+
+theorem hornerPoly_runR (cs : List ℕ) (b : ℕ) :
+    ∀ (r' : ℕ) (a : ℕ) (L : List ΓH),
+      (hornerPolyTM cs b).run (runLenR cs b (r' + 1) a)
+          (cfS (HSt.running (r' + 1) mulEntry) L
+            (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+        = cfS (HSt.running 0 (Sum.inr 0))
+            (List.replicate (blankR cs b (r' + 1) a) hz ++ L)
+            (List.replicate (valR cs b (r' + 1) a) hw
+              ++ (hx :: (List.replicate b hw ++ [hz]))) := by
+  intro r'
+  induction r' with
+  | zero =>
+    intro a L
+    have hge := (PvsNP.MulVarHornerTMOk.COk_all b (pc cs 1) 1 a L).1
+    rw [show runLenR cs b (0 + 1) a
+        = (mulRoundSteps a b (pc cs (0 + 1)) + 1
+            + PvsNP.MulVarHorner.dupTSteps (a * b + pc cs (0 + 1)) b + 1) from rfl]
+    rw [poly_round_run cs b 0 (0 + 1) a (le_refl 1) L hge, if_pos (by omega)]
+    rw [show blankR cs b (0 + 1) a = a + b + 2 from by simp [blankR],
+        show valR cs b (0 + 1) a = a * b + pc cs 1 from by simp [valR]]
+    rw [left_shift a b L]
+  | succ r' ih =>
+    intro a L
+    have hge := (PvsNP.MulVarHornerTMOk.COk_all b (pc cs (r' + 2)) 1 a L).1
+    rw [show runLenR cs b (r' + 2) a
+        = (mulRoundSteps a b (pc cs (r' + 2)) + 1
+            + PvsNP.MulVarHorner.dupTSteps (a * b + pc cs (r' + 2)) b + 1)
+          + runLenR cs b (r' + 1) (a * b + pc cs (r' + 2)) from rfl,
+      TM.run_add (m := mulRoundSteps a b (pc cs (r' + 2)) + 1
+        + PvsNP.MulVarHorner.dupTSteps (a * b + pc cs (r' + 2)) b + 1)]
+    rw [poly_round_run cs b 0 (r' + 2) a (by omega) L hge, if_neg (by omega)]
+    rw [show r' + 2 - 1 = r' + 1 from by omega, left_shift a b L]
+    rw [show blankR cs b (r' + 2) a
+          = (a + b + 2) + blankR cs b (r' + 1) (a * b + pc cs (r' + 2)) from rfl,
+        show valR cs b (r' + 2) a
+          = valR cs b (r' + 1) (a * b + pc cs (r' + 2)) from rfl]
+    rw [ih (a * b + pc cs (r' + 2)) (List.replicate (a + b + 2) hz ++ L)]
+    rw [← List.append_assoc, ← List.replicate_add, Nat.add_comm]
+
+/-- **`hornerPoly_run`**：`hornerPolyTM (c :: cs') b` 从 `running (c::cs').length mulEntry`、
+初值 `a`、带子 `hw^a x hw^b z` 出发，跑 `runLenR` 步后落到接受态，值为
+`valR (c::cs') b (c::cs').length a = (((…(a*b+c₁)*b+c₂)…)*b+c_K)`，空白前缀 `blankR`。 -/
+theorem hornerPoly_run (c : ℕ) (cs' : List ℕ) (b : ℕ) (a : ℕ) (L : List ΓH) :
+    (hornerPolyTM (c :: cs') b).run (runLenR (c :: cs') b (c :: cs').length a)
+        (cfS (HSt.running (c :: cs').length mulEntry) L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+      = cfS (HSt.running 0 (Sum.inr 0))
+          (List.replicate (blankR (c :: cs') b (c :: cs').length a) hz ++ L)
+          (List.replicate (valR (c :: cs') b (c :: cs').length a) hw
+            ++ (hx :: (List.replicate b hw ++ [hz]))) := by
+  have h := hornerPoly_runR (c :: cs') b cs'.length a L
+  simpa [List.length_cons] using h
+
 end MulVarHornerPoly
 end PvsNP
