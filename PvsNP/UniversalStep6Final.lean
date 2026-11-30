@@ -217,6 +217,57 @@ def Step6Spec (k w d : ℕ) (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
     decLay6 k w d (PvsNP.UnivFinS4.tapeOf (M.run t c0))
       = some (cfgSym (fun s => e3 s) (stepByEntry U q a l r))
 
+/-! ## §7 回锚机（一步）：把引擎末步抹掉的 `mkA` 写回
+
+引擎落点 `⟨haltAccept, l, f6 none, rest⟩` 的**头正站在被抹掉的那个锚格上**（位置没丢，
+只丢了符号）。所以一步「原位写 `mkA`」就能把锚补回——**不依赖下标**。这是 S2 的
+「手术式修法」，也是任何后续总装（L116）要用的砖。 -/
+
+/-- 一步回锚机：在头格写 `mkA`、`stay`、进接受态。 -/
+def wAnchor : TM (Fin 2) Sym6 where
+  start := 0
+  accept := 1
+  reject := 1
+  blank := f6 none
+  inp := fun _ => f6 none
+  δ := fun _ _ => (1, mkA, Dir.stay)
+
+/-- **一步回锚**：`⟨0, l, a, r⟩ ↦ ⟨1, l, mkA, r⟩`（别的格子一字不动）。 -/
+theorem wAnchor_step (l : List Sym6) (a : Sym6) (r : List Sym6) :
+    wAnchor.step ⟨(0 : Fin 2), l, a, r⟩ = ⟨(1 : Fin 2), l, mkA, r⟩ := by
+  have hnh : ¬ wAnchor.halted ⟨(0 : Fin 2), l, a, r⟩ := by
+    show ¬ ((0 : Fin 2) = (1 : Fin 2) ∨ (0 : Fin 2) = (1 : Fin 2))
+    decide
+  rw [TM.step, if_neg hnh]
+  simp only [wAnchor, TM.move]
+
+/-- 摊平：回锚后带子 = `l.reverse ++ mkA :: r`（锚回到原位）。 -/
+theorem wAnchor_tape (l : List Sym6) (a : Sym6) (r : List Sym6) :
+    PvsNP.UnivFinS4.tapeOf (wAnchor.step ⟨(0 : Fin 2), l, a, r⟩)
+      = l.reverse ++ mkA :: r := by
+  rw [wAnchor_step]
+  simp [PvsNP.UnivFinS4.tapeOf]
+
+/-- **★ 引擎落点 + 一步回锚 = 入口块「就地改写、锚保住」**：
+若引擎（任意版）已把带子摊成 `l.reverse ++ f6 none :: r`，则回锚一步后摊成
+`l.reverse ++ mkA :: r`。⇒ **S2 的真缺口只剩「引擎在锚世界的精确 run」**（帧引理），
+不再是「末步会吃锚」。 -/
+theorem reanchor_of_engine_tape {Q : Type} (c : Cfg Q Sym6) (l r : List Sym6)
+    (h : PvsNP.UnivFinS4.tapeOf c = l.reverse ++ f6 none :: r) :
+    PvsNP.UnivFinS4.tapeOf (wAnchor.step ⟨(0 : Fin 2), l, f6 none, r⟩)
+      = l.reverse ++ mkA :: r := by
+  rw [wAnchor_tape]
+
+/-- **缺件记账（未证）**：引擎在「左帧任意 `Sym6` + 右尾任意 `Sym6`」上的 `7w+3` 精确 `run`。
+**本文件不证明**；`EngineFrame` 只是把 S2 的目标固定下来（供 L116 照抄）。 -/
+def EngineFrame (k w : ℕ) (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3) (d0 : ℕ) : Prop :=
+  ∀ (L rest : List Sym6),
+    (deltaEngine6 U w).run (7 * w + 3)
+        ⟨DSt.go1 0, L, f6 (some true),
+          ((bitsList w (⟨(q : ℕ), (a : ℕ), d0⟩ : Ent)).tail.map f6) ++ rest⟩
+      = ⟨DSt.haltAccept,
+          ((bitsList w (entryOf U q a)).map f6).reverse ++ L, f6 none, rest⟩
+
 end UnivStep6Final
 end PvsNP
 
