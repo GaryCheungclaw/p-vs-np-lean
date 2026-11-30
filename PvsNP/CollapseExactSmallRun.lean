@@ -312,6 +312,156 @@ theorem small_run_nil (s : SpaceDecider) (hd : 1 ≤ s.d) (A : List Bool → Boo
     simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1] at h0
     omega
 
+/-- 单位输入 `[b]`：派发（头格 `inp b`）+ 发射 `sq1`（`b = true`）/ `sq2`（`b = false`）+ 跳转。 -/
+theorem small_run_one (s : SpaceDecider) (b : Bool) (A : List Bool → Bool) :
+    (smallOTM s).orun A (sqL1 s + 2) ((smallOTM s).oinit [b]) =
+      (⟨⟨⟨sqAsk s, by omega⟩, [], ((if b then c1 else cX) : Γ₅), []⟩,
+        codeQuery s [b] (1 + s.d)⟩ : OCfg (Fin (sqAsk s + 3)) Γ₅) := by
+  have hL1 : 1 ≤ (sq1 s).length := qL1_pos s
+  have hsqT : sqNext s 0 c1 = sqL0 s + 2 := by
+    rw [qNext_zero, if_neg c1_ne_zero, if_pos rfl]
+  have hsqF : sqNext s 0 cX = sqL0 s + sqL1 s + 3 := by
+    rw [qNext_zero, if_neg cX_ne_zero, if_neg cX_ne_c1]
+  cases b with
+  | true =>
+    have hdisp : (smallOTM s).orun A 1 ((smallOTM s).oinit [true])
+        = (⟨⟨⟨sqL0 s + 2, (by simp only [sqAsk, sqL0, sqL1] at hL1 ⊢; omega)⟩, [], (c1 : Γ₅), []⟩, []⟩ :
+            OCfg (Fin (sqAsk s + 3)) Γ₅) := by
+      have h0 : (smallOTM s).oinit [true]
+          = (⟨⟨⟨0, by omega⟩, [], (c1 : Γ₅), []⟩, []⟩ : OCfg (Fin (sqAsk s + 3)) Γ₅) := rfl
+      rw [h0]
+      change (smallOTM s).ostep A (⟨⟨⟨0, by omega⟩, [], (c1 : Γ₅), []⟩, []⟩ :
+        OCfg (Fin (sqAsk s + 3)) Γ₅) = _
+      rw [smallOTM_ostep_zero s A c1 [] [] []]
+      simp only [hsqT]
+    have hemit := emitRun (smallOTM s) A (sq1 s) (sqL0 s + 2)
+      (by simp only [sqAsk, sqL0, sqL1]; omega) ?_ ?_ ?_ ?_ ?_
+      (sq1 s).length (le_refl _) [] [] c1 []
+    · rw [show sqL1 s + 2 = (1 + (sq1 s).length) + 1 from by simp only [sqL1]; omega,
+        orun_add' (M := smallOTM s) A (1 + (sq1 s).length) 1,
+        orun_add' (M := smallOTM s) A 1 (sq1 s).length,
+        hdisp, hemit, List.take_length, List.nil_append]
+      change (smallOTM s).ostep A
+        (⟨⟨⟨sqL0 s + 2 + (sq1 s).length, _⟩, [], (c1 : Γ₅), []⟩, sq1 s⟩ :
+          OCfg (Fin (sqAsk s + 3)) Γ₅) = _
+      rw [smallOTM_ostep_jump s A (sqL0 s + 2 + (sq1 s).length) c1
+        (by simp only [sqAsk, sqL0, sqL1]; omega)
+        (Or.inr (Or.inl (by simp only [sqL1]; omega))) [] [] (sq1 s)]
+      rw [sq1]
+      simp
+    · intro j hj g
+      simp only [smallOTM, Fin.val_mk]
+      rw [if_neg (by simp only [sqL0, sqL1] at hL1 hj ⊢; omega)]
+      rw [show sqL0 s + 2 + j - 1 = sqL0 s + 1 + j from by omega]
+      exact band_block1 s j (by simpa [sqL1] using hj)
+    · intro j hj g
+      simp only [smallOTM]
+      refine Prod.ext (Fin.ext ?_) rfl
+      simp only [Fin.val_mk]
+      rw [qNext_succ s (sqL0 s + 2 + j) g (by omega)
+        (by simp only [sqL0]; omega)
+        (by simp only [sqL0, sqL1] at hL1 hj ⊢; omega)
+        (by simp only [sqL0, sqL1] at hL1 hj ⊢; omega)
+        (by simp only [sqAsk, sqL0, sqL1] at hL1 hj ⊢; omega)]
+    · intro j hj
+      intro h
+      have h0 := congrArg Fin.val h
+      simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1, sq2_length] at h0 hj
+      omega
+    · intro j hj
+      intro h
+      have h0 := congrArg Fin.val h
+      simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1, sq2_length] at h0 hj
+      omega
+    · intro j hj
+      intro h
+      have h0 := congrArg Fin.val h
+      simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1, sq2_length] at h0 hj
+      omega
+  | false =>
+    have hdisp : (smallOTM s).orun A 1 ((smallOTM s).oinit [false])
+        = (⟨⟨⟨sqL0 s + sqL1 s + 3, (by simp only [sqAsk, sqL0, sqL1] at hL1 ⊢; omega)⟩, [], (cX : Γ₅), []⟩, []⟩ :
+            OCfg (Fin (sqAsk s + 3)) Γ₅) := by
+      have h0 : (smallOTM s).oinit [false]
+          = (⟨⟨⟨0, by omega⟩, [], (cX : Γ₅), []⟩, []⟩ : OCfg (Fin (sqAsk s + 3)) Γ₅) := rfl
+      rw [h0]
+      change (smallOTM s).ostep A (⟨⟨⟨0, by omega⟩, [], (cX : Γ₅), []⟩, []⟩ :
+        OCfg (Fin (sqAsk s + 3)) Γ₅) = _
+      rw [smallOTM_ostep_zero s A cX [] [] []]
+      simp only [hsqF]
+    have hemit := emitRun (smallOTM s) A (sq2 s) (sqL0 s + sqL1 s + 3)
+      (by simp only [sqAsk, sqL0, sqL1, sq2_length]; omega) ?_ ?_ ?_ ?_ ?_
+      (sq2 s).length (le_refl _) [] [] cX []
+    · rw [show sqL1 s + 2 = (1 + (sq2 s).length) + 1 from by
+          simp only [sqL1, sq2_length]; omega,
+        orun_add' (M := smallOTM s) A (1 + (sq2 s).length) 1,
+        orun_add' (M := smallOTM s) A 1 (sq2 s).length,
+        hdisp, hemit, List.take_length, List.nil_append]
+      change (smallOTM s).ostep A
+        (⟨⟨⟨sqL0 s + sqL1 s + 3 + (sq2 s).length, _⟩, [], (cX : Γ₅), []⟩, sq2 s⟩ :
+          OCfg (Fin (sqAsk s + 3)) Γ₅) = _
+      rw [smallOTM_ostep_jump s A (sqL0 s + sqL1 s + 3 + (sq2 s).length) cX
+        (by simp only [sqAsk, sqL0, sqL1, sq2_length]; omega)
+        (Or.inr (Or.inr (by simp only [sq2_length]; omega))) [] [] (sq2 s)]
+      rw [sq2]
+      simp
+    · intro j hj g
+      simp only [smallOTM, Fin.val_mk]
+      rw [if_neg (by simp only [sqL0, sqL1, sq2_length] at hL1 hj ⊢; omega)]
+      rw [show sqL0 s + sqL1 s + 3 + j - 1 = sqL0 s + sqL1 s + 2 + j from by omega]
+      exact band_block2 s j (by simpa [sq2_length] using hj)
+    · intro j hj g
+      simp only [smallOTM]
+      refine Prod.ext (Fin.ext ?_) rfl
+      simp only [Fin.val_mk]
+      rw [qNext_succ s (sqL0 s + sqL1 s + 3 + j) g (by omega)
+        (by simp only [sqL0]; omega)
+        (by simp only [sqL0, sqL1, sq2_length] at hL1 hj ⊢; omega)
+        (by simp only [sqL0, sqL1, sq2_length] at hL1 hj ⊢; omega)
+        (by simp only [sqAsk, sqL0, sqL1, sq2_length] at hL1 hj ⊢; omega)]
+    · intro j hj
+      intro h
+      have h0 := congrArg Fin.val h
+      simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1, sq2_length] at h0 hj
+      omega
+    · intro j hj
+      intro h
+      have h0 := congrArg Fin.val h
+      simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1, sq2_length] at h0 hj
+      omega
+    · intro j hj
+      intro h
+      have h0 := congrArg Fin.val h
+      simp only [Fin.val_mk, smallOTM, sqAsk, sqL0, sqL1, sq2_length] at h0 hj
+      omega
+
+/-! ## §6 打包：短输入（`|x| ≤ 1`）的打印结论 + 多项式步数 -/
+
+/-- 短输入步数多项式有界（常数 `sqAsk+3`）。 -/
+theorem smallSteps_poly (s : SpaceDecider) :
+    PolyBoundedSteps (fun _ : ℕ => sqAsk s + 3) :=
+  ⟨sqAsk s + 3, 0, fun n => by simp⟩
+
+/-- **短输入打印结论**：`|x| ≤ 1` 时，`smallOTM` 在 `≤ sqAsk+3` 步内停在询问态，
+缓冲逐字等于 `codeQuery s x (|x|^d + d)`。 -/
+theorem small_run_small (s : SpaceDecider) (hd : 1 ≤ s.d) (A : List Bool → Bool)
+    (x : List Bool) (hx : x.length ≤ 1) :
+    ∃ T : ℕ, T ≤ sqAsk s + 3 ∧
+      ((smallOTM s).orun A T ((smallOTM s).oinit x)).cfg.state = (smallOTM s).ask ∧
+      ((smallOTM s).orun A T ((smallOTM s).oinit x)).buf =
+        codeQuery s x (x.length ^ s.d + s.d) := by
+  rcases x with _ | ⟨b, t⟩
+  · refine ⟨sqL0 s + 2, ?_, ?_, ?_⟩
+    · simp only [sqAsk, sqL0, sqL1]; omega
+    · rw [small_run_nil s hd A]; exact Fin.ext rfl
+    · rw [small_run_nil s hd A]; simp
+  · rcases t with _ | ⟨c, t'⟩
+    · refine ⟨sqL1 s + 2, ?_, ?_, ?_⟩
+      · simp only [sqAsk, sqL1]; omega
+      · rw [small_run_one s b A]; exact Fin.ext rfl
+      · rw [small_run_one s b A]; simp [one_pow]
+    · exact absurd hx (by simp)
+
 end PvsNP
 
 #print axioms PvsNP.qNext_lt
