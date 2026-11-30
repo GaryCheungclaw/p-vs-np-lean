@@ -288,5 +288,106 @@ theorem exStep_cost (R : List Γ) : 4 + 1 + (R.length + 1 + 3) ≤ 2 * (R.length
 
 end Step
 
+/-! ## §2 回扫机 `backTM`：左走到空白为止
+
+`ins3`/`exStep` 完成后头停在右侧尾部空白上，要继续处理下一个符号必须**回扫**。
+本段给出最简回扫机（单相位 `go`，向左走，遇空白转 `done`），并证其 `run` 闭式：
+从左段 `L`（全部非空白）与头 `g`（非空白）出发，`|L|+1` 步后头落在最左的空白上。 -/
+
+inductive BkPh
+  | go | done
+  deriving DecidableEq, Repr
+
+/-- 回扫机状态（单相位）。 -/
+structure BkSt (Γ : Type) where
+  ph : BkPh
+  deriving DecidableEq
+
+/-- **回扫机**：`go` 相位左走，遇空白转 `done`（原地停）。 -/
+def backTM {Γ : Type} [DecidableEq Γ] (blank : Γ) : TM (BkSt Γ) Γ where
+  start := ⟨BkPh.go⟩
+  accept := ⟨BkPh.done⟩
+  reject := ⟨BkPh.done⟩
+  blank := blank
+  inp := fun _ => blank
+  δ := fun st g =>
+    match st.ph with
+    | BkPh.go => if g = blank then (⟨BkPh.done⟩, g, Dir.stay) else (⟨BkPh.go⟩, g, Dir.left)
+    | BkPh.done => (st, g, Dir.stay)
+
+section Back
+
+variable {Γ : Type} [DecidableEq Γ] {blank : Γ}
+
+theorem back_not_halted_go (L : List Γ) (g : Γ) (R : List Γ) :
+    ¬ (backTM blank).halted ⟨⟨BkPh.go⟩, L, g, R⟩ := by
+  rintro (h | h) <;> (have := congrArg BkSt.ph h; simp [backTM] at this)
+
+theorem back_step_nil (g : Γ) (R : List Γ) (hg : g ≠ blank) :
+    (backTM blank).step ⟨⟨BkPh.go⟩, [], g, R⟩
+      = ⟨⟨BkPh.go⟩, [], blank, g :: R⟩ := by
+  have hnh := back_not_halted_go (blank := blank) [] g R
+  rw [TM.step, if_neg hnh]
+  have hδ : (backTM blank).δ ⟨BkPh.go⟩ g = (⟨BkPh.go⟩, g, Dir.left) := by simp [backTM, hg]
+  rw [hδ]; rfl
+
+theorem back_step_cons (l : List Γ) (b g : Γ) (R : List Γ) (hg : g ≠ blank) :
+    (backTM blank).step ⟨⟨BkPh.go⟩, b :: l, g, R⟩
+      = ⟨⟨BkPh.go⟩, l, b, g :: R⟩ := by
+  have hnh := back_not_halted_go (blank := blank) (b :: l) g R
+  rw [TM.step, if_neg hnh]
+  have hδ : (backTM blank).δ ⟨BkPh.go⟩ g = (⟨BkPh.go⟩, g, Dir.left) := by simp [backTM, hg]
+  rw [hδ]; rfl
+
+/-- 遇空白：一步转 `done`（原地停）。 -/
+theorem back_step_blank (L : List Γ) (R : List Γ) :
+    (backTM blank).step ⟨⟨BkPh.go⟩, L, blank, R⟩
+      = ⟨⟨BkPh.done⟩, L, blank, R⟩ := by
+  have hnh := back_not_halted_go (blank := blank) L blank R
+  rw [TM.step, if_neg hnh]
+  have hδ : (backTM blank).δ ⟨BkPh.go⟩ blank = (⟨BkPh.done⟩, blank, Dir.stay) := by simp [backTM]
+  rw [hδ]; rfl
+
+/-- **回扫 `run` 闭式**：左段 `L` 全非空白、头 `g` 非空白 ⇒ `|L|+1` 步后头落在最左空白上。 -/
+theorem back_run (L : List Γ) (g : Γ) (R : List Γ)
+    (hg : g ≠ blank) (hL : ∀ x ∈ L, x ≠ blank) :
+    (backTM blank).run (L.length + 1) ⟨⟨BkPh.go⟩, L, g, R⟩
+      = ⟨⟨BkPh.go⟩, [], blank, L.reverse ++ (g :: R)⟩ := by
+  induction L generalizing g R with
+  | nil =>
+      rw [show ([] : List Γ).length + 1 = 0 + 1 from rfl, TM.run]
+      rw [back_step_nil (blank := blank) g R hg]
+      simp
+  | cons b l ih =>
+      rw [show (b :: l).length + 1 = (l.length + 1) + 1 from by
+            rw [List.length_cons], TM.run]
+      rw [back_step_cons (blank := blank) l b g R hg]
+      rw [ih b (g :: R) (hL b (by simp)) (fun x hx => hL x (List.mem_cons_of_mem b hx))]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-- **回扫到头（停机）**：`|L|+2` 步后转 `done`。 -/
+theorem back_run_done (L : List Γ) (g : Γ) (R : List Γ)
+    (hg : g ≠ blank) (hL : ∀ x ∈ L, x ≠ blank) :
+    (backTM blank).run (L.length + 2) ⟨⟨BkPh.go⟩, L, g, R⟩
+      = ⟨⟨BkPh.done⟩, [], blank, L.reverse ++ (g :: R)⟩ := by
+  rw [show L.length + 2 = (L.length + 1) + 1 from by omega]
+  rw [TM.run_add (M := backTM blank) (L.length + 1) 1]
+  rw [back_run (blank := blank) L g R hg hL]
+  rw [show (backTM blank).run 1 ⟨⟨BkPh.go⟩, [], blank, L.reverse ++ (g :: R)⟩
+        = (backTM blank).step ⟨⟨BkPh.go⟩, [], blank, L.reverse ++ (g :: R)⟩ from rfl]
+  rw [back_step_blank]
+
+/-- 回扫步数账：`|L|+2 ≤ 2·(|L|+1)`。 -/
+theorem back_cost (L : List Γ) : L.length + 2 ≤ 2 * (L.length + 1) := by
+  omega
+
+end Back
+
+#print axioms PvsNP.InterpBTranscribeFin4.exStep_run
+#print axioms PvsNP.InterpBTranscribeFin4.exStep_allCells
+#print axioms PvsNP.InterpBTranscribeFin4.exStep_ins_run
+#print axioms PvsNP.InterpBTranscribeFin4.back_run
+#print axioms PvsNP.InterpBTranscribeFin4.back_run_done
+
 end InterpBTranscribeFin4
 end PvsNP
