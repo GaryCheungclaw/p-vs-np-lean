@@ -152,3 +152,20 @@ decode_budget5           : [propext, Classical.choice, Quot.sound]
 2. 起点不能由 `TM.init` 产生（§1）。若需要「真 `TM.init` → 接受」的整机定理，
    要么在 L284 的嵌入模拟里补一条「格式化带初始化」引理，要么改用 4 符号版结论。
 3. 「压缩」方向（把格式化的长带压回 `≤ 8|w|²` 的等价形式）尚未形式化。
+
+## 10. 空间界（批 9，线性 `O(|w|)`）
+
+- `step_space_ge`：任意一步后带子格数不减（`Clock.lean` 的 `step_space_le` 的对偶；本文件
+  不 import `Clock`，故本地重证）。`Cfg.space = left.length + 1 + right.length`。
+- `space_run_ge`：`c.space ≤ (M.run n c).space`（沿运行单调不减）。
+- **`decodeMarkTM5_space`**（整机空间界）：
+
+  ```
+  i ≤ 3m²+6m+1  ⇒  (run i (initCfg5 m Z tl)).space ≤ |Z| + m + |tl| + 3
+  ```
+
+  证法（不需要逐步相位分析）：格数单调不减 ⇒ 第 `i` 步格数 `≤` **接受态**格数
+  （`run T c = run (T-i) (run i c)`，同一台机继续跑）；接受态格数由 `decodeMarkTM5_run`
+  右端逐字算得 = `(|Z|+m+|tl|+3)`。即：**空间界与步数无关**，`O(|w|)`。
+- 注：这只是**上界**（格数从不下降，所以峰值 = 终点值）；未证明「峰值恰等于
+  `|Z|+m+|tl|+3`」的紧性，也未证明「每轮只新开 1 格」的更细账。

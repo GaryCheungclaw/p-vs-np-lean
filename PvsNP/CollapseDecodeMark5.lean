@@ -1302,6 +1302,64 @@ theorem decodeMarkTM5_run_budget (m L : ℕ) (hm : 2 ≤ m) (hL : m + 2 ≤ L)
     _ ≤ 8 * (m + 2) ^ 2 := h3
     _ ≤ 8 * L ^ 2 := h4
 
+/-! ## 8. 空间界（线性 `O(|w|)`） -/
+
+/-- **带子格数一步不减**：`left`/`right` 之间的挪动不改格数，只有「吃到左右端外空白」才 `+1`
+    （停机格局是固定点）。与 `Clock.lean` 的 `step_space_le` 对偶。 -/
+theorem step_space_ge {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    c.space ≤ (M.step c).space := by
+  by_cases hh : M.halted c
+  · rw [TM.step_of_halted M hh]
+  · rw [TM.step, if_neg hh]
+    obtain ⟨s, a, d⟩ := M.δ c.state c.head
+    cases d with
+    | stay => simp [TM.move, Cfg.space]
+    | right =>
+      match hr : c.right with
+      | [] => simp [TM.move, Cfg.space, hr]
+      | y :: r' => simp [TM.move, Cfg.space, hr]; omega
+    | left =>
+      match hl : c.left with
+      | [] => simp [TM.move, Cfg.space, hl]
+      | x :: l' => simp [TM.move, Cfg.space, hl]; omega
+
+/-- 格数沿 `run` 单调不减。 -/
+theorem space_run_ge {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) (n : ℕ) :
+    c.space ≤ (M.run n c).space := by
+  induction n generalizing c with
+  | zero => exact le_refl _
+  | succ n ih => exact le_trans (step_space_ge M c) (ih (M.step c))
+
+/-- **整机空间界**：跑到接受态之前（任意 `i ≤ 3m²+6m+1`）每一刻的带子格数都
+    `≤ |Z| + m + |tl| + 3`（线性，与步数无关）。
+
+    证法：格数单调不减（`space_run_ge`），而 `i` 之后的运行段（`run (T-i)`）仍在同一台机上，
+    所以第 `i` 步的格数 `≤` 接受态的格数；后者由 `decodeMarkTM5_run` 的逐字右端算得。 -/
+theorem decodeMarkTM5_space (m : ℕ) (hm : 2 ≤ m) (Z : List Bool) (hZm : m ≤ Z.length)
+    (tl : List (Fin 5)) (i : ℕ) (hi : i ≤ 3 * m * m + 6 * m + 1) :
+    (sweepMark5.run i (initCfg5 m Z tl)).space ≤ Z.length + m + tl.length + 3 := by
+  have hT := decodeMarkTM5_run m hm Z hZm tl
+  have hsplit : sweepMark5.run (3 * m * m + 6 * m + 1) (initCfg5 m Z tl)
+      = sweepMark5.run (3 * m * m + 6 * m + 1 - i)
+          (sweepMark5.run i (initCfg5 m Z tl)) := by
+    rw [← TM.run_add]
+    congr 1
+    omega
+  rw [hsplit] at hT
+  have hmono := space_run_ge sweepMark5 (sweepMark5.run i (initCfg5 m Z tl))
+    (3 * m * m + 6 * m + 1 - i)
+  rw [hT] at hmono
+  have hacc : (⟨qAcc, (List.map in5 (Z.take m)).reverse ++ [dB], dS,
+      List.replicate m dB ++ (List.map in5 (Z.drop m) ++ (dS :: tl))⟩ :
+        Cfg (Fin 10) (Fin 5)).space = Z.length + m + tl.length + 3 := by
+    simp [Cfg.space, List.length_reverse, List.length_take, List.length_drop,
+      List.length_map, List.length_append, List.length_replicate, Nat.min_eq_left hZm]
+    omega
+  rw [hacc] at hmono
+  exact hmono
+
+#print axioms decodeMarkTM5_space
+#print axioms step_space_ge
 #print axioms decodeMarkTM5_run
 #print axioms decodeMarkTM5_run_budget
 #print axioms decode5_gen
