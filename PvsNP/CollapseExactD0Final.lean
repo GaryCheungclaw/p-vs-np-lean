@@ -30,6 +30,21 @@ namespace PvsNP
 
 namespace D0Proof
 
+/-! ## §0 oracle 机器只改 `inp` 不动运行（`oinit` 以外） -/
+
+/-- 只改 `inp` 字段不改 `orun`：`orun` 只看 `toTM / ask / yes / no / wr`。 -/
+theorem OTM.orun_inp_irrel {Q Γ : Type} [DecidableEq Q] (M : OTM Q Γ)
+    (f : Bool → Γ) (O : List Bool → Bool) :
+    ∀ (n : ℕ) (c : OCfg Q Γ),
+      ({ M with inp := f } : OTM Q Γ).orun O n c = M.orun O n c := by
+  intro n
+  induction n with
+  | zero => intro c; rfl
+  | succ n ih =>
+    intro c
+    rw [OTM.orun_succ, OTM.orun_succ, ih c]
+    rfl
+
 /-! ## §1 链的**精确**步数版（常数 `3|ys|+8`，闭式） -/
 
 /-- **空块**：`chain_gen_nil` 的精确版（`8` 步，`8 = 3·0+8`）。 -/
@@ -232,6 +247,93 @@ theorem chain_gen_exact (ys : List Γ₅) (hnz : ∀ g ∈ ys, g ≠ 0) (pre : L
   cases ys with
   | nil => simpa using chain_gen_exact_nil pre
   | cons g t => exact chain_gen_exact_cons (g :: t) (by simp) hnz pre
+
+/-! ## §2 整机 `d0OTM s` 的**具体**终点（恰好多步数） -/
+
+theorem d0_accept_ne_reject (s : SpaceDecider) :
+    (d0OTM s).accept ≠ (d0OTM s).reject := by
+  intro h
+  have h' := congrArg Fin.val (Sum.inr.inj h)
+  simp only [codeEmitOTM, Fin.val_mk] at h'
+  omega
+
+/-- **`d0OTM_run`**：`d = 0` 的整机跑 `3|x|+8+1+|d0Tail s|` 步，停在询问态，
+缓冲逐字 `codeQuery s x 1`（即 `g n = n ^ 0 + 0 = 1`）。 -/
+theorem d0OTM_run (s : SpaceDecider) (x : List Bool) :
+    ∃ (l : List Γ₅) (a : Γ₅) (r : List Γ₅),
+      (d0OTM s).orun codeOracle2 (3 * x.length + 8 + 1 + (d0Tail s).length)
+          ((d0OTM s).oinit x) =
+        ⟨⟨(d0OTM s).ask, l, a, r⟩, codeQuery s x 1⟩ := by
+  set ys : List Γ₅ := blkOf x
+  have hlen : ys.length = x.length := by simpa [ys] using blkOf_length x
+  have hmap : ys.map bitOf = x := by simpa [ys] using map_bitOf_blkOf x
+  have hnz : ∀ g ∈ ys, g ≠ 0 := by simpa [ys] using blkOf_ne_zero x
+  set c0 : OCfg (Fin 5) Γ₅ := ⟨⟨⟨0, by decide⟩, [], ys.headD 0, ys.tail⟩, []⟩
+  set c0' : OCfg ((Fin 5 ⊕ Fin 2) ⊕ Fin 6) Γ₅ :=
+    OSeq.embL (Q₂ := Fin 6) (OSeq.embL (Q₂ := Fin 2) c0)
+  -- 前段：精确 `3|x|+8` 步
+  have hexact : front.orun (fun _ => false) (3 * x.length + 8) c0' =
+      ⟨⟨front.ask, ys.reverse ++ [0], (0 : Γ₅), []⟩,
+        CodeBits.unary x.length ++ x⟩ := by
+    have h := chain_gen_exact ys hnz []
+    rw [hlen, hmap] at h
+    have hrhs : OSeq.embR (Q₁ := Fin 5 ⊕ Fin 2) (Q₂ := Fin 6)
+        (⟨⟨⟨3, by decide⟩, ys.reverse ++ [0], (0 : Γ₅), []⟩,
+          [] ++ CodeBits.unary x.length ++ x⟩ : OCfg (Fin 6) Γ₅)
+        = ⟨⟨front.ask, ys.reverse ++ [0], (0 : Γ₅), []⟩, CodeBits.unary x.length ++ x⟩ := rfl
+    have hlhs : (OSeq.embL (Q₂ := Fin 6) (OSeq.embL (Q₂ := Fin 2)
+        (⟨⟨⟨0, by decide⟩, [], ys.headD 0, ys.tail⟩, []⟩ : OCfg (Fin 5) Γ₅))) = c0' := rfl
+    rw [hlhs, hrhs] at h
+    exact h
+  -- Good（在 `fun _ => false` 下）+ oracle 无关性
+  have hgood : OTM.Good (fun _ => false) front c0' (3 * x.length + 8) :=
+    OTM.good_of_endpoint_ask front (fun _ => false)
+      front_ask_ne_accept front_ask_ne_reject rfl rfl (by rw [hexact])
+  have hrun0 : front.orun codeOracle2 (3 * x.length + 8) c0' =
+      ⟨⟨front.ask, ys.reverse ++ [0], (0 : Γ₅), []⟩,
+        CodeBits.unary x.length ++ x⟩ := by
+    rw [← OTM.orun_congr_of_good front (fun _ => false) codeOracle2 _ _ hgood]
+    exact hexact
+  have hstate : (front.orun codeOracle2 (3 * x.length + 8) c0').cfg.state = front.ask := by
+    rw [hrun0]
+  have hpre : ∀ i < 3 * x.length + 8,
+      ¬ front.toTM.halted ((front.orun codeOracle2 i c0')).cfg ∧
+        ((front.orun codeOracle2 i c0')).cfg.state ≠ front.ask := by
+    intro i hi
+    rw [← OTM.orun_congr_of_good front (fun _ => false) codeOracle2 i c0'
+      (fun j hj => hgood j (by omega))]
+    exact hgood i hi
+  have hrun := OSeqProof.run_oseq (M := front) (N := codeEmitOTM (d0Tail s)) (hbl := rfl)
+    codeOracle2 c0' (3 * x.length + 8) hpre hstate (d0Tail s).length
+  rw [hrun0] at hrun
+  have hE := codeEmit_run (d0Tail s) codeOracle2
+    (CodeBits.unary x.length ++ x) (ys.reverse ++ [0]) (0 : Γ₅) []
+  rw [hE] at hrun
+  have hbuf : (CodeBits.unary x.length ++ x) ++ d0Tail s = codeQuery s x 1 := by
+    simp only [d0Tail, codeQuery, List.append_assoc]
+  rw [hbuf] at hrun
+  refine ⟨ys.reverse ++ [0], (0 : Γ₅), [], ?_⟩
+  have hbridge : (d0OTM s).orun codeOracle2 (3 * x.length + 8 + 1 + (d0Tail s).length)
+        ((d0OTM s).oinit x)
+      = (front.oseq (codeEmitOTM (d0Tail s))).orun codeOracle2
+          (3 * x.length + 8 + 1 + (d0Tail s).length)
+          (OSeq.embL (Q₂ := Fin ((d0Tail s).length + 3)) c0') := by
+    have h1 : (d0OTM s).orun codeOracle2 (3 * x.length + 8 + 1 + (d0Tail s).length)
+          ((d0OTM s).oinit x)
+        = (front.oseq (codeEmitOTM (d0Tail s))).orun codeOracle2
+            (3 * x.length + 8 + 1 + (d0Tail s).length) ((d0OTM s).oinit x) :=
+      OTM.orun_inp_irrel (front.oseq (codeEmitOTM (d0Tail s)))
+        (fun b => if b then c1 else cX) codeOracle2
+        (3 * x.length + 8 + 1 + (d0Tail s).length) ((d0OTM s).oinit x)
+    rw [h1, d0_start s x]
+  rw [hbridge]
+  have hfin : OSeq.embR (Q₁ := (Fin 5 ⊕ Fin 2) ⊕ Fin 6)
+      (Q₂ := Fin ((d0Tail s).length + 3))
+      (⟨⟨(codeEmitOTM (d0Tail s)).ask, ys.reverse ++ [0], (0 : Γ₅), []⟩,
+        codeQuery s x 1⟩ : OCfg (Fin ((d0Tail s).length + 3)) Γ₅)
+      = ⟨⟨(d0OTM s).ask, ys.reverse ++ [0], (0 : Γ₅), []⟩, codeQuery s x 1⟩ := rfl
+  rw [hfin] at hrun
+  exact hrun
 
 end D0Proof
 
