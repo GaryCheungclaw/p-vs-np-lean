@@ -400,5 +400,82 @@ theorem CntA_run_eq (d : ℕ) (hd : 1 ≤ d) (n : ℕ) (c : Cfg (Fin (3 * d + 5)
       exact h (i + 1) (Nat.succ_lt_succ hi)
     rw [ih ((copySpan6n d).step c) htail, CntA_step_eq d hd c h0]
 
+/-! ## §4 几何障碍：布局的第一个锚**正好在搬运段的写目标距离上**
+
+`layOf6 w d e L R = (ent6b w e ++ replicate (d - 5w) none) ++ mkA :: …`
+（`layOf6_eq_shape`），前缀长度 = `5w + (d - 5w) = d`（`layOf6_prefix_length`）。
+即**第一个 `mkA` 在绝对下标 `d`**。
+
+而 `copySpan6n` 从下标 0 起步、向右 `d` 格写目标（`copyD` 的两个写目标状态 `2+d` / `2+2d`）；
+在写目标状态踩到 `mkA` 时，按 `copySpan6n_anchor_iff`，锚**不存活**（写成 `f6 _`）。
+
+⇒ 「从下标 0 就地跑 `copySpan6n`、期望第一个 `mkA` 存活」在几何上**不可能**：
+它的写目标恰好落在锚格上。这正是 L70 §5「没做 1」里「需追踪锚位置穿过 `run`」的实质，
+也是 L68 §2.3 第 4/5 条预料的缺口（要加隔离区搬运或参数化改写）。 -/
+
+/-- `ent6b` 的长度 = `5w`。 -/
+theorem ent6b_length (w : ℕ) (e : Ent) (hif : EntFits w e) (hw : 1 ≤ w) :
+    (ent6b w e).length = 5 * w := by
+  unfold ent6b
+  rw [List.length_map, List.length_map, ent5_length w e hif hw]
+
+/-- **★ 第一个锚的绝对下标**：`ent6b ++ 间隙` 的长度恰为 `d`，其后紧跟 `mkA`。 -/
+theorem layOf6_prefix_length (w d : ℕ) (e : Ent) (L R : List (Option Bool))
+    (hif : EntFits w e) (hw : 1 ≤ w) (hd : 5 * w ≤ d) :
+    (ent6b w e ++ List.replicate (d - 5 * w) (f6 none)).length = d := by
+  rw [List.length_append, ent6b_length w e hif hw, List.length_replicate]
+  omega
+
+/-- `mkB ≠ mkA`。 -/
+theorem mkB_ne_mkA : mkB ≠ mkA := by
+  intro h
+  have := congrArg Fin.val h
+  simp [mkA, mkB] at this
+
+/-- 无 `mkA` 的带子计数为 0。 -/
+theorem cntA6_eq_zero_of (t : List Sym6) (h : ∀ x ∈ t, x ≠ mkA) : cntA6 t = 0 := by
+  induction t with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [cntA6_cons, if_neg (h x (List.mem_cons_self ..)),
+      ih (fun y hy => h y (List.mem_cons_of_mem _ hy)), Nat.zero_add]
+
+/-- `X ++ mkA :: Y` 的计数：`X` 无 `mkA` ⇒ `1 + cntA6 Y`。 -/
+theorem cntA6_append_mkA_zero (X Y : List Sym6) (hX : ∀ x ∈ X, x ≠ mkA) :
+    cntA6 (X ++ mkA :: Y) = 1 + cntA6 Y := by
+  rw [cntA6_append, cntA6_eq_zero_of X hX, cntA6_cons, if_pos rfl, Nat.zero_add]
+
+/-- `X ++ mkB :: Y` 的计数：`X` 无 `mkA` ⇒ `cntA6 Y`。 -/
+theorem cntA6_append_mkB_zero (X Y : List Sym6) (hX : ∀ x ∈ X, x ≠ mkA) :
+    cntA6 (X ++ mkB :: Y) = cntA6 Y := by
+  rw [cntA6_append, cntA6_eq_zero_of X hX, cntA6_cons, if_neg mkB_ne_mkA]
+  omega
+
+/-- **布局恰有两个 `mkA`**（段界上的两个）。这给「锚存活」一个可数的目标：跑完后仍是 2。 -/
+theorem cntA6_layOf6 (w d : ℕ) (e : Ent) (L R : List (Option Bool)) :
+    cntA6 (layOf6 w d e L R) = 2 := by
+  rw [layOf6_eq_shape]
+  have hP : ∀ x ∈ (ent6b w e ++ List.replicate (d - 5 * w) (f6 none)), x ≠ mkA := by
+    intro x hx
+    rw [List.mem_append] at hx
+    rcases hx with hx | hx
+    · exact ent6b_no_mkA w e x hx
+    · exact replicate_f6none_no_mkA _ x hx
+  rw [cntA6_append_mkA_zero _ _ hP,
+    cntA6_append_mkA_zero (ent6b w e) _ (ent6b_no_mkA w e),
+    cntA6_append_mkB_zero (R.map f6) _ (map_f6_no_mkA R),
+    cntA6_append_mkB_zero (L.map f6) _ (map_f6_no_mkA L), cntA6_nil]
+
+/-! ## §5 `K6` 账：重新定基不改状态数/步数
+
+`copySpan6n` 与 `copySpan6` 控制流逐字相同（§1 的投影同态 + L70 的像相等），
+`copyD6` 只改「写什么」不改「转哪个状态」；`mkB` 判据不改步数。
+⇒ `K6b ≤ 11d + 23` 原样成立。本段只引用 L70 的 `K6_rebase_unchanged`，给出最终账。 -/
+
+/-- `K6` 最终账（**不变**）：`K6b k w d ≤ 11d + 23`（`k,w ≤ d`）。 -/
+theorem K6_final (k w d : ℕ) (hk : k ≤ d) (hw : w ≤ d) :
+    K6b k w d ≤ 11 * d + 23 :=
+  K6_rebase_unchanged k w d hk hw
+
 end UnivStep6Full
 end PvsNP
