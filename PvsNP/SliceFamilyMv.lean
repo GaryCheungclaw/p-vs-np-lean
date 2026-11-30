@@ -1308,5 +1308,36 @@ theorem mv_copy (i n P : ℕ) (L : List (Option Bool)) :
       TM.run_add, e1, e2]
     simp [List.replicate_succ, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
 
+
+/-- 整段抄写（从积区 `P` 格起，b 段 `b` 格全抄）：`copyCost b P` 步，`14 → 8`。 -/
+theorem mv_copy_all (b P : ℕ) (L : List (Option Bool)) :
+    mvTM.run (copyCost b P)
+      ⟨(14 : Fin Kmv), L, zz, List.replicate b oo ++ zz :: List.replicate P oo⟩
+      = ⟨(8 : Fin Kmv), L, zz, List.replicate b oo ++ zz :: List.replicate (P + b) oo⟩ := by
+  rcases b with _ | b'
+  · -- b = 0：`copyCost 0 P = 5`
+    simp only [List.replicate_zero, List.nil_append]
+    have h := mv_copy 0 0 P L
+    simpa [copyCost, copyLoop, Nat.mul_zero] using h
+  · have h1 : mvTM.run (2 * b' + 2 * P + 12)
+        ⟨(14 : Fin Kmv), L, zz, oo :: List.replicate b' oo ++ zz :: List.replicate P oo⟩
+        = ⟨(14 : Fin Kmv), L, zz,
+            none :: List.replicate b' oo ++ zz :: List.replicate (P + 1) oo⟩ := by
+      have h := mv_iter 0 b' P L
+      simpa [List.cons_append] using h
+    have h2 : mvTM.run (copyLoop 1 b' (P + 1))
+        ⟨(14 : Fin Kmv), L, zz,
+          none :: List.replicate b' oo ++ zz :: List.replicate (P + 1) oo⟩
+        = ⟨(8 : Fin Kmv), L, zz,
+            List.replicate (1 + b') oo ++ zz :: List.replicate (P + 1 + b') oo⟩ := by
+      have h := mv_copy 1 b' (P + 1) L
+      simpa [List.cons_append, List.replicate_one] using h
+    rw [show List.replicate (b' + 1) (oo : Option Bool) = oo :: List.replicate b' oo by
+        simp [List.replicate_succ]]
+    rw [show copyCost (b' + 1) P = (2 * b' + 2 * P + 12) + copyLoop 1 b' (P + 1) by
+          simp [copyCost],
+      TM.run_add, h1, h2]
+    simp [List.replicate_succ, List.cons_append, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
+
 end SliceFamilyMv
 end PvsNP
