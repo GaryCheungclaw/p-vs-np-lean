@@ -128,5 +128,85 @@ theorem hbrW_eq_rejLang {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
   simp only [Set.mem_ofPred_eq]
   exact (h y.length y rfl).symm
 
+/-! ## §2 硬化障碍：这个接口到底能不能由 `OracleP` 现成给出？
+
+三条机器核算的事实（都是**无条件**、`Fin` 基数色）。
+
+### 2(a) 单个 `B` 服务不了 `OracleP A` 的所有 `W`
+
+`SliceFamilyHbr.hbr_unsat` 原样：若 `B` 与 `W` 无关，则 `hbrW` 对两个不同语言同时成立
+就矛盾（`W = Set.univ` 与 `W = ∅` 都在 `OracleP A`）。⇒ **`Bof` 必须随 `W` 变**。 -/
+
+/-- **单个 `B` 不行**：`B` 与 `W` 无关时，`hbrW` 对全部 `W ∈ OracleP A` 恒假。 -/
+theorem no_single_B_for_all_W {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (A : List Bool → Bool) :
+    ¬ (∀ W : Language, W ∈ OracleP A → ∀ (m : ℕ) (y : List Bool), y.length = m →
+        (SliceFamilyLang.RejB B y ↔ y ∈ W)) :=
+  SliceFamilyHbr.hbr_unsat B A
+
+/-! ### 2(b) 字母表：`RejB` 要 `Option Bool`（3 符号），`OracleP` 的判定机是 `Fin m`（任意）
+
+`OracleP A` 的定义里判定机是 `OTM (Fin k) (Fin m)`，`m` 任意；`RejB` 只收
+`TM Qb (Option Bool)`。`Option Bool` 只有 3 个符号，所以 `Fin m ↪ Option Bool`
+要求 `m ≤ 3`。`m ≥ 4` 时**连类型都对不上**——`swapHalt (M 的底层机)` 根本不能
+被当成 `RejB` 的 `B`。这是「取判定机 `swapHalt`」这条路的第一道硬墙。 -/
+
+/-- `Option Bool` 恰好 3 个符号。 -/
+theorem card_optionBool : Fintype.card (Option Bool) = 3 := by
+  decide
+
+/-- **没有 `Fin m ↪ Option Bool`（`m ≥ 4`）**：基数不够。 -/
+theorem no_inj_fin_optionBool {m : ℕ} (hm : 4 ≤ m) :
+    ¬ ∃ e : Fin m → Option Bool, Function.Injective e := by
+  rintro ⟨e, he⟩
+  have h1 : Fintype.card (Fin m) ≤ Fintype.card (Option Bool) :=
+    Fintype.card_le_of_injective e he
+  simp only [Fintype.card_fin, card_optionBool] at h1
+  omega
+
+/-- 等价地说：`m ≥ 4` 的 `TM Qb (Fin m)` 不能经 `mapSym` 无损搬到 `Option Bool` 上。 -/
+theorem no_mapSym_to_optionBool {m : ℕ} (hm : 4 ≤ m) (Γ' : Type) (e : Fin m → Option Bool) :
+    ¬ Function.Injective e := by
+  intro he
+  exact no_inj_fin_optionBool hm ⟨e, he⟩
+
+/-! ### 2(c) oracle 跑动 vs plain 跑动
+
+`ODecidesInTime M A W` 说的是 **`M.orun A`（带 oracle）**；`RejB` 用的是 **`B.run`（无 oracle）**。
+`RejB` 的签名里根本没有 `A`，所以 `{y | RejB B y}` 与 `A` 无关。
+⇒ 「`ODecidesInTime M A W` ⇒ `hbrW (M.toTM.swapOut) W`」**只有在 `M` 不查 oracle
+时才成立**，而「不查 oracle」不是 `ODecidesInTime` 能保证的（这正是相对化本身的内容）。
+这条不做机器否证（要证「存在 `M`」就得量化到不可计算语言），
+只在 `NOTES_L95_SELW.md` 里把 `hbrW_swapOut_iff` 的内容摊到位。 -/
+
+/-- **明文收口**：`RejB` 对 `A` 完全无感（签名里就没 `A`），所以能填 `hbrW` 的 `W`
+只能是**纯 `TM` 可拒**的 `{y | RejB B y}`（`hbrW_eq_rejLang`）。 -/
+theorem hbrW_is_plain_language {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
+    (W : Language)
+    (h : ∀ (m : ℕ) (y : List Bool), y.length = m →
+      (SliceFamilyLang.RejB B y ↔ y ∈ W)) :
+    W = { y : List Bool | SliceFamilyLang.RejB B y } :=
+  hbrW_eq_rejLang B W h
+
+/-! ## §4 `selW` 必须依赖 `W`（否则接 L93 即不可满足）
+
+若 `Bof` 与 `W` 无关（`Bof := fun _ => Bconst`），则 `selW` 退化成 `fun _ q => sel0 q`
+（`sel0 q := sliceMachineForAllD Bconst … D q`），而 L93 已证这种形状**恒假**
+（`sliceFamilyCorrect_const_unsat`）。这正是「`sel` 必须真的依赖 `W`」的机器核算版。 -/
+
+/-- **`Bof` 与 `W` 无关 ⇒ `selW` 版 `SliceFamilyCorrect` 不可满足**（逐字接 L93）。 -/
+theorem selW_const_unsat {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (Bconst : TM Qb (Option Bool)) (l : List ℕ)
+    (Hof : List ℕ → TM QH (Option Bool)) (CT : TM QCT (Option Bool))
+    (D : ℕ[X] → ℕ) (A : List Bool → Bool) :
+    ¬ SliceFamilyCorrect A (selW (fun _ => Bconst) l Hof CT D) := by
+  have hfun : selW (fun _ => Bconst) l Hof CT D
+      = (fun (_ : Language) (q : ℕ[X]) =>
+          SliceFamilyPerQ.sliceMachineForAllD Bconst l Hof CT D q) := rfl
+  rw [hfun]
+  exact AuditVacuity.sliceFamilyCorrect_const_unsat A
+    (SliceFamilyPerQ.sliceMachineForAllD Bconst l Hof CT D)
+
 end SliceFamilySelW
 end PvsNP
