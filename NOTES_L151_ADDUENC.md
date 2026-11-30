@@ -1,7 +1,7 @@
 # L151 · `addU` 抬到块编码带上（`mulRound` 的另一半零件）
 
 **结论**：`addU` 已抬上块编码带，**`hhalt` 零前提消掉**（终点法，未做相位封闭）。
-`PvsNP/MulVarAddEnc.lean`（247 行）`lake env lean` **EXIT=0**，
+`PvsNP/MulVarAddEnc.lean`（235 行）`lake env lean` **EXIT=0**，
 公理 ⊆ `{propext, Quot.sound}`（`#print axioms` 逐条核过），零 sorry / 零 admit。
 
 ## 1. 交付
