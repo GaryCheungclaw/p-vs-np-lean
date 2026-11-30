@@ -303,5 +303,95 @@ theorem shiftFill6_tape (s : Sym6) (b : Sym4) (bs rest p0 : List Sym4) (hb : b �
   rw [shiftFill6_run s b bs rest p0 hb hbs]
   simp [PvsNP.UnivFinS4.tapeOf]
 
+/-! ## §3 导航：沿右走 `3d+5` 步到下一表项（Cfg 级） -/
+
+/-- 纯右走计数器机（`fillR` 去掉写步）：状态 = 剩余步数，`q = 0` 停机。 -/
+def walkR : TM ℕ Sym6 where
+  start := 1
+  accept := 0
+  reject := 0
+  blank := f6 (none : Option Bool)
+  inp := fun _ => f6 (none : Option Bool)
+  δ := fun q a => (q - 1, a, Dir.right)
+
+theorem walkR_step (q : ℕ) (h0 : q ≠ 0) (l : List Sym6) (h : Sym6) (r : List Sym6) :
+    walkR.step ⟨q, l, h, r⟩
+      = ⟨q - 1, h :: l, r.headD (f6 (none : Option Bool)), r.tailD []⟩ := by
+  have hnh : ¬ walkR.halted ⟨q, l, h, r⟩ := by
+    simp [TM.halted, walkR, h0]
+  simp only [TM.step, if_neg hnh]
+  cases r with
+  | nil => simp [TM.move, walkR]
+  | cons c r' => simp [TM.move, walkR, List.headD_cons, List.tailD_cons]
+
+/-- **右走 `|k|+1` 格**：头落在 `k` 之后的 `x` 上，`k` 全进左上下文。 -/
+theorem walkR_walk (k : List Sym6) (x h : Sym6) (l rest : List Sym6) :
+    walkR.run (k.length + 1) ⟨k.length + 1, l, h, k ++ (x :: rest)⟩
+      = ⟨0, k.reverse ++ h :: l, x, rest⟩ := by
+  induction k generalizing l h with
+  | nil =>
+    show walkR.step ⟨1, l, h, x :: rest⟩ = _
+    rw [walkR_step 1 (by omega) l h (x :: rest)]
+    simp
+  | cons c ks ih =>
+    rw [show (c :: ks).length + 1 = (ks.length + 1) + 1 from by rw [List.length_cons]]
+    show walkR.run (ks.length + 1)
+        (walkR.step ⟨ks.length + 2, l, h, c :: (ks ++ (x :: rest))⟩) = _
+    rw [walkR_step (ks.length + 2) (by omega) l h (c :: (ks ++ (x :: rest)))]
+    simp only [List.tailD_cons, List.headD_cons]
+    rw [show ks.length + 2 - 1 = ks.length + 1 from by omega]
+    rw [ih (l := h :: l) (h := c)]
+    simp [List.reverse_cons]
+
+/-- **导航入口账（`3d+5` 步）**：从 `3d+4` 格填充区左端起，`3d+5` 步落在下一表项首格 `x`。 -/
+theorem walkR_three_d_five (d : ℕ) (x h : Sym6) (l rest : List Sym6) :
+    walkR.run (3 * d + 5)
+        ⟨3 * d + 5, l, h,
+          List.replicate (3 * d + 4) (f6 (none : Option Bool)) ++ (x :: rest)⟩
+      = ⟨0, (List.replicate (3 * d + 4) (f6 (none : Option Bool))).reverse ++ h :: l,
+          x, rest⟩ := by
+  rw [show 3 * d + 5 = (List.replicate (3 * d + 4) (f6 (none : Option Bool))).length + 1 from by
+    rw [List.length_replicate]]
+  exact walkR_walk _ x h l rest
+
+/-! ## §4 多锚回绕（右锚 `mkA` + 两个 `mkB`，与 `fillR`/`fillL` 同模板）
+
+左锚回绕 = L88 的 `deltaEngine6_restore_left_anchor`（`fillL mkA`，增量 `3w+2`）。
+其余三处（右锚 `mkA`、`R` 前 `mkB`、`L` 后 `mkB`）**同模板**：沿走到目标格、写锚符号、
+头停在锚上。下述三定理是 `fillR_run`/`fillL_run` 的**直接实例化**（零新机、零新证）：
+布局组装时把 `k` 换成对应段长即可。 -/
+
+/-- **右锚 `mkA`**：沿右走 `|k|` 格、写回 `mkA`。 -/
+theorem restore_right_mkA (k : List Sym6) (x h : Sym6) (l rest : List Sym6) :
+    (fillR mkA).run (k.length + 2) ⟨k.length + 2, l, h, k ++ (x :: rest)⟩
+      = ⟨0, k.reverse ++ h :: l, mkA, rest⟩ :=
+  fillR_run mkA k x h l rest
+
+/-- **右锚 `mkA`（`tapeOf` 版）**：落点 = `l.reverse ++ h :: k ++ mkA :: rest`。 -/
+theorem restore_right_mkA_tape (k : List Sym6) (x h : Sym6) (l rest : List Sym6) :
+    PvsNP.UnivFinS4.tapeOf
+        ((fillR mkA).run (k.length + 2) ⟨k.length + 2, l, h, k ++ (x :: rest)⟩)
+      = l.reverse ++ h :: (k ++ mkA :: rest) := by
+  rw [restore_right_mkA]
+  simp [PvsNP.UnivFinS4.tapeOf]
+
+/-- **`R` 前 `mkB`**：沿右走 `|k|` 格、写回 `mkB`。 -/
+theorem restore_right_mkB (k : List Sym6) (x h : Sym6) (l rest : List Sym6) :
+    (fillR mkB).run (k.length + 2) ⟨k.length + 2, l, h, k ++ (x :: rest)⟩
+      = ⟨0, k.reverse ++ h :: l, mkB, rest⟩ :=
+  fillR_run mkB k x h l rest
+
+/-- **`L` 后 `mkB`**：沿左走 `|k|` 格、写回 `mkB`（`fillL`，与 L88 左锚同模板）。 -/
+theorem restore_left_mkB (k : List Sym6) (x h : Sym6) (pre' r : List Sym6) :
+    (fillL mkB).run (k.length + 2) ⟨k.length + 2, k ++ (x :: pre'), h, r⟩
+      = ⟨0, pre', mkB, k.reverse ++ h :: r⟩ :=
+  fillL_run mkB k x h pre' r
+
+/-- **左锚 `mkA`**：同样模板（L88 的 `deltaEngine6_restore_left_anchor` 的抽象形态）。 -/
+theorem restore_left_mkA (k : List Sym6) (x h : Sym6) (pre' r : List Sym6) :
+    (fillL mkA).run (k.length + 2) ⟨k.length + 2, k ++ (x :: pre'), h, r⟩
+      = ⟨0, pre', mkA, k.reverse ++ h :: r⟩ :=
+  fillL_run mkA k x h pre' r
+
 end UnivShiftCfg
 end PvsNP
