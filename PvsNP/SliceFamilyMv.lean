@@ -125,7 +125,7 @@ theorem mem_replicate_none {n : ℕ} {g : Option Bool}
 ```
  0 起步：离开最左 Z                     (1,g,R)
  1 右行 1^a 到分隔 Z                    oo→(1,oo,R) else→(3,g,S)
- 2 吃完 a 令牌后（头在分隔 Z）进 b 段  (16,g,R)
+ 2 （闲置，不可达）
  3 进入 b 段                            (4,g,R)
  4 右行 1^b 到空白                      oo→(4,oo,R) else→(5,g,S)
  5 写闸 Z 并左一步                     (6,zz,L)
@@ -136,17 +136,17 @@ theorem mem_replicate_none {n : ℕ} {g : Option Bool}
 10 stA1b：落在 a 段首（oo）或最左 Z      oo→(11,oo,L) ; zz⇒(7,zz,S) a=0 支
 11 stA2：左看一格（判「还剩≥2 个」）     oo→(12,oo,R) ; 否则⇒(26,g,S) 收尾
 12 stA3：右一步回到最右 a 令牌           (13,g,R)
-13 stA4：吃掉最右 a 令牌                oo→(2,none,R)
+13 stA4：吃掉最右 a 令牌                oo→(14,none,R)  [头落分隔 Z]
 14 （闲置）
 15 stC1：右行 none                       none→(15,none,R) else→(16,g,S)
 16 stC1b：吃 b 格                        oo→(17,none,R) ; zz⇒(24,zz,S) 读空
 17 stC2：右行 1^a… 即余下 b 格+闸        oo→(17,oo,R) else→(18,g,S)
 18 stC2b：跨闸                          (19,g,R)
 19 stC3：右行积区 1^P 到空白             oo→(19,oo,R) else→(20,g,S)
-20 stC3b：写积格 1                       (21,oo,R)
+20 stC3b：写积格 1（不动）               (21,oo,S)
 21 stC4：左行积区到闸                    oo→(21,oo,L) else→(22,g,S)
 22 stC4b：左一步                        (23,g,L)
-23 stC5：左行到分隔 Z（逐格不限符号）    zz→(15,zz,R) else→(23,g,L)
+23 stC5：左行到分隔 Z（逐格不限符号）    zz⇒(14,zz,S) else→(23,g,L)
 24 stGate：左一步                        (25,g,L)
 25 stR1：恢复 b 段 none→1               none→(25,oo,L) else→(8,g,S)
 26 E0：左行恢复 a 段（none/1→1，止于最左 Z）  zz→(28,zz,S) else→(26,oo,L)
@@ -184,7 +184,7 @@ def mvTM : TM (Fin Kmv) (Option Bool) where
   δ := fun q g =>
     if q = 0 then (1, g, Dir.right)
     else if q = 1 then (if g = oo then (1, oo, Dir.right) else (3, g, Dir.stay))
-    else if q = 2 then (16, g, Dir.right)
+    else if q = 2 then (if g = none then (2, none, Dir.right) else (14, g, Dir.stay))
     else if q = 3 then (4, g, Dir.right)
     else if q = 4 then (if g = oo then (4, oo, Dir.right) else (5, g, Dir.stay))
     else if q = 5 then (6, zz, Dir.left)
@@ -192,37 +192,37 @@ def mvTM : TM (Fin Kmv) (Option Bool) where
     else if q = 7 then (39, g, Dir.right)
     else if q = 8 then (9, g, Dir.left)
     else if q = 9 then (if g = none then (9, none, Dir.left) else (10, g, Dir.stay))
-    else if q = 10 then (if g = oo then (11, oo, Dir.left) else (7, g, Dir.stay))
+    else if q = 10 then (if g = oo then (11, oo, Dir.left) else (7, zz, Dir.stay))
     else if q = 11 then (if g = oo then (12, oo, Dir.right) else (26, g, Dir.stay))
-    else if q = 12 then (13, g, Dir.right)
-    else if q = 13 then (if g = oo then (2, none, Dir.right) else (26, g, Dir.stay))
+    else if q = 12 then (if g = oo then (2, none, Dir.right) else (26, g, Dir.stay))
+    else if q = 13 then (13, g, Dir.stay)
     else if q = 14 then (15, g, Dir.right)
     else if q = 15 then (if g = none then (15, none, Dir.right) else (16, g, Dir.stay))
     else if q = 16 then (if g = oo then (17, none, Dir.right) else (24, zz, Dir.stay))
     else if q = 17 then (if g = oo then (17, oo, Dir.right) else (18, g, Dir.stay))
     else if q = 18 then (19, g, Dir.right)
     else if q = 19 then (if g = oo then (19, oo, Dir.right) else (20, g, Dir.stay))
-    else if q = 20 then (21, oo, Dir.right)
+    else if q = 20 then (21, oo, Dir.stay)
     else if q = 21 then (if g = oo then (21, oo, Dir.left) else (22, g, Dir.stay))
     else if q = 22 then (23, g, Dir.left)
-    else if q = 23 then (if g = zz then (15, zz, Dir.right) else (23, g, Dir.left))
+    else if q = 23 then (if g = zz then (14, zz, Dir.stay) else (23, g, Dir.left))
     else if q = 24 then (25, g, Dir.left)
     else if q = 25 then (if g = none then (25, oo, Dir.left) else (8, g, Dir.stay))
-    else if q = 26 then (if g = zz then (28, zz, Dir.stay) else (26, oo, Dir.left))
-    else if q = 27 then (if g = none then (27, oo, Dir.left) else (28, g, Dir.stay))
+    else if q = 26 then (27, g, Dir.right)
+    else if q = 27 then (if g = zz then (28, zz, Dir.stay) else (27, oo, Dir.right))
     else if q = 28 then (29, g, Dir.right)
     else if q = 29 then (if g = oo then (29, oo, Dir.right) else (30, g, Dir.stay))
-    else if q = 30 then (31, g, Dir.right)
+    else if q = 30 then (31, oo, Dir.right)
     else if q = 31 then (if g = oo then (31, oo, Dir.right) else (32, g, Dir.stay))
-    else if q = 32 then (33, oo, Dir.right)
-    else if q = 33 then (if g = oo then (33, oo, Dir.right) else (34, g, Dir.stay))
-    else if q = 34 then (35, g, Dir.left)
-    else if q = 35 then (36, none, Dir.left)
-    else if q = 36 then (if g = oo then (36, oo, Dir.left) else (37, g, Dir.stay))
-    else if q = 37 then (38, g, Dir.left)
-    else if q = 38 then (if g = oo then (38, oo, Dir.left) else (44, g, Dir.stay))
+    else if q = 32 then (33, g, Dir.left)
+    else if q = 33 then (34, none, Dir.left)
+    else if q = 34 then (if g = oo then (34, oo, Dir.left) else (35, g, Dir.stay))
+    else if q = 35 then (36, g, Dir.left)
+    else if q = 36 then (if g = oo then (36, oo, Dir.left) else (44, g, Dir.stay))
+    else if q = 37 then (37, g, Dir.stay)
+    else if q = 38 then (38, g, Dir.stay)
     else if q = 39 then (40, g, Dir.right)
-    else if q = 40 then (if g = oo then (40, none, Dir.right) else (41, g, Dir.stay))
+    else if q = 40 then (if g = oo then (40, none, Dir.right) else (41, none, Dir.stay))
     else if q = 41 then (42, g, Dir.left)
     else if q = 42 then (if g = none then (42, none, Dir.left) else (43, g, Dir.stay))
     else if q = 43 then (44, g, Dir.left)
@@ -237,24 +237,23 @@ theorem mvTM_δ0 (g : Option Bool) : mvTM.δ 0 g = (1, g, Dir.right) := by simp 
 
 theorem mvTM_δ1_oo : mvTM.δ 1 oo = (1, oo, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ1_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 1 g = (3, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ1_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 1 g = (3, g, Dir.stay) := by simp [mvTM, hg]
 
-theorem mvTM_δ2 (g : Option Bool) : mvTM.δ 2 g = (16, g, Dir.right) := by simp [mvTM]
+theorem mvTM_δ2_none : mvTM.δ 2 none = (2, none, Dir.right) := by simp [mvTM]
+
+theorem mvTM_δ2_ne {g : Option Bool} (hg : g ≠ none) : mvTM.δ 2 g = (14, g, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ3 (g : Option Bool) : mvTM.δ 3 g = (4, g, Dir.right) := by simp [mvTM]
 
 theorem mvTM_δ4_oo : mvTM.δ 4 oo = (4, oo, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ4_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 4 g = (5, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ4_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 4 g = (5, g, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ5 (g : Option Bool) : mvTM.δ 5 g = (6, zz, Dir.left) := by simp [mvTM]
 
 theorem mvTM_δ6_oo : mvTM.δ 6 oo = (6, oo, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ6_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 6 g = (8, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ6_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 6 g = (8, g, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ7 (g : Option Bool) : mvTM.δ 7 g = (39, g, Dir.right) := by simp [mvTM]
 
@@ -262,122 +261,107 @@ theorem mvTM_δ8 (g : Option Bool) : mvTM.δ 8 g = (9, g, Dir.left) := by simp [
 
 theorem mvTM_δ9_none : mvTM.δ 9 none = (9, none, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ9_ne {g : Option Bool} (hg : g ≠ none) : mvTM.δ 9 g = (10, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ9_ne {g : Option Bool} (hg : g ≠ none) : mvTM.δ 9 g = (10, g, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ10_oo : mvTM.δ 10 oo = (11, oo, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ10_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 10 g = (7, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ10_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 10 g = (7, zz, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ11_oo : mvTM.δ 11 oo = (12, oo, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ11_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 11 g = (26, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ11_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 11 g = (26, g, Dir.stay) := by simp [mvTM, hg]
 
-theorem mvTM_δ12 (g : Option Bool) : mvTM.δ 12 g = (13, g, Dir.right) := by simp [mvTM]
+theorem mvTM_δ12_oo : mvTM.δ 12 oo = (2, none, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ13_oo : mvTM.δ 13 oo = (2, none, Dir.right) := by simp [mvTM]
+theorem mvTM_δ12_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 12 g = (26, g, Dir.stay) := by simp [mvTM, hg]
+
+theorem mvTM_δ13 (g : Option Bool) : mvTM.δ 13 g = (13, g, Dir.stay) := by simp [mvTM]
 
 theorem mvTM_δ14 (g : Option Bool) : mvTM.δ 14 g = (15, g, Dir.right) := by simp [mvTM]
 
 theorem mvTM_δ15_none : mvTM.δ 15 none = (15, none, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ15_ne {g : Option Bool} (hg : g ≠ none) : mvTM.δ 15 g = (16, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ15_ne {g : Option Bool} (hg : g ≠ none) : mvTM.δ 15 g = (16, g, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ16_oo : mvTM.δ 16 oo = (17, none, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ16_zz : mvTM.δ 16 zz = (24, zz, Dir.stay) := by simp [mvTM]
+theorem mvTM_δ16_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 16 g = (24, zz, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ17_oo : mvTM.δ 17 oo = (17, oo, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ17_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 17 g = (18, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ17_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 17 g = (18, g, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ18 (g : Option Bool) : mvTM.δ 18 g = (19, g, Dir.right) := by simp [mvTM]
 
 theorem mvTM_δ19_oo : mvTM.δ 19 oo = (19, oo, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ19_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 19 g = (20, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ19_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 19 g = (20, g, Dir.stay) := by simp [mvTM, hg]
 
-theorem mvTM_δ20 (g : Option Bool) : mvTM.δ 20 g = (21, oo, Dir.right) := by simp [mvTM]
+theorem mvTM_δ20 (g : Option Bool) : mvTM.δ 20 g = (21, oo, Dir.stay) := by simp [mvTM]
 
 theorem mvTM_δ21_oo : mvTM.δ 21 oo = (21, oo, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ21_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 21 g = (22, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ21_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 21 g = (22, g, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ22 (g : Option Bool) : mvTM.δ 22 g = (23, g, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ23_zz : mvTM.δ 23 zz = (15, zz, Dir.right) := by simp [mvTM]
+theorem mvTM_δ23_zz : mvTM.δ 23 zz = (14, zz, Dir.stay) := by simp [mvTM]
 
-theorem mvTM_δ23_ne {g : Option Bool} (hg : g ≠ zz) : mvTM.δ 23 g = (23, g, Dir.left) := by
-  simp [mvTM, hg]
+theorem mvTM_δ23_ne {g : Option Bool} (hg : g ≠ zz) : mvTM.δ 23 g = (23, g, Dir.left) := by simp [mvTM, hg]
 
 theorem mvTM_δ24 (g : Option Bool) : mvTM.δ 24 g = (25, g, Dir.left) := by simp [mvTM]
 
 theorem mvTM_δ25_none : mvTM.δ 25 none = (25, oo, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ25_ne {g : Option Bool} (hg : g ≠ none) : mvTM.δ 25 g = (8, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ25_ne {g : Option Bool} (hg : g ≠ none) : mvTM.δ 25 g = (8, g, Dir.stay) := by simp [mvTM, hg]
 
-theorem mvTM_δ26_zz : mvTM.δ 26 zz = (28, zz, Dir.stay) := by simp [mvTM]
+theorem mvTM_δ26 (g : Option Bool) : mvTM.δ 26 g = (27, g, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ26_ne {g : Option Bool} (hg : g ≠ zz) : mvTM.δ 26 g = (26, oo, Dir.left) := by
-  simp [mvTM, hg]
+theorem mvTM_δ27_zz : mvTM.δ 27 zz = (28, zz, Dir.stay) := by simp [mvTM]
+
+theorem mvTM_δ27_ne {g : Option Bool} (hg : g ≠ zz) : mvTM.δ 27 g = (27, oo, Dir.right) := by simp [mvTM, hg]
 
 theorem mvTM_δ28 (g : Option Bool) : mvTM.δ 28 g = (29, g, Dir.right) := by simp [mvTM]
 
 theorem mvTM_δ29_oo : mvTM.δ 29 oo = (29, oo, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ29_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 29 g = (30, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ29_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 29 g = (30, g, Dir.stay) := by simp [mvTM, hg]
 
-theorem mvTM_δ30 (g : Option Bool) : mvTM.δ 30 g = (31, g, Dir.right) := by simp [mvTM]
+theorem mvTM_δ30 (g : Option Bool) : mvTM.δ 30 g = (31, oo, Dir.right) := by simp [mvTM]
 
 theorem mvTM_δ31_oo : mvTM.δ 31 oo = (31, oo, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ31_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 31 g = (32, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ31_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 31 g = (32, g, Dir.stay) := by simp [mvTM, hg]
 
-theorem mvTM_δ32 (g : Option Bool) : mvTM.δ 32 g = (33, oo, Dir.right) := by simp [mvTM]
+theorem mvTM_δ32 (g : Option Bool) : mvTM.δ 32 g = (33, g, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ33_oo : mvTM.δ 33 oo = (33, oo, Dir.right) := by simp [mvTM]
+theorem mvTM_δ33 (g : Option Bool) : mvTM.δ 33 g = (34, none, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ33_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 33 g = (34, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ34_oo : mvTM.δ 34 oo = (34, oo, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ34 (g : Option Bool) : mvTM.δ 34 g = (35, g, Dir.left) := by simp [mvTM]
+theorem mvTM_δ34_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 34 g = (35, g, Dir.stay) := by simp [mvTM, hg]
 
-theorem mvTM_δ35 (g : Option Bool) : mvTM.δ 35 g = (36, none, Dir.left) := by simp [mvTM]
+theorem mvTM_δ35 (g : Option Bool) : mvTM.δ 35 g = (36, g, Dir.left) := by simp [mvTM]
 
 theorem mvTM_δ36_oo : mvTM.δ 36 oo = (36, oo, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ36_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 36 g = (37, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ36_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 36 g = (44, g, Dir.stay) := by simp [mvTM, hg]
 
-theorem mvTM_δ37 (g : Option Bool) : mvTM.δ 37 g = (38, g, Dir.left) := by simp [mvTM]
+theorem mvTM_δ37 (g : Option Bool) : mvTM.δ 37 g = (37, g, Dir.stay) := by simp [mvTM]
 
-theorem mvTM_δ38_oo : mvTM.δ 38 oo = (38, oo, Dir.left) := by simp [mvTM]
-
-theorem mvTM_δ38_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 38 g = (44, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ38 (g : Option Bool) : mvTM.δ 38 g = (38, g, Dir.stay) := by simp [mvTM]
 
 theorem mvTM_δ39 (g : Option Bool) : mvTM.δ 39 g = (40, g, Dir.right) := by simp [mvTM]
 
 theorem mvTM_δ40_oo : mvTM.δ 40 oo = (40, none, Dir.right) := by simp [mvTM]
 
-theorem mvTM_δ40_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 40 g = (41, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ40_ne {g : Option Bool} (hg : g ≠ oo) : mvTM.δ 40 g = (41, none, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ41 (g : Option Bool) : mvTM.δ 41 g = (42, g, Dir.left) := by simp [mvTM]
 
 theorem mvTM_δ42_none : mvTM.δ 42 none = (42, none, Dir.left) := by simp [mvTM]
 
-theorem mvTM_δ42_ne {g : Option Bool} (hg : g ≠ none) : mvTM.δ 42 g = (43, g, Dir.stay) := by
-  simp [mvTM, hg]
+theorem mvTM_δ42_ne {g : Option Bool} (hg : g ≠ none) : mvTM.δ 42 g = (43, g, Dir.stay) := by simp [mvTM, hg]
 
 theorem mvTM_δ43 (g : Option Bool) : mvTM.δ 43 g = (44, g, Dir.left) := by simp [mvTM]
 
