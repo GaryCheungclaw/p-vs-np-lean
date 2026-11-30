@@ -211,6 +211,20 @@ theorem land_progress (pre : List Γ) (g : Γ) (R : List Γ) (s : Γ) (rest : Li
 /-- 纸带回读（`landTM` 的 `allCells`）。 -/
 def landCells {Q : Type} (c : Cfg Q Γ) : List Γ := c.left.reverse ++ (c.head :: c.right)
 
+/-- **全部展开完就停**：`▷` 右侧已无未展开符号（遇到 `⊥`）⇒ `\|pre\|+4` 步后进 `halt`（停机）。 -/
+theorem land_halt_done (pre : List Γ) (g : Γ) (R : List Γ) (rest : List Γ)
+    (hg : g ≠ mark) (hpre : ∀ x ∈ pre, x ≠ mark)
+    (hT : pre.reverse ++ (g :: R) = pad :: rest) :
+    (landTM mark pad).run (pre.length + 4) ⟨⟨LdPh.scan⟩, pre ++ [mark], g, R⟩
+      = ⟨⟨LdPh.halt⟩, [mark], pad, rest⟩ := by
+  rw [show pre.length + 4 = (pre.length + 1) + 3 from by omega]
+  rw [TM.run_add (M := landTM mark pad) (pre.length + 1) 3]
+  rw [land_scan_run (mark := mark) (pad := pad) pre g R hg hpre]
+  rw [hT]
+  rw [show (3 : ℕ) = 2 + 1 from rfl, TM.run_add (M := landTM mark pad) 2 1]
+  rw [land_scan_to_chk (mark := mark) (pad := pad) pad rest]
+  rw [land_run_one, land_step_chk_pad]
+
 /-- **扫描保纸带**：扫描前后纸带完全一致（只动头、不改符号）——摊销账的前提。 -/
 theorem land_scan_preserves (pre : List Γ) (g : Γ) (R : List Γ)
     (hg : g ≠ mark) (hpre : ∀ x ∈ pre, x ≠ mark) :
@@ -219,6 +233,17 @@ theorem land_scan_preserves (pre : List Γ) (g : Γ) (R : List Γ)
       = landCells ⟨(⟨LdPh.scan⟩ : LdSt), pre ++ [mark], g, R⟩ := by
   rw [land_scan_run (mark := mark) (pad := pad) pre g R hg hpre]
   simp [landCells, List.reverse_append, List.append_assoc]
+
+/-- **整轮不写纸带**：扫到 `▷` + 右移到下一符号后，纸带与出发时逐格相同（只是头位置变了）。
+—— 回扫/定位是纯白工，可放心计入摊销。 -/
+theorem land_round_preserves (pre : List Γ) (g : Γ) (R : List Γ) (s : Γ) (rest : List Γ)
+    (hg : g ≠ mark) (hpre : ∀ x ∈ pre, x ≠ mark)
+    (hT : pre.reverse ++ (g :: R) = s :: rest) :
+    landCells ((landTM mark pad).run (pre.length + 3)
+        ⟨⟨LdPh.scan⟩, pre ++ [mark], g, R⟩)
+      = landCells ⟨(⟨LdPh.scan⟩ : LdSt), pre ++ [mark], g, R⟩ := by
+  rw [land_reach_next (mark := mark) (pad := pad) pre g R s rest hg hpre hT]
+  simp [landCells, List.reverse_append, List.append_assoc, hT]
 
 /-- 每轮回扫步数摊销：`|pre|+2 ≤ 2·(|pre|+1)`。 -/
 theorem land_round_cost (pre : List Γ) : pre.length + 2 ≤ 2 * (pre.length + 1) := by
@@ -229,6 +254,9 @@ end Land
 #print axioms PvsNP.InterpBTranscribeFin4.land_scan_run
 #print axioms PvsNP.InterpBTranscribeFin4.land_reach_next
 #print axioms PvsNP.InterpBTranscribeFin4.land_scan_preserves
+#print axioms PvsNP.InterpBTranscribeFin4.land_progress
+#print axioms PvsNP.InterpBTranscribeFin4.land_halt_done
+#print axioms PvsNP.InterpBTranscribeFin4.land_round_preserves
 
 end InterpBTranscribeFin4
 end PvsNP

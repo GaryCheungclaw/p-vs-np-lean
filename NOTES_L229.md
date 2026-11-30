@@ -40,6 +40,8 @@ block(s1) block(s2) … block(sk)   ▷   s_{k+1} ⊥⊥⊥ s_{k+2} ⊥⊥⊥ �
 | `land_chk_pad` / `land_chk_other` | 该符号是 `⊥` ⇒ 停下（全部展开完）；否则进 `exp`（可继续干活） |
 | **`land_progress`** | **前进引理**：`\|pre\|+4` 步后头在 `s` 上、机在 `exp` 态**未停机**，剩余尾由 `s :: rest` 变 `rest` —— 长度严格减 1 |
 | `land_scan_preserves` | 扫描不改纸带（只动头）—— 摊销账的前提（回扫是白工但可计量） |
+| **`land_halt_done`** | `▷` 右侧不再有未展开符号（遇 `⊥`）⇒ `\|pre\|+4` 步后进 `halt`（停机） |
+| **`land_round_preserves`** | 一整轮（扫地标 + 右移到下一符号）纸带逐格不变，只是头移了 |
 | `land_round_cost` | `\|pre\|+2 ≤ 2(\|pre\|+1)`，每轮摊销 |
 
 ## 3. 步数总账（与 L226 兼容）
