@@ -327,8 +327,7 @@ theorem sliceFamilyCorrect_v2
             (EnumChain.chainTM B l.length)).init x)).state
             = ((frontTM (Hof (coeffsOf q)) CT).seq
                 (EnumChain.chainTM B l.length)).accept := by
-    intro q x h0
-    intro hcon
+    intro q x h0 hcon
     obtain ⟨T0, hT0⟩ := hcon
     exact PvsNP.SliceFamilyChain0.chainFront0_no_accept
       (PvsNP.SliceFamilyFront0.sliceChainFront_zero_hfront0 B l Hof CT hH hCT q)
