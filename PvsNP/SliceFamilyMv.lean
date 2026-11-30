@@ -1339,5 +1339,120 @@ theorem mv_copy_all (b P : ℕ) (L : List (Option Bool)) :
       TM.run_add, h1, h2]
     simp [List.replicate_succ, List.cons_append, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
 
+/-! ### 收尾段（`26`–`38`）
+
+入口形状（实测）：`⟨26, [], zz, 1 :: none^{a-1} ++ zz :: 1^b ++ zz :: 1^{(a-1)b}⟩`。
+本段：把 a 段还原成全 `1`（`27` 边走边写）→ 右行到 b 段后闸格写 `1`（`30`）→
+右行到积区尽头、抹掉最后一格（`33`）→ 左行回最左 `Z` 接受（`36`）。
+-/
+
+/-- `state 26`：右一步进 `state 27`。 -/
+theorem mv_s26 (L : List (Option Bool)) (h h' : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(26 : Fin Kmv), L, h, h' :: t⟩ = ⟨(27 : Fin Kmv), h :: L, h', t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 27`（头在 `1` 上）：右一步仍停在 `state 27`（该格仍是 `1`）。 -/
+theorem mv_s27o (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(27 : Fin Kmv), L, oo, h :: t⟩ = ⟨(27 : Fin Kmv), oo :: L, h, t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 27` 右行把 `none`（`i` 个）改写成 `1`，到闸 `Z` 进 `state 28`：`i + 2` 步。 -/
+theorem mv_w27 (i : ℕ) (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run (i + 2) ⟨(27 : Fin Kmv), L, none, List.replicate i none ++ zz :: R⟩
+      = ⟨(28 : Fin Kmv), List.replicate (i + 1) oo ++ L, zz, R⟩ := by
+  induction i generalizing L with
+  | zero =>
+    have h1 : mvTM.step ⟨(27 : Fin Kmv), L, none, zz :: R⟩
+        = ⟨(27 : Fin Kmv), oo :: L, zz, R⟩ := by
+      simp [TM.step, TM.halted, mvTM_δ27_ne (by decide : (none : Option Bool) ≠ zz), mvTM, TM.move]
+    have h2 : mvTM.step ⟨(27 : Fin Kmv), oo :: L, zz, R⟩
+        = ⟨(28 : Fin Kmv), oo :: L, zz, R⟩ := by
+      simp [TM.step, TM.halted, mvTM_δ27_zz, mvTM, TM.move]
+    simp only [List.replicate_zero, List.nil_append]
+    rw [show (0 : ℕ) + 2 = 1 + 1 by omega, TM.run_add, run_one, run_one, h1, h2]
+    simp [List.replicate_one]
+  | succ i ih =>
+    have h1 : mvTM.step ⟨(27 : Fin Kmv), L, none, List.replicate (i + 1) none ++ zz :: R⟩
+        = ⟨(27 : Fin Kmv), oo :: L, none, List.replicate i none ++ zz :: R⟩ := by
+      rw [List.replicate_succ, List.cons_append]
+      simp [TM.step, TM.halted, mvTM_δ27_ne (by decide : (none : Option Bool) ≠ zz), mvTM, TM.move]
+    rw [show (i + 1) + 2 = 1 + (i + 2) by omega, TM.run_add, run_one, h1, ih (oo :: L)]
+    rw [show List.replicate (i + 1 + 1) (oo : Option Bool) ++ L
+          = List.replicate (i + 1) oo ++ oo :: L by
+        rw [List.replicate_succ, List.cons_append, cons_replicate_append]]
+
+/-- `state 27`（`i = 0`：头已在闸 `Z` 上）：一步进 `state 28`。 -/
+theorem mv_s27z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(27 : Fin Kmv), L, zz, R⟩ = ⟨(28 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 28`：右一步进 `state 29`。 -/
+theorem mv_s28 (L : List (Option Bool)) (h h' : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(28 : Fin Kmv), L, h, h' :: t⟩ = ⟨(29 : Fin Kmv), h :: L, h', t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 29` 右行扫 b 段 `1`（`i` 个）到 `b` 格（`b ≠ 1`）进 `state 30`：`i + 2` 步。 -/
+theorem mv_w29 (i : ℕ) (L : List (Option Bool)) (b : Option Bool) (hb : b ≠ oo)
+    (R : List (Option Bool)) :
+    mvTM.run (i + 2) ⟨(29 : Fin Kmv), L, oo, List.replicate i oo ++ b :: R⟩
+      = ⟨(30 : Fin Kmv), List.replicate (i + 1) oo ++ L, b, R⟩ :=
+  run_walkRw (M := mvTM) (29 : Fin Kmv) (30 : Fin Kmv) oo oo
+    (by decide) (by decide) mvTM_δ29_oo (fun g hg => mvTM_δ29_ne hg) i L b R hb
+
+/-- `state 30`：在闸格写 `1`，右一步进 `state 31`。 -/
+theorem mv_s30 (L : List (Option Bool)) (h h' : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(30 : Fin Kmv), L, h, h' :: t⟩ = ⟨(31 : Fin Kmv), oo :: L, h', t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 31` 右行扫积区 `1`（`i` 个）到 `b` 格（`b ≠ 1`）进 `state 32`：`i + 2` 步。 -/
+theorem mv_w31 (i : ℕ) (L : List (Option Bool)) (b : Option Bool) (hb : b ≠ oo)
+    (R : List (Option Bool)) :
+    mvTM.run (i + 2) ⟨(31 : Fin Kmv), L, oo, List.replicate i oo ++ b :: R⟩
+      = ⟨(32 : Fin Kmv), List.replicate (i + 1) oo ++ L, b, R⟩ :=
+  run_walkRw (M := mvTM) (31 : Fin Kmv) (32 : Fin Kmv) oo oo
+    (by decide) (by decide) mvTM_δ31_oo (fun g hg => mvTM_δ31_ne hg) i L b R hb
+
+/-- `state 32`：左一步进 `state 33`。 -/
+theorem mv_s32 (h : Option Bool) (L : List (Option Bool)) (h' : Option Bool)
+    (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(32 : Fin Kmv), h :: L, h', R⟩ = ⟨(33 : Fin Kmv), L, h, h' :: R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 33`：把当前格抹成空白，左一步进 `state 34`。 -/
+theorem mv_s33 (h : Option Bool) (L : List (Option Bool)) (h' : Option Bool)
+    (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(33 : Fin Kmv), h :: L, h', R⟩ = ⟨(34 : Fin Kmv), L, h, none :: R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 34` 左行扫积区 `1`（`i` 个）到 `b` 格（`b ≠ 1`）进 `state 35`：`i + 2` 步。 -/
+theorem mv_w34 (i : ℕ) (b : Option Bool) (hb : b ≠ oo) (L' : List (Option Bool))
+    (R : List (Option Bool)) :
+    mvTM.run (i + 2) ⟨(34 : Fin Kmv), List.replicate i oo ++ b :: L', oo, R⟩
+      = ⟨(35 : Fin Kmv), L', b, List.replicate (i + 1) oo ++ R⟩ :=
+  run_walkLw (M := mvTM) (34 : Fin Kmv) (35 : Fin Kmv) oo oo
+    (by decide) (by decide) mvTM_δ34_oo (fun g hg => mvTM_δ34_ne hg) i L' b R hb
+
+/-- `state 35`：左一步进 `state 36`。 -/
+theorem mv_s35 (h : Option Bool) (L : List (Option Bool)) (h' : Option Bool)
+    (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(35 : Fin Kmv), h :: L, h', t⟩ = ⟨(36 : Fin Kmv), L, h, h' :: t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 36` 左行扫 a 段 `1`（`i` 个）到最左 `Z`，**接受**：`i + 2` 步。 -/
+theorem mv_w36 (i : ℕ) (b : Option Bool) (hb : b ≠ oo) (L' : List (Option Bool))
+    (R : List (Option Bool)) :
+    mvTM.run (i + 2) ⟨(36 : Fin Kmv), List.replicate i oo ++ b :: L', oo, R⟩
+      = ⟨(44 : Fin Kmv), L', b, List.replicate (i + 1) oo ++ R⟩ :=
+  run_walkLw (M := mvTM) (36 : Fin Kmv) (44 : Fin Kmv) oo oo
+    (by decide) (by decide) mvTM_δ36_oo (fun g hg => mvTM_δ36_ne hg) i L' b R hb
+
 end SliceFamilyMv
 end PvsNP
