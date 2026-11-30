@@ -137,6 +137,251 @@ theorem transport_enc_blocks (u v : List (Fin m)) :
       = (encCells (B := B) u ++ encCells (B := B) v).length :=
   transport_length _ _
 
+/-! ## §3 机检的带内扫：zipper 语义与空间账
+
+§1 的「推一格」在纸带上就是：**head 往右走一格，`head` 格被推进左侧段**。
+这与 `TM.move … Dir.right`（`TuringMachine.lean` 的 zipper 语义）**逐字相同**，
+所以这里是「真纸带」上的搬运，而不是抽象列表游戏。 -/
+
+section Sweep
+
+variable {Q Γ : Type}
+
+/-- **带内右扫一格**：右邻格成为新 head，旧 head 格并入左侧段。
+（`[]` 分支写 `blank` —— 这就是「向空白延伸」，也是空间唯一会涨的情形。） -/
+def sweepRight (blank : Γ) (c : Cfg Q Γ) : Cfg Q Γ :=
+  match c.right with
+  | [] => ⟨c.state, c.head :: c.left, blank, []⟩
+  | b :: r' => ⟨c.state, c.head :: c.left, b, r'⟩
+
+/-- 与库里的 `TM.move … Dir.right` **同一台机器同一动作**（一条 `rfl`）。 -/
+theorem sweepRight_eq_move (M : TM Q Γ) (c : Cfg Q Γ) :
+    sweepRight M.blank c = M.move c.state c.left c.head c.right Dir.right := by
+  rcases c with ⟨q, l, a, r⟩
+  cases r <;> rfl
+
+/-- **内部推进空间不变**（右邻非空）：`space` 逐字相等 —— 搬运不涨空间。 -/
+theorem sweepRight_space_interior {q : Q} {l : List Γ} {a b : Γ} {r' : List Γ} (blank : Γ) :
+    (sweepRight blank (⟨q, l, a, b :: r'⟩ : Cfg Q Γ)).space
+      = (⟨q, l, a, b :: r'⟩ : Cfg Q Γ).space := by
+  unfold sweepRight Cfg.space
+  simp only [List.length_cons]
+  omega
+
+/-- **每步空间最多 +1**（只有向空白延伸时取等号的另一边）。 -/
+theorem sweepRight_space_step (blank : Γ) (c : Cfg Q Γ) :
+    (sweepRight blank c).space ≤ c.space + 1 := by
+  rcases c with ⟨q, l, a, r⟩
+  cases r with
+  | nil => simp only [sweepRight, Cfg.space, List.length_cons, List.length_nil]; omega
+  | cons b r' =>
+      have h := sweepRight_space_interior (q := q) (l := l) (a := a) (b := b) (r' := r') blank
+      omega
+
+/-- 右邻非空时的空间不变（`Cfg` 一般形态）。 -/
+theorem sweepRight_space_of_ne (blank : Γ) (c : Cfg Q Γ) (h : c.right ≠ []) :
+    (sweepRight blank c).space = c.space := by
+  rcases c with ⟨q, l, a, r⟩
+  cases r with
+  | nil => exact absurd (rfl : (⟨q, l, a, []⟩ : Cfg Q Γ).right = []) h
+  | cons b r' => exact sweepRight_space_interior blank
+
+/-- **内容真的搬了**：每扫一格，左侧段多一个格子。 -/
+theorem sweepRight_left_length {q : Q} {l : List Γ} {a b : Γ} {r' : List Γ} (blank : Γ) :
+    (sweepRight blank (⟨q, l, a, b :: r'⟩ : Cfg Q Γ)).left.length = l.length + 1 := by
+  unfold sweepRight
+  simp only [List.length_cons]
+
+theorem sweepRight_left_length_of_ne (blank : Γ) (c : Cfg Q Γ) (h : c.right ≠ []) :
+    (sweepRight blank c).left.length = c.left.length + 1 := by
+  rcases c with ⟨q, l, a, r⟩
+  cases r with
+  | nil => exact absurd (rfl : (⟨q, l, a, []⟩ : Cfg Q Γ).right = []) h
+  | cons b r' => exact sweepRight_left_length blank
+
+/-- `n` 次右扫（每一步都是一次 `sweepRight`）。 -/
+def sweepRunR (blank : Γ) : ℕ → Cfg Q Γ → Cfg Q Γ
+  | 0, c => c
+  | n + 1, c => sweepRunR blank n (sweepRight blank c)
+
+/-- **空间账（一般）**：`n` 步右扫后，占格数 ≤ 原占格数 + `n`。 -/
+theorem sweepRunR_space_le (blank : Γ) (n : ℕ) (c : Cfg Q Γ) :
+    (sweepRunR blank n c).space ≤ c.space + n := by
+  induction n generalizing c with
+  | zero => simp [sweepRunR]
+  | succ n ih =>
+      have h1 : sweepRunR blank (n + 1) c = sweepRunR blank n (sweepRight blank c) := rfl
+      rw [h1]
+      have h2 := ih (sweepRight blank c)
+      have h3 := sweepRight_space_step blank c
+      omega
+
+/-- **空间账（带内，逐字不变）**：若每一步右邻都非空（扫的是已有格子、不碰空白），
+则 `n` 步后占格数**逐字不变** —— 这正是「搬运期间编码块数不变」。 -/
+theorem sweepRunR_space_eq (blank : Γ) (n : ℕ) (c : Cfg Q Γ)
+    (h : ∀ i < n, (sweepRunR blank i c).right ≠ []) :
+    (sweepRunR blank n c).space = c.space := by
+  induction n generalizing c with
+  | zero => rfl
+  | succ n ih =>
+      have h1 : sweepRunR blank (n + 1) c = sweepRunR blank n (sweepRight blank c) := rfl
+      rw [h1]
+      have hne : c.right ≠ [] := h 0 (Nat.succ_pos n)
+      have hshift : ∀ i < n, (sweepRunR blank i (sweepRight blank c)).right ≠ [] := by
+        intro i hi
+        have hi' := h (i + 1) (Nat.succ_lt_succ hi)
+        rwa [show sweepRunR blank (i + 1) c = sweepRunR blank i (sweepRight blank c) from rfl] at hi'
+      rw [ih (sweepRight blank c) hshift, sweepRight_space_of_ne blank c hne]
+
+/-- **搬运内容账**：`n` 步右扫后，左侧段恰好多 `n` 格（块数守恒的另一面）。 -/
+theorem sweepRunR_left_length (blank : Γ) (n : ℕ) (c : Cfg Q Γ)
+    (h : ∀ i < n, (sweepRunR blank i c).right ≠ []) :
+    (sweepRunR blank n c).left.length = c.left.length + n := by
+  induction n generalizing c with
+  | zero => simp [sweepRunR]
+  | succ n ih =>
+      have h1 : sweepRunR blank (n + 1) c = sweepRunR blank n (sweepRight blank c) := rfl
+      rw [h1]
+      have hne : c.right ≠ [] := h 0 (Nat.succ_pos n)
+      have hshift : ∀ i < n, (sweepRunR blank i (sweepRight blank c)).right ≠ [] := by
+        intro i hi
+        have hi' := h (i + 1) (Nat.succ_lt_succ hi)
+        rwa [show sweepRunR blank (i + 1) c = sweepRunR blank i (sweepRight blank c) from rfl] at hi'
+      rw [ih (sweepRight blank c) hshift, sweepRight_left_length_of_ne blank c hne]
+      omega
+
+end Sweep
+
+/-! ## §3b 一台**具体**的右扫机（`δ` 已给出，状态/字母表不新建）
+
+2b 点名要「这台机器」。最小的一台：状态 `Fin 3`（`0` 走子，`1/2` 是不可达的接受/拒绝标桩），
+`δ` 永远「保持状态、写回原符号、头右移」。它的单步**就是** §3 的 `sweepRight`，
+`n` 步就是 `sweepRunR`。⇒ 搬运原语不是空中楼阁，一台真 `TM` 已能执行它
+（双指针 / 区界相位留给 2d）。 -/
+
+section Machine
+
+variable {Q Γ : Type}
+
+/-- **右扫机**：状态 `0`、永远右移、不写符号。字母表 / 状态集直接用给定的 `Γ` / `Fin 3`，
+不新建类型。 -/
+def sweepTM (blank : Γ) (inp : Bool → Γ) : TM (Fin 3) Γ where
+  start := 0
+  accept := 1
+  reject := 2
+  blank := blank
+  inp := inp
+  δ := fun _ g => (0, g, Dir.right)
+
+theorem sweepTM_not_halted {blank : Γ} {inp : Bool → Γ} (c : Cfg (Fin 3) Γ)
+    (h : c.state = 0) : ¬ (sweepTM blank inp).halted c := by
+  have ha : (sweepTM blank inp).accept = (1 : Fin 3) := rfl
+  have hr : (sweepTM blank inp).reject = (2 : Fin 3) := rfl
+  rintro (h1 | h2)
+  · rw [h, ha] at h1; exact absurd h1 (by decide)
+  · rw [h, hr] at h2; exact absurd h2 (by decide)
+
+/-- 扫一步不改状态（两个分支都保留 `c.state`）。 -/
+theorem sweepRight_state (blank : Γ) (c : Cfg Q Γ) : (sweepRight blank c).state = c.state := by
+  rcases c with ⟨q, l, a, r⟩
+  cases r <;> rfl
+
+/-- **单步 = `sweepRight`**（在起始状态 `0` 上）。 -/
+theorem sweepTM_step {blank : Γ} {inp : Bool → Γ} (c : Cfg (Fin 3) Γ) (h : c.state = 0) :
+    (sweepTM blank inp).step c = sweepRight blank c := by
+  have hnh := sweepTM_not_halted (blank := blank) (inp := inp) c h
+  rw [TM.step, if_neg hnh]
+  simp only [sweepTM]
+  rcases c with ⟨q, l, a, r⟩
+  rw [show q = 0 from h]
+  cases r <;> rfl
+
+/-- **`n` 步 = `sweepRunR`**：真机器的运行轨迹就是 §3 的扫。 -/
+theorem sweepTM_run {blank : Γ} {inp : Bool → Γ} (n : ℕ) (c : Cfg (Fin 3) Γ)
+    (h : c.state = 0) :
+    (sweepTM blank inp).run n c = sweepRunR blank n c := by
+  induction n generalizing c with
+  | zero => rfl
+  | succ n ih =>
+      have hst : (sweepRight blank c).state = 0 := by rw [sweepRight_state, h]
+      rw [show (sweepTM blank inp).run (n + 1) c
+            = (sweepTM blank inp).run n ((sweepTM blank inp).step c) from rfl,
+          sweepTM_step c h, ih (sweepRight blank c) hst]
+      rfl
+
+end Machine
+
+/-! ## §4 汇总：段 2b 对 `InlineSimSpecB_weak` 的两条义务
+
+两条义务（2b 部分）：
+
+1. **空间**：模拟器的峰值空间 `= (n^d+d) + askCells + C`（布局 + 一次应答 + 常数交界），
+   由 `peak_space_poly_slack` 直接吸收成 `n^e + e`；搬运本身是**零空增**（§3 带内不变），
+   不额外加账。
+2. **行为**：搬运与解码交换（§2），所以「编码带上的搬运」解码回被模拟机配置后
+   与直接模拟一步一致；步数是 `|w| ≤ 2·(块数+1)`（§1）。
+
+⇒ 段 2d 只需要把这些语义层的搬运接进一台具体 `δ`，**空间与正确性不用再证**。 -/
+
+section Summary
+
+/-- **空间义务（2b）**：峰值空间界被 `peak_space_poly_slack` 吸收。
+`C` 是布局的交界/控制常数符号数（见 L173 §2 建议的 `B = 6`）。 -/
+theorem seg2b_space_budget (sA : SpaceDecider) (d C : ℕ) :
+    ∃ e : ℕ, ∀ n : ℕ, (n ^ d + d) + askCells sA (n ^ d + d) + C ≤ n ^ e + e :=
+  peak_space_poly_slack sA d C
+
+/-- **行为义务（2b）·块级**：解码交换 + 块数不变 + 步数界，三件一包。 -/
+theorem seg2b_block_obligations :
+    (∀ (m B : ℕ) (u v : List (Fin m)),
+        decCells (B := B) (transport (encCells (B := B) u) (encCells (B := B) v))
+          = some (transport u v))
+    ∧ (∀ {α : Type} (w s : List α), (transport w s).length = (w ++ s).length)
+    ∧ (∀ {α : Type} (w s : List α),
+        transportSteps w.length ≤ 2 * ((transport w s).length + 1)) :=
+  ⟨fun _ _ u v => decode_commutes_transport u v,
+   fun w s => transport_length w s,
+   fun w s => transportSteps_le w s⟩
+
+variable {Q Γ : Type}
+
+/-- **空间义务（2b）·机检**：扫 `n` 格，带内空间逐字不变；一般情形 ≤ `+n`。 -/
+theorem seg2b_sweep_obligations (blank : Γ) :
+    (∀ (n : ℕ) (c : Cfg Q Γ), (sweepRunR blank n c).space ≤ c.space + n)
+    ∧ (∀ (n : ℕ) (c : Cfg Q Γ),
+        (∀ i < n, (sweepRunR blank i c).right ≠ []) →
+          (sweepRunR blank n c).space = c.space)
+    ∧ (∀ (n : ℕ) (c : Cfg Q Γ),
+        (∀ i < n, (sweepRunR blank i c).right ≠ []) →
+          (sweepRunR blank n c).left.length = c.left.length + n) :=
+  ⟨fun n c => sweepRunR_space_le blank n c,
+   fun n c h => sweepRunR_space_eq blank n c h,
+   fun n c h => sweepRunR_left_length blank n c h⟩
+
+/-- **段 2b 的总交付（一处拿全）**：
+空间预算（`∃ e`）+ 块级三义务 + 机检扫的三条。
+段 2d 造 `δ` 时直接吃这一条，**不必重证**空间与解码。 -/
+theorem seg2b_summary (sA : SpaceDecider) (d C : ℕ) {Γ : Type} (blank : Γ) :
+    (∃ e : ℕ, ∀ n : ℕ, (n ^ d + d) + askCells sA (n ^ d + d) + C ≤ n ^ e + e)
+    ∧ (∀ (m B : ℕ) (u v : List (Fin m)),
+        decCells (B := B) (transport (encCells (B := B) u) (encCells (B := B) v))
+          = some (transport u v))
+    ∧ (∀ {α : Type} (w s : List α), (transport w s).length = (w ++ s).length)
+    ∧ (∀ {α : Type} (w s : List α),
+        transportSteps w.length ≤ 2 * ((transport w s).length + 1))
+    ∧ (∀ (n : ℕ) (c : Cfg ℕ Γ), (sweepRunR blank n c).space ≤ c.space + n)
+    ∧ (∀ (n : ℕ) (c : Cfg ℕ Γ),
+        (∀ i < n, (sweepRunR blank i c).right ≠ []) →
+          (sweepRunR blank n c).space = c.space) :=
+  ⟨seg2b_space_budget sA d C,
+   (seg2b_block_obligations).1,
+   (seg2b_block_obligations).2.1,
+   (seg2b_block_obligations).2.2,
+   fun n c => sweepRunR_space_le blank n c,
+   fun n c h => sweepRunR_space_eq blank n c h⟩
+
+end Summary
+
 end InterpBSeg2b
 end PvsNP
 
@@ -148,3 +393,15 @@ end PvsNP
 #print axioms PvsNP.InterpBSeg2b.decode_commutes_transport
 #print axioms PvsNP.InterpBSeg2b.decode_commutes_rot1
 #print axioms PvsNP.InterpBSeg2b.transport_enc_blocks
+#print axioms PvsNP.InterpBSeg2b.sweepRight_eq_move
+#print axioms PvsNP.InterpBSeg2b.sweepRight_space_interior
+#print axioms PvsNP.InterpBSeg2b.sweepRight_space_step
+#print axioms PvsNP.InterpBSeg2b.sweepRunR_space_le
+#print axioms PvsNP.InterpBSeg2b.sweepRunR_space_eq
+#print axioms PvsNP.InterpBSeg2b.sweepRunR_left_length
+#print axioms PvsNP.InterpBSeg2b.seg2b_space_budget
+#print axioms PvsNP.InterpBSeg2b.seg2b_block_obligations
+#print axioms PvsNP.InterpBSeg2b.seg2b_sweep_obligations
+#print axioms PvsNP.InterpBSeg2b.seg2b_summary
+#print axioms PvsNP.InterpBSeg2b.sweepTM_step
+#print axioms PvsNP.InterpBSeg2b.sweepTM_run
