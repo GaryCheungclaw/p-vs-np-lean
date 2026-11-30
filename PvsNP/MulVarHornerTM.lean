@@ -421,5 +421,93 @@ theorem round_run (b c K r a : ℕ) (hr : 1 ≤ r) (L : List ΓH)
   rw [cfS_state', cfS_left, cfS_head', cfS_right', ← cfS_hdTl]
   rw [run_one', hstep_reset_list b c K r hr]
 
+/-- `hornerTM b c K` 与 `K` 无关地共用同一 `δ/accept/reject/blank`（只有 `start` 不同），
+所以 `step` 逐字相同。 -/
+theorem hornerTM_step_K (b c K₁ K₂ : ℕ) (cfg : Cfg HSt ΓH) :
+    (hornerTM b c K₁).step cfg = (hornerTM b c K₂).step cfg := rfl
+
+/-- 同上，对任意步数 `run` 也逐字相同（`start` 从不被 `run` 用到）。 -/
+theorem hornerTM_run_K_eq (b c K₁ K₂ : ℕ) :
+    ∀ (t : ℕ) (cfg : Cfg HSt ΓH),
+      (hornerTM b c K₁).run t cfg = (hornerTM b c K₂).run t cfg
+  | 0, _ => rfl
+  | (t + 1), cfg => by
+    rw [TM.run_succ, TM.run_succ, hornerTM_run_K_eq b c K₁ K₂ t,
+      hornerTM_step_K b c K₁ K₂]
+
+/-! ## 11. `K` 轮：反复跑 `n ↦ n*b + c`（本机 `c` 固定，逐轮 `round_run` 串起） -/
+
+/-- 累加器：`a ↦ a*b + c` 迭代 `K` 次。 -/
+def accC (b c : ℕ) : ℕ → ℕ → ℕ
+  | 0, a => a
+  | (K + 1), a => accC b c K (a * b + c)
+
+/-- 左带空白前缀累计宽度（每轮加 `a_k + b + 2`）。 -/
+def blankC (b c : ℕ) : ℕ → ℕ → ℕ
+  | 0, _ => 0
+  | (K + 1), a => (a + b + 2) + blankC b c K (a * b + c)
+
+/-- 总步数（每轮 `mulRoundSteps + 1 + dupTSteps + 1`）。 -/
+def runLenC (b c : ℕ) : ℕ → ℕ → ℕ
+  | 0, _ => 0
+  | (K + 1), a =>
+      (mulRoundSteps a b c + 1 + PvsNP.MulVarHorner.dupTSteps (a * b + c) b + 1)
+        + runLenC b c K (a * b + c)
+
+/-- 逐轮前提：每轮复制段内态均 `≥ 9`（真实成立；见 NOTES）。 -/
+def COk (b c : ℕ) : ℕ → ℕ → List ΓH → Prop
+  | 0, _, _ => True
+  | (K + 1), a, L =>
+      (∀ i, i < PvsNP.MulVarHorner.dupTSteps (a * b + c) b →
+        9 ≤ ((PvsNP.MulVarHorner.dupT b).run i
+          (cfH 9 (hz :: (List.replicate (a + b + 1) hz ++ L))
+            (List.replicate (a * b + c) hw ++ [hz]))).state)
+      ∧ COk b c K (a * b + c) (hz :: (List.replicate (a + b + 1) hz ++ L))
+
+/-- 左带空白前缀补齐：`hz :: hz^{a+b+1} ++ L = hz^{a+b+2} ++ L`。 -/
+theorem left_shift (a b : ℕ) (L : List ΓH) :
+    hz :: (List.replicate (a + b + 1) hz ++ L) = List.replicate (a + b + 2) hz ++ L := by
+  rw [show a + b + 2 = (a + b + 1) + 1 from by omega]
+  nth_rewrite 2 [List.replicate_succ]
+  rw [List.cons_append]
+
+/-- **`hornerTM_runK`**：`hornerTM b c (K+1)` 跑 `K+1` 轮 `n ↦ n*b+c`，`runLenC` 步后
+落到接受态 `running 0 (Sum.inr 0)`，累加器 `accC b c (K+1) a`、空白前缀 `blankC b c (K+1) a`。
+前提 `hok : COk`（真实成立；见 NOTES）。 -/
+theorem hornerTM_runK (b c : ℕ) (K : ℕ) :
+    ∀ (a : ℕ) (L : List ΓH), COk b c (K + 1) a L →
+      (hornerTM b c (K + 1)).run (runLenC b c (K + 1) a)
+          (cfS (HSt.running (K + 1) mulEntry) L
+            (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+        = cfS (HSt.running 0 (Sum.inr 0))
+            (List.replicate (blankC b c (K + 1) a) hz ++ L)
+            (List.replicate (accC b c (K + 1) a) hw
+              ++ (hx :: (List.replicate b hw ++ [hz]))) := by
+  induction K with
+  | zero =>
+    intro a L hok
+    obtain ⟨h1, _⟩ := hok
+    rw [show runLenC b c 1 a
+        = (mulRoundSteps a b c + 1 + PvsNP.MulVarHorner.dupTSteps (a * b + c) b + 1) from rfl,
+      round_run b c 1 1 a (le_refl 1) L h1, if_pos (le_refl 1)]
+    rw [left_shift a b L]
+    rw [show blankC b c 1 a = a + b + 2 from rfl,
+      show accC b c 1 a = a * b + c from rfl]
+  | succ K ih =>
+    intro a L hok
+    obtain ⟨h1, h2⟩ := hok
+    rw [show runLenC b c (K + 2) a
+        = (mulRoundSteps a b c + 1 + PvsNP.MulVarHorner.dupTSteps (a * b + c) b + 1)
+          + runLenC b c (K + 1) (a * b + c) from rfl,
+      TM.run_add (m := mulRoundSteps a b c + 1
+        + PvsNP.MulVarHorner.dupTSteps (a * b + c) b + 1)]
+    rw [round_run b c (K + 2) (K + 2) a (by omega) L h1, if_neg (by omega)]
+    rw [show K + 2 - 1 = K + 1 from by omega, left_shift a b L]
+    rw [show blankC b c (K + 2) a = (a + b + 2) + blankC b c (K + 1) (a * b + c) from rfl,
+      show accC b c (K + 2) a = accC b c (K + 1) (a * b + c) from rfl]
+    rw [hornerTM_run_K_eq b c (K + 2) (K + 1)]
+    rw [ih (a * b + c) (List.replicate (a + b + 2) hz ++ L) h2]
+    rw [← List.append_assoc, ← List.replicate_add, Nat.add_comm]
+
 end MulVarHornerTM
 end PvsNP
