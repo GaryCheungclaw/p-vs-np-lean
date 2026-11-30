@@ -37,7 +37,9 @@
    等 `SliceFamilyCT` 线交 `ctTM (tabOf l) hL` 的 `Station`，这里把
    `CT := ctTM (tabOf l) hL`、`ctsteps := ctSteps (tabOf l).length` 一插即可。
 2. **`hPsp`**（前端空间账）：`wholeChain_space_le_max` 的参数 `hPsp`。
-3. **`hCsp`**（链段空间账）：同上，参数 `hCsp`。
+3. **`hCsp`**（链段空间账）：`wholeChain_space_le_max` 的参数 `hCsp`。
+   ⚠️ 在 `wholeChain_space_le_handoff`（L59 的 `frontChain_space_le_handoff`）里
+   这个槽**已自动填**，只剩 `hPsp` + `hideal`（链自身理想空间界）。
 
 判据：零 sorry / 零 admit；`#print axioms` 只出 `propext/Classical.choice/Quot.sound`。
 -/
