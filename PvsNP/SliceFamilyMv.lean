@@ -2115,5 +2115,241 @@ theorem mv_run_ge1 (a b : ℕ) (ha : 1 ≤ a) :
           List.replicate a oo ++ zz :: (List.replicate (a * b) oo ++ [none, none])⟩ := by
   rw [TM.run_add, mv_prologue a b ha, mv_from8 a b ha]
 
+/-! ### `a = 0` 支（`0 → 44`）
+
+真机实测（`#eval` 逐步追踪）定形：入口 `zz Z 1^b`（最左格 + 分隔 `Z`），
+出口 `zz Z 空^{b+1}`（`b` 个 `1` 与闸格全抹成空白，`1^{a·b} = 1^0` 一格不剩）。
+步数 `4b + 15`。
+-/
+
+/-- `state 0`：写当前格（`Z`）、右一步，进 `state 1`。 -/
+theorem mv_s0 (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(0 : Fin Kmv), L, zz, h :: t⟩ = ⟨(1 : Fin Kmv), zz :: L, h, t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 1`（头在分隔 `Z` 上，`a = 0`）：一步进 `state 3`（不改带）。 -/
+theorem mv_s1z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(1 : Fin Kmv), L, zz, R⟩ = ⟨(3 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM_δ1_ne (by decide : (zz : Option Bool) ≠ oo), mvTM, TM.move]
+
+/-- `state 7`（`a = 0` 分支入口）：右一步进 `state 39`。 -/
+theorem mv_s7 (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(7 : Fin Kmv), L, zz, h :: t⟩ = ⟨(39 : Fin Kmv), zz :: L, h, t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 39`：右一步进 `state 40`。 -/
+theorem mv_s39 (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(39 : Fin Kmv), L, zz, h :: t⟩ = ⟨(40 : Fin Kmv), zz :: L, h, t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 40`（头不在 `1` 上）：抹成空白、原地进 `state 41`。 -/
+theorem mv_s40ne (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(40 : Fin Kmv), L, zz, R⟩ = ⟨(41 : Fin Kmv), L, none, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM_δ40_ne (by decide : (zz : Option Bool) ≠ oo), mvTM, TM.move]
+
+/-- `state 9`（头在 `Z` 上，`a = 0`）：一步进 `state 10`（不改带）。 -/
+theorem mv_s9z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(9 : Fin Kmv), L, zz, R⟩ = ⟨(10 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM_δ9_ne (by decide : (zz : Option Bool) ≠ none), mvTM, TM.move]
+
+/-- `state 10`（头在 `Z` 上，`a = 0`）：一步进 `state 7`（改写 `Z`，原地）。 -/
+theorem mv_s10z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(10 : Fin Kmv), L, zz, R⟩ = ⟨(7 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM_δ10_ne (by decide : (zz : Option Bool) ≠ oo), mvTM, TM.move]
+
+/-- `state 41`：左一步进 `state 42`。 -/
+theorem mv_s41 (L : List (Option Bool)) (h g : Option Bool) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(41 : Fin Kmv), h :: L, g, R⟩ = ⟨(42 : Fin Kmv), L, h, g :: R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 42`（头在 `Z` 上）：原地进 `state 43`（不改带）。 -/
+theorem mv_s42ne (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(42 : Fin Kmv), L, zz, R⟩ = ⟨(43 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM_δ42_ne (by decide : (zz : Option Bool) ≠ none), mvTM, TM.move]
+
+/-- `state 43`：左一步进接受态 `44`。 -/
+theorem mv_s43 (L : List (Option Bool)) (h g : Option Bool) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(43 : Fin Kmv), h :: L, g, R⟩ = ⟨(44 : Fin Kmv), L, h, g :: R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `List.replicate (n + 1) x = List.replicate n x ++ [x]`。 -/
+theorem replicate_add_one (n : ℕ) (x : Option Bool) :
+    List.replicate (n + 1) x = List.replicate n x ++ [x] := by
+  simpa [List.replicate_one] using List.replicate_add n 1 x
+
+/-- `state 40`：右行把 `1^j`（及其后的非 `1` 格）逐格抹成空白，`j + 2` 步进 `state 41`。 -/
+theorem mv_w40 (j : ℕ) (L : List (Option Bool)) (b : Option Bool) (R : List (Option Bool))
+    (hb : b ≠ oo) :
+    mvTM.run (j + 2) ⟨(40 : Fin Kmv), L, oo, List.replicate j oo ++ b :: R⟩
+      = ⟨(41 : Fin Kmv), List.replicate (j + 1) none ++ L, none, R⟩ := by
+  induction j generalizing L with
+  | zero =>
+    have h1 : mvTM.step ⟨(40 : Fin Kmv), L, oo, b :: R⟩
+        = ⟨(40 : Fin Kmv), none :: L, b, R⟩ := by
+      simp [TM.step, TM.halted, mvTM_δ40_oo, mvTM, TM.move]
+    have h2 : mvTM.step ⟨(40 : Fin Kmv), none :: L, b, R⟩
+        = ⟨(41 : Fin Kmv), none :: L, none, R⟩ := by
+      simp [TM.step, TM.halted, mvTM_δ40_ne hb, mvTM, TM.move, hb]
+    rw [show (0 : ℕ) + 2 = 1 + 1 by omega, TM.run_add, run_one, run_one,
+      List.replicate_zero, List.nil_append, h1, h2]
+    simp
+  | succ j ih =>
+    have h1 : mvTM.step ⟨(40 : Fin Kmv), L, oo, oo :: (List.replicate j oo ++ b :: R)⟩
+        = ⟨(40 : Fin Kmv), none :: L, oo, List.replicate j oo ++ b :: R⟩ := by
+      simp [TM.step, TM.halted, mvTM_δ40_oo, mvTM, TM.move]
+    rw [show j + 1 + 2 = 1 + (j + 2) by omega, TM.run_add, run_one,
+      List.replicate_succ, List.cons_append, h1, ih (none :: L)]
+    simp [replicate_add_one, List.append_assoc]
+
+/-- `a = 0` 前半：`0 → 8`（头落分隔 `Z`，`a` 段为空），`2b + 6` 步。 -/
+theorem mv_a0_pre (b : ℕ) (hb : 1 ≤ b) :
+    mvTM.run (2 * b + 6)
+      ⟨(0 : Fin Kmv), [], zz, zz :: (List.replicate b oo ++ [none])⟩
+    = ⟨(8 : Fin Kmv), [zz], zz, List.replicate b oo ++ [zz]⟩ := by
+  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
+  have h1 : mvTM.run 1 ⟨(0 : Fin Kmv), [], zz,
+      zz :: (List.replicate (b' + 1) oo ++ [none])⟩
+      = ⟨(1 : Fin Kmv), [zz], zz, List.replicate (b' + 1) oo ++ [none]⟩ :=
+    mv_s0 [] zz (List.replicate (b' + 1) oo ++ [none])
+  have h2 : mvTM.run 1 ⟨(1 : Fin Kmv), [zz], zz,
+      List.replicate (b' + 1) oo ++ [none]⟩
+      = ⟨(3 : Fin Kmv), [zz], zz, List.replicate (b' + 1) oo ++ [none]⟩ :=
+    mv_s1z [zz] (List.replicate (b' + 1) oo ++ [none])
+  have h3 : mvTM.run 1 ⟨(3 : Fin Kmv), [zz], zz,
+      List.replicate (b' + 1) oo ++ [none]⟩
+      = ⟨(4 : Fin Kmv), zz :: [zz], oo, List.replicate b' oo ++ [none]⟩ := by
+    rw [rep_succ_cons (by omega : 1 ≤ b' + 1) oo [none]]
+    exact mv_s3 [zz] oo (List.replicate b' oo ++ [none])
+  have h4 : mvTM.run (b' + 2) ⟨(4 : Fin Kmv), zz :: [zz], oo,
+      List.replicate b' oo ++ [none]⟩
+      = ⟨(5 : Fin Kmv), List.replicate (b' + 1) oo ++ (zz :: [zz]), none, []⟩ :=
+    mv_w3 b' (zz :: [zz])
+  have h5 : mvTM.run 1 ⟨(5 : Fin Kmv), List.replicate (b' + 1) oo ++ zz :: [zz],
+      none, []⟩
+      = ⟨(6 : Fin Kmv), List.replicate b' oo ++ zz :: [zz], oo, [zz]⟩ := by
+    rw [rep_succ_cons (by omega : 1 ≤ b' + 1) oo (zz :: [zz])]
+    exact mv_s5 oo (List.replicate b' oo ++ zz :: [zz])
+  have h6 : mvTM.run (b' + 2) ⟨(6 : Fin Kmv), List.replicate b' oo ++ zz :: [zz],
+      oo, [zz]⟩
+      = ⟨(8 : Fin Kmv), [zz], zz, List.replicate (b' + 1) oo ++ [zz]⟩ :=
+    mv_w6 b' [zz] [zz]
+  rw [show 2 * (b' + 1) + 6 = 1 + (1 + (1 + ((b' + 2) + (1 + (b' + 2))))) by omega,
+    TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4,
+    TM.run_add, h5, h6]
+
+/-- `a = 0` 后半：`8 → 44`，抹 b 段与闸、回最左 `Z` 接受，`2b + 9` 步。 -/
+theorem mv_a0_tail (b : ℕ) (hb : 1 ≤ b) :
+    mvTM.run (2 * b + 9)
+      ⟨(8 : Fin Kmv), [zz], zz, List.replicate b oo ++ [zz]⟩
+    = ⟨(44 : Fin Kmv), [], zz, zz :: List.replicate (b + 1) none⟩ := by
+  obtain ⟨b', rfl⟩ : ∃ b', b = b' + 1 := ⟨b - 1, by omega⟩
+  have h1 : mvTM.run 1 ⟨(8 : Fin Kmv), [zz], zz,
+      List.replicate (b' + 1) oo ++ [zz]⟩
+      = ⟨(9 : Fin Kmv), [], zz, zz :: (List.replicate (b' + 1) oo ++ [zz])⟩ :=
+    mv_s8 zz [] (List.replicate (b' + 1) oo ++ [zz])
+  have h2 : mvTM.run 1 ⟨(9 : Fin Kmv), [], zz,
+      zz :: (List.replicate (b' + 1) oo ++ [zz])⟩
+      = ⟨(10 : Fin Kmv), [], zz, zz :: (List.replicate (b' + 1) oo ++ [zz])⟩ :=
+    mv_s9z [] (zz :: (List.replicate (b' + 1) oo ++ [zz]))
+  have h3 : mvTM.run 1 ⟨(10 : Fin Kmv), [], zz,
+      zz :: (List.replicate (b' + 1) oo ++ [zz])⟩
+      = ⟨(7 : Fin Kmv), [], zz, zz :: (List.replicate (b' + 1) oo ++ [zz])⟩ :=
+    mv_s10z [] (zz :: (List.replicate (b' + 1) oo ++ [zz]))
+  have h4 : mvTM.run 1 ⟨(7 : Fin Kmv), [], zz,
+      zz :: (List.replicate (b' + 1) oo ++ [zz])⟩
+      = ⟨(39 : Fin Kmv), zz :: [], zz, List.replicate (b' + 1) oo ++ [zz]⟩ :=
+    mv_s7 [] zz (List.replicate (b' + 1) oo ++ [zz])
+  have h5 : mvTM.run 1 ⟨(39 : Fin Kmv), zz :: [], zz,
+      List.replicate (b' + 1) oo ++ [zz]⟩
+      = ⟨(40 : Fin Kmv), zz :: (zz :: []), oo, List.replicate b' oo ++ [zz]⟩ := by
+    rw [rep_succ_cons (by omega : 1 ≤ b' + 1) oo [zz]]
+    exact mv_s39 (zz :: []) oo (List.replicate b' oo ++ [zz])
+  have h6 : mvTM.run (b' + 2) ⟨(40 : Fin Kmv), zz :: (zz :: []), oo,
+      List.replicate b' oo ++ zz :: []⟩
+      = ⟨(41 : Fin Kmv), List.replicate (b' + 1) none ++ (zz :: (zz :: [])), none, []⟩ :=
+    mv_w40 b' (zz :: (zz :: [])) zz [] (by decide)
+  have h7 : mvTM.run 1 ⟨(41 : Fin Kmv),
+      List.replicate (b' + 1) none ++ zz :: (zz :: []), none, []⟩
+      = ⟨(42 : Fin Kmv), List.replicate b' none ++ zz :: (zz :: []), none, [none]⟩ := by
+    rw [rep_succ_cons (by omega : 1 ≤ b' + 1) none (zz :: (zz :: []))]
+    exact mv_s41 (List.replicate b' none ++ zz :: (zz :: [])) none none []
+  have h8 : mvTM.run (b' + 2) ⟨(42 : Fin Kmv),
+      List.replicate b' none ++ zz :: [zz], none, [none]⟩
+      = ⟨(43 : Fin Kmv), [zz], zz, List.replicate (b' + 1) none ++ [none]⟩ :=
+    run_walkLw (M := mvTM) (42 : Fin Kmv) (43 : Fin Kmv) none none
+      (by decide) (by decide) mvTM_δ42_none (fun g hg => mvTM_δ42_ne hg) b' [zz] zz [none] (by decide)
+  have h9 : mvTM.run 1 ⟨(43 : Fin Kmv), [zz], zz,
+      List.replicate (b' + 1) none ++ [none]⟩
+      = ⟨(44 : Fin Kmv), [], zz,
+          zz :: (List.replicate (b' + 1) none ++ [none])⟩ :=
+    mv_s43 [] zz zz (List.replicate (b' + 1) none ++ [none])
+  rw [show 2 * (b' + 1) + 9
+      = 1 + (1 + (1 + (1 + (1 + ((b' + 2) + (1 + ((b' + 2) + 1))))))) by omega,
+    TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4,
+    TM.run_add, h5, TM.run_add, h6, TM.run_add, h7, TM.run_add, h8, h9]
+  simp [replicate_add_one]
+
+/-- `a = 0`、`b = 0`：`zz Z 空 ⟼ zz Z 空`，15 步（全单步）。 -/
+theorem mv_a0_zero :
+    mvTM.run 15 ⟨(0 : Fin Kmv), [], zz, zz :: [none]⟩
+      = ⟨(44 : Fin Kmv), [], zz, zz :: List.replicate 1 none⟩ := by
+  have h1 : mvTM.run 1 ⟨(0 : Fin Kmv), [], zz, zz :: [none]⟩
+      = ⟨(1 : Fin Kmv), [zz], zz, [none]⟩ := mv_s0 [] zz [none]
+  have h2 : mvTM.run 1 ⟨(1 : Fin Kmv), [zz], zz, [none]⟩
+      = ⟨(3 : Fin Kmv), [zz], zz, [none]⟩ := mv_s1z [zz] [none]
+  have h3 : mvTM.run 1 ⟨(3 : Fin Kmv), [zz], zz, [none]⟩
+      = ⟨(4 : Fin Kmv), zz :: [zz], none, []⟩ := mv_s3 [zz] none []
+  have h4 : mvTM.run 1 ⟨(4 : Fin Kmv), zz :: [zz], none, []⟩
+      = ⟨(5 : Fin Kmv), zz :: [zz], none, []⟩ := mv_w3_zero (zz :: [zz])
+  have h5 : mvTM.run 1 ⟨(5 : Fin Kmv), zz :: [zz], none, []⟩
+      = ⟨(6 : Fin Kmv), [zz], zz, [zz]⟩ := mv_s5 zz [zz]
+  have h6 : mvTM.run 1 ⟨(6 : Fin Kmv), [zz], zz, [zz]⟩
+      = ⟨(8 : Fin Kmv), [zz], zz, [zz]⟩ := mv_s6z [zz] [zz]
+  have h7 : mvTM.run 1 ⟨(8 : Fin Kmv), [zz], zz, [zz]⟩
+      = ⟨(9 : Fin Kmv), [], zz, zz :: [zz]⟩ := mv_s8 zz [] [zz]
+  have h8 : mvTM.run 1 ⟨(9 : Fin Kmv), [], zz, zz :: [zz]⟩
+      = ⟨(10 : Fin Kmv), [], zz, zz :: [zz]⟩ := mv_s9z [] (zz :: [zz])
+  have h9 : mvTM.run 1 ⟨(10 : Fin Kmv), [], zz, zz :: [zz]⟩
+      = ⟨(7 : Fin Kmv), [], zz, zz :: [zz]⟩ := mv_s10z [] (zz :: [zz])
+  have h10 : mvTM.run 1 ⟨(7 : Fin Kmv), [], zz, zz :: [zz]⟩
+      = ⟨(39 : Fin Kmv), zz :: [], zz, [zz]⟩ := mv_s7 [] zz [zz]
+  have h11 : mvTM.run 1 ⟨(39 : Fin Kmv), zz :: [], zz, [zz]⟩
+      = ⟨(40 : Fin Kmv), zz :: (zz :: []), zz, []⟩ := mv_s39 (zz :: []) zz []
+  have h12 : mvTM.run 1 ⟨(40 : Fin Kmv), zz :: (zz :: []), zz, []⟩
+      = ⟨(41 : Fin Kmv), zz :: (zz :: []), none, []⟩ := mv_s40ne (zz :: (zz :: [])) []
+  have h13 : mvTM.run 1 ⟨(41 : Fin Kmv), zz :: (zz :: []), none, []⟩
+      = ⟨(42 : Fin Kmv), [zz], zz, [none]⟩ := mv_s41 [zz] zz none []
+  have h14 : mvTM.run 1 ⟨(42 : Fin Kmv), [zz], zz, [none]⟩
+      = ⟨(43 : Fin Kmv), [zz], zz, [none]⟩ := mv_s42ne [zz] [none]
+  have h15 : mvTM.run 1 ⟨(43 : Fin Kmv), [zz], zz, [none]⟩
+      = ⟨(44 : Fin Kmv), [], zz, zz :: [none]⟩ := mv_s43 [] zz zz [none]
+  rw [show (15 : ℕ) = 1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 +
+    (1 + (1 + (1 + (1 + 1))))))))))))) by omega,
+    TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4,
+    TM.run_add, h5, TM.run_add, h6, TM.run_add, h7, TM.run_add, h8,
+    TM.run_add, h9, TM.run_add, h10, TM.run_add, h11, TM.run_add, h12,
+    TM.run_add, h13, TM.run_add, h14, h15]
+  simp
+
+/-- **`a = 0` 支**：`1^0 Z 1^b ↦ Z 空^{b+1}`（`b` 任意，步数 `4b + 15`）。 -/
+theorem mv_run_a0 (b : ℕ) :
+    mvTM.run (4 * b + 15)
+      ⟨(0 : Fin Kmv), [], zz, zz :: (List.replicate b oo ++ [none])⟩
+    = ⟨(44 : Fin Kmv), [], zz, zz :: List.replicate (b + 1) none⟩ := by
+  rcases b with _ | b'
+  · simpa using mv_a0_zero
+  · rw [show 4 * (b' + 1) + 15
+        = (2 * (b' + 1) + 6) + (2 * (b' + 1) + 9) by omega,
+      TM.run_add, mv_a0_pre (b' + 1) (by omega), mv_a0_tail (b' + 1) (by omega)]
 
 end SliceFamilyMv
