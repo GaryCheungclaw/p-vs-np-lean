@@ -165,6 +165,132 @@ theorem mvErase_run_gen (m b c : ℕ) (hc : 1 ≤ c) (P' : List ΓH) :
     rw [h4]
     rw [show b + d.succ + 1 = b + d + 2 from by omega]
 
+/-! ## 3. 沿途状态 ≠ `4+b`（尾空白版），供 `mvEraseFin` 的 `hhalt` 用 -/
+
+/-- **尾空白版 `erase_state_ne_four`**：`mvErase b` 从尾为 `hz^c`（`c ≥ 1`）的模板入口出发，
+`mvEraseSteps m b` 步内状态 ≠ `4+b`。按四相切分，与原 `[hz]` 版同构，尾长参数化。 -/
+theorem erase_state_ne_four_gen (m b c : ℕ) (hc : 1 ≤ c) (P' : List ΓH) :
+    ∀ k, k < mvEraseSteps m b →
+      ((mvErase b).run k
+        (cfH 0 (hz :: P')
+          (List.replicate m hw ++ (hx :: (List.replicate b hw ++ List.replicate c hz))))).state ≠ 4 + b := by
+  obtain ⟨d, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : c ≠ 0)
+  intro k hk
+  have hk' : k < 2 * m + 2 * b + 4 := hk
+  by_cases h1 : k ≤ m + 1
+  · by_cases h1a : k ≤ m
+    · have hrep : List.replicate m hw
+          = List.replicate k hw ++ List.replicate (m - k) hw := by
+        rw [← List.replicate_add]; congr 1; omega
+      rw [hrep, List.append_assoc, MulVarErase.walkR_hw b 0 (by omega) (by omega) (MulVarErase.d0_hw b) k (hz :: P')
+            (List.replicate (m - k) hw ++ (hx :: (List.replicate b hw ++ List.replicate (d+1) hz))), MulVarErase.cfH_state]
+      omega
+    · have hk1 : k = m + 1 := by omega
+      rw [hk1, phase1_gen m b d P', MulVarErase.cfH_state]
+      omega
+  · have hk1 : k = (m + 1) + (k - (m + 1)) := by omega
+    by_cases h2 : k ≤ m + 1 + (b + 1)
+    · rw [hk1, TM.run_add (m := m + 1), phase1_gen m b d P']
+      by_cases h2a : k - (m + 1) ≤ b
+      · have hrep : List.replicate b hw
+            = List.replicate (k - (m + 1)) hw
+              ++ List.replicate (b - (k - (m + 1))) hw := by
+          rw [← List.replicate_add]; congr 1; omega
+        rw [hrep, List.append_assoc, PvsNP.MulVarPolyStationFix.blankR_gen b (k - (m + 1))
+              (hz :: (List.replicate m hw ++ hz :: P'))
+              (List.replicate (b - (k - (m + 1))) hw ++ List.replicate (d+1) hz), MulVarErase.cfH_state]
+        omega
+      · have hje : k - (m + 1) = b + 1 := by omega
+        rw [hje, phase2_gen m b d P', MulVarErase.cfH_state]
+        omega
+    · by_cases h3 : k ≤ m + 1 + (b + 1) + (b + 1)
+      · rw [show k = ((m + 1) + (b + 1)) + (k - ((m + 1) + (b + 1))) from by omega,
+          TM.run_add (m := (m + 1) + (b + 1)), TM.run_add (m := m + 1),
+          phase1_gen m b d P', phase2_gen m b d P']
+        by_cases h3a : k - ((m + 1) + (b + 1)) ≤ b
+        · rw [show List.replicate (d + 2) hz = hz :: List.replicate (d + 1) hz from by
+              rw [show d + 2 = (d+1) + 1 from by omega, rep_succ]]
+          have hrep : List.replicate b hz
+              = List.replicate (k - ((m + 1) + (b + 1))) hz
+                ++ List.replicate (b - (k - ((m + 1) + (b + 1)))) hz := by
+            rw [← List.replicate_add]; congr 1; omega
+          rw [hrep, List.append_assoc, MulVarErase.walkL_hz b (k - ((m + 1) + (b + 1))) 2
+                (List.replicate (b - (k - ((m + 1) + (b + 1)))) hz
+                  ++ (List.replicate m hw ++ hz :: P')) (List.replicate (d+1) hz) (by omega) (by omega),
+              MulVarErase.cfH_state]
+          omega
+        · have hje : k - ((m + 1) + (b + 1)) = b + 1 := by omega
+          rcases Nat.eq_zero_or_pos m with hm0 | hmp
+          · subst hm0
+            rw [hje, List.replicate_zero, List.nil_append,
+              phase3_zero_gen b d P', MulVarErase.cfH_state]
+            omega
+          · obtain ⟨m', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp hmp)
+            rw [hje, phase3_pos_gen m' b d P', MulVarErase.cfH_state]
+            omega
+      · rcases Nat.eq_zero_or_pos m with hm0 | hmp
+        · subst hm0
+          exact absurd hk' (by omega)
+        · obtain ⟨m', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp hmp)
+          simp only [Nat.succ_eq_add_one]
+          rw [show k = ((m' + 1 + 1) + (b + 1) + (b + 1))
+                + (k - ((m' + 1 + 1) + (b + 1) + (b + 1))) from by omega,
+            TM.run_add (m := (m' + 1 + 1) + (b + 1) + (b + 1)),
+            TM.run_add (m := (m' + 1 + 1) + (b + 1)), TM.run_add (m := m' + 1 + 1),
+            phase1_gen (m' + 1) b d P', phase2_gen (m' + 1) b d P',
+            phase3_pos_gen m' b d P']
+          rw [PvsNP.MulVarPolyStationFix.erase_phase4_state b m'
+              (k - ((m' + 1 + 1) + (b + 1) + (b + 1))) P'
+              (List.replicate (b + d + 2) hz) (by omega)]
+          omega
+
+/-! ## 4. `mvEraseFin` 的尾空白版整条 `run` -/
+
+/-- **`mvEraseFin_run_gen`**：尾 `hz^c`（`c ≥ 1`）入口，`mvEraseSteps m b` 步后真正落到
+受理态 `4+b`（= `mvEraseFin.accept`）。即后段 `Station` 的 `hacc` / 停机终点。 -/
+theorem mvEraseFin_run_gen (m b c : ℕ) (hc : 1 ≤ c) (P' : List ΓH) :
+    (PvsNP.MulVarPolyStationFix.mvEraseFin b).run (mvEraseSteps m b)
+        (cfH 0 (hz :: P')
+          (List.replicate m hw ++ (hx :: (List.replicate b hw ++ List.replicate c hz))))
+      = cfH (4 + b) (hz :: P') (List.replicate m hw ++ List.replicate (b + c + 1) hz) := by
+  rw [PvsNP.MulVarPolyStationFix.mvEraseFin_run_eq_gen b (mvEraseSteps m b) _
+        (MulVarErase.cfH_state 0 _ _) (erase_state_ne_four_gen m b c hc P'),
+    mvErase_run_gen m b c hc P']
+
+/-- **`mvEraseFin` 尾空白版真的停机**（落 `accept = 4+b`）。 -/
+theorem mvEraseFin_halted_end_gen (m b c : ℕ) (hc : 1 ≤ c) (P' : List ΓH) :
+    (PvsNP.MulVarPolyStationFix.mvEraseFin b).halted
+      ((PvsNP.MulVarPolyStationFix.mvEraseFin b).run (mvEraseSteps m b)
+        (cfH 0 (hz :: P')
+          (List.replicate m hw ++ (hx :: (List.replicate b hw ++ List.replicate c hz))))) := by
+  rw [mvEraseFin_run_gen m b c hc P']
+  refine Or.inl ?_
+  rw [MulVarErase.cfH_state]
+  rfl
+
+/-- 后段 `hhalt`（尾空白版）：`mvEraseFin` 在整段 `mvEraseSteps` 内不停机。 -/
+theorem mvEraseFin_noHalt_gen (m b c : ℕ) (hc : 1 ≤ c) (P' : List ΓH) :
+    ∀ k, k < mvEraseSteps m b →
+      ¬ (PvsNP.MulVarPolyStationFix.mvEraseFin b).halted
+        ((PvsNP.MulVarPolyStationFix.mvEraseFin b).run k
+          (cfH 0 (hz :: P')
+            (List.replicate m hw ++ (hx :: (List.replicate b hw ++ List.replicate c hz))))) := by
+  intro k hk
+  have h4 := erase_state_ne_four_gen m b c hc P' k hk
+  have hrun := PvsNP.MulVarPolyStationFix.mvEraseFin_run_eq_gen b k _
+        (MulVarErase.cfH_state 0 _ _)
+        (fun i hi => erase_state_ne_four_gen m b c hc P' i (by omega))
+  intro hh
+  rw [hrun] at hh
+  simp only [TM.halted, PvsNP.MulVarPolyStationFix.mvEraseFin_accept,
+    PvsNP.MulVarPolyStationFix.mvEraseFin_reject] at hh
+  rcases hh with h | h
+  · exact h4 h
+  · exact (PvsNP.MulVarPolySeam.mvErase_state_ne_reject b k
+      (cfH 0 (hz :: P')
+        (List.replicate m hw ++ (hx :: (List.replicate b hw ++ List.replicate c hz))))
+      (MulVarErase.cfH_state 0 _ _)) h
+
 end MulVarErasePad
 end PvsNP
 
@@ -175,3 +301,7 @@ end PvsNP
 #print axioms PvsNP.MulVarErasePad.phase4_pos_gen
 #print axioms PvsNP.MulVarErasePad.phase4_zero_gen
 #print axioms PvsNP.MulVarErasePad.mvErase_run_gen
+#print axioms PvsNP.MulVarErasePad.erase_state_ne_four_gen
+#print axioms PvsNP.MulVarErasePad.mvEraseFin_run_gen
+#print axioms PvsNP.MulVarErasePad.mvEraseFin_halted_end_gen
+#print axioms PvsNP.MulVarErasePad.mvEraseFin_noHalt_gen
