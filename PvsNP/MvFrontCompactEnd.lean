@@ -565,6 +565,45 @@ theorem drvE_end_not_halted (g0 g1 g2 g3 : Option Bool) (L R : List (Option Bool
   exact drvE_not_halted CPhE.pre none none none L g0 (g1 :: g2 :: g3 :: R)
     (by simp [sentinelE])
 
+/-! ## 8. 整轮闭环：`drvE_round` + 右看 4 格 = `2|T|+19` 步（可迭代） -/
+
+/-- **整轮闭环（可迭代）**：入口行 `a b c d`、其后是 `T = T'' ++ [z,y,x]`（全非空白）
+⇒ `2|T|+19` 步后回 `pre`、读头在新行首（原第 4 格 `d`）、右带 = `T.reverse ++ none⁴ ++ P`
+（整行左移 3 格、尾补 4 空）。⇒ 与 L259 `driver_run` 的归纳形状一致，
+只需把每轮成本 `2|T|+12` 换成 `2|T|+19`。 -/
+theorem drvE_cycle (a b c d x y z : Option Bool) (T'' P : List (Option Bool))
+    (ha : a ≠ none) (hb : b ≠ none) (hc : c ≠ none) (hd : d ≠ none)
+    (hx : x ≠ none) (hy : y ≠ none) (hz : z ≠ none)
+    (hT : ∀ w ∈ T'', w ≠ none) :
+    driverE.run (2 * (T'' ++ [z, y, x]).length + 19)
+        ⟨⟨CPhE.pre, none, none, none⟩, [],
+          a, b :: c :: d :: (x :: y :: z :: (T''.reverse ++ none :: P))⟩
+      = ⟨⟨CPhE.pre, none, none, none⟩, [], d,
+          x :: y :: z :: (T''.reverse ++ none :: none :: none :: none :: P)⟩ := by
+  have hT3 : ∀ w ∈ (T'' ++ [z, y, x]), w ≠ none := by
+    intro w hw
+    simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hw
+    rcases hw with hw | rfl | rfl | rfl
+    · exact hT w hw
+    · exact hz
+    · exact hy
+    · exact hx
+  have hrev : (T'' ++ [z, y, x]).reverse = x :: y :: z :: T''.reverse := by
+    simp [List.reverse_append]
+  rw [show 2 * (T'' ++ [z, y, x]).length + 19
+        = (2 * (T'' ++ [z, y, x]).length + 11) + 8 from by ring, TM.run_add]
+  rw [show (x :: y :: z :: (T''.reverse ++ none :: P))
+        = (T'' ++ [z, y, x]).reverse ++ none :: P from by rw [hrev]; simp]
+  rw [drvE_round a b c d (T'' ++ [z, y, x]) P ha hb hc hd hT3]
+  rw [show (T'' ++ [z, y, x]).reverse ++ none :: none :: none :: none :: P
+        = x :: y :: z :: (T''.reverse ++ none :: none :: none :: none :: P) from by
+        rw [hrev]; simp]
+  rw [drvE_chk_go d x y z [] (T''.reverse ++ none :: none :: none :: none :: P) hd hx hy hz]
+
+/-- 一轮 `2n+19 ≤ 2(n+10)²`（步数账；`n = |T|`）。 -/
+theorem drvE_cycle_cost (n : ℕ) : 2 * n + 19 ≤ 2 * (n + 10) ^ 2 := by
+  nlinarith [Nat.zero_le n]
+
 end MvFrontCompact
 end PvsNP
 
@@ -595,3 +634,5 @@ end PvsNP
 #print axioms PvsNP.MvFrontCompact.drvE_chk_go
 #print axioms PvsNP.MvFrontCompact.drvE_end_halt
 #print axioms PvsNP.MvFrontCompact.drvE_end_not_halted
+#print axioms PvsNP.MvFrontCompact.drvE_cycle
+#print axioms PvsNP.MvFrontCompact.drvE_cycle_cost
