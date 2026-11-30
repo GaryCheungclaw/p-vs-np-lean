@@ -97,6 +97,11 @@ def symRecode (w : ℕ) : TM (ℕ × ℕ) Sym6 where
 theorem runOne {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
     M.run 1 c = M.step c := rfl
 
+/-- `run (1+n) = run n ∘ step`（本文件自用，专门匹配「一拍」分裂）。 -/
+theorem run_succ {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (n : ℕ) (c : Cfg Q Γ) :
+    M.run (1 + n) c = M.run n (M.step c) := by
+  rw [Nat.add_comm]; rfl
+
 /-! ## §2 步引理（每相一条） -/
 
 /-- 右走相（`tag = 0`，`c > 0`）：写回本格、右移、计数器减一。 -/
@@ -371,5 +376,103 @@ theorem writeField_run {w v : ℕ} (hv : v + 1 < w) (F : List Sym6) (q : Sym6)
   simp only [enc6, List.map_append, List.map_replicate, List.reverse_append]
   rw [show F2.length + 1 = w - v - 1 from by omega]
 
+
+/-! ## §4 主定理 -/
+
+/-- **`sym` 字段重编码**（`12w+4` 步）：头从入口块首格出发，读右邻格 `a`，
+把 `sym` 字段改写成 `enc6 (padU w (symIdx a))`，头回块首。 -/
+theorem symRecode_run (w : ℕ) (e : Ent) (a : Sym6) (l rest : List Sym6)
+    (hfit : EntFits w e) (hw : 4 ≤ w) (hav : symIdx a + 1 < w) :
+    (symRecode w).run (12 * w + 4)
+      ⟨(5 * w, 0), l, phi true,
+        ((padU w e.dst).tail.map phi
+          ++ (phi true :: (padU w e.sym).tail.map phi)
+          ++ (phi true :: (padU w e.dir).tail.map phi)
+          ++ (enc6 (padU w 0) ++ enc6 (padU w 0))) ++ a :: rest⟩
+      = ⟨(0, 9), l, phi true,
+        ((padU w e.dst).tail.map phi
+          ++ enc6 (padU w (symIdx a))
+          ++ (phi true :: (padU w e.dir).tail.map phi)
+          ++ (enc6 (padU w 0) ++ enc6 (padU w 0))) ++ a :: rest⟩ := by
+  obtain ⟨hd, hs, hdir⟩ := hfit
+  set v : ℕ := symIdx a with hv
+  set D : List Sym6 := (padU w e.dst).tail.map phi with hD
+  set S₁ : List Sym6 := (padU w e.sym).tail.map phi with hS
+  set Pd : List Sym6 := (padU w e.dir).tail.map phi with hPd
+  set Z : List Sym6 := enc6 (padU w 0) ++ enc6 (padU w 0) with hZ
+  have hDlen : D.length = w - 1 := by
+    rw [hD, List.length_map, List.length_tail, padU_length w e.dst (by omega)]
+  have hSlen : S₁.length = w - 1 := by
+    rw [hS, List.length_map, List.length_tail, padU_length w e.sym (by omega)]
+  have hPdlen : Pd.length = w - 1 := by
+    rw [hPd, List.length_map, List.length_tail, padU_length w e.dir (by omega)]
+  have hp0 : (padU w 0).length = w := padU_length w 0 (by omega)
+  have hZlen : Z.length = 2 * w := by
+    rw [hZ]
+    simp only [enc6, List.length_map, List.length_append, hp0]
+    omega
+  have hv2 : v ≤ 2 := by rw [hv]; exact symIdx_le a
+  have htk : (S₁.take v).length = v := by rw [List.length_take, hSlen]; omega
+  -- 步数拆成六段
+  rw [show 12 * w + 4 = 5 * w + (1 + (4 * w + (1
+      + ((S₁.take v).length + 1 + (w - v - 1)) + (1 + (2 * w + 1))))) from by
+    rw [htk]; omega]
+  -- 第一段：右走 5w 到邻格 a
+  rw [TM.run_add]
+  rw [show 5 * w = (D ++ (phi true :: S₁) ++ (phi true :: Pd) ++ Z).length + 1 from by
+    simp only [List.length_append, List.length_cons, hDlen, hSlen, hPdlen, hZlen]; omega]
+  rw [walkR_run (k := D ++ (phi true :: S₁) ++ (phi true :: Pd) ++ Z) (x := a) (h := phi true)]
+  -- 第二段：读邻格（1 拍）
+  rw [run_succ, stepRead]
+  -- 第三段：左走 4w 到 sym 字段首格
+  have hleft3 : ((D ++ (phi true :: S₁) ++ (phi true :: Pd) ++ Z).reverse ++ phi true :: l)
+      = (Z.reverse ++ Pd.reverse ++ [phi true] ++ S₁.reverse)
+        ++ (phi true :: (D.reverse ++ phi true :: l)) := by
+    simp only [List.reverse_append, List.reverse_cons, List.append_assoc, List.cons_append,
+      List.singleton_append, List.nil_append, List.reverse_reverse]
+  rw [hleft3]
+  rw [show 4 * w = (Z.reverse ++ Pd.reverse ++ [phi true] ++ S₁.reverse).length + 1 from by
+    simp only [List.length_append, List.length_reverse, List.length_cons, hZlen, hSlen, hPdlen,
+      List.length_nil]; omega]
+  rw [TM.run_add]
+  rw [show 2 + symIdx a = 2 + v from by omega]
+  have h3 := walkL_run (w := w) (k := Z.reverse ++ Pd.reverse ++ [phi true] ++ S₁.reverse)
+    (x := phi true) (h := a) (pre' := D.reverse ++ phi true :: l) (r := rest) (t := 2 + v)
+    (by omega) (by omega)
+  rw [h3]
+  -- 第四段：切到写相（1 拍）
+  rw [show 1 + ((S₁.take v).length + 1 + (w - v - 1)) + (1 + (2 * w + 1))
+      = 1 + (((S₁.take v).length + 1 + (w - v - 1)) + (1 + (2 * w + 1))) from by omega]
+  rw [run_succ, stepFieldStart (2 + v) (by omega) (by omega)]
+  rw [show 20 + (2 + v - 1) = 20 + (v + 1) from by omega]
+  -- 第五段：写 sym 字段
+  have hright5 : ((Z.reverse ++ Pd.reverse ++ [phi true] ++ S₁.reverse).reverse ++ a :: rest)
+      = S₁ ++ (phi true :: (Pd ++ Z ++ a :: rest)) := by
+    simp only [List.reverse_append, List.reverse_cons, List.append_assoc, List.cons_append,
+      List.singleton_append, List.nil_append, List.reverse_reverse]
+  rw [hright5]
+  rw [TM.run_add]
+  have h5 := writeField_run (v := v) (F := S₁) (q := phi true) (Q' := Pd ++ Z ++ a :: rest)
+    (h := phi true) (hv := by omega) (hF := hSlen)
+  rw [h5]
+  -- 第六段：回走 2w 到块首（1 拍切相 + 2w 步）
+  rw [run_succ, stepWriteDone]
+  rw [show 2 * w = ((enc6 (padU w v)).reverse ++ D.reverse).length + 1 from by
+    simp only [List.length_append, List.length_reverse, List.length_map, enc6]
+    rw [padU_length w v (by omega), hDlen]; omega]
+  rw [TM.run_add]
+  rw [show ((enc6 (padU w v)).reverse ++ (D.reverse ++ phi true :: l))
+      = (((enc6 (padU w v)).reverse ++ D.reverse) ++ (phi true :: l)) from by
+    simp only [List.append_assoc]]
+  have h6 := walkL11_run (w := w) (k := (enc6 (padU w v)).reverse ++ D.reverse) (x := phi true)
+    (h := phi true) (pre' := l) (r := Pd ++ Z ++ a :: rest)
+  rw [h6]
+  rw [show ((enc6 (padU w v)).reverse ++ D.reverse).reverse = D ++ enc6 (padU w v) from by
+    simp only [List.reverse_append, List.reverse_reverse]]
+  -- 第七段：停机（1 拍）
+  rw [runOne, stepRetDone]
+  simp [List.append_assoc]
+
 end UnivSymRecode
 end PvsNP
+
