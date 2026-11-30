@@ -523,7 +523,306 @@ theorem ph_last (b : Option Bool) (l' : List (Option Bool)) :
 
 end Trace
 
+/-! ### 相 0 收尾：`hq` 左行归位到最左空白、右移一格停在标记上 -/
+
+section Trace2
+
+variable {tab : List Bool} {hL : 0 < tab.length}
+
+/-- `hq` 从「非空白区任意位置」左行到最左空白，再右移一格停在内容首符号（标记 `0`）。 -/
+theorem hq_phase (m : ℕ) (b : Option Bool) (l' : List (Option Bool))
+    (hcont : l'.reverse ++ b :: [some false] = some false :: Ones m ++ Zeros tab.length) :
+    (ctStTM tab hL).run (l'.length + 2) ⟨.hq, l', b, [some false]⟩
+      = ⟨.rw, [none], some false, Ones m ++ Zeros tab.length⟩ := by
+  have hne : ∀ x ∈ b :: l', x ≠ none := by
+    intro x hx
+    have hx' : x ∈ l'.reverse ++ b :: [some false] := by
+      rcases List.mem_cons.mp hx with rfl | hx
+      · exact List.mem_append_right _ (by simp)
+      · exact List.mem_append_left _ (List.mem_reverse.mpr hx)
+    rw [hcont] at hx'
+    rcases List.mem_cons.mp hx' with rfl | h
+    · simp
+    rcases List.mem_append.mp h with h1 | h2
+    · exact ones_ne_none m x h1
+    · exact zeros_ne_none _ x h2
+  have hδ : ∀ g : Option Bool, g ≠ none → (ctStTM tab hL).δ .hq g = (.hq, g, Dir.left) := by
+    intro g hg
+    cases g with
+    | none => exact absurd rfl hg
+    | some b' => exact δ_hq_some b'
+  have hwalk := walk_left (hL := hL) (s := .hq) (by rintro h; cases h) (by rintro h; cases h) hδ
+    l' b [some false] hne
+  have hstep : (ctStTM tab hL).step ⟨.hq, [], none, some false :: Ones m ++ Zeros tab.length⟩
+      = ⟨.rw, [none], some false, Ones m ++ Zeros tab.length⟩ := by
+    rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hq_none]
+    simp [TM.move, blank_none]
+  rw [show l'.length + 2 = (l'.length + 1) + 1 by omega, TM.run_add, hwalk, hcont]
+  rw [show (ctStTM tab hL).run 1 ⟨.hq, [], none, some false :: Ones m ++ Zeros tab.length⟩
+      = (ctStTM tab hL).step ⟨.hq, [], none, some false :: Ones m ++ Zeros tab.length⟩ from rfl, hstep]
+
+/-- **相 0 整段**：从 `oneEntry m` 的带子跑 `2m + 2L + 3` 步到主循环入口（标记在 `0` 上）。 -/
+theorem phase0 (m : ℕ) :
+    (ctStTM tab hL).run (2 * m + 2 * tab.length + 3) (startCfg tab hL m)
+      = ⟨.rw, [none], some false, Ones m ++ Zeros tab.length⟩ := by
+  have hps := ps_phase (tab := tab) (hL := hL) m
+  have hfin0 : (⟨tab.length - 1 - (tab.length - 1), by omega⟩ : Fin tab.length) = ⟨0, hL⟩ :=
+    Fin.ext (by simp only [Fin.val_mk]; omega)
+  have hph := ph_walk (tab := tab) (hL := hL) (tab.length - 1) (by omega)
+    (Ones m ++ [some false])
+  rw [hfin0] at hph
+  -- 拆出 `ph (L-1)` 的左文 `b :: l'`
+  have hnil : Zeros (tab.length - 1) ++ (Ones m ++ [some false]) ≠ [] := by
+    intro h
+    have h2 := congrArg List.length h
+    rw [List.length_append, List.length_append, Zeros, Ones, List.length_replicate,
+      List.length_replicate, List.length_singleton, List.length_nil] at h2
+    omega
+  obtain ⟨b, l', hl⟩ := List.exists_cons_of_ne_nil hnil
+  have hlen' : l'.length = tab.length + m - 1 := by
+    have := congrArg List.length hl
+    simp [Zeros, Ones] at this
+    omega
+  have hrev : l'.reverse ++ [b] = some false :: Ones m ++ Zeros (tab.length - 1) := by
+    have hh := congrArg List.reverse hl
+    rw [List.reverse_cons, List.reverse_append, List.reverse_append] at hh
+    simpa [Zeros, Ones, List.reverse_replicate] using hh.symm
+  have hZ : Zeros (tab.length - 1) ++ [some false] = Zeros tab.length := by
+    conv_rhs => rw [show tab.length = (tab.length - 1) + 1 by omega, Zeros, List.replicate_succ']
+  have hcont : l'.reverse ++ b :: [some false] = some false :: Ones m ++ Zeros tab.length := by
+    calc l'.reverse ++ b :: [some false]
+        = (l'.reverse ++ [b]) ++ [some false] := by simp
+      _ = (some false :: Ones m ++ Zeros (tab.length - 1)) ++ [some false] := by rw [hrev]
+      _ = some false :: Ones m ++ (Zeros (tab.length - 1) ++ [some false]) := by rw [List.append_assoc]
+      _ = some false :: Ones m ++ Zeros tab.length := by rw [hZ]
+  have hhq := hq_phase (tab := tab) (hL := hL) m b l' hcont
+  have hlast := ph_last (tab := tab) (hL := hL) b l'
+  rw [show 2 * m + 2 * tab.length + 3
+      = (m + 2) + ((tab.length - 1) + (1 + (l'.length + 2))) by omega]
+  rw [TM.run_add, hps]
+  rw [TM.run_add, hph, hl]
+  rw [TM.run_add]
+  rw [show (ctStTM tab hL).run 1
+        ⟨(.ph ⟨tab.length - 1, by omega⟩ : CtSt tab.length), b :: l', none, []⟩
+      = (ctStTM tab hL).step
+        ⟨(.ph ⟨tab.length - 1, by omega⟩ : CtSt tab.length), b :: l', none, []⟩ from rfl]
+  rw [hlast]
+  exact hhq
+
+end Trace2
+
+
+
+
+/-! ## 6. 主循环：`cfgLoop` 与每轮 `2m + 2L + 4` 步 -/
+
+section Loop
+
+variable {tab : List Bool} {hL : 0 < tab.length}
+
+/-- 主循环第 `k` 轮的入口格局：标记 `0` 在第 `k` 格，左文 `1^k ␣`，右文 `1^{m-k} 0^L 0^k`。 -/
+def cfgLoop (tab : List Bool) (m k : ℕ) : Cfg (CtSt tab.length) (Option Bool) :=
+  ⟨.rw, Ones k ++ [none], some false,
+    Ones (m - k) ++ Zeros tab.length ++ Zeros k⟩
+
+/-- `(1^n ++ 1 :: Z).tail = 1^n ++ Z`。 -/
+theorem tail_Ones_cons (n : ℕ) (Z : List (Option Bool)) :
+    (Ones n ++ some true :: Z).tail = Ones n ++ Z := by
+  have h : Ones n ++ some true :: Z = Ones (n + 1) ++ Z := Ones_cons_append n Z
+  rw [h]
+  cases n with
+  | zero => rfl
+  | succ n =>
+    rw [show Ones (n + 2) = some true :: Ones (n + 1) by
+      show List.replicate (n + 2) (some true) = some true :: List.replicate (n + 1) (some true)
+      rw [show n + 2 = (n + 1) + 1 by omega, List.replicate_succ]]
+    rw [List.cons_append, List.tail_cons]
+
+/-- `(A ++ 1^n) ++ (1 :: Y) = (A ++ 1^{n+1}) ++ Y`。 -/
+theorem append_Ones_succ (A : List (Option Bool)) (n : ℕ) (Y : List (Option Bool)) :
+    (A ++ Ones n) ++ (some true :: Y) = (A ++ Ones (n + 1)) ++ Y := by
+  simp only [List.append_assoc]
+  rw [Ones_cons_append]
+
+/-- `0^n` 的 cons 形式（`n ≥ 1`）。 -/
+theorem Zeros_cons (n : ℕ) (h : 1 ≤ n) : Zeros n = some false :: Zeros (n - 1) := by
+  conv_lhs => rw [show n = (n - 1) + 1 by omega, Zeros, List.replicate_succ]
+
+/-- `1^n` 的 cons 形式（`n ≥ 1`）。 -/
+theorem Ones_cons (n : ℕ) (h : 1 ≤ n) : Ones n = some true :: Ones (n - 1) := by
+  conv_lhs => rw [show n = (n - 1) + 1 by omega, Ones, List.replicate_succ]
+
+/-- `(1^{m-k-1} ++ 0^L ++ 0^k).reverse = 0^{k+L} ++ 1^{m-k-1}`。 -/
+theorem rest_rev (m k : ℕ) :
+    (Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k).reverse
+      = Zeros (k + tab.length) ++ Ones (m - k - 1) := by
+  simp only [Ones, Zeros, List.reverse_append, List.reverse_replicate]
+  rw [← List.append_assoc, ← List.replicate_add]
+
+/-- `run 1 = step`。 -/
+theorem run_one (c : Cfg (CtSt tab.length) (Option Bool)) :
+    (ctStTM tab hL).run 1 c = (ctStTM tab hL).step c := rfl
+
+/-- **一段（`rw` + `ck` + `rw2`）**：从 `cfgLoop m k`（`k < m`）跑到「远端写计数格、左移进 `l0`」。 -/
+theorem rw2_phase (m k : ℕ) (hk : k < m) :
+    (ctStTM tab hL).run (2 + (m + tab.length)) (cfgLoop tab m k) =
+      ⟨.l0, Zeros (k + tab.length - 1) ++ (Ones (m - k) ++ (some false :: (Ones k ++ [none]))),
+        some false, [some false]⟩ := by
+  have hne : Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k ≠ [] := by
+    intro h
+    have h2 := congrArg List.length h
+    simp only [List.length_append, List.length_replicate, Ones, Zeros, List.length_nil] at h2
+    omega
+  obtain ⟨X, XS, hX⟩ := List.exists_cons_of_ne_nil hne
+  have hlen : XS.length + 2 = m + tab.length := by
+    have h2 := congrArg List.length hX
+    simp only [List.length_cons, List.length_append, List.length_replicate, Ones, Zeros] at h2
+    omega
+  have h1 : (ctStTM tab hL).step (cfgLoop tab m k) =
+      ⟨.ck, some false :: (Ones k ++ [none]), some true,
+        Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k⟩ := by
+    have hmk : Ones (m - k) ++ Zeros tab.length ++ Zeros k
+        = some true :: (Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k) := by
+      rw [Ones_cons (m - k) (by omega)]
+      simp only [List.cons_append]
+    show (ctStTM tab hL).step
+        ⟨.rw, Ones k ++ [none], some false, Ones (m - k) ++ Zeros tab.length ++ Zeros k⟩ = _
+    rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_rw, hmk]
+    simp only [TM.move, blank_none, List.cons_append]
+  have h2 : (ctStTM tab hL).step
+      ⟨.ck, some false :: (Ones k ++ [none]), some true,
+        Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k⟩ =
+      ⟨.rw2, some true :: some false :: Ones k ++ [none], X, XS⟩ := by
+    rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_ck_true, hX]
+    simp only [TM.move, blank_none, List.cons_append, List.append_assoc]
+  have h3 := walk_right (hL := hL) (s := .rw2) (by rintro h; cases h) (by rintro h; cases h)
+    (fun g hg => by
+      cases g with
+      | none => exact absurd rfl hg
+      | some b => exact δ_rw2_some b)
+    XS (some true :: (some false :: (Ones k ++ [none]))) X
+    (by
+      intro y hy
+      rw [← hX] at hy
+      rcases List.mem_append.mp hy with hA | hA
+      · rcases List.mem_append.mp hA with hB | hB
+        · exact ones_ne_none _ y hB
+        · exact zeros_ne_none _ y hB
+      · exact zeros_ne_none _ y hA)
+  have hleft : XS.reverse ++ (X :: (some true :: (some false :: (Ones k ++ [none]))))
+      = Zeros (k + tab.length) ++ (Ones (m - k) ++ (some false :: (Ones k ++ [none]))) := by
+    rw [show X :: (some true :: (some false :: (Ones k ++ [none])))
+        = [X] ++ (some true :: (some false :: (Ones k ++ [none]))) from
+      (List.singleton_append (x := X) (l := some true :: (some false :: (Ones k ++ [none])))).symm]
+    rw [← List.append_assoc,
+      show XS.reverse ++ [X] = (X :: XS).reverse from (List.reverse_cons (a := X) (l := XS)).symm,
+      ← hX, rest_rev]
+    simp only [List.append_assoc]
+    rw [Ones_cons_append, show (m - k - 1) + 1 = m - k by omega]
+  have h4 : (ctStTM tab hL).step
+      ⟨.rw2, XS.reverse ++ (X :: (some true :: (some false :: (Ones k ++ [none])))), none, []⟩ =
+      ⟨.l0, Zeros (k + tab.length - 1) ++ (Ones (m - k) ++ (some false :: (Ones k ++ [none]))),
+        some false, [some false]⟩ := by
+    rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_rw2_none, hleft]
+    rw [show Zeros (k + tab.length) = some false :: Zeros (k + tab.length - 1) by
+      rw [Zeros_cons (k + tab.length) (by omega)]]
+    simp only [List.cons_append, List.append_assoc, TM.move, blank_none]
+  have h1r : (ctStTM tab hL).run 1 (cfgLoop tab m k) := h1
+  have h2r : (ctStTM tab hL).run 1
+      ⟨.ck, some false :: (Ones k ++ [none]), some true,
+        Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k⟩ := h2
+  have h4r : (ctStTM tab hL).run 1
+      ⟨.rw2, XS.reverse ++ (X :: (some true :: (some false :: (Ones k ++ [none])))), none, []⟩ := h4
+  rw [show 2 + (m + tab.length) = 1 + (1 + (XS.length + 2)) by omega]
+  rw [TM.run_add, h1r, TM.run_add, h2r,
+    show XS.length + 2 = (XS.length + 1) + 1 by omega, TM.run_add, h3, h4r]
+  rw [cfgLoop, show m - (k + 1) = m - k - 1 by omega,
+    show Ones (k + 1) ++ [none] = some true :: (Ones k ++ [none]) by
+      rw [show Ones (k + 1) = some true :: Ones k by
+        rw [Ones_cons (k + 1) (by omega), show k + 1 - 1 = k by omega], List.cons_append]]
+
+/-- **`l0` 回程第一段**：从假符号起左行过 `N` 个 `0`，停在 `1` 上。 -/
+theorem l0_phase (N : ℕ) (l : List (Option Bool)) (r : List (Option Bool)) :
+    (ctStTM tab hL).run (N + 1) ⟨.l0, Zeros N ++ some true :: l, some false, r⟩
+      = ⟨.l0, l, some true, Zeros (N + 1) ++ r⟩ := by
+  induction N generalizing l r with
+  | zero =>
+    have hstep : (ctStTM tab hL).step ⟨.l0, some true :: l, some false, r⟩
+        = ⟨.l0, l, some true, some false :: r⟩ := by
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_l0_false]
+      simp only [TM.move, blank_none]
+    show (ctStTM tab hL).run 1 ⟨.l0, some true :: l, some false, r⟩ = _
+    rw [run_one, hstep]
+    simp [Zeros]
+  | succ N ih =>
+    have hZc : Zeros (N + 1) = some false :: Zeros N := by
+      rw [Zeros_cons (N + 1) (by omega), show N + 1 - 1 = N by omega]
+    have hstep : (ctStTM tab hL).step ⟨.l0, Zeros (N + 1) ++ some true :: l, some false, r⟩
+        = ⟨.l0, Zeros N ++ some true :: l, some false, some false :: r⟩ := by
+      rw [hZc]
+      simp only [List.cons_append]
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_l0_false]
+      simp only [TM.move, blank_none]
+    show (ctStTM tab hL).run (N + 1) ((ctStTM tab hL).step
+        ⟨.l0, Zeros (N + 1) ++ some true :: l, some false, r⟩) = _
+    rw [hstep, ih l (some false :: r), Zeros_cons_append]
+
+/-- **回程第二段**：从 `1^M` 上方（头在 `1` 上、左邻 `1^M`）左行过 `1^M`，撞标记换位。 -/
+theorem l1_phase (M : ℕ) (l : List (Option Bool)) (r : List (Option Bool)) :
+    (ctStTM tab hL).run (M + 2) ⟨.l1, Ones M ++ some false :: l, some true, r⟩
+      = ⟨.gl, some true :: l, some true, Ones M ++ r⟩ := by
+  induction M generalizing r with
+  | zero =>
+    have hstep : (ctStTM tab hL).step ⟨.l1, some false :: l, some true, r⟩
+        = ⟨.l1, l, some false, some true :: r⟩ := by
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_l1_true]
+      simp only [TM.move, blank_none]
+    have hstep2 : (ctStTM tab hL).step ⟨.l1, l, some false, some true :: r⟩
+        = ⟨.gl, some true :: l, some true, r⟩ := by
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_l1_false]
+      simp only [TM.move, blank_none]
+    show (ctStTM tab hL).run 2 ⟨.l1, some false :: l, some true, r⟩ = _
+    rw [show (ctStTM tab hL).run 2 ⟨.l1, some false :: l, some true, r⟩
+        = (ctStTM tab hL).step ((ctStTM tab hL).step ⟨.l1, some false :: l, some true, r⟩) from rfl,
+      hstep, hstep2]
+    simp [Ones]
+  | succ M ih =>
+    have hOc : Ones (M + 1) = some true :: Ones M := by
+      rw [Ones_cons (M + 1) (by omega), show M + 1 - 1 = M by omega]
+    have hstep : (ctStTM tab hL).step
+        ⟨.l1, Ones (M + 1) ++ some false :: l, some true, r⟩
+        = ⟨.l1, Ones M ++ some false :: l, some true, some true :: r⟩ := by
+      rw [hOc]
+      simp only [List.cons_append]
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_l1_true]
+      simp only [TM.move, blank_none]
+    show (ctStTM tab hL).run (M + 2) ((ctStTM tab hL).step
+        ⟨.l1, Ones (M + 1) ++ some false :: l, some true, r⟩) = _
+    rw [hstep, ih (some true :: r), Ones_cons_append]
+
+/-- **回程最后一段**（`1` 段已空、标记就在左邻）：两笔换位。 -/
+theorem l1_last (l : List (Option Bool)) (b : Option Bool) (r : List (Option Bool)) :
+    (ctStTM tab hL).run 2 ⟨.l1, l, some false, b :: r⟩
+      = ⟨.rw, some true :: l, some false, r⟩ := by
+  have hstep : (ctStTM tab hL).step ⟨.l1, l, some false, b :: r⟩
+      = ⟨.gl, some true :: l, b, r⟩ := by
+    rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_l1_false]
+    simp only [TM.move, blank_none]
+  have hstep2 : (ctStTM tab hL).step ⟨.gl, some true :: l, b, r⟩
+      = ⟨.rw, some true :: l, some false, r⟩ := by
+    rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_gl]
+    simp only [TM.move, blank_none]
+  show (ctStTM tab hL).run 2 ⟨.l1, l, some false, b :: r⟩ = _
+  rw [show (ctStTM tab hL).run 2 ⟨.l1, l, some false, b :: r⟩
+      = (ctStTM tab hL).step ((ctStTM tab hL).step ⟨.l1, l, some false, b :: r⟩)
+      from rfl, hstep, hstep2]
+
+end Loop
+
 /-! ### 真机数值校验（`decide`） -/
+
+
+
 /-! ### 真机数值校验（`decide`） -/
 
 /-- 三元组比较（`Triple` 没有 `DecidableEq`）。 -/
