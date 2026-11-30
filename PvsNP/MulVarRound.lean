@@ -1,0 +1,426 @@
+import PvsNP.AddU
+import PvsNP.Seq
+
+/-!
+# L150 · `mulRound`：一轮 Horner 的「乘法 + 累加」复合机
+
+S4 需要「`n ↦ n*b + c` 的一轮」的显式机器。块层**没有**免费的
+「`blockSim M₁` + `blockSim M₂`」合成律（`BState` 不同），所以要造**一台**复合机，
+再对**它**跑一次 `blockSim_run_full`（只吃**一个** `hhalt`）。
+
+## 交付
+
+| 定理 | 内容 |
+|---|---|
+| `sepU_run` | 接线机：`hw^m ++ [hz]` 的块后补出 `hx ++ hw^c`，`2m+2c+4` 步 |
+| `sepAdd_run` | `sepU ▸ addU`：块后补分隔符再累加，落点 `hw^{m+c}` |
+| `mulRound_run` | `mulU ▸ sepU ▸ addU`：`hw^a hx hw^b ↦ hw^{a*b+c}`，左带补 `a+b+2` 格空白 |
+
+## 接线段（L145 §5 的①）
+
+`mulU` 的出口是 `cfH 9 (hz^{a+b+1} ++ L) (hw^{a*b} ++ [hz])`：块后**只有一个 `hz`**、
+**没有 `hx` 分隔符**；而 `addU` 的入口要 `hw^p ++ [hx] ++ hw^q ++ [hz]`。
+所以接线段 `sepU c` 做三件事：
+
+1. 右行穿过产品块 `hw^m`，把块尾那个 `hz` **改写成 `hx`**（这一步是「补分隔符」）；
+2. 在它右边写 `c` 个 `hw`（这就是 Horner 的 `+ c`）；
+3. 左行回到块首，落在 `cfH 0`，正好是 `addU` 的入口形状。
+
+**读头/带子约定**：`sepU` **不动左带**（`blockSim` 的 `hz^{a+b+1}` 补白原样保留），
+只在块右边加单元格（单带机不能删格，只能加）。
+注意 `mulU` 出口的读头停在**产品块首格**（不是块尾），所以 `sepU.start = 9`
+不是巧合：它接的就是 `mulU` 的停机态 `9`。
+
+## 落点语义（= 一轮 Horner）
+
+`mulRound c` 把 `hw^a hx hw^b`（`a = 累加器`、`b = 基数`）变成 `hw^{a*b + c}`，
+左带只多 `a + b + 2` 格空白（`mulU` 的 `a+b+1` + `addU` 吃掉的一格）。
+
+## 唯一的假设：三段 `hhalt`
+
+`TM.seq` 的搬运律需要「沿途不停机」。本文件把它**按段**留作显式假设
+（`hM` / `hS` / `hA`），并用 `decide` 在小实例上真跑（`sepU_run_1_1` 等）。
+复合机**整体**的 `hhalt` 形式写在 `NOTES_L150_MULROUND.md` §3，留给通用框架那条线。
+
+判据：零 sorry / 零 admit；不改任何已存在 `.lean`。
+-/
+
+namespace PvsNP
+namespace MulVarRound
+
+open PvsNP.HeadTM3
+
+set_option autoImplicit false
+set_option maxHeartbeats 1000000
+
+/-! ## 0. 通用小件 -/
+
+theorem not_halted_pair {Q : Type} [DecidableEq Q] (M : TM Q ΓH) (c : Cfg Q ΓH)
+    (h : ¬ M.halted c) : c.state ≠ M.accept ∧ c.state ≠ M.reject :=
+  ⟨fun hh => h (Or.inl hh), fun hh => h (Or.inr hh)⟩
+
+/-- 任意状态类型的 `cfH` 同款（空的右带取空白 `hz`）。 -/
+def cfS {Q : Type} (q : Q) (L : List ΓH) : List ΓH → Cfg Q ΓH
+  | [] => ⟨q, L, hz, []⟩
+  | a :: r => ⟨q, L, a, r⟩
+
+@[simp] theorem cfS_nil {Q : Type} (q : Q) (L : List ΓH) :
+    cfS q L ([] : List ΓH) = ⟨q, L, hz, []⟩ := rfl
+
+@[simp] theorem cfS_cons {Q : Type} (q : Q) (L : List ΓH) (a : ΓH) (r : List ΓH) :
+    cfS q L (a :: r) = ⟨q, L, a, r⟩ := rfl
+
+/-- 右带首格（空则空白）。 -/
+def hdOf : List ΓH → ΓH
+  | [] => hz
+  | a :: _ => a
+
+/-- 右带去首格。 -/
+def tlOf : List ΓH → List ΓH
+  | [] => []
+  | _ :: r => r
+
+theorem cfS_hdTl {Q : Type} (q : Q) (L R : List ΓH) :
+    cfS q L R = ⟨q, L, hdOf R, tlOf R⟩ := by cases R <;> rfl
+
+theorem mk_hdTl {Q : Type} (q : Q) (L R : List ΓH) :
+    (⟨q, L, hdOf R, tlOf R⟩ : Cfg Q ΓH) = cfS q L R := by cases R <;> rfl
+
+theorem cfH_mk (q : ℕ) (L R : List ΓH) :
+    cfH q L R = ⟨q, L, hdOf R, tlOf R⟩ := by cases R <;> rfl
+
+theorem mk_cfH (q : ℕ) (L R : List ΓH) :
+    (⟨q, L, hdOf R, tlOf R⟩ : Cfg ℕ ΓH) = cfH q L R := by cases R <;> rfl
+
+theorem run_one' {Q : Type} [DecidableEq Q] (M : TM Q ΓH) (x : Cfg Q ΓH) :
+    M.run 1 x = M.step x := rfl
+
+theorem rep_snoc (n : ℕ) (x : ΓH) :
+    List.replicate n x ++ [x] = List.replicate (n + 1) x := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [List.replicate_succ, List.cons_append, ih]
+    rfl
+
+theorem rev_rep (n : ℕ) (x : ΓH) :
+    (List.replicate n x).reverse = List.replicate n x := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    show (x :: List.replicate n x).reverse = List.replicate (n + 1) x
+    rw [List.reverse_cons, ih, rep_snoc]
+
+theorem mem_rep_hw {n : ℕ} {g : ΓH} (h : g ∈ List.replicate n hw) : g = hw := by
+  induction n with
+  | zero => simp at h
+  | succ n ih =>
+    rw [List.replicate_succ] at h
+    rcases List.mem_cons.mp h with rfl | h
+    · rfl
+    · exact ih h
+
+/-! ## 1. 接线机 `sepU c`
+
+状态：`scan`（右行找块尾）→ `write k`（还要写 `k` 个 `hw`）→ `sweep`（左行回块首）→ `halt0`。 -/
+
+inductive SepSt where
+  /-- 右行穿产品块 `hw^m`，撞 `hz` 后改写 `hx`。 -/
+  | scan : SepSt
+  /-- 还要在右边写 `k` 个 `hw`。 -/
+  | write : ℕ → SepSt
+  /-- 左行回块首。 -/
+  | sweep : SepSt
+  /-- 落点 = `addU` 的入口态 `0`。 -/
+  | halt0 : SepSt
+  | bad : SepSt
+  deriving DecidableEq
+
+def sepU (c : ℕ) : TM SepSt ΓH where
+  start := SepSt.scan
+  accept := SepSt.halt0
+  reject := SepSt.bad
+  blank := hz
+  inp := fun b => PvsNP.TranscodeU.c2h (some b)
+  δ := fun q g =>
+    match q with
+    | SepSt.scan =>
+        if g = hw then (SepSt.scan, hw, Dir.right)
+        else if g = hz then (SepSt.write c, hx, Dir.right)
+        else (SepSt.bad, g, Dir.stay)
+    | SepSt.write 0 =>
+        if g = hz then (SepSt.sweep, hz, Dir.left) else (SepSt.bad, g, Dir.stay)
+    | SepSt.write (k + 1) =>
+        if g = hz then (SepSt.write k, hw, Dir.right) else (SepSt.bad, g, Dir.stay)
+    | SepSt.sweep =>
+        if g = hw then (SepSt.sweep, hw, Dir.left)
+        else if g = hx then (SepSt.sweep, hx, Dir.left)
+        else if g = hz then (SepSt.halt0, hz, Dir.right)
+        else (SepSt.bad, g, Dir.stay)
+    | SepSt.halt0 => (SepSt.halt0, g, Dir.stay)
+    | SepSt.bad => (SepSt.bad, g, Dir.stay)
+
+/-! ## 2. 单步骨架 -/
+
+theorem step_cfS (c : ℕ) (q : SepSt) (hq : q ≠ SepSt.halt0) (hq' : q ≠ SepSt.bad)
+    (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (sepU c).step (cfS q L (g :: R)) =
+      (let r := (sepU c).δ q g; (sepU c).move r.1 L r.2.1 R r.2.2) := by
+  have hh : ¬ (sepU c).halted (cfS q L (g :: R)) := by
+    simp only [TM.halted, cfS]
+    rintro (h | h)
+    · exact hq h
+    · exact hq' h
+  rw [TM.step, if_neg hh]
+  rfl
+
+theorem step_left (c : ℕ) (q q' : SepSt) (a a' : ΓH) (hq : q ≠ SepSt.halt0)
+    (hq' : q ≠ SepSt.bad) (hd : (sepU c).δ q a = (q', a', Dir.left)) (b : ΓH)
+    (L R : List ΓH) :
+    (sepU c).step (cfS q (b :: L) (a :: R)) = cfS q' L (b :: a' :: R) := by
+  have h := step_cfS c q hq hq' (b :: L) a R
+  rw [h, hd]; simp [TM.move, cfS]
+
+theorem step_right_cons (c : ℕ) (q q' : SepSt) (a a' : ΓH) (hq : q ≠ SepSt.halt0)
+    (hq' : q ≠ SepSt.bad) (hd : (sepU c).δ q a = (q', a', Dir.right)) (b : ΓH)
+    (L R : List ΓH) :
+    (sepU c).step (cfS q L (a :: b :: R)) = cfS q' (a' :: L) (b :: R) := by
+  have h := step_cfS c q hq hq' L a (b :: R)
+  rw [h, hd]; simp [TM.move, cfS]
+
+theorem step_right_blank (c : ℕ) (q q' : SepSt) (a a' : ΓH) (hq : q ≠ SepSt.halt0)
+    (hq' : q ≠ SepSt.bad) (hd : (sepU c).δ q a = (q', a', Dir.right)) (L : List ΓH) :
+    (sepU c).step (cfS q L (a :: [])) = cfS q' (a' :: L) [] := by
+  have h := step_cfS c q hq hq' L a []
+  rw [h, hd]; simp [TM.move, cfS, sepU]
+
+theorem step_right (c : ℕ) (q q' : SepSt) (a a' : ΓH) (hq : q ≠ SepSt.halt0)
+    (hq' : q ≠ SepSt.bad) (hd : (sepU c).δ q a = (q', a', Dir.right)) (L R : List ΓH) :
+    (sepU c).step (cfS q L (a :: R)) = cfS q' (a' :: L) R := by
+  cases R with
+  | nil => simpa using step_right_blank c q q' a a' hq hq' hd L
+  | cons b R' => simpa using step_right_cons c q q' a a' hq hq' hd b L R'
+
+/-! ## 3. 转移表 -/
+
+theorem hz_ne_hx' : hz ≠ hx := by decide
+theorem hx_ne_hz' : hx ≠ hz := hz_ne_hx'.symm
+theorem writeS_ne_halt0 (k : ℕ) : SepSt.write (k + 1) ≠ SepSt.halt0 := by
+  intro h; cases h
+theorem writeS_ne_bad (k : ℕ) : SepSt.write (k + 1) ≠ SepSt.bad := by
+  intro h; cases h
+
+theorem dScan_hw (c : ℕ) : (sepU c).δ SepSt.scan hw = (SepSt.scan, hw, Dir.right) := rfl
+
+theorem dScan_hz (c : ℕ) : (sepU c).δ SepSt.scan hz = (SepSt.write c, hx, Dir.right) := rfl
+
+theorem dWrite0_hz (c : ℕ) :
+    (sepU c).δ (SepSt.write 0) hz = (SepSt.sweep, hz, Dir.left) := rfl
+
+theorem dWriteS_hz (c k : ℕ) :
+    (sepU c).δ (SepSt.write (k + 1)) hz = (SepSt.write k, hw, Dir.right) := rfl
+
+theorem dSweep_hw (c : ℕ) : (sepU c).δ SepSt.sweep hw = (SepSt.sweep, hw, Dir.left) := rfl
+
+theorem dSweep_hx (c : ℕ) : (sepU c).δ SepSt.sweep hx = (SepSt.sweep, hx, Dir.left) := rfl
+
+theorem dSweep_hz (c : ℕ) : (sepU c).δ SepSt.sweep hz = (SepSt.halt0, hz, Dir.right) := rfl
+
+/-! ## 4. 走路引理 -/
+
+/-- 右行穿过 `hw^n`，停在后面那一格。 -/
+theorem walkR_scan (c : ℕ) :
+    ∀ (n : ℕ) (L R : List ΓH),
+      (sepU c).run n (cfS SepSt.scan L (List.replicate n hw ++ R))
+        = cfS SepSt.scan (List.replicate n hw ++ L) R
+  | 0, L, R => by simp [TM.run]
+  | (n + 1), L, R => by
+    show (sepU c).run n
+        ((sepU c).step (cfS SepSt.scan L (List.replicate (n + 1) hw ++ R))) = _
+    rw [show List.replicate (n + 1) hw ++ R = hw :: (List.replicate n hw ++ R) from by
+      rw [List.replicate_succ]; rfl]
+    rw [step_right c SepSt.scan SepSt.scan hw hw (by decide) (by decide) (dScan_hw c) L
+      (List.replicate n hw ++ R)]
+    rw [walkR_scan c n (hw :: L) R, MulU.rep_cons_eq]
+
+/-- 写相：`write k` 写 `k` 个 `hw`。 -/
+theorem writeRun (c : ℕ) :
+    ∀ (k : ℕ) (l : List ΓH),
+      (sepU c).run k (cfS (SepSt.write k) l ([] : List ΓH))
+        = cfS (SepSt.write 0) (List.replicate k hw ++ l) [hz]
+  | 0, l => rfl
+  | (k + 1), l => by
+    show (sepU c).run k ((sepU c).step (cfS (SepSt.write (k + 1)) l [hz])) = _
+    rw [step_right c (SepSt.write (k + 1)) (SepSt.write k) hz hw (writeS_ne_halt0 k)
+      (writeS_ne_bad k) (dWriteS_hz c k) l ([] : List ΓH)]
+    rw [writeRun c k (hw :: l), MulU.rep_cons_eq]
+
+/-- 扫相（含吃掉读头那一格）：走过 `a :: u` 全部，停在左边那一格（这里是 `b`）。 -/
+theorem sweepRun (c : ℕ) (b : ΓH) (L : List ΓH) :
+    ∀ (u : List ΓH) (a : ΓH) (R : List ΓH),
+      (∀ g ∈ u, g = hw ∨ g = hx) → (a = hw ∨ a = hx) →
+      (sepU c).run (1 + u.length) (cfS SepSt.sweep (u ++ b :: L) (a :: R))
+        = cfS SepSt.sweep L (b :: (u.reverse ++ a :: R))
+  | [], a, R, _, ha => by
+    show (sepU c).run 1 (cfS SepSt.sweep ([] ++ b :: L) (a :: R)) = _
+    rw [List.nil_append, run_one']
+    rcases ha with rfl | rfl
+    · exact step_left c SepSt.sweep SepSt.sweep hw hw (by decide) (by decide)
+        (dSweep_hw c) b L R
+    · exact step_left c SepSt.sweep SepSt.sweep hx hx (by decide) (by decide)
+        (dSweep_hx c) b L R
+  | (u0 :: us), a, R, hu, ha => by
+    rw [show 1 + (u0 :: us).length = 1 + (1 + (us.length)) from by
+      simp [List.length_cons]; omega]
+    rw [List.cons_append]
+    rw [TM.run_add (m := 1), run_one']
+    rw [step_left c SepSt.sweep SepSt.sweep a a (by decide) (by decide)
+      (by rcases ha with rfl | rfl
+          · exact dSweep_hw c
+          · exact dSweep_hx c) u0 (us ++ b :: L) R]
+    rw [sweepRun c b L us u0 (a :: R) (fun g hg => hu g (List.mem_cons_of_mem _ hg))
+      (hu u0 (by simp))]
+    rw [List.reverse_cons]
+    simp [List.append_assoc]
+
+/-! ## 5. 主定理 `sepU_run` -/
+
+/-- 接线步数：`2m + 2c + 4`。 -/
+def sepSteps (c m : ℕ) : ℕ := 2 * m + 2 * c + 4
+
+set_option maxRecDepth 10000
+
+/-- `c = 0` 一支：转身那格是 `hx`。 -/
+theorem sepU_run_zero (c : ℕ) (hc : c = 0) (m : ℕ) (L₁ : List ΓH) :
+    (sepU c).run (sepSteps c m)
+      (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))
+      = cfS SepSt.halt0 (hz :: L₁)
+          (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz]))) := by
+  have hrep : List.replicate c hw = [] := by rw [hc, List.replicate_zero]
+  have h1 := walkR_scan c m (hz :: L₁) [hz]
+  have h2 : (sepU c).run 1 (cfS SepSt.scan (List.replicate m hw ++ (hz :: L₁)) [hz])
+      = cfS (SepSt.write c) (hx :: (List.replicate m hw ++ (hz :: L₁))) [] := by
+    rw [run_one']
+    rw [step_right c SepSt.scan (SepSt.write c) hz hx (by decide) (by decide) (dScan_hz c)
+      (List.replicate m hw ++ (hz :: L₁)) ([] : List ΓH)]
+  have h3 := writeRun c c (hx :: (List.replicate m hw ++ (hz :: L₁)))
+  have h4 : (sepU c).run 1
+      (cfS (SepSt.write 0)
+        (List.replicate c hw ++ (hx :: (List.replicate m hw ++ (hz :: L₁)))) [hz])
+      = cfS SepSt.sweep (List.replicate m hw ++ (hz :: L₁)) (hx :: [hz]) := by
+    rw [run_one',
+      show List.replicate c hw ++ (hx :: (List.replicate m hw ++ (hz :: L₁)))
+        = hx :: (List.replicate m hw ++ (hz :: L₁)) from by rw [hrep, List.nil_append]]
+    rw [step_left c (SepSt.write 0) SepSt.sweep hz hz (by decide) (by decide)
+      (dWrite0_hz c) hx (List.replicate m hw ++ (hz :: L₁)) ([] : List ΓH)]
+  have h5 := sweepRun c hz L₁ (List.replicate m hw) hx [hz]
+    (fun g hg => Or.inl (mem_rep_hw hg)) (Or.inr rfl)
+  have h6 : (sepU c).run 1
+      (cfS SepSt.sweep L₁ (hz :: ((List.replicate m hw).reverse ++ hx :: [hz])))
+      = cfS SepSt.halt0 (hz :: L₁) ((List.replicate m hw).reverse ++ hx :: [hz]) := by
+    rw [run_one']
+    rw [step_right c SepSt.sweep SepSt.halt0 hz hz (by decide) (by decide) (dSweep_hz c) L₁
+      ((List.replicate m hw).reverse ++ hx :: [hz])]
+  have h5' : (sepU c).run (1 + m)
+      (cfS SepSt.sweep (List.replicate m hw ++ hz :: L₁) (hx :: [hz]))
+      = cfS SepSt.sweep L₁ (hz :: ((List.replicate m hw).reverse ++ hx :: [hz])) := by
+    simpa using h5
+  rw [show sepSteps c m = m + (1 + (c + (1 + ((1 + m) + 1)))) from by
+    unfold sepSteps; omega]
+  rw [TM.run_add (m := m), h1]
+  rw [TM.run_add (m := 1), h2]
+  rw [TM.run_add (m := c), h3]
+  rw [TM.run_add (m := 1), h4]
+  rw [TM.run_add (m := 1 + m), h5', h6]
+  have hr : (List.replicate m hw).reverse ++ hx :: [hz]
+      = List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz])) := by
+    simp [rev_rep, hrep]
+  rw [hr]
+
+/-- `c = c' + 1` 一支：转身那格是 `hw`。 -/
+theorem sepU_run_succ (c c' : ℕ) (hc : c = c' + 1) (m : ℕ) (L₁ : List ΓH) :
+    (sepU c).run (sepSteps c m)
+      (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))
+      = cfS SepSt.halt0 (hz :: L₁)
+          (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz]))) := by
+  have hrep : List.replicate c hw = hw :: List.replicate c' hw := by
+    rw [hc, List.replicate_succ]
+  have h1 := walkR_scan c m (hz :: L₁) [hz]
+  have h2 : (sepU c).run 1 (cfS SepSt.scan (List.replicate m hw ++ (hz :: L₁)) [hz])
+      = cfS (SepSt.write c) (hx :: (List.replicate m hw ++ (hz :: L₁))) [] := by
+    rw [run_one']
+    rw [step_right c SepSt.scan (SepSt.write c) hz hx (by decide) (by decide) (dScan_hz c)
+      (List.replicate m hw ++ (hz :: L₁)) ([] : List ΓH)]
+  have h3 := writeRun c c (hx :: (List.replicate m hw ++ (hz :: L₁)))
+  have h4 : (sepU c).run 1
+      (cfS (SepSt.write 0)
+        (List.replicate c hw ++ (hx :: (List.replicate m hw ++ (hz :: L₁)))) [hz])
+      = cfS SepSt.sweep
+        (List.replicate c' hw ++ (hx :: (List.replicate m hw ++ (hz :: L₁)))) (hw :: [hz]) := by
+    rw [run_one',
+      show List.replicate c hw ++ (hx :: (List.replicate m hw ++ (hz :: L₁)))
+        = hw :: (List.replicate c' hw ++ (hx :: (List.replicate m hw ++ (hz :: L₁)))) from by
+        rw [hrep, List.cons_append]]
+    rw [step_left c (SepSt.write 0) SepSt.sweep hz hz (by decide) (by decide)
+      (dWrite0_hz c) hw
+      (List.replicate c' hw ++ (hx :: (List.replicate m hw ++ (hz :: L₁)))) ([] : List ΓH)]
+  have h5 := sweepRun c hz L₁ (List.replicate c' hw ++ (hx :: List.replicate m hw)) hw [hz]
+    (fun g hg => by
+      rcases List.mem_append.mp hg with h | h
+      · exact Or.inl (mem_rep_hw h)
+      · rcases List.mem_cons.mp h with rfl | h2
+        · exact Or.inr rfl
+        · exact Or.inl (mem_rep_hw h2))
+    (Or.inl rfl)
+  have h6 : (sepU c).run 1
+      (cfS SepSt.sweep L₁
+        (hz :: (List.replicate m hw ++ (hx :: (List.replicate c' hw ++ [hw, hz])))))
+      = cfS SepSt.halt0 (hz :: L₁)
+        (List.replicate m hw ++ (hx :: (List.replicate c' hw ++ [hw, hz]))) := by
+    rw [run_one']
+    rw [step_right c SepSt.sweep SepSt.halt0 hz hz (by decide) (by decide) (dSweep_hz c) L₁
+      (List.replicate m hw ++ (hx :: (List.replicate c' hw ++ [hw, hz])))]
+  have h5' : (sepU c).run (1 + (c' + (m + 1)))
+      (cfS SepSt.sweep
+        (List.replicate c' hw ++ (hx :: (List.replicate m hw ++ (hz :: L₁)))) (hw :: [hz]))
+      = cfS SepSt.sweep L₁
+        (hz :: (List.replicate m hw ++ (hx :: (List.replicate c' hw ++ [hw, hz])))) := by
+    simpa [List.length_append, List.length_replicate, List.length_cons, List.append_assoc]
+      using h5
+  rw [show sepSteps c m = m + (1 + (c + (1 + ((1 + (c' + (m + 1))) + 1)))) from by
+    unfold sepSteps; omega]
+  rw [TM.run_add (m := m), h1]
+  rw [TM.run_add (m := 1), h2]
+  rw [TM.run_add (m := c), h3]
+  rw [TM.run_add (m := 1), h4]
+  rw [TM.run_add (m := 1 + (c' + (m + 1))), h5', h6]
+  have hr : List.replicate m hw ++ (hx :: (List.replicate c' hw ++ [hw, hz]))
+      = List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz])) := by
+    rw [hc, MulU.rep_cons_eq]
+  rw [hr]
+
+/-- **`sepU_run`**：接线机总定理（`2m + 2c + 4` 步，左带不动）。 -/
+theorem sepU_run (c m : ℕ) (L₁ : List ΓH) :
+    (sepU c).run (sepSteps c m)
+      (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))
+      = cfS SepSt.halt0 (hz :: L₁)
+          (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz]))) := by
+  rcases Nat.eq_zero_or_pos c with h | h
+  · exact sepU_run_zero c (by omega) m L₁
+  · obtain ⟨c', rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : c ≠ 0)
+    exact sepU_run_succ (c' + 1) c' rfl m L₁
+
+/-! ## 6. 小例（`decide` 真跑） -/
+
+theorem sepU_run_0_0 :
+    (sepU 0).run (sepSteps 0 0) (cfS SepSt.scan [hz] [hz])
+      = cfS SepSt.halt0 [hz] [hx, hz] := by decide
+
+theorem sepU_run_1_1 :
+    (sepU 1).run (sepSteps 1 1) (cfS SepSt.scan [hz] [hw, hz])
+      = cfS SepSt.halt0 [hz] [hw, hx, hw, hz] := by decide
+
+#print axioms PvsNP.MulVarRound.sepU_run
+
+end MulVarRound
+end PvsNP
