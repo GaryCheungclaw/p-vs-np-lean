@@ -1050,6 +1050,18 @@ theorem decode_budget5 (m L : ℕ) (hm : 2 ≤ m) (hL : m + 2 ≤ L) :
     _ = 4 * (m * m) + 11 * m + 7 := hexp
     _ ≤ 8 * (m + 2) ^ 2 := hmid
     _ ≤ 8 * L ^ 2 := hsq
+/-- **总步数换算**：`m-1` 轮后（`(m-1)²+2m(m-1)+5(m-1)-1`）再接接受扫 `m+2`，
+    合计 `3m²+2m-3`。 -/
+theorem total5 (m : ℕ) (hm : 2 ≤ m) :
+    (m - 1) * (m - 1) + 2 * m * (m - 1) + 5 * (m - 1) - 1 + (m + 2)
+      = 3 * m * m + 2 * m - 3 := by
+  obtain ⟨j, rfl⟩ : ∃ j, m = j + 1 := ⟨m - 1, by omega⟩
+  have hj : (j + 1) - 1 = j := by omega
+  rw [hj]
+  have hR : j * j + 2 * (j + 1) * j + 5 * j + j + 5
+      = 3 * (j + 1) * (j + 1) + 2 * (j + 1) := by ring
+  omega
+
 
 end DecodeMark5
 end PvsNP
