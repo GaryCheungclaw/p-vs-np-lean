@@ -11,10 +11,11 @@ namespace PvsNP
 namespace SliceFamilyPsp
 
 open PvsNP.EnumChainFull (Triple ofTap tap PaddedTape ChainFront entryTape)
-open PvsNP.SliceFamilyFront (Station oneEntry frontTM frontSteps frontCard)
+open PvsNP.SliceFamilyFront (Station oneEntry frontTM frontSteps frontCard initTriple)
 open PvsNP.SliceFamilyH (HTM HStation hHSteps hSteps KHh KHh_eq MQ MA markTM cleanTM hTM)
-open PvsNP.SliceFamilyH (zz oo markStation hStation cleanTM_run)
+open PvsNP.SliceFamilyH (zz oo markStation hStation cleanTM_run polyEval_pair)
 open PvsNP.SliceFamilyFrontSpace2
+open PvsNP.ChainFrontUnary (unaryTM unarySteps unaryTM_run)
 open PvsNP.EvalPolyTM (polyEval)
 
 set_option autoImplicit false
@@ -104,9 +105,9 @@ theorem step_pad_gap {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool)) (hbl : 
   · have h' : ¬ M.halted (⟨s, l ++ List.replicate p none, hd,
         r ++ List.replicate q none⟩ : Cfg Q (Option Bool)) := h
     rw [TM.step]
-    rw [if_neg h']
+    rw [ite_eq_right h']
     rw [TM.step]
-    rw [if_neg h]
+    rw [ite_eq_right h]
     dsimp only
     cases hdir : (M.δ s hd).2.2 with
     | stay =>
@@ -161,6 +162,219 @@ theorem run_pad_space_le {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool))
       have hIH := ih s1 l1 r1 hd1 p' q'
       simp only [ofTap] at hIH ⊢
       omega
+
+/-! ## 3. 前端空间预算：`PspB` 与显式的 `e` -/
+
+/-- **前端全程空间预算**：`unary`（`n+2`）+ `H`（`n+c₀+c₁n+3`）+ `CT`（`csp·m + ksp + (n+1)`）。
+
+`CT` 那一半的最后 `+(n+1)` 是 `H` 出口带比 `oneEntry m` 多出的左端空白
+（`H` 的出口就是 `B^{n+1} Z 1^m Z`，见 `HTM_run_exact`），它只能靠
+「`CT` 从加宽带子起步 ≤ 从窄带子起步 + 空白量」搭桥（§2）。 -/
+def PspB (c0 c1 csp ksp n : ℕ) : ℕ :=
+  (n + 2) + (n + c0 + c1 * n + 3) + (csp * (c0 + c1 * n) + ksp + (n + 1))
+
+/-- 线性系数：`PspB ≤ PspC · n + PspC'` 里的 `C`。 -/
+def PspC (c1 csp : ℕ) : ℕ := c1 + csp * c1 + 4
+
+/-- 常数项：`PspB ≤ PspC · n + PspC'` 里的 `C'`。 -/
+def PspC' (c0 csp ksp : ℕ) : ℕ := c0 + csp * c0 + ksp + 7
+
+/-- **显式的 `e`**：`hPsp` 那句 `≤ |x|^e + e` 里的指数。 -/
+def PspE (c0 c1 csp ksp : ℕ) : ℕ := PspC c1 csp + PspC' c0 csp ksp
+
+theorem csp_distrib (c0 c1 csp n : ℕ) :
+    csp * (c0 + c1 * n) = csp * c0 + csp * c1 * n := by ring
+
+/-- `PspB` 是线性的：`≤ PspC · n + PspC'`。 -/
+theorem PspB_le (c0 c1 csp ksp n : ℕ) :
+    PspB c0 c1 csp ksp n ≤ PspC c1 csp * n + PspC' c0 csp ksp := by
+  have h := csp_distrib c0 c1 csp n
+  unfold PspB PspC PspC'
+  have h2 : (c1 + csp * c1 + 4) * n = c1 * n + csp * c1 * n + 4 * n := by ring
+  generalize c0 + (c1 * n) = A at *
+  omega
+
+/-! ## 4. 算术：线性 ≤ `n^e + e`（`e = C + C'`） -/
+
+/-- `C · n ≤ n^C`（`n ≥ 2`）。 -/
+theorem mul_le_pow_self (C : ℕ) : ∀ n : ℕ, 2 ≤ n → C * n ≤ n ^ C := by
+  induction C with
+  | zero =>
+    intro n _
+    simp
+  | succ C ih =>
+    intro n hn
+    cases C with
+    | zero =>
+      simpa using hn
+    | succ C' =>
+      have h1 : (C' + 1) * n ≤ n ^ (C' + 1) := ih n hn
+      have h2 : n ≤ n ^ (C' + 1) := by
+        calc n = n ^ 1 := (pow_one n).symm
+          _ ≤ n ^ (C' + 1) := Nat.pow_le_pow_right (by omega) (by omega)
+      have h3 : (C' + 1 + 1) * n = (C' + 1) * n + n := by ring
+      calc (C' + 1 + 1) * n = (C' + 1) * n + n := h3
+        _ ≤ n ^ (C' + 1) + n ^ (C' + 1) := by omega
+        _ = 2 * n ^ (C' + 1) := by ring
+        _ ≤ n * n ^ (C' + 1) := by nlinarith
+        _ = n ^ (C' + 1 + 1) := by rw [pow_succ]; ring
+
+/-- **线性 ≤ 幂加常数**：`C · n + C' ≤ n^(C+C') + (C+C')`（`1 ≤ C`，小 `n` 由 `+C+C'` 兜住）。 -/
+theorem linear_le_pow_add {C C' n : ℕ} (hC : 1 ≤ C) :
+    C * n + C' ≤ n ^ (C + C') + (C + C') := by
+  rcases Nat.lt_or_ge n 2 with hn | hn
+  · interval_cases n
+    · have hz : (0 : ℕ) ^ (C + C') = 0 := Nat.zero_pow (by omega)
+      rw [hz, Nat.mul_zero]
+      omega
+    · rw [Nat.one_pow]
+      omega
+  · have h1 : C * n ≤ n ^ C := mul_le_pow_self C n hn
+    have h2 : n ^ C ≤ n ^ (C + C') := Nat.pow_le_pow_right (by omega) (by omega)
+    omega
+
+/-! ## 5. 内层：`HTM ▸ CT` 从 `oneEntry n` 起的全程空间 -/
+
+theorem front2_space {QCT : Type} [DecidableEq QCT] (c0 c1 csp ksp : ℕ)
+    (CT : TM QCT (Option Bool)) {ctsteps : ℕ → ℕ}
+    (hCTblank : CT.blank = none)
+    (hCTsp : ∀ (m j : ℕ), j ≤ ctsteps m →
+      ((CT.run j (ofTap CT.start (oneEntry m))).space) ≤ csp * m + ksp)
+    (n : ℕ) :
+    ∀ i ≤ hHSteps c0 c1 n + 1 + ctsteps (polyEval [c0, c1] n),
+      (((HTM c0 c1).seq CT).run i
+        (ofTap ((HTM c0 c1).seq CT).start (oneEntry n))).space
+        ≤ PspB c0 c1 csp ksp n := by
+  have hbl : (HTM c0 c1).blank = CT.blank := by
+    rw [(HStation c0 c1).blank_none, hCTblank]
+  refine seq_space_of_parts (HTM c0 c1) CT hbl (oneEntry n)
+    (List.replicate (n + 1) none) zz (List.replicate (c0 + c1 * n) oo ++ [none])
+    (HTM_run_exact c0 c1 n) ?_ ?_ ?_
+  · intro j hj
+    exact SliceFamilyFrontSpace2.not_halted_of_station (HStation c0 c1) n j hj
+  · intro i hi
+    have h := HTM_space c0 c1 n i hi
+    have h2 := csp_distrib c0 c1 csp n
+    unfold PspB
+    omega
+  · intro j hj
+    have h1 : (CT.run j (ofTap CT.start (⟨[] ++ List.replicate (n + 1) none, zz,
+        (List.replicate (c0 + c1 * n) oo ++ [none]) ++ List.replicate 0 none⟩ : Triple))).space
+        ≤ (CT.run j (ofTap CT.start
+          (⟨[], zz, List.replicate (c0 + c1 * n) oo ++ [none]⟩ : Triple))).space
+          + (n + 1) + 0 :=
+      run_pad_space_le CT hCTblank j CT.start []
+        (List.replicate (c0 + c1 * n) oo ++ [none]) zz (n + 1) 0
+    have h2 := hCTsp (polyEval [c0, c1] n) j hj
+    rw [polyEval_pair] at h2
+    have h2' : (CT.run j (ofTap CT.start
+        (⟨[], zz, List.replicate (c0 + c1 * n) oo ++ [none]⟩ : Triple))).space
+        ≤ csp * (c0 + c1 * n) + ksp := h2
+    calc (CT.run j (⟨CT.start, List.replicate (n + 1) none, zz,
+            List.replicate (c0 + c1 * n) oo ++ [none]⟩ : Cfg QCT (Option Bool))).space
+        = (CT.run j (ofTap CT.start (⟨[] ++ List.replicate (n + 1) none, zz,
+            (List.replicate (c0 + c1 * n) oo ++ [none]) ++ List.replicate 0 none⟩ : Triple))).space :=
+          by simp [ofTap]
+      _ ≤ (CT.run j (ofTap CT.start (⟨[], zz,
+            List.replicate (c0 + c1 * n) oo ++ [none]⟩ : Triple))).space + (n + 1) := by
+          simpa using h1
+      _ ≤ (csp * (c0 + c1 * n) + ksp) + (n + 1) := by omega
+      _ ≤ PspB c0 c1 csp ksp n := by
+          unfold PspB
+          omega
+
+/-! ## 6. 整前端：`unary ▸ (H ▸ CT)` 从 `init x` 起的全程空间 -/
+
+theorem frontTM_space {QCT : Type} [DecidableEq QCT] (c0 c1 csp ksp : ℕ)
+    (CT : TM QCT (Option Bool)) {ctsteps : ℕ → ℕ}
+    (hCTblank : CT.blank = none)
+    (hCTsp : ∀ (m j : ℕ), j ≤ ctsteps m →
+      ((CT.run j (ofTap CT.start (oneEntry m))).space) ≤ csp * m + ksp)
+    (x : List Bool) :
+    ∀ i ≤ frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x,
+      ((frontTM (HTM c0 c1) CT).run i ((frontTM (HTM c0 c1) CT).init x)).space
+        ≤ PspB c0 c1 csp ksp x.length := by
+  have hIn : ofTap unaryTM.start (initTriple (frontTM (HTM c0 c1) CT) x) = unaryTM.init x := by
+    rw [show frontTM (HTM c0 c1) CT = unaryTM.seq ((HTM c0 c1).seq CT) from rfl,
+      PvsNP.SliceFamilyFront.initTriple_seq, ← PvsNP.SliceFamilyFront.init_ofTap]
+  have hbl' : ((HTM c0 c1).seq CT).blank = none := (HStation c0 c1).blank_none
+  have hmain : ∀ i ≤ unarySteps x + 1
+      + (hHSteps c0 c1 x.length + 1 + ctsteps (polyEval [c0, c1] x.length)),
+      ((unaryTM.seq ((HTM c0 c1).seq CT)).run i
+        (ofTap (unaryTM.seq ((HTM c0 c1).seq CT)).start
+          (initTriple (frontTM (HTM c0 c1) CT) x))).space
+        ≤ PspB c0 c1 csp ksp x.length := by
+    refine seq_space_of_parts unaryTM ((HTM c0 c1).seq CT) ?_
+      (initTriple (frontTM (HTM c0 c1) CT) x) [] (some false)
+      (List.replicate x.length (some true) ++ [none]) ?_ ?_ ?_ ?_
+    · rw [hbl']
+      rfl
+    · rw [hIn]
+      exact PvsNP.ChainFrontUnary.unaryTM_run x
+    · intro j hj
+      rw [hIn]
+      have hs := PvsNP.SliceFamilyFront.unaryInitStation.safe x j hj
+      rw [← PvsNP.SliceFamilyFront.init_ofTap unaryTM x] at hs
+      intro hh
+      rcases hh with hh | hh
+      · exact hs.1 hh
+      · exact hs.2 hh
+    · intro i hi
+      rw [hIn]
+      have h := SliceFamilyFrontSpace2.unaryTM_space x i hi
+      unfold PspB
+      omega
+    · intro j hj
+      exact front2_space c0 c1 csp ksp CT hCTblank hCTsp x.length j hj
+  intro i hi
+  rw [PvsNP.SliceFamilyFront.init_ofTap (frontTM (HTM c0 c1) CT) x]
+  exact hmain i hi
+
+/-! ## 7. `hPsp` 槽（终点版）与幂形状 -/
+
+/-- **`hPsp`**（L64 `wholeChain_space_le_max` 的槽）：前端跑完 `frontSteps` 步时
+带子装进 `|x|^e + e`，`e = PspE c0 c1 csp ksp`（显式）。 -/
+theorem hPsp {QCT : Type} [DecidableEq QCT] (c0 c1 csp ksp : ℕ)
+    (CT : TM QCT (Option Bool)) {ctsteps : ℕ → ℕ}
+    (hCTblank : CT.blank = none)
+    (hCTsp : ∀ (m j : ℕ), j ≤ ctsteps m →
+      ((CT.run j (ofTap CT.start (oneEntry m))).space) ≤ csp * m + ksp)
+    (x : List Bool) :
+    ((frontTM (HTM c0 c1) CT).run (frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x)
+      ((frontTM (HTM c0 c1) CT).init x)).space
+      ≤ x.length ^ PspE c0 c1 csp ksp + PspE c0 c1 csp ksp := by
+  have h := frontTM_space c0 c1 csp ksp CT hCTblank hCTsp x
+    (frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x) le_rfl
+  have hB := PspB_le c0 c1 csp ksp x.length
+  have hL := linear_le_pow_add (C := PspC c1 csp) (C' := PspC' c0 csp ksp)
+    (n := x.length) (by unfold PspC; omega)
+  unfold PspE
+  omega
+
+/-- **`hPsp`（裸幂形状）**：`|x| ≥ 2` 时 `+e` 吸进指数：`≤ |x|^(e+1)`。 -/
+theorem hPsp_pow {QCT : Type} [DecidableEq QCT] (c0 c1 csp ksp : ℕ)
+    (CT : TM QCT (Option Bool)) {ctsteps : ℕ → ℕ}
+    (hCTblank : CT.blank = none)
+    (hCTsp : ∀ (m j : ℕ), j ≤ ctsteps m →
+      ((CT.run j (ofTap CT.start (oneEntry m))).space) ≤ csp * m + ksp)
+    {x : List Bool} (hx : 2 ≤ x.length) :
+    ((frontTM (HTM c0 c1) CT).run (frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x)
+      ((frontTM (HTM c0 c1) CT).init x)).space
+      ≤ x.length ^ (PspE c0 c1 csp ksp + 1) := by
+  have h3 := hPsp c0 c1 csp ksp CT hCTblank hCTsp x
+  have he : PspE c0 c1 csp ksp ≤ x.length ^ PspE c0 c1 csp ksp := by
+    have h2 := mul_le_pow_self (PspE c0 c1 csp ksp) x.length hx
+    have h4 : PspE c0 c1 csp ksp ≤ PspE c0 c1 csp ksp * x.length := by
+      have : 0 < PspE c0 c1 csp ksp + 1 := Nat.succ_pos _
+      nlinarith
+    omega
+  calc ((frontTM (HTM c0 c1) CT).run (frontSteps [c0, c1] (hHSteps c0 c1) ctsteps x)
+        ((frontTM (HTM c0 c1) CT).init x)).space
+      ≤ x.length ^ PspE c0 c1 csp ksp + PspE c0 c1 csp ksp := h3
+    _ ≤ x.length ^ PspE c0 c1 csp ksp + x.length ^ PspE c0 c1 csp ksp := by omega
+    _ = 2 * x.length ^ PspE c0 c1 csp ksp := by ring
+    _ ≤ x.length * x.length ^ PspE c0 c1 csp ksp := by nlinarith
+    _ = x.length ^ (PspE c0 c1 csp ksp + 1) := by rw [pow_succ, Nat.mul_comm]
 
 end SliceFamilyPsp
 end PvsNP
