@@ -12,7 +12,7 @@ is axiom-clean. The remaining bridge is `sliceLang ∈ OracleP A`, i.e. classica
 `NP^{PSPACE} ⊆ P^{PSPACE}`.
 
 **Zero `sorry`.** The former gap `exists_slice_space_decider` is now the explicit
-hypothesis `SliceGap` (Gary approved 2026-11-30), threaded through
+hypothesis `UpspaceSliceGap` (Gary approved 2026-11-30), threaded through
 `sliceLang_mem_OracleP_upspace` / `slice_mem_OracleP_collapseA` / `bgs_collapse`.
 It is *not* restated as a proved lemma: `bgs_collapse` genuinely derives the
 collapse from it.
@@ -106,20 +106,20 @@ either this SpaceDecider or a length-WF self-referential pad-tag OTM so that
 arbitrary `OracleNPSlice` witnesses (not just `QueryKind` languages) land in
 `OracleP`.
 -/
-def SliceGap : Prop :=
+def UpspaceSliceGap : Prop :=
   ∀ (j : ℕ) (q : ℕ[X]), ∃ s : SpaceDecider,
     ∀ x, acceptsInSpace s.M x (x.length ^ s.d + s.d) = true ↔ x ∈ sliceLang j q
 
-theorem sliceLang_mem_OracleP_upspace (hSlice : SliceGap) (j : ℕ) (q : ℕ[X]) :
+theorem sliceLang_mem_OracleP_upspace (hSlice : UpspaceSliceGap) (j : ℕ) (q : ℕ[X]) :
     sliceLang j q ∈ OracleP upspaceOracle := by
   obtain ⟨s, hs⟩ := hSlice j q
   exact sliceLang_mem_OracleP_of_space_decider j q s hs
 
-theorem slice_mem_OracleP_collapseA (hSlice : SliceGap) (j : ℕ) (q : ℕ[X]) :
+theorem slice_mem_OracleP_collapseA (hSlice : UpspaceSliceGap) (j : ℕ) (q : ℕ[X]) :
     sliceLang j q ∈ OracleP collapseA := by
   simpa [collapseA] using sliceLang_mem_OracleP_upspace hSlice j q
 
-theorem bgs_collapse (hSlice : SliceGap) : ∃ A, OracleP A = OracleNP A := by
+theorem bgs_collapse (hSlice : UpspaceSliceGap) : ∃ A, OracleP A = OracleNP A := by
   classical
   refine ⟨collapseA, ?_⟩
   ext L

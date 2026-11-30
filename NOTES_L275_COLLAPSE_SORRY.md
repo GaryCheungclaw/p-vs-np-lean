@@ -16,7 +16,7 @@ theorem exists_slice_space_decider (j : ℕ) (q : ℕ[X]) :
 **改后**：
 
 ```lean
-def SliceGap : Prop :=
+def UpspaceSliceGap : Prop :=
   ∀ (j : ℕ) (q : ℕ[X]), ∃ s : SpaceDecider,
     ∀ x, acceptsInSpace s.M x (x.length ^ s.d + s.d) = true ↔ x ∈ sliceLang j q
 ```
@@ -25,15 +25,15 @@ def SliceGap : Prop :=
 
 | 定理 | 改后签名 |
 |---|---|
-| `sliceLang_mem_OracleP_upspace` | `(hSlice : SliceGap) (j q) : sliceLang j q ∈ OracleP upspaceOracle` |
-| `slice_mem_OracleP_collapseA` | `(hSlice : SliceGap) (j q) : … ∈ OracleP collapseA` |
-| `bgs_collapse` | `(hSlice : SliceGap) : ∃ A, OracleP A = OracleNP A` |
+| `sliceLang_mem_OracleP_upspace` | `(hSlice : UpspaceSliceGap) (j q) : sliceLang j q ∈ OracleP upspaceOracle` |
+| `slice_mem_OracleP_collapseA` | `(hSlice : UpspaceSliceGap) (j q) : … ∈ OracleP collapseA` |
+| `bgs_collapse` | `(hSlice : UpspaceSliceGap) : ∃ A, OracleP A = OracleNP A` |
 
 ## 为什么不是「把洞变成 `P → P` 的同义反复」
 
 L270 §4.4 的备选写法保留了 `exists_slice_space_decider` 这个名字，让它「由 `hSlice` 直接给出」。
 那在本文件里等于 `P → P`（陈述与前提同义），**是个空定理** —— 违反了本工程「不写真空前提」的铁律。
-所以实际做法是：**删掉那条同名占位定理**，把前提下沉到 `SliceGap`，由 `bgs_collapse` 真正从它推出塌缩结论。
+所以实际做法是：**删掉那条同名占位定理**，把前提下沉到 `UpspaceSliceGap`，由 `bgs_collapse` 真正从它推出塌缩结论。
 
 ## 机检
 

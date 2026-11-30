@@ -50,6 +50,14 @@ HONEST = ("还没证", "尚未证", "待证", "未证", "TODO", "要证", "需�
 # 定性（L244 已逐条核）：全是注释里的散文小节名 / 待建目标 / 陈旧声称，不是证明缺口。
 # 保留清单而不是删名：gate ③ 仍有约束力，实质改注释另开卡处理。
 KNOWN_STALE = {
+    # 2026-11-30 登记：文档里点名的「计划项 / 简称 / tactic 名」，均无同名声明
+    #   decodeMarkTM            = CollapseDecodeMark 里那台机的简称
+    #   smallPrints_small       = 下一张卡的计划名（落地为 small_run_small）
+    #   printer_decides_at_budget = CollapsePrinterDecides 里「能证的那条」的计划名
+    #   land_round_last         = L=1 退化尾的计划名（尚未建）
+    #   split_ifs               = Lean tactic 名，非声明
+    "decodeMarkTM", "smallPrints_small", "printer_decides_at_budget",
+    "land_round_last", "split_ifs",
     "AddU.addU_run_tail", "EncFamily.cost_poly", "M_W", "MulU.mulU_run_tail",
     "RoundMove.roundMove_run_tail", "TmplReemit.tmplReemit_run_tail", "U_v", "_halted_false",
     "_hsd", "_open", "ask_is_boundedOracle", "ask_to_sliceGap", "asymShift_back",
