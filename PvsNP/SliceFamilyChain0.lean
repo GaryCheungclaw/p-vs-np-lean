@@ -43,6 +43,7 @@ namespace SliceFamilyChain0
 
 open PvsNP.EnumLoop
 open PvsNP.Count
+open PvsNP.EnumChain (chainTM chainTM_eq chainTM_accept chainTM_blank)
 open PvsNP.SliceFamilyCT (tabOf)
 open PvsNP.SliceFamilyLang (RejB)
 
@@ -409,6 +410,267 @@ theorem loop_zero_decides (B : TM Qb (Option Bool)) (hblank : B.blank = none)
     exact ⟨fun ⟨K, hK⟩ => absurd hK (hno K), fun hr => absurd hr hnr⟩
   · obtain ⟨hr, hyes⟩ := loopZero_accept_of_reject B hblank hne hsafe hrej
     exact ⟨fun _ => hr, fun _ => hyes⟩
+/-! ## 3. 整条 `chainTM` 在 `encInput 0 tab []` 上的判定 -/
+
+/-- 零预算整链入口的逐字形状（`encInput 0 tab [] = false :: tab`）。 -/
+theorem chain0_init (B : TM Qb (Option Bool)) (l : List ℕ) (a : Bool) (as : List Bool)
+    (htab : tabOf l = a :: as) :
+    (chainTM B l.length).init (encInput 0 (tabOf l) []) =
+      (⟨Sum.inl (fidx l.length 2), [], some false, some a :: pack as⟩ :
+        Cfg (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool)) := by
+  rw [chainTM_eq, TM.seq_init (stripTM l.length) (closeTM B) (encInput 0 (tabOf l) []),
+    strip_zero_init l a as htab, strip_start]
+
+/-- 剥段相整段打通：`1 + (Σl + |l|)` 步后落在剥段接受态、候选区已抹空。 -/
+theorem chain0_strip_run (B : TM Qb (Option Bool)) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (htab : tabOf l = a :: as) :
+    (chainTM B l.length).run (1 + (l.sum + l.length))
+      ((chainTM B l.length).init (encInput 0 (tabOf l) [])) =
+      (⟨Sum.inl (fidx l.length 0), List.replicate (1 + (l.sum + l.length)) none, none, []⟩ :
+        Cfg (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool)) := by
+  have hsafe : ∀ i < 1 + (l.sum + l.length),
+      ((stripTM l.length).run i ((stripTM l.length).init (encInput 0 (tabOf l) []))).state
+        ≠ (stripTM l.length).accept ∧
+      ((stripTM l.length).run i ((stripTM l.length).init (encInput 0 (tabOf l) []))).state
+        ≠ (stripTM l.length).reject := by
+    intro i hi
+    rw [strip_zero_init l a as htab]
+    have hw := strip_zero_nonhalt l hl a as htab i hi
+    exact ⟨fun h => hw (Or.inl h), fun h => hw (Or.inr h)⟩
+  rw [chainTM_eq, TM.seq_run_inl (stripTM l.length) (closeTM B) (encInput 0 (tabOf l) []) _ hsafe,
+    strip_zero_init l a as htab, strip_zero_run l hl a as htab]
+
+/-- 剥段接受 → 交棒给 `closeTM`（`Sum.inr (Sum.inl 0)`）。 -/
+theorem chain0_handoff (B : TM Qb (Option Bool)) (l : List ℕ)
+    (L : List (Option Bool)) (x : Option Bool) (R : List (Option Bool)) :
+    (chainTM B l.length).step
+      (⟨Sum.inl (fidx l.length 0), L, x, R⟩ :
+        Cfg (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool)) =
+      (⟨Sum.inr (Sum.inl (0 : Fin 4)), L, x, R⟩ :
+        Cfg (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool)) := by
+  rw [chainTM_eq,
+    show (Sum.inl (fidx l.length 0) : Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))
+      = Sum.inl (stripTM l.length).accept from by rw [strip_accept],
+    TM.seq_step_accept]
+  rfl
+
+/-- `closeTM` 在补空白相的一步（`padBlankTM` 那半边，包一层 `Sum.inl`）。 -/
+theorem closeTM_step_pad (B : TM Qb (Option Bool)) (q : Fin 4)
+    (hacc : q ≠ padBlankTM.accept) (hrej : q ≠ padBlankTM.reject)
+    (L : List (Option Bool)) (x : Option Bool) (R : List (Option Bool)) :
+    (closeTM B).step (⟨Sum.inl q, L, x, R⟩ : Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) =
+      ⟨Sum.inl (padBlankTM.step (⟨q, L, x, R⟩ : Cfg (Fin 4) (Option Bool))).state,
+        (padBlankTM.step (⟨q, L, x, R⟩ : Cfg (Fin 4) (Option Bool))).left,
+        (padBlankTM.step (⟨q, L, x, R⟩ : Cfg (Fin 4) (Option Bool))).head,
+        (padBlankTM.step (⟨q, L, x, R⟩ : Cfg (Fin 4) (Option Bool))).right⟩ := by
+  rw [show closeTM B = padBlankTM.seq (loopTM B) from rfl]
+  exact TM.seq_step_inl (M := padBlankTM) (N := loopTM B) hacc hrej L x R
+
+/-- `closeTM` 在补空白接受后交棒给枚举相。 -/
+theorem closeTM_step_pad_accept (B : TM Qb (Option Bool))
+    (L : List (Option Bool)) (x : Option Bool) (R : List (Option Bool)) :
+    (closeTM B).step
+      (⟨Sum.inl (2 : Fin 4), L, x, R⟩ : Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) =
+      ⟨Sum.inr (Sum.inl B.start), L, x, R⟩ := by
+  show (padBlankTM.seq (loopTM B)).step
+    (⟨Sum.inl padBlankTM.accept, L, x, R⟩ : Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) = _
+  rw [TM.seq_step_accept]
+  rfl
+
+/-- 空候选区上的补空白第一步（往左一格）。 -/
+theorem pad_empty_step1 (K' : ℕ) :
+    padBlankTM.step (⟨0, List.replicate (K' + 1) none, none, []⟩ :
+      Cfg (Fin 4) (Option Bool)) = ⟨1, List.replicate K' none, none, [none]⟩ := by
+  simp [padBlankTM, TM.step, TM.halted, TM.move, List.replicate_succ]
+
+/-- 空候选区上的补空白第二步（往右一格，回到原格局）。 -/
+theorem pad_empty_step2 (K' : ℕ) :
+    padBlankTM.step (⟨1, List.replicate K' none, none, [none]⟩ :
+      Cfg (Fin 4) (Option Bool)) = ⟨2, List.replicate (K' + 1) none, none, []⟩ := by
+  simp [padBlankTM, TM.step, TM.halted, TM.move, List.replicate_succ]
+
+/-- 补空白相在空候选区上：3 步（走 + 回 + 交棒）后交给枚举相，带子逐字不变。 -/
+theorem close0_run (B : TM Qb (Option Bool)) (K : ℕ) (hK : 1 ≤ K) :
+    (closeTM B).run 3
+      (⟨Sum.inl (0 : Fin 4), List.replicate K none, none, []⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) =
+      ⟨Sum.inr (Sum.inl B.start), List.replicate K none, none, []⟩ := by
+  obtain ⟨K', rfl⟩ : ∃ K', K = K' + 1 := ⟨K - 1, by omega⟩
+  have h1 : (closeTM B).step
+      (⟨Sum.inl (0 : Fin 4), List.replicate (K' + 1) none, none, []⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) =
+      ⟨Sum.inl (1 : Fin 4), List.replicate K' none, none, [none]⟩ := by
+    rw [closeTM_step_pad (B := B) (0 : Fin 4) (by decide) (by decide)]
+    exact congrArg (fun c : Cfg (Fin 4) (Option Bool) =>
+      (⟨Sum.inl c.state, c.left, c.head, c.right⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool))) (pad_empty_step1 K')
+  have h2 : (closeTM B).step
+      (⟨Sum.inl (1 : Fin 4), List.replicate K' none, none, [none]⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) =
+      ⟨Sum.inl (2 : Fin 4), List.replicate (K' + 1) none, none, []⟩ := by
+    rw [closeTM_step_pad (B := B) (1 : Fin 4) (by decide) (by decide)]
+    exact congrArg (fun c : Cfg (Fin 4) (Option Bool) =>
+      (⟨Sum.inl c.state, c.left, c.head, c.right⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool))) (pad_empty_step2 K')
+  have h3 : (closeTM B).step
+      (⟨Sum.inl (2 : Fin 4), List.replicate (K' + 1) none, none, []⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) =
+      ⟨Sum.inr (Sum.inl B.start), List.replicate (K' + 1) none, none, []⟩ :=
+    closeTM_step_pad_accept B _ _ _
+  rw [show (closeTM B).run 3
+      (⟨Sum.inl (0 : Fin 4), List.replicate (K' + 1) none, none, []⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) =
+      (closeTM B).step ((closeTM B).step ((closeTM B).step
+        (⟨Sum.inl (0 : Fin 4), List.replicate (K' + 1) none, none, []⟩ :
+          Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)))) from rfl, h1, h2, h3]
+
+/-- **第一段相位账**：`(K + 1) + N` 步后 = `closeTM` 从零预算入口跑 `N` 步。 -/
+theorem chain0_phase_close (B : TM Qb (Option Bool)) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (htab : tabOf l = a :: as) (N : ℕ) :
+    (chainTM B l.length).run ((1 + (l.sum + l.length)) + 1 + N)
+      ((chainTM B l.length).init (encInput 0 (tabOf l) [])) =
+      (⟨Sum.inr ((closeTM B).run N (⟨(closeTM B).start,
+          List.replicate (1 + (l.sum + l.length)) none, none, []⟩ :
+          Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool))).state,
+        ((closeTM B).run N (⟨(closeTM B).start,
+          List.replicate (1 + (l.sum + l.length)) none, none, []⟩ :
+          Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool))).left,
+        ((closeTM B).run N (⟨(closeTM B).start,
+          List.replicate (1 + (l.sum + l.length)) none, none, []⟩ :
+          Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool))).head,
+        ((closeTM B).run N (⟨(closeTM B).start,
+          List.replicate (1 + (l.sum + l.length)) none, none, []⟩ :
+          Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool))).right⟩ :
+        Cfg (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool)) := by
+  have hhandoff : (chainTM B l.length).run ((1 + (l.sum + l.length)) + 1)
+      ((chainTM B l.length).init (encInput 0 (tabOf l) [])) =
+      (⟨Sum.inr (Sum.inl (0 : Fin 4)),
+        List.replicate (1 + (l.sum + l.length)) none, none, []⟩ :
+        Cfg (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6))) (Option Bool)) := by
+    rw [TM.run_succ (M := chainTM B l.length) (1 + (l.sum + l.length)),
+      chain0_strip_run B l hl a as htab]
+    exact chain0_handoff B l _ _ _
+  rw [show (1 + (l.sum + l.length)) + 1 + N
+      = ((1 + (l.sum + l.length)) + 1) + N by omega, TM.run_add, hhandoff]
+  exact seq_run_inr_any (stripTM l.length) (closeTM B) rfl
+    ⟨Sum.inl (0 : Fin 4), List.replicate (1 + (l.sum + l.length)) none, none, []⟩ N
+
+/-- **第二段相位账**：`closeTM` 在空候选区上 `3 + N` 步 = 枚举相跑 `N` 步。 -/
+theorem closeTM_phase (B : TM Qb (Option Bool)) (K : ℕ) (hK : 1 ≤ K) (N : ℕ) :
+    (closeTM B).run (3 + N)
+      (⟨(closeTM B).start, List.replicate K none, none, []⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) =
+      (⟨Sum.inr ((loopTM B).run N (⟨Sum.inl B.start, List.replicate K none,
+          none, []⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool))).state,
+        ((loopTM B).run N (⟨Sum.inl B.start, List.replicate K none,
+          none, []⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool))).left,
+        ((loopTM B).run N (⟨Sum.inl B.start, List.replicate K none,
+          none, []⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool))).head,
+        ((loopTM B).run N (⟨Sum.inl B.start, List.replicate K none,
+          none, []⟩ : Cfg (Qb ⊕ Fin 6) (Option Bool))).right⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) := by
+  simp only [show closeTM B = padBlankTM.seq (loopTM B) from rfl]
+  have h3' : (padBlankTM.seq (loopTM B)).run 3
+      (⟨Sum.inl (0 : Fin 4), List.replicate K none, none, []⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) =
+      ⟨Sum.inr (Sum.inl B.start), List.replicate K none, none, []⟩ :=
+    close0_run B K hK
+  rw [show 3 + N = 3 + N from rfl, TM.run_add (m := 3) (n := N)]
+  rw [show (⟨(padBlankTM.seq (loopTM B)).start, List.replicate K none, none, []⟩ :
+      Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool))
+      = (⟨Sum.inl (0 : Fin 4), List.replicate K none, none, []⟩ :
+        Cfg (Fin 4 ⊕ (Qb ⊕ Fin 6)) (Option Bool)) from rfl, h3']
+  exact seq_run_inr_any padBlankTM (loopTM B) rfl
+    ⟨Sum.inl B.start, List.replicate K none, none, []⟩ N
+
+/-- **零预算整链的相位账**：`K + 4 + N` 步后状态 = 枚举相跑 `N` 步（`Sum.inr ∘ Sum.inr`）。 -/
+theorem chain0_phase (B : TM Qb (Option Bool)) (l : List ℕ) (hl : l ≠ [])
+    (a : Bool) (as : List Bool) (htab : tabOf l = a :: as) (N : ℕ) :
+    ((chainTM B l.length).run ((1 + (l.sum + l.length)) + 4 + N)
+      ((chainTM B l.length).init (encInput 0 (tabOf l) []))).state
+      = Sum.inr (Sum.inr ((loopTM B).run N (⟨Sum.inl B.start,
+          List.replicate (1 + (l.sum + l.length)) none, none, []⟩ :
+          Cfg (Qb ⊕ Fin 6) (Option Bool))).state) := by
+  have h1 := chain0_phase_close B l hl a as htab (3 + N)
+  rw [show (1 + (l.sum + l.length)) + 4 + N
+      = (1 + (l.sum + l.length)) + 1 + (3 + N) by omega, h1,
+    closeTM_phase B _ (by omega) N]
+
+/-- 实际枚举入口（候选区空 + `K` 格左文）与标准起点 `loopZero` 状态逐位相同。 -/
+theorem loopZero_pad_state (B : TM Qb (Option Bool)) (K : ℕ) (hK : 1 ≤ K) (N : ℕ) :
+    ((loopTM B).run N (⟨Sum.inl B.start, List.replicate K none, none, []⟩ :
+        Cfg (Qb ⊕ Fin 6) (Option Bool))).state
+      = ((loopTM B).run N (loopZero B)).state := by
+  obtain ⟨K', rfl⟩ : ∃ K', K = K' + 1 := ⟨K - 1, by omega⟩
+  have hp : Padded (loopZero B)
+      (⟨Sum.inl B.start, List.replicate (K' + 1) none, none, []⟩ :
+        Cfg (Qb ⊕ Fin 6) (Option Bool)) := by
+    refine ⟨rfl, rfl, K', 0, ?_, by simp⟩
+    simp [loopZero, List.replicate_succ]
+  exact padded_run_state (loopTM B) (loopTM_blank B) hp N
+
+/-- **零预算链的接受判据（反向）**：`B` 干净拒绝 `[]` ⇒ 链接受。 -/
+theorem chain0_accept_of_rejB (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (l : List ℕ) (hl : l ≠ []) {b : ℕ} (hclean : CleanHaltsPTB B 0 b 1)
+    (hr : RejB B []) :
+    ∃ T0, ((chainTM B l.length).run T0
+      ((chainTM B l.length).init (encInput 0 (tabOf l) []))).state
+      = (chainTM B l.length).accept := by
+  obtain ⟨a, as, htab⟩ := unary_exists_cons_flatMap l hl
+  obtain ⟨N, hN⟩ := (loop_zero_decides B hblank hne hsA hsR hclean).mpr hr
+  refine ⟨(1 + (l.sum + l.length)) + 4 + N, ?_⟩
+  rw [chain0_phase B l hl a as htab N, loopZero_pad_state B _ (by omega) N, hN, chainTM_accept]
+
+/-- **零预算链的接受判据（正向）**：`¬ RejB B []` ⇒ 链永不接受。 -/
+theorem chain0_no_accept_of_not_rejB (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (l : List ℕ) (hl : l ≠ []) {b : ℕ} (hclean : CleanHaltsPTB B 0 b 1)
+    (hnr : ¬ RejB B []) :
+    ∀ T0, ((chainTM B l.length).run T0
+      ((chainTM B l.length).init (encInput 0 (tabOf l) []))).state
+      ≠ (chainTM B l.length).accept := by
+  obtain ⟨a, as, htab⟩ := unary_exists_cons_flatMap l hl
+  have hK4 : ((chainTM B l.length).run ((1 + (l.sum + l.length)) + 4)
+      ((chainTM B l.length).init (encInput 0 (tabOf l) []))).state
+      = Sum.inr (Sum.inr (Sum.inl B.start)) := by
+    rw [chain0_phase B l hl a as htab 0]
+    rfl
+  intro T0 hT0
+  by_cases hle : T0 ≤ (1 + (l.sum + l.length)) + 4
+  · have hhalt : (chainTM B l.length).halted ((chainTM B l.length).run T0
+        ((chainTM B l.length).init (encInput 0 (tabOf l) []))) := by
+      rw [TM.halted]; exact Or.inl hT0
+    have heq : (chainTM B l.length).run ((1 + (l.sum + l.length)) + 4)
+        ((chainTM B l.length).init (encInput 0 (tabOf l) []))
+        = (chainTM B l.length).run T0 ((chainTM B l.length).init (encInput 0 (tabOf l) [])) := by
+      rw [show (1 + (l.sum + l.length)) + 4
+          = T0 + ((1 + (l.sum + l.length)) + 4 - T0) by omega,
+        TM.run_add (m := T0) (n := (1 + (l.sum + l.length)) + 4 - T0)]
+      exact TM.run_of_halted _ hhalt _
+    have h1 := congrArg Cfg.state heq
+    rw [hK4, hT0, chainTM_accept] at h1
+    exact Sum.inl_ne_inr (Sum.inr.inj (Sum.inr.inj h1))
+  · obtain ⟨N, rfl⟩ : ∃ N, T0 = ((1 + (l.sum + l.length)) + 4) + N :=
+      ⟨T0 - ((1 + (l.sum + l.length)) + 4), by omega⟩
+    rw [chain0_phase B l hl a as htab N] at hT0
+    have hloop : ((loopTM B).run N (loopZero B)).state = (Sum.inr 4 : Qb ⊕ Fin 6) := by
+      rw [← loopZero_pad_state B _ (Nat.le_add_right 1 (l.sum + l.length)) N]
+      exact Sum.inr.inj (Sum.inr.inj hT0)
+    exact hnr ((loop_zero_decides B hblank hne hsA hsR hclean).mp ⟨N, hloop⟩)
+
+/-- **零预算链的判定双向**：零预算链接受 ⟺ `RejB B []`。 -/
+theorem chain0_decides (B : TM Qb (Option Bool)) (hblank : B.blank = none)
+    (hne : B.reject ≠ B.accept) (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (l : List ℕ) (hl : l ≠ []) {b : ℕ} (hclean : CleanHaltsPTB B 0 b 1) :
+    (∃ T0, ((chainTM B l.length).run T0
+        ((chainTM B l.length).init (encInput 0 (tabOf l) []))).state
+        = (chainTM B l.length).accept)
+      ↔ RejB B [] :=
+  ⟨fun ⟨T0, hT0⟩ =>
+      by_contra (fun hnr =>
+        chain0_no_accept_of_not_rejB B hblank hne hsA hsR l hl hclean hnr T0 hT0),
+    chain0_accept_of_rejB B hblank hne hsA hsR l hl hclean⟩
 
 end SliceFamilyChain0
 end PvsNP
