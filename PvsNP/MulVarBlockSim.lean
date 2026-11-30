@@ -41,13 +41,19 @@ def Blk4.toList (b : Blk4) : List (Option Bool) := [b.c0, b.c1, b.c2, b.c3]
 /-- 整带（正序）编码：每符号一块、块内正序。 -/
 def encList4 {Γ : Type} (e : Γ → Blk4) : List Γ → List (Option Bool)
   | [] => []
-  | g :: gs => (e g).toList ++ encList4 e gs
+  | g :: gs => (e g).c0 :: (e g).c1 :: (e g).c2 :: (e g).c3 :: encList4 e gs
 
 /-- 左侧格（nearest-cell-first）：`M.left` 是 nearest-block-first，
-每块内部要倒序才与「最近格在前」一致。 -/
+每块内部倒序（块末格最靠近 head）才与「最近格在前」一致。 -/
 def encLeft4 {Γ : Type} (e : Γ → Blk4) : List Γ → List (Option Bool)
   | [] => []
-  | g :: gs => (e g).toList.reverse ++ encLeft4 e gs
+  | g :: gs => (e g).c3 :: (e g).c2 :: (e g).c1 :: (e g).c0 :: encLeft4 e gs
+
+@[simp] theorem encList4_cons {Γ : Type} (e : Γ → Blk4) (b : Γ) (r : List Γ) :
+    encList4 e (b :: r) = (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r := rfl
+
+@[simp] theorem encLeft4_cons {Γ : Type} (e : Γ → Blk4) (b : Γ) (l : List Γ) :
+    encLeft4 e (b :: l) = (e b).c3 :: (e b).c2 :: (e b).c1 :: (e b).c0 :: encLeft4 e l := rfl
 
 /-- `blockSim` 的相位。`halt` 只作 `TM` 停机壳，模拟中永不进入。 -/
 inductive Ph
@@ -240,6 +246,230 @@ theorem bz_run_7
       ⟨⟨q, Ph.r0, M.blank, Dir.stay, none, none, none⟩, L0, (e a).c0,
         (e a).c1 :: (e a).c2 :: (e a).c3 :: E⟩)))))) := rfl
   rw [hbz, hr, s1, s2, s3, s4, s5, s6, s7]
+
+/-! ## 跨块 4 步（m0..m3）：沿 `Dir` 走一整块 -/
+
+/-- `left` 方向 4 步：走到左邻块块首。需 `l = b :: l''`。 -/
+theorem bz_moveL (q' : Q) (a' b : Γ) (l'' : List Γ) (r : List Γ) (x y z : Option Bool) :
+    (blockSim M e dec).run 4
+      ⟨⟨q', Ph.m0, a', Dir.left, x, y, z⟩, encLeft4 e (b :: l''), (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = bz M e ⟨q', l'', b, a' :: r⟩ := by
+  simp only [encLeft4_cons]
+  have m0 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m0, a', Dir.left, x, y, z⟩,
+        (e b).c3 :: (e b).c2 :: (e b).c1 :: (e b).c0 :: encLeft4 e l'', (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = ⟨⟨q', Ph.m1, a', Dir.left, x, y, z⟩, (e b).c2 :: (e b).c1 :: (e b).c0 :: encLeft4 e l'',
+          (e b).c3, (e a').c0 :: (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩ := by
+    refine bsStepL M e dec (st := ⟨q', Ph.m0, a', Dir.left, x, y, z⟩)
+      (a := (e a').c0) (w := (e a').c0) (by show Ph.m0 ≠ Ph.halt; decide) ?_ ((e b).c3)
+      ((e b).c2 :: (e b).c1 :: (e b).c0 :: encLeft4 e l'')
+      ((e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r)
+    rfl
+  have m1 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m1, a', Dir.left, x, y, z⟩, (e b).c2 :: (e b).c1 :: (e b).c0 :: encLeft4 e l'',
+        (e b).c3, (e a').c0 :: (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = ⟨⟨q', Ph.m2, a', Dir.left, x, y, z⟩, (e b).c1 :: (e b).c0 :: encLeft4 e l'',
+          (e b).c2, (e b).c3 :: (e a').c0 :: (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩ := by
+    refine bsStepL M e dec (st := ⟨q', Ph.m1, a', Dir.left, x, y, z⟩)
+      (a := (e b).c3) (w := (e b).c3) (by show Ph.m1 ≠ Ph.halt; decide) ?_ ((e b).c2)
+      ((e b).c1 :: (e b).c0 :: encLeft4 e l'')
+      ((e a').c0 :: (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r)
+    rfl
+  have m2 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m2, a', Dir.left, x, y, z⟩, (e b).c1 :: (e b).c0 :: encLeft4 e l'',
+        (e b).c2, (e b).c3 :: (e a').c0 :: (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = ⟨⟨q', Ph.m3, a', Dir.left, x, y, z⟩, (e b).c0 :: encLeft4 e l'',
+          (e b).c1, (e b).c2 :: (e b).c3 :: (e a').c0 :: (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩ := by
+    refine bsStepL M e dec (st := ⟨q', Ph.m2, a', Dir.left, x, y, z⟩)
+      (a := (e b).c2) (w := (e b).c2) (by show Ph.m2 ≠ Ph.halt; decide) ?_ ((e b).c1)
+      ((e b).c0 :: encLeft4 e l'')
+      ((e b).c3 :: (e a').c0 :: (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r)
+    rfl
+  have m3 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m3, a', Dir.left, x, y, z⟩, (e b).c0 :: encLeft4 e l'',
+        (e b).c1, (e b).c2 :: (e b).c3 :: (e a').c0 :: (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = bz M e ⟨q', l'', b, a' :: r⟩ := by
+    refine bsStepL M e dec (st := ⟨q', Ph.m3, a', Dir.left, x, y, z⟩)
+      (a := (e b).c1) (w := (e b).c1) (by show Ph.m3 ≠ Ph.halt; decide) ?_ ((e b).c0)
+      (encLeft4 e l'')
+      ((e b).c2 :: (e b).c3 :: (e a').c0 :: (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r)
+    rfl
+  have hr : (blockSim M e dec).run 4
+      ⟨⟨q', Ph.m0, a', Dir.left, x, y, z⟩,
+        (e b).c3 :: (e b).c2 :: (e b).c1 :: (e b).c0 :: encLeft4 e l'', (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = (blockSim M e dec).step ((blockSim M e dec).step ((blockSim M e dec).step
+        ((blockSim M e dec).step
+      ⟨⟨q', Ph.m0, a', Dir.left, x, y, z⟩,
+        (e b).c3 :: (e b).c2 :: (e b).c1 :: (e b).c0 :: encLeft4 e l'', (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩))) := rfl
+  rw [hr, m0, m1, m2, m3, bz, st0]
+
+/-- `right` 方向 4 步：走到右邻块块首。需 `r = b :: r''`。 -/
+theorem bz_moveR (q' : Q) (a' b : Γ) (l r'' : List Γ) (x y z : Option Bool) :
+    (blockSim M e dec).run 4
+      ⟨⟨q', Ph.m0, a', Dir.right, x, y, z⟩, encLeft4 e l, (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e (b :: r'')⟩
+      = bz M e ⟨q', a' :: l, b, r''⟩ := by
+  simp only [encList4_cons]
+  have m0 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m0, a', Dir.right, x, y, z⟩, encLeft4 e l, (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3
+          :: (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r''⟩
+      = ⟨⟨q', Ph.m1, a', Dir.right, x, y, z⟩, (e a').c0 :: encLeft4 e l,
+          (e a').c1, (e a').c2 :: (e a').c3
+            :: (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r''⟩ := by
+    refine bsStepR M e dec (st := ⟨q', Ph.m0, a', Dir.right, x, y, z⟩)
+      (a := (e a').c0) (w := (e a').c0) (by show Ph.m0 ≠ Ph.halt; decide) ?_ ((e a').c1) (encLeft4 e l)
+      ((e a').c2 :: (e a').c3 :: (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r'')
+    rfl
+  have m1 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m1, a', Dir.right, x, y, z⟩, (e a').c0 :: encLeft4 e l,
+        (e a').c1, (e a').c2 :: (e a').c3
+          :: (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r''⟩
+      = ⟨⟨q', Ph.m2, a', Dir.right, x, y, z⟩, (e a').c1 :: (e a').c0 :: encLeft4 e l,
+          (e a').c2, (e a').c3 :: (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r''⟩ := by
+    refine bsStepR M e dec (st := ⟨q', Ph.m1, a', Dir.right, x, y, z⟩)
+      (a := (e a').c1) (w := (e a').c1) (by show Ph.m1 ≠ Ph.halt; decide) ?_ ((e a').c2)
+      ((e a').c0 :: encLeft4 e l)
+      ((e a').c3 :: (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r'')
+    rfl
+  have m2 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m2, a', Dir.right, x, y, z⟩, (e a').c1 :: (e a').c0 :: encLeft4 e l,
+        (e a').c2, (e a').c3 :: (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r''⟩
+      = ⟨⟨q', Ph.m3, a', Dir.right, x, y, z⟩, (e a').c2 :: (e a').c1 :: (e a').c0 :: encLeft4 e l,
+          (e a').c3, (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r''⟩ := by
+    refine bsStepR M e dec (st := ⟨q', Ph.m2, a', Dir.right, x, y, z⟩)
+      (a := (e a').c2) (w := (e a').c2) (by show Ph.m2 ≠ Ph.halt; decide) ?_ ((e a').c3)
+      ((e a').c1 :: (e a').c0 :: encLeft4 e l)
+      ((e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r'')
+    rfl
+  have m3 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m3, a', Dir.right, x, y, z⟩, (e a').c2 :: (e a').c1 :: (e a').c0 :: encLeft4 e l,
+        (e a').c3, (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r''⟩
+      = bz M e ⟨q', a' :: l, b, r''⟩ := by
+    refine bsStepR M e dec (st := ⟨q', Ph.m3, a', Dir.right, x, y, z⟩)
+      (a := (e a').c3) (w := (e a').c3) (by show Ph.m3 ≠ Ph.halt; decide) ?_ ((e b).c0)
+      ((e a').c2 :: (e a').c1 :: (e a').c0 :: encLeft4 e l)
+      ((e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r'')
+    rfl
+  have hr : (blockSim M e dec).run 4
+      ⟨⟨q', Ph.m0, a', Dir.right, x, y, z⟩, encLeft4 e l, (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3
+          :: (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r''⟩
+      = (blockSim M e dec).step ((blockSim M e dec).step ((blockSim M e dec).step
+        ((blockSim M e dec).step
+      ⟨⟨q', Ph.m0, a', Dir.right, x, y, z⟩, encLeft4 e l, (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3
+          :: (e b).c0 :: (e b).c1 :: (e b).c2 :: (e b).c3 :: encList4 e r''⟩))) := rfl
+  rw [hr, m0, m1, m2, m3, bz, st0, encLeft4_cons]
+
+/-- `stay` 方向（右2左2，净走 0）。块与带不变，只把相位回 `r0`。 -/
+theorem bz_moveS (q' : Q) (a' : Γ) (l r : List Γ) (x y z : Option Bool) :
+    (blockSim M e dec).run 4
+      ⟨⟨q', Ph.m0, a', Dir.stay, x, y, z⟩, encLeft4 e l, (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = bz M e ⟨q', l, a', r⟩ := by
+  have m0 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m0, a', Dir.stay, x, y, z⟩, encLeft4 e l, (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = ⟨⟨q', Ph.m1, a', Dir.stay, x, y, z⟩, (e a').c0 :: encLeft4 e l,
+          (e a').c1, (e a').c2 :: (e a').c3 :: encList4 e r⟩ := by
+    refine bsStepR M e dec (st := ⟨q', Ph.m0, a', Dir.stay, x, y, z⟩)
+      (a := (e a').c0) (w := (e a').c0) (by show Ph.m0 ≠ Ph.halt; decide) ?_ ((e a').c1) (encLeft4 e l)
+      ((e a').c2 :: (e a').c3 :: encList4 e r)
+    rfl
+  have m1 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m1, a', Dir.stay, x, y, z⟩, (e a').c0 :: encLeft4 e l,
+        (e a').c1, (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = ⟨⟨q', Ph.m2, a', Dir.stay, x, y, z⟩, (e a').c1 :: (e a').c0 :: encLeft4 e l,
+          (e a').c2, (e a').c3 :: encList4 e r⟩ := by
+    refine bsStepR M e dec (st := ⟨q', Ph.m1, a', Dir.stay, x, y, z⟩)
+      (a := (e a').c1) (w := (e a').c1) (by show Ph.m1 ≠ Ph.halt; decide) ?_ ((e a').c2)
+      ((e a').c0 :: encLeft4 e l) ((e a').c3 :: encList4 e r)
+    rfl
+  have m2 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m2, a', Dir.stay, x, y, z⟩, (e a').c1 :: (e a').c0 :: encLeft4 e l,
+        (e a').c2, (e a').c3 :: encList4 e r⟩
+      = ⟨⟨q', Ph.m3, a', Dir.stay, x, y, z⟩, (e a').c0 :: encLeft4 e l,
+          (e a').c1, (e a').c2 :: (e a').c3 :: encList4 e r⟩ := by
+    refine bsStepL M e dec (st := ⟨q', Ph.m2, a', Dir.stay, x, y, z⟩)
+      (a := (e a').c2) (w := (e a').c2) (by show Ph.m2 ≠ Ph.halt; decide) ?_ ((e a').c1)
+      ((e a').c0 :: encLeft4 e l) ((e a').c3 :: encList4 e r)
+    rfl
+  have m3 : (blockSim M e dec).step
+      ⟨⟨q', Ph.m3, a', Dir.stay, x, y, z⟩, (e a').c0 :: encLeft4 e l,
+        (e a').c1, (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = bz M e ⟨q', l, a', r⟩ := by
+    refine bsStepL M e dec (st := ⟨q', Ph.m3, a', Dir.stay, x, y, z⟩)
+      (a := (e a').c1) (w := (e a').c1) (by show Ph.m3 ≠ Ph.halt; decide) ?_ ((e a').c0) (encLeft4 e l)
+      ((e a').c2 :: (e a').c3 :: encList4 e r)
+    rfl
+  have hr : (blockSim M e dec).run 4
+      ⟨⟨q', Ph.m0, a', Dir.stay, x, y, z⟩, encLeft4 e l, (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩
+      = (blockSim M e dec).step ((blockSim M e dec).step ((blockSim M e dec).step
+        ((blockSim M e dec).step
+      ⟨⟨q', Ph.m0, a', Dir.stay, x, y, z⟩, encLeft4 e l, (e a').c0,
+        (e a').c1 :: (e a').c2 :: (e a').c3 :: encList4 e r⟩))) := rfl
+  rw [hr, m0, m1, m2, m3, bz, st0]
+
+/-! ## 安全谓词：头部块及 `Dir` 目标块都存在（不走出已写区） -/
+
+def Safe {Q Γ : Type} (M : TM Q Γ) (c : Cfg Q Γ) : Prop :=
+  ((M.δ c.state c.head).2.2 = Dir.left → c.left ≠ []) ∧
+  ((M.δ c.state c.head).2.2 = Dir.right → c.right ≠ [])
+
+/-! ## 一个 `M` 步 = 11 个 `blockSim` 步 -/
+
+theorem bz_step (hdec : ∀ g, dec (e g) = g)
+    (q : Q) (l : List Γ) (a : Γ) (r : List Γ)
+    (hc : ¬ M.halted ⟨q, l, a, r⟩)
+    (hsL : (M.δ q a).2.2 = Dir.left → l ≠ [])
+    (hsR : (M.δ q a).2.2 = Dir.right → r ≠ []) :
+    (blockSim M e dec).run 11 (bz M e ⟨q, l, a, r⟩) = bz M e (M.step ⟨q, l, a, r⟩) := by
+  rcases hδ0 : M.δ q a with ⟨q', a', d⟩
+  rw [show M.step ⟨q, l, a, r⟩ = M.move q' l a' r d from by rw [TM.step, if_neg hc, hδ0]]
+  cases d
+  · have h7 := bz_run_7 M e dec hdec q l a r q' a' Dir.left hδ0
+    rw [show (11:ℕ) = 7 + 4 from rfl, TM.run_add, h7]
+    match l with
+    | [] => exact absurd rfl (hsL (by simp [hδ0]))
+    | b :: l'' => exact bz_moveL M e dec q' a' b l'' r (e a).c0 (e a).c1 (e a).c2
+  · have h7 := bz_run_7 M e dec hdec q l a r q' a' Dir.right hδ0
+    rw [show (11:ℕ) = 7 + 4 from rfl, TM.run_add, h7]
+    match r with
+    | [] => exact absurd rfl (hsR (by simp [hδ0]))
+    | b :: r'' => exact bz_moveR M e dec q' a' b l r'' (e a).c0 (e a).c1 (e a).c2
+  · have h7 := bz_run_7 M e dec hdec q l a r q' a' Dir.stay hδ0
+    rw [show (11:ℕ) = 7 + 4 from rfl, TM.run_add, h7]
+    exact bz_moveS M e dec q' a' l r (e a).c0 (e a).c1 (e a).c2
+
+/-! ## 主定理：`n` 个 `M` 步 = `11*n` 个 `blockSim` 步（内部安全时） -/
+
+theorem bz_step_c (hdec : ∀ g, dec (e g) = g) (c : Cfg Q Γ)
+    (hc : ¬ M.halted c) (hsafe : Safe M c) :
+    (blockSim M e dec).run 11 (bz M e c) = bz M e (M.step c) := by
+  obtain ⟨q, l, a, r⟩ := c
+  unfold Safe at hsafe
+  obtain ⟨hsL, hsR⟩ := hsafe
+  exact bz_step M e dec hdec q l a r hc hsL hsR
+
+theorem blockSim_run (hdec : ∀ g, dec (e g) = g)
+    (n : ℕ) (c : Cfg Q Γ)
+    (hstep : ∀ k, k < n → ¬ M.halted (M.run k c) ∧ Safe M (M.run k c)) :
+    (blockSim M e dec).run (11 * n) (bz M e c) = bz M e (M.run n c) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [Nat.mul_succ, TM.run_add,
+      ih (fun k hk => hstep k (Nat.lt_trans hk (Nat.lt_succ_self n)))]
+    obtain ⟨hnh, hsf⟩ := hstep n (Nat.lt_succ_self n)
+    have hrec : M.run (n + 1) c = M.step (M.run n c) := by rw [TM.run_add]; rfl
+    rw [hrec]
+    exact bz_step_c M e dec hdec (M.run n c) hnh hsf
 
 end BlockSim
 end PvsNP
