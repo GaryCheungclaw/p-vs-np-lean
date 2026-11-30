@@ -123,9 +123,20 @@ theorem driver_run_not_halted (m : ℕ) (r P : List (Option Bool))
 theorem driver_cost (m : ℕ) : 3 * m ^ 2 + 9 * m ≤ (3 * m + 2) ^ 2 := by
   nlinarith [Nat.zero_le m]
 
+/-! ## 3. `Station.safe` 的核心：哨兵外不停机 -/
+
+/-- **停机 ⟺ 处于哨兵**（`Station.safe` 的「哨兵外不停机」形式）：
+因 `accept = reject = sentinel`，`halted` 就是「状态 = 哨兵」。 -/
+theorem drv_halted_iff (c : Cfg CSt (Option Bool)) :
+    compactDriver.halted c ↔ c.state = sentinel := by
+  constructor
+  · rintro (h | h) <;> exact h
+  · intro h; exact Or.inl h
+
 end MvFrontCompact
 end PvsNP
 
 #print axioms PvsNP.MvFrontCompact.driver_run
 #print axioms PvsNP.MvFrontCompact.driver_run_not_halted
 #print axioms PvsNP.MvFrontCompact.driver_cost
+#print axioms PvsNP.MvFrontCompact.drv_halted_iff
