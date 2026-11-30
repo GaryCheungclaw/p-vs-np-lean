@@ -160,5 +160,56 @@ theorem chain_gen (ys : List Γ₅) (hnz : ∀ g ∈ ys, g ≠ 0) (pre : List Bo
   | nil => simpa using chain_gen_nil pre
   | cons g t => exact chain_gen_cons (g :: t) (by simp) hnz pre
 
+/-! ## §2 整机：前段机 + 常数尾发射`unary 1 ++ codeTail s` -/
+
+/-- 常数尾巴：`unary 1 ++ codeTail s = [true, false] ++ codeTail s`。 -/
+abbrev d0Tail (s : SpaceDecider) : List Bool := CodeBits.unary 1 ++ codeTail s
+
+/-- `d = 0` 的精确预算打印机：`front ▸ codeEmitOTM (unary 1 ++ codeTail s)`。 -/
+abbrev d0OTM (s : SpaceDecider) :
+    OTM (((Fin 5 ⊕ Fin 2) ⊕ Fin 6) ⊕ Fin ((d0Tail s).length + 3)) Γ₅ :=
+  { front.oseq (codeEmitOTM (d0Tail s)) with inp := fun b => if b then c1 else cX }
+
+theorem d0_ask_ne_accept (s : SpaceDecider) : (d0OTM s).ask ≠ (d0OTM s).accept := by
+  intro h
+  have h' := congrArg Fin.val (Sum.inr.inj h)
+  simp only [codeEmitOTM, Fin.val_mk] at h'
+  omega
+
+theorem d0_ask_ne_reject (s : SpaceDecider) : (d0OTM s).ask ≠ (d0OTM s).reject := by
+  intro h
+  have h' := congrArg Fin.val (Sum.inr.inj h)
+  simp only [codeEmitOTM, Fin.val_mk] at h'
+  omega
+
+/-- **输入对齐**：`oinit` 的起点就是前段机的起点。 -/
+theorem d0_start (s : SpaceDecider) (x : List Bool) :
+    (d0OTM s).oinit x =
+      OSeq.embL (Q₂ := Fin ((d0Tail s).length + 3))
+        (OSeq.embL (Q₂ := Fin 6) (OSeq.embL (Q₂ := Fin 2)
+          (⟨⟨⟨0, by decide⟩, [], (blkOf x).headD 0, (blkOf x).tail⟩, []⟩ :
+            OCfg (Fin 5) Γ₅))) := by
+  cases x with
+  | nil => rfl
+  | cons b bs => rfl
+
+/-- 步数上界（只依赖 `|x|`）：`3n + (8 + |unary 1 ++ codeTail s| + 1)`。 -/
+def d0Steps (s : SpaceDecider) : ℕ → ℕ :=
+  fun n => 3 * n + (8 + ((d0Tail s).length + 1))
+
+theorem d0Steps_poly (s : SpaceDecider) : PolyBoundedSteps (d0Steps s) :=
+  ⟨3 + 8 + (d0Tail s).length + 1, 1, fun n => by
+    have hL : 0 ≤ (d0Tail s).length := Nat.zero_le _
+    have hge : (8 + (d0Tail s).length + 1) * (n + 1) ≥ 8 + (d0Tail s).length + 1 := by
+      have h1 : 1 ≤ n + 1 := by omega
+      calc (8 + (d0Tail s).length + 1) * (n + 1)
+          ≥ (8 + (d0Tail s).length + 1) * 1 := Nat.mul_le_mul_left _ h1
+        _ = 8 + (d0Tail s).length + 1 := Nat.mul_one _
+    have hexp : (3 + 8 + (d0Tail s).length + 1) * (n + 1)
+        = 3 * (n + 1) + (8 + (d0Tail s).length + 1) * (n + 1) := by ring
+    simp only [d0Steps, Nat.pow_one]
+    rw [hexp]
+    omega⟩
+
 end D0Proof
 end PvsNP
