@@ -1088,5 +1088,65 @@ theorem core_run (A : List Bool → Bool) (b : List Γ₅) (hne : b ≠ [])
     rw [List.length_reverse]; ring] at hfull
   rw [hfull, hB1, hB0, List.length_reverse, Nat.zero_add]
 
+/-! ## §9 交付：从 `oinit` 到询问态 -/
+
+/-- `blkOf` 的格子都不是 `cH`（标记符）。 -/
+theorem blkOf_ne_cH (x : List Bool) : ∀ g ∈ blkOf x, g ≠ cH := by
+  intro g hg
+  simp only [blkOf, List.mem_map] at hg
+  obtain ⟨b, _, hb⟩ := hg
+  subst hb
+  cases b
+  · intro h
+    exact cH_ne_cX h.symm
+  · intro h
+    exact cH_ne_c1 h.symm
+
+/-- **空输入支**：`5` 步停在询问态，缓冲 = `unary 0 ++ [] ++ unary 2`。 -/
+theorem d2_run_nil (A : List Bool → Bool) :
+    d2Core.orun A 5 (d2Core.oinit ([] : List Bool)) =
+      ⟨⟨⟨14, by decide⟩, [], 0, []⟩,
+        CodeBits.unary 0 ++ ([] : List Bool) ++ CodeBits.unary (0 * 0 + 2)⟩ := by
+  rw [show d2Core.oinit ([] : List Bool)
+      = (⟨⟨⟨0, by decide⟩, [], (0 : Γ₅), []⟩, []⟩ : OCfg (Fin 21) Γ₅) from rfl]
+  show d2Core.orun A (1 + (1 + (1 + (1 + 1))))
+      (⟨⟨⟨0, by decide⟩, [], (0 : Γ₅), []⟩, []⟩ : OCfg (Fin 21) Γ₅) = _
+  rw [OTM.orun_add, OTM.orun_add, OTM.orun_add, OTM.orun_add,
+    d2_s0_blank (A := A) (l := ([] : List Γ₅)) (r := ([] : List Γ₅)) (pre := ([] : List Bool)),
+    d2_s17_step (A := A) (l := ([] : List Γ₅)) (r := ([] : List Γ₅)) (g := (0 : Γ₅)),
+    d2_s18_step (A := A) (l := ([] : List Γ₅)) (r := ([] : List Γ₅)) (g := (0 : Γ₅)),
+    d2_s19_step (A := A) (l := ([] : List Γ₅)) (r := ([] : List Γ₅)) (g := (0 : Γ₅)),
+    d2_s20_step (A := A) (l := ([] : List Γ₅)) (r := ([] : List Γ₅)) (g := (0 : Γ₅))]
+  simp [CodeBits.unary]
+
+/-- **非空输入支**（`n = |x| ≥ 1`）：`2n² + 8n + 10` 步停在询问态。 -/
+theorem d2_run_pos (A : List Bool → Bool) (b : Bool) (bs : List Bool) :
+    d2Core.orun A (2 * (b :: bs).length * (b :: bs).length + 8 * (b :: bs).length + 10)
+        (d2Core.oinit (b :: bs)) =
+      ⟨⟨⟨14, by decide⟩, [], 0,
+          List.replicate ((b :: bs).length - 1) cH ++ cH :: [0]⟩,
+        CodeBits.unary (b :: bs).length ++ (b :: bs)
+          ++ CodeBits.unary ((b :: bs).length * (b :: bs).length + 2)⟩ := by
+  have hinit : d2Core.oinit (b :: bs) =
+      (⟨⟨⟨0, by decide⟩, [], (blkOf (b :: bs)).headD 0, (blkOf (b :: bs)).tail⟩,
+        ([] : List Bool)⟩ : OCfg (Fin 21) Γ₅) := by
+    simp [OTM.oinit, TM.init, blkOf, d2Core]
+  have hmapT : (blkOf (b :: bs)).map (fun _ => true)
+      = List.replicate (b :: bs).length true := by
+    rw [show (fun _ => true : Γ₅ → Bool) = Function.const Γ₅ true from rfl,
+      List.map_const, blkOf_length]
+  have hbuf2 : List.replicate ((b :: bs).length * (b :: bs).length) true
+        ++ [true, true, false]
+      = CodeBits.unary ((b :: bs).length * (b :: bs).length + 2) := by
+    rw [CodeBits.unary, List.replicate_add, List.append_assoc]
+    rfl
+  have h := core_run A (blkOf (b :: bs)) (blkOf_ne_nil (by simp))
+    (blkOf_ne_zero _) (blkOf_ne_cH _) ([] : List Bool)
+  rw [blkOf_length] at h
+  rw [hinit]
+  refine h.trans ?_
+  congr 1
+  simp only [List.nil_append, hmapT, map_bitOf_blkOf, hbuf2, List.append_assoc, CodeBits.unary]
+
 end D2Proof
 end PvsNP
