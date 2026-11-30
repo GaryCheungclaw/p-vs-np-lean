@@ -965,6 +965,139 @@ theorem loop_phase_full (m : ℕ) :
       = cfgLoop tab m m :=
   loop_phase m m le_rfl
 
+/-! ### 末相机械件：`fl` 覆盖占位块、`hk` 归位 -/
+
+/-- `fl` 段机械行走：`n` 步、每步写 `tab` 的下一格；左文累积 `(tab.take (L-1)).drop i` 的反向。 -/
+theorem fl_aux (n : ℕ) :
+    ∀ (i : Fin tab.length), i.val + n = tab.length - 1 → ∀ (ls rs : List (Option Bool)),
+      (ctStTM tab hL).run n ⟨.fl i, ls, some false, Zeros n ++ rs⟩
+        = ⟨(.fl ⟨tab.length - 1, by omega⟩ : CtSt tab.length),
+            ((tab.take (tab.length - 1)).drop i.val).reverse.map some ++ ls, some false, rs⟩ := by
+  induction n with
+  | zero =>
+    intro i hi ls rs
+    have hfin : i = ⟨tab.length - 1, by omega⟩ := Fin.ext (by omega)
+    have hdrop : ((tab.take (tab.length - 1)).drop (tab.length - 1)) = [] :=
+      List.drop_eq_nil_of_le (by rw [List.length_take]; omega)
+    rw [hfin]
+    simp only [TM.run, Zeros, List.replicate_zero, List.nil_append, hdrop, List.reverse_nil,
+      List.map_nil]
+  | succ n ih =>
+    intro i hi ls rs
+    have hlt : i.val + 1 < tab.length := by omega
+    have hstep : (ctStTM tab hL).step ⟨.fl i, ls, some false, Zeros (n + 1) ++ rs⟩
+        = ⟨.fl ⟨i.val + 1, hlt⟩, some (tab.get i) :: ls, some false, Zeros n ++ rs⟩ := by
+      have hZ : Zeros (n + 1) = some false :: Zeros n := by
+        rw [Zeros_cons (n + 1) (by omega), show n + 1 - 1 = n by omega]
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_fl_lt i hlt, hZ,
+        List.cons_append]
+      simp only [TM.move, blank_none]
+    rw [show (ctStTM tab hL).run (n + 1) ⟨.fl i, ls, some false, Zeros (n + 1) ++ rs⟩
+        = (ctStTM tab hL).run n
+          ((ctStTM tab hL).step ⟨.fl i, ls, some false, Zeros (n + 1) ++ rs⟩) from rfl,
+      hstep, ih ⟨i.val + 1, hlt⟩ (by simp only [Fin.val_mk]; omega) (some (tab.get i) :: ls) rs]
+    have hW : i.val < (tab.take (tab.length - 1)).length := by
+      rw [List.length_take]; omega
+    have hcons : (tab.take (tab.length - 1)).drop i.val
+        = (tab.take (tab.length - 1))[i.val] :: (tab.take (tab.length - 1)).drop (i.val + 1) :=
+      List.drop_eq_getElem_cons hW
+    have hge : (tab.take (tab.length - 1))[i.val] = tab.get i := by
+      rw [List.getElem_take, List.get_eq_getElem]
+    rw [hcons, List.reverse_cons, List.map_append, List.map_cons, List.map_nil,
+      List.append_assoc, List.singleton_append, hge]
+
+/-- `fl` 末笔：写最后一格、左移进 `hk`。 -/
+theorem fl_last (ls' : List (Option Bool)) (b : Option Bool) (rs : List (Option Bool)) :
+    (ctStTM tab hL).run 1
+      ⟨(.fl ⟨tab.length - 1, by omega⟩ : CtSt tab.length), b :: ls', some false, rs⟩
+      = ⟨.hk, ls', b, some (tab.get ⟨tab.length - 1, by omega⟩) :: rs⟩ := by
+  rw [show (ctStTM tab hL).run 1
+        ⟨(.fl ⟨tab.length - 1, by omega⟩ : CtSt tab.length), b :: ls', some false, rs⟩
+      = (ctStTM tab hL).step
+        ⟨(.fl ⟨tab.length - 1, by omega⟩ : CtSt tab.length), b :: ls', some false, rs⟩ from rfl,
+    step_of _ (by rintro h; cases h) (by rintro h; cases h),
+    δ_fl_last ⟨tab.length - 1, by omega⟩ (by simp only [Fin.val_mk]; omega)]
+  simp only [TM.move, blank_none]
+
+/-- `hk` 首步（左邻就是空白）：两笔到接受。 -/
+theorem hk_nil (a : Option Bool) (ha : a ≠ none) (r : List (Option Bool)) :
+    (ctStTM tab hL).run 2 ⟨.hk, [none], a, r⟩ = ⟨.acc, [none], a, r⟩ := by
+  have h1 : (ctStTM tab hL).step ⟨.hk, [none], a, r⟩ = ⟨.hk, [], none, a :: r⟩ := by
+    cases a with
+    | none => exact absurd rfl ha
+    | some b =>
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_some b]
+      simp only [TM.move, blank_none]
+  have h2 : (ctStTM tab hL).step ⟨.hk, ([] : List (Option Bool)), none, a :: r⟩
+      = ⟨.acc, [none], a, r⟩ := by
+    rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_none]
+    simp only [TM.move, blank_none]
+  rw [show (ctStTM tab hL).run 2 ⟨.hk, [none], a, r⟩
+      = (ctStTM tab hL).step ((ctStTM tab hL).step ⟨.hk, [none], a, r⟩) from rfl, h1, h2]
+
+/-- `hk` 段：`1` 块非空时左行归位，`ls' ++ [z]` 全非空 ⇒ `ls'.length + 3` 步到接受。 -/
+theorem hk_phase (ls' : List (Option Bool)) (z a : Option Bool) (hz : z ≠ none) (ha : a ≠ none)
+    (r : List (Option Bool)) (hne : ∀ x ∈ ls', x ≠ none) :
+    (ctStTM tab hL).run (ls'.length + 3) ⟨.hk, (ls' ++ [z]) ++ [none], a, r⟩
+      = ⟨.acc, [none], z, ls'.reverse ++ a :: r⟩ := by
+  induction ls' generalizing a r with
+  | nil =>
+    have h1 : (ctStTM tab hL).step ⟨.hk, [z, none], a, r⟩ = ⟨.hk, [none], z, a :: r⟩ := by
+      cases a with
+      | none => exact absurd rfl ha
+      | some b =>
+        cases z with
+        | none => exact absurd rfl hz
+        | some c =>
+          rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_some b]
+          simp only [TM.move, blank_none]
+    have h2 : (ctStTM tab hL).step ⟨.hk, [none], z, a :: r⟩ = ⟨.hk, [], none, z :: a :: r⟩ := by
+      cases z with
+      | none => exact absurd rfl hz
+      | some c =>
+        rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_some c]
+        simp only [TM.move, blank_none]
+    have h3 : (ctStTM tab hL).step ⟨.hk, ([] : List (Option Bool)), none, z :: a :: r⟩
+        = ⟨.acc, [none], z, a :: r⟩ := by
+      rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_none]
+      simp only [TM.move, blank_none]
+    have e : ((([] : List (Option Bool)) ++ [z]) ++ [none]) = [z, none] := rfl
+    rw [e, show ([] : List (Option Bool)).length + 3 = 3 from rfl]
+    rw [show (ctStTM tab hL).run 3 ⟨.hk, [z, none], a, r⟩
+        = (ctStTM tab hL).step ((ctStTM tab hL).step
+            ((ctStTM tab hL).step ⟨.hk, [z, none], a, r⟩)) from rfl, h1, h2, h3]
+    rfl
+  | cons x t ih =>
+    have hx : x ≠ none := hne x (List.mem_cons_self ..)
+    have hne' : ∀ y ∈ t, y ≠ none := fun y hy => hne y (List.mem_cons_of_mem _ hy)
+    have h1gen : ∀ (a' : Option Bool), a' ≠ none →
+        (ctStTM tab hL).step ⟨.hk, x :: ((t ++ [z]) ++ [none]), a', r⟩
+          = ⟨.hk, (t ++ [z]) ++ [none], x, a' :: r⟩ := by
+      intro a' ha'
+      cases a' with
+      | none => exact absurd rfl ha'
+      | some b =>
+        cases x with
+        | none => exact absurd rfl hx
+        | some c =>
+          rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_hk_some b]
+          simp only [TM.move, blank_none]
+    have h1 := h1gen a ha
+    have e : (((x :: t) ++ [z]) ++ [none]) = x :: ((t ++ [z]) ++ [none]) := rfl
+    rw [e, show ((x :: t).length + 3) = 1 + (t.length + 3) by
+        simp only [List.length_cons]; omega,
+      TM.run_add,
+      show (ctStTM tab hL).run 1 ⟨.hk, x :: ((t ++ [z]) ++ [none]), a, r⟩
+        = (ctStTM tab hL).step ⟨.hk, x :: ((t ++ [z]) ++ [none]), a, r⟩ from rfl, h1,
+      ih x hx (a :: r) hne']
+    cases t with
+    | nil => rfl
+    | cons y u =>
+      rw [show (x :: y :: u).reverse = u.reverse ++ [y, x] by
+          rw [List.reverse_cons, List.reverse_cons, List.append_assoc]; rfl,
+        List.reverse_cons, List.append_assoc, List.append_assoc]
+      rfl
+
 end Loop
 
 /-! ### 真机数值校验（`decide`） -/
