@@ -1,5 +1,6 @@
 import PvsNP.AddU
 import PvsNP.Seq
+import PvsNP.MulVarAddEnc
 
 /-!
 # L150 · `mulRound`：一轮 Horner 的「乘法 + 累加」复合机
@@ -476,6 +477,242 @@ theorem seq_no_halt {Q₁ Q₂ : Type} [DecidableEq Q₁] [DecidableEq Q₂]
     rw [TM.seq_run_inr M N hbl c'.left c'.head c'.right k
       (fun j hj => not_halted_pair N _ (hN j (by omega)))]
     exact fun hh => hN k hk' (by simpa [TM.halted, TM.seq] using hh)
+
+/-! ## 8. 接线 ▸ 累加：`sepAdd` 与 `mulRound`（一轮 Horner）
+
+本节把 §5 的 `sepU_run` 接在 `addU_run` 前面，得到 `sepAdd`；再把 `mulU` 接在前面，
+得到一轮 Horner：`hw^a hx hw^b ↦ hw^{a*b+c}`。
+唯一的假设是 `sepU` 段末步不停机（`hS`，终点法一行：`no_halt_of_endpoint`）；
+`mulU` / `addU` 两段已用 `mulU_hhalt` / `addU_hhalt` 无条件消掉。 -/
+
+/-- `cfS` 的投影（`cases` 级，够 `simp` 用）。 -/
+theorem cfS_left {Q : Type} (q : Q) (L R : List ΓH) : (cfS q L R).left = L := by
+  cases R <;> rfl
+
+theorem cfS_head' {Q : Type} (q : Q) (L R : List ΓH) : (cfS q L R).head = hdOf R := by
+  cases R <;> rfl
+
+theorem cfS_right' {Q : Type} (q : Q) (L R : List ΓH) : (cfS q L R).right = tlOf R := by
+  cases R <;> rfl
+
+theorem cfS_state' {Q : Type} (q : Q) (L R : List ΓH) : (cfS q L R).state = q := by
+  cases R <;> rfl
+
+/-- `sepU c ▸ addU`：块后补分隔符 + `c` 个 `hw`，再累加。 -/
+def sepAdd (c : ℕ) : TM (SepSt ⊕ ℕ) ΓH := (sepU c).seq PvsNP.AddU.addU
+
+/-- `sepAdd` 总步数：接线 + 1（交接）+ 累加。 -/
+def sepAddSteps (c m : ℕ) : ℕ := sepSteps c m + 1 + PvsNP.AddU.addSteps m c
+
+/-- `sepU` 段不停机（`hS` 作末步前提，终点法消掉）。 -/
+theorem sepU_no_halt (c m : ℕ) (L₁ : List ΓH)
+    (hS : ¬ (sepU c).halted
+      ((sepU c).run (sepSteps c m - 1)
+        (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz])))) :
+    ∀ i, i < sepSteps c m →
+      ¬ (sepU c).halted
+        ((sepU c).run i (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))) :=
+  PvsNP.MulVarHalt.no_halt_of_endpoint (sepU c) _ (sepSteps c m)
+    (by unfold sepSteps; omega) hS
+
+/-- **`sepAdd_run`**：`sepU c ▸ addU`，`sepSteps + 1 + addSteps` 步，
+块后补出 `hx ++ hw^c` 再累加，落点 `hw^{m+c}`，头在块首、左带多一格空白。 -/
+theorem sepAdd_run (c m : ℕ) (L₁ : List ΓH)
+    (hS : ¬ (sepU c).halted
+      ((sepU c).run (sepSteps c m - 1)
+        (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz])))) :
+    (sepAdd c).run (sepAddSteps c m)
+      (cfS (Sum.inl SepSt.scan) (hz :: L₁) (List.replicate m hw ++ [hz]))
+      = cfS (Sum.inr 9) (hz :: (hz :: L₁)) (List.replicate (m + c) hw ++ [hz]) := by
+  have hbl : (sepU c).blank = PvsNP.AddU.addU.blank := rfl
+  have hrun : (sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))
+      = cfS SepSt.halt0 (hz :: L₁) (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz]))) :=
+    sepU_run c m L₁
+  have hM : ∀ i, i < sepSteps c m →
+      ((sepU c).run i (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).state
+          ≠ (sepU c).accept ∧
+      ((sepU c).run i (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).state
+          ≠ (sepU c).reject :=
+    fun i hi => not_halted_pair _ _ (sepU_no_halt c m L₁ hS i hi)
+  have hacc : ((sepU c).run (sepSteps c m)
+      (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).state = (sepU c).accept := by
+    rw [hrun, cfS_state']
+    simp [sepU]
+  have he : (⟨PvsNP.AddU.addU.start,
+      (((sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz])))).left,
+      (((sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz])))).head,
+      (((sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz])))).right⟩ : Cfg ℕ ΓH)
+      = PvsNP.AddUEnc.startCfg m c (hz :: L₁) := by
+    simp [hrun, cfS_left, cfS_head', cfS_right', cfH_mk, PvsNP.AddUEnc.startCfg_def,
+      PvsNP.AddU.addU]
+  have hN : ∀ i, i < PvsNP.AddU.addSteps m c →
+      (PvsNP.AddU.addU.run i ⟨PvsNP.AddU.addU.start,
+        ((sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).left,
+        ((sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).head,
+        ((sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).right⟩).state
+          ≠ PvsNP.AddU.addU.accept ∧
+      (PvsNP.AddU.addU.run i ⟨PvsNP.AddU.addU.start,
+        ((sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).left,
+        ((sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).head,
+        ((sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).right⟩).state
+          ≠ PvsNP.AddU.addU.reject := by
+    intro i hi
+    have hh := PvsNP.AddUEnc.addU_hhalt m c (hz :: L₁) i hi
+    rw [he]
+    exact not_halted_pair _ _ hh
+  have hmain := TM.seq_run_accept_from (M := sepU c) (N := PvsNP.AddU.addU) hbl
+    (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz])) hM hacc
+    (PvsNP.AddU.addSteps m c) hN
+  show ((sepU c).seq PvsNP.AddU.addU).run (sepSteps c m + 1 + PvsNP.AddU.addSteps m c)
+    (cfS (Sum.inl SepSt.scan) (hz :: L₁) (List.replicate m hw ++ [hz])) = _
+  rw [← cfS_inl' (Q₂ := ℕ) SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]), hmain,
+    he, PvsNP.AddUEnc.startCfg_def, PvsNP.AddU.addU_run m c (hz :: L₁)]
+  simp [cfS_state', cfS_left, cfS_head', cfS_right', cfH_mk, mk_hdTl]
+
+/-- **`sepAdd_no_halt`**：`sepAdd` 在前 `sepAddSteps` 步不停机（`hS` 之外零前提）。 -/
+theorem sepAdd_no_halt (c m : ℕ) (L₁ : List ΓH)
+    (hS : ¬ (sepU c).halted
+      ((sepU c).run (sepSteps c m - 1)
+        (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz])))) :
+    ∀ i, i < sepAddSteps c m →
+      ¬ (sepAdd c).halted
+        ((sepAdd c).run i ⟨Sum.inl SepSt.scan, hz :: L₁,
+          hdOf (List.replicate m hw ++ [hz]), tlOf (List.replicate m hw ++ [hz])⟩) := by
+  have hbl : (sepU c).blank = PvsNP.AddU.addU.blank := rfl
+  have hrun : (sepU c).run (sepSteps c m) (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))
+      = cfS SepSt.halt0 (hz :: L₁) (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz]))) :=
+    sepU_run c m L₁
+  have hM : ∀ i, i < sepSteps c m →
+      ((sepU c).run i (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).state
+          ≠ (sepU c).accept ∧
+      ((sepU c).run i (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).state
+          ≠ (sepU c).reject :=
+    fun i hi => not_halted_pair _ _ (sepU_no_halt c m L₁ hS i hi)
+  have hacc : ((sepU c).run (sepSteps c m)
+      (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))).state = (sepU c).accept := by
+    rw [hrun, cfS_state']
+    simp [sepU]
+  have he : (⟨PvsNP.AddU.addU.start,
+      ((cfS SepSt.halt0 (hz :: L₁) (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz]))))).left,
+      ((cfS SepSt.halt0 (hz :: L₁) (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz]))))).head,
+      ((cfS SepSt.halt0 (hz :: L₁) (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz]))))).right⟩ : Cfg ℕ ΓH)
+      = PvsNP.AddUEnc.startCfg m c (hz :: L₁) := by
+    simp [cfS_left, cfS_head', cfS_right', cfH_mk, PvsNP.AddUEnc.startCfg_def,
+      PvsNP.AddU.addU]
+  have hN : ∀ i, i < PvsNP.AddU.addSteps m c →
+      ¬ PvsNP.AddU.addU.halted (PvsNP.AddU.addU.run i ⟨PvsNP.AddU.addU.start,
+        (cfS SepSt.halt0 (hz :: L₁) (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz])))).left,
+        (cfS SepSt.halt0 (hz :: L₁) (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz])))).head,
+        (cfS SepSt.halt0 (hz :: L₁) (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz])))).right⟩) := by
+    intro i hi
+    have hh := PvsNP.AddUEnc.addU_hhalt m c (hz :: L₁) i hi
+    rw [he]
+    exact hh
+  have hacc' : (cfS SepSt.halt0 (hz :: L₁)
+      (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz])))).state = (sepU c).accept := by
+    rw [cfS_state']
+    simp [sepU]
+  have h := seq_no_halt (M := sepU c) (N := PvsNP.AddU.addU) hbl
+    (cfS SepSt.scan (hz :: L₁) (List.replicate m hw ++ [hz]))
+    (cfS SepSt.halt0 (hz :: L₁) (List.replicate m hw ++ (hx :: (List.replicate c hw ++ [hz]))))
+    (sepSteps c m) (PvsNP.AddU.addSteps m c) hrun hacc'
+    (fun i hi => sepU_no_halt c m L₁ hS i hi) hN
+  intro i hi
+  have hi' : i < sepSteps c m + 1 + PvsNP.AddU.addSteps m c := hi
+  simpa only [sepAdd, cfS_state', cfS_left, cfS_head', cfS_right'] using h i hi'
+
+/-- 一轮 Horner：`mulU ▸ sepU c ▸ addU`。 -/
+def mulRound (c : ℕ) : TM (ℕ ⊕ (SepSt ⊕ ℕ)) ΓH := PvsNP.MulU.mulU.seq (sepAdd c)
+
+/-- `mulRound` 总步数：乘法 + 1 +（接线 + 1 + 累加）。 -/
+def mulRoundSteps (a b c : ℕ) : ℕ := PvsNP.MulU.mulSteps a b + 1 + sepAddSteps c (a * b)
+
+/-- **`mulRound_run`**：一轮 Horner。`hw^a hx hw^b`（`a` = 累加器、`b` = 基数）
+↦ `hw^{a*b+c}`；左带补 `a+b+2` 格空白；头停在块首 `hw`（`addU` 出口形）。 -/
+theorem mulRound_run (a b c : ℕ) (L : List ΓH)
+    (hS : ¬ (sepU c).halted
+      ((sepU c).run (sepSteps c (a * b) - 1)
+        (cfS SepSt.scan (hz :: (List.replicate (a + b) hz ++ L))
+          (List.replicate (a * b) hw ++ [hz])))) :
+    (mulRound c).run (mulRoundSteps a b c)
+      (cfS (Sum.inl 0) L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+      = cfS (Sum.inr (Sum.inr 9)) (hz :: (List.replicate (a + b + 1) hz ++ L))
+          (List.replicate (a * b + c) hw ++ [hz]) := by
+  have hbl : PvsNP.MulU.mulU.blank = (sepAdd c).blank := rfl
+  have hstart : (cfS (Sum.inl 0) L
+        (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))) : Cfg (ℕ ⊕ (SepSt ⊕ ℕ)) ΓH)
+      = ⟨Sum.inl (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))).state,
+          (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))).left,
+          (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))).head,
+          (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))).right⟩ :=
+    (cfS_inl_cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))).symm
+  have hrun : PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b)
+      (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+      = cfH 9 (List.replicate (a + b + 1) hz ++ L) (List.replicate (a * b) hw ++ [hz]) :=
+    PvsNP.MulU.mulU_run a b L
+  have hM : ∀ i, i < PvsNP.MulU.mulSteps a b →
+      (PvsNP.MulU.mulU.run i (cfH 0 L
+        (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).state
+          ≠ PvsNP.MulU.mulU.accept ∧
+      (PvsNP.MulU.mulU.run i (cfH 0 L
+        (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).state
+          ≠ PvsNP.MulU.mulU.reject := by
+    intro i hi
+    have hh := PvsNP.MulVarHalt.mulU_hhalt a b L i hi
+    exact not_halted_pair _ _ hh
+  have hacc : (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+      (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).state
+      = PvsNP.MulU.mulU.accept := by
+    rw [hrun, cfH_mk]
+    simp [PvsNP.MulU.mulU]
+  have hN : ∀ i, i < sepAddSteps c (a * b) →
+      ((sepAdd c).run i ⟨(sepAdd c).start,
+        (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).left,
+        (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).head,
+        (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).right⟩).state
+          ≠ (sepAdd c).accept ∧
+      ((sepAdd c).run i ⟨(sepAdd c).start,
+        (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).left,
+        (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).head,
+        (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).right⟩).state
+          ≠ (sepAdd c).reject := by
+    intro i hi
+    have h := sepAdd_no_halt c (a * b) (List.replicate (a + b) hz ++ L) hS i hi
+    have hst : (sepAdd c).start = Sum.inl SepSt.scan := rfl
+    rw [hrun, cfH_mk, hst]
+    exact not_halted_pair _ _ h
+  have hmain := TM.seq_run_accept_from (M := PvsNP.MulU.mulU) (N := sepAdd c) hbl
+    (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))) hM hacc
+    (sepAddSteps c (a * b)) hN
+  have hinner : (sepAdd c).run (sepAddSteps c (a * b))
+      ⟨(sepAdd c).start,
+        (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).left,
+        (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).head,
+        (PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b) (cfH 0 L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))).right⟩
+      = ⟨Sum.inr 9, hz :: (hz :: (List.replicate (a + b) hz ++ L)),
+          hdOf (List.replicate (a * b + c) hw ++ [hz]),
+          tlOf (List.replicate (a * b + c) hw ++ [hz])⟩ := by
+    rw [hrun, cfH_mk]
+    have hst : (sepAdd c).start = Sum.inl SepSt.scan := rfl
+    rw [hst]
+    have hs := sepAdd_run c (a * b) (List.replicate (a + b) hz ++ L) hS
+    rw [cfS_hdTl] at hs
+    simpa [List.replicate_succ, mk_hdTl] using hs
+  show (PvsNP.MulU.mulU.seq (sepAdd c)).run
+      (PvsNP.MulU.mulSteps a b + 1 + sepAddSteps c (a * b))
+    (cfS (Sum.inl 0) L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))) = _
+  rw [hstart, hmain, hinner]
+  simp [mk_hdTl, List.replicate_succ]
 
 end MulVarRound
 end PvsNP
