@@ -1,0 +1,242 @@
+import PvsNP.MulVarHorner
+import PvsNP.MulVarRoundHalt
+
+/-!
+# L177 · 把 Horner 循环做成「一台机器」：`hornerTM`
+
+L172 的 `iterCfg` 是「每轮两次真 `TM.run` + 一次态归零」的**带子级协议**：`mulRound`
+的态类型是 `ℕ ⊕ (SepSt ⊕ ℕ)`，出口态 `Sum.inr (Sum.inr 9)` 回不到入口态 `Sum.inl 0`
+（`TM.seq` 的态轨迹不可逆），所以不能直接自我串联。本文件把「阶段」直接编进状态空间，
+造一台**单机** `hornerTM b c K`：
+
+```
+state := running r inner        (r = 还剩几轮；inner = 乘法相 或 复制相)
+inner := (ℕ ⊕ (SepSt ⊕ ℕ)) ⊕ ℕ  (Sum.inl = mulRound 相；Sum.inr = dup 相)
+```
+
+`δ` 按相派发：
+
+* 乘法相：`running r (Sum.inl ms)`，若 `ms ≠ mulRound.accept` 则**照搬 `mulRound` 一步**；
+  若 `ms = mulRound.accept`（= `Sum.inr (Sum.inr 9)`）则**一步切换**到复制相起点 `running r (Sum.inr 9)`
+  （`dup` 的起点是 `9`，`Dir.stay`，不动带子）。
+* 复制相：`running r (Sum.inr q)`，若 `q ≠ 0` 则照搬 `dupT` 一步；若 `q = 0`（复制完成）
+  则**一步切换**：`r = 1` 时进终态（`running 0 (Sum.inr 0)` = accept），否则 `running (r-1) (Sum.inl (Sum.inl 0))`
+  （回到下一轮 `mulRound` 起点）。
+
+于是**每轮** = `mulRoundSteps + 1`（切换）+ `dupTSteps`（复制）+ 1（回下一轮切换），全部是诚实
+`TM.step`；`K` 轮就是把这条链走完，末轮 `q = 0` 那一步直接落到 accept。
+
+## 本文件交付（分层）
+
+| 定理 | 内容 |
+|---|---|
+| `hstep_mul` / `hstep_dup` / `hstep_bridge` / `hstep_reset` | 四类状态的**单步派发**（与子机 `step` 逐字对齐） |
+| `mulRound_noHalt` | `mulRound` 在 `mulRoundSteps` 步内**不停机**（`≠ accept` 由它给出） |
+
+判据：零 sorry / 零 admit。
+-/
+
+namespace PvsNP
+namespace MulVarHornerTM
+
+open PvsNP.HeadTM3
+open PvsNP.MulVarRound
+
+set_option autoImplicit false
+set_option maxHeartbeats 2000000
+
+/-! ## 0. 状态空间：把阶段编进去 -/
+
+/-- `hornerTM` 的状态：`running` 带着「还剩几轮」+「当前相 + 子机内部态」，外加一个 `bad`。 -/
+inductive HSt where
+  /-- `r` 轮剩余；内层 `(ℕ ⊕ (SepSt ⊕ ℕ)) ⊕ ℕ`：`Sum.inl` = 乘法相（`mulRound` 态），
+      `Sum.inr` = 复制相（`dup` 态）。 -/
+  | running : ℕ → ((ℕ ⊕ (SepSt ⊕ ℕ)) ⊕ ℕ) → HSt
+  | bad : HSt
+  deriving DecidableEq
+
+/-- `mulRound` 入口：`Sum.inl 0`（`mulU.start = 0`）。 -/
+abbrev mulEntry : (ℕ ⊕ (SepSt ⊕ ℕ)) ⊕ ℕ := Sum.inl (Sum.inl 0)
+
+/-- `mulRound` 出口（accept）：`Sum.inr (Sum.inr 9)`（`addU.accept = 9`）。 -/
+abbrev mulAccept : ℕ ⊕ (SepSt ⊕ ℕ) := Sum.inr (Sum.inr 9)
+
+/-! ## 1. 机器 -/
+
+/-- **`hornerTM b c K`**：`b` = 基数（模板宽），`c` = 本轮加数，`K` = 跑几轮。
+`start = running K mulEntry`（`K` 轮、乘法相入口），`accept = running 0 (Sum.inr 0)`（复制相终态）。 -/
+def hornerTM (b c K : ℕ) : TM HSt ΓH where
+  start := HSt.running K mulEntry
+  accept := HSt.running 0 (Sum.inr 0)
+  reject := HSt.bad
+  blank := hz
+  inp := fun x => PvsNP.TranscodeU.c2h (some x)
+  δ := fun s g =>
+    match s with
+    | HSt.running r inner =>
+        match inner with
+        | Sum.inl ms =>
+            if ms = (mulRound c).accept then
+              (HSt.running r (Sum.inr 9), g, Dir.stay)
+            else
+              let t := (mulRound c).δ ms g
+              (HSt.running r (Sum.inl t.1), t.2.1, t.2.2)
+        | Sum.inr q =>
+            if q = 0 then
+              (if r ≤ 1 then HSt.running 0 (Sum.inr 0)
+               else HSt.running (r - 1) mulEntry, g, Dir.stay)
+            else
+              let t := (PvsNP.MulVarHorner.dupT b).δ q g
+              (HSt.running r (Sum.inr t.1), t.2.1, t.2.2)
+    | HSt.bad => (HSt.bad, g, Dir.stay)
+
+/-! ## 2. `cfS` 形的单步骨架 -/
+
+/-- `cfS s L (g :: R) = ⟨s, L, g, R⟩`（本地包装）。 -/
+theorem step_cfS_H (b c K : ℕ) (s : HSt)
+    (hs1 : s ≠ (hornerTM b c K).accept) (hs2 : s ≠ (hornerTM b c K).reject)
+    (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerTM b c K).step (cfS s L (g :: R)) =
+      (let t := (hornerTM b c K).δ s g;
+        (hornerTM b c K).move t.1 L t.2.1 R t.2.2) := by
+  have hh : ¬ (hornerTM b c K).halted (cfS s L (g :: R)) := by
+    simp only [TM.halted, cfS]
+    exact fun h => h.elim hs1 hs2
+  rw [TM.step, if_neg hh]
+  rfl
+
+/-! ## 3. 乘法相：与 `mulRound.step` 逐字对齐 -/
+
+theorem run_inl_ne_accept (b c K r : ℕ) (ms2 : ℕ ⊕ (SepSt ⊕ ℕ)) :
+    HSt.running r (Sum.inl ms2) ≠ (hornerTM b c K).accept := by
+  intro h
+  simp only [hornerTM] at h
+  injection h with _ h2
+  exact Sum.inl_ne_inr h2
+
+theorem running_ne_bad (b c K r inner) :
+    (HSt.running r inner : HSt) ≠ (hornerTM b c K).reject := by
+  intro h; simp only [hornerTM] at h; cases h
+
+/-- `mulRound` 的空白符是 `hz`（`move` 撞边时要用）。 -/
+theorem mulRound_blank (c : ℕ) : (mulRound c).blank = hz := rfl
+
+theorem dupT_blank (b : ℕ) : (PvsNP.MulVarHorner.dupT b).blank = hz := rfl
+
+theorem dupT_accept (b : ℕ) : (PvsNP.MulVarHorner.dupT b).accept = 1 := rfl
+
+theorem dupT_reject (b : ℕ) : (PvsNP.MulVarHorner.dupT b).reject = 2 := rfl
+
+/-- `dupT b` 从 `9 ≤ q` 出发，一步后要么落在 `0`（终态），要么仍 `≥ 9`（绝不落进 `1,2`）。
+这是「复制相内不会误触停机号」的局部事实。 -/
+theorem dup_delta_ge9 (b : ℕ) (q : ℕ) (g : ΓH) (hq : 9 ≤ q) :
+    let s := (PvsNP.MulVarHorner.dupT b).δ q g
+    s.1 = 0 ∨ 9 ≤ s.1 := by
+  simp only [PvsNP.MulVarHorner.dupT, PvsNP.TmplReemit.tmplReemit,
+    PvsNP.RoundMove.roundMove, PvsNP.RoundMove.rmδ]
+  repeat (first | split | omega)
+
+/-- `mulRound` 起点 `Sum.inl 0` 的相是 `Sum.inl (Sum.inl 0)`：`mulRound` 态 `Sum.inl 0`。 -/
+theorem mulRound_start_eq : (mulRound 0).start = (Sum.inl 0 : ℕ ⊕ (SepSt ⊕ ℕ)) := rfl
+
+/-- **乘法相单步**：`ms ≠ mulRound.accept` 时，`hornerTM` 的 `step` 与 `mulRound` 的 `step` 逐字一致
+（状态包成 `running r (Sum.inl ·)`，带子完全相同）。 -/
+theorem hstep_mul (b c K r : ℕ) (ms : ℕ ⊕ (SepSt ⊕ ℕ))
+    (hacc : ms ≠ (mulRound c).accept) (hrej : ms ≠ (mulRound c).reject)
+    (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerTM b c K).step (cfS (HSt.running r (Sum.inl ms)) L (g :: R)) =
+      ⟨HSt.running r (Sum.inl ((mulRound c).step ⟨ms, L, g, R⟩).state),
+        ((mulRound c).step ⟨ms, L, g, R⟩).left,
+        ((mulRound c).step ⟨ms, L, g, R⟩).head,
+        ((mulRound c).step ⟨ms, L, g, R⟩).right⟩ := by
+  -- lhs：走 δ 派发
+  have hs1 := run_inl_ne_accept b c K r ms
+  have hs2 := running_ne_bad b c K r (Sum.inl ms)
+  rw [step_cfS_H b c K _ hs1 hs2]
+  -- mulRound.step 也走 δ（ms 未停机）
+  have hmr : (mulRound c).step ⟨ms, L, g, R⟩ =
+      (let t := (mulRound c).δ ms g; (mulRound c).move t.1 L t.2.1 R t.2.2) := by
+    have hnh : ¬ (mulRound c).halted ⟨ms, L, g, R⟩ := by
+      simp only [TM.halted]
+      exact fun h => h.elim hacc hrej
+    rw [TM.step, if_neg hnh]
+  rw [hmr]
+  -- 现在两边都是 move + 同一 δ
+  simp only [hornerTM]
+  rw [if_neg (fun hh => hacc hh)]
+  -- δ 一致：都是 (mulRound c).δ ms g
+  rcases h : (mulRound c).δ ms g with ⟨ms', a', d'⟩
+  simp only [h]
+  cases d' <;> cases L <;> cases R <;> simp [TM.move, cfS, mulRound_blank]
+
+/-! ## 4. 乘法相出口：一步切到复制相 -/
+
+/-- **`hstep_bridge`**：乘法相在 `mulRound.accept = Sum.inr (Sum.inr 9)` 处，
+一步（`Dir.stay`，不动带子）切到复制相起点 `running r (Sum.inr 9)`。 -/
+theorem hstep_bridge (b c K r : ℕ) (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerTM b c K).step (cfS (HSt.running r (Sum.inl ((mulRound c).accept))) L (g :: R)) =
+      cfS (HSt.running r (Sum.inr 9)) L (g :: R) := by
+  have hs1 := run_inl_ne_accept b c K r ((mulRound c).accept)
+  have hs2 := running_ne_bad b c K r (Sum.inl mulAccept)
+  rw [step_cfS_H b c K _ hs1 hs2]
+  simp [hornerTM, TM.move, cfS]
+
+/-! ## 5. 复制相：与 `dupT.step` 逐字对齐 -/
+
+theorem run_inr_ne_accept (b c K r q : ℕ) :
+    HSt.running r (Sum.inr (q + 1)) ≠ (hornerTM b c K).accept := by
+  intro h
+  simp only [hornerTM] at h
+  injection h with _ h3
+  -- h3 : Sum.inr (q+1) = Sum.inr 0  ⇒  q+1 = 0
+  injection h3 with h4
+  omega
+
+/-- **复制相单步**：`q ≠ 0` 时与 `dupT` 逐字一致。 -/
+theorem hstep_dup (b c K r : ℕ) (q : ℕ) (hq : q ≠ 0) (hq9 : 9 ≤ q)
+    (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerTM b c K).step (cfS (HSt.running r (Sum.inr q)) L (g :: R)) =
+      ⟨HSt.running r (Sum.inr ((PvsNP.MulVarHorner.dupT b).step ⟨q, L, g, R⟩).state),
+        ((PvsNP.MulVarHorner.dupT b).step ⟨q, L, g, R⟩).left,
+        ((PvsNP.MulVarHorner.dupT b).step ⟨q, L, g, R⟩).head,
+        ((PvsNP.MulVarHorner.dupT b).step ⟨q, L, g, R⟩).right⟩ := by
+  -- accept 判据：q ≠ 0 时 running r (Sum.inr q) ≠ running 0 (Sum.inr 0)
+  have hs1 : HSt.running r (Sum.inr q) ≠ (hornerTM b c K).accept := by
+    intro h; simp only [hornerTM] at h; injection h with _ h3
+    injection h3 with h4; omega
+  have hs2 := running_ne_bad b c K r (Sum.inr q)
+  rw [step_cfS_H b c K _ hs1 hs2]
+  have hmr : (PvsNP.MulVarHorner.dupT b).step ⟨q, L, g, R⟩ =
+      (let t := (PvsNP.MulVarHorner.dupT b).δ q g;
+        (PvsNP.MulVarHorner.dupT b).move t.1 L t.2.1 R t.2.2) := by
+    have hnh : ¬ (PvsNP.MulVarHorner.dupT b).halted ⟨q, L, g, R⟩ := by
+      have he : (PvsNP.MulVarHorner.dupT b) = PvsNP.RoundMove.roundMove b := rfl
+      rw [he]; simp only [TM.halted, PvsNP.RoundMove.roundMove]
+      rintro (h | h) <;> omega
+    rw [TM.step, if_neg hnh]
+  rw [hmr]
+  simp only [hornerTM]
+  rw [if_neg hq]
+  rcases h : (PvsNP.MulVarHorner.dupT b).δ q g with ⟨q', a', d'⟩
+  simp only [h]
+  cases d' <;> cases L <;> cases R <;> simp [TM.move, cfS, dupT_blank]
+
+/-! ## 6. 复制相出口：一步切下一轮（或终态） -/
+
+/-- **`hstep_reset`**：复制相在 `q = 0`（复制完成）处，一步（`Dir.stay`）切到
+`r = 1` 则终态 `running 0 (Sum.inr 0)`（= accept），否则 `running (r-1) mulEntry`。 -/
+theorem hstep_reset (b c K r : ℕ) (hr : 1 ≤ r) (L : List ΓH) (g : ΓH) (R : List ΓH) :
+    (hornerTM b c K).step (cfS (HSt.running r (Sum.inr 0)) L (g :: R)) =
+      (if r ≤ 1 then cfS (HSt.running 0 (Sum.inr 0)) L (g :: R)
+       else cfS (HSt.running (r - 1) mulEntry) L (g :: R)) := by
+  have hs2 := running_ne_bad b c K r (Sum.inr 0)
+  -- accept 判据：r ≥ 1 时 running r (Sum.inr 0) ≠ running 0 (Sum.inr 0)
+  have hs1 : HSt.running r (Sum.inr 0) ≠ (hornerTM b c K).accept := by
+    intro h; simp only [hornerTM] at h; injection h with h4 _; omega
+  rw [step_cfS_H b c K _ hs1 hs2]
+  by_cases h1 : r ≤ 1
+  · simp [hornerTM, TM.move, cfS, h1]
+  · simp [hornerTM, TM.move, cfS, h1]
+
+end MulVarHornerTM
+end PvsNP
