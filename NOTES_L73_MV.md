@@ -195,3 +195,49 @@ copyCost (b+1) P   = (2*b + 2*P + 12) + copyLoop 1 b (P+1)
 ### 7.3 还剩什么
 1. **`a = 0` 支**（状态 `7`、`39–43`）：δ 齐全但**一条 run 引理都没写**（要抹掉 b 段与闸、回最左 `Z` 接受）。
 2. 之后 `mv_run` 只需 `rcases a`：`a=0` 用 (1)、`a≥1` 用 `mv_run_ge1`，再与 `MvSpec` 的 `κ(a+1)(b+1)²` 目标挂钩。
+
+## 8. `a = 0` 支 + `mv_run` 合体（2026-11-30 L114，EXIT=0）
+
+### 8.1 `a = 0` 真机实测定形（`#eval` 逐步追踪，别手推）
+入口（`a=0` 代入 `mv_run` 的左边）：`⟨0, [], zz, zz :: (1^b ++ [none])⟩`
+—— 注意**不是** `[Z] ++ 1^b`，而是「最左格 `Z` + 分隔 `Z` + `1^b` + 空白」，
+头在最左 `Z`（`1^a` 段为空，所以第一个右邻就是分隔 `Z`）。
+
+实测轨迹（`b=0/1/2` 一致）：
+`0 →1 →(1 在 Z 上直接) 3 →4 →(w3 右扫 `1^b` 到空白) 5 →(写闸) 6 →(w6 左扫回分隔 Z) 8
+→9 →10 →7 →39 →40 →(w40 右扫抹 `1^b`+闸) 41 →42 →(左扫空白) 43 →44`
+
+出口：`⟨44, [], zz, zz :: List.replicate (b+1) none⟩`
+—— 即积区为空（`1^{a·b} = 1^0`），`b` 个 `1` + 闸格全抹成空白，最左 `Z` 与分隔 `Z` 保留。
+
+**步数 = `4b + 15`**（`b=0→15, b=1→19, b=2→23`，实测）。
+
+### 8.2 新引理（都在 `SliceFamilyMv.lean`）
+- 单步：`mv_s0, mv_s1z, mv_s7, mv_s39, mv_s40ne, mv_s9z, mv_s10z, mv_s41, mv_s42ne, mv_s43`
+- 走带抹格：`mv_w40`（`state 40` 右行把 `1^j` + 其后非 `1` 格逐格抹空，`j+2` 步进 `41`；
+  注意终点格也写空，故与 `run_walkRw` 不同，单独证）
+- 小工具：`replicate_add_one (n x) : replicate (n+1) x = replicate n x ++ [x]`（mathlib 的 `List.replicate_add`）
+- 分段：`mv_a0_pre (b, 1≤b) : 0→8`（`2b+6` 步）、`mv_a0_tail (b, 1≤b) : 8→44`（`2b+9` 步）
+- 合成：`mv_a0_zero : b=0`（15 步全单步）、`mv_run_a0 (b) : 0→44`（`4b+15` 步）
+
+### 8.3 `mv_run` 合体
+```
+def mvSteps (a b) := match a with
+  | 0 => 4*b + 15
+  | n+1 => ((n+1) + 2*b + 6) + (loopCost 0 n b + ((n+1)+3) + tailCost (n+1) b)
+
+theorem mv_run (a b) :
+  mvTM.run (mvSteps a b)
+    ⟨0, [], zz, 1^a ++ zz :: (1^b ++ [none])⟩
+  = ⟨44, [], zz, 1^a ++ zz :: (1^{a*b} ++ List.replicate (if a = 0 then b+1 else 2) none)⟩
+```
+证：`rcases a`，`a=0 → mv_run_a0`（用 `simpa [mvSteps, Nat.zero_mul]`）、
+`a=n+1 → mv_run_ge1 (n+1)`（`simpa [Nat.succ_ne_zero]` 把 `if (n+1)=0` 化简）。
+
+⚠️ **两支末带空白数不同**（`a=0` 是 `b+1` 个，`a≥1` 是恰好 2 个），所以合体陈述里必须
+写成 `if a = 0 then b + 1 else 2`，不能直接用 `1^{ab} ++ [_, _]`（在 `a=0,b≥1` 时不成立）。
+
+### 8.4 下一步（接 `MvSpec`）
+`mv_run` 已覆盖 `a, b` 全体。若要兑现 `MvSpec` 的 `κ(a+1)(b+1)²` 步数上界，需要
+(i) 把 `mvSteps a b` 估成 `≤ κ(a+1)(b+1)²`，(ii) 处理「接受带末尾空白格数」与规格要求
+（规格只关心 `1^{ab}` 段，多余空白可视为已读空白）。这两件都还没做。
