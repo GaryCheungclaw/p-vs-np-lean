@@ -2092,4 +2092,28 @@ theorem mv_tail (a b : ℕ) (ha : 1 ≤ a) :
       simpa [Nat.zero_mul, List.replicate_one] using mv_tail_a1 (b + 1) (by omega)
     · exact mv_tail_ge2 (a' + 2) (b + 1) (by omega) (by omega)
 
+/-! ### 整机（`8 → 44`）——外环 + 收尾 -/
+
+/-- 从 `state 8`（已进入循环）到接受：外环 + 收尾，`a ≥ 1`。 -/
+theorem mv_from8 (a b : ℕ) (ha : 1 ≤ a) :
+    mvTM.run (loopCost 0 (a - 1) b + (a + 3) + tailCost a b)
+      ⟨(8 : Fin Kmv), List.replicate a oo ++ [zz], zz, List.replicate b oo ++ zz :: []⟩
+      = ⟨(44 : Fin Kmv), [], zz,
+          List.replicate a oo ++ zz :: (List.replicate (a * b) oo ++ [none, none])⟩ := by
+  have h := mv_outer a b ha
+  rw [show loopCost 0 (a - 1) b + (a + 3) + tailCost a b
+      = (loopCost 0 (a - 1) b + (a + 3)) + tailCost a b by omega,
+    TM.run_add, h, mv_tail a b ha]
+
+/-- **整机 `a ≥ 1` 支**：`start → accept`，`1^a Z 1^b ↦ 1^a Z 1^{ab}`（末带留两个空白）。
+步数 = 序章 + 外环 + 收尾（`mv_prologue + mv_from8`）。 -/
+theorem mv_run_ge1 (a b : ℕ) (ha : 1 ≤ a) :
+    mvTM.run ((a + 2 * b + 6) + (loopCost 0 (a - 1) b + (a + 3) + tailCost a b))
+      ⟨(0 : Fin Kmv), [], zz,
+        List.replicate a oo ++ zz :: (List.replicate b oo ++ [none])⟩
+      = ⟨(44 : Fin Kmv), [], zz,
+          List.replicate a oo ++ zz :: (List.replicate (a * b) oo ++ [none, none])⟩ := by
+  rw [TM.run_add, mv_prologue a b ha, mv_from8 a b ha]
+
+
 end SliceFamilyMv
