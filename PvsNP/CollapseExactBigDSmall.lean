@@ -191,11 +191,11 @@ def embCoc (s : SpaceDecider) (c : OCfg (QC s) Γ₅) : OCfg (QB s) Γ₅ :=
 /-- 派发机的转移表：守卫两步分流；两条支在到达各自询问态后统一落到 `gAsk`。 -/
 def bigδ (s : SpaceDecider) : QB s → Γ₅ → QB s × Γ₅ × Dir
   | Sum.inl g, sym =>
-      if g = g0 then
-        (if sym = (0 : Γ₅) then (embS s (smallOTM s).start, sym, Dir.stay)
+      if g.val = 0 then
+        (if sym.val = 0 then (embS s (smallOTM s).start, sym, Dir.stay)
           else (Sum.inl g1, sym, Dir.right))
-      else if g = g1 then
-        (if sym = (0 : Γ₅) then (embS s (smallOTM s).start, sym, Dir.left)
+      else if g.val = 1 then
+        (if sym.val = 0 then (embS s (smallOTM s).start, sym, Dir.left)
           else (embC s (odoChain s).start, sym, Dir.left))
       else (Sum.inl g, sym, Dir.stay)
   | Sum.inr (Sum.inl q), sym =>
@@ -286,5 +286,231 @@ theorem small_wb (s : SpaceDecider) :
     ∀ q g, ((smallOTM s).δ q g).2 = (g, Dir.stay) := by
   intro q g
   rfl
+
+/-! ## §4 嵌入模拟（小输入支） -/
+
+theorem big_halted_cfgS (s : SpaceDecider) (c : Cfg (QS s) Γ₅) :
+    ¬ (bigOTM s).halted (cfgS s c) := by
+  rintro (h | h)
+  · have h' : (Sum.inl gAcc : QB s) = Sum.inr (Sum.inl c.state) := by
+      simpa [bigOTM, cfgS, embS] using h.symm
+    exact Sum.inl_ne_inr h'
+  · have h' : (Sum.inl gRej : QB s) = Sum.inr (Sum.inl c.state) := by
+      simpa [bigOTM, cfgS, embS] using h.symm
+    exact Sum.inl_ne_inr h'
+
+theorem big_ask_cfgS (s : SpaceDecider) (c : Cfg (QS s) Γ₅) :
+    (cfgS s c).state ≠ (bigOTM s).ask := by
+  intro h
+  have h' : (Sum.inl gAsk : QB s) = Sum.inr (Sum.inl c.state) := by
+    simpa [bigOTM, cfgS, embS] using h.symm
+  exact Sum.inl_ne_inr h'
+
+/-- 带子动作与状态嵌入可交换（小输入支）。 -/
+theorem move_embS (s : SpaceDecider) (q : QS s) (l : List Γ₅) (a : Γ₅) (r : List Γ₅)
+    (d : Dir) :
+    (bigOTM s).toTM.move (embS s q) l a r d
+      = cfgS s ((smallOTM s).toTM.move q l a r d) := by
+  cases d <;> cases l <;> cases r <;> rfl
+
+/-- 单步（配置层）与小输入机一致。 -/
+theorem step_embS (s : SpaceDecider) (c : Cfg (QS s) Γ₅)
+    (hnh : ¬ (smallOTM s).halted c) (hna : c.state ≠ (smallOTM s).ask) :
+    (bigOTM s).toTM.step (cfgS s c) = cfgS s ((smallOTM s).toTM.step c) := by
+  rw [TM.step, if_neg (big_halted_cfgS s c), TM.step, if_neg hnh]
+  obtain ⟨q, l, a, r⟩ := c
+  simp only [cfgS, embS, bigOTM, bigδ, if_neg hna]
+  exact move_embS s _ l a r _
+
+/-- 单步（`ostep` 层）：不在询问态时与小输入机一致（含缓冲）。 -/
+theorem ostep_embS (s : SpaceDecider) (O : List Bool → Bool) (c : OCfg (QS s) Γ₅)
+    (hnh : ¬ (smallOTM s).halted c.cfg) (hna : c.cfg.state ≠ (smallOTM s).ask) :
+    (bigOTM s).ostep O (embSoc s c) = embSoc s ((smallOTM s).ostep O c) := by
+  have hnh' : ¬ (bigOTM s).halted (embSoc s c).cfg := big_halted_cfgS s c.cfg
+  have hna' : (embSoc s c).cfg.state ≠ (bigOTM s).ask := big_ask_cfgS s c.cfg
+  have hwr : (bigOTM s).wr (embSoc s c).cfg.state (embSoc s c).cfg.head
+      = (smallOTM s).wr c.cfg.state c.cfg.head := by
+    simp only [embSoc, cfgS, embS, bigOTM, bigwr, if_neg hna]
+  have hstep : (bigOTM s).toTM.step (embSoc s c).cfg
+      = cfgS s ((smallOTM s).toTM.step c.cfg) := step_embS s c.cfg hnh hna
+  have hpl : (bigOTM s).plain (embSoc s c) = embSoc s ((smallOTM s).plain c) := by
+    simp only [OTM.plain]
+    rw [hstep, hwr]
+    rfl
+  rw [show (bigOTM s).ostep O (embSoc s c) = (bigOTM s).plain (embSoc s c) from by
+        rw [OTM.ostep, if_neg hnh', if_neg hna'],
+      hpl,
+      show (smallOTM s).ostep O c = (smallOTM s).plain c from by
+        rw [OTM.ostep, if_neg hnh, if_neg hna]]
+
+/-- 多步（`orun` 层）：前提是「这段路里既不早停、也不早问」。 -/
+theorem run_embS (s : SpaceDecider) (O : List Bool → Bool) :
+    ∀ (t : ℕ) (c : OCfg (QS s) Γ₅),
+      (∀ i < t, ¬ (smallOTM s).halted ((smallOTM s).orun O i c).cfg ∧
+        ((smallOTM s).orun O i c).cfg.state ≠ (smallOTM s).ask) →
+      (bigOTM s).orun O t (embSoc s c) = embSoc s ((smallOTM s).orun O t c)
+  | 0, c, _ => rfl
+  | t + 1, c, h => by
+    rw [OTM.orun_succ, run_embS s O t c (fun i hi => h i (by omega))]
+    conv_rhs => rw [OTM.orun_succ (smallOTM s) O t c]
+    exact ostep_embS s O ((smallOTM s).orun O t c) (h t (by omega)).1 (h t (by omega)).2
+
+/-! ## §5 嵌入模拟（`odo` 链支） -/
+
+theorem big_halted_cfgC (s : SpaceDecider) (c : Cfg (QC s) Γ₅) :
+    ¬ (bigOTM s).halted (cfgC s c) := by
+  rintro (h | h)
+  · have h' : (Sum.inl gAcc : QB s) = Sum.inr (Sum.inr c.state) := by
+      simpa [bigOTM, cfgC, embC] using h.symm
+    exact Sum.inl_ne_inr h'
+  · have h' : (Sum.inl gRej : QB s) = Sum.inr (Sum.inr c.state) := by
+      simpa [bigOTM, cfgC, embC] using h.symm
+    exact Sum.inl_ne_inr h'
+
+theorem big_ask_cfgC (s : SpaceDecider) (c : Cfg (QC s) Γ₅) :
+    (cfgC s c).state ≠ (bigOTM s).ask := by
+  intro h
+  have h' : (Sum.inl gAsk : QB s) = Sum.inr (Sum.inr c.state) := by
+    simpa [bigOTM, cfgC, embC] using h.symm
+  exact Sum.inl_ne_inr h'
+
+theorem move_embC (s : SpaceDecider) (q : QC s) (l : List Γ₅) (a : Γ₅) (r : List Γ₅)
+    (d : Dir) :
+    (bigOTM s).toTM.move (embC s q) l a r d
+      = cfgC s ((odoChain s).toTM.move q l a r d) := by
+  cases d <;> cases l <;> cases r <;> rfl
+
+theorem step_embC (s : SpaceDecider) (c : Cfg (QC s) Γ₅)
+    (hnh : ¬ (odoChain s).halted c) (hna : c.state ≠ (odoChain s).ask) :
+    (bigOTM s).toTM.step (cfgC s c) = cfgC s ((odoChain s).toTM.step c) := by
+  rw [TM.step, if_neg (big_halted_cfgC s c), TM.step, if_neg hnh]
+  obtain ⟨q, l, a, r⟩ := c
+  simp only [cfgC, embC, bigOTM, bigδ, if_neg hna]
+  exact move_embC s ((odoChain s).δ q a).1 l ((odoChain s).δ q a).2.1 r
+    ((odoChain s).δ q a).2.2
+
+theorem ostep_embC (s : SpaceDecider) (O : List Bool → Bool) (c : OCfg (QC s) Γ₅)
+    (hnh : ¬ (odoChain s).halted c.cfg) (hna : c.cfg.state ≠ (odoChain s).ask) :
+    (bigOTM s).ostep O (embCoc s c) = embCoc s ((odoChain s).ostep O c) := by
+  have hnh' : ¬ (bigOTM s).halted (embCoc s c).cfg := big_halted_cfgC s c.cfg
+  have hna' : (embCoc s c).cfg.state ≠ (bigOTM s).ask := big_ask_cfgC s c.cfg
+  have hwr : (bigOTM s).wr (embCoc s c).cfg.state (embCoc s c).cfg.head
+      = (odoChain s).wr c.cfg.state c.cfg.head := by
+    simp only [embCoc, cfgC, embC, bigOTM, bigwr, if_neg hna]
+  have hstep : (bigOTM s).toTM.step (embCoc s c).cfg
+      = cfgC s ((odoChain s).toTM.step c.cfg) := step_embC s c.cfg hnh hna
+  have hpl : (bigOTM s).plain (embCoc s c) = embCoc s ((odoChain s).plain c) := by
+    simp only [OTM.plain]
+    rw [hstep, hwr]
+    rfl
+  rw [show (bigOTM s).ostep O (embCoc s c) = (bigOTM s).plain (embCoc s c) from by
+        rw [OTM.ostep, if_neg hnh', if_neg hna'],
+      hpl,
+      show (odoChain s).ostep O c = (odoChain s).plain c from by
+        rw [OTM.ostep, if_neg hnh, if_neg hna]]
+
+theorem run_embC (s : SpaceDecider) (O : List Bool → Bool) :
+    ∀ (t : ℕ) (c : OCfg (QC s) Γ₅),
+      (∀ i < t, ¬ (odoChain s).halted ((odoChain s).orun O i c).cfg ∧
+        ((odoChain s).orun O i c).cfg.state ≠ (odoChain s).ask) →
+      (bigOTM s).orun O t (embCoc s c) = embCoc s ((odoChain s).orun O t c)
+  | 0, c, _ => rfl
+  | t + 1, c, h => by
+    rw [OTM.orun_succ, run_embC s O t c (fun i hi => h i (by omega))]
+    conv_rhs => rw [OTM.orun_succ (odoChain s) O t c]
+    exact ostep_embC s O ((odoChain s).orun O t c) (h t (by omega)).1 (h t (by omega)).2
+
+
+/-! ## §5.5 守卫转移表的取値 -/
+
+theorem odoChain_inp (s : SpaceDecider) (b : Bool) :
+    (odoChain s).toTM.inp b = (if b then c1 else cX) := rfl
+
+theorem odoChain_inp_val_ne (s : SpaceDecider) (b : Bool) :
+    ((odoChain s).toTM.inp b).val ≠ 0 := by
+  rw [odoChain_inp]
+  cases b <;> decide
+
+theorem bigwr_g0 (s : SpaceDecider) (a : Γ₅) : bigwr s (Sum.inl g0) a = none := rfl
+theorem bigwr_g1 (s : SpaceDecider) (a : Γ₅) : bigwr s (Sum.inl g1) a = none := rfl
+
+/-! ## §6 守卫挡位（单步 / 两步） -/
+
+theorem big_oinit_nil (s : SpaceDecider) :
+    (bigOTM s).oinit [] = ⟨⟨Sum.inl g0, [], (0 : Γ₅), []⟩, []⟩ := rfl
+
+theorem big_oinit_cons (s : SpaceDecider) (b : Bool) (bs : List Bool) :
+    (bigOTM s).oinit (b :: bs) =
+      ⟨⟨Sum.inl g0, [], (odoChain s).toTM.inp b, bs.map (odoChain s).toTM.inp⟩, []⟩ := rfl
+
+/-- 守卫第一挡：空输入（`|x| = 0`），1 步直接进小输入机起点。 -/
+theorem big_ostep_g0_blank (s : SpaceDecider) (O : List Bool → Bool) (r : List Γ₅)
+    (pre : List Bool) :
+    (bigOTM s).ostep O ⟨⟨Sum.inl g0, [], (0 : Γ₅), r⟩, pre⟩ =
+      embSoc s ⟨⟨(smallOTM s).start, [], (0 : Γ₅), r⟩, pre⟩ := by
+  have hnh : ¬ (bigOTM s).halted (⟨⟨Sum.inl g0, [], (0 : Γ₅), r⟩, pre⟩ : OCfg (QB s) Γ₅).cfg := by
+    rintro (h | h)
+    · exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+    · exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+  have hna : (⟨⟨Sum.inl g0, [], (0 : Γ₅), r⟩, pre⟩ : OCfg (QB s) Γ₅).cfg.state
+      ≠ (bigOTM s).ask := by
+    intro h
+    exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+  rw [OTM.ostep, if_neg hnh, if_neg hna, OTM.plain, TM.step, if_neg hnh]
+  simp [bigOTM, bigδ, bigwr, embS, embSoc, cfgS, g0, g1, TM.move]
+
+/-- 守卫第一挡：非空输入，右移一格到第二格。 -/
+theorem big_ostep_g0_nb (s : SpaceDecider) (O : List Bool → Bool) (a : Γ₅) (ha : a.val ≠ 0)
+    (r : List Γ₅) (pre : List Bool) :
+    (bigOTM s).ostep O ⟨⟨Sum.inl g0, [], a, r⟩, pre⟩ =
+      ⟨⟨Sum.inl g1, [a], r.headD 0, r.tail⟩, pre⟩ := by
+  have hnh : ¬ (bigOTM s).halted (⟨⟨Sum.inl g0, [], a, r⟩, pre⟩ : OCfg (QB s) Γ₅).cfg := by
+    rintro (h | h)
+    · exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+    · exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+  have hna : (⟨⟨Sum.inl g0, [], a, r⟩, pre⟩ : OCfg (QB s) Γ₅).cfg.state
+      ≠ (bigOTM s).ask := by
+    intro h
+    exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+  rw [OTM.ostep, if_neg hnh, if_neg hna, OTM.plain, TM.step, if_neg hnh]
+  cases r with
+  | nil => simp [bigOTM, bigδ, bigwr, embS, g0, g1, TM.move, ha]
+  | cons b r' => simp [bigOTM, bigδ, bigwr, embS, g0, g1, TM.move, ha]
+
+/-- 守卫第二挡：第二格是空白（`|x| = 1`），左移回格 1 后进小输入机起点。 -/
+theorem big_ostep_g1_blank (s : SpaceDecider) (O : List Bool → Bool) (l r : List Γ₅)
+    (pre : List Bool) (hl : l ≠ []) :
+    (bigOTM s).ostep O ⟨⟨Sum.inl g1, l, (0 : Γ₅), r⟩, pre⟩ =
+      ⟨⟨embS s (smallOTM s).start, l.tail, l.headD 0, (0 : Γ₅) :: r⟩, pre⟩ := by
+  have hnh : ¬ (bigOTM s).halted (⟨⟨Sum.inl g1, l, (0 : Γ₅), r⟩, pre⟩ : OCfg (QB s) Γ₅).cfg := by
+    rintro (h | h)
+    · exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+    · exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+  have hna : (⟨⟨Sum.inl g1, l, (0 : Γ₅), r⟩, pre⟩ : OCfg (QB s) Γ₅).cfg.state
+      ≠ (bigOTM s).ask := by
+    intro h
+    exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+  rw [OTM.ostep, if_neg hnh, if_neg hna, OTM.plain, TM.step, if_neg hnh]
+  cases l with
+  | nil => exact absurd rfl hl
+  | cons b l' => simp [bigOTM, bigδ, bigwr, embS, g0, g1, TM.move]
+
+/-- 守卫第二挡：第二格非空白（`|x| ≥ 2`），左移回格 1 后进 `odo` 链起点。 -/
+theorem big_ostep_g1_nb (s : SpaceDecider) (O : List Bool → Bool) (l : List Γ₅) (a : Γ₅)
+    (ha : a.val ≠ 0) (r : List Γ₅) (pre : List Bool) (hl : l ≠ []) :
+    (bigOTM s).ostep O ⟨⟨Sum.inl g1, l, a, r⟩, pre⟩ =
+      ⟨⟨embC s (odoChain s).start, l.tail, l.headD 0, a :: r⟩, pre⟩ := by
+  have hnh : ¬ (bigOTM s).halted (⟨⟨Sum.inl g1, l, a, r⟩, pre⟩ : OCfg (QB s) Γ₅).cfg := by
+    rintro (h | h)
+    · exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+    · exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+  have hna : (⟨⟨Sum.inl g1, l, a, r⟩, pre⟩ : OCfg (QB s) Γ₅).cfg.state
+      ≠ (bigOTM s).ask := by
+    intro h
+    exact absurd (congrArg Fin.val (Sum.inl.inj h)) (by decide)
+  rw [OTM.ostep, if_neg hnh, if_neg hna, OTM.plain, TM.step, if_neg hnh]
+  cases l with
+  | nil => exact absurd rfl hl
+  | cons b l' => simp [bigOTM, bigδ, bigwr, embC, g0, g1, TM.move, ha]
 
 end PvsNP
