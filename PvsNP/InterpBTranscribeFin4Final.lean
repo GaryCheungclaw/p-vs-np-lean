@@ -41,21 +41,25 @@ set_option linter.unusedSectionVars false
 逐项压到 `≤ 16L + c`（`s ≤ L` 且 `16(L−i)+4i = 16L − 12i ≤ 16L`），求和 `L(16L+c)`，
 再用 `c ≤ 16` 收进 `16L²+16L = transcribeCost L`。 -/
 
-/-- 逐项：`16(L−i)+4i+c ≤ 16L+c`（`i < L`）。 -/
-theorem land_multi_term_true (L i c : ℕ) (hi : i < L) :
-    16 * (L - i) + 4 * i + c ≤ 16 * L + c := by
-  have h : 16 * (L - i) + 4 * i ≤ 16 * L := by omega
+/-- 逐项：`16(L−i)+β·i+c ≤ 16L+c`（`i < L`、`β ≤ 16`）。
+`β` 是「已展开数 `k` 的系数」：`|T|` 每轮 +2 ⇒ 每轮扫描多 `2k` 格，两趟 ⇒ `β = 8`（见 §3）。 -/
+theorem land_multi_term_true (L i β c : ℕ) (hi : i < L) (hβ : β ≤ 16) :
+    16 * (L - i) + β * i + c ≤ 16 * L + c := by
+  have hβi : β * i ≤ 16 * i := Nat.mul_le_mul_right i hβ
+  have h : 16 * (L - i) + 16 * i ≤ 16 * L := by
+    have he : 16 * (L - i) + 16 * i = 16 * ((L - i) + i) := by ring
+    rw [he, Nat.sub_add_cancel (Nat.le_of_lt hi)]
   omega
 
-/-- **真实形状总账**：`Σ_{i<L}(16(L−i)+4i+c) ≤ 16L²+16L`，只要 `c ≤ 16`。 -/
-theorem land_multi_sum_le (L c : ℕ) (hc : c ≤ 16) :
-    Finset.sum (Finset.range L) (fun i => 16 * (L - i) + 4 * i + c)
+/-- **真实形状总账**：`Σ_{i<L}(16(L−i)+βi+c) ≤ 16L²+16L`，只要 `β ≤ 16`、`c ≤ 16`。 -/
+theorem land_multi_sum_le (L β c : ℕ) (hβ : β ≤ 16) (hc : c ≤ 16) :
+    Finset.sum (Finset.range L) (fun i => 16 * (L - i) + β * i + c)
       ≤ 16 * L * L + 16 * L := by
-  calc Finset.sum (Finset.range L) (fun i => 16 * (L - i) + 4 * i + c)
+  calc Finset.sum (Finset.range L) (fun i => 16 * (L - i) + β * i + c)
       ≤ Finset.sum (Finset.range L) (fun _ => 16 * L + c) := by
         refine Finset.sum_le_sum ?_
         intro i hi
-        exact land_multi_term_true L i c (Finset.mem_range.mp hi)
+        exact land_multi_term_true L i β c (Finset.mem_range.mp hi) hβ
     _ = L * (16 * L + c) := by
         rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul, Nat.cast_id]
     _ = 16 * L * L + L * c := by ring
@@ -65,11 +69,20 @@ theorem land_multi_sum_le (L c : ℕ) (hc : c ≤ 16) :
             _ = 16 * L := by ring
         exact Nat.add_le_add_left hLc (16 * L * L)
 
-/-- **`c = 16` 实例 ⇒ 真实总账 ≤ `transcribeCost L`**（`transcribeCost L = 16L²+16L`）。 -/
+/-- **`β = 4, c = 16` 实例**（任务陈述的形状）⇒ `≤ transcribeCost L`。 -/
 theorem land_multi_cost_true (L : ℕ) :
     Finset.sum (Finset.range L) (fun i => 16 * (L - i) + 4 * i + 16)
       ≤ PvsNP.InterpBTranscribe.transcribeCost L := by
-  refine le_trans (land_multi_sum_le L 16 le_rfl) ?_
+  refine le_trans (land_multi_sum_le L 4 16 (by decide) le_rfl) ?_
+  rw [PvsNP.InterpBTranscribe.transcribeCost]
+  have : 16 * L * L + 16 * L = 4 * L * (4 * L + 4) := by ring
+  rw [this]
+
+/-- **`β = 8, c = 16` 实例**（按 §3 的真实步数重算：`|T|` 每轮 +2，两趟 ⇒ `8k`）⇒ `≤ transcribeCost L`。 -/
+theorem land_multi_cost_true_tail (L : ℕ) :
+    Finset.sum (Finset.range L) (fun i => 16 * (L - i) + 8 * i + 16)
+      ≤ PvsNP.InterpBTranscribe.transcribeCost L := by
+  refine le_trans (land_multi_sum_le L 8 16 (by decide) le_rfl) ?_
   rw [PvsNP.InterpBTranscribe.transcribeCost]
   have : 16 * L * L + 16 * L = 4 * L * (4 * L + 4) := by ring
   rw [this]
@@ -85,6 +98,7 @@ theorem land_multi_sum_small :
 #print axioms PvsNP.InterpBTranscribeFin4.land_multi_term_true
 #print axioms PvsNP.InterpBTranscribeFin4.land_multi_sum_le
 #print axioms PvsNP.InterpBTranscribeFin4.land_multi_cost_true
+#print axioms PvsNP.InterpBTranscribeFin4.land_multi_cost_true_tail
 #print axioms PvsNP.InterpBTranscribeFin4.land_multi_sum_small
 
 end InterpBTranscribeFin4
