@@ -249,6 +249,12 @@ theorem land_round_preserves (pre : List Γ) (g : Γ) (R : List Γ) (s : Γ) (re
 theorem land_round_cost (pre : List Γ) : pre.length + 2 ≤ 2 * (pre.length + 1) := by
   omega
 
+/-- **总账**：每符号轮数 ≤ `2L+8`、共 `L` 个符号 ⇒ 总步数 ≤ `L(2L+8) ≤ transcribeCost L`。
+（`transcribeCost L = 4L(4L+4)` 的二次账兼容。） -/
+theorem land_total_cost (L : ℕ) : L * (2 * L + 8) ≤ PvsNP.InterpBTranscribe.transcribeCost L := by
+  unfold PvsNP.InterpBTranscribe.transcribeCost
+  nlinarith
+
 end Land
 
 #print axioms PvsNP.InterpBTranscribeFin4.land_scan_run
