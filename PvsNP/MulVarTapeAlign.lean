@@ -111,5 +111,149 @@ theorem mv_spec_of_padded {kmv κ : ℕ} (mv : TM (Fin kmv) (Option Bool))
   obtain ⟨k, hk, hrunab⟩ := hrun a b
   exact ⟨[], some false, _, hrunab, mv_accept_padded a b k hk⟩
 
+
+/-! ## 4. （任务 B）`symRecode` 的逐相态计数：`run j` 的精确态 -/
+
+open PvsNP.UnivFinS1 (Ent)
+open PvsNP.UnivFinS2 (EntFits padU padU_length)
+open PvsNP.UnivFinS10 (Sym6)
+open PvsNP.UnivSymRecode (symRecode symIdx symIdx_le phi enc6 blankS
+  stepR stepL stepRet stepW0 stepW1 stepRead stepFieldStart stepWriteDone stepRetDone
+  walkR_run walkL_run walkL11_run writeOnes_run writeZeros_run writeField_run)
+
+/-- `run 1 = step`（本文件自用）。 -/
+theorem run_one {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
+    M.run 1 c = M.step c := rfl
+
+/-- `run (j+1) = step ∘ run j` 的态形式。 -/
+theorem state_succ {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (j : ℕ) (c : Cfg Q Γ) :
+    (M.run (j + 1) c).state = (M.step (M.run j c)).state := by
+  induction j generalizing c with
+  | zero => rfl
+  | succ j ih => exact ih (M.step c)
+
+/-- 第二坐标不是 `9` 的态绝不等于 `(0,9)`（`(0,9)` 是 `symRecode` 的停机态）。 -/
+theorem pair_ne_nine (c t : ℕ) (ht : t ≠ 9) : ((c, t) : ℕ × ℕ) ≠ (0, 9) := by
+  intro h
+  exact ht (Prod.ext_iff.mp h).2
+
+/-! ### 4.1 逐步态引理（`step` 级，只看态） -/
+
+theorem stepR_state {w c : ℕ} (hc : c ≠ 0) (c₀ : Cfg (ℕ × ℕ) Sym6)
+    (hst : c₀.state = ((c, 0) : ℕ × ℕ)) :
+    ((symRecode w).step c₀).state = (c - 1, 0) := by
+  obtain ⟨st, l, h, r⟩ := c₀
+  simp only at hst
+  subst hst
+  rw [stepR c hc l h r]
+
+theorem stepL_state {w c t : ℕ} (hc : c ≠ 0) (ht0 : t ≠ 0) (ht4 : t ≤ 4)
+    (c₀ : Cfg (ℕ × ℕ) Sym6) (hst : c₀.state = ((c, t) : ℕ × ℕ)) :
+    ((symRecode w).step c₀).state = (c - 1, t) := by
+  obtain ⟨st, l, h, r⟩ := c₀
+  simp only at hst
+  subst hst
+  rw [stepL c t hc ht0 ht4 l h r]
+
+theorem stepRet_state {w c : ℕ} (hc : c ≠ 0) (c₀ : Cfg (ℕ × ℕ) Sym6)
+    (hst : c₀.state = ((c, 11) : ℕ × ℕ)) :
+    ((symRecode w).step c₀).state = (c - 1, 11) := by
+  obtain ⟨st, l, h, r⟩ := c₀
+  simp only at hst
+  subst hst
+  rw [stepRet c hc l h r]
+
+theorem stepW1_state {w c t : ℕ} (hc : c ≠ 0) (ht21 : 21 ≤ t)
+    (c₀ : Cfg (ℕ × ℕ) Sym6) (hst : c₀.state = ((c, t) : ℕ × ℕ)) :
+    ((symRecode w).step c₀).state = (c - 1, t - 1) := by
+  obtain ⟨st, l, h, r⟩ := c₀
+  simp only at hst
+  subst hst
+  rw [stepW1 c t hc ht21 l h r]
+
+theorem stepW0_state {w c : ℕ} (hc : c ≠ 0) (c₀ : Cfg (ℕ × ℕ) Sym6)
+    (hst : c₀.state = ((c, 20) : ℕ × ℕ)) :
+    ((symRecode w).step c₀).state = (c - 1, 20) := by
+  obtain ⟨st, l, h, r⟩ := c₀
+  simp only at hst
+  subst hst
+  rw [stepW0 c hc l h r]
+
+/-! ### 4.2 逐相态计数（`run j` 级） -/
+
+/-- **右走相**（`tag = 0`）：`run j` 的态是 `(n - j, 0)`，`j ≤ n`。 -/
+theorem walkR_state {w : ℕ} (k : List Sym6) (x h : Sym6) (l rest : List Sym6) :
+    ∀ j, j ≤ k.length + 1 →
+      ((symRecode w).run j ⟨(k.length + 1, 0), l, h, k ++ (x :: rest)⟩).state
+        = (k.length + 1 - j, 0) := by
+  intro j
+  induction j with
+  | zero => intro _; rfl
+  | succ j ih =>
+    intro hj
+    rw [state_succ]
+    rw [stepR_state (c := k.length + 1 - j) (by omega) _ (ih (by omega))]
+    rw [show (k.length + 1 - j) - 1 = k.length + 1 - (j + 1) from by omega]
+
+/-- **左走相**（`tag ∈ {2,3,4}`）：`run j` 的态是 `(n - j, t)`，`j ≤ n`。 -/
+theorem walkL_state {w : ℕ} (k : List Sym6) (x h : Sym6) (pre' r : List Sym6)
+    (t : ℕ) (ht0 : t ≠ 0) (ht4 : t ≤ 4) :
+    ∀ j, j ≤ k.length + 1 →
+      ((symRecode w).run j ⟨(k.length + 1, t), k ++ (x :: pre'), h, r⟩).state
+        = (k.length + 1 - j, t) := by
+  intro j
+  induction j with
+  | zero => intro _; rfl
+  | succ j ih =>
+    intro hj
+    rw [state_succ]
+    rw [stepL_state (c := k.length + 1 - j) (t := t) (by omega) ht0 ht4 _ (ih (by omega))]
+    rw [show (k.length + 1 - j) - 1 = k.length + 1 - (j + 1) from by omega]
+
+/-- **回走相**（`tag = 11`）：`run j` 的态是 `(n - j, 11)`，`j ≤ n`。 -/
+theorem walkL11_state {w : ℕ} (k : List Sym6) (x h : Sym6) (pre' r : List Sym6) :
+    ∀ j, j ≤ k.length + 1 →
+      ((symRecode w).run j ⟨(k.length + 1, 11), k ++ (x :: pre'), h, r⟩).state
+        = (k.length + 1 - j, 11) := by
+  intro j
+  induction j with
+  | zero => intro _; rfl
+  | succ j ih =>
+    intro hj
+    rw [state_succ]
+    rw [stepRet_state (c := k.length + 1 - j) (by omega) _ (ih (by omega))]
+    rw [show (k.length + 1 - j) - 1 = k.length + 1 - (j + 1) from by omega]
+
+/-- **写 `phi true` 相**（`tag = 20+n-j` 递减）：态 `(C - j, 20 + n - j)`，`j ≤ n`。 -/
+theorem writeOnes_state {w : ℕ} (k : List Sym6) (x : Sym6) (C : ℕ)
+    (hC : k.length + 1 ≤ C) (l : List Sym6) (h : Sym6) (rest : List Sym6) :
+    ∀ j, j ≤ k.length + 1 →
+      ((symRecode w).run j ⟨(C, 20 + (k.length + 1)), l, h, k ++ (x :: rest)⟩).state
+        = (C - j, 20 + (k.length + 1) - j) := by
+  intro j
+  induction j with
+  | zero => intro _; rfl
+  | succ j ih =>
+    intro hj
+    rw [state_succ]
+    rw [stepW1_state (c := C - j) (t := 20 + (k.length + 1) - j) (by omega) (by omega) _
+      (ih (by omega))]
+    rw [show (C - j) - 1 = C - (j + 1) from by omega,
+        show (20 + (k.length + 1) - j) - 1 = 20 + (k.length + 1) - (j + 1) from by omega]
+
+/-- **写 `phi false` 相**（`tag = 20` 不变）：态 `(C - j, 20)`，`j ≤ n`。 -/
+theorem writeZeros_state {w : ℕ} (k : List Sym6) (x : Sym6) (C : ℕ)
+    (hC : k.length + 1 ≤ C) (l : List Sym6) (h : Sym6) (rest : List Sym6) :
+    ∀ j, j ≤ k.length + 1 →
+      ((symRecode w).run j ⟨(C, 20), l, h, k ++ (x :: rest)⟩).state = (C - j, 20) := by
+  intro j
+  induction j with
+  | zero => intro _; rfl
+  | succ j ih =>
+    intro hj
+    rw [state_succ]
+    rw [stepW0_state (c := C - j) (by omega) _ (ih (by omega))]
+    rw [show (C - j) - 1 = C - (j + 1) from by omega]
+
 end MulVarTapeAlign
 end PvsNP
