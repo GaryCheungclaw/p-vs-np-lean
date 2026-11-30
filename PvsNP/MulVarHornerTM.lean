@@ -238,5 +238,66 @@ theorem hstep_reset (b c K r : ℕ) (hr : 1 ≤ r) (L : List ΓH) (g : ΓH) (R :
   · simp [hornerTM, TM.move, cfS, h1]
   · simp [hornerTM, TM.move, cfS, h1]
 
+/-! ## 7. `mulRound` 在其整段步数内不停机（供乘法相镜像用） -/
+
+/-- **`mulRound_noHalt`**：`mulRound` 从入口跑 `mulRoundSteps` 步，期间**绝不停机**
+（于是乘法相里每个中间态都 `≠ accept`，镜像引理可用）。由 `seq_no_halt` +
+`mulU_hhalt` + `sepAdd_no_halt_uncond` 得到。 -/
+theorem mulRound_noHalt (a b c : ℕ) (L : List ΓH) :
+    ∀ i, i < mulRoundSteps a b c →
+      ¬ (mulRound c).halted
+        ((mulRound c).run i (cfS (Sum.inl 0) L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))) := by
+  have hbl : PvsNP.MulU.mulU.blank = (sepAdd c).blank := rfl
+  have hrun : PvsNP.MulU.mulU.run (PvsNP.MulU.mulSteps a b)
+      (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+      = cfH 9 (List.replicate (a + b + 1) hz ++ L) (List.replicate (a * b) hw ++ [hz]) :=
+    PvsNP.MulU.mulU_run a b L
+  have hM : ∀ i, i < PvsNP.MulU.mulSteps a b →
+      ¬ PvsNP.MulU.mulU.halted (PvsNP.MulU.mulU.run i (cfH 0 L
+        (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))) := by
+    intro i hi
+    exact PvsNP.MulVarHalt.mulU_hhalt a b L i hi
+  have hacc : (cfH 9 (List.replicate (a + b + 1) hz ++ L)
+      (List.replicate (a * b) hw ++ [hz])).state = PvsNP.MulU.mulU.accept := by
+    rw [cfH_mk]; simp [PvsNP.MulU.mulU]
+  have hN : ∀ i, i < sepAddSteps c (a * b) →
+      ¬ (sepAdd c).halted ((sepAdd c).run i ⟨(sepAdd c).start,
+        (cfH 9 (List.replicate (a + b + 1) hz ++ L) (List.replicate (a * b) hw ++ [hz])).left,
+        (cfH 9 (List.replicate (a + b + 1) hz ++ L) (List.replicate (a * b) hw ++ [hz])).head,
+        (cfH 9 (List.replicate (a + b + 1) hz ++ L) (List.replicate (a * b) hw ++ [hz])).right⟩) := by
+    intro i hi
+    have h := PvsNP.MulVarRoundHalt.sepAdd_no_halt_uncond c (a * b) (List.replicate (a + b) hz ++ L) i hi
+    have hst : (sepAdd c).start = Sum.inl SepSt.scan := rfl
+    have hentry : (⟨(sepAdd c).start,
+        (cfH 9 (List.replicate (a + b + 1) hz ++ L) (List.replicate (a * b) hw ++ [hz])).left,
+        (cfH 9 (List.replicate (a + b + 1) hz ++ L) (List.replicate (a * b) hw ++ [hz])).head,
+        (cfH 9 (List.replicate (a + b + 1) hz ++ L) (List.replicate (a * b) hw ++ [hz])).right⟩ : Cfg (SepSt ⊕ ℕ) ΓH)
+        = ⟨Sum.inl SepSt.scan, hz :: (List.replicate (a + b) hz ++ L),
+            hdOf (List.replicate (a * b) hw ++ [hz]), tlOf (List.replicate (a * b) hw ++ [hz])⟩ := by
+      simp [hst, cfH_mk, List.replicate_succ, List.cons_append]
+    rw [hentry]; exact h
+  have hmain := seq_no_halt (M := PvsNP.MulU.mulU) (N := sepAdd c) hbl
+    (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+    (cfH 9 (List.replicate (a + b + 1) hz ++ L) (List.replicate (a * b) hw ++ [hz]))
+    (PvsNP.MulU.mulSteps a b) (sepAddSteps c (a * b)) hrun hacc hM hN
+  intro i hi
+  have hi2 : i < PvsNP.MulU.mulSteps a b + 1 + sepAddSteps c (a * b) := by
+    have hmm : mulRoundSteps a b c = PvsNP.MulU.mulSteps a b + 1 + sepAddSteps c (a * b) := rfl
+    rw [hmm] at hi; exact hi
+  have h := hmain i hi2
+  -- 转成 `cfS` 入口
+  have hentry : (⟨Sum.inl (cfH 0 L
+        (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))).state,
+      (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))).left,
+      (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))).head,
+      (cfH 0 L (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz])))).right⟩ :
+        Cfg (ℕ ⊕ (SepSt ⊕ ℕ)) ΓH)
+      = cfS (Sum.inl 0) L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))) := by
+    rw [cfH_mk]; exact (cfS_hdTl (Sum.inl 0) L _).symm
+  rw [hentry] at h
+  simpa only [mulRound] using h
+
 end MulVarHornerTM
 end PvsNP
