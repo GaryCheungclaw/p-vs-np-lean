@@ -27,6 +27,8 @@ ins1_run              |v| + 1 + 1
 |---|---|
 | `regSeq_length` | `\|regSeq sep ws\| = 4·\|ws\|` |
 | `expSeq_length` | `\|expSeq mark pad blk ι ds\| = 8·\|ds\|` |
+| `mem_regSeq` / `regSeq_all_ne` | 未展开区成员来源 + 全非空白（`hR` 前提） |
+| `append_sep_all_ne` / `Cfg.castState` / **`ret_run`** | 回位尾段串接：`go_run8` → `ins1_run`，纸带效果闭式 |
 | **`land_multi_cost16`** | `Σ_{i<L}(8(L−i)+3i+16) ≤ transcribeCost L`（新总账，替代 L240 的 `Σ(2s+8)`） |
 
 判据：零 `sorry` / 零 `admit`；公理 ⊆ `[propext, Classical.choice, Quot.sound]`。
@@ -98,7 +100,52 @@ theorem regSeq_all_ne (sep : Γ) (ws : List Γ) (hpad : sep ≠ pad)
   · exact hws x h
   · rw [h]; exact hpad
 
-/-! ## §2 新步数总账
+/-! ## §2 回位尾段串接：`go_run8` → `ins1_run`
+
+§2 的几何：`▷` 之后恰好 7 格（块4 + 3 个工作格），第 8 格是该轮符号 `s`，再之后是
+`rest ++ [sep]`（`rest` = 未展开尾剩余符号，末尾 `sep` 是本轮 `fix` 沉积的分隔格）。
+盲走 8 格到 `s` 上，再用 `ins1_run (a := ▷)` 把 `▷` 插到 `s` 前 ⇒ 不变量恢复
+（`ds ↦ ds ++ [s]`，`T ↦ T ++ [sep]`）。这就是 §2 第 5、6 段的串接。 -/
+
+/-- `rest ++ [sep]` 全非空白。 -/
+theorem append_sep_all_ne (rest : List Γ) (hrest : ∀ x ∈ rest, x ≠ pad) (hsep : sep ≠ pad) :
+    ∀ x ∈ rest ++ [sep], x ≠ pad := by
+  intro x hx
+  rcases List.mem_append.mp hx with h | h
+  · exact hrest x h
+  · rw [List.mem_singleton.mp h]
+    exact hsep
+
+/-- 改状态、不动带子（把一台机的出口配置接到另一台机的状态空间）。 -/
+def Cfg.castState {Q Q' Γ : Type} (c : Cfg Q Γ) (q : Q') : Cfg Q' Γ :=
+  ⟨q, c.left, c.head, c.right⟩
+
+@[simp] theorem Cfg.castState_left {Q Q' Γ : Type} (c : Cfg Q Γ) (q : Q') :
+    (Cfg.castState c q).left = c.left := rfl
+
+@[simp] theorem Cfg.castState_head {Q Q' Γ : Type} (c : Cfg Q Γ) (q : Q') :
+    (Cfg.castState c q).head = c.head := rfl
+
+@[simp] theorem Cfg.castState_right {Q Q' Γ : Type} (c : Cfg Q Γ) (q : Q') :
+    (Cfg.castState c q).right = c.right := rfl
+
+/-- **回位尾段串接**：`goTM` 盲走 8 格后，`ins1TM` 把 `▷` 插到该轮符号 `s` 前。
+纸带效果：`J.reverse ++ [▷] ++ 块4 ++ [⊥,⊥,⊥] ++ [▷, s] ++ rest ++ [sep] ++ [pad]`。 -/
+theorem ret_run (J : List Γ) (m b1 b2 b3 b4 c1 c2 c3 s : Γ) (rest : List Γ)
+    (hs : s ≠ pad) (hrest : ∀ x ∈ rest, x ≠ pad) (hsep : sep ≠ pad) :
+    PvsNP.InterpBTranscribe.allCells
+        ((ins1TM pad).run ((rest ++ [sep]).length + 1 + 1)
+          (Cfg.castState
+            ((goTM pad).run 8 ⟨0, J, m, b1 :: b2 :: b3 :: b4 :: c1 :: c2 :: c3 :: s :: (rest ++ [sep])⟩)
+            ⟨m, In1Ph.run⟩))
+      = J.reverse ++ [m] ++ [b1, b2, b3, b4] ++ [c1, c2, c3] ++ [m, s] ++ rest ++ [sep, pad] := by
+  rw [go_run8]
+  simp only [Cfg.castState]
+  rw [ins1_run (blank := pad) m (c3 :: c2 :: c1 :: b4 :: b3 :: b2 :: b1 :: m :: J) s (rest ++ [sep])
+        hs (append_sep_all_ne (pad := pad) (sep := sep) rest hrest hsep)]
+  simp [PvsNP.InterpBTranscribe.allCells]
+
+/-! ## §3 新步数总账
 
 每轮步数 `≤ 16s + 3k + c`，取保守形式 `8(L−i) + 3i + 16`（`i` = 已展开数 `k`，
 `L−i` = 该轮剩余 `s`，`16` 吸收常数项 `c`）。逐项 `≤ 11L+16`，求和 `≤ L(11L+16)`，
@@ -127,6 +174,7 @@ theorem land_multi_cost16 (L : ℕ) :
     nlinarith
   exact le_trans hle (le_trans (le_of_eq hconst) htc)
 
+#print axioms PvsNP.InterpBTranscribeFin4.ret_run
 #print axioms PvsNP.InterpBTranscribeFin4.mem_regSeq
 #print axioms PvsNP.InterpBTranscribeFin4.regSeq_all_ne
 #print axioms PvsNP.InterpBTranscribeFin4.regSeq_length
