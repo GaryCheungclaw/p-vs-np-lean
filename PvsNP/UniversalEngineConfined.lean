@@ -28,6 +28,8 @@ open PvsNP.UnivFinS4
 open PvsNP.UnivFinS10
 open PvsNP.UnivDelta
 open PvsNP.UnivEngineFrame
+open PvsNP.UnivFinS5b
+open PvsNP.UnivStep6
 
 /-! ## §1 判词一：L117 的 `EngineConfined` 是**假**的
 
@@ -126,7 +128,81 @@ theorem back_phase_left_len {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a 
       rw [ih bs l0 (((b :: bs) ++ l0).headD none) (h :: r) (by simp only [List.length_cons] at hj; omega)]
       rw [List.drop_succ_cons]
 
-/-! ## §4 卡在哪（下一卡要接的）
+/-! ## §4 `EngineConfinedS ⇒ EngineConfinedG`（机检）
+
+`step` 版条件推点态版：一维「左长 ≥ 帧长」沿 `run` 归纳即可（`run (i+1) = step ∘ run i`）。 -/
+
+/-- **长度不变量传播**（通用投影版）：起点 `sel` 长 `≥ m`，且**每一步之后** `sel` 长仍 `≥ m`
+⇒ 全程 `≥ m`。（`run (i+1) = step ∘ run i`，归纳一步搞定。） -/
+theorem len_ge_of_step_gen {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c0 : Cfg Q Γ)
+    (sel : Cfg Q Γ → List Γ) (m n : ℕ)
+    (h0 : (sel (M.run 0 c0)).length ≥ m)
+    (hstep : ∀ i, i < n → (sel (M.step (M.run i c0))).length ≥ m) :
+    ∀ i, i ≤ n → (sel (M.run i c0)).length ≥ m := by
+  have hid : ∀ i, M.run (i + 1) c0 = M.step (M.run i c0) := fun i => by
+    rw [TM.run_add]; rfl
+  intro i
+  induction i with
+  | zero => intro _; simpa using h0
+  | succ i ih =>
+    intro hi
+    rw [congrArg sel (hid i)]
+    exact hstep i (by omega)
+
+/-- **`EngineConfinedS → EngineConfinedG`**：step 版（下一步不穿帧）⇒ 点态版（每一步都不穿帧）。 -/
+theorem confinedS_imp_confinedG {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3)
+    (d0 : ℕ) (h : EngineConfinedS k w U q a d0) : EngineConfinedG k w U q a d0 := by
+  intro he he' hq ha L rest
+  obtain ⟨hL, hR⟩ := h he he' hq ha L rest
+  have hb : (bitsList w (⟨(q : ℕ), (a : ℕ), d0⟩ : Ent)).length = 3 * w := by
+    rw [bitsList, List.length_map, padEnt_length w _ he]
+  set c0 : Cfg (DSt k) (Option Bool) :=
+    ⟨DSt.go1 0, L.map dec6, some true,
+      ((bitsList w (⟨(q : ℕ), (a : ℕ), d0⟩ : Ent)).tail ++ [none]) ++ rest.map dec6⟩ with hc0
+  refine ⟨?_, ?_⟩
+  · intro i hi
+    by_cases hnil : L = []
+    · rw [hnil]; simp
+    · refine len_ge_of_step_gen (deltaEngineTM U w) c0 (fun c => c.left) L.length (7 * w + 3)
+        ?_ ?_ i hi
+      · rw [hc0]; simp [TM.run]
+      · intro j hj
+        rcases hL j hj with h' | h'
+        · exact absurd h' hnil
+        · exact h'
+  · intro i hi
+    by_cases hnil : rest = []
+    · rw [hnil]; simp
+    · refine len_ge_of_step_gen (deltaEngineTM U w) c0 (fun c => c.right) rest.length (7 * w + 3)
+        ?_ ?_ i hi
+      · rw [hc0]
+        simp only [TM.run, List.length_append, List.length_map, List.length_cons,
+          List.length_nil, hb]
+        omega
+      · intro j hj
+        rcases hR j hj with h' | h'
+        · exact absurd h' hnil
+        · exact h'
+
+/-! ## §5 免禁闭的替代路：帧是 `f6` 的像时 **什么都不需要**
+
+L117 走「帧含任意锚」的通用帧引理，因此才需要禁闭条件。但**若左帧本身就整条是 `f6` 的像**
+（`L = L0.map f6`），则 `deltaEngine6_run`（`UniversalStep6.lean:54`，它由 `mapTM_run` + `deltaEngine_run`
+无条件得出）直接给帧引理，**没有任何长度/禁闭前提**。本卡把这条抄成 Cfg 层形，供装配判断用哪种帧。 -/
+
+/-- **免禁闭帧引理（`f6` 像帧）**：`7w+3` 步后状态 = `haltAccept`、左帧 = 像帧原样保留、
+头 = `f6 none`、右尾 = `rest0.map f6` 原样。**无任何禁闭前提**（只有 `EntFits`/计数器界）。 -/
+theorem engineFrame_image {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a : Fin 3) (d0 : ℕ)
+    (he : EntFits w (⟨(q : ℕ), (a : ℕ), d0⟩ : Ent)) (he' : EntFits w (entryOf U q a))
+    (hq : (q : ℕ) + 2 < w) (ha : (a : ℕ) + 2 < w) (L0 rest0 : List (Option Bool)) :
+    (deltaEngine6 U w).run (7 * w + 3)
+        ⟨DSt.go1 0, L0.map f6, f6 (some true),
+          (bitsList w (⟨(q : ℕ), (a : ℕ), d0⟩ : Ent)).tail.map f6 ++ f6 none :: rest0.map f6⟩
+      = ⟨DSt.haltAccept, ((bitsList w (entryOf U q a)).reverse ++ L0).map f6, f6 none, rest0.map f6⟩ := by
+  have h := deltaEngine6_run U q a d0 he he' hq ha L0 rest0
+  simpa only [cfgSym, List.map_append, List.map_cons, List.map_nil] using h
+
+/-! ## §6 卡在哪（下一卡要接的）
 
 `EngineConfinedS`（§2）还需要：`go1/go2/skip` 段左长单调增（全右移）、`wr` 段左长 = `|l| + min t 3w`
 （右移直到 `t = 3w` 的 stay）、右栈全程 `≥ |rest|`（右移不越过哨兵）。这些是纯「位置」算术，
@@ -134,3 +210,9 @@ theorem back_phase_left_len {k w : ℕ} (U : TM (Fin k) (Fin 3)) (q : Fin k) (a 
 
 end UnivEngineConfined
 end PvsNP
+
+#print axioms PvsNP.UnivEngineConfined.engineConfined_false
+#print axioms PvsNP.UnivEngineConfined.len_ge_of_step_gen
+#print axioms PvsNP.UnivEngineConfined.confinedS_imp_confinedG
+#print axioms PvsNP.UnivEngineConfined.back_phase_left_len
+#print axioms PvsNP.UnivEngineConfined.engineFrame_image
