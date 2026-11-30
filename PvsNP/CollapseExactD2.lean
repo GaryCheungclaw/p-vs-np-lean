@@ -736,5 +736,236 @@ theorem skip_run (A : List Bool → Bool) (k : ℕ) (R : List Γ₅) (pre : List
     rw [mark_acc k (cH :: R)] at hrec
     exact hrec
 
+/-! ## §7 标记循环：一轮 / `m` 轮 / 收尾 -/
+
+theorem headD_append_ne {X Y : List Γ₅} (hX : X ≠ []) (d : Γ₅) :
+    (X ++ Y).headD d = X.headD d := by
+  cases X with
+  | nil => exact absurd rfl hX
+  | cons a t => rfl
+
+theorem tail_append_ne {X Y : List Γ₅} (hX : X ≠ []) : (X ++ Y).tail = X.tail ++ Y := by
+  cases X with
+  | nil => exact absurd rfl hX
+  | cons a t => rfl
+
+theorem app_last (X : List Γ₅) : X ++ cH :: [0] = (X ++ [cH]) ++ [0] := by
+  rw [List.append_assoc]; rfl
+
+theorem headD_ne_zero {L : List Γ₅} (hL : L ≠ []) (h : ∀ x ∈ L, x ≠ 0) :
+    L.headD 0 ≠ 0 := by
+  cases L with
+  | nil => exact absurd rfl hL
+  | cons a t => exact h a (by simp)
+
+theorem tail_length_add {L : List Γ₅} (h : L ≠ []) : L.tail.length + 2 = L.length + 1 := by
+  cases L with
+  | nil => exact absurd rfl h
+  | cons a t => rfl
+
+theorem cons_headD_tail {L : List Γ₅} (h : L ≠ []) : L.headD (0 : Γ₅) :: L.tail = L := by
+  cases L with
+  | nil => exact absurd rfl h
+  | cons a t => rfl
+
+/-- **一轮**：从「右端空白、已标 `k` 个」出发，标最右未标格并整块右扫一遍。 -/
+theorem iter_run (A : List Bool → Bool) (k : ℕ) (U' : List Γ₅) (u : Γ₅)
+    (pre : List Bool) (hu0 : u ≠ 0) (huH : u ≠ cH)
+    (hU' : ∀ x ∈ U', x ≠ 0 ∧ x ≠ cH) :
+    d2Core.orun A (2 * (k + 1 + U'.length) + 4)
+        (⟨⟨⟨6, by decide⟩, List.replicate k cH ++ (u :: U') ++ [0], 0, []⟩, pre⟩ :
+          OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨6, by decide⟩, List.replicate (k + 1) cH ++ U' ++ [0], 0, []⟩,
+        pre ++ List.replicate (k + 1 + U'.length) true⟩ := by
+  have hS : List.replicate k cH ++ (u :: U') ≠ [] := by simp
+  have h1 : d2Core.orun A 1
+      (⟨⟨⟨6, by decide⟩, List.replicate k cH ++ (u :: U') ++ [0], 0, []⟩, pre⟩ :
+        OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨7, by decide⟩, (List.replicate k cH ++ (u :: U')).tail ++ [0],
+        (List.replicate k cH ++ (u :: U')).headD 0, [0]⟩, pre⟩ := by
+    rw [d2_s6_step (A := A) (l := List.replicate k cH ++ (u :: U') ++ [0])
+      (g := 0) (r := []) (pre := pre),
+      app0_tail_of_ne (X := List.replicate k cH ++ (u :: U')) hS,
+      app0_headD_of_ne (X := List.replicate k cH ++ (u :: U')) hS (0 : Γ₅),
+      show (0 : Γ₅) :: ([] : List Γ₅) = [0] from rfl]
+  have h2 : d2Core.orun A (k + 1)
+      (⟨⟨⟨7, by decide⟩, (List.replicate k cH ++ (u :: U')).tail ++ [0],
+        (List.replicate k cH ++ (u :: U')).headD 0, [0]⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨8, by decide⟩, (U' ++ [0]).tail, (U' ++ [0]).headD 0,
+        List.replicate k cH ++ (cH :: [0])⟩, pre⟩ :=
+    find_run A k U' u ([0] : List Γ₅) pre hu0 huH
+  have h3 : d2Core.orun A (U'.length + 1)
+      (⟨⟨⟨8, by decide⟩, (U' ++ [0]).tail, (U' ++ [0]).headD 0,
+        List.replicate k cH ++ (cH :: [0])⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨9, by decide⟩, [], 0,
+        U'.reverse ++ (List.replicate k cH ++ (cH :: [0]))⟩, pre⟩ := by
+    cases U' with
+    | nil =>
+      rw [show (([] : List Γ₅) ++ [0]) = [0] from rfl,
+        show (([0] : List Γ₅).tail) = [] from rfl,
+        show (([0] : List Γ₅).headD (0 : Γ₅)) = 0 from rfl]
+      exact d2_s8_blank (A := A) (l := ([] : List Γ₅))
+        (r := List.replicate k cH ++ (cH :: [0])) (pre := pre)
+    | cons a U'' =>
+      have ha : a ≠ 0 := (hU' a (by simp)).1
+      have hga := goback_aux A U'' a (List.replicate k cH ++ (cH :: [0])) pre ha
+        (fun x hx => (hU' x (by simp [hx])).1)
+      rw [show ((a :: U'') ++ [0]) = a :: (U'' ++ [0]) from rfl,
+        show (a :: (U'' ++ [0])).tail = U'' ++ [0] from rfl,
+        show (a :: (U'' ++ [0])).headD (0 : Γ₅) = a from rfl,
+        show ((a :: U'').length + 1) = U''.length + 2 from by simp [List.length_cons],
+        show (a :: U'').reverse = U''.reverse ++ [a] from List.reverse_cons,
+        List.append_assoc, List.singleton_append]
+      exact hga
+  set cells : List Γ₅ := U'.reverse ++ List.replicate (k + 1) cH with hcells_def
+  have hR'' : U'.reverse ++ (List.replicate k cH ++ (cH :: [0])) = cells ++ [0] := by
+    rw [hcells_def, List.append_assoc, mark_acc k ([0] : List Γ₅)]
+  have h4 : d2Core.orun A 1
+      (⟨⟨⟨9, by decide⟩, [], 0,
+        U'.reverse ++ (List.replicate k cH ++ (cH :: [0]))⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨10, by decide⟩, [0], (cells ++ [0]).headD 0, (cells ++ [0]).tail⟩, pre⟩ := by
+    rw [hR'', d2_s9_step (A := A) (l := ([] : List Γ₅)) (g := 0) (pre := pre),
+      show ((0 : Γ₅) :: ([] : List Γ₅)) = [0] from rfl]
+  have hcells_ne : cells ≠ [] := by simp [hcells_def]
+  have hall_cells : ∀ x ∈ cells, x ≠ 0 := by
+    intro x hx
+    rw [hcells_def] at hx
+    simp only [List.mem_append, List.mem_replicate] at hx
+    rcases hx with hU | hM
+    · exact (hU' x (by simpa using hU)).1
+    · rw [hM.2]; exact cH_ne_zero
+  have h5 : d2Core.orun A (cells.length + 1)
+      (⟨⟨⟨10, by decide⟩, [0], (cells ++ [0]).headD 0, (cells ++ [0]).tail⟩, pre⟩ :
+        OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨6, by decide⟩, cells.reverse ++ [0], 0, []⟩,
+        pre ++ List.replicate cells.length true⟩ := by
+    have hs := sweep_run A (cells.headD 0) cells.tail (headD_ne_zero hcells_ne hall_cells)
+      (fun x hx => hall_cells x (List.mem_of_mem_tail hx)) (([0] : List Γ₅)) pre
+    rw [tail_length_add hcells_ne, map_true_eq_replicate] at hs
+    rw [headD_append_ne hcells_ne (0 : Γ₅), tail_append_ne hcells_ne, hs,
+      cons_headD_tail hcells_ne]
+  have hchain : d2Core.orun A (((1 + (k + 1)) + (U'.length + 1)) + 1 + (cells.length + 1))
+      (⟨⟨⟨6, by decide⟩, List.replicate k cH ++ (u :: U') ++ [0], 0, []⟩, pre⟩ :
+        OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨6, by decide⟩, cells.reverse ++ [0], 0, []⟩,
+        pre ++ List.replicate cells.length true⟩ := by
+    refine d2_run_add ?_ h5
+    exact d2_run_add (d2_run_add (d2_run_add h1 h2) h3) h4
+  rw [show (((1 + (k + 1)) + (U'.length + 1)) + 1 + (cells.length + 1))
+        = 2 * (k + 1 + U'.length) + 4 from by
+      rw [hcells_def]
+      simp only [List.length_append, List.length_replicate, List.length_reverse]
+      omega] at hchain
+  rw [hchain]
+  have hrev : cells.reverse ++ [0] = List.replicate (k + 1) cH ++ U' ++ [0] := by
+    rw [hcells_def, List.reverse_append, List.reverse_reverse, List.reverse_replicate,
+      List.append_assoc]
+  have hlen : cells.length = k + 1 + U'.length := by
+    rw [hcells_def]
+    simp only [List.length_append, List.length_replicate, List.length_reverse]
+    omega
+  rw [hrev, hlen]
+
+/-- **`m` 轮**：`k` 个标记、`U` 个未标记出发，跑 `m` 轮（`m ≤ |U|`）。 -/
+theorem loop_run (A : List Bool → Bool) :
+    ∀ (m : ℕ) (k : ℕ) (U : List Γ₅) (pre : List Bool),
+      (∀ x ∈ U, x ≠ 0 ∧ x ≠ cH) → m ≤ U.length →
+      d2Core.orun A (m * (2 * (k + U.length) + 4))
+          (⟨⟨⟨6, by decide⟩, List.replicate k cH ++ U ++ [0], 0, []⟩, pre⟩ :
+            OCfg (Fin 21) Γ₅) =
+        ⟨⟨⟨6, by decide⟩, List.replicate (k + m) cH ++ U.drop m ++ [0], 0, []⟩,
+          pre ++ List.replicate (m * (k + U.length)) true⟩ := by
+  intro m
+  induction m with
+  | zero =>
+    intro k U pre hU hlen
+    rw [show (0 : ℕ) * (2 * (k + U.length) + 4) = 0 from Nat.zero_mul _,
+      show pre ++ List.replicate (0 * (k + U.length)) true = pre from by
+        rw [Nat.zero_mul, List.replicate, List.append_nil]]
+    rfl
+  | succ m ih =>
+    intro k U pre hU hlen
+    have hne : U ≠ [] := by
+      intro h; rw [h] at hlen; simp at hlen
+    cases U with
+    | nil => exact absurd rfl hne
+    | cons u U' =>
+      have hu : u ≠ 0 ∧ u ≠ cH := hU u (by simp)
+      have hU' : ∀ x ∈ U', x ≠ 0 ∧ x ≠ cH := fun x hx => hU x (by simp [hx])
+      have hlen' : m ≤ U'.length := by simpa using hlen
+      have h1 := iter_run A k U' u pre hu.1 hu.2 hU'
+      have h2 := ih (k + 1) U' (pre ++ List.replicate (k + 1 + U'.length) true) hU' hlen'
+      rw [show (m + 1) * (2 * (k + (u :: U').length) + 4)
+          = (2 * (k + 1 + U'.length) + 4) + m * (2 * ((k + 1) + U'.length) + 4) from by
+        simp only [List.length_cons]; ring,
+        d2_run_add h1 h2]
+      have hcfg_eq : (⟨⟨6, by decide⟩, List.replicate ((k + 1) + m) cH ++ U'.drop m ++ [0],
+            0, []⟩ : Cfg (Fin 21) Γ₅) =
+          ⟨⟨6, by decide⟩, List.replicate (k + (m + 1)) cH ++ (u :: U').drop (m + 1) ++ [0],
+            0, []⟩ := by
+        rw [show (u :: U').drop (m + 1) = U'.drop m from rfl,
+          show (k + 1) + m = k + (m + 1) from by omega]
+      have hbuf_eq : pre ++ List.replicate (k + 1 + U'.length) true
+            ++ List.replicate (m * ((k + 1) + U'.length)) true
+          = pre ++ List.replicate ((m + 1) * (k + (u :: U').length)) true := by
+        rw [List.append_assoc, ← List.replicate_add,
+          show (k + 1 + U'.length) + m * ((k + 1) + U'.length)
+              = (m + 1) * (k + (u :: U').length) from by
+            simp only [List.length_cons]; ring]
+      rw [hcfg_eq, hbuf_eq]
+
+/-- **收尾**：`n ≥ 1` 个标记 → 左扫全标记、撞空白、进 ask，再发 `1,1,0`。 -/
+theorem finish_run (A : List Bool → Bool) (n : ℕ) (hn : 1 ≤ n) (pre : List Bool) :
+    d2Core.orun A (n + 5)
+        (⟨⟨⟨6, by decide⟩, List.replicate n cH ++ [0], 0, []⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨14, by decide⟩, [], 0, List.replicate (n - 1) cH ++ cH :: [0]⟩,
+        pre ++ [true, true, false]⟩ := by
+  obtain ⟨n', rfl⟩ : ∃ n', n = n' + 1 := ⟨n - 1, by omega⟩
+  have h1 : d2Core.orun A 1
+      (⟨⟨⟨6, by decide⟩, List.replicate (n' + 1) cH ++ [0], 0, []⟩, pre⟩ :
+        OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨7, by decide⟩, List.replicate n' cH ++ [0], cH, [0]⟩, pre⟩ := by
+    rw [d2_s6_step (A := A) (l := List.replicate (n' + 1) cH ++ [0]) (g := 0) (r := [])
+      (pre := pre),
+      show (List.replicate (n' + 1) cH ++ [0]) = cH :: (List.replicate n' cH ++ [0]) from by
+        rw [List.replicate_succ, List.cons_append],
+      show (cH :: (List.replicate n' cH ++ [0])).headD (0 : Γ₅) = cH from rfl,
+      show (cH :: (List.replicate n' cH ++ [0])).tail = List.replicate n' cH ++ [0] from rfl,
+      show (0 : Γ₅) :: ([] : List Γ₅) = [0] from rfl]
+  have h2 : d2Core.orun A (n' + 2)
+      (⟨⟨⟨7, by decide⟩, List.replicate n' cH ++ [0], cH, [0]⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨11, by decide⟩, [], 0, List.replicate n' cH ++ cH :: [0]⟩, pre⟩ :=
+    skip_run A n' ([0] : List Γ₅) pre
+  have h3 : d2Core.orun A 1
+      (⟨⟨⟨11, by decide⟩, [], 0, List.replicate n' cH ++ cH :: [0]⟩, pre⟩ :
+        OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨12, by decide⟩, [], 0, List.replicate n' cH ++ cH :: [0]⟩, pre ++ [true]⟩ :=
+    d2_s11_step (A := A) (l := []) (g := 0) (r := List.replicate n' cH ++ cH :: [0]) (pre := pre)
+  have h4 : d2Core.orun A 1
+      (⟨⟨⟨12, by decide⟩, [], 0, List.replicate n' cH ++ cH :: [0]⟩, pre ++ [true]⟩ :
+        OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨13, by decide⟩, [], 0, List.replicate n' cH ++ cH :: [0]⟩,
+        pre ++ [true] ++ [true]⟩ :=
+    d2_s12_step (A := A) (l := []) (g := 0) (r := List.replicate n' cH ++ cH :: [0])
+      (pre := pre ++ [true])
+  have h5 : d2Core.orun A 1
+      (⟨⟨⟨13, by decide⟩, [], 0, List.replicate n' cH ++ cH :: [0]⟩,
+        pre ++ [true] ++ [true]⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨14, by decide⟩, [], 0, List.replicate n' cH ++ cH :: [0]⟩,
+        pre ++ [true] ++ [true] ++ [false]⟩ :=
+    d2_s13_step (A := A) (l := []) (g := 0) (r := List.replicate n' cH ++ cH :: [0])
+      (pre := pre ++ [true] ++ [true])
+  have hchain : d2Core.orun A (1 + (n' + 2) + 1 + 1 + 1)
+      (⟨⟨⟨6, by decide⟩, List.replicate (n' + 1) cH ++ [0], 0, []⟩, pre⟩ :
+        OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨14, by decide⟩, [], 0, List.replicate n' cH ++ cH :: [0]⟩,
+        pre ++ [true] ++ [true] ++ [false]⟩ :=
+    d2_run_add (d2_run_add (d2_run_add (d2_run_add h1 h2) h3) h4) h5
+  rw [show (1 + (n' + 2) + 1 + 1 + 1) = (n' + 1) + 5 from by omega] at hchain
+  rw [hchain]
+  rw [show (n' + 1 - 1) = n' from rfl,
+    show (pre ++ [true] ++ [true] ++ [false]) = pre ++ [true, true, false] from by
+      simp [List.append_assoc]]
+
 end D2Proof
 end PvsNP
