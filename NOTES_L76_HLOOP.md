@@ -1,6 +1,6 @@
 # L76 · `hloop` / `hnr` / `hch`：从「接口前提」变成「定理」
 
-文件：`PvsNP/EnumChainTMHloop.lean`（255 行，新增；**未改动任何已存在 .lean**）
+文件：`PvsNP/EnumChainTMHloop.lean`（287 行，新增；**未改动任何已存在 .lean**）
 gate：`lake env lean PvsNP/EnumChainTMHloop.lean` → **EXIT=0**
 （前置：先 `lake env lean -o .lake/build/lib/lean/PvsNP/EnumChainTMClose.olean PvsNP/EnumChainTMClose.lean`，那台 olean 之前没建）
 
@@ -36,6 +36,7 @@ gate：`lake env lean PvsNP/EnumChainTMHloop.lean` → **EXIT=0**
 | `chainTM_space_le_handoff'` | **`hideal` 零前提版**：语义输入（`hacc`/`k₀`/`hbody`/`hsafe`）→ `∀ i ≤ s, space ≤ Bsp0`（`s` 任意；`hB` 只需 `2(|x|+1) ≤ Bsp0`） |
 | `chainTM_ideal_halted_budget'` | **`hhalt` 零前提版**：`s ≥ (m+1)+(l.sum+l.length)+1+((2m+2)+1+(2^m·C·m^D))` ⇒ 整链已停 |
 | `chainTM_halt_and_space_poly` | 上面两条的合体，`s` 显式写死（喂 `acceptsInSpace`） |
+| `chainTM_space_le_dT5'` | `n^dT5 + dT5` 形（和 L75 的 `chainTM_space_le_dT5` 对齐，但零前提；`2(n+1) ≤ n^dT5+dT5`） |
 
 公理：四条都是 `[propext, Classical.choice, Quot.sound]`（`#print axioms` 实测）。
 零 sorry / 零 admit。

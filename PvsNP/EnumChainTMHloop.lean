@@ -251,5 +251,37 @@ theorem chainTM_halt_and_space_poly (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 
     hk₀ hs₀ ht hbody hsafe (s := (m + 1) + (l.sum + l.length) + 1
       + ((2 * m + 2) + 1 + (2 ^ m * (C * m ^ D)))) (Bsp0 := Bsp0) hB
 
+/-! ## 5. `n^dT5 + dT5` 形（和 L75 的 `chainTM_space_le_dT5` 对齐，但零前提） -/
+
+/-- **整链空间账（零前提，`n^dT5 + dT5` 形）**：`n = |x| = encInput 长度`。
+`Bsp0` 直接取 `n^dT5 + dT5`，靠 `two_mul_succ_le_dT5`（`2(n+1) ≤ n^dT5+dT5`）。 -/
+theorem chainTM_space_le_dT5' (B : TM Qb (Option Bool)) (m : ℕ) (hm : 1 ≤ m)
+    (l : List ℕ) (hl : l ≠ []) (a : Bool) (as : List Bool)
+    (htab : l.flatMap CodeBits.unary = a :: as)
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept) (b C D : ℕ)
+    (hb : b + 2 * m + 7 ≤ C * m ^ D)
+    (hacc : ∀ (bs : List Bool), bs.length = m →
+      ∃ t, t ≤ b ∧ B.run t (homeAt B.start bs) = homeAt B.accept bs ∧
+        ∀ i < t, (B.run i (homeAt B.start bs)).state ≠ B.accept ∧
+          (B.run i (homeAt B.start bs)).state ≠ B.reject)
+    {k₀ : ℕ} (hk₀ : k₀ < 2 ^ m) {s₀ : List Bool}
+    (hs₀ : Count.incN k₀ (List.replicate m false) = some s₀)
+    {t : ℕ} (ht : t ≤ b) (hbody : B.run t (homeAt B.start s₀) = homeAt B.reject s₀)
+    (hsafe : ∀ i < t, (B.run i (homeAt B.start s₀)).state ≠ B.accept ∧
+      (B.run i (homeAt B.start s₀)).state ≠ B.reject) :
+    ∀ i ≤ (m + 1) + (l.sum + l.length) + 1 + ((2 * m + 2) + 1 + (2 ^ m * (C * m ^ D))),
+      ((chainTM B l.length).run i
+          ((chainTM B l.length).init
+            (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)))).space
+        ≤ (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length
+            ^ PvsNP.T5.dT5 + PvsNP.T5.dT5 := by
+  refine chainTM_space_le_handoff' B m hm l hl a as htab hblank hne b C D hb hacc
+    hk₀ hs₀ ht hbody hsafe (s := (m + 1) + (l.sum + l.length) + 1
+      + ((2 * m + 2) + 1 + (2 ^ m * (C * m ^ D)))) (Bsp0 :=
+      (encInput m (l.flatMap CodeBits.unary) (List.replicate m false)).length
+        ^ PvsNP.T5.dT5 + PvsNP.T5.dT5) ?_
+  rw [pow_one]
+  exact two_mul_succ_le_dT5 _
+
 end EnumChain
 end PvsNP
