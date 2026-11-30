@@ -1148,5 +1148,156 @@ theorem d2_run_pos (A : List Bool → Bool) (b : Bool) (bs : List Bool) :
   congr 1
   simp only [List.nil_append, hmapT, map_bitOf_blkOf, hbuf2, List.append_assoc, CodeBits.unary]
 
+/-! ## §10 打包：`d2OTM = d2Core ∘ codeEmitOTM (codeTail s)` -/
+
+theorem d2_ask_ne_accept : d2Core.ask ≠ d2Core.accept := by decide
+theorem d2_ask_ne_reject : d2Core.ask ≠ d2Core.reject := by decide
+theorem d2_accept_ne_reject : d2Core.accept ≠ d2Core.reject := by decide
+
+/-- 核机器的步数函数（`|x| = 0` 走 5 步支路）。 -/
+def d2T (n : ℕ) : ℕ := if n = 0 then 5 else 2 * n * n + 8 * n + 10
+
+/-- **整段运行**：`d2T |x|` 步后停在询问态，缓冲 = `unary|x| ++ x ++ unary(|x|²+2)`。 -/
+theorem d2_run (A : List Bool → Bool) (x : List Bool) :
+    ∃ (l : List Γ₅) (a : Γ₅) (r : List Γ₅),
+      d2Core.orun A (d2T x.length) (d2Core.oinit x) =
+        ⟨⟨d2Core.ask, l, a, r⟩,
+          CodeBits.unary x.length ++ x ++ CodeBits.unary (x.length * x.length + 2)⟩ := by
+  cases x with
+  | nil =>
+    refine ⟨[], 0, [], ?_⟩
+    rw [show d2T ([] : List Bool).length = 5 from by simp [d2T]]
+    exact d2_run_nil A
+  | cons b bs =>
+    refine ⟨[], 0, List.replicate ((b :: bs).length - 1) cH ++ cH :: [0], ?_⟩
+    rw [show d2T (b :: bs).length = 2 * (b :: bs).length * (b :: bs).length
+        + 8 * (b :: bs).length + 10 from by
+      have h0 : (b :: bs).length ≠ 0 := by simp
+      simp [d2T, h0]]
+    exact d2_run_pos A b bs
+
+/-- 复合机：`d2Core` 交出 `unary ++ x ++ unary`，再串 `codeEmitOTM (codeTail s)`。 -/
+abbrev d2OTM (s : SpaceDecider) : OTM (Fin 21 ⊕ Fin ((codeTail s).length + 3)) Γ₅ :=
+  d2Core.oseq (codeEmitOTM (codeTail s))
+
+theorem oseqD2_ask_ne_accept (C : List Bool) :
+    (d2Core.oseq (codeEmitOTM C)).ask ≠ (d2Core.oseq (codeEmitOTM C)).accept := by
+  intro h
+  have h2 : (codeEmitOTM C).ask = (codeEmitOTM C).accept := by
+    have := congrArg (fun q : Fin 21 ⊕ Fin (C.length + 3) =>
+      match q with | Sum.inl _ => (codeEmitOTM C).ask | Sum.inr y => y) h
+    simpa only [OTM.oseq] using this
+  have h3 : ((codeEmitOTM C).ask).val = ((codeEmitOTM C).accept).val := congrArg Fin.val h2
+  have h4 : C.length = C.length + 1 := h3
+  omega
+
+theorem oseqD2_ask_ne_reject (C : List Bool) :
+    (d2Core.oseq (codeEmitOTM C)).ask ≠ (d2Core.oseq (codeEmitOTM C)).reject := by
+  intro h
+  have h2 : (codeEmitOTM C).ask = (codeEmitOTM C).reject := by
+    have := congrArg (fun q : Fin 21 ⊕ Fin (C.length + 3) =>
+      match q with | Sum.inl _ => (codeEmitOTM C).ask | Sum.inr y => y) h
+    simpa only [OTM.oseq] using this
+  have h3 : ((codeEmitOTM C).ask).val = ((codeEmitOTM C).reject).val := congrArg Fin.val h2
+  have h4 : C.length = C.length + 2 := h3
+  omega
+
+theorem oseqD2_accept_ne_reject (C : List Bool) :
+    (d2Core.oseq (codeEmitOTM C)).accept ≠ (d2Core.oseq (codeEmitOTM C)).reject := by
+  intro h
+  have h2 : (codeEmitOTM C).accept = (codeEmitOTM C).reject := by
+    have := congrArg (fun q : Fin 21 ⊕ Fin (C.length + 3) =>
+      match q with | Sum.inl _ => (codeEmitOTM C).accept | Sum.inr y => y) h
+    simpa only [OTM.oseq] using this
+  have h3 : ((codeEmitOTM C).accept).val = ((codeEmitOTM C).reject).val := congrArg Fin.val h2
+  have h4 : C.length + 1 = C.length + 2 := h3
+  omega
+
+/-- **复合机运行**：`d2T |x| + 1 + |codeTail s|` 步停在询问态，缓冲 = `codeQuery s x (|x|²+2)`。 -/
+theorem d2OTM_run (s : SpaceDecider) (x : List Bool) :
+    ∃ (l : List Γ₅) (a : Γ₅) (r : List Γ₅),
+      (d2OTM s).orun codeOracle2 (d2T x.length + 1 + (codeTail s).length)
+          ((d2OTM s).oinit x) =
+        ⟨⟨(d2OTM s).ask, l, a, r⟩, codeQuery s x (x.length * x.length + 2)⟩ := by
+  obtain ⟨l, a, r, hcore⟩ := d2_run codeOracle2 x
+  have hstate : (d2Core.orun codeOracle2 (d2T x.length) (d2Core.oinit x)).cfg.state
+      = d2Core.ask := by
+    rw [hcore]
+  have hgood := OTM.good_of_endpoint_ask d2Core codeOracle2
+    d2_ask_ne_accept d2_ask_ne_reject rfl rfl hstate
+  have hbl : d2Core.blank = (codeEmitOTM (codeTail s)).blank := rfl
+  have hrun := OSeqProof.run_oseq (M := d2Core) (N := codeEmitOTM (codeTail s)) hbl
+    codeOracle2 (d2Core.oinit x) (d2T x.length) hgood hstate (codeTail s).length
+  rw [hcore] at hrun
+  have hE := codeEmit_run (codeTail s) codeOracle2
+    (CodeBits.unary x.length ++ x ++ CodeBits.unary (x.length * x.length + 2)) l a r
+  rw [hE] at hrun
+  have hbuf : (CodeBits.unary x.length ++ x ++ CodeBits.unary (x.length * x.length + 2))
+      ++ codeTail s = codeQuery s x (x.length * x.length + 2) := by rw [codeQuery]
+  rw [hbuf] at hrun
+  refine ⟨l, a, r, ?_⟩
+  rw [oseq_oinit]
+  exact hrun
+
+/-- **`d = 2` 的精确打印机**：复合机在 `d2T n + 1 + |codeTail s|` 步内停在询问态，
+缓冲逐字等于 `codeQuery s x (|x|²+2)`。 -/
+theorem printsExactQueryAt_sq (s : SpaceDecider) :
+    PrintsExactQueryAt s (fun n => n * n + 2) := by
+  let K : ℕ := Fintype.card (Fin 21 ⊕ Fin ((codeTail s).length + 3))
+  let e : (Fin 21 ⊕ Fin ((codeTail s).length + 3)) ≃ Fin K := Fintype.equivFin _
+  let M : OTM (Fin K) (Fin 5) := (d2OTM s).reindex e
+  refine ⟨K, 5, M, (fun n => d2T n + 1 + (codeTail s).length), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨20 + (codeTail s).length, 2, fun n => ?_⟩
+    by_cases hn : n = 0
+    · subst hn
+      show d2T 0 + 1 + (codeTail s).length ≤ (20 + (codeTail s).length) * (0 + 1) ^ 2
+      simp [d2T]
+    · show d2T n + 1 + (codeTail s).length ≤ (20 + (codeTail s).length) * (n + 1) ^ 2
+      have hT : d2T n = 2 * n * n + 8 * n + 10 := by simp [d2T, hn]
+      rw [hT]
+      have hn1 : 1 ≤ n := Nat.one_le_iff_ne_zero.mpr hn
+      have hsq : 1 ≤ (n + 1) ^ 2 := by nlinarith
+      have ht2 : (codeTail s).length ≤ (codeTail s).length * (n + 1) ^ 2 := by
+        calc (codeTail s).length = (codeTail s).length * 1 := by ring
+          _ ≤ (codeTail s).length * (n + 1) ^ 2 := Nat.mul_le_mul_left _ hsq
+      have hkey : 2 * n * n + 8 * n + 10 + 1 ≤ 20 * (n + 1) ^ 2 := by nlinarith
+      calc 2 * n * n + 8 * n + 10 + 1 + (codeTail s).length
+          ≤ 20 * (n + 1) ^ 2 + (codeTail s).length := Nat.add_le_add_right hkey _
+        _ ≤ 20 * (n + 1) ^ 2 + (codeTail s).length * (n + 1) ^ 2 :=
+            Nat.add_le_add_left ht2 _
+        _ = (20 + (codeTail s).length) * (n + 1) ^ 2 := by ring
+  · intro h
+    exact oseqD2_ask_ne_accept (codeTail s) (e.injective h)
+  · intro h
+    exact oseqD2_ask_ne_reject (codeTail s) (e.injective h)
+  · rfl
+  · rfl
+  · intro h
+    exact oseqD2_accept_ne_reject (codeTail s) (e.injective h)
+  · intro x
+    obtain ⟨l, a, r, hrun⟩ := d2OTM_run s x
+    have h1 : M.orun codeOracle2 (d2T x.length + 1 + (codeTail s).length) (M.oinit x)
+        = OCfg.reindex e ⟨⟨(d2OTM s).ask, l, a, r⟩,
+            codeQuery s x (x.length * x.length + 2)⟩ := by
+      rw [OTMProof.reindex_oinit, OTMProof.reindex_orun, hrun]
+    exact ⟨by rw [h1]; rfl, by rw [h1]; rfl⟩
+
 end D2Proof
+
+/-- **义务 A 的 `d = 2` 分支**：`s.d = 2 ⇒ PrintsExactQuery s`（可直接塞进 `ExactGapSmallD`）。 -/
+theorem ExactGapD2 (s : SpaceDecider) (hd : s.d = 2) : PrintsExactQuery s := by
+  obtain ⟨k, m, M, T, hP, h1, h2, h3, h4, h5, hpt⟩ := D2Proof.printsExactQueryAt_sq s
+  refine ⟨k, m, M, T, hP, h1, h2, h3, h4, h5, fun x => ?_⟩
+  obtain ⟨hs, hb⟩ := hpt x
+  refine ⟨hs, ?_⟩
+  rw [hd]
+  dsimp only
+  rw [pow_two]
+  exact hb
+
+/-- `ExactGapSmallD` 的 `d = 2` 分支别名（`Or.inr` 形状，便于直接 `exact`）。 -/
+theorem ExactGapSmallD_d2 (s : SpaceDecider) (h : s.d = 0 ∨ s.d = 2) (h2 : s.d = 2) :
+    PrintsExactQuery s :=
+  ExactGapD2 s h2
+
 end PvsNP
