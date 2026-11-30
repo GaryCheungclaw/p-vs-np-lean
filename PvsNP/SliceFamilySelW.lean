@@ -48,26 +48,38 @@ set_option linter.unusedVariables false
 
 /-! ## §0 `selW`：`W` 通过 `Bof W` 进入切片机族 -/
 
-/-- **切片机族，逐 `W` 选 `B`**：把 `Bof W` 塞进逐 `q` 版 `sliceMachineForAllD`。
+/-- **切片机族，逐 `W` 选 `B`**（全局 `d` 版）：把 `Bof W` 塞进 `sliceMachineForAll`。
 
-    `selW Bof l Hof CT D W q` 与 `sliceMachineForAllD (Bof W) l Hof CT D q` 逐字相同；
-    区别只在**取 `B` 的入口**：`B := Bof W`，所以 `W` 真的流进了机器族（见 §4 为什么必须如此）。 -/
+    `selW Bof l Hof CT d W q = sliceMachineForAll (Bof W) l Hof CT d q`；
+    机器族的唯一 `W`-入口是 `B := Bof W`，所以 `W` 真的流进了机器（见 §4 为什么必须如此）。
+
+    这里用**全局 `d`**，而不是 L90 的逐 `q` `D`：V3/`sliceFamilyCorrect_pointwise` 的
+    `hspace` 是对 `∀ q` 拿同一个 `d` 陈述的，逐 `q` `D` 需要一个别行的 `v3D`（尚未有，
+    见 `NOTES_L95_SELW.md` 的「剩余槽」）。故装配骨架走全局 `d`；逐 `q` 的 `selWD`
+    只作定义保留、不作正确性声称。 -/
 noncomputable def selW {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (Bof : Language → TM Qb (Option Bool)) (l : List ℕ)
+    (Hof : List ℕ → TM QH (Option Bool)) (CT : TM QCT (Option Bool))
+    (d : ℕ) : Language → ℕ[X] → SliceMachine :=
+  fun W q => SliceFamilyCoeffs.sliceMachineForAll (Bof W) l Hof CT d q
+
+/-- `selW` 摊平（`rfl`）。 -/
+theorem selW_eq {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (Bof : Language → TM Qb (Option Bool)) (l : List ℕ)
+    (Hof : List ℕ → TM QH (Option Bool)) (CT : TM QCT (Option Bool))
+    (d : ℕ) (W : Language) (q : ℕ[X]) :
+    selW Bof l Hof CT d W q
+      = SliceFamilyCoeffs.sliceMachineForAll (Bof W) l Hof CT d q := rfl
+
+/-- **逐 `q` `D` 版（L90 形状），仅定义**：正确性需 `v3D`（剩余槽），本文件不作声称。 -/
+noncomputable def selWD {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
     [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
     (Bof : Language → TM Qb (Option Bool)) (l : List ℕ)
     (Hof : List ℕ → TM QH (Option Bool)) (CT : TM QCT (Option Bool))
     (D : ℕ[X] → ℕ) : Language → ℕ[X] → SliceMachine :=
   fun W q => SliceFamilyPerQ.sliceMachineForAllD (Bof W) l Hof CT D q
-
-/-- `selW` 摊平（`rfl`）：就是「`B := Bof W`、`d := D q`」的 `sliceMachineForAll`。 -/
-theorem selW_eq {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
-    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
-    (Bof : Language → TM Qb (Option Bool)) (l : List ℕ)
-    (Hof : List ℕ → TM QH (Option Bool)) (CT : TM QCT (Option Bool))
-    (D : ℕ[X] → ℕ) (W : Language) (q : ℕ[X]) :
-    selW Bof l Hof CT D W q
-      = SliceFamilyCoeffs.sliceMachineForAll (Bof W) l Hof CT (D q) q :=
-  rfl
 
 /-! ## §1 `Bof := swapOut` 时的 `hbrW` = 「plain 干净接受语言」
 
@@ -191,7 +203,7 @@ theorem hbrW_is_plain_language {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option B
 /-! ## §4 `selW` 必须依赖 `W`（否则接 L93 即不可满足）
 
 若 `Bof` 与 `W` 无关（`Bof := fun _ => Bconst`），则 `selW` 退化成 `fun _ q => sel0 q`
-（`sel0 q := sliceMachineForAllD Bconst … D q`），而 L93 已证这种形状**恒假**
+（`sel0 q := sliceMachineForAll Bconst … d q`），而 L93 已证这种形状**恒假**
 （`sliceFamilyCorrect_const_unsat`）。这正是「`sel` 必须真的依赖 `W`」的机器核算版。 -/
 
 /-- **`Bof` 与 `W` 无关 ⇒ `selW` 版 `SliceFamilyCorrect` 不可满足**（逐字接 L93）。 -/
@@ -199,14 +211,89 @@ theorem selW_const_unsat {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
     [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
     (Bconst : TM Qb (Option Bool)) (l : List ℕ)
     (Hof : List ℕ → TM QH (Option Bool)) (CT : TM QCT (Option Bool))
-    (D : ℕ[X] → ℕ) (A : List Bool → Bool) :
-    ¬ SliceFamilyCorrect A (selW (fun _ => Bconst) l Hof CT D) := by
-  have hfun : selW (fun _ => Bconst) l Hof CT D
+    (d : ℕ) (A : List Bool → Bool) :
+    ¬ SliceFamilyCorrect A (selW (fun _ => Bconst) l Hof CT d) := by
+  have hfun : selW (fun _ => Bconst) l Hof CT d
       = (fun (_ : Language) (q : ℕ[X]) =>
-          SliceFamilyPerQ.sliceMachineForAllD Bconst l Hof CT D q) := rfl
+          SliceFamilyCoeffs.sliceMachineForAll Bconst l Hof CT d q) := rfl
   rw [hfun]
   exact AuditVacuity.sliceFamilyCorrect_const_unsat A
-    (SliceFamilyPerQ.sliceMachineForAllD Bconst l Hof CT D)
+    (fun q => SliceFamilyCoeffs.sliceMachineForAll Bconst l Hof CT d q)
+
+/-! ## §3 装配骨架：逐 `W` 取 V3，得到 `SliceFamilyCorrect A (selW …)`
+
+V3（`SliceFamilyHbr.sliceFamilyCorrect_v3`）的结论只在**一个** `W` 上，前提里的 `B` 也钉死。
+所以这里把 §`selW` 的 `Bof W` 当一个 `W` 一个 `W` 的 `B` 喂进去，**逐点取**：
+每个 `W` 用自己的 `hbrW (Bof W) W`，不需要 `∀W` 的 `hnil`。
+
+剩下的槽（逐 `W`）就是 V3 原本的空间/停机/结构槽：`hH`/`hCT`/`hblank`/`hne`/`hsA`/`hsR`/
+`hbrW`/`hclean`/`hspace`/`hchain0`/`hnotRejB`（`hl` 是单一）。它们对每台 `Bof W` 都要单独成立。 -/
+
+theorem sliceFamilyCorrect_selW
+    {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+    [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+    (Bof : Language → TM Qb (Option Bool)) (l : List ℕ)
+    (Hof : List ℕ → TM QH (Option Bool)) (CT : TM QCT (Option Bool))
+    (d : ℕ) (A : List Bool → Bool)
+    (hsteps : Language → List ℕ → ℕ → ℕ) (ctsteps : Language → ℕ → ℕ)
+    (hH : ∀ W : Language, W ∈ OracleP A → ∀ coeffs : List ℕ,
+      SliceFamilyFront.Station (Hof coeffs) (fun n => SliceFamilyFront.oneEntry n)
+        (fun n => SliceFamilyFront.oneEntry (EvalPolyTM.polyEval coeffs n)) (hsteps W coeffs))
+    (hCT : ∀ W : Language, W ∈ OracleP A →
+      SliceFamilyFront.Station CT (fun m => SliceFamilyFront.oneEntry m)
+        (fun m => EnumChainFull.entryTape (Bof W) l m) (ctsteps W))
+    (hblank : ∀ W : Language, W ∈ OracleP A → (Bof W).blank = none)
+    (hne : ∀ W : Language, W ∈ OracleP A → (Bof W).reject ≠ (Bof W).accept)
+    (hsA : ∀ W : Language, W ∈ OracleP A → (Bof W).start ≠ (Bof W).accept)
+    (hsR : ∀ W : Language, W ∈ OracleP A → (Bof W).start ≠ (Bof W).reject)
+    (hl : l ≠ [])
+    (hbrW : ∀ W : Language, W ∈ OracleP A → ∀ (m : ℕ) (y : List Bool), y.length = m →
+      (SliceFamilyLang.RejB (Bof W) y ↔ y ∈ W))
+    (b : ℕ → ℕ)
+    (hclean : ∀ W : Language, W ∈ OracleP A → ∀ m : ℕ,
+      PvsNP.EnumLoop.CleanHaltsPTB (Bof W) m (b m) 1)
+    (hspace : ∀ W : Language, W ∈ OracleP A → ∀ (q : ℕ[X]) (x : List Bool),
+      1 ≤ q.eval x.length →
+      ∀ t ≤ (SliceFamilyCoeffs.sliceMachineForAll (Bof W) l Hof CT d q).T x.length,
+        (((SliceFamilyFront.frontTM (Hof (SliceFamilyCoeffs.coeffsOf q)) CT).seq
+              (PvsNP.EnumChain.chainTM (Bof W) l.length)).run t
+            (((SliceFamilyFront.frontTM (Hof (SliceFamilyCoeffs.coeffsOf q)) CT).seq
+              (PvsNP.EnumChain.chainTM (Bof W) l.length)).init x)).space
+          ≤ (SliceFamilyCoeffs.sliceMachineForAll (Bof W) l Hof CT d q).S x.length)
+    (hchain0 : ∀ W : Language, W ∈ OracleP A → ∀ (q : ℕ[X]) (x : List Bool),
+      q.eval x.length = 0 →
+      ¬ ∃ T0, (((SliceFamilyFront.frontTM (Hof (SliceFamilyCoeffs.coeffsOf q)) CT).seq
+            (PvsNP.EnumChain.chainTM (Bof W) l.length)).run T0
+          (((SliceFamilyFront.frontTM (Hof (SliceFamilyCoeffs.coeffsOf q)) CT).seq
+            (PvsNP.EnumChain.chainTM (Bof W) l.length)).init x)).state
+            = ((SliceFamilyFront.frontTM (Hof (SliceFamilyCoeffs.coeffsOf q)) CT).seq
+                (PvsNP.EnumChain.chainTM (Bof W) l.length)).accept)
+    (hnotRejB : ∀ W : Language, W ∈ OracleP A → ¬ SliceFamilyLang.RejB (Bof W) []) :
+    SliceFamilyCorrect A (selW Bof l Hof CT d) := by
+  intro W q hW x
+  have hv3 :
+      ∀ (q : ℕ[X]) (x : List Bool),
+        (x ∈ sliceOf W q ↔
+          OAcceptsInSpace
+            (SliceFamilyCoeffs.sliceMachineForAll (Bof W) l Hof CT d q).M A x
+            ((SliceFamilyCoeffs.sliceMachineForAll (Bof W) l Hof CT d q).S x.length)
+            ((SliceFamilyCoeffs.sliceMachineForAll (Bof W) l Hof CT d q).T x.length)) :=
+    SliceFamilyHbr.sliceFamilyCorrect_v3 (Bof W) l Hof CT d A hW
+      (hsteps := hsteps W) (ctsteps := ctsteps W)
+      (hH W hW) (hCT W hW) (hblank W hW) (hne W hW) (hsA W hW) (hsR W hW) hl
+      (hbrW W hW) b (hclean W hW) (hspace W hW) (hchain0 W hW) (hnotRejB W hW)
+  simpa only [selW_eq] using hv3 q x
 
 end SliceFamilySelW
 end PvsNP
+
+/-! 公理审计：只应出现 `propext` / `Classical.choice` / `Quot.sound`。 -/
+#print axioms PvsNP.SliceFamilySelW.selW_eq
+#print axioms PvsNP.SliceFamilySelW.rejB_swapOut_iff
+#print axioms PvsNP.SliceFamilySelW.hbrW_swapOut_iff
+#print axioms PvsNP.SliceFamilySelW.hbrW_eq_rejLang
+#print axioms PvsNP.SliceFamilySelW.no_single_B_for_all_W
+#print axioms PvsNP.SliceFamilySelW.card_optionBool
+#print axioms PvsNP.SliceFamilySelW.no_inj_fin_optionBool
+#print axioms PvsNP.SliceFamilySelW.selW_const_unsat
+#print axioms PvsNP.SliceFamilySelW.sliceFamilyCorrect_selW
