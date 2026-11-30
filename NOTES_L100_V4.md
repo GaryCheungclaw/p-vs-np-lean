@@ -38,7 +38,7 @@ a non-vacuous theorem.
 
 | 槽 | 旧（L95 `selW`） | v4 | 凭什么 |
 |---|---|---|---|
-| `hCT` | 自由参数 `CT` + 逐 `W` 的 `Station` 槽 | **删除** | `CT := ctTMOf l hl`；`hCT` 由 `hCT_auto`（= L89 `SliceFamilyCT.ctStation`）逐 `W` 自动供给，0 新行 |
+| `hCT` | 自由参数 `CT` + 逐 `W` 的 `Station` 槽 | **删除** | `CT := ctTMOf l hl`；`hCT` 由 `hCT_auto`（= L89 `SliceFamilyCT.ctStation`）逐 `W` 自动供给，**0 新证明义务**（仅两个 wrapper：`ctTMOf` + `hCT_auto`） |
 | `hsteps` | `Language → List ℕ → ℕ`（伪 `W`-依赖） | **收成** `List ℕ → ℕ` | Horner 站与 `B` 无关 |
 | `hH` | `∀ W ∈ OracleP A → ∀ coeffs, Station …` | **收成** `∀ coeffs, Station …` | 同上（`W` 从未被用） |
 
@@ -64,9 +64,10 @@ a non-vacuous theorem.
 | S9 | `hchain0` | `∀W ∀ q x, q.eval |x| = 0 → ¬ ∃ T0, (front ⨝ chain).run T0 init x).state = accept` | 可**换成** `hfront0`（`ChainFront B l (mOf≡0) …`）+ `hnotRejB`，用 `SliceFamilyChain0.chainFront0_no_accept` 推出（见 `sliceFamilyCorrect_all_pigeon_zero_chain0`）——是**交换**不是白送：`hfront0` 本身仍是机器义务 | `hfront0` 一台 + ~20 行接线 | (ii) 机器义务 |
 | S10 | **`hnotRejB`** | `∀W, ¬ RejB (Bof W) []` | **没有合法填充物**：与 `hbrW` 在 `W = Set.univ` 处**直接矛盾**（见 §4） | — | **阻断项（见 §4）** |
 
-**计数**：(i) 接口槽 **1 条**（`hbrW`）；(ii) 机器义务 **6 组**
-（Horner 前端 S1、结构 sanity S2–S5、clean-halt S7、空间 `hPsp` S8、`hchain0`/`hfront0` S9，
-外加阻断项 S10 不是义务而是矛盾）。真正「可白删」的只有 `hCT`（已在 v4 删掉）。
+**计数（精确）**：(i) 接口槽 **1 条**（`hbrW`）；(ii) 机器义务 **5 组**
+（Horner 前端 S1、结构 sanity S2–S5、clean-halt S7、空间 `hPsp` S8、`hchain0`/`hfront0` S9）；
+另有 **1 条阻断项** S10（`hnotRejB`，不是可填的义务而是**矛盾**，须先改量化域 / `hbrW` 形状，见 §4）。
+真正「可白删」的只有 `hCT`（已在 v4 删掉）。
 
 ---
 
@@ -111,6 +112,6 @@ a non-vacuous theorem.
 ## 6. 一句话总结
 
 **v4 成了**（EXIT=0，axiom-clean）：`hCT` 已删、`hH`/`hsteps` 去伪 `W`-依赖，其余 10 条槽
-一条未藏。槽清单 **1 条接口 (i) + 6 组机器义务 (ii)**；但前提集因
+一条未藏。槽清单 **1 条接口 (i) + 5 组机器义务 (ii) + 1 条阻断项**；但前提集因
 `Set.univ ∈ OracleP A` 与 `hbrW`/`hnotRejB` 的冲突而**联合不可满足**——这是必须写进论文、
 且必须先修量化域（或 `hbrW` 形状）才能谈「非真空」的**阻断项**。
