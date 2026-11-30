@@ -1,133 +1,85 @@
-# NOTES_L56_CT · `CT` 站：`1^m ↦ entryTape B l m` 的真机设计（2026-11-30）
+# NOTES_L56_CT · `CT` 站：`1^m ↦ entryTape B l m`（2026-11-30 更新）
 
-**一句话**：`PvsNP/SliceFamilyCT.lean` 把 `CT` 站做成一台 `Option Bool` 上的**具体机器**（转移函数逐条写出、零 sorry），
-并给出 `entryTape` 内容的逐字对应（`entryTape_content`）。**run / space / noHalt / Station 四条尚未证完**（见 §6）。
+机台：`PvsNP/SliceFamilyCT.lean`（1137 行，**green**，零 sorry）。
+状态集 `CtSt L`（`2L + 11`）：`ps · ph i · hq · rw · ck · rw2 · l0 · l1 · gl · fl i · hk · acc · rej`。
+`ctSteps L m = 2m² + 2mL + 7m + 4L + 6` **= 相0 `2m+2L+3` + `m` 轮 `2m+2L+4` + 末相 `m+2L+3`**。
 
-## 1. 目标形状（已核对定义）
+## 已完成（可引用的定理）
 
-- `entryTape B l m = tap ((EnumChain.chainTM B l.length).init (encInput m tab (replicate m false)))`，
-  `encInput m tab y = encM m ++ tab ++ y`，`encM m = replicate m true ++ [false]`，`tab = l.flatMap CodeBits.unary`。
-- 所以目标内容（`Bool` 列表）= `1^m ++ [0] ++ tab ++ 0^m`，**头在第一个符号上、左文为空**。
-  `SliceFamilyCT.entryTape_content` 把它钉成 `tap (… .init (ctContent l m))`，`ctContent l m := replicate m true ++ [false] ++ tabOf l ++ replicate m false`。
-- `chainTM` 的 `inp = some`、`blank = none`（`Bool` 字母表 + `Option Bool` 带子），所以 `init` 直接吃 `List Bool`。
-- 输入（`SliceFamilyFront.oneEntry m`）= `⟨[], some false, 1^m ++ [none]⟩`——**`m` 只以一元块形式出现，`l`/`B` 的码不进带子**，
-  这正是「状态数不依赖 `m`」的资格条件。
+| 段 | 定理 | 内容 |
+|---|---|---|
+| 相 0 | `ps_phase / ph_walk / ph_last / hq_phase / phase0` | `startCfg m → cfgLoop m 0`，`2m+2L+3` 步 |
+| 轮内 | `rw2_phase (m k) (k<m)` | `cfgLoop m k → .l0` 远端写好计数格，`2+(m+L)` 步 |
+| 回程 | `l0_phase N l r` / `l1_phase M l r` / `l1_last` | 左行过 `0^N`、过 `1^M`、最后换位 |
+| 整轮 | `return_phase` / `cfgLoop_shift` 等 | `cfgLoop m k → cfgLoop m (k+1)`，`2m+2L+4` 步 |
+| 归纳 | `iter_phase` / `loop_phase` | `cfgLoop m 0 → cfgLoop m m`，`m(2m+2L+4)` 步 |
+| **末相机械件** | `fl_aux n` | `run n ⟨.fl ⟨i⟩, ls, some false, Zeros n ++ rs⟩` = `⟨.fl ⟨L-1⟩, ((tab.take (L-1)).drop i).reverse.map some ++ ls, some false, rs⟩`（`i.val + n = L-1`） |
+| | `fl_last ls' b rs` | `run 1 ⟨.fl ⟨L-1⟩, b :: ls', some false, rs⟩` = `⟨.hk, ls', b, some (tab.get ⟨L-1⟩) :: rs⟩` |
+| | `hk_nil a ha r` | `run 2 ⟨.hk, [none], a, r⟩` = `⟨.acc, [none], a, r⟩`（`a ≠ none`） |
+| | `hk_phase ls' z a hz ha r hne` | `run (ls'.length+3) ⟨.hk, (ls'++[z])++[none], a, r⟩` = `⟨.acc, [none], z, ls'.reverse ++ a :: r⟩` |
 
-## 2. 字母表只有 3 个符号时怎么数 `m`
+自检：`tripleEq / normTape / checkOut` + 一串 `#eval`（编译期实跑，`EXIT=0` 即全过）。
 
-`Γ = Option Bool = {none, 0, 1}`，**没有多余符号当标记**。可用的「计数器」只有两种：
+## 本轮修的 3 个 error（上一棒截断处，`rw2_phase`）
 
-1. **一元块本身**（长度 = 剩余量）；
-2. **标记 `0` 的位置**（`1^k 0 1^{m-k}` 里 `k` = 已挪过的格数）。
+1. `718:82` — `List.reverse_cons` 参数名是 `as` 不是 `l`：`(List.reverse_cons (a := X) (as := XS))`。
+2. `730:13` / `731:2` — `have h1r : run 1 (cfgLoop …) := h1` 把 **Cfg 当 Prop** 写。
+   改成带 RHS 的等式，用 `(run_one (c := …)).trans h1/h2/h4` 桥接（`run_one` 是 rfl）。
+   ⚠️ 注意 `h2r/h4r` 的 **RHS 必须写成 `some true :: (some false :: (Ones k ++ [none]))` 那种右嵌套形态**：
+   `::`(prec 67) 比 `++`(65) 紧，`a :: b ++ c` = `(a::b) ++ c`，与 `a :: (b ++ c)` 不是同一个语法项，`rw` 不认。
+3. 收尾那个 `rw [cfgLoop, …]` 块删掉（`h4r` 之后目标已按 `rfl` 关闭，否则 `No goals to be solved`）。
 
-设计取 (2)：主循环每轮把标记右挪一格（`0 1 → 1 0`，两笔写）并**在远端空白写一个 `0`**，
-`m` 轮后带子 = `1^m 0 0^m`。
+## 还差什么（下一棒照这个做，全都已验证过形状）
 
-**关键坑（本文件 §5 记录了备选方案）**：回程「找标记」不能用「左行遇到 `0` 停」——
-标记和计数 `0` 同符号。真实做法：**左行穿过 `0` 段 → 再穿过 `1` 段 → 遇到的第一个 `0` 才是标记**
-（因为标记的左邻是 `1` 块、而 `0` 段的左邻是 `1` 块尾……末轮 `1` 段可能为空，故取下面的「先定位到左端」方案）。
+### A. `final_phase : run (m+2L+3) (cfgLoop m m) = ⟨.acc, [none], ↑(contentOf tab m).head!, (contentOf tab m).tail.map some⟩`
 
-**采用的方案**（状态最少、每轮步数与 `k` 无关）：
+记 `V := (tab.take (L-1)).reverse ++ [false] : List Bool`（**恒非空**）。关键恒等式：
+* `V.map some = (tab.take (L-1)).reverse.map some ++ [some false]`
+* `V.reverse = [false] ++ tab.take (L-1)`（`List.reverse_append` + `tab.take (L-1)` 的 reverse）
+* `(tab.take (L-1)).map some ++ some (tab.get ⟨L-1⟩) :: Zeros m = tab.map some ++ Zeros m`
+  （`List.take_append_getElem` + `List.map_append`）
 
-- 每轮 = ① 从标记右行到远端空白、写 `0`；② 左行回**左端空白**；③ 右移一格、右行过 `1` 块到标记（首个 `0`）；
-- 每轮 `2m + 2L + 6` 步（`L = |tab|`），**与 `k` 无关**，所以总步数是干净的二次式。
+步骤（4 段，`1 + 1 + (L-1) + 1 + hk`，合计 `m+2L+3`）：
+1. `rw` 步：`cfgLoop m m = ⟨.rw, Ones m ++ [none], some false, Zeros L ++ Zeros m⟩`（`m-m=0`、`Ones 0 = []` 都是 defeq），
+   `δ_rw` 写 `0` 右移，`Zeros L = some false :: Zeros (L-1)`（`Zeros_cons`）⇒
+   `⟨.ck, some false :: (Ones m ++ [none]), some false, Zeros (L-1) ++ Zeros m⟩`。
+2. `δ_ck_false`：只换状态进 `.fl ⟨0,hL⟩`。
+3. `fl_aux (L-1) ⟨0,hL⟩`：得
+   `⟨.fl ⟨L-1⟩, V.map some ++ (Ones m ++ [none]), some false, Zeros m⟩`（`take 0`/`drop 0` 化掉）。
+4. 把 `V.map some` 拆成 `some v :: V'.map some`（`V ≠ []`），`fl_last` ⇒
+   `⟨.hk, V'.map some ++ Ones m ++ [none], some v, some (tab.get ⟨L-1⟩) :: Zeros m⟩`。
+5. `hk`：**三种情形**（`hk_phase` 要 `ls' ++ [z] ++ [none]` 形态）：
+   * `m ≥ 1`：`z = some true`、`ls' = V'.map some ++ Ones (m-1)`。
+   * `m = 0 ∧ L ≥ 2`：`V.tail` 末位是 `false`，`z = some false`、`ls' = V.tail.dropLast.map some`。
+   * `m = 0 ∧ L = 1`：`V = [false]`、`ls = []` ⇒ 直接用 `hk_nil`（`a = some false`）。
+   结果 head = `some true`（m≥1）/`some false`（m=0）；right 归一到 `(contentOf tab m).tail.map some`，用上面三条恒等式。
 
-## 3. 状态表（`CtSt L`，共 `2L + 11` 个）
+⚠️ `head` 是 `↑(contentOf tab m).head!`（Triple.head 是 `Option Bool`，Lean 用 `Bool → Option Bool` 的 coercion，别写成 `some`）。
 
-| 状态 | 作用 |
-|---|---|
-| `ps` | 相 0：右行过一元块 `1^m`（也吃起点那个标记 `0`） |
-| `ph i` (`i : Fin L`) | 相 0：在远端写占位块 `0^L` 的第 `i` 格（末格写完后左移） |
-| `hq` | 相 0：左行到左端空白；在空白上右移一格 → `rw`（停在标记上） |
-| `rw` | 主循环：右行到远端空白（过 `1`/`0` 都走），在空白上写 `0` 并左移 → `l0` |
-| `l0` | 左行过 `0` 段（占位块 + 已发计数），遇 `1` → `l1` |
-| `l1` | 左行过 `1` 段；遇 `0`（= 标记）→ 右移 → `gs2` |
-| `gs2` | 标记右挪第一笔：把标记右侧那格写成 `0`、左移 → `gl2` |
-| `gl2` | 标记右挪第二笔：把原标记格写成 `1`、右移 → `rw`（新的标记位置） |
-| `fl i` | 末相：用 `tab[i]` 覆盖占位块第 `i` 格（末格写完后左移） |
-| `hk` | 末相：左行到左端空白；在空白上右移一格 → `acc`（头正好落在内容首符号） |
-| `acc` / `rej` | 停机态（`rej` 从不进入） |
+### B. `ct_run`：`phase0` + `loop_phase` + `final_phase` 用 `TM.run_add` 拼；步数 `omega`。
+入口 `startCfg tab hL m = ofTap (ctStTM tab hL).start (oneEntry m)` 是 `rfl`。
+搬到 `ctTM : TM (Fin (2L+11))` 用 `ctTM_run_map`（`mapCfg e`，`e := ctToFin`）。
 
-编码：`ctToFin : CtSt L → Fin (2L+11)`，`ps↦0, ph i↦1+i, hq↦1+L, rw↦2+L, l0↦3+L, l1↦4+L, gs2↦5+L, gl2↦6+L,
-fl i↦7+L+i, hk↦7+2L, acc↦8+2L, rej↦9+2L`（`ctToFin` 已实现；单射/满射 12×12 分支待补，见 §6）。
+### C. `ct_space`（窄带子版，L66 只要这个）
+`∀ m j, j ≤ ctsteps m → space (CT.run j (ofTap CT.start (oneEntry m))) ≤ csp*m + ksp`。
+`Cfg.space = left.length + 1 + right.length`——**每段各自的「头不动带子」引理给 max 值**即可：
+相0 峰值 `2m+2L+2`；轮内峰值 `≤ 2m + 2L + k`；末相峰值 `2m+L+2`。取 `csp = 3`、`ksp = 4L + 6` 这类常数（L 与 m 无关，可进 ksp）。
 
-## 4. 步数（推好的精确式，待证）
+### D. `ctStation : Station ctTM (fun m => oneEntry m) (fun m => entryTape B l m) (fun m => ctSteps L m)`
+* `blank_none`：`rfl`（`ctTM.blank = ctStTM.blank = none`，`mapEquivTM` 保 blank）。
+* `exit`：由 B，取 `L' = [none]`、`q = 0`、`p = 1` 填 `PaddedTape`（`entryTape` 的 left 是 `[]`）；
+  `entryTape_content` 已给出 `entryTape B l m = ⟨[], ↑(contentOf…head!), …⟩` 的内容形态。
+* `safe`（**最重的一块**，还没做）：按段切分时间轴，每段证「状态始终在非停机白名单」：
+  * 相0：`ps / ph _ / hq / rw`；轮内：`rw / ck / rw2 / l0 / l1 / gl`；末相：`fl _ / hk`。
+  * 每段写一个 `run j`（`j ≤ 段长`）的「状态 ∈ 白名单」小归纳（`δ` 逐条 + `cases`），
+    比「精确带子」的归纳便宜得多——**不要**去加强 `fl_aux/hk_phase` 的结论，它们带 head 信息太贵。
+  * `acc` 只在最后一步由 `δ_hk_none` 进；`rej` 只在 `l0/l1` 见 `none` 进，而这两段头下永是 `some`。
 
-| 段 | 步数 |
-|---|---|
-| 相 0（`ps`,`ph`,`hq`） | `2m + 2L + 4` |
-| 主循环（`m` 轮 × `2m+2L+5`） | `2m² + 2mL + 5m` |
-| 末相（`fl`,`hk`,`acc`）+ 出口测试 | `m + 2L + 3` |
-| **合计** | `3m² + 2mL + 8m + 4L + 6` |
+## 坑（都踩过）
 
-`m=0, L=1` 手算校验：相 0 = 6、循环 0、末相 = 4 → 10，与公式 `0+0+0+4+6=10` 一致。
-`m=1, L=1` 手算校验：8 + 10 + 5 = 23，与公式 `3+2+8+4+6=23` 一致（含 `tab=[0]`，终带 `1 0 0 0`）。
-空间：整机只在「内容 ± 1 格」内走，`space ≤ 2m + L + 3 = |out| + 2`（`|out| = 2m+L+1`）。
-
-## 5. 被否掉的两个备选（省得后人重走）
-
-1. **占位块改成空白间隙、末相再填 `tab`**：要在 `0` 段里「跳 `L` 个空白」，需要 `L` 个计数器状态，
-   且 `L=0` 时行为要另开分支 → 状态数与分母都更脏。**改用 `0^L` 占位、末相顺序覆盖**（`fl i` 只写不读，`L` 个状态即够）。
-2. **占位块直接写正序 `tab`**：循环出口测试（标记右邻是不是 `1`）会与 `tab[0]` 撞车（`l=[0]` 时 `tab=[0]`）。
-   写 `tab` **反序**可以绕开（`unary n` 末尾必是 `0`），但要额外引理 `unary` 末符号；**用 `0^L` 占位最省**。
-
-## 6. 本文件当前状态（诚实账）
-
-- ✅ 已完成、编译通过：`tabOf` / `ctContent` / `entryTape_content`（内容逐字对应）、
-  `CtSt`（12 个构造子、`DecidableEq`）、`ctδ`（转移函数逐条、全函数、零 sorry）、
-  `ctStTM : TM (CtSt |tab|) (Option Bool)`、`ctToFin : CtSt L → Fin (2L+11)`、`KCT l = 2|tab| + 11`。
-- ❌ **未完成**：
-  1. `ctToFin` 的单射/满射（12×12 分支，机械但需 `Fin` 算术）；`ctEquiv : CtSt L ≃ Fin (KCT l)`；
-     以及由它把 `ctStTM` 搬成 **`ctTM : TM (Fin KCT) (Option Bool)`**（`mapEquivTM` 已写好，缺 `mapEquivTM_run`）。
-  2. `ctTM_run`（精确 `ctSteps`）、`ctTM_space`、`ctTM_noHalt`、`ctStation : Station ctTM …`。
-     §2/§4 已把算法、状态表、每段步数全部推平，接下来是纯「walk 引理 + 轮次归纳」的机械工作
-     （模板看 `ChainFrontUnary.lean` 的 `rewrite_run`/`return_run`）。
-- 接 `sliceChainFront`：`Station ctTM (fun m => oneEntry m) (fun m => entryTape B l m) ctSteps`，
-  `ctSteps m := 3*m*m + 2*m*L + 8*m + 4*L + 6`（§4；`L = (tabOf l).length`，需 `0 < L`，即 `l ≠ []`，这是 `sliceChainFront` 的既有前提）。
-
----
-
-## 7. 收口进度（L56d，2026-11-30 上午）
-
-`lake env lean PvsNP/SliceFamilyCT.lean` → **EXIT=0**（全绿，无 sorry）。
-
-### 已完成（全部可复用、已提交）
-| 引理 | 结论（关键形状） |
-|---|---|
-| `phase0` | `run (2m+2L+3) (startCfg m) = cfgLoop m 0` |
-| `rw2_phase` | `run (2+(m+L)) (cfgLoop m k) = ⟨l0, Zeros (k+L-1) ++ (Ones (m-k) ++ (F :: Ones k ++ [none])), F, [F]⟩`（`k<m`） |
-| `l0_phase` | `run (N+1) ⟨l0, Zeros N ++ T :: l, F, r⟩ = ⟨l0, l, T, Zeros (N+1) ++ r⟩` |
-| `l1_phase` | `run (M+2) ⟨l1, Ones M ++ F :: l, T, r⟩ = ⟨gl, T :: l, T, Ones M ++ r⟩` |
-| `l1_last` | `run 2 ⟨l1, l, F, b :: r⟩ = ⟨rw, T :: l, F, r⟩` |
-| `l1_gl` | `run (M+3) ⟨l1, Ones M ++ (F :: l), T, T :: r⟩ = ⟨rw, T :: l, F, Ones M ++ (T :: r)⟩` |
-| `return_phase` | `run (m+L+2) ⟨l0, Zeros (k+L-1) ++ (Ones (m-k) ++ (F :: Ones k ++ [none])), F, [F]⟩ = cfgLoop m (k+1)`（`k<m`，按 `m-k-1=0` 双分支） |
-| `iter_phase` | `run (2m+2L+4) (cfgLoop m k) = cfgLoop m (k+1)`（`k<m`） |
-| `loop_phase` | `∀ k ≤ m, run (k*(2m+2L+4)) (cfgLoop m 0) = cfgLoop m k` |
-| `loop_phase_full` | `run (m*(2m+2L+4)) (cfgLoop m 0) = cfgLoop m m` |
-| 工具 | `Zeros_add`、`Ones_Zeros_shape`、`Zeros_cons_append`、`Ones_cons_append`、`Zeros_cons`、`Ones_cons`、`rest_rev`、`run_one` |
-
-### `ctSteps` 已数值核对（`/tmp/ctsim.py`，逐字对拍）
-`ctSteps L m = 2m² + 2mL + 7m + 4L + 6`，与真机步数完全一致（L=1,m=0..3 → 10/21/36/55；L=2,m=1 → 27；L=3,m=3 → 75）。终态带子核对：`m=1,tab=[F] → "_1000"`（头在第一个 `1`，左文一格空白）。
-
-### 还差的四块（下一棒从这里接）
-1. **末相 `fl` 走带**：`cfgLoop m m = ⟨rw, Ones m ++ [none], F, F :: (Zeros (L-1) ++ Zeros m)⟩`（`hL` 给 `L≥1`）。
-   - `rw` 一步 → `⟨ck, F :: (Ones m ++ [none]), F, Zeros (L-1) ++ Zeros m⟩`
-   - `ck` 遇 `F` → `fl ⟨0,hL⟩`（δ_ck_false）
-   - **`fl_walk`**（待写，按 `L-1-i` 归纳）：
-     `run (L-1-i) ⟨fl ⟨i,hi⟩, l, some (tab.get ⟨i,hi⟩), Zeros (L-1-i) ++ R⟩ = ⟨fl ⟨L-1,·⟩, ((tab.map some).take i).reverse ++ l, some (tab.get ⟨L-1,·⟩), R⟩`
-   - `δ_fl_last` → `⟨hk, ((tab.map some).take (L-1)).reverse ++ (F :: (Ones m ++ [none])), some (tab.get ⟨L-1,·⟩), Zeros m⟩`
-   - **`hk_phase`**（待写）：`run (l.length+1) ⟨hk, l ++ [none], g, r⟩ = ⟨acc, [none], (l.reverse ++ (g::r)).head!, (l.reverse ++ (g::r)).tail⟩`，配 `∀ y ∈ l, y ≠ none`
-   - 末相步数合计 `1 + 1 + L + (m+L+1) = m+2L+3`（**注意**：核算 `hk` 的左表长度 = `(L-1)+1+m+1 = m+L+1`，实际步数请以真机对拍为准，m=2,L=1 末相 7 步）
-2. **`ctTM_run`**：`2m+2L+3` + `m*(2m+2L+4)` + `m+2L+3 = ctSteps`，接 `phase0 → loop_phase_full → final_phase`；
-   终点 `⟨acc, [none], (outOf tab m).head, (outOf tab m).right⟩`（`outOf` 的 head 是 `↑((contentOf tab m).head!)`，right = `(contentOf tab m).tail.map some`，可用 `up_*` 系列换形）。
-3. **`ctTM_space`**：`≤ 2m+L+2`，照 `SliceFamilyFrontSpace2.run_space_le_of_final`；末态 `space = 2m+L+2 = |out|+1`。
-4. **`ctTM_noHalt` + `ctStation`**：需按段给 partial 形状（`run j` 停在段中某态）+ `Station.safe` 的 `∀ j < p n` 级联（`acc` 只从 `hk`+none、`rej` 只从 `l0`/`l1`+none 进）。
-   `Station`：`In m = 1^m`、`Out m = entryTape B l m`、`p m = ctSteps (tab.length) m`、`exit` 用 `p=1,q=0`。
-
-### 踩过的坑（务必别再踩）
-- **`++` 左结合**：`A ++ B ++ C` = `(A++B)++C`，而 `x :: Y` 比 `++` 紧。所有涉及三段的形状都要**显式加括号**，否则 `rw` 匹配不上（本文件已在多处显式右嵌套）。
-- `simp [Ones, List.replicate_succ]` 会 **recursion depth 爆**；一律 `ONes_cons` / `Zeros_cons` + 显式 `rw`，`simp only [TM.move, blank_none]`。
-- `rw [← List.singleton_append]` 会重写**所有** cons，改用 `show` 定点。
-- `List.reverse_cons` 的参数名是 `a`/`as`（不是 `l`）。
-- 段的 LHS 必须与 h 结论**同一棵树**：先 `TM.run_add` 再按序 rw，别先改写段的输入（否则 `hl0` 之类匹配不上）。
-- `run 0 x` 不是 `rfl`（`0*X` 更不是），要 `rw [Nat.zero_mul]; rfl`。
+* `::` 比 `++` 紧 → 语法项不同，`rw`/`exact` 不认，务必显式括号或 `List.cons_append` 先归一。
+* `cases a with | some b => …` 之后再 `rw [step_of …]` 有时匹配不上 `δ …` 的投影；
+  用「**先证全变量版** `h1gen : ∀ a' x', a' ≠ none → x' ≠ none → step ⟨…a'…x'…⟩ = …`，再 `h1 := h1gen a x ha hx`」最稳。
+* `induction ls generalizing a r` 后 `ih` 的参数顺序是 `(a) (ha) (r) (hne)`。
+* `[...]` 列表字面量 `[y, x] ++ t` 与 `y :: x :: t` 是 defeq，但 `rw` 匹配要 `show … from rfl`。
+* `List.drop_eq_nil_of_le` 要显式给长度证据；`List.take_succ` 已弃用（`List.take_add_one`，用 `l[i]?`）。
