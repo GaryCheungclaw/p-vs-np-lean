@@ -513,4 +513,206 @@ theorem big_ostep_g1_nb (s : SpaceDecider) (O : List Bool → Bool) (l : List Γ
   | nil => exact absurd rfl hl
   | cons b l' => simp [bigOTM, bigδ, bigwr, embC, g0, g1, TM.move, ha]
 
+/-! ## §7 两条支的「收口」步（到统一询问态） -/
+
+theorem big_ostep_redirectS (s : SpaceDecider) (O : List Bool → Bool) (c : OCfg (QS s) Γ₅)
+    (hc : c.cfg.state = (smallOTM s).ask) :
+    (bigOTM s).ostep O (embSoc s c) =
+      ⟨⟨Sum.inl gAsk, c.cfg.left, c.cfg.head, c.cfg.right⟩, c.buf⟩ := by
+  obtain ⟨⟨q, l, a, r⟩, buf⟩ := c
+  have hq : q = (smallOTM s).ask := hc
+  have hnh : ¬ (bigOTM s).halted (embSoc s ⟨⟨q, l, a, r⟩, buf⟩).cfg := big_halted_cfgS s _
+  have hna : (embSoc s ⟨⟨q, l, a, r⟩, buf⟩).cfg.state ≠ (bigOTM s).ask := big_ask_cfgS s _
+  rw [OTM.ostep, if_neg hnh, if_neg hna, OTM.plain, TM.step, if_neg hnh]
+  simp [bigOTM, bigδ, bigwr, embS, embSoc, cfgS, g0, g1, TM.move, hq]
+
+theorem big_ostep_redirectC (s : SpaceDecider) (O : List Bool → Bool) (c : OCfg (QC s) Γ₅)
+    (hc : c.cfg.state = (odoChain s).ask) :
+    (bigOTM s).ostep O (embCoc s c) =
+      ⟨⟨Sum.inl gAsk, c.cfg.left, c.cfg.head, c.cfg.right⟩, c.buf⟩ := by
+  obtain ⟨⟨q, l, a, r⟩, buf⟩ := c
+  have hq : q = (odoChain s).ask := hc
+  have hnh : ¬ (bigOTM s).halted (embCoc s ⟨⟨q, l, a, r⟩, buf⟩).cfg := big_halted_cfgC s _
+  have hna : (embCoc s ⟨⟨q, l, a, r⟩, buf⟩).cfg.state ≠ (bigOTM s).ask := big_ask_cfgC s _
+  rw [OTM.ostep, if_neg hnh, if_neg hna, OTM.plain, TM.step, if_neg hnh]
+  simp [bigOTM, bigδ, bigwr, embC, embCoc, cfgC, g0, g1, TM.move, hq]
+
+/-! ## §8 三段总账 -/
+
+/-- 步数函数：`n = 0` / `n = 1` / `n ≥ 2` 各一段。 -/
+def bigT (s : SpaceDecider) : ℕ → ℕ
+  | 0 => sqL0 s + 4
+  | 1 => sqL1 s + 5
+  | (n + 2) => odoTotalSteps s.d (n + 2) + (codeTail s).length + 4
+
+theorem bigT_zero (s : SpaceDecider) : bigT s 0 = sqL0 s + 4 := rfl
+theorem bigT_one (s : SpaceDecider) : bigT s 1 = sqL1 s + 5 := rfl
+theorem bigT_succ_succ (s : SpaceDecider) (n : ℕ) :
+    bigT s (n + 2) = odoTotalSteps s.d (n + 2) + (codeTail s).length + 4 := rfl
+
+theorem bigT_poly (s : SpaceDecider) : PolyBoundedSteps (bigT s) := by
+  refine ⟨sqL0 s + 4 + (sqL1 s + 5) + (500 * (s.d + 1) ^ 3 + (codeTail s).length + 4),
+    s.d + 3, fun n => ?_⟩
+  match n with
+  | 0 =>
+    rw [bigT_zero]
+    have h1 : 1 ≤ (0 + 1) ^ (s.d + 3) := Nat.one_le_pow _ _ (by omega)
+    have := Nat.mul_le_mul_left (sqL0 s + 4 + (sqL1 s + 5)
+      + (500 * (s.d + 1) ^ 3 + (codeTail s).length + 4)) h1
+    omega
+  | 1 =>
+    rw [bigT_one]
+    have h1 : 1 ≤ (1 + 1) ^ (s.d + 3) := Nat.one_le_pow _ _ (by omega)
+    have := Nat.mul_le_mul_left (sqL0 s + 4 + (sqL1 s + 5)
+      + (500 * (s.d + 1) ^ 3 + (codeTail s).length + 4)) h1
+    omega
+  | (k + 2) =>
+    rw [bigT_succ_succ]
+    have h1 : odoTotalSteps s.d (k + 2) ≤ 500 * (s.d + 1) ^ 3 * (k + 2 + 1) ^ (s.d + 3) :=
+      odoTotalSteps_le s.d (k + 2)
+    have h2 : 1 ≤ (k + 2 + 1) ^ (s.d + 3) := Nat.one_le_pow _ _ (by omega)
+    have h3 : (codeTail s).length + 4
+        ≤ ((codeTail s).length + 4) * (k + 2 + 1) ^ (s.d + 3) := by
+      calc (codeTail s).length + 4 = ((codeTail s).length + 4) * 1 := by ring
+        _ ≤ ((codeTail s).length + 4) * (k + 2 + 1) ^ (s.d + 3) := Nat.mul_le_mul_left _ h2
+    have h4 : odoTotalSteps s.d (k + 2) + ((codeTail s).length + 4)
+        ≤ (500 * (s.d + 1) ^ 3 + ((codeTail s).length + 4)) * (k + 2 + 1) ^ (s.d + 3) := by
+      calc odoTotalSteps s.d (k + 2) + ((codeTail s).length + 4)
+          ≤ 500 * (s.d + 1) ^ 3 * (k + 2 + 1) ^ (s.d + 3)
+            + ((codeTail s).length + 4) * (k + 2 + 1) ^ (s.d + 3) := Nat.add_le_add h1 h3
+        _ = (500 * (s.d + 1) ^ 3 + ((codeTail s).length + 4)) * (k + 2 + 1) ^ (s.d + 3) := by
+            ring
+    have h5 : (500 * (s.d + 1) ^ 3 + ((codeTail s).length + 4)) * (k + 2 + 1) ^ (s.d + 3)
+        ≤ (sqL0 s + 4 + (sqL1 s + 5) + (500 * (s.d + 1) ^ 3 + (codeTail s).length + 4))
+          * (k + 2 + 1) ^ (s.d + 3) := Nat.mul_le_mul_right _ (by omega)
+    have h6 : k + 2 + 1 = (k + 2) + 1 := rfl
+    calc odoTotalSteps s.d (k + 2) + (codeTail s).length + 4
+        = odoTotalSteps s.d (k + 2) + ((codeTail s).length + 4) := by ring
+      _ ≤ _ := h4
+      _ ≤ _ := h5
+
+/-! ## §9 三段打印（`n = 0` / `n = 1` / `n ≥ 2`） -/
+
+theorem big_prints_nil (s : SpaceDecider) (hd : 3 ≤ s.d) (O : List Bool → Bool) :
+    (bigOTM s).orun O (bigT s 0) ((bigOTM s).oinit []) =
+      ⟨⟨Sum.inl gAsk, [], (0 : Γ₅), []⟩,
+        codeQuery s ([] : List Bool) (0 ^ s.d + s.d)⟩ := by
+  have hgu : (bigOTM s).orun O 1 ((bigOTM s).oinit []) = embSoc s ((smallOTM s).oinit []) := by
+    show (bigOTM s).ostep O ((bigOTM s).oinit []) = _
+    rw [big_oinit_nil s, big_ostep_g0_blank s O [] []]
+    rfl
+  have hsm := small_run_nil s (by omega) O
+  have hpre : ∀ i < sqL0 s + 2,
+      ¬ (smallOTM s).halted ((smallOTM s).orun O i ((smallOTM s).oinit [])).cfg ∧
+      ((smallOTM s).orun O i ((smallOTM s).oinit [])).cfg.state ≠ (smallOTM s).ask :=
+    orun_ask_no_early (smallOTM s) O (small_yes s) (small_no s)
+      (fun h' => small_ask_ne_accept s h'.symm) (fun h' => small_ask_ne_reject s h'.symm)
+      (by rw [hsm]; exact Fin.ext (by rw [smallOTM_ask_val]))
+  have hrun := run_embS s O (sqL0 s + 2) ((smallOTM s).oinit []) hpre
+  rw [bigT_zero, show sqL0 s + 4 = (1 + (sqL0 s + 2)) + 1 from by ring,
+    OTM.orun_add, OTM.orun_add, hgu, hrun, hsm]
+  show (bigOTM s).ostep O (embSoc s ⟨⟨(smallOTM s).ask, [], (0 : Γ₅), []⟩,
+      codeQuery s [] (0 ^ s.d + s.d)⟩) = _
+  rw [big_ostep_redirectS s O _ rfl]
+
+/-- 守卫回卷后的「补一格空白」配置：`smallOTM` 跑出与 `oinit [b]` 相同的轨迹。 -/
+theorem small_run_one_padded (s : SpaceDecider) (b : Bool) (O : List Bool → Bool) :
+    (smallOTM s).orun O (sqL1 s + 2)
+        ⟨⟨(smallOTM s).start, [], (odoChain s).toTM.inp b, [(0 : Γ₅)]⟩, []⟩ =
+      ⟨⟨(smallOTM s).ask, [], (odoChain s).toTM.inp b, [(0 : Γ₅)]⟩,
+        codeQuery s [b] (1 + s.d)⟩ := by
+  have hret := stay_run_retape (smallOTM s) O (small_wb s) ((smallOTM s).oinit [b])
+    [] [(0 : Γ₅)] ((odoChain s).toTM.inp b) rfl (sqL1 s + 2)
+  rw [small_run_one s b O] at hret
+  rw [show ((smallOTM s).oinit [b]).cfg.state = (smallOTM s).start from rfl,
+    show ((smallOTM s).oinit [b]).buf = [] from rfl] at hret
+  exact hret
+
+theorem big_prints_one (s : SpaceDecider) (hd : 3 ≤ s.d) (b : Bool) (O : List Bool → Bool) :
+    (bigOTM s).orun O (bigT s 1) ((bigOTM s).oinit [b]) =
+      ⟨⟨Sum.inl gAsk, [], (odoChain s).toTM.inp b, [(0 : Γ₅)]⟩,
+        codeQuery s [b] (([b].length : ℕ) ^ s.d + s.d)⟩ := by
+  have hgu2 : (bigOTM s).orun O 2 ((bigOTM s).oinit [b]) =
+      embSoc s ⟨⟨(smallOTM s).start, [], (odoChain s).toTM.inp b, [(0 : Γ₅)]⟩, []⟩ := by
+    show (bigOTM s).ostep O ((bigOTM s).ostep O ((bigOTM s).oinit [b])) = _
+    rw [big_oinit_cons s b []]
+    simp only [List.map_nil]
+    rw [big_ostep_g0_nb s O ((odoChain s).toTM.inp b) (odoChain_inp_val_ne s b) [] []]
+    simp only [List.headD_nil, List.tail_nil]
+    rw [big_ostep_g1_blank s O [(odoChain s).toTM.inp b] [] [] (by simp)]
+    simp [embSoc, cfgS, embS]
+  have hret := small_run_one_padded s b O
+  have hpre : ∀ i < sqL1 s + 2,
+      ¬ (smallOTM s).halted ((smallOTM s).orun O i
+        ⟨⟨(smallOTM s).start, [], (odoChain s).toTM.inp b, [(0 : Γ₅)]⟩, []⟩).cfg ∧
+      ((smallOTM s).orun O i
+        ⟨⟨(smallOTM s).start, [], (odoChain s).toTM.inp b, [(0 : Γ₅)]⟩, []⟩).cfg.state
+        ≠ (smallOTM s).ask :=
+    orun_ask_no_early (smallOTM s) O (small_yes s) (small_no s)
+      (fun h' => small_ask_ne_accept s h'.symm) (fun h' => small_ask_ne_reject s h'.symm)
+      (by rw [hret])
+  have hrun := run_embS s O (sqL1 s + 2)
+    ⟨⟨(smallOTM s).start, [], (odoChain s).toTM.inp b, [(0 : Γ₅)]⟩, []⟩ hpre
+  rw [bigT_one, show sqL1 s + 5 = (2 + (sqL1 s + 2)) + 1 from by ring,
+    OTM.orun_add, OTM.orun_add, hgu2, hrun, hret]
+  show (bigOTM s).ostep O (embSoc s ⟨⟨(smallOTM s).ask, [], (odoChain s).toTM.inp b,
+      [(0 : Γ₅)]⟩, codeQuery s [b] (1 + s.d)⟩) = _
+  rw [big_ostep_redirectS s O _ rfl]
+  rw [show ([b].length : ℕ) ^ s.d + s.d = 1 + s.d from by simp]
+
+theorem embCoc_odoChain_oinit (s : SpaceDecider) (b : Bool) (bs : List Bool) :
+    embCoc s ((odoChain s).oinit (b :: bs)) =
+      ⟨⟨embC s (odoChain s).start, [], (odoChain s).toTM.inp b,
+        bs.map (odoChain s).toTM.inp⟩, []⟩ := rfl
+
+theorem big_prints_cons (s : SpaceDecider) (hd : 3 ≤ s.d) (b1 b2 : Bool) (bs : List Bool) :
+    ∃ (l r : List Γ₅) (a : Γ₅),
+      (bigOTM s).orun codeOracle2 (bigT s (b1 :: b2 :: bs).length)
+        ((bigOTM s).oinit (b1 :: b2 :: bs)) =
+        ⟨⟨Sum.inl gAsk, l, a, r⟩,
+          codeQuery s (b1 :: b2 :: bs) ((b1 :: b2 :: bs).length ^ s.d + s.d)⟩ := by
+  have hnlen : (b1 :: b2 :: bs).length = bs.length + 2 := rfl
+  -- 守卫 2 步
+  have hgu2 : (bigOTM s).orun codeOracle2 2 ((bigOTM s).oinit (b1 :: b2 :: bs)) =
+      ⟨⟨embC s (odoChain s).start, [], (odoChain s).toTM.inp b1,
+        (odoChain s).toTM.inp b2 :: bs.map (odoChain s).toTM.inp⟩, []⟩ := by
+    show (bigOTM s).ostep codeOracle2
+      ((bigOTM s).ostep codeOracle2 ((bigOTM s).oinit (b1 :: b2 :: bs))) = _
+    rw [big_oinit_cons s b1 (b2 :: bs)]
+    simp only [List.map_cons]
+    rw [big_ostep_g0_nb s codeOracle2 ((odoChain s).toTM.inp b1) (odoChain_inp_val_ne s b1)
+      ((odoChain s).toTM.inp b2 :: bs.map (odoChain s).toTM.inp) []]
+    simp only [List.headD_cons, List.tail_cons]
+    rw [big_ostep_g1_nb s codeOracle2 _ ((odoChain s).toTM.inp b2) (odoChain_inp_val_ne s b2) _
+      [] (by simp)]
+    simp
+  -- `odo` 链跑 `T_odo` 步
+  obtain ⟨l', a', r', hodo⟩ := printer_exact_run s hd (x := b1 :: b2 :: bs) (by simp)
+  have hpre : ∀ i < odoTotalSteps s.d (b1 :: b2 :: bs).length + 1 + (codeTail s).length,
+      ¬ (odoChain s).halted
+        ((odoChain s).orun codeOracle2 i ((odoChain s).oinit (b1 :: b2 :: bs))).cfg ∧
+      ((odoChain s).orun codeOracle2 i ((odoChain s).oinit (b1 :: b2 :: bs))).cfg.state
+        ≠ (odoChain s).ask :=
+    orun_ask_no_early (odoChain s) codeOracle2 (odoChain_yes s) (odoChain_no s)
+      (fun h' => odoChain_ask_ne_accept s h'.symm)
+      (fun h' => odoChain_ask_ne_reject s h'.symm) (by rw [hodo])
+  have hrun := run_embC s codeOracle2
+    (odoTotalSteps s.d (b1 :: b2 :: bs).length + 1 + (codeTail s).length)
+    ((odoChain s).oinit (b1 :: b2 :: bs)) hpre
+  refine ⟨l', r', a', ?_⟩
+  rw [hnlen, bigT_succ_succ]
+  rw [show odoTotalSteps s.d (bs.length + 2) + (codeTail s).length + 4
+      = (2 + (odoTotalSteps s.d (b1 :: b2 :: bs).length + 1 + (codeTail s).length)) + 1 from by
+    rw [hnlen]; ring]
+  rw [OTM.orun_add, OTM.orun_add, hgu2,
+    show (⟨⟨embC s (odoChain s).start, [], (odoChain s).toTM.inp b1,
+        (odoChain s).toTM.inp b2 :: bs.map (odoChain s).toTM.inp⟩, []⟩
+      : OCfg (QB s) Γ₅) = embCoc s ((odoChain s).oinit (b1 :: b2 :: bs)) from
+      (embCoc_odoChain_oinit s b1 (b2 :: bs)).symm,
+    hrun, hodo]
+  show (bigOTM s).ostep codeOracle2 (embCoc s ⟨⟨(odoChain s).ask, l', a', r'⟩,
+      codeQuery s (b1 :: b2 :: bs) ((b1 :: b2 :: bs).length ^ s.d + s.d)⟩) = _
+  rw [big_ostep_redirectC s codeOracle2 _ rfl]
+  rfl
+
 end PvsNP
