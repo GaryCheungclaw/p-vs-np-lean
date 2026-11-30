@@ -202,6 +202,90 @@ theorem exStep_ins_flush3 (e : ESt Γ) (a b c : Γ) (L : List Γ) (hc : c ≠ bl
   rw [exStep_ins_blank e c blank blank (b :: a :: L) (by rintro ⟨h, -, -⟩; exact hc h)]
   rfl
 
+/-! ### `run` 闭式：`ex` 相 4 步 + 切换 1 步 + `ins` 相
+
+`ins` 相位走的是 `ins3TM` 的步，只是状态上抬，故 `exStep_ins_run` 逐行复刻 `ins3_run`。 -/
+
+/-- `ins` 相位 `run` 闭式（`ins3_run` 的状态上抬版）。 -/
+theorem exStep_ins_run (e : ESt Γ) (a b c : Γ) (L : List Γ) (g : Γ) (R : List Γ)
+    (hg : g ≠ blank) (hR : ∀ x ∈ R, x ≠ blank) :
+    (exStepTM blk ι blank).run (R.length + 1 + 3)
+        ⟨⟨e, ⟨a, b, c, ShPh.run⟩, StPh.ins⟩, L, g, R⟩
+      = ⟨⟨e, ⟨blank, blank, blank, ShPh.run⟩, StPh.ins⟩,
+          ([a, b, c] ++ (g :: R)).reverse ++ L, blank, []⟩ := by
+  induction R generalizing a b c L g with
+  | nil =>
+      rw [show ([] : List Γ).length + 1 + 3 = 3 + 1 from rfl, TM.run]
+      rw [exStep_ins_nil e a b c L g hg]
+      rw [exStep_ins_flush3 e b c g (a :: L) hg]
+      simp
+  | cons g₁ R' ih =>
+      rw [show (g₁ :: R').length + 1 + 3 = (R'.length + 1 + 3) + 1 from rfl, TM.run]
+      rw [exStep_ins_cons e a b c L g g₁ R' hg]
+      rw [ih b c g (a :: L) g₁ (hR g₁ (by simp)) (fun x hx => hR x (List.mem_cons_of_mem g₁ hx))]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-- `ex` 相位 4 步（`ex_one_run` 的状态上抬版）。 -/
+theorem exStep_four_run (a0 : Γ) (L : List Γ) (c b1 b2 b3 : Γ) (R : List Γ) :
+    (exStepTM blk ι blank).run 4
+        ⟨⟨⟨a0, EPh.rd⟩, ⟨blank, blank, blank, ShPh.run⟩, StPh.ex⟩, L, c,
+          b1 :: b2 :: b3 :: R⟩
+      = ⟨⟨⟨c, EPh.done⟩, ⟨blank, blank, blank, ShPh.run⟩, StPh.ex⟩,
+          ι (blk c).c2 :: ι (blk c).c1 :: ι (blk c).c0 :: L, ι (blk c).c3, R⟩ := by
+  rw [show (4 : ℕ) = 3 + 1 from rfl, TM.run]
+  rw [show (3 : ℕ) = 2 + 1 from rfl, TM.run]
+  rw [show (2 : ℕ) = 1 + 1 from rfl, TM.run]
+  rw [show (1 : ℕ) = 0 + 1 from rfl, TM.run]
+  rw [exStep_step_rd ⟨blank, blank, blank, ShPh.run⟩ a0 L c b1 (b2 :: b3 :: R)]
+  rw [exStep_step_w1 ⟨blank, blank, blank, ShPh.run⟩ c (ι (blk c).c0 :: L) b1 b2 (b3 :: R)]
+  rw [exStep_step_w2 ⟨blank, blank, blank, ShPh.run⟩ c
+        (ι (blk c).c1 :: ι (blk c).c0 :: L) b2 b3 R]
+  rw [exStep_step_w3 ⟨blank, blank, blank, ShPh.run⟩ c
+        (ι (blk c).c2 :: ι (blk c).c1 :: ι (blk c).c0 :: L) b3 R]
+  rfl
+
+/-- `run 1` 就是一步（合并机）。 -/
+theorem exStep_run_one (c : Cfg (ESSt Γ) Γ) :
+    (exStepTM blk ι blank).run 1 c = (exStepTM blk ι blank).step c := rfl
+
+/-- **单符号整步 `run` 闭式**：`4 + 1 + (|R|+1+3)` 步读 `c`、写 4 格、后缀 `g :: R` 右移 3 格。 -/
+theorem exStep_run (a0 : Γ) (L : List Γ) (c b1 b2 b3 g : Γ) (R : List Γ)
+    (hg : g ≠ blank) (hR : ∀ x ∈ R, x ≠ blank) :
+    (exStepTM blk ι blank).run (4 + 1 + (R.length + 1 + 3))
+        ⟨⟨⟨a0, EPh.rd⟩, ⟨blank, blank, blank, ShPh.run⟩, StPh.ex⟩, L, c,
+          b1 :: b2 :: b3 :: (g :: R)⟩
+      = ⟨⟨⟨c, EPh.done⟩, ⟨blank, blank, blank, ShPh.run⟩, StPh.ins⟩,
+          ([blank, blank, blank] ++ (g :: R)).reverse ++
+            (ι (blk c).c3 :: ι (blk c).c2 :: ι (blk c).c1 :: ι (blk c).c0 :: L),
+          blank, []⟩ := by
+  rw [show 4 + 1 + (R.length + 1 + 3) = 4 + (1 + (R.length + 1 + 3)) from by omega]
+  rw [TM.run_add (M := exStepTM blk ι blank) 4 (1 + (R.length + 1 + 3))]
+  rw [exStep_four_run (blk := blk) (ι := ι) (blank := blank) a0 L c b1 b2 b3 (g :: R)]
+  rw [TM.run_add (M := exStepTM blk ι blank) 1 (R.length + 1 + 3)]
+  rw [exStep_run_one (blk := blk) (ι := ι) (blank := blank)]
+  rw [exStep_step_fin_cons ⟨blank, blank, blank, ShPh.run⟩ c
+        (ι (blk c).c2 :: ι (blk c).c1 :: ι (blk c).c0 :: L) (ι (blk c).c3) g R]
+  rw [exStep_ins_run (blk := blk) (ι := ι) (blank := blank) ⟨c, EPh.done⟩
+        blank blank blank
+        (ι (blk c).c3 :: ι (blk c).c2 :: ι (blk c).c1 :: ι (blk c).c0 :: L) g R hg hR]
+
+/-- **单符号整步的纸带效果**：`L.reverse ++ (blk c).toList.map ι ++ ⊥⊥⊥ ++ (g::R) ++ [⊥]`。 -/
+theorem exStep_allCells (a0 : Γ) (L : List Γ) (c b1 b2 b3 g : Γ) (R : List Γ)
+    (hg : g ≠ blank) (hR : ∀ x ∈ R, x ≠ blank) :
+    PvsNP.InterpBTranscribe.allCells
+        ((exStepTM blk ι blank).run (4 + 1 + (R.length + 1 + 3))
+          ⟨⟨⟨a0, EPh.rd⟩, ⟨blank, blank, blank, ShPh.run⟩, StPh.ex⟩, L, c,
+            b1 :: b2 :: b3 :: (g :: R)⟩)
+      = L.reverse ++ (BlockSim.Blk4.toList (blk c)).map ι ++ [blank, blank, blank] ++
+          (g :: R) ++ [blank] := by
+  rw [exStep_run (blk := blk) (ι := ι) (blank := blank) a0 L c b1 b2 b3 g R hg hR]
+  simp [PvsNP.InterpBTranscribe.allCells, BlockSim.Blk4.toList, List.reverse_cons,
+    List.append_assoc]
+
+/-- 单符号整步的步数账：`|R|+9 ≤ 2·(|R|+1) + 8`（每符号摊销）。 -/
+theorem exStep_cost (R : List Γ) : 4 + 1 + (R.length + 1 + 3) ≤ 2 * (R.length + 1) + 8 := by
+  omega
+
 end Step
 
 end InterpBTranscribeFin4
