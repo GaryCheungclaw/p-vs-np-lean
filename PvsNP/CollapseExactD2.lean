@@ -517,6 +517,224 @@ theorem d2_s20_step {A : List Bool → Bool} (l r : List Γ₅) (g : Γ₅) (pre
     (o := some false) (by rw [d2_δ_20]) (by rw [d2_w_20])]
   simp [TM.move, Option.toList_none, Option.toList_some]
 
+/-! ## §6 段 run 引理（段 1 / 回卷 / 发位 / 整块扫 / 找未标记 / 回左端 / 收尾扫） -/
+
+/-- **第一段**：读头在块内 → 右走每格发 `true`，撞空白发 `false`。 -/
+theorem A_run (A : List Bool → Bool) :
+    ∀ (g : Γ₅) (t : List Γ₅), g ≠ 0 → (∀ x ∈ t, x ≠ 0) →
+      ∀ (l : List Γ₅) (pre : List Bool),
+      d2Core.orun A (t.length + 2)
+          (⟨⟨⟨1, by decide⟩, l, g, t⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+        ⟨⟨⟨2, by decide⟩, (g :: t).reverse ++ l, 0, []⟩,
+          pre ++ (g :: t).map (fun _ => true) ++ [false]⟩
+  | g, [], hg, _, l, pre => by
+    rw [show ([] : List Γ₅).length + 2 = 1 + 1 from by simp, OTM.orun_add,
+      d2_s1_right (g := g) hg (l := l) (r := ([] : List Γ₅))]
+    rw [show (([].headD (0 : Γ₅)) : Γ₅) = 0 from rfl, show ([].tail : List Γ₅) = [] from rfl]
+    rw [d2_s1_blank]
+    first | rfl | simp only [List.map_cons, List.map_nil, List.reverse_cons, List.reverse_nil,
+      List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
+  | g, a :: t', hg, htn, l, pre => by
+    rw [show (a :: t').length + 2 = 1 + (t'.length + 2) from by
+        simp only [List.length_cons]; omega,
+      OTM.orun_add, d2_s1_right (g := g) hg (l := l) (r := a :: t')]
+    rw [show ((a :: t').headD (0 : Γ₅)) = a from rfl, show (a :: t').tail = t' from rfl]
+    rw [A_run A a t' (htn a (by simp)) (fun x hx => htn x (by simp [hx])) (g :: l) (pre ++ [true])]
+    first | rfl | simp only [List.map_cons, List.reverse_cons, List.append_assoc,
+      List.singleton_append, List.cons_append, List.nil_append]
+
+/-- **回卷**：左侧整块非空白、右侧空白 → 一路左走，撞空白后停（不发位）。 -/
+theorem B_run (A : List Bool → Bool) :
+    ∀ (g : Γ₅) (l : List Γ₅), g ≠ 0 → (∀ x ∈ l, x ≠ 0) → ∀ (R : List Γ₅) (pre : List Bool),
+      d2Core.orun A (l.length + 2)
+          (⟨⟨⟨3, by decide⟩, l, g, R⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+        ⟨⟨⟨4, by decide⟩, [], 0, (g :: l).reverse ++ R⟩, pre⟩
+  | g, [], hg, _, R, pre => by
+    rw [show ([] : List Γ₅).length + 2 = 1 + 1 from by simp, OTM.orun_add,
+      d2_s3_left (g := g) hg (l := ([] : List Γ₅)) (r := R)]
+    rw [show ([].tail : List Γ₅) = [] from rfl, show (([].headD (0 : Γ₅)) : Γ₅) = 0 from rfl]
+    rw [d2_s3_blank]
+    rfl
+  | g, a :: l', hg, hl, R, pre => by
+    rw [show (a :: l').length + 2 = 1 + (l'.length + 2) from by
+        simp only [List.length_cons]; omega,
+      OTM.orun_add, d2_s3_left (g := g) hg (l := a :: l') (r := R)]
+    rw [show ((a :: l').headD (0 : Γ₅)) = a from rfl, show (a :: l').tail = l' from rfl]
+    rw [B_run A a l' (hl a (by simp)) (fun x hx => hl x (by simp [hx])) (g :: R) pre]
+    first | rfl | simp only [List.reverse_cons, List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
+
+/-- **发位段**：右表是 `r ++ 0 :: rest` → 右走逐格发 `bitOf`。 -/
+theorem C_run (A : List Bool → Bool) :
+    ∀ (g : Γ₅) (r : List Γ₅), g ≠ 0 → (∀ x ∈ r, x ≠ 0) →
+      ∀ (l : List Γ₅) (rest : List Γ₅) (pre : List Bool),
+      d2Core.orun A (r.length + 2)
+          (⟨⟨⟨5, by decide⟩, l, g, r ++ 0 :: rest⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+        ⟨⟨⟨6, by decide⟩, r.reverse ++ g :: l, 0, rest⟩, pre ++ (g :: r).map bitOf⟩
+  | g, [], hg, _, l, rest, pre => by
+    rw [show ([] : List Γ₅).length + 2 = 1 + 1 from by simp, OTM.orun_add, List.nil_append,
+      d2_s5_right (g := g) hg (l := l) (r := 0 :: rest)]
+    rw [show (((0 : Γ₅) :: rest).headD (0 : Γ₅)) = 0 from rfl,
+      show ((0 : Γ₅) :: rest).tail = rest from rfl]
+    rw [d2_s5_blank]
+    rfl
+  | g, a :: r', hg, hr, l, rest, pre => by
+    rw [show (a :: r').length + 2 = 1 + (r'.length + 2) from by
+        simp only [List.length_cons]; omega,
+      OTM.orun_add, d2_s5_right (g := g) hg (l := l) (r := a :: r' ++ 0 :: rest)]
+    rw [show (((a :: r' ++ 0 :: rest).headD (0 : Γ₅))) = a from rfl,
+      show (a :: r' ++ 0 :: rest).tail = r' ++ 0 :: rest from rfl]
+    rw [C_run A a r' (hr a (by simp)) (fun x hx => hr x (by simp [hx]))
+      (g :: l) rest (pre ++ [bitOf g])]
+    first | rfl | simp only [List.map_cons, List.reverse_cons, List.append_assoc,
+      List.singleton_append, List.cons_append, List.nil_append]
+
+/-! ## §6b 附加小工具（`(X ++ [0])` 的 headD / tail） -/
+
+theorem app0_headD_of_ne {X : List Γ₅} (hX : X ≠ []) (d : Γ₅) :
+    (X ++ [0]).headD d = X.headD d := by
+  cases X with
+  | nil => exact absurd rfl hX
+  | cons a t => rfl
+
+theorem app0_tail_of_ne {X : List Γ₅} (hX : X ≠ []) : (X ++ [0]).tail = X.tail ++ [0] := by
+  cases X with
+  | nil => exact absurd rfl hX
+  | cons a t => rfl
+
+/-- 标记段：整块 `cH` 的左列表等于 `replicate k cH`。 -/
+theorem eq_replicate_of_marked {L : List Γ₅} (h : ∀ x ∈ L, x = cH) :
+    L = List.replicate L.length cH := by
+  induction L with
+  | nil => rfl
+  | cons a t ih =>
+    have ha : a = cH := h a (by simp)
+    have ht : ∀ x ∈ t, x = cH := fun x hx => h x (by simp [hx])
+    rw [List.length_cons, List.replicate_succ, ← ih ht, ha]
+
+/-- **整块右扫**：从块首右扫（每格发 `true`），撞空白后回状态 6。 -/
+theorem sweep_run (A : List Bool → Bool) :
+    ∀ (g : Γ₅) (t : List Γ₅), g ≠ 0 → (∀ x ∈ t, x ≠ 0) →
+      ∀ (l : List Γ₅) (pre : List Bool),
+      d2Core.orun A (t.length + 2)
+          (⟨⟨⟨10, by decide⟩, l, g, t ++ [0]⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+        ⟨⟨⟨6, by decide⟩, (g :: t).reverse ++ l, 0, []⟩,
+          pre ++ (g :: t).map (fun _ => true)⟩
+  | g, [], hg, _, l, pre => by
+    rw [show ([] : List Γ₅).length + 2 = 1 + 1 from by simp, OTM.orun_add,
+      show ([] : List Γ₅) ++ [0] = [0] from rfl,
+      d2_s10_sweep (g := g) hg (l := l) (r := [0])]
+    rw [show (([0] : List Γ₅).headD (0 : Γ₅)) = 0 from rfl, show ([0] : List Γ₅).tail = [] from rfl]
+    rw [d2_s10_blank]
+    first | rfl | simp only [List.map_cons, List.map_nil, List.reverse_cons, List.reverse_nil,
+      List.append_assoc, List.singleton_append, List.cons_append, List.nil_append]
+  | g, a :: t', hg, htn, l, pre => by
+    rw [show (a :: t').length + 2 = 1 + (t'.length + 2) from by
+        simp only [List.length_cons]; omega,
+      OTM.orun_add,
+      show ((a :: t') ++ [0]) = a :: (t' ++ [0]) from rfl,
+      d2_s10_sweep (g := g) hg (l := l) (r := a :: (t' ++ [0])) (pre := pre)]
+    rw [show (a :: (t' ++ [0])).headD (0 : Γ₅) = a from rfl,
+      show (a :: (t' ++ [0])).tail = t' ++ [0] from rfl]
+    rw [sweep_run A a t' (htn a (by simp)) (fun x hx => htn x (by simp [hx]))
+      (g :: l) (pre ++ [true])]
+    first | rfl | simp only [List.map_cons, List.reverse_cons, List.append_assoc,
+      List.singleton_append, List.cons_append, List.nil_append]
+
+/-- **回左端（辅助）**：`⟨8, cells ++ [0], g, R⟩` → 一路左走 `|cells|+2` 步到状态 9。 -/
+theorem goback_aux (A : List Bool → Bool) :
+    ∀ (cells : List Γ₅) (g : Γ₅) (R : List Γ₅) (pre : List Bool),
+      g ≠ 0 → (∀ x ∈ cells, x ≠ 0) →
+      d2Core.orun A (cells.length + 2)
+          (⟨⟨⟨8, by decide⟩, cells ++ [0], g, R⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+        ⟨⟨⟨9, by decide⟩, [], 0, cells.reverse ++ g :: R⟩, pre⟩
+  | [], g, R, pre, hg, _ => by
+    rw [show ([] : List Γ₅).length + 2 = 1 + 1 from by simp, OTM.orun_add,
+      show ([] : List Γ₅) ++ [0] = [0] from rfl,
+      d2_s8_left (g := g) hg (l := [0]) (r := R) (pre := pre)]
+    rw [show (([0] : List Γ₅).headD (0 : Γ₅)) = 0 from rfl, show ([0] : List Γ₅).tail = [] from rfl]
+    rw [d2_s8_blank]
+    rfl
+  | a :: cells', g, R, pre, hg, hall => by
+    rw [show (a :: cells').length + 2 = 1 + (cells'.length + 2) from by
+        simp only [List.length_cons]; omega,
+      OTM.orun_add,
+      show ((a :: cells') ++ [0]) = a :: (cells' ++ [0]) from rfl,
+      d2_s8_left (g := g) hg (l := a :: (cells' ++ [0])) (r := R) (pre := pre)]
+    rw [show (a :: (cells' ++ [0])).headD (0 : Γ₅) = a from rfl,
+      show (a :: (cells' ++ [0])).tail = cells' ++ [0] from rfl]
+    rw [goback_aux A cells' a (g :: R) pre (hall a (by simp)) (fun x hx => hall x (by simp [hx]))]
+    first | rfl | simp only [List.reverse_cons, List.append_assoc, List.singleton_append,
+      List.cons_append, List.nil_append]
+
+/-- 标记累加的身份：`rep j ++ (cH :: R) = rep (j+1) ++ R`。 -/
+theorem mark_acc : ∀ (j : ℕ) (R : List Γ₅),
+    List.replicate j cH ++ (cH :: R) = List.replicate (j + 1) cH ++ R
+  | 0, R => by simp
+  | j + 1, R => by
+    show (cH :: List.replicate j cH) ++ (cH :: R) = (cH :: List.replicate (j + 1) cH) ++ R
+    rw [List.cons_append, List.cons_append, mark_acc j]
+
+/-- **找未标记（跳 `j` 个标记 + 打标）**：`j` 个 `cH` 之后的最右未标记格写 `cH`。 -/
+theorem find_run (A : List Bool → Bool) (j : ℕ) (S2 : List Γ₅) (u : Γ₅)
+    (R : List Γ₅) (pre : List Bool) (hu0 : u ≠ 0) (huH : u ≠ cH) :
+    d2Core.orun A (j + 1)
+        (⟨⟨⟨7, by decide⟩, (List.replicate j cH ++ (u :: S2)).tail ++ [0],
+          (List.replicate j cH ++ (u :: S2)).headD 0, R⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨8, by decide⟩, (S2 ++ [0]).tail, (S2 ++ [0]).headD 0,
+        List.replicate j cH ++ (cH :: R)⟩, pre⟩ := by
+  induction j generalizing R with
+  | zero =>
+    have h1 : (List.replicate 0 cH ++ (u :: S2)).tail = S2 := rfl
+    have h2 : (List.replicate 0 cH ++ (u :: S2)).headD (0 : Γ₅) = u := rfl
+    rw [h1, h2]
+    exact d2_s7_mark (A := A) (g := u) (hg := hu0) (hgH := huH)
+      (l := S2 ++ [0]) (r := R) (pre := pre)
+  | succ j ih =>
+    have hrep : (List.replicate (j + 1) cH ++ (u :: S2))
+        = cH :: (List.replicate j cH ++ (u :: S2)) := by
+      rw [List.replicate_succ, List.cons_append]
+    have hX : List.replicate j cH ++ (u :: S2) ≠ [] := by simp
+    have hstep : d2Core.orun A 1
+        (⟨⟨⟨7, by decide⟩, (List.replicate (j + 1) cH ++ (u :: S2)).tail ++ [0],
+          (List.replicate (j + 1) cH ++ (u :: S2)).headD 0, R⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+        ⟨⟨⟨7, by decide⟩, (List.replicate j cH ++ (u :: S2)).tail ++ [0],
+          (List.replicate j cH ++ (u :: S2)).headD 0, cH :: R⟩, pre⟩ := by
+      rw [show List.replicate (j + 1) cH ++ (u :: S2)
+          = cH :: (List.replicate j cH ++ (u :: S2)) from hrep]
+      rw [show (cH :: (List.replicate j cH ++ (u :: S2))).headD (0 : Γ₅) = cH from rfl,
+        show (cH :: (List.replicate j cH ++ (u :: S2))).tail
+            = List.replicate j cH ++ (u :: S2) from rfl]
+      rw [d2_s7_skip (A := A) (l := List.replicate j cH ++ (u :: S2) ++ [0])
+        (r := R) (pre := pre)]
+      rw [app0_tail_of_ne (X := List.replicate j cH ++ (u :: S2)) hX,
+        app0_headD_of_ne (X := List.replicate j cH ++ (u :: S2)) hX (0 : Γ₅)]
+    have hrec := ih (cH :: R)
+    rw [mark_acc j (cH :: R)] at hrec
+    rw [show (j + 1) + 1 = 1 + (j + 1) from by omega, OTM.orun_add, hstep, hrec]
+
+/-- **收尾左扫**：`k` 个标记 + 末尾空白 → 状态 11。 -/
+theorem skip_run (A : List Bool → Bool) (k : ℕ) (R : List Γ₅) (pre : List Bool) :
+    d2Core.orun A (k + 2)
+        (⟨⟨⟨7, by decide⟩, List.replicate k cH ++ [0], cH, R⟩, pre⟩ : OCfg (Fin 21) Γ₅) =
+      ⟨⟨⟨11, by decide⟩, [], 0, List.replicate k cH ++ cH :: R⟩, pre⟩ := by
+  induction k generalizing R with
+  | zero =>
+    rw [show (0 + 2) = 1 + 1 from by simp, OTM.orun_add,
+      show (List.replicate 0 cH ++ [0]) = ([0] : List Γ₅) from rfl]
+    rw [d2_s7_skip (A := A) (l := ([0] : List Γ₅)) (r := R) (pre := pre)]
+    rw [show (([0] : List Γ₅).headD (0 : Γ₅)) = 0 from rfl, show ([0] : List Γ₅).tail = [] from rfl]
+    rw [d2_s7_done (A := A) (l := ([] : List Γ₅)) (r := cH :: R) (pre := pre)]
+    rfl
+  | succ k ih =>
+    rw [show (k + 1 + 2) = 1 + (k + 2) from by omega, OTM.orun_add,
+      show (List.replicate (k + 1) cH ++ [0]) = cH :: (List.replicate k cH ++ [0]) from by
+        rw [List.replicate_succ, List.cons_append]]
+    rw [d2_s7_skip (A := A) (l := cH :: (List.replicate k cH ++ [0])) (r := R) (pre := pre)]
+    rw [show (cH :: (List.replicate k cH ++ [0])).headD (0 : Γ₅) = cH from rfl,
+      show (cH :: (List.replicate k cH ++ [0])).tail = List.replicate k cH ++ [0] from rfl]
+    have hrec := ih (cH :: R)
+    rw [mark_acc k (cH :: R)] at hrec
+    exact hrec
+
 end D2Proof
 end PvsNP
-
