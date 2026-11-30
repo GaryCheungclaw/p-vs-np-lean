@@ -506,5 +506,199 @@ theorem run_L_gen (Prest : List (Fin 5)) (hPrest : ∀ a ∈ Prest, a = dT ∨ a
     · rw [hp, step_L_F, ih hys y hy (dF :: R)]
       simp [List.reverse_cons, List.append_assoc]
 
+/-! ## 5. 整轮（配对循环） -/
+
+/-- `a :: (1^n a ++ X) = 1^(n+1) a ++ X`。 -/
+theorem cons_replicate_shift (n : ℕ) (a : Fin 5) (X : List (Fin 5)) :
+    a :: (List.replicate n a ++ X) = List.replicate (n + 1) a ++ X := by
+  rw [← List.cons_append, ← List.replicate_succ]
+
+/-- `1^n a ++ a :: X = a :: (1^n a ++ X)`。 -/
+theorem replicate_rot (n : ℕ) (a : Fin 5) (X : List (Fin 5)) :
+    List.replicate n a ++ a :: X = a :: (List.replicate n a ++ X) := by
+  rw [replicate_cons_append5, List.replicate_succ, List.cons_append]
+
+set_option maxHeartbeats 1000000 in
+/-- **整轮（通用）**：压实前缀 `P`（长 `k ≥ 1`）、z 段已消耗 `Zp`（长 `k`、全 `dB`）、
+    计数段还剩 `dC :: (t :: Tr)`、z 段首个活位 `dT`。一轮把 `dT` 搬进计数段、吃掉该 z 位：
+    步数 `4|P| + 2|t::Tr| + 8`。 -/
+theorem round5_step_gen (bb : Fin 5) (q1 q2 : Fin 10) (w : Fin 5)
+    (hEat : ∀ (l r : List (Fin 5)), sweepMark5.step ⟨qGo2, l, bb, r⟩ = ⟨q1, l, dB, r⟩)
+    (hC1B : ∀ (b : Fin 5) (l' rest : List (Fin 5)),
+      sweepMark5.step ⟨q1, b :: l', dB, rest⟩ = ⟨q1, l', b, dB :: rest⟩)
+    (hC1S : ∀ (b : Fin 5) (l' rest : List (Fin 5)),
+      sweepMark5.step ⟨q1, b :: l', dS, rest⟩ = ⟨q2, l', b, dS :: rest⟩)
+    (hC2C : ∀ (b : Fin 5) (l' rest : List (Fin 5)),
+      sweepMark5.step ⟨q2, b :: l', dC, rest⟩ = ⟨q2, l', b, dC :: rest⟩)
+    (hC2B : ∀ (b : Fin 5) (l' rest : List (Fin 5)),
+      sweepMark5.step ⟨q2, b :: l', dB, rest⟩ = ⟨qL, l', b, w :: rest⟩)
+    (P : List (Fin 5)) (hP : ∀ a ∈ P, a = dT ∨ a = dF) (hPne : P ≠ [])
+    (Zp : List (Fin 5)) (hZp : ∀ a ∈ Zp, a = dB) (hlen : Zp.length = P.length)
+    (t : Fin 5) (ht : t = dC) (Tr : List (Fin 5)) (hTr : ∀ a ∈ Tr, a = dC)
+    (Zr tl : List (Fin 5)) :
+    sweepMark5.run (4 * P.length + 2 * (Tr.length + 1) + 8)
+      ⟨qScan, [], dB,
+        P ++ (dC :: ((t :: Tr) ++ (dS :: (Zp ++ (bb :: (Zr ++ (dS :: tl)))))))⟩
+      = ⟨qScan, [], dB,
+        (P ++ [w]) ++ ((t :: Tr) ++ (dS :: ((Zp ++ (dB :: (Zr ++ (dS :: tl)))))))⟩ := by
+  have hrv : P.reverse ≠ [] := by
+    intro h; rw [List.reverse_eq_nil_iff] at h; exact hPne h
+  obtain ⟨pl, Prest, hPrest⟩ : ∃ pl Prest, P.reverse = pl :: Prest := by
+    cases h : P.reverse with
+    | nil => exact absurd h hrv
+    | cons pl Prest => exact ⟨pl, Prest, rfl⟩
+  have hP_rev : (pl :: Prest).reverse = P := by rw [← hPrest, List.reverse_reverse]
+  have hpl : pl = dT ∨ pl = dF := by
+    refine hP pl ?_
+    rw [← List.mem_reverse, hPrest]
+    exact List.mem_cons_self
+  have hPrest_all : ∀ a ∈ Prest, a = dT ∨ a = dF := by
+    intro a ha
+    refine hP a ?_
+    rw [← List.mem_reverse, hPrest]
+    exact List.mem_cons_of_mem pl ha
+  have hPrlen : Prest.length + 1 = P.length := by
+    have h2 : (pl :: Prest).length = P.reverse.length := by rw [hPrest]
+    simp only [List.length_cons] at h2
+    rw [List.length_reverse] at h2
+    omega
+  have hZlen : 1 ≤ Zp.length := by omega
+  obtain ⟨z, Zs, hZpe⟩ : ∃ z Zs, Zp = z :: Zs := by
+    cases h : Zp with
+    | nil => rw [h] at hZlen; exact absurd hZlen (by simp)
+    | cons z Zs => exact ⟨z, Zs, rfl⟩
+  have hz : z = dB := by
+    refine hZp z ?_
+    rw [hZpe]; exact List.mem_cons_self
+  have hZs : ∀ a ∈ Zs, a = dB := by
+    intro a ha
+    refine hZp a ?_
+    rw [hZpe]; exact List.mem_cons_of_mem z ha
+  have hZslen : Zs.length + 1 = Zp.length := by rw [hZpe]; simp
+  have hZw : List.replicate Zp.length dB = Zp := (eq_replicate_of_all dB Zp hZp).symm
+  have hTrw : List.replicate Tr.length dC = Tr := (eq_replicate_of_all dC Tr hTr).symm
+  clear hTrw
+  have step1 : sweepMark5.run (P.length + 1)
+      ⟨qScan, [], dB, P ++ (dC :: ((t :: Tr) ++ (dS :: (Zp ++ (bb :: (Zr ++ (dS :: tl)))))))⟩
+      = ⟨qScan, P.reverse ++ [dB], dC, (t :: Tr) ++ (dS :: (Zp ++ (bb :: (Zr ++ (dS :: tl)))))⟩ :=
+    run_scan_dB P hP [] dC ((t :: Tr) ++ (dS :: (Zp ++ (bb :: (Zr ++ (dS :: tl))))))
+  have step2 : sweepMark5.run 1
+      ⟨qScan, P.reverse ++ [dB], dC, (t :: Tr) ++ (dS :: (Zp ++ (bb :: (Zr ++ (dS :: tl)))))⟩
+      = ⟨qGo1, dB :: (P.reverse ++ [dB]), t,
+          Tr ++ (dS :: (Zp ++ (bb :: (Zr ++ (dS :: tl)))))⟩ := by
+    rw [run_one5]
+    simp only [List.cons_append]
+    rw [step_scan_C]
+  have step3 : sweepMark5.run (Tr.length + 2)
+      ⟨qGo1, dB :: (P.reverse ++ [dB]), t,
+        Tr ++ (dS :: (Zp ++ (bb :: (Zr ++ (dS :: tl)))))⟩
+      = ⟨qGo2, dS :: (List.replicate Tr.length dC ++ (dC :: (dB :: (P.reverse ++ [dB])))),
+          z, Zs ++ (bb :: (Zr ++ (dS :: tl)))⟩ := by
+    rw [hZpe, List.cons_append, ht]
+    exact run_go1_cons Tr hTr (dB :: (P.reverse ++ [dB])) z (Zs ++ (bb :: (Zr ++ (dS :: tl))))
+  have step4 : sweepMark5.run (Zs.length + 2)
+      ⟨qGo2, dS :: (List.replicate Tr.length dC ++ (dC :: (dB :: (P.reverse ++ [dB])))),
+        z, Zs ++ (bb :: (Zr ++ (dS :: tl)))⟩
+      = ⟨q1, dB :: (List.replicate Zs.length dB ++
+          (dS :: (List.replicate Tr.length dC ++ (dC :: (dB :: (P.reverse ++ [dB])))))),
+        dB, Zr ++ (dS :: tl)⟩ := by
+    rw [hz]
+    exact run_go2_gen q1 bb step_go2_blank hEat Zs hZs
+      (dS :: (List.replicate Tr.length dC ++ (dC :: (dB :: (P.reverse ++ [dB])))))
+      (Zr ++ (dS :: tl))
+  have step5 : sweepMark5.run (Zp.length + 2)
+      ⟨q1, dB :: (List.replicate Zs.length dB ++
+          (dS :: (List.replicate Tr.length dC ++ (dC :: (dB :: (P.reverse ++ [dB])))))),
+        dB, Zr ++ (dS :: tl)⟩
+      = ⟨q2, List.replicate Tr.length dC ++ (dB :: (P.reverse ++ [dB])), dC,
+        dS :: (List.replicate Zp.length dB ++ (dB :: (Zr ++ (dS :: tl))))⟩ := by
+    have hL : dB :: (List.replicate Zs.length dB ++
+        (dS :: (List.replicate Tr.length dC ++ (dC :: (dB :: (P.reverse ++ [dB]))))))
+        = List.replicate Zp.length dB ++
+          (dS :: (dC :: (List.replicate Tr.length dC ++ (dB :: (P.reverse ++ [dB]))))) := by
+      rw [cons_replicate_shift, hZslen, replicate_rot]
+    rw [hL]
+    have hh := run_ct1_gen q1 q2 hC1B hC1S Zp hZp dC
+      (List.replicate Tr.length dC ++ (dB :: (P.reverse ++ [dB]))) (Zr ++ (dS :: tl))
+    simpa [hZw] using hh
+  have step6 : sweepMark5.run (Tr.length + 2)
+      ⟨q2, List.replicate Tr.length dC ++ (dB :: (P.reverse ++ [dB])), dC,
+        dS :: (List.replicate Zp.length dB ++ (dB :: (Zr ++ (dS :: tl))))⟩
+      = ⟨qL, Prest ++ [dB], pl, w :: (List.replicate (Tr.length + 1) dC ++
+          (dS :: (List.replicate Zp.length dB ++ (dB :: (Zr ++ (dS :: tl))))))⟩ := by
+    rw [hPrest, List.cons_append]
+    have hh := run_ct2_gen q2 w hC2C hC2B (List.replicate Tr.length dC)
+      (fun a ha => (List.mem_replicate.mp ha).2) pl (Prest ++ [dB])
+      (dS :: (List.replicate Zp.length dB ++ (dB :: (Zr ++ (dS :: tl)))))
+    simpa [List.length_replicate] using hh
+  have step7 : sweepMark5.run (Prest.length + 2)
+      ⟨qL, Prest ++ [dB], pl, w :: (List.replicate (Tr.length + 1) dC ++
+          (dS :: (List.replicate Zp.length dB ++ (dB :: (Zr ++ (dS :: tl))))))⟩
+      = ⟨qScan, [], dB, P ++ (w :: (List.replicate (Tr.length + 1) dC ++
+          (dS :: (List.replicate Zp.length dB ++ (dB :: (Zr ++ (dS :: tl)))))))⟩ := by
+    rw [← hP_rev]
+    exact run_L_gen Prest hPrest_all pl hpl
+      (w :: (List.replicate (Tr.length + 1) dC ++
+        (dS :: (List.replicate Zp.length dB ++ (dB :: (Zr ++ (dS :: tl)))))))
+  have hTr_t : ∀ a ∈ Tr, a = t := by
+    intro a ha; rw [hTr a ha]; exact ht.symm
+  have hTrwt : List.replicate Tr.length t = Tr := (eq_replicate_of_all t Tr hTr_t).symm
+  have hA : List.replicate (Tr.length + 1) dC = t :: Tr := by
+    rw [List.replicate_succ, ← ht, hTrwt]
+  rw [show 4 * P.length + 2 * (Tr.length + 1) + 8
+      = (P.length + 1) + (1 + ((Tr.length + 2) + ((Zs.length + 2) + ((Zp.length + 2)
+        + ((Tr.length + 2) + (Prest.length + 2)))))) by omega]
+  rw [TM.run_add sweepMark5 (P.length + 1) (1 + ((Tr.length + 2) + ((Zs.length + 2) + ((Zp.length + 2) + ((Tr.length + 2) + (Prest.length + 2))))))]
+  rw [step1]
+  rw [TM.run_add sweepMark5 1 ((Tr.length + 2) + ((Zs.length + 2) + ((Zp.length + 2) + ((Tr.length + 2) + (Prest.length + 2)))))]
+  rw [step2]
+  rw [TM.run_add sweepMark5 (Tr.length + 2) ((Zs.length + 2) + ((Zp.length + 2) + ((Tr.length + 2) + (Prest.length + 2))))]
+  rw [step3]
+  rw [TM.run_add sweepMark5 (Zs.length + 2) ((Zp.length + 2) + ((Tr.length + 2) + (Prest.length + 2)))]
+  rw [step4]
+  rw [TM.run_add sweepMark5 (Zp.length + 2) ((Tr.length + 2) + (Prest.length + 2))]
+  rw [step5]
+  rw [TM.run_add sweepMark5 (Tr.length + 2) (Prest.length + 2)]
+  rw [step6]
+  rw [step7]
+  have hfin : P ++ (w :: (List.replicate (Tr.length + 1) dC ++
+      (dS :: (List.replicate Zp.length dB ++ (dB :: (Zr ++ (dS :: tl)))))))
+      = (P ++ [w]) ++ ((t :: Tr) ++ (dS :: ((Zp ++ (dB :: (Zr ++ (dS :: tl))))))) := by
+    rw [hA, hZw, List.append_assoc, List.singleton_append]
+  rw [hfin]
+
+/-- `dT` 分支：整轮。 -/
+theorem round5_step_T (P : List (Fin 5)) (hP : ∀ a ∈ P, a = dT ∨ a = dF) (hPne : P ≠ [])
+    (Zp : List (Fin 5)) (hZp : ∀ a ∈ Zp, a = dB) (hlen : Zp.length = P.length)
+    (t : Fin 5) (ht : t = dC) (Tr : List (Fin 5)) (hTr : ∀ a ∈ Tr, a = dC)
+    (Zr tl : List (Fin 5)) :
+    sweepMark5.run (4 * P.length + 2 * (Tr.length + 1) + 8)
+      ⟨qScan, [], dB,
+        P ++ (dC :: ((t :: Tr) ++ (dS :: (Zp ++ (dT :: (Zr ++ (dS :: tl)))))))⟩
+      = ⟨qScan, [], dB,
+        (P ++ [dT]) ++ ((t :: Tr) ++ (dS :: ((Zp ++ (dB :: (Zr ++ (dS :: tl)))))))⟩ :=
+  round5_step_gen dT qCt1 qCt2 dT step_go2_T step_ct1_blank_cons step_ct1_S
+    step_ct2_C step_ct2_blank_cons P hP hPne Zp hZp hlen t ht Tr hTr Zr tl
+
+/-- `dF` 分支：整轮。 -/
+theorem round5_step_F (P : List (Fin 5)) (hP : ∀ a ∈ P, a = dT ∨ a = dF) (hPne : P ≠ [])
+    (Zp : List (Fin 5)) (hZp : ∀ a ∈ Zp, a = dB) (hlen : Zp.length = P.length)
+    (t : Fin 5) (ht : t = dC) (Tr : List (Fin 5)) (hTr : ∀ a ∈ Tr, a = dC)
+    (Zr tl : List (Fin 5)) :
+    sweepMark5.run (4 * P.length + 2 * (Tr.length + 1) + 8)
+      ⟨qScan, [], dB,
+        P ++ (dC :: ((t :: Tr) ++ (dS :: (Zp ++ (dF :: (Zr ++ (dS :: tl)))))))⟩
+      = ⟨qScan, [], dB,
+        (P ++ [dF]) ++ ((t :: Tr) ++ (dS :: ((Zp ++ (dB :: (Zr ++ (dS :: tl)))))))⟩ :=
+  round5_step_gen dF qCf1 qCf2 dF step_go2_F step_cf1_blank_cons step_cf1_S
+    step_cf2_C step_cf2_blank_cons P hP hPne Zp hZp hlen t ht Tr hTr Zr tl
+
+/-! ## 6. 公理审计 -/
+
+#print axioms round5_step_T
+#print axioms round5_step_F
+#print axioms run_L_gen
+#print axioms run_ct2_cons_T
+
 end DecodeMark5
 end PvsNP
