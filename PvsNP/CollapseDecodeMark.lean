@@ -296,5 +296,145 @@ theorem run_back2 (m : ℕ) (rest : List (Fin 4)) :
       = sweepMarkTM.step ⟨qBack2, [dBlank], d1, List.replicate m d1 ++ rest⟩ from rfl]
   rw [step_back2_one_cons, List.replicate_succ, List.cons_append]
 
+/-! ## 4. 整轮周期与 `O(|w|²)` 预算 -/
+
+/-- 六段拼接的通用骨架：整轮 = ①标记+转向 ②回位 ③跨端 ④复原 ⑤回位 ⑥跨端。 -/
+theorem sweep_round_aux (m : ℕ) (L : List (Fin 4)) (rest : List (Fin 4))
+    (hl : L = [] ∨ L = [dBlank]) :
+    sweepMarkTM.run ((((m + 2) + (m + 1)) + 1) + (m + 2) + (m + 1) + 1)
+      ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩
+      = ⟨qScan, [dBlank], d1, List.replicate m d1 ++ d0 :: rest⟩ := by
+  have t1 : sweepMarkTM.run (m + 2) ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩
+      = ⟨qBack1, List.replicate m dMark ++ L, dMark, d0 :: rest⟩ :=
+    run_mark_full m L rest
+  have t2 : sweepMarkTM.run (m + 1)
+      ⟨qBack1, List.replicate m dMark ++ L, dMark, d0 :: rest⟩
+      = ⟨qBack1, [], dBlank, List.replicate (m + 1) dMark ++ d0 :: rest⟩ :=
+    run_back1 m L (d0 :: rest) hl
+  have t3 : sweepMarkTM.run 1 ⟨qBack1, [], dBlank, List.replicate (m + 1) dMark ++ d0 :: rest⟩
+      = ⟨qUnmark, [dBlank], dMark, List.replicate m dMark ++ d0 :: rest⟩ := by
+    show sweepMarkTM.step ⟨qBack1, [], dBlank, List.replicate (m + 1) dMark ++ d0 :: rest⟩ = _
+    exact step_back1_blank dMark (List.replicate m dMark ++ d0 :: rest)
+  have t4 : sweepMarkTM.run (m + 2)
+      ⟨qUnmark, [dBlank], dMark, List.replicate m dMark ++ d0 :: rest⟩
+      = ⟨qBack2, List.replicate m d1 ++ [dBlank], d1, d0 :: rest⟩ :=
+    run_unmark m [dBlank] rest
+  have t5 : sweepMarkTM.run (m + 1)
+      ⟨qBack2, List.replicate m d1 ++ [dBlank], d1, d0 :: rest⟩
+      = ⟨qBack2, [], dBlank, List.replicate (m + 1) d1 ++ d0 :: rest⟩ :=
+    run_back2 m (d0 :: rest)
+  have t6 : sweepMarkTM.run 1
+      ⟨qBack2, [], dBlank, List.replicate (m + 1) d1 ++ d0 :: rest⟩
+      = ⟨qScan, [dBlank], d1, List.replicate m d1 ++ d0 :: rest⟩ := by
+    show sweepMarkTM.step ⟨qBack2, [], dBlank, List.replicate (m + 1) d1 ++ d0 :: rest⟩ = _
+    exact step_back2_blank d1 (List.replicate m d1 ++ d0 :: rest)
+  have g1 : sweepMarkTM.run ((m + 2) + (m + 1)) ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩
+      = ⟨qBack1, [], dBlank, List.replicate (m + 1) dMark ++ d0 :: rest⟩ := by
+    rw [TM.run_add sweepMarkTM (m + 2) (m + 1) ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩, t1]
+    exact t2
+  have g2 : sweepMarkTM.run (((m + 2) + (m + 1)) + 1)
+      ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩
+      = ⟨qUnmark, [dBlank], dMark, List.replicate m dMark ++ d0 :: rest⟩ := by
+    rw [TM.run_add sweepMarkTM ((m + 2) + (m + 1)) 1
+      ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩, g1]
+    exact t3
+  have g3 : sweepMarkTM.run ((((m + 2) + (m + 1)) + 1) + (m + 2))
+      ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩
+      = ⟨qBack2, List.replicate m d1 ++ [dBlank], d1, d0 :: rest⟩ := by
+    rw [TM.run_add sweepMarkTM (((m + 2) + (m + 1)) + 1) (m + 2)
+      ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩, g2]
+    exact t4
+  have g4 : sweepMarkTM.run (((((m + 2) + (m + 1)) + 1) + (m + 2)) + (m + 1))
+      ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩
+      = ⟨qBack2, [], dBlank, List.replicate (m + 1) d1 ++ d0 :: rest⟩ := by
+    rw [TM.run_add sweepMarkTM ((((m + 2) + (m + 1)) + 1) + (m + 2)) (m + 1)
+      ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩, g3]
+    exact t5
+  rw [TM.run_add sweepMarkTM (((((m + 2) + (m + 1)) + 1) + (m + 2)) + (m + 1)) 1
+    ⟨qScan, L, d1, List.replicate m d1 ++ d0 :: rest⟩, g4]
+  exact t6
+
+/-- **整轮（启动版）**：左带空 ⇒ `4m+8` 步后左端多一格 blank。 -/
+theorem sweep_round_init (m : ℕ) (rest : List (Fin 4)) :
+    sweepMarkTM.run (4 * m + 8) ⟨qScan, [], d1, List.replicate m d1 ++ d0 :: rest⟩
+      = ⟨qScan, [dBlank], d1, List.replicate m d1 ++ d0 :: rest⟩ := by
+  rw [show 4 * m + 8 = ((((m + 2) + (m + 1)) + 1) + (m + 2) + (m + 1)) + 1 by omega]
+  exact sweep_round_aux m [] rest (Or.inl rfl)
+
+/-- **整轮周期**：从「左端 blank」态起跑，`4m+8` 步**逐字**回到同一构形。 -/
+theorem sweep_round_blank (m : ℕ) (rest : List (Fin 4)) :
+    sweepMarkTM.run (4 * m + 8) ⟨qScan, [dBlank], d1, List.replicate m d1 ++ d0 :: rest⟩
+      = ⟨qScan, [dBlank], d1, List.replicate m d1 ++ d0 :: rest⟩ := by
+  have h := sweep_round_aux m [dBlank] rest (Or.inr rfl)
+  rw [show ((((m + 2) + (m + 1)) + 1) + (m + 2) + (m + 1)) + 1 = 4 * m + 8 by omega] at h
+  exact h
+
+/-- **周期迭代**：`s` 步不动 ⇒ `k` 轮 `k*s` 步不动。 -/
+theorem run_cycle (s : ℕ) (c : Cfg (Fin 6) (Fin 4)) (h : sweepMarkTM.run s c = c) (k : ℕ) :
+    sweepMarkTM.run (k * s) c = c := by
+  induction k with
+  | zero => rw [Nat.zero_mul]; rfl
+  | succ k ih =>
+    rw [Nat.succ_mul, TM.run_add sweepMarkTM (k * s) s c, ih]
+    exact h
+
+/-- `init` 的显式形式。 -/
+theorem init_eq (m : ℕ) (t : List Bool) :
+    TM.init sweepMarkTM (List.replicate (m + 1) true ++ false :: t)
+      = ⟨qScan, [], d1, List.replicate m d1 ++ d0 :: List.map dIn t⟩ := by
+  have hne : List.replicate (m + 1) true ++ false :: t
+      = true :: (List.replicate m true ++ false :: t) := by
+    rw [List.replicate_succ, List.cons_append]
+  rw [hne]
+  simp [TM.init, sweepMarkTM, dIn, d0, d1, List.map_replicate, List.map_append]
+
+/-- **`decodeMarkTM_run`（步数版）**：`m+2` 轮整扫，步数 `(m+2)(4m+8) = 4(m+2)²`（`O(|w|²)`），
+    终态左端 blank、带形为 `1^m 0 t`。**不含**字段切分语义（见 NOTES 卡点）。 -/
+theorem decodeMarkTM_run (m : ℕ) (t : List Bool) :
+    sweepMarkTM.run ((m + 2) * (4 * m + 8))
+      (TM.init sweepMarkTM (List.replicate (m + 1) true ++ false :: t))
+      = ⟨qScan, [dBlank], d1, List.replicate m d1 ++ d0 :: List.map dIn t⟩ := by
+  rw [init_eq m t]
+  rw [show (m + 2) * (4 * m + 8) = (4 * m + 8) + (m + 1) * (4 * m + 8) by ring]
+  rw [TM.run_add sweepMarkTM (4 * m + 8) ((m + 1) * (4 * m + 8))
+    ⟨qScan, [], d1, List.replicate m d1 ++ d0 :: List.map dIn t⟩]
+  rw [sweep_round_init m (List.map dIn t)]
+  exact run_cycle (4 * m + 8) ⟨qScan, [dBlank], d1, List.replicate m d1 ++ d0 :: List.map dIn t⟩
+    (sweep_round_blank m (List.map dIn t)) (m + 1)
+
+/-- **显式二次界**：`(m+2)(4m+8) ≤ 4·(|w|+2)²`，`w = 1^(m+1) 0 t`。 -/
+theorem decodeMarkTM_run_budget (m : ℕ) (t : List Bool) :
+    (m + 2) * (4 * m + 8)
+      ≤ 4 * ((List.replicate (m + 1) true ++ false :: t).length + 2) ^ 2 := by
+  have hlen : (List.replicate (m + 1) true ++ false :: t).length = (m + 1) + 1 + t.length := by
+    simp only [List.length_append, List.length_replicate, List.length_cons]
+    omega
+  have h1 : (m + 2) * (4 * m + 8) = 4 * (m + 2) ^ 2 := by ring
+  have h2 : (m + 2) ≤ (List.replicate (m + 1) true ++ false :: t).length + 2 := by
+    rw [hlen]; omega
+  have h3 : (m + 2) ^ 2 ≤ ((List.replicate (m + 1) true ++ false :: t).length + 2) ^ 2 :=
+    Nat.pow_le_pow_left h2 2
+  calc (m + 2) * (4 * m + 8) = 4 * (m + 2) ^ 2 := h1
+    _ ≤ 4 * ((List.replicate (m + 1) true ++ false :: t).length + 2) ^ 2 :=
+        Nat.mul_le_mul_left 4 h3
+
+/-! ## 5. 不停机（`Station.safe` 同款三字段的喂料） -/
+
+theorem qScan_ne_qAcc : qScan ≠ qAcc := by decide
+theorem qScan_ne_qRej : qScan ≠ qRej := by decide
+theorem qAcc_ne_qRej : qAcc ≠ qRej := by decide
+
+/-- 扫相构形**未停机**（`Station.safe` 的「哨兵外不停机」形态）。 -/
+theorem sweep_notHalted_scan (l : List (Fin 4)) (a : Fin 4) (r : List (Fin 4)) :
+    ¬ sweepMarkTM.halted ⟨qScan, l, a, r⟩ := by
+  simp [TM.halted, sweepMarkTM, qScan_ne_qAcc, qScan_ne_qRej]
+
+/-! ## 6. 公理审计 -/
+
+#print axioms sweep_round_blank
+#print axioms decodeMarkTM_run
+#print axioms decodeMarkTM_run_budget
+#print axioms sweep_notHalted_scan
+
 end DecodeMark
 end PvsNP
