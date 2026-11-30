@@ -150,6 +150,57 @@ theorem exists_accepting_decider :
       acceptsInSpace s.M z (z.length + 1) = true :=
   ⟨⟨2, 1, acceptAllTM, 0⟩, acceptAllTM_accepts⟩
 
+/-! ## §5 条件 2 的前提也非空：一台从不接受的判定机 -/
+
+/-- 常拒绝机：`start = 0`、`accept = 1`，转移恒 `stay`，状态永远是 `0` ⇒ 永不到 `accept`。 -/
+private def rejectAllTM : TM (Fin 2) (Fin 1) :=
+  { start := 0, accept := 1, reject := 1, blank := 0
+    inp := fun _ => 0
+    δ := fun _ _ => (0, 0, Dir.stay) }
+
+/-- `rejectAllTM` 跑 `i` 步后状态仍是 `0`（`δ` 恒回 `0`）。 -/
+theorem rejectAllTM_run_state (i : ℕ) (z : List Bool) :
+    (rejectAllTM.run i (rejectAllTM.init z)).state = 0 := by
+  induction i with
+  | zero =>
+    rw [show rejectAllTM.run 0 (rejectAllTM.init z) = rejectAllTM.init z from rfl,
+      TM.init_state]
+    rfl
+  | succ i ih =>
+    have hstep : rejectAllTM.run (Nat.succ i) (rejectAllTM.init z)
+        = rejectAllTM.step (rejectAllTM.run i (rejectAllTM.init z)) := by
+      rw [Nat.succ_eq_add_one, TM.run_add (M := rejectAllTM) i 1]
+      rfl
+    rw [hstep]
+    unfold TM.step
+    by_cases hh : rejectAllTM.halted (rejectAllTM.run i (rejectAllTM.init z))
+    · rw [if_pos hh]; exact ih
+    · rw [if_neg hh]
+      simp only [rejectAllTM, ih]
+      rfl
+
+/-- **`rejectAllTM` 在任意输入、任意预算下都拒绝**（状态恒 `0 ≠ 1 = accept`）。 -/
+theorem rejectAllTM_not_accepts (z : List Bool) (S : ℕ) :
+    acceptsInSpace rejectAllTM z S = false := by
+  unfold acceptsInSpace TM.acceptsInSpaceBound
+  rcases hr : rejectAllTM.runInSpace S (configCount 2 1 S) (rejectAllTM.init z) with _ | d
+  · rfl
+  · simp only []
+    have hd : d.state = 0 := by
+      obtain ⟨k, -, hk, -⟩ :=
+        runInSpace_some_run rejectAllTM S (configCount 2 1 S) (rejectAllTM.init z) d hr
+      rw [hk]; exact rejectAllTM_run_state k z
+    have hne : ¬ (d.state = rejectAllTM.accept) := by
+      rw [hd]; intro h; simp [rejectAllTM] at h
+    simp only [decide_eq_false_iff_not]
+    exact hne
+
+/-- **条件 2 的前提非空**：存在一台 `SpaceDecider` 对任意 `z, S` 都拒绝。 -/
+theorem exists_rejecting_decider :
+    ∃ s : SpaceDecider, ∀ (z : List Bool) (S : ℕ),
+      acceptsInSpace s.M z S = false :=
+  ⟨⟨2, 1, rejectAllTM, 0⟩, fun z S => rejectAllTM_not_accepts z S⟩
+
 end PvsNP
 
 #print axioms PvsNP.TM.init_state
@@ -159,3 +210,6 @@ end PvsNP
 #print axioms PvsNP.inlineSimSpec_two_le_k
 #print axioms PvsNP.acceptAllTM_accepts
 #print axioms PvsNP.exists_accepting_decider
+#print axioms PvsNP.rejectAllTM_run_state
+#print axioms PvsNP.rejectAllTM_not_accepts
+#print axioms PvsNP.exists_rejecting_decider
