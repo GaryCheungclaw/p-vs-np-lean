@@ -491,5 +491,421 @@ theorem mv_prologue (a b : ℕ) (ha : 1 ≤ a) :
       TM.run_add, hs0, TM.run_add, hs1, TM.run_add, hs3,
       TM.run_add, hs4, TM.run_add, hs5, hs6]
 
+/-! ## 3. 抄段（copy phase）：`state 14 → 8`，把已耗 `i` 格、余 `n` 格的 b 段各抄一份进积区
+
+约定：`i` = 已抄进的 b 段格数（左端已写成 `none`），`n` = 头右侧还没抄的 `1` 格数，
+`P` = 积区已有格数。每轮：吃一格（写 `none`）→ 把余下的 `1` 段数一遍 → 走过闸 →
+在积区右端写一格 `1` → 左行回分隔 `Z`。
+-/
+
+/-- `state 8`（头在分隔 `Z`）：左一步进 `state 9`。 -/
+theorem mv_s8 (h : Option Bool) (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(8 : Fin Kmv), h :: L, zz, R⟩ = ⟨(9 : Fin Kmv), L, h, zz :: R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 9`（`j = 0`：头直接在 `1` 令牌上）：一步进 `state 10`。 -/
+theorem mv_s9o (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(9 : Fin Kmv), L, oo, R⟩ = ⟨(10 : Fin Kmv), L, oo, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM_δ9_ne (by decide : (oo : Option Bool) ≠ none), mvTM, TM.move]
+
+/-- `state 9` 左行扫已耗标记 `none`（`j ≥ 1` 个）到最近 `1` 令牌：`j + 1` 步。 -/
+theorem mv_w9 (j : ℕ) (hj : 1 ≤ j) (L' R : List (Option Bool)) :
+    mvTM.run (j + 1) ⟨(9 : Fin Kmv), List.replicate (j - 1) none ++ oo :: L', none, R⟩
+      = ⟨(10 : Fin Kmv), L', oo, List.replicate j none ++ R⟩ := by
+  have h := run_walkL (M := mvTM) (9 : Fin Kmv) (10 : Fin Kmv) none
+    (by decide) (by decide) mvTM_δ9_none (fun g hg => mvTM_δ9_ne hg) (j - 1) L' oo R (by decide)
+  rw [show j - 1 + 2 = j + 1 by omega, show j - 1 + 1 = j by omega] at h
+  exact h
+
+/-- `state 10`：左一步（走到左邻格），进 `state 11`。 -/
+theorem mv_s10 (h : Option Bool) (L' : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(10 : Fin Kmv), h :: L', oo, R⟩ = ⟨(11 : Fin Kmv), L', h, oo :: R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 11`（左邻还是 `1`）：右一步回到最右令牌，进 `state 12`。 -/
+theorem mv_s11 (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(11 : Fin Kmv), L, oo, h :: t⟩ = ⟨(12 : Fin Kmv), oo :: L, h, t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 12`：吃掉这个 `1` 令牌（写 `none`，右一步）。 -/
+theorem mv_s12 (L : List (Option Bool)) (h' : Option Bool) (t' : List (Option Bool)) :
+    mvTM.run 1 ⟨(12 : Fin Kmv), L, oo, h' :: t'⟩ = ⟨(2 : Fin Kmv), none :: L, h', t'⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 2`（`j = 0`：头已在分隔 `Z` 上）：一步进 `state 14`。 -/
+theorem mv_s2z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(2 : Fin Kmv), L, zz, R⟩ = ⟨(14 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 2` 右行扫已耗标记 `none`（`j ≥ 1` 个）到分隔 `Z`：`j + 1` 步。 -/
+theorem mv_w2 (j : ℕ) (hj : 1 ≤ j) (L R : List (Option Bool)) :
+    mvTM.run (j + 1) ⟨(2 : Fin Kmv), L, none, List.replicate (j - 1) none ++ zz :: R⟩
+      = ⟨(14 : Fin Kmv), List.replicate j none ++ L, zz, R⟩ := by
+  have h := run_walkR (M := mvTM) (2 : Fin Kmv) (14 : Fin Kmv) none
+    (by decide) (by decide) mvTM_δ2_none (fun g hg => mvTM_δ2_ne hg) (j - 1) L zz R (by decide)
+  rw [show j - 1 + 2 = j + 1 by omega, show j - 1 + 1 = j by omega] at h
+  exact h
+
+/-- `state 14`（头在分隔 `Z`）：右一步进 `state 15`。 -/
+theorem mv_s14 (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(14 : Fin Kmv), L, zz, h :: t⟩ = ⟨(15 : Fin Kmv), zz :: L, h, t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 15`（无已耗标记，头直接在 `1` 上）：一步进 `state 16`。 -/
+theorem mv_s15o (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(15 : Fin Kmv), L, oo, h :: t⟩ = ⟨(16 : Fin Kmv), L, oo, h :: t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 15` 右行扫已耗标记 `none`（`i` 个）到 `1`：`i + 2` 步。 -/
+theorem mv_w15 (i : ℕ) (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run (i + 2) ⟨(15 : Fin Kmv), L, none, List.replicate i none ++ oo :: R⟩
+      = ⟨(16 : Fin Kmv), List.replicate (i + 1) none ++ L, oo, R⟩ :=
+  run_walkR (M := mvTM) (15 : Fin Kmv) (16 : Fin Kmv) none
+    (by decide) (by decide) mvTM_δ15_none (fun g hg => mvTM_δ15_ne hg) i L oo R (by decide)
+
+/-- `state 16`：吃一格 b 段（写 `none`，右一步）进 `state 17`。 -/
+theorem mv_s16 (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(16 : Fin Kmv), L, oo, h :: t⟩ = ⟨(17 : Fin Kmv), none :: L, h, t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 17` 右行扫余下 `1`（`i` 个）到闸 `Z`：`i + 2` 步。 -/
+theorem mv_w17 (i : ℕ) (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run (i + 2) ⟨(17 : Fin Kmv), L, oo, List.replicate i oo ++ zz :: R⟩
+      = ⟨(18 : Fin Kmv), List.replicate (i + 1) oo ++ L, zz, R⟩ :=
+  run_walkR (M := mvTM) (17 : Fin Kmv) (18 : Fin Kmv) oo
+    (by decide) (by decide) mvTM_δ17_oo (fun g hg => mvTM_δ17_ne hg) i L zz R (by decide)
+
+/-- `state 17`（余下 `1` 已为 `0`，头已在闸 `Z` 上）：一步进 `state 18`。 -/
+theorem mv_s17z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(17 : Fin Kmv), L, zz, R⟩ = ⟨(18 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM_δ17_ne (by decide : (zz : Option Bool) ≠ oo), mvTM, TM.move]
+
+/-- `state 18`（跨闸）：右一步进 `state 19`。 -/
+theorem mv_s18 (L : List (Option Bool)) (h : Option Bool) (t : List (Option Bool)) :
+    mvTM.run 1 ⟨(18 : Fin Kmv), L, zz, h :: t⟩ = ⟨(19 : Fin Kmv), zz :: L, h, t⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 18`（`P = 0`：右带为空）：右一步进 `state 19`（头落空白 `none`）。 -/
+theorem mv_s18z (L : List (Option Bool)) :
+    mvTM.run 1 ⟨(18 : Fin Kmv), L, zz, []⟩ = ⟨(19 : Fin Kmv), zz :: L, none, []⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 19`（`P ≥ 1` 格积区）：右行到空白、写一格 `1`，`P + 2` 步进 `state 21`。 -/
+theorem mv_p19 (P : ℕ) (hP : 1 ≤ P) (L : List (Option Bool)) :
+    mvTM.run (P + 2) ⟨(19 : Fin Kmv), L, oo, List.replicate (P - 1) oo ++ [none]⟩
+      = ⟨(21 : Fin Kmv), List.replicate P oo ++ L, oo, []⟩ := by
+  obtain ⟨P', rfl⟩ : ∃ P', P = P' + 1 := ⟨P - 1, by omega⟩
+  have h1 : mvTM.run (P' + 2) ⟨(19 : Fin Kmv), L, oo, List.replicate P' oo ++ [none]⟩
+      = ⟨(20 : Fin Kmv), List.replicate (P' + 1) oo ++ L, none, []⟩ := by
+    have h := run_walkR (M := mvTM) (19 : Fin Kmv) (20 : Fin Kmv) oo
+      (by decide) (by decide) mvTM_δ19_oo (fun g hg => mvTM_δ19_ne hg) P' L none [] (by decide)
+    simpa using h
+  have h2 : mvTM.run 1 ⟨(20 : Fin Kmv), List.replicate (P' + 1) oo ++ L, none, []⟩
+      = ⟨(21 : Fin Kmv), List.replicate (P' + 1) oo ++ L, oo, []⟩ := by
+    rw [run_one]
+    simp [TM.step, TM.halted, mvTM, TM.move]
+  have hgoal : List.replicate (P' + 1 - 1) oo = List.replicate P' oo := by
+    rw [show P' + 1 - 1 = P' by omega]
+  rw [show P' + 1 + 2 = (P' + 2) + 1 by omega, hgoal, TM.run_add, h1, h2]
+
+/-- `state 19`（`P = 0`）：两步（直落空白并写一格 `1`）进 `state 21`。 -/
+theorem mv_p19z (L : List (Option Bool)) :
+    mvTM.run 2 ⟨(19 : Fin Kmv), L, none, []⟩ = ⟨(21 : Fin Kmv), L, oo, []⟩ := by
+  have h1 : mvTM.run 1 ⟨(19 : Fin Kmv), L, none, []⟩ = ⟨(20 : Fin Kmv), L, none, []⟩ := by
+    rw [run_one]
+    simp [TM.step, TM.halted, mvTM_δ19_ne (by decide : (none : Option Bool) ≠ oo), mvTM, TM.move]
+  have h2 : mvTM.run 1 ⟨(20 : Fin Kmv), L, none, []⟩ = ⟨(21 : Fin Kmv), L, oo, []⟩ := by
+    rw [run_one]
+    simp [TM.step, TM.halted, mvTM, TM.move]
+  rw [show 2 = 1 + 1 by norm_num, TM.run_add, h1, h2]
+
+/-- `state 19` 右行走到积区尽头（列表到头、空白隐含）：`C + 1` 步，头落空白。 -/
+theorem mv_w19 (C : ℕ) (L : List (Option Bool)) :
+    mvTM.run (C + 1) ⟨(19 : Fin Kmv), L, oo, List.replicate C oo⟩
+      = ⟨(19 : Fin Kmv), List.replicate (C + 1) oo ++ L, none, []⟩ := by
+  induction C generalizing L with
+  | zero =>
+    have h1 : mvTM.run 1 ⟨(19 : Fin Kmv), L, oo, ([] : List (Option Bool))⟩
+        = ⟨(19 : Fin Kmv), oo :: L, none, []⟩ := by
+      rw [run_one]
+      simp [TM.step, TM.halted, mvTM, TM.move]
+    rw [List.replicate_zero, show 0 + 1 = 1 by omega, h1]
+    simp [List.replicate_one]
+  | succ n ih =>
+    have h1 : mvTM.run 1 ⟨(19 : Fin Kmv), L, oo, List.replicate (n + 1) oo⟩
+        = ⟨(19 : Fin Kmv), oo :: L, oo, List.replicate n oo⟩ := by
+      rw [run_one]
+      simp [TM.step, TM.halted, mvTM, TM.move, List.replicate_succ]
+    rw [show n + 1 + 1 = 1 + (n + 1) by omega, TM.run_add, h1, ih (oo :: L)]
+    simp [List.replicate_add, List.replicate_one, List.append_assoc,
+      Nat.add_comm, Nat.add_assoc, Nat.add_left_comm]
+
+/-- `state 21` 左行扫积区 `1`（`i` 个）到闸 `Z`：`i + 2` 步进 `state 22`。 -/
+theorem mv_w21 (i : ℕ) (L' : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run (i + 2) ⟨(21 : Fin Kmv), List.replicate i oo ++ zz :: L', oo, R⟩
+      = ⟨(22 : Fin Kmv), L', zz, List.replicate (i + 1) oo ++ R⟩ :=
+  run_walkL (M := mvTM) (21 : Fin Kmv) (22 : Fin Kmv) oo
+    (by decide) (by decide) mvTM_δ21_oo (fun g hg => mvTM_δ21_ne hg) i L' zz R (by decide)
+
+/-- `state 22`：左一步（跨过闸）进 `state 23`。 -/
+theorem mv_s22 (h : Option Bool) (L' : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(22 : Fin Kmv), h :: L', zz, R⟩ = ⟨(23 : Fin Kmv), L', h, zz :: R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 23` 左行（逐格，不限符号）到分隔 `Z`：`pre.length + 2` 步进 `state 14`。 -/
+theorem mv_w23 (pre : List (Option Bool)) (hpre : ∀ g ∈ pre, g ≠ zz)
+    (L' R : List (Option Bool)) (h : Option Bool) (hh : h ≠ zz) :
+    mvTM.run (pre.length + 2) ⟨(23 : Fin Kmv), pre ++ zz :: L', h, R⟩
+      = ⟨(14 : Fin Kmv), L', zz, pre.reverse ++ h :: R⟩ :=
+  run_walkLne (M := mvTM) (23 : Fin Kmv) (14 : Fin Kmv) zz
+    (by decide) (by decide) (fun g hg => mvTM_δ23_ne hg) mvTM_δ23_zz pre L' h R hh hpre
+
+/-- `state 24`（b 段已全耗）：左一步进 `state 25`。 -/
+theorem mv_s24 (h : Option Bool) (L' : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(24 : Fin Kmv), h :: L', zz, R⟩ = ⟨(25 : Fin Kmv), L', h, zz :: R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
+/-- `state 25` 左行把已耗标记 `none`（`i` 个）还原成 `1`，到分隔 `Z` 进 `state 8`：`i + 2` 步。 -/
+theorem mv_w25 (i : ℕ) (L' : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run (i + 2) ⟨(25 : Fin Kmv), List.replicate i none ++ zz :: L', none, R⟩
+      = ⟨(8 : Fin Kmv), L', zz, List.replicate (i + 1) oo ++ R⟩ :=
+  run_walkLw (M := mvTM) (25 : Fin Kmv) (8 : Fin Kmv) none oo
+    (by decide) (by decide) mvTM_δ25_none (fun g hg => mvTM_δ25_ne hg) i L' zz R (by decide)
+
+/-- `state 25`（`i = 0`：头已在分隔 `Z` 上）：一步进 `state 8`。 -/
+theorem mv_s25z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(25 : Fin Kmv), L, zz, R⟩ = ⟨(8 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM_δ25_ne (by decide : (zz : Option Bool) ≠ none), mvTM, TM.move]
+
+/-! ### 抄段主循环的步数函数 -/
+
+/-- 抄段循环步数：`i` 已耗、`n` 待耗、`P` 已有积格数。 -/
+def copyLoop : ℕ → ℕ → ℕ → ℕ
+  | i, 0, P => 2 * i + 5
+  | i, n + 1, P => (2 * i + 2 * (n + 1) + 2 * P + 12) + copyLoop (i + 1) n (P + 1)
+
+/-- 整段抄写步数：b 段 `b` 格抄进已有 `P` 格的积区。 -/
+def copyCost : ℕ → ℕ → ℕ
+  | 0, _ => 5
+  | b + 1, P => (2 * b + 2 * P + 12) + copyLoop 1 b (P + 1)
+
+/-! ### 第一轮（还没耗过任何 b 格） -/
+
+/-- 抄段第 1 轮（`i = 0`）：吃第 1 格 b 段并抄一份，`2n + 2P + 12` 步。 -/
+theorem mv_iter_zero (P n : ℕ) (L : List (Option Bool)) :
+    mvTM.run (2 * n + 2 * P + 12)
+      ⟨(14 : Fin Kmv), L, zz, oo :: List.replicate n oo ++ zz :: List.replicate P oo⟩
+      = ⟨(14 : Fin Kmv), L, zz,
+          none :: List.replicate n oo ++ zz :: List.replicate (P + 1) oo⟩ := by
+  rcases n with _ | n'
+  · rcases P with _ | P'
+    · -- n = 0, P = 0
+      have e1 : mvTM.run 1 ⟨(14 : Fin Kmv), L, zz, oo :: zz :: []⟩
+          = ⟨(15 : Fin Kmv), zz :: L, oo, zz :: []⟩ := mv_s14 L oo (zz :: [])
+      have e2 : mvTM.run 1 ⟨(15 : Fin Kmv), zz :: L, oo, zz :: []⟩
+          = ⟨(16 : Fin Kmv), zz :: L, oo, zz :: []⟩ := mv_s15o (zz :: L) zz []
+      have e3 : mvTM.run 1 ⟨(16 : Fin Kmv), zz :: L, oo, zz :: []⟩
+          = ⟨(17 : Fin Kmv), none :: zz :: L, zz, []⟩ := mv_s16 (zz :: L) zz []
+      have e4 : mvTM.run 1 ⟨(17 : Fin Kmv), none :: zz :: L, zz, []⟩
+          = ⟨(18 : Fin Kmv), none :: zz :: L, zz, []⟩ := mv_s17z (none :: zz :: L) []
+      have e5 : mvTM.run 1 ⟨(18 : Fin Kmv), none :: zz :: L, zz, []⟩
+          = ⟨(19 : Fin Kmv), zz :: none :: zz :: L, none, []⟩ := mv_s18z (none :: zz :: L)
+      have e6 : mvTM.run 2 ⟨(19 : Fin Kmv), zz :: none :: zz :: L, none, []⟩
+          = ⟨(21 : Fin Kmv), zz :: none :: zz :: L, oo, []⟩ := mv_p19z (zz :: none :: zz :: L)
+      have e7 : mvTM.run 2 ⟨(21 : Fin Kmv), zz :: none :: zz :: L, oo, []⟩
+          = ⟨(22 : Fin Kmv), none :: zz :: L, zz, [oo]⟩ := by
+        have h := mv_w21 0 (none :: zz :: L) []
+        simpa using h
+      have e8 : mvTM.run 1 ⟨(22 : Fin Kmv), none :: zz :: L, zz, [oo]⟩
+          = ⟨(23 : Fin Kmv), zz :: L, none, zz :: [oo]⟩ := mv_s22 none (zz :: L) [oo]
+      have e9 : mvTM.run 2 ⟨(23 : Fin Kmv), zz :: L, none, zz :: [oo]⟩
+          = ⟨(14 : Fin Kmv), L, zz, none :: zz :: [oo]⟩ := by
+        have h := mv_w23 [] (by simp) L (zz :: [oo]) none (by decide)
+        simpa using h
+      simp only [List.replicate_zero, List.replicate_succ, List.replicate_one, List.cons_append,
+        List.nil_append]
+      rw [show 2 * 0 + 2 * 0 + 12
+          = 1 + (1 + (1 + (1 + (1 + (2 + (2 + (1 + 2))))))) by omega,
+        TM.run_add, e1, TM.run_add, e2, TM.run_add, e3, TM.run_add, e4,
+        TM.run_add, e5, TM.run_add, e6, TM.run_add, e7, TM.run_add, e8, e9]
+    · -- n = 0, P = P'+1
+      have e1 : mvTM.run 1 ⟨(14 : Fin Kmv), L, zz, oo :: zz :: List.replicate (P' + 1) oo⟩
+          = ⟨(15 : Fin Kmv), zz :: L, oo, zz :: List.replicate (P' + 1) oo⟩ :=
+        mv_s14 L oo (zz :: List.replicate (P' + 1) oo)
+      have e2 : mvTM.run 1 ⟨(15 : Fin Kmv), zz :: L, oo, zz :: List.replicate (P' + 1) oo⟩
+          = ⟨(16 : Fin Kmv), zz :: L, oo, zz :: List.replicate (P' + 1) oo⟩ :=
+        mv_s15o (zz :: L) zz (List.replicate (P' + 1) oo)
+      have e3 : mvTM.run 1 ⟨(16 : Fin Kmv), zz :: L, oo, zz :: List.replicate (P' + 1) oo⟩
+          = ⟨(17 : Fin Kmv), none :: zz :: L, zz, List.replicate (P' + 1) oo⟩ :=
+        mv_s16 (zz :: L) zz (List.replicate (P' + 1) oo)
+      have e4 : mvTM.run 1 ⟨(17 : Fin Kmv), none :: zz :: L, zz, List.replicate (P' + 1) oo⟩
+          = ⟨(18 : Fin Kmv), none :: zz :: L, zz, List.replicate (P' + 1) oo⟩ :=
+        mv_s17z (none :: zz :: L) (List.replicate (P' + 1) oo)
+      have e5 : mvTM.run 1 ⟨(18 : Fin Kmv), none :: zz :: L, zz, List.replicate (P' + 1) oo⟩
+          = ⟨(19 : Fin Kmv), zz :: none :: zz :: L, oo, List.replicate P' oo⟩ := by
+        have h := mv_s18 (none :: zz :: L) oo (List.replicate P' oo)
+        simpa [List.replicate_succ] using h
+      have e6 : mvTM.run (P' + 1 + 2)
+          ⟨(19 : Fin Kmv), zz :: none :: zz :: L, oo, List.replicate P' oo⟩
+          = ⟨(21 : Fin Kmv), List.replicate (P' + 1) oo ++ zz :: none :: zz :: L, oo, []⟩ := by
+        rw [show P' + 1 + 2 = (P' + 1) + 2 by omega, TM.run_add,
+          mv_w19 P' (zz :: none :: zz :: L), mv_p19z]
+      have e7 : mvTM.run (P' + 1 + 2)
+          ⟨(21 : Fin Kmv), List.replicate (P' + 1) oo ++ zz :: none :: zz :: L, oo, []⟩
+          = ⟨(22 : Fin Kmv), none :: zz :: L, zz, List.replicate (P' + 2) oo⟩ := by
+        have h := mv_w21 (P' + 1) (none :: zz :: L) []
+        simpa using h
+      have e8 : mvTM.run 1 ⟨(22 : Fin Kmv), none :: zz :: L, zz, List.replicate (P' + 2) oo⟩
+          = ⟨(23 : Fin Kmv), zz :: L, none, zz :: List.replicate (P' + 2) oo⟩ :=
+        mv_s22 none (zz :: L) (List.replicate (P' + 2) oo)
+      have e9 : mvTM.run 2 ⟨(23 : Fin Kmv), zz :: L, none, zz :: List.replicate (P' + 2) oo⟩
+          = ⟨(14 : Fin Kmv), L, zz, none :: zz :: List.replicate (P' + 2) oo⟩ := by
+        have h := mv_w23 [] (by simp) L (zz :: List.replicate (P' + 2) oo) none (by decide)
+        simpa using h
+      simp only [List.replicate_zero, List.cons_append, List.nil_append]
+      rw [show 2 * 0 + 2 * (P' + 1) + 12
+          = 1 + (1 + (1 + (1 + (1 + ((P' + 1 + 2) + ((P' + 1 + 2) + (1 + 2))))))) by omega,
+        TM.run_add, e1, TM.run_add, e2, TM.run_add, e3, TM.run_add, e4,
+        TM.run_add, e5, TM.run_add, e6, TM.run_add, e7, TM.run_add, e8, e9]
+  · rcases P with _ | P'
+    · -- n = n'+1, P = 0
+      have e0 : oo :: List.replicate (n' + 1) oo ++ zz :: List.replicate 0 oo
+          = oo :: (List.replicate (n' + 1) oo ++ zz :: []) := rfl
+      have e1 : mvTM.run 1 ⟨(14 : Fin Kmv), L, zz, oo :: (List.replicate (n' + 1) oo ++ zz :: [])⟩
+          = ⟨(15 : Fin Kmv), zz :: L, oo, List.replicate (n' + 1) oo ++ zz :: []⟩ :=
+        mv_s14 L oo (List.replicate (n' + 1) oo ++ zz :: [])
+      have e2 : mvTM.run 1 ⟨(15 : Fin Kmv), zz :: L, oo, List.replicate (n' + 1) oo ++ zz :: []⟩
+          = ⟨(16 : Fin Kmv), zz :: L, oo, List.replicate (n' + 1) oo ++ zz :: []⟩ := by
+        have h := mv_s15o (zz :: L) oo (List.replicate n' oo ++ zz :: [])
+        simpa [List.replicate_succ, List.cons_append] using h
+      have e3 : mvTM.run 1 ⟨(16 : Fin Kmv), zz :: L, oo, List.replicate (n' + 1) oo ++ zz :: []⟩
+          = ⟨(17 : Fin Kmv), none :: zz :: L, oo, List.replicate n' oo ++ zz :: []⟩ := by
+        have h := mv_s16 (zz :: L) oo (List.replicate n' oo ++ zz :: [])
+        rw [List.replicate_succ]
+        simpa using h
+      have e4 : mvTM.run (n' + 2)
+          ⟨(17 : Fin Kmv), none :: zz :: L, oo, List.replicate n' oo ++ zz :: []⟩
+          = ⟨(18 : Fin Kmv), List.replicate (n' + 1) oo ++ none :: zz :: L, zz, []⟩ :=
+        mv_w17 n' (none :: zz :: L) []
+      have e5 : mvTM.run 1
+          ⟨(18 : Fin Kmv), List.replicate (n' + 1) oo ++ none :: zz :: L, zz, []⟩
+          = ⟨(19 : Fin Kmv), zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L), none, []⟩ :=
+        mv_s18z (List.replicate (n' + 1) oo ++ none :: zz :: L)
+      have e6 : mvTM.run 2
+          ⟨(19 : Fin Kmv), zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L), none, []⟩
+          = ⟨(21 : Fin Kmv), zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L), oo, []⟩ :=
+        mv_p19z (zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L))
+      have e7 : mvTM.run 2
+          ⟨(21 : Fin Kmv), zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L), oo, []⟩
+          = ⟨(22 : Fin Kmv), List.replicate (n' + 1) oo ++ none :: zz :: L, zz, [oo]⟩ := by
+        have h := mv_w21 0 (List.replicate (n' + 1) oo ++ none :: zz :: L) []
+        simpa using h
+      have e8 : mvTM.run 1
+          ⟨(22 : Fin Kmv), List.replicate (n' + 1) oo ++ none :: zz :: L, zz, [oo]⟩
+          = ⟨(23 : Fin Kmv), List.replicate n' oo ++ none :: zz :: L, oo, zz :: [oo]⟩ := by
+        have h := mv_s22 oo (List.replicate n' oo ++ none :: zz :: L) [oo]
+        rw [List.replicate_succ]
+        simpa using h
+      have e9 : mvTM.run (n' + 1 + 2)
+          ⟨(23 : Fin Kmv), List.replicate n' oo ++ none :: zz :: L, oo, zz :: [oo]⟩
+          = ⟨(14 : Fin Kmv), L, zz, none :: List.replicate (n' + 1) oo ++ zz :: [oo]⟩ := by
+        have h := mv_w23 (List.replicate n' oo ++ [none])
+          (by intro g hg
+              rcases List.mem_append.mp hg with h | h
+              · obtain ⟨-, rfl⟩ := List.mem_replicate.mp h
+                simp
+              · rcases List.mem_singleton.mp h with rfl
+                simp)
+          L (zz :: [oo]) oo (by decide)
+        simpa [List.reverse_append, List.replicate_add, List.replicate_one, List.cons_append,
+          List.append_assoc] using h
+      simp only [List.replicate_zero, List.cons_append, List.nil_append]
+      rw [show List.replicate (0 + 1) (oo : Option Bool) = [oo] by simp]
+      rw [show 2 * (n' + 1) + 2 * 0 + 12
+          = 1 + (1 + (1 + ((n' + 2) + (1 + (2 + (2 + (1 + (n' + 1 + 2)))))))) by omega,
+        TM.run_add, e1, TM.run_add, e2, TM.run_add, e3, TM.run_add, e4,
+        TM.run_add, e5, TM.run_add, e6, TM.run_add, e7, TM.run_add, e8, e9]
+      simp only [List.cons_append]
+    · -- n = n'+1, P = P'+1（一般情形）
+      have e1 : mvTM.run 1
+          ⟨(14 : Fin Kmv), L, zz, oo :: (List.replicate (n' + 1) oo ++ zz :: List.replicate (P' + 1) oo)⟩
+          = ⟨(15 : Fin Kmv), zz :: L, oo, List.replicate (n' + 1) oo ++ zz :: List.replicate (P' + 1) oo⟩ :=
+        mv_s14 L oo (List.replicate (n' + 1) oo ++ zz :: List.replicate (P' + 1) oo)
+      have e2 : mvTM.run 1
+          ⟨(15 : Fin Kmv), zz :: L, oo, List.replicate (n' + 1) oo ++ zz :: List.replicate (P' + 1) oo⟩
+          = ⟨(16 : Fin Kmv), zz :: L, oo, List.replicate (n' + 1) oo ++ zz :: List.replicate (P' + 1) oo⟩ := by
+        have h := mv_s15o (zz :: L) oo (List.replicate n' oo ++ zz :: List.replicate (P' + 1) oo)
+        simpa [List.replicate_succ, List.cons_append] using h
+      have e3 : mvTM.run 1
+          ⟨(16 : Fin Kmv), zz :: L, oo, List.replicate (n' + 1) oo ++ zz :: List.replicate (P' + 1) oo⟩
+          = ⟨(17 : Fin Kmv), none :: zz :: L, oo, List.replicate n' oo ++ zz :: List.replicate (P' + 1) oo⟩ := by
+        have h := mv_s16 (zz :: L) oo (List.replicate n' oo ++ zz :: List.replicate (P' + 1) oo)
+        rw [List.replicate_succ]
+        simpa using h
+      have e4 : mvTM.run (n' + 2)
+          ⟨(17 : Fin Kmv), none :: zz :: L, oo, List.replicate n' oo ++ zz :: List.replicate (P' + 1) oo⟩
+          = ⟨(18 : Fin Kmv), List.replicate (n' + 1) oo ++ none :: zz :: L, zz, List.replicate (P' + 1) oo⟩ :=
+        mv_w17 n' (none :: zz :: L) (List.replicate (P' + 1) oo)
+      have e5 : mvTM.run 1
+          ⟨(18 : Fin Kmv), List.replicate (n' + 1) oo ++ none :: zz :: L, zz, List.replicate (P' + 1) oo⟩
+          = ⟨(19 : Fin Kmv), zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L), oo, List.replicate P' oo⟩ := by
+        have h := mv_s18 (List.replicate (n' + 1) oo ++ none :: zz :: L) oo (List.replicate P' oo)
+        simpa [List.replicate_succ, List.cons_append] using h
+      have e6 : mvTM.run (P' + 1 + 2)
+          ⟨(19 : Fin Kmv), zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L), oo, List.replicate P' oo⟩
+          = ⟨(21 : Fin Kmv),
+              List.replicate (P' + 1) oo ++ zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L), oo, []⟩ := by
+        rw [show P' + 1 + 2 = (P' + 1) + 2 by omega, TM.run_add,
+          mv_w19 P' (zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L)), mv_p19z]
+      have e7 : mvTM.run (P' + 1 + 2)
+          ⟨(21 : Fin Kmv),
+              List.replicate (P' + 1) oo ++ zz :: (List.replicate (n' + 1) oo ++ none :: zz :: L), oo, []⟩
+          = ⟨(22 : Fin Kmv), List.replicate (n' + 1) oo ++ none :: zz :: L, zz,
+              List.replicate (P' + 2) oo⟩ := by
+        have h := mv_w21 (P' + 1) (List.replicate (n' + 1) oo ++ none :: zz :: L) []
+        simpa using h
+      have e8 : mvTM.run 1
+          ⟨(22 : Fin Kmv), List.replicate (n' + 1) oo ++ none :: zz :: L, zz, List.replicate (P' + 2) oo⟩
+          = ⟨(23 : Fin Kmv), List.replicate n' oo ++ none :: zz :: L, oo,
+              zz :: List.replicate (P' + 2) oo⟩ := by
+        have h := mv_s22 oo (List.replicate n' oo ++ none :: zz :: L) (List.replicate (P' + 2) oo)
+        rw [List.replicate_succ]
+        simpa using h
+      have e9 : mvTM.run (n' + 1 + 2)
+          ⟨(23 : Fin Kmv), List.replicate n' oo ++ none :: zz :: L, oo, zz :: List.replicate (P' + 2) oo⟩
+          = ⟨(14 : Fin Kmv), L, zz,
+              none :: List.replicate (n' + 1) oo ++ zz :: List.replicate (P' + 2) oo⟩ := by
+        have h := mv_w23 (List.replicate n' oo ++ [none])
+          (by intro g hg
+              rcases List.mem_append.mp hg with h | h
+              · obtain ⟨-, rfl⟩ := List.mem_replicate.mp h
+                simp
+              · rcases List.mem_singleton.mp h with rfl
+                simp)
+          L (zz :: List.replicate (P' + 2) oo) oo (by decide)
+        simpa [List.reverse_append, List.replicate_add, List.replicate_one, List.cons_append,
+          List.append_assoc] using h
+      simp only [List.cons_append]
+      rw [show 2 * (n' + 1) + 2 * (P' + 1) + 12
+          = 1 + (1 + (1 + ((n' + 2) + (1 + ((P' + 1 + 2) + ((P' + 1 + 2) + (1 + (n' + 1 + 2)))))))) by omega,
+        TM.run_add, e1, TM.run_add, e2, TM.run_add, e3, TM.run_add, e4,
+        TM.run_add, e5, TM.run_add, e6, TM.run_add, e7, TM.run_add, e8, e9]
+      simp
+
 end SliceFamilyMv
 end PvsNP
