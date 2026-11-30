@@ -274,3 +274,9 @@ end PvsNP
 #print axioms PvsNP.UnivStep6Final.layOf6_no_f6_image
 #print axioms PvsNP.UnivStep6Final.deltaEngine6_step_wr_done_mkA
 #print axioms PvsNP.UnivStep6Final.deltaEngine6_wr_done_not_preserve_mkA
+#print axioms PvsNP.UnivStep6Final.stepByEntry_stay_head
+#print axioms PvsNP.UnivStep6Final.symIdx_f6_e3
+#print axioms PvsNP.UnivStep6Final.S5_gap_right
+#print axioms PvsNP.UnivStep6Final.S7_gap_left
+#print axioms PvsNP.UnivStep6Final.wAnchor_step
+#print axioms PvsNP.UnivStep6Final.wAnchor_tape
