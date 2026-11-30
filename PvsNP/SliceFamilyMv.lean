@@ -1403,6 +1403,12 @@ theorem mv_w29 (i : ℕ) (L : List (Option Bool)) (b : Option Bool) (hb : b ≠ 
   run_walkRw (M := mvTM) (29 : Fin Kmv) (30 : Fin Kmv) oo oo
     (by decide) (by decide) mvTM_δ29_oo (fun g hg => mvTM_δ29_ne hg) i L b R hb
 
+/-- `state 29`（`b = 0`：头已在闸 `Z` 上，b 段为空）：一步进 `state 30`。边界件。 -/
+theorem mv_s29z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(29 : Fin Kmv), L, zz, R⟩ = ⟨(30 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
+
 /-- `state 30`：在闸格写 `1`，右一步进 `state 31`。 -/
 theorem mv_s30 (L : List (Option Bool)) (h h' : Option Bool) (t : List (Option Bool)) :
     mvTM.run 1 ⟨(30 : Fin Kmv), L, h, h' :: t⟩ = ⟨(31 : Fin Kmv), oo :: L, h', t⟩ := by
@@ -1438,6 +1444,12 @@ theorem mv_w34 (i : ℕ) (b : Option Bool) (hb : b ≠ oo) (L' : List (Option Bo
       = ⟨(35 : Fin Kmv), L', b, List.replicate (i + 1) oo ++ R⟩ :=
   run_walkLw (M := mvTM) (34 : Fin Kmv) (35 : Fin Kmv) oo oo
     (by decide) (by decide) mvTM_δ34_oo (fun g hg => mvTM_δ34_ne hg) i L' b R hb
+
+/-- `state 34`（`b = 0`：头已在 `Z` 上，积区为空）：一步进 `state 35`。边界件。 -/
+theorem mv_s34z (L : List (Option Bool)) (R : List (Option Bool)) :
+    mvTM.run 1 ⟨(34 : Fin Kmv), L, zz, R⟩ = ⟨(35 : Fin Kmv), L, zz, R⟩ := by
+  rw [run_one]
+  simp [TM.step, TM.halted, mvTM, TM.move]
 
 /-- `state 35`：左一步进 `state 36`。 -/
 theorem mv_s35 (h : Option Bool) (L : List (Option Bool)) (h' : Option Bool)
@@ -1734,19 +1746,85 @@ theorem mv_tail_ge2 (a b : ℕ) (ha : 2 ≤ a) (hb : 1 ≤ b) :
     TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4, TM.run_add, h5,
     TM.run_add, h6, TM.run_add, h7, TM.run_add, h8, TM.run_add, h9, h10]
 
-/-- 收尾段整段：`26 → 44`，`tailCost a b` 步（`a ≥ 1`、`b ≥ 1`）。 -/
-theorem mv_tail (a b : ℕ) (ha : 1 ≤ a) (hb : 1 ≤ b) :
+/-- 收尾段 `b = 0` 支（`a ≥ 1`，积区为空）：`2a + 11` 步。
+
+入口 `1 :: none^{a-1} ++ zz :: zz :: []`：`29` 直接落在第二个 `zz` 上（用 `mv_s29z`），
+`30/31` 走到带尾（`mv_s30z`/`mv_s31z`），`32–33` 抹格后头在 `zz` 上（用 `mv_s34z`），
+最后 `s35 → w36` 回到最左 `Z`。 -/
+theorem mv_tail_b0 (a : ℕ) (ha : 1 ≤ a) :
+    mvTM.run (tailCost a 0)
+      ⟨(26 : Fin Kmv), [], zz, oo :: (List.replicate (a - 1) none ++ zz :: zz :: [])⟩
+      = ⟨(44 : Fin Kmv), [], zz, List.replicate a oo ++ zz :: [none, none]⟩ := by
+  have h1 : mvTM.run 1 ⟨(26 : Fin Kmv), [], zz,
+        oo :: (List.replicate (a - 1) none ++ zz :: zz :: [])⟩
+      = ⟨(27 : Fin Kmv), [zz], oo, List.replicate (a - 1) none ++ zz :: zz :: []⟩ :=
+    mv_s26 [] zz oo (List.replicate (a - 1) none ++ zz :: zz :: [])
+  have h2 : mvTM.run (a + 1) ⟨(27 : Fin Kmv), [zz], oo,
+        List.replicate (a - 1) none ++ zz :: zz :: []⟩
+      = ⟨(28 : Fin Kmv), List.replicate a oo ++ [zz], zz, [zz]⟩ := by
+    have h := mv_w27g (List.replicate (a - 1) none)
+      (fun g hg => by
+        have hg' := mem_replicate_none hg
+        rw [hg']
+        exact (by decide : (none : Option Bool) ≠ zz))
+      [zz] [zz] oo (by decide)
+    rwa [show (List.replicate (a - 1) none : List (Option Bool)).length + 2 = a + 1 by
+        simp [List.length_replicate]; omega,
+      show (List.replicate (a - 1) none : List (Option Bool)).length + 1 = a by
+        simp [List.length_replicate]; omega] at h
+  have h3 : mvTM.run 1 ⟨(28 : Fin Kmv), List.replicate a oo ++ [zz], zz, [zz]⟩
+      = ⟨(29 : Fin Kmv), zz :: (List.replicate a oo ++ [zz]), zz, []⟩ :=
+    mv_s28 (List.replicate a oo ++ [zz]) zz zz []
+  have h4 : mvTM.run 1 ⟨(29 : Fin Kmv), zz :: (List.replicate a oo ++ [zz]), zz, []⟩
+      = ⟨(30 : Fin Kmv), zz :: (List.replicate a oo ++ [zz]), zz, []⟩ :=
+    mv_s29z _ []
+  have h5 : mvTM.run 1 ⟨(30 : Fin Kmv), zz :: (List.replicate a oo ++ [zz]), zz, []⟩
+      = ⟨(31 : Fin Kmv), oo :: (zz :: (List.replicate a oo ++ [zz])), none, []⟩ :=
+    mv_s30z _ zz
+  have h6 : mvTM.run 1 ⟨(31 : Fin Kmv), oo :: (zz :: (List.replicate a oo ++ [zz])), none, []⟩
+      = ⟨(32 : Fin Kmv), oo :: (zz :: (List.replicate a oo ++ [zz])), none, []⟩ :=
+    mv_s31z _ []
+  have h7 : mvTM.run 1 ⟨(32 : Fin Kmv), oo :: (zz :: (List.replicate a oo ++ [zz])), none, []⟩
+      = ⟨(33 : Fin Kmv), zz :: (List.replicate a oo ++ [zz]), oo, none :: []⟩ :=
+    mv_s32 oo (zz :: (List.replicate a oo ++ [zz])) none []
+  have h8 : mvTM.run 1 ⟨(33 : Fin Kmv), zz :: (List.replicate a oo ++ [zz]), oo, none :: []⟩
+      = ⟨(34 : Fin Kmv), List.replicate a oo ++ [zz], zz, none :: none :: []⟩ :=
+    mv_s33 zz (List.replicate a oo ++ [zz]) oo [none]
+  have h9 : mvTM.run 1 ⟨(34 : Fin Kmv), List.replicate a oo ++ [zz], zz,
+        none :: none :: []⟩
+      = ⟨(35 : Fin Kmv), List.replicate a oo ++ [zz], zz, none :: none :: []⟩ :=
+    mv_s34z _ [none, none]
+  have h10 : mvTM.run 1 ⟨(35 : Fin Kmv), List.replicate a oo ++ [zz], zz,
+        none :: none :: []⟩
+      = ⟨(36 : Fin Kmv), List.replicate (a - 1) oo ++ [zz], oo,
+          zz :: (none :: none :: [])⟩ := by
+    rw [rep_eq_cons ha oo, List.cons_append]
+    exact mv_s35 oo (List.replicate (a - 1) oo ++ [zz]) zz (none :: none :: [])
+  have h11 : mvTM.run (a + 1) ⟨(36 : Fin Kmv), List.replicate (a - 1) oo ++ [zz], oo,
+        zz :: (none :: none :: [])⟩
+      = ⟨(44 : Fin Kmv), [], zz, List.replicate a oo ++ zz :: (none :: none :: [])⟩ := by
+    have h := mv_w36 (a - 1) zz (by decide) [] (zz :: (none :: none :: []))
+    rwa [show a - 1 + 2 = a + 1 by omega, show a - 1 + 1 = a by omega] at h
+  rw [show tailCost a 0 = 1 + ((a + 1) + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (1 + (a + 1)))))))))) by
+        simp only [tailCost, Nat.mul_zero]; omega,
+    TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4, TM.run_add, h5,
+    TM.run_add, h6, TM.run_add, h7, TM.run_add, h8, TM.run_add, h9, TM.run_add, h10, h11]
+
+/-- 收尾段整段：`26 → 44`，`tailCost a b` 步（`a ≥ 1`，`b ≥ 0`）。 -/
+theorem mv_tail (a b : ℕ) (ha : 1 ≤ a) :
     mvTM.run (tailCost a b)
       ⟨(26 : Fin Kmv), [], zz,
         oo :: (List.replicate (a - 1) none ++
           zz :: (List.replicate b oo ++ zz :: List.replicate ((a - 1) * b) oo))⟩
       = ⟨(44 : Fin Kmv), [], zz,
           List.replicate a oo ++ zz :: (List.replicate (a * b) oo ++ [none, none])⟩ := by
-  rcases a with _ | _ | a'
-  · omega
-  · have hh : tailCost 1 b = 2 * b + 13 := by rw [tailCost]; omega
-    rw [hh]
-    simpa [Nat.zero_mul, List.replicate_one] using mv_tail_a1 b hb
-  · exact mv_tail_ge2 (a' + 2) b (by omega) hb
+  rcases b with _ | b
+  · simpa using mv_tail_b0 a ha
+  · rcases a with _ | _ | a'
+    · omega
+    · have hh : tailCost 1 (b + 1) = 2 * (b + 1) + 13 := by rw [tailCost]; omega
+      rw [hh]
+      simpa [Nat.zero_mul, List.replicate_one] using mv_tail_a1 (b + 1) (by omega)
+    · exact mv_tail_ge2 (a' + 2) (b + 1) (by omega) (by omega)
 
 end SliceFamilyMv
