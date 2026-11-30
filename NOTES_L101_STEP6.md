@@ -1,6 +1,6 @@
 # L101 · `step6TM_run` 总装尝试：先交判断（含一条机器级证否）
 
-日期：2026-11-30 · 交付：`PvsNP/UniversalStep6Assemble.lean`（**154 行**，`EXIT=0`）+ 本 NOTES
+日期：2026-11-30 · 交付：`PvsNP/UniversalStep6Assemble.lean`（**164 行**，`EXIT=0`）+ 本 NOTES
 `import PvsNP.UniversalIsolate`，**不改任何已存在 `.lean`**。
 gate：`lake env lean PvsNP/UniversalStep6Assemble.lean` → `EXIT=0`（仅 `if_neg` 弃用 warning，与 L83/L88/L92/L97 同款）。
 `#print axioms`：本文件所有定理只依赖 `[propext, Classical.choice, Quot.sound]`。
