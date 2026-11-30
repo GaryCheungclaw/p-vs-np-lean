@@ -44,6 +44,7 @@ namespace SliceFamilyChain0
 open PvsNP.EnumLoop
 open PvsNP.Count
 open PvsNP.EnumChain (chainTM chainTM_eq chainTM_accept chainTM_blank)
+open PvsNP.EnumChainFull (ChainFront entryTape PaddedTape run_padded tap ofTap ofTap_tap)
 open PvsNP.SliceFamilyCT (tabOf)
 open PvsNP.SliceFamilyLang (RejB)
 
@@ -671,6 +672,118 @@ theorem chain0_decides (B : TM Qb (Option Bool)) (hblank : B.blank = none)
       by_contra (fun hnr =>
         chain0_no_accept_of_not_rejB B hblank hne hsA hsR l hl hclean hnr T0 hT0),
     chain0_accept_of_rejB B hblank hne hsA hsR l hl hclean⟩
+/-! ## 4. 前端交接接口（`m = 0`）⇒ 复合机判定 -/
+
+/-- **零预算整链判定（接口版）**：`ChainFront` 在 `mOf ≡ 0` 上给出前端机 `P`，
+则 `P ▸ chainTM` 从 `x` 起能到接受态 ⟺ `RejB B []`。
+
+与 `EnumChainFull.chainFront_accept_iff` 逐字同构，只把
+`stripClose_decides`（要求 `1 ≤ m`）换成 `chain0_decides`（`m = 0` 版）。 -/
+theorem chainFront0_decides {Qb QP : Type} [DecidableEq Qb] [DecidableEq QP]
+    {B : TM Qb (Option Bool)} {l : List ℕ} {mOf : List Bool → ℕ}
+    {P : TM QP (Option Bool)} {p : List Bool → ℕ} {dom : List Bool → Prop}
+    (hfront : ChainFront B l mOf dom P p) (hm0 : ∀ y, mOf y = 0)
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (hl : l ≠ []) {x : List Bool} (hx : dom x) {b : ℕ}
+    (hclean : CleanHaltsPTB B 0 b 1) :
+    (∃ T : ℕ, ((P.seq (chainTM B l.length)).run T
+        ((P.seq (chainTM B l.length)).init x)).state
+        = (P.seq (chainTM B l.length)).accept)
+      ↔ RejB B [] := by
+  obtain ⟨hPblank, hexp⟩ := hfront
+  obtain ⟨L, a, R, hrunP, hpad, hsafeP⟩ := hexp x hx
+  set C := chainTM B l.length with hC
+  have hCblank : C.blank = none := by rw [hC]; exact chainTM_blank B l.length
+  have hbl : P.blank = C.blank := by rw [hPblank, hCblank]
+  have hpadt : PaddedTape
+      (tap (C.init (encInput 0 (l.flatMap CodeBits.unary) (List.replicate 0 false))))
+      ⟨L, a, R⟩ := by
+    have h : PaddedTape (entryTape B l 0) ⟨L, a, R⟩ := by
+      rw [hm0 x] at hpad
+      exact hpad
+    rwa [show entryTape B l 0 = tap ((chainTM B l.length).init
+      (encInput 0 (l.flatMap CodeBits.unary) (List.replicate 0 false))) from rfl] at h
+  have hPsafe : ∀ j < p x, (P.run j (P.init x)).state ≠ P.accept ∧
+      (P.run j (P.init x)).state ≠ P.reject := hsafeP
+  have hleft : ∀ i ≤ p x, ((P.seq C).run i ((P.seq C).init x)).state
+      = Sum.inl ((P.run i (P.init x)).state) := by
+    intro i hi
+    rw [TM.seq_run_inl P C x i (fun j hj => hPsafe j (by omega))]
+  have hhand : (P.seq C).run (p x) ((P.seq C).init x) =
+      (⟨Sum.inl P.accept, L, a, R⟩ :
+        Cfg (QP ⊕ (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))) (Option Bool)) := by
+    rw [TM.seq_run_inl P C x (p x) hPsafe, hrunP]
+  have hbridge : (P.seq C).step ⟨Sum.inl P.accept, L, a, R⟩ =
+      (⟨Sum.inr C.start, L, a, R⟩ :
+        Cfg (QP ⊕ (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))) (Option Bool)) :=
+    TM.seq_step_accept (M := P) (N := C) L a R
+  have hhand1 : (P.seq C).run (p x + 1) ((P.seq C).init x) =
+      (⟨Sum.inr C.start, L, a, R⟩ :
+        Cfg (QP ⊕ (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))) (Option Bool)) := by
+    rw [TM.run_add (m := p x) (n := 1), hhand]
+    exact hbridge
+  have hright : ∀ n : ℕ, (P.seq C).run (p x + 1 + n) ((P.seq C).init x) =
+      (⟨Sum.inr (C.run n ⟨C.start, L, a, R⟩).state,
+        (C.run n ⟨C.start, L, a, R⟩).left, (C.run n ⟨C.start, L, a, R⟩).head,
+        (C.run n ⟨C.start, L, a, R⟩).right⟩ :
+        Cfg (QP ⊕ (Fin (l.length + 6) ⊕ (Fin 4 ⊕ (Qb ⊕ Fin 6)))) (Option Bool)) := by
+    intro n
+    rw [show p x + 1 + n = (p x + 1) + n by omega, TM.run_add, hhand1,
+      seq_run_inr_any P C hbl ⟨C.start, L, a, R⟩ n]
+  have hstate_eq : ∀ n : ℕ, (C.run n ⟨C.start, L, a, R⟩).state
+      = (C.run n (C.init (encInput 0 (l.flatMap CodeBits.unary)
+          (List.replicate 0 false)))).state := by
+    intro n
+    let E := encInput 0 (l.flatMap CodeBits.unary) (List.replicate 0 false)
+    have hpadt' : PaddedTape (tap (C.init E)) ⟨L, a, R⟩ := hpadt
+    have h := (run_padded C hCblank n C.start hpadt').2
+    have hs : (C.init E).state = C.start := init_state C E
+    have hof : ofTap C.start (tap (C.init E)) = C.init E := by
+      rw [← hs]
+      exact ofTap_tap _
+    rw [hof] at h
+    exact h.symm
+  constructor
+  · rintro ⟨T, hT⟩
+    have hTge : p x + 1 ≤ T := by
+      by_contra hlt
+      have hTp : T ≤ p x := by omega
+      have hst := hleft T hTp
+      rw [hT] at hst
+      exact Sum.inl_ne_inr hst.symm
+    obtain ⟨n, hn⟩ : ∃ n : ℕ, T = p x + 1 + n := ⟨T - (p x + 1), by omega⟩
+    have hCacc : (C.run n (C.init (encInput 0 (l.flatMap CodeBits.unary)
+        (List.replicate 0 false)))).state = C.accept := by
+      rw [hn, hright n] at hT
+      have h1 : (C.run n ⟨C.start, L, a, R⟩).state = C.accept := Sum.inr.inj hT
+      rw [hstate_eq n] at h1
+      exact h1
+    exact (chain0_decides B hblank hne hsA hsR l hl hclean).mp ⟨n, hCacc⟩
+  · intro hr
+    obtain ⟨N, hN⟩ := (chain0_decides B hblank hne hsA hsR l hl hclean).mpr hr
+    have hN' : (C.run N ⟨C.start, L, a, R⟩).state = C.accept := by
+      rw [hstate_eq N]
+      exact hN
+    refine ⟨p x + 1 + N, ?_⟩
+    rw [hright N, hN']
+    rfl
+
+/-- **`hchain0` 槽（接口版）**：`¬ RejB B []` ⇒ `P ▸ chainTM` 永不接受。 -/
+theorem chainFront0_no_accept {Qb QP : Type} [DecidableEq Qb] [DecidableEq QP]
+    {B : TM Qb (Option Bool)} {l : List ℕ} {mOf : List Bool → ℕ}
+    {P : TM QP (Option Bool)} {p : List Bool → ℕ} {dom : List Bool → Prop}
+    (hfront : ChainFront B l mOf dom P p) (hm0 : ∀ y, mOf y = 0)
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject)
+    (hl : l ≠ []) {x : List Bool} (hx : dom x) {b : ℕ}
+    (hclean : CleanHaltsPTB B 0 b 1) (hnr : ¬ RejB B []) :
+    ∀ T : ℕ, ((P.seq (chainTM B l.length)).run T
+      ((P.seq (chainTM B l.length)).init x)).state
+      ≠ (P.seq (chainTM B l.length)).accept := by
+  intro T hT
+  exact hnr ((chainFront0_decides hfront hm0 hblank hne hsA hsR hl hx hclean).mp ⟨T, hT⟩)
+
 
 end SliceFamilyChain0
 end PvsNP
