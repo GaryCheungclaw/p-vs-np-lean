@@ -692,7 +692,7 @@ theorem rw2_phase (m k : ℕ) (hk : k < m) :
   have h2 : (ctStTM tab hL).step
       ⟨.ck, some false :: (Ones k ++ [none]), some true,
         Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k⟩ =
-      ⟨.rw2, some true :: some false :: Ones k ++ [none], X, XS⟩ := by
+      ⟨.rw2, some true :: (some false :: (Ones k ++ [none])), X, XS⟩ := by
     rw [step_of _ (by rintro h; cases h) (by rintro h; cases h), δ_ck_true, hX]
     simp only [TM.move, blank_none, List.cons_append, List.append_assoc]
   have h3 := walk_right (hL := hL) (s := .rw2) (by rintro h; cases h) (by rintro h; cases h)
@@ -715,7 +715,7 @@ theorem rw2_phase (m k : ℕ) (hk : k < m) :
         = [X] ++ (some true :: (some false :: (Ones k ++ [none]))) from
       (List.singleton_append (x := X) (l := some true :: (some false :: (Ones k ++ [none])))).symm]
     rw [← List.append_assoc,
-      show XS.reverse ++ [X] = (X :: XS).reverse from (List.reverse_cons (a := X) (l := XS)).symm,
+      show XS.reverse ++ [X] = (X :: XS).reverse from (List.reverse_cons (a := X) (as := XS)).symm,
       ← hX, rest_rev]
     simp only [List.append_assoc]
     rw [Ones_cons_append, show (m - k - 1) + 1 = m - k by omega]
@@ -727,19 +727,26 @@ theorem rw2_phase (m k : ℕ) (hk : k < m) :
     rw [show Zeros (k + tab.length) = some false :: Zeros (k + tab.length - 1) by
       rw [Zeros_cons (k + tab.length) (by omega)]]
     simp only [List.cons_append, List.append_assoc, TM.move, blank_none]
-  have h1r : (ctStTM tab hL).run 1 (cfgLoop tab m k) := h1
+  have h1r : (ctStTM tab hL).run 1 (cfgLoop tab m k)
+      = ⟨.ck, some false :: (Ones k ++ [none]), some true,
+          Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k⟩ :=
+    (run_one (tab := tab) (hL := hL) (c := cfgLoop tab m k)).trans h1
   have h2r : (ctStTM tab hL).run 1
       ⟨.ck, some false :: (Ones k ++ [none]), some true,
-        Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k⟩ := h2
+        Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k⟩
+      = ⟨.rw2, some true :: (some false :: (Ones k ++ [none])), X, XS⟩ :=
+    (run_one (tab := tab) (hL := hL)
+      (c := ⟨.ck, some false :: (Ones k ++ [none]), some true,
+        Ones (m - k - 1) ++ Zeros tab.length ++ Zeros k⟩)).trans h2
   have h4r : (ctStTM tab hL).run 1
-      ⟨.rw2, XS.reverse ++ (X :: (some true :: (some false :: (Ones k ++ [none])))), none, []⟩ := h4
+      ⟨.rw2, XS.reverse ++ (X :: (some true :: (some false :: (Ones k ++ [none])))), none, []⟩
+      = ⟨.l0, Zeros (k + tab.length - 1) ++ (Ones (m - k) ++ (some false :: (Ones k ++ [none]))),
+          some false, [some false]⟩ :=
+    (run_one (tab := tab) (hL := hL)
+      (c := ⟨.rw2, XS.reverse ++ (X :: (some true :: (some false :: (Ones k ++ [none])))), none, []⟩)).trans h4
   rw [show 2 + (m + tab.length) = 1 + (1 + (XS.length + 2)) by omega]
   rw [TM.run_add, h1r, TM.run_add, h2r,
     show XS.length + 2 = (XS.length + 1) + 1 by omega, TM.run_add, h3, h4r]
-  rw [cfgLoop, show m - (k + 1) = m - k - 1 by omega,
-    show Ones (k + 1) ++ [none] = some true :: (Ones k ++ [none]) by
-      rw [show Ones (k + 1) = some true :: Ones k by
-        rw [Ones_cons (k + 1) (by omega), show k + 1 - 1 = k by omega], List.cons_append]]
 
 /-- **`l0` 回程第一段**：从假符号起左行过 `N` 个 `0`，停在 `1` 上。 -/
 theorem l0_phase (N : ℕ) (l : List (Option Bool)) (r : List (Option Bool)) :
