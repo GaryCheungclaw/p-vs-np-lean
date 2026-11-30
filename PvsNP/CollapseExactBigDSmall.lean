@@ -715,4 +715,63 @@ theorem big_prints_cons (s : SpaceDecider) (hd : 3 ≤ s.d) (b1 b2 : Bool) (bs :
   rw [big_ostep_redirectC s codeOracle2 _ rfl]
   rfl
 
+/-! ## §10 收口：`PrintsExactQueryAt` 与 `ExactGapBigD` -/
+
+theorem printsExactQueryAt_big (s : SpaceDecider) (hd : 3 ≤ s.d) :
+    PrintsExactQueryAt s (fun n => n ^ s.d + s.d) := by
+  let e : QB s ≃ Fin (Fintype.card (QB s)) := Fintype.equivFin (QB s)
+  have haa : ((bigOTM s).reindex e).ask ≠ ((bigOTM s).reindex e).accept :=
+    fun h => big_ask_ne_accept s (e.injective h)
+  have har : ((bigOTM s).reindex e).ask ≠ ((bigOTM s).reindex e).reject :=
+    fun h => big_ask_ne_reject s (e.injective h)
+  have hyes : ((bigOTM s).reindex e).yes = ((bigOTM s).reindex e).accept := rfl
+  have hno : ((bigOTM s).reindex e).no = ((bigOTM s).reindex e).reject := rfl
+  have hacc : ((bigOTM s).reindex e).accept ≠ ((bigOTM s).reindex e).reject :=
+    fun h => big_accept_ne_reject s (e.injective h)
+  refine ⟨Fintype.card (QB s), 5, (bigOTM s).reindex e, bigT s, bigT_poly s,
+    haa, har, hyes, hno, hacc, fun x => ?_⟩
+  cases x with
+  | nil =>
+    rw [OTMProof.reindex_oinit, OTMProof.reindex_orun,
+      show bigT s ([] : List Bool).length = bigT s 0 from rfl,
+      big_prints_nil s hd codeOracle2]
+    exact ⟨rfl, rfl⟩
+  | cons b bs =>
+    cases bs with
+    | nil =>
+      rw [OTMProof.reindex_oinit, OTMProof.reindex_orun,
+        show bigT s ([b] : List Bool).length = bigT s 1 from rfl,
+        big_prints_one s hd b codeOracle2]
+      exact ⟨rfl, rfl⟩
+    | cons b2 bs' =>
+      obtain ⟨l, r, a, hrun⟩ := big_prints_cons s hd b b2 bs'
+      rw [OTMProof.reindex_oinit, OTMProof.reindex_orun, hrun]
+      exact ⟨rfl, rfl⟩
+
+/-- **主线：`ExactGapBigD` 不再依赖 `|x| ≥ 2`**。 -/
+theorem ExactGapBigD_uncond : ExactGapBigD :=
+  fun s hd => printsExactQueryAt_big s hd
+
+/-- 同一条的无条件形式（直接给 `PrintsExactQuery`）。 -/
+theorem PrintsExactQuery_of_big (s : SpaceDecider) (hd : 3 ≤ s.d) : PrintsExactQuery s :=
+  printsExactQueryAt_big s hd
+
+/-- **接线**：义务 B 已无条件成立 ⇒ 只剩义务 A（`s.d ∈ {0,2}`）一条。 -/
+theorem pspace_subset_OracleP_of_smallD (hA : ExactGapSmallD) :
+    PSPACE ⊆ OracleP codeOracle2 :=
+  pspace_subset_OracleP_unconditional hA ExactGapBigD_uncond
+
 end PvsNP
+
+#print axioms PvsNP.orun_ask_no_early
+#print axioms PvsNP.stay_run_retape
+#print axioms PvsNP.run_embS
+#print axioms PvsNP.run_embC
+#print axioms PvsNP.bigT_poly
+#print axioms PvsNP.big_prints_nil
+#print axioms PvsNP.big_prints_one
+#print axioms PvsNP.big_prints_cons
+#print axioms PvsNP.printsExactQueryAt_big
+#print axioms PvsNP.ExactGapBigD_uncond
+#print axioms PvsNP.PrintsExactQuery_of_big
+#print axioms PvsNP.pspace_subset_OracleP_of_smallD
