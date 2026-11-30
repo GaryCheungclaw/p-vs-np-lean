@@ -253,5 +253,123 @@ theorem encInput_pow_le_of {m n B L t : ℕ} (hm : m ≤ B * (n + 1) ^ L) (hn : 
       ≤ n ^ normE_of B L t + normE_of B L t :=
   pow_le_norm_core hm hn
 
+/-- **算术桥（`coeffsOf` 形）**：`m = polyEval cs n` 时，`encInput` 长度的幂被 `n = |x|` 的幂盖住。 -/
+theorem polyEval_encInput_le (cs : List ℕ) (tab : List Bool) (n : ℕ) (hn : 1 ≤ n) :
+    (encInput (polyEval cs n) tab (List.replicate (polyEval cs n) false)).length
+        ^ PvsNP.T5.dT5 + PvsNP.T5.dT5
+      ≤ n ^ normE cs tab + normE cs tab := by
+  have hlen : (encInput (polyEval cs n) tab (List.replicate (polyEval cs n) false)).length
+      = 2 * polyEval cs n + 1 + tab.length := by
+    rw [encInput_length, List.length_replicate]
+    omega
+  rw [hlen]
+  exact encInput_pow_le_of (polyEval_le_sum cs n) hn
+
+/-- **算术桥（`q : ℕ[X]` 形）**：`m = q.eval |x|` 时同上，指数是 `normE (coeffsOf q) tab`。 -/
+theorem q_encInput_le (q : Polynomial ℕ) (tab : List Bool) (n : ℕ) (hn : 1 ≤ n) :
+    (encInput (q.eval n) tab (List.replicate (q.eval n) false)).length
+        ^ PvsNP.T5.dT5 + PvsNP.T5.dT5
+      ≤ n ^ normE (coeffsOf q) tab + normE (coeffsOf q) tab := by
+  have h := polyEval_encInput_le (coeffsOf q) tab n hn
+  rwa [polyEval_coeffsOf] at h
+
+/-! ## 4. 把 L80 的链槽换成 `x.length` 口径（纯组合，机器无关）
+
+`sp : ℕ → ℕ` 是「某个步数下的空间」。只要链槽给出
+`sp i ≤ X^dT5 + dT5`（`X = |encInput m tab 0^m|`，`m = polyEval cs n`），
+§3 的算术桥就能把它换成 `sp i ≤ n^E + E`（`E = normE cs tab`）。
+**这就是 `hspace` 槽算术部分的已证填法**（前提是链槽本身成立）。 -/
+
+theorem chain_slot_norm (sp : ℕ → ℕ) (s : ℕ) (cs : List ℕ) (tab : List Bool) (n : ℕ)
+    (hn : 1 ≤ n)
+    (h : ∀ i ≤ s, sp i ≤
+      (encInput (polyEval cs n) tab (List.replicate (polyEval cs n) false)).length
+        ^ PvsNP.T5.dT5 + PvsNP.T5.dT5) :
+    ∀ i ≤ s, sp i ≤ n ^ normE cs tab + normE cs tab := by
+  intro i hi
+  exact le_trans (h i hi) (polyEval_encInput_le cs tab n hn)
+
+/-- 同上，`q` 形（`m = q.eval |x|`，与 `sliceFamilyCorrect_v3` 的 `hspace` 变量名一致）。 -/
+theorem chain_slot_norm_q (sp : ℕ → ℕ) (s : ℕ) (q : Polynomial ℕ) (tab : List Bool) (n : ℕ)
+    (hn : 1 ≤ n)
+    (h : ∀ i ≤ s, sp i ≤
+      (encInput (q.eval n) tab (List.replicate (q.eval n) false)).length
+        ^ PvsNP.T5.dT5 + PvsNP.T5.dT5) :
+    ∀ i ≤ s, sp i ≤ n ^ normE (coeffsOf q) tab + normE (coeffsOf q) tab := by
+  intro i hi
+  exact le_trans (h i hi) (q_encInput_le q tab n hn)
+
+/-! ## 5. 否定：`∀ q` + **单个**指数 `E` 的归一化**不存在**
+
+`hspace` 槽的 `S n = n^d + d`（`sliceMachineForAll_S`）与 `q` **无关**。可是链槽
+真实花掉的空间是 `X^dT5 + dT5`（`X = 2m+1+|tab|`，`m = q.eval n`）。反例：
+`q = X^(d+1)`、`n = 2` 时 `m = 2^(d+1)`，于是
+`X^dT5 + dT5 ≥ 2^((d+1)·dT5) ≥ 2^(2d+2) > 2^d + d = n^d + d`。
+所以**没有**任何单 `d` 能对全部 `q` 满足槽。 -/
+
+/-- `n = 2` 处的反例（纯算术；`dT5 ≥ 2` 是关键）。 -/
+theorem two_pow_counter (d : ℕ) :
+    2 ^ d + d < (2 * 2 ^ (d + 1) + 1) ^ PvsNP.T5.dT5 + PvsNP.T5.dT5 := by
+  have hd2 : 2 ≤ PvsNP.T5.dT5 := PvsNP.T5.two_le_dT5
+  have hX : 2 ^ (d + 1) ≤ 2 * 2 ^ (d + 1) + 1 := by omega
+  have h1 : (2 ^ (d + 1)) ^ PvsNP.T5.dT5
+      ≤ (2 * 2 ^ (d + 1) + 1) ^ PvsNP.T5.dT5 := pow_le_pow_base hX _
+  have h2 : (2 ^ (d + 1)) ^ PvsNP.T5.dT5 = 2 ^ ((d + 1) * PvsNP.T5.dT5) :=
+    (Nat.pow_mul 2 (d + 1) PvsNP.T5.dT5).symm
+  have hexp : 2 * d + 2 ≤ (d + 1) * PvsNP.T5.dT5 := by
+    have hmul := Nat.mul_le_mul_left (d + 1) hd2
+    calc 2 * d + 2 = (d + 1) * 2 := by ring
+      _ ≤ (d + 1) * PvsNP.T5.dT5 := hmul
+  have h3 : 2 ^ (2 * d + 2) ≤ 2 ^ ((d + 1) * PvsNP.T5.dT5) :=
+    Nat.pow_le_pow_right (by norm_num) hexp
+  have h4 : 2 ^ d + d ≤ 2 ^ (d + 1) := by
+    have hle : d ≤ 2 ^ d := le_pow_self 2 (by norm_num) d
+    have hp : 2 ^ (d + 1) = 2 ^ d * 2 := pow_succ 2 d
+    omega
+  have h5 : 2 ^ (d + 1) < 2 ^ (2 * d + 2) :=
+    Nat.pow_lt_pow_right (by norm_num) (by omega)
+  omega
+
+/-- 同上：存在 `n`（就取 `2`）使 `n^d + d < (2·n^(d+1)+1)^dT5 + dT5`。 -/
+theorem no_uniform_dT5 (d : ℕ) :
+    ∃ n : ℕ, 1 ≤ n ∧ n ^ d + d < (2 * n ^ (d + 1) + 1) ^ PvsNP.T5.dT5 + PvsNP.T5.dT5 :=
+  ⟨2, by norm_num, two_pow_counter d⟩
+
+/-- **归一化的否定（形式化）**：没有**单个**指数 `E` 能对所有 `q` 把链界归一化。
+
+这就是 `hspace` 槽（`S = fun n => n^d + d`，`∀ q`）**不可能**的算术根源。 -/
+theorem no_uniform_norm :
+    ¬ ∃ E : ℕ, ∀ (q : Polynomial ℕ) (n : ℕ), 1 ≤ n →
+      (encInput (q.eval n) [] (List.replicate (q.eval n) false)).length
+          ^ PvsNP.T5.dT5 + PvsNP.T5.dT5 ≤ n ^ E + E := by
+  rintro ⟨E, hE⟩
+  have h := hE (Polynomial.X ^ (E + 1)) 2 (by norm_num)
+  have hev : (Polynomial.X ^ (E + 1) : Polynomial ℕ).eval 2 = 2 ^ (E + 1) := by
+    simp [Polynomial.eval_pow]
+  have hlen : (encInput (2 ^ (E + 1)) [] (List.replicate (2 ^ (E + 1)) false)).length
+      = 2 * 2 ^ (E + 1) + 1 := by
+    rw [encInput_length, List.length_replicate]
+    simp
+    omega
+  rw [hev, hlen] at h
+  have := two_pow_counter E
+  omega
+
 end SliceFamilyNorm
 end PvsNP
+
+/-! ## 6. 公理审计（应只有 `propext` / `Classical.choice` / `Quot.sound`） -/
+
+#print axioms PvsNP.SliceFamilyNorm.pow_le_pow_exp
+#print axioms PvsNP.SliceFamilyNorm.le_pow_self
+#print axioms PvsNP.SliceFamilyNorm.pow_add_le_pow_mul
+#print axioms PvsNP.SliceFamilyNorm.polyEval_le_sum
+#print axioms PvsNP.SliceFamilyNorm.pow_le_norm_core
+#print axioms PvsNP.SliceFamilyNorm.encInput_pow_le_of
+#print axioms PvsNP.SliceFamilyNorm.polyEval_encInput_le
+#print axioms PvsNP.SliceFamilyNorm.q_encInput_le
+#print axioms PvsNP.SliceFamilyNorm.chain_slot_norm
+#print axioms PvsNP.SliceFamilyNorm.chain_slot_norm_q
+#print axioms PvsNP.SliceFamilyNorm.two_pow_counter
+#print axioms PvsNP.SliceFamilyNorm.no_uniform_dT5
+#print axioms PvsNP.SliceFamilyNorm.no_uniform_norm
