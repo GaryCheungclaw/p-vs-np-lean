@@ -48,6 +48,13 @@ theorem hCT_auto {Qb : Type} [DecidableEq Qb] (B : TM Qb (Option Bool))
 
 /-! ## §2 装配 v4（`hCT` 已删，`hH`/`hsteps` 单前提） -/
 
+/-- **装配 v4**（`hCT` 已删；`hH`/`hsteps` 单前提）。
+
+⚠️ **诚实性阻断（见 `NOTES_L100_V4.md` §4）**：前提包（尤其 `hbrW` 与 `hnotRejB`）在
+`W = Set.univ` 处互相矛盾（`Set.univ ∈ OracleP A`，而 `hbrW` 力推 `RejB (Bof ⊤) []` 为真、
+`hnotRejB` 要求其为假）。故本定理只能当「把 `SliceFamilyCorrect` **归约**到逐 `W` 槽」的
+机检骨架引用，**不得**当作非真空结论；非真空需先把量化域收到「空切片安全」子族，或把
+`hbrW` 限制到 `m ≥ 1`。 -/
 theorem sliceFamilyCorrect_v4
     {Qb QH : Type} [DecidableEq Qb] [Fintype Qb] [DecidableEq QH] [Fintype QH]
     (Bof : Language → TM Qb (Option Bool)) (l : List ℕ) (hl : l ≠ [])
