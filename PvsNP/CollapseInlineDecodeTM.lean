@@ -17,6 +17,8 @@ import PvsNP.CollapseInlineDecode
 | **`run_ones`** | 核心不变式：`m` 个 `1` 之后接 `0` ⇒ 恰 `m+1` 步到 `0`，左带 = 读过的 `1` |
 | **`unaryScanTM_run`** | 主定理：`run (n+1) (init (1ⁿ 0 r)) = ⟨accept, 1ⁿ, 0, r⟩`（`n+1` 步精确） |
 | **`unaryScanTM_run_accept`** | 同上再走一步即 `accept`（`n+2` 步，供串联） |
+| **`run_ones_nil`** | 无终止符骨架：`m` 个 `1` 后直接空 ⇒ `m+1` 步到空白 |
+| **`unaryScanTM_run_reject`** | 输入 `1ⁿ`（无 `0`）⇒ 恰 `n+1` 步 `reject`（判定完整） |
 | `unaryScanTM_notHalted` | 扫描相（`state = 0`）**未完成前不停机** |
 | `unaryScanTM_accept_ne_reject` / `_start_ne_accept` / `_start_ne_reject` | 状态区分（`Station.safe` 喂料） |
 
@@ -123,6 +125,55 @@ theorem run_ones : ∀ (m : ℕ) (k : ℕ) (rest : List (Fin 4)),
     rw [run_ones m (k + 1) rest]
     rw [show k + 1 + m + 1 = k + (m + 1) + 1 by omega]
 
+/-! ## 3b. 无终止符：`1ᵐ` 读到空白 ⇒ `reject`（同一骨架） -/
+
+/-- **核心引理（无终止符）**：当前格是 `1`、其后还有 `m` 个 `1`、再无其它；
+则 `m+1` 步后头落在空白上（右端已尽），状态仍 `scan`。 -/
+theorem run_ones_nil : ∀ (m : ℕ) (k : ℕ),
+    unaryScanTM.run (m + 1) ⟨sScan, List.replicate k b1, b1, List.replicate m b1⟩
+      = ⟨sScan, List.replicate (k + m + 1) b1, bblank, []⟩
+  | 0, k => by
+    show unaryScanTM.step ⟨sScan, List.replicate k b1, b1, []⟩ = _
+    rw [step_scan_one_nil]
+    rw [show k + 0 + 1 = k + 1 by omega, List.replicate_succ]
+  | m + 1, k => by
+    have hstep : unaryScanTM.step ⟨sScan, List.replicate k b1, b1, List.replicate (m + 1) b1⟩
+        = ⟨sScan, List.replicate (k + 1) b1, b1, List.replicate m b1⟩ := by
+      have hr : List.replicate (m + 1) b1 = b1 :: List.replicate m b1 := List.replicate_succ ..
+      rw [hr, step_scan_one_cons, ← List.replicate_succ]
+    show unaryScanTM.run (m + 1)
+        ⟨sScan, List.replicate (k + 1) b1, b1, List.replicate m b1⟩
+      = ⟨sScan, List.replicate (k + (m + 1) + 1) b1, bblank, []⟩
+    rw [run_ones_nil m (k + 1)]
+    rw [show k + 1 + m + 1 = k + (m + 1) + 1 by omega]
+
+/-- **无终止符拒绝**：输入 `1ⁿ`（后面没有 `0`），恰 `n+1` 步抵达 `reject`。 -/
+theorem unaryScanTM_run_reject (n : ℕ) :
+    unaryScanTM.run (n + 1) (unaryScanTM.init (List.replicate n true))
+      = ⟨sRej, List.replicate n b1, bblank, []⟩ := by
+  cases n with
+  | zero =>
+    have hin : unaryScanTM.init ([] : List Bool) = ⟨sScan, [], bblank, []⟩ := rfl
+    show unaryScanTM.run 1 (unaryScanTM.init ([] : List Bool)) = _
+    rw [hin]
+    show unaryScanTM.step ⟨sScan, [], bblank, []⟩ = _
+    rw [step_scan_blank]
+    rfl
+  | succ n =>
+    have hx : List.replicate (n + 1) true = true :: List.replicate n true := List.replicate_succ ..
+    have hinit : unaryScanTM.init (List.replicate (n + 1) true)
+        = ⟨sScan, List.replicate 0 b1, b1, List.replicate n b1⟩ := by
+      rw [hx]
+      show (⟨sScan, [], b1, List.map bIn (List.replicate n true)⟩ : Cfg (Fin 3) (Fin 4)) = _
+      simp [List.map_replicate, bIn, b1]
+    show unaryScanTM.run (n + 1 + 1) (unaryScanTM.init (List.replicate (n + 1) true)) = _
+    rw [show n + 1 + 1 = (n + 1) + 1 from rfl, TM.run_add, hinit]
+    show unaryScanTM.run 1 (unaryScanTM.run (n + 1)
+        ⟨sScan, List.replicate 0 b1, b1, List.replicate n b1⟩) = _
+    rw [run_ones_nil n 0]
+    show unaryScanTM.step ⟨sScan, List.replicate (0 + n + 1) b1, bblank, []⟩ = _
+    rw [step_scan_blank, Nat.zero_add]
+
 /-! ## 4. 主定理：`n+1` 步精确解码一元前缀 -/
 
 /-- **主定理（扫描到位）**：输入 `1ⁿ 0 r`，恰 `n+1` 步后头落在 `0` 上（`accept`），左带 `1ⁿ`。 -/
@@ -195,6 +246,8 @@ end DecodeTM
 
 end PvsNP
 
+#print axioms PvsNP.DecodeTM.run_ones_nil
+#print axioms PvsNP.DecodeTM.unaryScanTM_run_reject
 #print axioms PvsNP.DecodeTM.step_scan_one_cons
 #print axioms PvsNP.DecodeTM.run_ones
 #print axioms PvsNP.DecodeTM.unaryScanTM_run
