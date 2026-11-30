@@ -337,4 +337,66 @@ theorem d0OTM_run (s : SpaceDecider) (x : List Bool) :
 
 end D0Proof
 
+/-! ## §3 打包：`PrintsExactQueryAt s (fun _ => 1)` -/
+
+/-- **`d = 0` 的精确打印机（预算恒 `1`）**：`d0OTM s` 跑 `d0Steps s |x|` 步停在询问态，
+缓冲逐字 `codeQuery s x 1`。 -/
+theorem printsExactQueryAt_const1 (s : SpaceDecider) :
+    PrintsExactQueryAt s (fun _ => 1) := by
+  let K : ℕ := Fintype.card (((Fin 5 ⊕ Fin 2) ⊕ Fin 6)
+    ⊕ Fin ((D0Proof.d0Tail s).length + 3))
+  let e : (((Fin 5 ⊕ Fin 2) ⊕ Fin 6) ⊕ Fin ((D0Proof.d0Tail s).length + 3)) ≃ Fin K :=
+    Fintype.equivFin _
+  let M : OTM (Fin K) (Fin 5) := (D0Proof.d0OTM s).reindex e
+  refine ⟨K, 5, M, D0Proof.d0Steps s, D0Proof.d0Steps_poly s, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro h
+    exact D0Proof.d0_ask_ne_accept s (e.injective h)
+  · intro h
+    exact D0Proof.d0_ask_ne_reject s (e.injective h)
+  · rfl
+  · rfl
+  · intro h
+    exact D0Proof.d0_accept_ne_reject s (e.injective h)
+  · intro x
+    obtain ⟨l, a, r, hrun⟩ := D0Proof.d0OTM_run s x
+    have hK : D0Proof.d0Steps s x.length = 3 * x.length + 8 + 1 + (D0Proof.d0Tail s).length := by
+      simp only [D0Proof.d0Steps]
+      omega
+    have h1 : M.orun codeOracle2 (D0Proof.d0Steps s x.length) (M.oinit x)
+        = OCfg.reindex e ⟨⟨(D0Proof.d0OTM s).ask, l, a, r⟩, codeQuery s x 1⟩ := by
+      rw [hK, OTMProof.reindex_oinit, OTMProof.reindex_orun, hrun]
+    exact ⟨by rw [h1]; rfl, by rw [h1]; rfl⟩
+
+/-! ## §4 `s.d = 0` ⇒ `PrintsExactQuery s`，以及 `ExactGapSmallD` 装配 -/
+
+/-- **`d = 0` 分支**：`s.d = 0 ⇒ PrintsExactQuery s`（预算 `|x|^0+0 = 1`）。 -/
+theorem ExactGapSmallD_d0 (s : SpaceDecider) (hd : s.d = 0) : PrintsExactQuery s := by
+  obtain ⟨k, m, M, T, hP, h1, h2, h3, h4, h5, hpt⟩ := printsExactQueryAt_const1 s
+  refine ⟨k, m, M, T, hP, h1, h2, h3, h4, h5, fun x => ?_⟩
+  obtain ⟨hs, hb⟩ := hpt x
+  refine ⟨hs, ?_⟩
+  rw [hb]
+  have hidx : x.length ^ s.d + s.d = 1 := by simp [hd]
+  show codeQuery s x 1 = codeQuery s x (x.length ^ s.d + s.d)
+  rw [hidx]
+
+/-- **义务 A 收口**：`ExactGapSmallD`（`s.d = 0` 本文件 + `s.d = 2` 走 `ExactGapD2`）。 -/
+theorem ExactGapSmallD_final : ExactGapSmallD :=
+  fun s h => h.elim (fun h0 => ExactGapSmallD_d0 s h0) (fun h2 => ExactGapD2 s h2)
+
+/-- **最终接线（无条件）**：`PSPACE ⊆ P^{codeOracle2}` —— 义务 A、B 都不再是参数。 -/
+theorem pspace_subset_OracleP_unconditional_final : PSPACE ⊆ OracleP codeOracle2 :=
+  pspace_subset_OracleP_of_smallD ExactGapSmallD_final
+
 end PvsNP
+
+#print axioms PvsNP.D0Proof.OTM.orun_inp_irrel
+#print axioms PvsNP.D0Proof.chain_gen_exact_nil
+#print axioms PvsNP.D0Proof.chain_gen_exact_cons
+#print axioms PvsNP.D0Proof.chain_gen_exact
+#print axioms PvsNP.D0Proof.d0_accept_ne_reject
+#print axioms PvsNP.D0Proof.d0OTM_run
+#print axioms PvsNP.printsExactQueryAt_const1
+#print axioms PvsNP.ExactGapSmallD_d0
+#print axioms PvsNP.ExactGapSmallD_final
+#print axioms PvsNP.pspace_subset_OracleP_unconditional_final
