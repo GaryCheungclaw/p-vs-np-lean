@@ -495,13 +495,42 @@ theorem symRecode_no_halt_image (w : ℕ) (e : Ent) (a : Sym6) (l rest : List Sy
   intro i hi
   exact fun hh => TM.not_halted_run_le (symRecode w) (k := 12 * w + 3) (by omega) hnh hh
 
+/-! ## §5 移位段（第一部分）：携带相的倒数一步态 = `carryA _`（非终止） -/
+
+/-- `carryA v = ⟨2 + v⟩ ≤ ⟨7⟩`，永非接受态 `⟨8⟩`。 -/
+theorem carryA_ne_eight (v : Sym6) : carryA v ≠ (⟨8, by omega⟩ : Fin 10) := by
+  intro h
+  have h1 : ((carryA v : Fin 10) : ℕ) = 2 + (v : ℕ) := carryA_val v
+  have h2 : ((⟨8, by omega⟩ : Fin 10) : ℕ) = 8 := rfl
+  have h3 := congrArg Fin.val h
+  rw [h1, h2] at h3
+  have h4 := v.isLt
+  omega
+
+/-- **★ 携带相跑到倒数一步时态 = `carryA _`**（`asymCarry_run` 的相位链截去末拍 `step2`）。
+故 `cells.length + 1` 步之内**非终止态**。 -/
+theorem asymCarry_state_prev_ne (v a : Sym6) (cells l₀ X : List Sym6) (ha : a ≠ mkA)
+    (hc : ∀ x ∈ cells, x ≠ mkA) :
+    ((asymShift).run (cells.length + 1)
+      ⟨carryA v, cells ++ (mkA :: l₀), a, X⟩).state ≠ (⟨8, by omega⟩ : Fin 10) := by
+  induction cells generalizing a v X with
+  | nil =>
+    show (asymShift.step ⟨carryA v, mkA :: l₀, a, X⟩).state ≠ (⟨8, by omega⟩ : Fin 10)
+    rw [asymShift_step_carry_sym (v := v) (a := a) (l := mkA :: l₀) (r := X) ha]
+    simp only [List.tailD_cons, List.headD_cons]
+    exact carryA_ne_eight a
+  | cons c cells ih =>
+    have hc_sym : c ≠ mkA := hc c (by simp)
+    have hc' : ∀ y ∈ cells, y ≠ mkA := fun y hy => hc y (List.mem_cons_of_mem c hy)
+    have hstep : asymShift.step ⟨carryA v, c :: (cells ++ (mkA :: l₀)), a, X⟩
+        = ⟨carryA a, cells ++ (mkA :: l₀), c, v :: X⟩ := by
+      rw [asymShift_step_carry_sym (v := v) (a := a) (l := c :: (cells ++ (mkA :: l₀)))
+        (r := X) ha]
+      simp only [List.tailD_cons, List.headD_cons]
+    show (asymShift.run (cells.length + 1) (asymShift.step
+      ⟨carryA v, c :: (cells ++ (mkA :: l₀)), a, X⟩)).state ≠ (⟨8, by omega⟩ : Fin 10)
+    rw [hstep]
+    exact ih (v := a) (a := c) (X := v :: X) hc_sym hc'
+
 end UnivStep6Halt
 end PvsNP
-
-#print axioms PvsNP.UnivStep6Halt.wire_no_halt
-#print axioms PvsNP.UnivStep6Halt.right_no_halt_of
-#print axioms PvsNP.UnivStep6Halt.left_no_halt_of
-#print axioms PvsNP.UnivStep6Halt.deltaEngineTM_no_halt_image
-#print axioms PvsNP.UnivStep6Halt.stay_no_halt_image
-#print axioms PvsNP.UnivStep6Halt.wAnchor_no_halt
-#print axioms PvsNP.UnivStep6Halt.symRecode_no_halt_image
