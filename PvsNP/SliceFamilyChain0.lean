@@ -784,6 +784,65 @@ theorem chainFront0_no_accept {Qb QP : Type} [DecidableEq Qb] [DecidableEq QP]
   intro T hT
   exact hnr ((chainFront0_decides hfront hm0 hblank hne hsA hsR hl hx hclean).mp ⟨T, hT⟩)
 
+/-! ## 5. 接进 `sliceFamilyCorrect_all_pigeon_zero` 的 `hchain0` 槽 -/
+
+section Fill
+
+open Polynomial
+open PvsNP.SliceFamilyFront (Station oneEntry frontTM FrontState)
+open PvsNP.SliceFamilyCoeffs (coeffsOf sliceMachineForAll sliceMachineForAll_OAccepts_iff)
+open PvsNP.EnumChainFull (entryTape)
+open PvsNP (OAcceptsInSpace)
+
+variable {Qb QH QCT : Type} [DecidableEq Qb] [Fintype Qb]
+  [DecidableEq QH] [Fintype QH] [DecidableEq QCT] [Fintype QCT]
+
+/-- **`hzero` 槽填好版（`hchain0` 已被机器层定理替代）**。
+
+与 `SliceFamilyZero.sliceFamilyCorrect_all_pigeon_zero` 同结论，
+但前提里**没有** `hchain0`：它由 `¬ RejB B []`（`hnil` + `hbr` 给出）
+和前端交接接口 `hfront0`（`ChainFront`，`mOf ≡ 0`）**推出来**。 -/
+theorem sliceFamilyCorrect_all_pigeon_zero_chain0
+    (B : TM Qb (Option Bool)) (l : List ℕ) (Hof : List ℕ → TM QH (Option Bool))
+    (CT : TM QCT (Option Bool)) (d : ℕ) (A : List Bool → Bool) {W : Language}
+    {hsteps : List ℕ → ℕ → ℕ} {ctsteps : ℕ → ℕ}
+    (hH : ∀ coeffs : List ℕ, Station (Hof coeffs) (fun n => oneEntry n)
+      (fun n => oneEntry (EvalPolyTM.polyEval coeffs n)) (hsteps coeffs))
+    (hCTs : Station CT (fun m => oneEntry m) (fun m => entryTape B l m) ctsteps)
+    (hblank : B.blank = none) (hne : B.reject ≠ B.accept)
+    (hsA : B.start ≠ B.accept) (hsR : B.start ≠ B.reject) (hl : l ≠ [])
+    (hbr : ∀ (m : ℕ) (y : List Bool), y.length = m → (SliceFamilyLang.RejB B y ↔ y ∈ W))
+    (b : ℕ → ℕ) (hclean : ∀ m : ℕ, PvsNP.EnumLoop.CleanHaltsPTB B m (b m) 1)
+    (hspace : ∀ (q : ℕ[X]) (x : List Bool), 1 ≤ q.eval x.length →
+      ∀ t ≤ (sliceMachineForAll B l Hof CT d q).T x.length,
+        ((chainOf B l (Hof (coeffsOf q)) CT).run t
+            ((chainOf B l (Hof (coeffsOf q)) CT).init x)).space
+          ≤ (sliceMachineForAll B l Hof CT d q).S x.length)
+    (hnil : ([] : List Bool) ∉ W)
+    (pq : ℕ[X] → List Bool → ℕ)
+    (hfront0 : ∀ (q : ℕ[X]), ChainFront B l (fun _ : List Bool => 0)
+      (fun x : List Bool => q.eval x.length = 0) (frontTM (Hof (coeffsOf q)) CT) (pq q)) :
+    ∀ (q : ℕ[X]) (x : List Bool),
+      (x ∈ sliceOf W q ↔
+        OAcceptsInSpace (sliceMachineForAll B l Hof CT d q).M A x
+          ((sliceMachineForAll B l Hof CT d q).S x.length)
+          ((sliceMachineForAll B l Hof CT d q).T x.length)) := by
+  have hnr : ¬ SliceFamilyLang.RejB B [] := fun hr => hnil ((hbr 0 [] rfl).mp hr)
+  refine PvsNP.SliceFamilyZero.sliceFamilyCorrect_all_pigeon_zero B l Hof CT d A
+    hH hCTs hblank hne hsA hsR hl hbr b hclean hspace hnil (fun q x h0 => ?_)
+  rintro ⟨T0, hT0⟩
+  exact chainFront0_no_accept (hfront0 q) (fun _ => rfl) hblank hne hsA hsR hl h0
+    (hclean 0) hnr T0 hT0
+
+end Fill
+
 
 end SliceFamilyChain0
 end PvsNP
+
+#print axioms PvsNP.SliceFamilyChain0.strip_zero_run
+#print axioms PvsNP.SliceFamilyChain0.loop_zero_decides
+#print axioms PvsNP.SliceFamilyChain0.chain0_decides
+#print axioms PvsNP.SliceFamilyChain0.chainFront0_decides
+#print axioms PvsNP.SliceFamilyChain0.chainFront0_no_accept
+#print axioms PvsNP.SliceFamilyChain0.sliceFamilyCorrect_all_pigeon_zero_chain0
