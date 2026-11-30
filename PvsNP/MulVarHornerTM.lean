@@ -352,5 +352,74 @@ theorem run_dup (b c K r : ℕ) (q0 m₁ : ℕ) (Lo Ro : List ΓH) :
     rw [hstep_dup b c K r _ hq0 hq9]
     rw [← TM.run_succ (M := PvsNP.MulVarHorner.dupT b) t]
 
+/-- `dupT_spec` 的 `cfS` 形（端点是 `cfS` 而非 `cfH`，便于与 `run_dup` 对接）。 -/
+theorem dupT_spec_cfS (m b : ℕ) (P' : List ΓH) :
+    (PvsNP.MulVarHorner.dupT b).run (PvsNP.MulVarHorner.dupTSteps m b)
+        (cfS 9 (hz :: P') (List.replicate m hw ++ [hz]))
+      = cfS 0 (hz :: P')
+          (List.replicate m hw ++ (hx :: (List.replicate b hw ++ [hz]))) :=
+  PvsNP.MulVarHorner.dupT_spec m b P'
+
+/-! ## 9. 全列表形式的切换步（`Dir.stay` ⇒ 不必拆 `head :: tail`） -/
+
+theorem hstep_bridge_list (b c K r : ℕ) (L R : List ΓH) :
+    (hornerTM b c K).step (cfS (HSt.running r (Sum.inl (Sum.inr (Sum.inr 9)))) L R) =
+      cfS (HSt.running r (Sum.inr 9)) L R := by
+  cases R with
+  | nil =>
+    rw [show cfS (HSt.running r (Sum.inl (Sum.inr (Sum.inr 9)))) L ([] : List ΓH)
+        = cfS (HSt.running r (Sum.inl (Sum.inr (Sum.inr 9)))) L [hz] from rfl]
+    exact hstep_bridge b c K r L hz []
+  | cons g R' => exact hstep_bridge b c K r L g R'
+
+theorem hstep_reset_list (b c K r : ℕ) (hr : 1 ≤ r) (L R : List ΓH) :
+    (hornerTM b c K).step (cfS (HSt.running r (Sum.inr 0)) L R) =
+      (if r ≤ 1 then cfS (HSt.running 0 (Sum.inr 0)) L R
+       else cfS (HSt.running (r - 1) mulEntry) L R) := by
+  cases R with
+  | nil =>
+    rw [show cfS (HSt.running r (Sum.inr 0)) L ([] : List ΓH)
+        = cfS (HSt.running r (Sum.inr 0)) L [hz] from rfl]
+    rw [hstep_reset b c K r hr]
+    rfl
+  | cons g R' => exact hstep_reset b c K r hr L g R'
+
+/-! ## 10. 一轮：`mulRound ▸ 切换 ▸ dup ▸ 切换` -/
+
+/-- **`round_run`**：`hornerTM` 跑完一轮（`mulRoundSteps + 1 + dupTSteps + 1` 步）。
+前提 `hge`：复制段前 `dupTSteps` 步 `dupT` 内态均 `≥ 9`（真实成立，见 NOTES 缺口）。 -/
+theorem round_run (b c K r a : ℕ) (hr : 1 ≤ r) (L : List ΓH)
+    (hge : ∀ i, i < PvsNP.MulVarHorner.dupTSteps (a * b + c) b →
+      9 ≤ ((PvsNP.MulVarHorner.dupT b).run i
+        (cfH 9 (hz :: (List.replicate (a + b + 1) hz ++ L))
+          (List.replicate (a * b + c) hw ++ [hz]))).state) :
+    (hornerTM b c K).run
+        (mulRoundSteps a b c + 1 + PvsNP.MulVarHorner.dupTSteps (a * b + c) b + 1)
+        (cfS (HSt.running r mulEntry) L
+          (List.replicate a hw ++ (hx :: (List.replicate b hw ++ [hz]))))
+      = (if r ≤ 1 then
+          cfS (HSt.running 0 (Sum.inr 0))
+            (hz :: (List.replicate (a + b + 1) hz ++ L))
+            (List.replicate (a * b + c) hw ++ (hx :: (List.replicate b hw ++ [hz])))
+         else
+          cfS (HSt.running (r - 1) mulEntry)
+            (hz :: (List.replicate (a + b + 1) hz ++ L))
+            (List.replicate (a * b + c) hw ++ (hx :: (List.replicate b hw ++ [hz])))) := by
+  have hsplit : mulRoundSteps a b c + 1 + PvsNP.MulVarHorner.dupTSteps (a * b + c) b + 1
+      = mulRoundSteps a b c + (1 + (PvsNP.MulVarHorner.dupTSteps (a * b + c) b + 1)) := by omega
+  rw [hsplit, TM.run_add (m := mulRoundSteps a b c),
+    run_mul b c K r a L (mulRoundSteps a b c) le_rfl,
+    PvsNP.MulVarRoundHalt.mulRound_run_uncond]
+  rw [cfS_state', cfS_left, cfS_head', cfS_right', ← cfS_hdTl]
+  rw [TM.run_add (m := 1), run_one', hstep_bridge_list]
+  rw [TM.run_add (m := PvsNP.MulVarHorner.dupTSteps (a * b + c) b),
+    run_dup b c K r 9 (a * b + c)
+      (hz :: (List.replicate (a + b + 1) hz ++ L))
+      (List.replicate (a * b + c) hw ++ [hz])
+      (PvsNP.MulVarHorner.dupTSteps (a * b + c) b) le_rfl hge,
+    dupT_spec_cfS (a * b + c) b (List.replicate (a + b + 1) hz ++ L)]
+  rw [cfS_state', cfS_left, cfS_head', cfS_right', ← cfS_hdTl]
+  rw [run_one', hstep_reset_list b c K r hr]
+
 end MulVarHornerTM
 end PvsNP
