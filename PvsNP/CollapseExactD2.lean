@@ -1295,9 +1295,17 @@ theorem ExactGapD2 (s : SpaceDecider) (hd : s.d = 2) : PrintsExactQuery s := by
   rw [pow_two]
   exact hb
 
-/-- `ExactGapSmallD` 的 `d = 2` 分支别名（`Or.inr` 形状，便于直接 `exact`）。 -/
-theorem ExactGapSmallD_d2 (s : SpaceDecider) (h : s.d = 0 ∨ s.d = 2) (h2 : s.d = 2) :
-    PrintsExactQuery s :=
+/-- `ExactGapSmallD` 的 `d = 2` 分支别名（喂 `Or.inr h2` 用）。 -/
+theorem ExactGapSmallD_d2 (s : SpaceDecider) (h2 : s.d = 2) : PrintsExactQuery s :=
   ExactGapD2 s h2
 
 end PvsNP
+
+#print axioms PvsNP.D2Proof.d2_run_nil
+#print axioms PvsNP.D2Proof.d2_run_pos
+#print axioms PvsNP.D2Proof.core_run
+#print axioms PvsNP.D2Proof.d2_run
+#print axioms PvsNP.D2Proof.d2OTM_run
+#print axioms PvsNP.D2Proof.printsExactQueryAt_sq
+#print axioms PvsNP.ExactGapD2
+#print axioms PvsNP.ExactGapSmallD_d2
