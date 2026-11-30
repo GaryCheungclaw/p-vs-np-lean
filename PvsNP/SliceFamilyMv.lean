@@ -1499,4 +1499,80 @@ theorem mv_s31z (L : List (Option Bool)) (R : List (Option Bool)) :
   rw [run_one]
   simp [TM.step, TM.halted, mvTM_δ31_ne (by decide : (none : Option Bool) ≠ oo), mvTM, TM.move]
 
+/-! ### 串接：`mv_tail`（收尾段整段一步到位，`26 → 44`）
+
+入口：`⟨26, [], zz, 1 :: none^{a-1} ++ zz :: 1^b ++ zz :: 1^{(a-1)b}⟩`，
+出口：`⟨44, [], zz, 1^a ++ zz :: 1^{ab} ++ [none, none]⟩`。
+步数闭式：`tailCost a b = 2·(a·b) + 2·a + 11`（`a ≥ 1`、`b ≥ 1`）。
+-/
+
+/-- 收尾段总步数闭式（`a ≥ 1`、`b ≥ 1`）：`2·(a·b) + 2·a + 11`。 -/
+def tailCost (a b : ℕ) : ℕ := 2 * (a * b) + 2 * a + 11
+
+/-- 收尾段 `a = 1` 支（`b ≥ 1`）：`2·b + 13` 步。 -/
+theorem mv_tail_a1 (b : ℕ) (hb : 1 ≤ b) :
+    mvTM.run (2 * b + 13)
+      ⟨(26 : Fin Kmv), [], zz, oo :: zz :: (List.replicate b oo ++ zz :: [])⟩
+      = ⟨(44 : Fin Kmv), [], zz, oo :: zz :: (List.replicate b oo ++ [none, none])⟩ := by
+  have h1 : mvTM.run 1 ⟨(26 : Fin Kmv), [], zz, oo :: zz :: (List.replicate b oo ++ zz :: [])⟩
+      = ⟨(27 : Fin Kmv), [zz], oo, zz :: (List.replicate b oo ++ zz :: [])⟩ :=
+    mv_s26 [] zz oo (zz :: (List.replicate b oo ++ zz :: []))
+  have h2 : mvTM.run 2 ⟨(27 : Fin Kmv), [zz], oo, zz :: (List.replicate b oo ++ zz :: [])⟩
+      = ⟨(28 : Fin Kmv), List.replicate 1 oo ++ [zz], zz, List.replicate b oo ++ zz :: []⟩ := by
+    simpa using mv_w27g [] (by simp) [zz] (List.replicate b oo ++ zz :: []) oo (by decide)
+  have h3 : mvTM.run 1 ⟨(28 : Fin Kmv), List.replicate 1 oo ++ [zz], zz,
+        List.replicate b oo ++ zz :: []⟩
+      = ⟨(29 : Fin Kmv), zz :: (List.replicate 1 oo ++ [zz]), oo,
+          List.replicate (b - 1) oo ++ zz :: []⟩ := by
+    rw [rep_succ_cons hb oo (zz :: [])]
+    exact mv_s28 (List.replicate 1 oo ++ [zz]) zz oo (List.replicate (b - 1) oo ++ zz :: [])
+  have h4 : mvTM.run (b + 1)
+        ⟨(29 : Fin Kmv), zz :: (List.replicate 1 oo ++ [zz]), oo,
+          List.replicate (b - 1) oo ++ zz :: []⟩
+      = ⟨(30 : Fin Kmv), List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz])), zz, []⟩ := by
+    have h := mv_w29 (b - 1) (zz :: (List.replicate 1 oo ++ [zz])) zz (by decide) []
+    rwa [show b - 1 + 2 = b + 1 by omega, show b - 1 + 1 = b by omega] at h
+  have h5 : mvTM.run 1 ⟨(30 : Fin Kmv),
+        List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz])), zz, []⟩
+      = ⟨(31 : Fin Kmv), oo :: (List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz]))),
+          none, []⟩ :=
+    mv_s30z (List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz]))) zz
+  have h6 : mvTM.run 1 ⟨(31 : Fin Kmv),
+        oo :: (List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz]))), none, []⟩
+      = ⟨(32 : Fin Kmv),
+          oo :: (List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz]))), none, []⟩ :=
+    mv_s31z _ []
+  have h7 : mvTM.run 1 ⟨(32 : Fin Kmv),
+        oo :: (List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz]))), none, []⟩
+      = ⟨(33 : Fin Kmv), List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz])), oo,
+          none :: []⟩ :=
+    mv_s32 oo (List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz]))) none []
+  have h8 : mvTM.run 1 ⟨(33 : Fin Kmv),
+        List.replicate b oo ++ (zz :: (List.replicate 1 oo ++ [zz])), oo, none :: []⟩
+      = ⟨(34 : Fin Kmv),
+          List.replicate (b - 1) oo ++ (zz :: (List.replicate 1 oo ++ [zz])), oo,
+          none :: none :: []⟩ := by
+    rw [rep_succ_cons hb oo (zz :: (List.replicate 1 oo ++ [zz]))]
+    exact mv_s33 oo (List.replicate (b - 1) oo ++ (zz :: (List.replicate 1 oo ++ [zz]))) oo
+      (none :: [])
+  have h9 : mvTM.run (b + 1) ⟨(34 : Fin Kmv),
+        List.replicate (b - 1) oo ++ (zz :: (List.replicate 1 oo ++ [zz])), oo, none :: none :: []⟩
+      = ⟨(35 : Fin Kmv), List.replicate 1 oo ++ [zz], zz,
+          List.replicate b oo ++ (none :: none :: [])⟩ := by
+    have h := mv_w34 (b - 1) zz (by decide) (List.replicate 1 oo ++ [zz]) (none :: none :: [])
+    rwa [show b - 1 + 2 = b + 1 by omega, show b - 1 + 1 = b by omega] at h
+  have h10 : mvTM.run 1 ⟨(35 : Fin Kmv), List.replicate 1 oo ++ [zz], zz,
+        List.replicate b oo ++ (none :: none :: [])⟩
+      = ⟨(36 : Fin Kmv), [zz], oo, zz :: (List.replicate b oo ++ (none :: none :: []))⟩ :=
+    mv_s35 oo [zz] zz (List.replicate b oo ++ (none :: none :: []))
+  have h11 : mvTM.run 2 ⟨(36 : Fin Kmv), [zz], oo,
+        zz :: (List.replicate b oo ++ (none :: none :: []))⟩
+      = ⟨(44 : Fin Kmv), [], zz, oo :: zz :: (List.replicate b oo ++ (none :: none :: []))⟩ := by
+    simpa using mv_w36 0 zz (by decide) []
+      (zz :: (List.replicate b oo ++ (none :: none :: [])))
+  rw [show 2 * b + 13
+      = 1 + (2 + (1 + ((b + 1) + (1 + (1 + (1 + (1 + ((b + 1) + (1 + 2))))))))) by omega,
+    TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, TM.run_add, h4, TM.run_add, h5,
+    TM.run_add, h6, TM.run_add, h7, TM.run_add, h8, TM.run_add, h9, TM.run_add, h10, h11]
+
 end SliceFamilyMv

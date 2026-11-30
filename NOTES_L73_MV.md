@@ -140,3 +140,12 @@ copyCost (b+1) P   = (2*b + 2*P + 12) + copyLoop 1 b (P+1)
    `mv_s32_33 : run 2 ⟨32, h :: h' :: L, g, R⟩ = ⟨34, L, h', none :: g :: R⟩`（或 `replicate (i+2)` 版本）。
 3. 收尾 `36` 的接受点是 **`left = []`、头 = 最左 `Z`**，`mv_w36` 给的是 `⟨44, L', b, …⟩`，取 `L' = []`、`b = zz` 正好。
 4. 最终 `1^a` 要用 `cons_replicate_append`（反用）把 `replicate (A+1) oo ++ oo :: X` 折成 `replicate (A+2) oo ++ X`。
+
+### 6.1 进度（2026-11-30 L110）
+
+- ✅ `tailCost a b := 2*(a*b) + 2*a + 11` 已定义（`SliceFamilyMv.lean`）。
+- ✅ `mv_tail_a1 (b) (hb : 1 ≤ b)`：`a=1` 支整段串通，`2*b+13` 步，EXIT=0。
+- ⏳ `a≥2` 支（`mv_tail_ge2`）：串接中。
+- ⚠️ `b=0` / `a=0` **不在本定理域内**：`b=0` 时 `30` 后 `right=[]` 走 `mv_s30z`→`mv_s31z`，
+  到 `34` 后 head 落在 `zz`（`mv_w34` 要求 head `oo` 用不上），且出口右带只剩 `[none,none]`、
+  尾步数 `2a+10 ≠ 2a+11`（`tailCost a 0` 不符）——需另立 2 条边界件；`a=0` 走 `39–43`（`mv_s25z` 那支），入口就不是 `26`。
