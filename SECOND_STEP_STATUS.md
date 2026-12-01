@@ -297,3 +297,55 @@ N116 的 `PvsNP/NondetTM.lean`（`NTM` 带 `blank/inp/start/accept/stepN` + `NSt
 
 - 「Savitch 的图论核心已机检」✅；「Savitch 定理已机检」❌。
 - 「空间 = |x| + O(时间)」（带子格数）✅；「NP^PSPACE ⊆ PSPACE 已证」❌。
+
+---
+
+# 附录 B · D13（2026-12-02 01:25 机检）：26 条「自然证明屏障头条」是真空真
+
+**来源**：远端 R2 只读分析提出 F1，本地 N130 机检证实并修正量词。证据文件 `PvsNP/SecureDagUnsat.lean`（302 行，commit `e7834ff`，EXIT=0）。
+
+## B.1 事实
+
+```lean
+theorem large_secure_witness_false :
+    -- 同一层上「largeness + 见证 h ∉ C m + SecureAgainstSmallDag C c n₀」= False
+theorem secureAgainstSmallDag_all_univ :
+    -- c ≥ 1 且 SecureAgainstSmallDag C c n₀ ⇒ ∀ m ≥ n₀, 1 ≤ m → C m = univ
+```
+
+**机制**：单点测试 `S := {f | f a = true}`（点 `a : Fin m → Bool`）
+DAG 规模 = 1（`hasDag_var`），`PrFunSet S = 1/2`，故 `advPoint S h = 1/2` 对**任意** `h`；
+而安全假设要求 `advPoint ≤ (1/2)·2^{-c·m} ≤ 1/4`。矛盾。
+
+**推论**：任何「该层有 escape/见证 + hsec」的屏障定理，前提都不可满足 ⇒ **真空真**。
+
+## B.2 影响面（26 条，逐条已核签名）
+
+`natural_barrier_secure_dag`、`natural_barrier_secure_dag_layer`、`natural_barrier_dag_closed_ge1`、
+`no_natural_property_dag_closed_ge1`（×2 文件）、`no_natural_proof_dag`、`no_natural_property_dag`、
+`natural_barrier_dag_of_natural`、`natural_barrier_dag_closed`、`natural_barrier_dag_closed_at`、
+`natural_barrier_dag_minimal`、`natural_barrier_dag_closed_via_minimal`、
+`natural_barrier_dag_closed_no_constructive`、`closed_from_no_constructive`、
+`natural_barrier_both`、`natural_barrier_inf`、`natural_barrier_large_weakuseful`、
+`natural_barrier_single`、`natural_barrier_both_of_single`、
+`natural_barrier_secure_dag_layer_weak`、`no_natural_property_dag_closed_final`、
+`no_natural_property_dag_closed`（×2）、`no_natural_property_dag_closed_weak`、
+`..._via_weak`、`natural_barrier_excludes_poly_test`（∀ 抬升版）。
+
+`c = 0` 那半边同样活不下来：`c·m = 0` 时 largeness 自己就逼 `C m = univ`（`eq_univ_of_large_at_zero`）。
+
+`m = 0` 时单点测试恰好打平（界也是 `1/2`），故核心那步要 `1 ≤ m`；但命上述定理的 `m` 均可取 `≥ 1`。
+
+## B.3 这意味着什么（口径）
+
+- 这些定理**不是错的**（真空真也是真），但它们**不承载 RR 的内容**：
+  「小电路 ⇒ 可区分」这一步没有在证明里起作用（N119 早已查出 `hsize` 未被使用，`NaturalNoGo:87` 写成 `_hsmall`）。
+- **不能说**「本库机检了自然证明屏障」。能说的是：「屏障的形式陈述已机检，但其前提在本库定义下不可满足，
+  因此不构成 RR 定理的实例化」。
+- **不是**我们定义错了`SecureAgainstSmallDag` 的强度问题：它要求「任何小测试都分辨不出**任何** `h ∉ C m`」，
+  而单点测试对任意 `h` 都有 1/2 优势 —— 这条假设本身就是过强的。要修，得把 1/2 的界改成随测试密度浮动，或只在「随机 `h`」上要求（即退回 RR 的平均情形）。
+
+## B.4 待办（下一步，未做）
+
+1. 给 `SecureAgainstSmallDag` 一个**可满足**的替代（概率化口径：对随机 `h` 期望优势），重证一条屏障；
+2. 或按 N107 的 `LayerBarrierData` 路线，明确「层数据 + 逃逸」是**假设**而非推导，并停止把 26 条称为屏障。
