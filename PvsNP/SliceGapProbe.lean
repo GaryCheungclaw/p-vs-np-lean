@@ -137,7 +137,7 @@ theorem sliceGapFor_iff_of_relativeLang_eq {A B : List Bool → Bool}
     rw [slice_lang_eq_of_relative_eq A B j (fun y => by rw [h j]) q]
     exact hh j q
 
-/-! ## §3 Sub3：`SliceGapFor ⇒ 所有 NP 切片 ∈ PSPACE`（单向，无条件）
+/-! ## §3 Sub3：`SliceGapFor ⇒ 所有 NP 切片 ∈ PSPACE`（单向，只吃 `SliceGapFor A`）
 
 这是 §1 的一个**推论**，也是 §5 反向装配的关键砖。证明与
 `oracleNPSlice_subset_oracleP_of_sliceGap` 逐字相同，只是终点从 `P^A` 换成
@@ -250,9 +250,9 @@ theorem sliceGapFor_iff_collapse_codeOracle2_of_spaceInterp
   sliceGapFor_iff_collapse_of_spaceInterp hSI hrel
     pspace_subset_OracleP_unconditional_final
 
-/-! ## §6 无条件的单向链（这就是库里已有的路，重新打包成一条） -/
+/-! ## §6 只吃 `SliceGapFor` 的单向链（这就是库里已有的路，重新打包成一条） -/
 
-/-- **单向链（全部无条件，只吃 `SliceGapFor`）**：
+/-- **单向链（全部只吃 `SliceGapFor`，不另加前提）**：
 逐格 `∈ PSPACE` ⇒ NP 切片 `⊆ PSPACE` ⇒ `P = NP`（在 `codeOracle2`）⇒ `∃` 坍缩。
 注意这条链里**没有**出现任何反向推理。 -/
 theorem forward_chain_of_sliceGap (h : SliceGapFor codeOracle2) :
@@ -279,7 +279,7 @@ theorem sliceGapFor_false_of_no_collapse
 | **Sub1** `SliceGapFor A ↔ ∀ j q, 切片 ∈ PSPACE` | ✅ 无条件（本文件双向证） | 纯定义翻面（`SpaceSim.lean:130` + `TqbfRoute.lean:130`） |
 | **Sub1a** 正向逐格 | ✅ 无条件 | `SliceSemBridge.slice_lang_pspace_of_decider` |
 | **Sub1b** 反向逐格 | ✅ 无条件 | `SliceSemBridge.slice_lang_pspace_bound` |
-| **Sub3** `SliceGapFor A → OracleNPSlice A ⊆ PSPACE` | ✅ 无条件（本文件证） | `OracleP.exists_enum` + Sub1 |
+| **Sub3** `SliceGapFor A → OracleNPSlice A ⊆ PSPACE` | ✅ 只吃 `SliceGapFor A`（本文件证） | `OracleP.exists_enum` + Sub1 |
 | **Sub4** `RelativeDecidersInP A → 切片 ∈ OracleNPSlice A` | ✅（吃具名前提） | `mem_oracleSliceLang_iff_exists_relative` |
 | **Sub5** 反向装配 | ✅（吃两条具名前提） | Sub4 + 子集传递 |
 | **Sub2** 条件等价 | ✅ `RelativeDecidersInP A` 下双向 | §4 |

@@ -159,7 +159,7 @@ theorem cubeFold_succ (M : Type*) [AddCommMonoid M] (k : ℕ) (G : (Fin (k+1) �
 /-- 求和层面的「一分为二」：两个半立方体之和 = 整个立方体之和。
 
     证明走 `Fin.consEquiv`（`Bool × (Fin k → Bool) ≃ (Fin (k+1) → Bool)`）
-    把求和换成乘积型求和，再用 `Fintype.sum_prod_type`。 -/
+    把求和换成乘积型求和，再用 Fintype 的乘积型求和引理。 -/
 theorem sum_cube_succ (M : Type*) [AddCommMonoid M] (k : ℕ)
     (G : (Fin (k+1) → Bool) → M) :
     (∑ z : Fin k → Bool, G (Fin.cons false z)) + (∑ z : Fin k → Bool, G (Fin.cons true z))
