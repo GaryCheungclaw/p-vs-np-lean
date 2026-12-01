@@ -226,6 +226,16 @@ HEAD 新增文件。本卡为让 `#check` 通过，用 `lean -o` 单文件补了
 > * 公理自检仍只有 `propext / Classical.choice / Quot.sound`（两文件 `#print axioms` 全过）。
 > * commit：`S2-N118`（`git log --oneline --grep=S2-N118`）。
 
+**D12 · 两套 `NTM` 并存（S2-N123 已消除，留档）**
+N116 的 `PvsNP/NondetTM.lean`（`NTM` 带 `blank/inp/start/accept/stepN` + `NStep/NRun/NAccepts/cfgAdj`）
+与 N117 在 `PvsNP/CfgCode.lean` §7 的 local 临时版（`NTM` 带 `reject/δ` + `nmove`/`cfgAdj`）
+曾并存。**已合并**：`CfgCode.lean` 改为 `import PvsNP.NondetTM`，删掉 local `NTM`/`nmove`/`cfgAdj`，
+`cfgAdj_bound` 重述在 `NTM.cfgAdj M encCfg decCfg (encCfg a)` 上（显式界与 `nS+1` 不变，强度不降）。
+两者语义差一条：N116 的 `NStep` 在**接受态自环**（local 版跟 `δ` 走）；对界无影响（自环落点为 `a`，
+`ha` 已界住）。合并后 `cfgAdj_bound` 需 `[DecidableEq Q]`（`NStep` 的 `if` 要求，非数学前提）；
+`PvsNP/CfgCode.lean` 无下游（`grep import PvsNP.CfgCode` 零命中），不影响他文件。
+`lake env lean PvsNP/CfgCode.lean` EXIT=0，公理 ⊆ `propext / Classical.choice / Quot.sound`。
+
 ---
 
 ## 不许对外说的三句话（虚假声称黑名单）

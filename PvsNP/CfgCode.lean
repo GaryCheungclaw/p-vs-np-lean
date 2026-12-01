@@ -15,15 +15,18 @@
    上界）；取 `nQ ≥ |Q|`、`nΓ ≥ |Γ|` 得 `encCfg c < 2 ^ (nQ*((2*(nΓ+1))^nS+1))`
    ——指数是 `nQ`/`nΓ`/`nS` 的确切函数。
 4. `decCfg`：只保证 `decCfg (encCfg c) = some c`。
-5. 接 `cfgAdj`：HEAD `5dbb9ff` 上没有 `NondetTM.lean`（`git grep cfgAdj` 零命中），故给
-   local 最小版 `CfgCode.NTM`/`nmove`/`cfgAdj`，并机检
-   `cfgAdj_bound : b ∈ cfgAdj M a → encCfg b < 2 ^ (nQ*((2*(nΓ+1))^(nS+1)+1))`
-   （一步只让带子总长 +1）。`NondetTM` 落盘后换名接线，定理形状不用改。
+5. 接 `cfgAdj`：**S2-N123 已合并**——§7 不再自带 local `NTM`/`nmove`/`cfgAdj`，改用
+   `PvsNP/NondetTM.lean` 的正式版 `NTM`。机检
+   `cfgAdj_bound : b ∈ NTM.cfgAdj M encCfg decCfg (encCfg a) → b < 2 ^ (nQ*((2*(nΓ+1))^(nS+1)+1))`
+   （一步只让带子总长 +1；接受态自环的落点是 `a` 本身，同样在界内）。
 
 ## 诚实登记
 
 - **只做编码**。不含 Savitch 的空间模拟，不含 `NP ⊆ PSPACE` 的任何声称。
 - 界是指数级显式式；`log₂(界) = O(nS·log nΓ + log nQ)` 这笔账**没有**写成定理。
+- §7 的 `cfgAdj_bound` 现在陈述在 `NondetTM.cfgAdj` 上，而 `NStep` 的「接受态自环」需要
+  `DecidableEq Q`，故该定理多一个 `[DecidableEq Q]` 实例假设（不是数学前提；`Fin n` 等具体
+  状态集天然满足）。结论（显式界）强度不变。
 
 ## 边界（§8 机检）
 
@@ -33,6 +36,7 @@
 零 `sorry`/`admit`/新 `axiom`；公理只有 `propext`/`Classical.choice`/`Quot.sound`（文末自证）。
 -/
 import PvsNP.TuringMachine
+import PvsNP.NondetTM
 import Mathlib.Data.Fintype.EquivFin
 import Mathlib.Data.Fintype.Card
 import Mathlib.Data.List.Basic
@@ -314,57 +318,65 @@ theorem encCfg_bound {nQ nΓ nS : ℕ} (c : Cfg Q Γ)
   have hmul : nQ * (cellBase Γ ^ nS + 1) ≤ nQ * ((2 * (nΓ + 1)) ^ nS + 1) :=
     Nat.mul_le_mul_left nQ (Nat.add_le_add_right hpow 1)
   exact lt_of_lt_of_le h1 (le_trans hmul (le_of_lt Nat.lt_two_pow_self))
-/-! ## §7 接 `cfgAdj` 的有界性（local 非确定性机器；`NondetTM` 落盘后换名接线）
+/-! ## §7 接 `cfgAdj` 的有界性（用正式版 `PvsNP.NTM`，S2-N123 合并）
 
-⚠️ HEAD `5dbb9ff` 上没有 `NondetTM.lean`、没有 `cfgAdj`（`git grep` 零命中）。这里给一个
-**最小 local 版**，只为把 §6 的界接到「格局图的边」上；`NondetTM` 落盘后把
-`NTM`/`nmove`/`cfgAdj` 换成那边的名字即可，定理形状不变。 -/
+本段原来的 local `NTM`/`nmove`/`cfgAdj` 三件套已删（N117 当时 `NondetTM.lean` 还没落盘），
+现改用 `PvsNP/NondetTM.lean` 的正式版 `NTM`：`stepN` 给后继表、`NStep` 是单步后继集、
+`cfgAdj enc dec` 是编码顶点 `ℕ` 上的邻接表。
 
-/-- 非确定性单带机的语法（`δ` 返回后继列表）。 -/
-structure NTM (Q Γ : Type) where
-  start : Q
-  accept : Q
-  reject : Q
-  blank : Γ
-  inp : Bool → Γ
-  δ : Q → Γ → List (Q × Γ × Dir)
+两套 `cfgAdj` 的语义差异（逐条）：
 
-/-- 与 `TM.move` 同规约（只用 `blank`）。 -/
-def nmove (blank : Γ) (s : Q) (l : List Γ) (a : Γ) (r : List Γ) : Dir → Cfg Q Γ
-  | .stay => ⟨s, l, a, r⟩
-  | .left => match l with
-    | [] => ⟨s, [], blank, a :: r⟩
-    | b :: l' => ⟨s, l', b, a :: r⟩
-  | .right => match r with
-    | [] => ⟨s, a :: l, blank, []⟩
-    | b :: r' => ⟨s, a :: l, b, r'⟩
+| 项 | N117 local 版 | N116 `NondetTM` |
+|---|---|---|
+| 顶点 | `Cfg Q Γ` | `ℕ`（`enc`/`dec` 是参数） |
+| 后继来源 | `δ` 的每个转移 | `NStep`（= 接受态自环，否则 `stepN` 的每个转移） |
+| 接受态 | 无特殊处理（跟着 `δ` 走） | **自环**：`NStep c = [c]` 当 `c.state = accept` |
+| `reject` 字段 | 有（未用） | 无 |
 
-/-- 一步只可能让带子总格数至多 `+1`（在带子尽头写下新格）。 -/
-theorem nmove_len (blank : Γ) (s : Q) (l : List Γ) (a : Γ) (r : List Γ) (d : Dir) :
-    (nmove blank s l a r d).left.length + (nmove blank s l a r d).right.length
+差异只有「接受态自环」一条：非接受态上 `NStep` 与 local 版逐字一致（都是转移经 `move`）
+；接受态上 N116 给 `[c]`、local 版跟 `δ`。对**界**而言两条都安全：自环落点是 `a` 本身，
+`ha` 已保证它在 `nS`（进而在 `nS+1`）之内。
+
+`cfgAdj_bound` 结论强度不降：原来是「`cfgAdj M a` 的每个后继 `b`，`encCfg b < B`」，
+现在是「`cfgAdj M encCfg decCfg (encCfg a)` 的每个顶点 `b`，`b < B`」——后者正是前者在
+`encCfg` 下的像（`mem_cfgAdj` + `decCfg_encCfg` 逐字对应），同一个 `B`、同一个 `nS+1`。 -/
+
+/-- `NTM.move` 一步只可能让带子总格数至多 `+1`（在带子尽头写下新格）。 -/
+theorem move_len (M : NTM Q Γ) (s : Q) (l : List Γ) (a : Γ) (r : List Γ) (d : Dir) :
+    (M.move s l a r d).left.length + (M.move s l a r d).right.length
       ≤ l.length + r.length + 1 := by
   cases d with
-  | stay => simp [nmove]
+  | stay => simp [NTM.move]
   | left => cases l with
-    | nil => simp [nmove]
-    | cons b l' => simp [nmove]; omega
+    | nil => simp [NTM.move]
+    | cons b l' => simp [NTM.move]; omega
   | right => cases r with
-    | nil => simp [nmove]
-    | cons b r' => simp [nmove]; omega
+    | nil => simp [NTM.move]
+    | cons b r' => simp [NTM.move]; omega
 
-/-- 格局图的出边：`δ` 给出的每个转移作用于当前格局。 -/
-def cfgAdj (M : NTM Q Γ) (c : Cfg Q Γ) : List (Cfg Q Γ) :=
-  (M.δ c.state c.head).map fun t => nmove M.blank t.1 c.left t.2.1 c.right t.2.2
+/-- **验收点**：`NondetTM.cfgAdj` 从 `encCfg a` 出发的所有后继都落在同一显式界之下
+（`nS` 换成 `nS+1`：一步最多让带子总长 +1）。
 
-/-- **验收点**：`cfgAdj` 的所有后继都落在同一显式界之下（`nS` 换成 `nS+1`）。 -/
-theorem cfgAdj_bound (M : NTM Q Γ) {nQ nΓ nS : ℕ}
+`NStep` 的接受态自环需要 `DecidableEq Q`（`if c.state = accept`），故多一个实例假设；
+这是 `NondetTM` 的定义要求，不是数学前提。 -/
+theorem cfgAdj_bound (M : NTM Q Γ) [DecidableEq Q] {nQ nΓ nS : ℕ}
     (hQ : Fintype.card Q ≤ nQ) (hΓ : Fintype.card Γ ≤ nΓ)
     {a : Cfg Q Γ} (ha : a.left.length + a.right.length + 1 ≤ nS) :
-    ∀ b ∈ cfgAdj M a, encCfg b < 2 ^ (nQ * ((2 * (nΓ + 1)) ^ (nS + 1) + 1)) := by
+    ∀ b ∈ NTM.cfgAdj M encCfg decCfg (encCfg a),
+      b < 2 ^ (nQ * ((2 * (nΓ + 1)) ^ (nS + 1) + 1)) := by
   intro b hb
-  obtain ⟨t, -, rfl⟩ := List.mem_map.mp hb
-  exact encCfg_bound _ hQ hΓ (nS := nS + 1) (by
-    have h := nmove_len M.blank t.1 a.left t.2.1 a.right t.2.2; omega)
+  obtain ⟨c', hc', rfl⟩ :=
+    (NTM.mem_cfgAdj M (enc := encCfg) (dec := decCfg) decCfg_encCfg).1 hb
+  have hlen : c'.left.length + c'.right.length + 1 ≤ nS + 1 := by
+    by_cases hacc : a.state = M.accept
+    · rw [NTM.nstep_accept M hacc] at hc'
+      have hc'a : c' = a := by simpa using hc'
+      rw [hc'a]; omega
+    · rw [NTM.nstep_not_accept M hacc] at hc'
+      obtain ⟨p, -, rfl⟩ := List.mem_map.1 hc'
+      have h := move_len M p.1 a.left p.2.1 a.right p.2.2
+      omega
+  exact encCfg_bound c' hQ hΓ hlen
 
 /-! ## §8 边界自检（空 `Q` / 空 `Γ` / 全空带子 / 单格 / 左带、右带非空） -/
 
