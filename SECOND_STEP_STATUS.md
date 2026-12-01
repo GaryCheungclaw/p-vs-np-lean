@@ -170,6 +170,46 @@
 `.lake/build/lib/lean/PvsNP/AlgWorldSeparation.olean` 与 `AlgBarrierConditional.olean`
 在 HEAD 缺失（`lake env lean` 只类型检查、不落 olean），所以「全库 N jobs 全绿」不能覆盖
 HEAD 新增文件。本卡为让 `#check` 通过，用 `lean -o` 单文件补了这两个 olean（未跑 lake build）。
+（S2-N115 已补：`lake build PvsNP.AlgWorldSeparation PvsNP.AlgBarrierConditional` 成功落盘，见 D11 附注。）
+
+**D11 · `Algebrizing` 的 `nbits=0` 影响面登记（S2-N115；不改定义）**
+`Algebrizing`（`AlgStatement.lean:59-62`）对 `nbits` 无约束；`nbits=0` 时 `algOracleBit p 0 m f`
+退化（非空串恒 `false`、空串只剩 `f` 零向量一位——`encQuery_zero` / `algOracleBit_zero_apply_of_ne_nil`
+/ `algOracleBit_zero_nil` / `algOracleBit_zero_eq_iff`，`AlgWorldSeparation.lean:37-132`）。
+严格版 `AlgebrizingPos`（`AlgWorldSeparation.lean:30`）与 `algebrizing_implies_algebrizingPos`（:36）已机检备好。
+
+**口径**：只有「结论对 `algOracleBit p nbits m f` 在 `nbits=0` 处做实质断言、把它当『代数世界』」算**危险**；
+把 `Algebrizing` 当不透明 `Prop` 做结构推导（不碰具体 `nbits`）算**安全**。
+
+软版 `Algebrizing` 在 **9 个 `.lean` 文件、29 个定理/假设级使用点**（纯注释提及不计）。
+
+**危险用法：9 处（`nbits=0` 把退化 oracle 当代数世界）＋ 1 个使能 `def`：**
+
+| # | 位置 | 形态 | 危险点 |
+|---|---|---|---|
+| 0 | `AlgBarrierConditional.lean:65` `AlgCollapseWitness`（def，使能） | `∃ p nbits m f, A = algOracleBit p nbits m f` | `∃` 含 `nbits=0` ⇒「代数坍缩世界」含退化 oracle |
+| 1 | `AlgBarrierConditional.lean:116` `algebrization_barrier_of_one_alg_world` | 取任意 `(p nbits m f)` | `nbits=0` 时「代数世界坍缩」其实是退化 oracle 坍缩 |
+| 2 | `:126` `algebrization_barrier_of_collapse_world` | 经 `AlgCollapseWitness A` | 见证可退化为 `nbits=0` |
+| 3 | `:138` `algebrization_barrier_of_alg_collapse_world` | `∃` 代数坍缩世界 | 同 #0 |
+| 4 | `:151` `algebrizing_separation_at_alg` | 结论 `∀ p nbits m f, P^Ã ≠ NP^Ã` | `nbits=0` 处对退化 oracle 断言分离 |
+| 5 | `:158` `no_alg_collapse_of_algebrizing` | 「不存在代数坍缩世界」 | 排除了 `nbits=0` 退化见证 ⇒ 比字面弱 |
+| 6 | `:172` `algebrizing_forces_collapse_everywhere` | 同 #4 实例化 | `nbits=0` 计入 |
+| 7 | `:183` `bgs_oracle_collapses_of_alg_collapse` | 同 #4 实例化 | `nbits=0` 计入 |
+| 8 | `:208` `collapse_barrier_ledger` | 结论里 `∀ p nbits m` | `nbits=0` 计入 |
+| 9 | `SecondStepLedger.lean:141` `alg_barrier_needs_alg_world` | `¬Algebrizing ↔ ∃ A, AlgCollapseWitness A ∧ 坍缩` | `←` 用到的见证可退化为 `nbits=0` |
+
+**安全用法：20 处（结构推导、不碰具体 `nbits`）：**
+`AlgStatement.lean:59`(def) / `:71` `relativizing_implies_algebrizing`（对含 `0` 的全部 `nbits` 为真，本就正确）/ `:89` `Algebrizing_not_impl_relativizing`（D3，`fun _ => False` 平凡，与 `nbits` 无关）/ `:106` `subsetStatement_algebrizing`；`AlgSharp.lean:94` `algebrizing_implies_algebrizingSharp` / `:110` `algebrizing_of_sharp_of_witness`；`AlgSharpCounter.lean:100/114`；`AlgAW.lean:223/229`（软 ⟹ OnAlg，纯结构）；`AlgAskedVsSoft.lean:62/72/78/79`；`AlgWorldSeparation.lean:36` `algebrizing_implies_algebrizingPos`；`Regression.lean:130/160/161`（复述）；`AlgBarrierConditional.lean:91` `algebrizing_alg_failure_kills_all`（一般 `S`，结构）+ `:235` `unrestricted_collapse_barrier`（登记型 `def`，不含 `algOracleBit`）。
+
+**结论：不动定义。** 理由：
+1. 改软定义会波及 9 个 `.lean`、29 个定理级使用点，并**破坏**本就正确、对含 `0` 全部 `nbits` 成立的 `relativizing_implies_algebrizing`（须重证），代价远大于收益；
+2. 真正被 `nbits=0` 污染的仅 9 处，全部集中在 `AlgBarrierConditional.lean`（8）与 `SecondStepLedger.lean`（1），加上一个使能 `def` `AlgCollapseWitness`；
+3. 现成修补件齐备且都是「新增谓词」而非改旧定义：对外凡说「代数世界」处改用 `AlgebrizingPos`，或给 `AlgCollapseWitness` 加 `0 < nbits`，即可把退化情形挡在外面。
+**影响文件数：** 动定义 = 9 个文件（全改 + 1 条定理重证）；不动 = 0 个文件（仅本登记，对外口径改用 `AlgebrizingPos`）。
+
+> 附（S2-N115）：D10 的构建产物已补——`lake build PvsNP.AlgWorldSeparation PvsNP.AlgBarrierConditional`
+> 成功（oleans 落盘，00:54）；`lake env lean PvsNP/SecondStepLedger.lean` **EXIT=0**，四条连接定理
+> 公理仍 ⊆ `propext / Classical.choice / Quot.sound`。
 
 ---
 
