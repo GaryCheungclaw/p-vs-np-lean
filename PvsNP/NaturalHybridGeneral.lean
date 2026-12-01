@@ -159,4 +159,123 @@ theorem HybB_last {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (T : Set (BlocksB
     exact_mod_cast this.ne'
   field_simp
 
+/-! ## 3. 在单个坐标处拆开 `Fin b → α` -/
+
+section Split
+
+variable {b : ℕ}
+
+/-- 把 `Fin b → α` 在坐标 `jc` 处拆成「第 `jc` 个值」×「其余坐标上的函数」。 -/
+noncomputable def splitFin (α : Type*) (jc : Fin b) :
+    (Fin b → α) ≃ α × ({i : Fin b // i ≠ jc} → α) where
+  toFun s := (s jc, fun i => s i.1)
+  invFun p := fun i => if h : i = jc then p.1 else p.2 ⟨i, h⟩
+  left_inv s := by
+    funext i
+    by_cases hi : i = jc
+    · subst hi; simp
+    · simp [hi]
+  right_inv p := by
+    obtain ⟨v, r⟩ := p
+    refine Prod.ext ?_ ?_
+    · simp
+    · funext i
+      simp [i.2]
+
+/-- `splitFin` 的逆的第一个分量：`jc` 处的值。 -/
+theorem splitFin_symm_apply_fst {α : Type*} (jc : Fin b)
+    (v : α) (r : {i : Fin b // i ≠ jc} → α) :
+    (splitFin α jc).symm (v, r) jc = v := by
+  have hp := (splitFin α jc).apply_symm_apply (v, r)
+  exact congrArg Prod.fst hp
+
+/-- 在 `∑ s : Fin b → α` 上按坐标 `jc` 拆成两重和。 -/
+theorem sum_fin_split {α : Type*} [Fintype α] (jc : Fin b) (F : (Fin b → α) → ℚ) :
+    (∑ s : Fin b → α, F s)
+      = ∑ v : α, ∑ r : ({i : Fin b // i ≠ jc} → α),
+          F ((splitFin α jc).symm (v, r)) := by
+  rw [← Fintype.sum_prod_type
+    (f := fun p : α × ({i : Fin b // i ≠ jc} → α) => F ((splitFin α jc).symm p))]
+  exact Fintype.sum_equiv (splitFin α jc) F
+    (fun p => F ((splitFin α jc).symm p))
+    (fun s => by simp)
+
+end Split
+
+/-! ## 4. 「固定第 `j` 块」的单块测试 `mkB` 与它的坐标无感性 -/
+
+/-- 把 `p` 的第 `jc` 块换成 `z`，其余不变，得到一个新的块族。 -/
+noncomputable def mkB {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (p : PairB b t n) (z : BoolFn n) : BlocksB b n :=
+  fun i => if i.val < jc.val then h (p.1 i) else if i = jc then z else p.2 i
+
+/-- `mkB` 不读 `p.1 jc`。 -/
+theorem mkB_ignores_fst {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (p : PairB b t n) (σ : Fin (2 ^ t)) (z : BoolFn n) :
+    mkB h jc ((fun i => if i = jc then σ else p.1 i), p.2) z = mkB h jc p z := by
+  funext k
+  unfold mkB
+  by_cases hk : k = jc
+  · subst hk; simp
+  · simp [hk]
+
+/-- `mkB` 不读 `p.2 jc`。 -/
+theorem mkB_ignores_snd {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (p : PairB b t n) (τ : BoolFn n) (z : BoolFn n) :
+    mkB h jc (p.1, (fun i => if i = jc then τ else p.2 i)) z = mkB h jc p z := by
+  funext k
+  unfold mkB
+  by_cases hk : k = jc
+  · subst hk; simp
+  · simp [hk]
+
+/-! ## 5. 抽象「坐标无感 ⇒ 平均 = 端点」引理 -/
+
+/-- 若 `Φ` 在第一个分量的 `jc` 坐标上无感，则
+`∑_p ∑_i Φ p i = (#α) · ∑_p Φ p (p.1 jc)`。 -/
+theorem sum_indep_first {b : ℕ} {α γ : Type*} [Fintype α] [Fintype γ] [Nonempty α]
+    (jc : Fin b) (Φ : (Fin b → α) × (Fin b → γ) → α → ℚ)
+    (hΦ : ∀ (v v' : α) (r : {i : Fin b // i ≠ jc} → α) (u : Fin b → γ) (i : α),
+            Φ ((splitFin α jc).symm (v, r), u) i
+              = Φ ((splitFin α jc).symm (v', r), u) i) :
+    (∑ p : (Fin b → α) × (Fin b → γ), ∑ i : α, Φ p i)
+      = (Fintype.card α : ℚ)
+          * (∑ p : (Fin b → α) × (Fin b → γ), Φ p (p.1 jc)) := by
+  classical
+  set z : α := Classical.arbitrary α with hz
+  have hL : (∑ p : (Fin b → α) × (Fin b → γ), ∑ i : α, Φ p i)
+      = (Fintype.card α : ℚ)
+          * (∑ r : ({i : Fin b // i ≠ jc} → α), ∑ u : Fin b → γ, ∑ i : α,
+              Φ ((splitFin α jc).symm (z, r), u) i) := by
+    rw [Fintype.sum_prod_type]
+    rw [sum_fin_split jc (fun s => ∑ u : Fin b → γ, ∑ i : α, Φ (s, u) i)]
+    rw [Finset.sum_congr rfl (fun v _ =>
+      Finset.sum_congr rfl (fun r _ =>
+        Finset.sum_congr rfl (fun u _ =>
+          Finset.sum_congr rfl (fun i _ => hΦ v z r u i))))]
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  have hR : (∑ p : (Fin b → α) × (Fin b → γ), Φ p (p.1 jc))
+      = ∑ r : ({i : Fin b // i ≠ jc} → α), ∑ u : Fin b → γ, ∑ v : α,
+          Φ ((splitFin α jc).symm (z, r), u) v := by
+    rw [Fintype.sum_prod_type]
+    rw [sum_fin_split jc (fun s => ∑ u : Fin b → γ, Φ (s, u) (s jc))]
+    rw [Finset.sum_congr rfl (fun v _ =>
+      Finset.sum_congr rfl (fun r _ =>
+        Finset.sum_congr rfl (fun u _ =>
+          by rw [splitFin_symm_apply_fst])))]
+    rw [Finset.sum_congr rfl (fun v _ =>
+      Finset.sum_congr rfl (fun r _ =>
+        Finset.sum_congr rfl (fun u _ =>
+          hΦ v z r u v)))]
+    rw [Finset.sum_comm (s := (Finset.univ : Finset α))
+          (t := (Finset.univ : Finset ({i : Fin b // i ≠ jc} → α)))
+          (f := fun (v : α) (r : {i : Fin b // i ≠ jc} → α) =>
+            ∑ u : Fin b → γ, Φ ((splitFin α jc).symm (z, r), u) v)]
+    refine Finset.sum_congr rfl (fun r _ => ?_)
+    rw [Finset.sum_comm (s := (Finset.univ : Finset α))
+          (t := (Finset.univ : Finset (Fin b → γ)))
+          (f := fun (v : α) (u : Fin b → γ) =>
+            Φ ((splitFin α jc).symm (z, r), u) v)]
+  rw [hL, hR]
+
 end PvsNP.Natural
