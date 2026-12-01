@@ -19,6 +19,11 @@ FILES = [
     "AlgOracleCompute.lean", "AlgQueryBound.lean", "OracleMono.lean",
     "AlgSharp.lean", "AlgSharpCounter.lean", "AlgAW.lean",
     "AlgAskedVsSoft.lean", "AlgClean.lean", "Regression.lean",
+    "RelativizationBarrier.lean", "SliceGapCert.lean", "CertEnumTM.lean",
+    "PhaseSpace.lean", "PhaseSpaceFix.lean", "AcceptBridge.lean",
+    "CertVerifyTM.lean", "UnivSimTM.lean", "UniversalSpaceSim.lean",
+    "CertSearchAssemble.lean", "TapeDecoder.lean", "BarrierSingle.lean",
+    "AlgMachineSep.lean", "AlgMachineSep2.lean",
 ]
 
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
@@ -95,8 +100,22 @@ def main():
              "PATH": f"{__import__('os').environ['HOME']}/.elan/bin:"
                      + __import__("os").environ["PATH"]})
     out = res.stdout + res.stderr
+    # Lean 会把长公理列表折行（`[propext,\n Classical.choice,\n Quot.sound]`）
+    # 先把「下一行以大写字母或字符开头、且上一行还没闭合括号」的续行拼回去。
+    joined, buf = [], ""
+    for raw in out.splitlines():
+        if buf:
+            buf += " " + raw.strip()
+        else:
+            buf = raw
+        if buf.count("[") > buf.count("]"):
+            continue
+        joined.append(buf)
+        buf = ""
+    if buf:
+        joined.append(buf)
     axioms = {}
-    for line in out.splitlines():
+    for line in joined:
         s = line.strip()
         m = re.search(r"^'(.*)' depends on axioms:\s*\[(.*)\]", s)
         if m:
