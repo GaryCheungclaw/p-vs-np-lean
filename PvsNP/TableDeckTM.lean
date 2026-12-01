@@ -540,5 +540,157 @@ theorem walk7 : ∀ (A : List Γ) (a : Γ) (L R : List Γ),
     rw [walk7 A' a (b :: L) R hA' h1 h2]
     simp
 
+/-! ## 9. 表项消费（`1^n 0` 一项 / 恰好三项） -/
+
+theorem markG_append (x y : List Γ) : markG (x ++ y) = markG x ++ markG y := by
+  induction x with
+  | nil => rfl
+  | cons a t ih => simp only [List.cons_append, markG]; split <;> simp [ih]
+
+theorem markG_cons_go (t : List Γ) : markG (go :: t) = gI :: markG t := by
+  simp [markG]
+
+theorem markG_cons_gz (t : List Γ) : markG (gz :: t) = gC :: markG t := by
+  simp [markG]
+
+theorem markG_encNatG (k : ℕ) : markG (encNatG k) = List.replicate k gI ++ [gC] := by
+  induction k with
+  | zero => rfl
+  | succ n ih =>
+    rw [show encNatG (n + 1) = go :: encNatG n from by
+      simp only [encNatG, List.replicate_succ, List.cons_append], markG_cons_go, ih,
+      show gI :: (List.replicate n gI ++ [gC]) = List.replicate (n + 1) gI ++ [gC] from by
+        rw [List.replicate_succ, List.cons_append]]
+
+theorem Marked_cons {x : List Γ} {a : Γ} (ha : a = gI ∨ a = gC) (hx : Marked x) :
+    Marked (a :: x) := by
+  intro b hb
+  rcases List.mem_cons.mp hb with rfl | h
+  · exact ha
+  · exact hx b h
+
+theorem marked_markG {l : List Γ} (h : ND l) : Marked (markG l) := by
+  induction l with
+  | nil => intro a ha; simp [markG] at ha
+  | cons b t ih =>
+    have hb : b = go ∨ b = gz := h b (by simp)
+    have ht : ND t := fun x hx => h x (by simp [hx])
+    rcases hb with rfl | rfl
+    · rw [markG_cons_go]
+      exact Marked_cons (Or.inl rfl) (ih ht)
+    · rw [markG_cons_gz]
+      exact Marked_cons (Or.inr rfl) (ih ht)
+
+theorem Marked_append {x y : List Γ} (hx : Marked x) (hy : Marked y) : Marked (x ++ y) := by
+  intro a ha
+  rcases List.mem_append.mp ha with h | h
+  · exact hx a h
+  · exact hy a h
+
+theorem ND_append {x y : List Γ} (hx : ND x) (hy : ND y) : ND (x ++ y) := by
+  intro a ha
+  rcases List.mem_append.mp ha with h | h
+  · exact hx a h
+  · exact hy a h
+
+/-- 表项值为 0（只有 `z`）。 -/
+theorem itemZ (q q' : ℕ) (h2 : tblδ q gz = (q', gC, Dir.right)) (hq1 : q ≠ 19) (hq2 : q ≠ 20)
+    (L : List Γ) (R : List Γ) :
+    tblTM.run 1 ⟨q, L, gz, R⟩ = cf q' (gC :: L) R := by
+  rw [step1 q hq1 hq2 L gz R q' gC Dir.right h2]
+  cases R with
+  | nil => rfl
+  | cons b t => rfl
+
+/-- 表项值 `k+1`（首格已给出，后随 `k` 个 `o` 与段尾 `z`）。 -/
+theorem itemGen (q q' : ℕ) (h1 : tblδ q go = (q, gI, Dir.right))
+    (h2 : tblδ q gz = (q', gC, Dir.right)) (hq1 : q ≠ 19) (hq2 : q ≠ 20) :
+    ∀ (k : ℕ) (L : List Γ) (R : List Γ),
+      tblTM.run (k + 2) ⟨q, L, go, List.replicate k go ++ gz :: R⟩
+        = cf q' ((List.replicate (k + 1) gI ++ [gC]).reverse ++ L) R
+  | 0, L, R => by
+    rw [show 0 + 2 = 1 + 1 from rfl, TM.run_add]
+    simp only [List.replicate_zero, List.nil_append]
+    rw [step1 q hq1 hq2 L go (gz :: R) q gI Dir.right h1,
+      show tblTM.move q L gI (gz :: R) Dir.right = ⟨q, gI :: L, gz, R⟩ from rfl,
+      show tblTM.run 1 ⟨q, gI :: L, gz, R⟩ = cf q' (gC :: gI :: L) R from
+        itemZ q q' h2 hq1 hq2 (gI :: L) R]
+    rfl
+  | k + 1, L, R => by
+    rw [show List.replicate (k + 1) go ++ gz :: R = go :: (List.replicate k go ++ gz :: R) from by
+        rw [List.replicate_succ, List.cons_append],
+      show k + 1 + 2 = 1 + (k + 2) from by omega, TM.run_add,
+      step1 q hq1 hq2 L go (go :: (List.replicate k go ++ gz :: R)) q gI Dir.right h1,
+      show tblTM.move q L gI (go :: (List.replicate k go ++ gz :: R)) Dir.right
+          = ⟨q, gI :: L, go, List.replicate k go ++ gz :: R⟩ from rfl,
+      itemGen q q' h1 h2 hq1 hq2 k (gI :: L) R,
+      show (List.replicate (k + 2) gI ++ [gC]).reverse ++ L
+          = (List.replicate (k + 1) gI ++ [gC]).reverse ++ gI :: L from by
+        simp [List.replicate_succ, List.reverse_cons, List.append_assoc, List.cons_append]]
+
+/-- 任意表项 `1^a 0`：从 `cf q L (encNatG a ++ R)` 消费到状态 `q'`。 -/
+theorem itemAny (q q' : ℕ) (h1 : tblδ q go = (q, gI, Dir.right))
+    (h2 : tblδ q gz = (q', gC, Dir.right)) (hq1 : q ≠ 19) (hq2 : q ≠ 20)
+    (a : ℕ) (L : List Γ) (R : List Γ) :
+    tblTM.run (a + 1) (cf q L (encNatG a ++ R))
+      = cf q' ((markG (encNatG a)).reverse ++ L) R := by
+  cases a with
+  | zero =>
+    rw [show encNatG 0 ++ R = gz :: R from rfl, cf_cons,
+      itemZ q q' h2 hq1 hq2 L R, markG_encNatG]
+    rfl
+  | succ k =>
+    rw [show encNatG (k + 1) ++ R = go :: (List.replicate k go ++ gz :: R) from by
+        simp only [encNatG, List.replicate_succ, List.cons_append, List.singleton_append,
+          List.append_assoc, List.nil_append],
+      cf_cons, show k + 1 + 1 = k + 2 from rfl,
+      itemGen q q' h1 h2 hq1 hq2 k L R, markG_encNatG]
+
+theorem item8 (k : ℕ) (L : List Γ) (R : List Γ) :
+    tblTM.run (k + 1) (cf 8 L (encNatG k ++ R))
+      = cf 9 ((markG (encNatG k)).reverse ++ L) R :=
+  itemAny 8 9 d8_o d8_z (by decide) (by decide) k L R
+
+theorem item9 (k : ℕ) (L : List Γ) (R : List Γ) :
+    tblTM.run (k + 1) (cf 9 L (encNatG k ++ R))
+      = cf 10 ((markG (encNatG k)).reverse ++ L) R :=
+  itemAny 9 10 d9_o d9_z (by decide) (by decide) k L R
+
+theorem item10 (k : ℕ) (L : List Γ) (R : List Γ) :
+    tblTM.run (k + 1) (cf 10 L (encNatG k ++ R))
+      = cf 11 ((markG (encNatG k)).reverse ++ L) R :=
+  itemAny 10 11 d10_o d10_z (by decide) (by decide) k L R
+
+/-- 状态 7 在表项起点：一步（`stay`）进状态 8。 -/
+theorem st7_start (a : ℕ) (L : List Γ) (Y : List Γ) :
+    tblTM.run 1 (cf 7 L (encNatG a ++ Y)) = cf 8 L (encNatG a ++ Y) := by
+  cases a with
+  | zero =>
+    rw [show encNatG 0 ++ Y = gz :: Y from rfl, cf_cons,
+      step1 7 (by decide) (by decide) L gz Y 8 gz Dir.stay (d7_x gz (by decide) (by decide)),
+      cf_cons]
+    rfl
+  | succ k =>
+    rw [show encNatG (k + 1) ++ Y = go :: (encNatG k ++ Y) from by
+        simp only [encNatG, List.replicate_succ, List.cons_append],
+      cf_cons,
+      step1 7 (by decide) (by decide) L go (encNatG k ++ Y) 8 go Dir.stay
+        (d7_x go (by decide) (by decide)), cf_cons]
+    rfl
+
+/-- **恰好三项**：从 `7`（头在第一个表项起点）出发，消费 `1^a 0 1^b 0 1^c 0`，
+到 `11`（头在第四项起点，或表段后的空白）。 -/
+theorem item3 (a b c : ℕ) (L : List Γ) (R : List Γ) :
+    tblTM.run (a + b + c + 4) (cf 7 L (encNatG a ++ (encNatG b ++ (encNatG c ++ R))))
+      = cf 11 ((markG (encNatG c)).reverse ++ ((markG (encNatG b)).reverse ++
+          ((markG (encNatG a)).reverse ++ L))) R := by
+  rw [show a + b + c + 4 = 1 + (a + b + c + 3) from by omega, TM.run_add,
+    st7_start a L (encNatG b ++ (encNatG c ++ R))]
+  rw [show a + b + c + 3 = (a + 1) + (b + c + 2) from by omega, TM.run_add,
+    item8 a L (encNatG b ++ (encNatG c ++ R))]
+  rw [show b + c + 2 = (b + 1) + (c + 1) from by omega, TM.run_add,
+    item9 b ((markG (encNatG a)).reverse ++ L) (encNatG c ++ R)]
+  rw [item10 c ((markG (encNatG b)).reverse ++ ((markG (encNatG a)).reverse ++ L)) R]
+
 end TableDeck
 end PvsNP
