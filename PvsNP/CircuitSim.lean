@@ -174,4 +174,190 @@ theorem hasCircuit_comp {n m : ℕ} {f : BoolFn m} {S : ℕ} {S' : ℕ}
     rw [Circuit.eval_subst]
     simp only [hdeval, hceval]
 
+/-! ## Stage 2A：一行 = 一个位串（`RowBits` / 解码 / 打包 / 往返恒等） -/
+
+/-- 一行编码的总位数：带子 `(2T+1)` 格 × `bitLen m`，状态 `bitLen k`，头位置 `bitLen (2T+1)`。 -/
+def RowBits (T k m : ℕ) : ℕ := (2*T+1) * bitLen m + bitLen k + bitLen (2*T+1)
+
+/-- 从位串 `x : Fin N → Bool` 里截出 `[off, off+len)` 这一段。 -/
+def bitsAt {N : ℕ} (x : Fin N → Bool) (off len : ℕ) (h : off + len ≤ N) : Fin len → Bool :=
+  fun i => x ⟨off + i.val, by omega⟩
+
+/-- 把一段位打包成自然数（LSB-first，即 `Nat.ofBits`）。 -/
+def encVal (len : ℕ) (f : Fin len → Bool) : ℕ := Nat.ofBits f
+
+theorem encVal_lt (len : ℕ) (f : Fin len → Bool) : encVal len f < 2 ^ len :=
+  Nat.ofBits_lt_two_pow f
+
+theorem encVal_testBit (len : ℕ) (f : Fin len → Bool) (i : Fin len) :
+    Nat.testBit (encVal len f) i.val = f i :=
+  Nat.testBit_ofBits_lt f i.val i.isLt
+
+/-- **块分解**：整串打包后切出 `[off, off+len)` 段再打包 = `(整串打包) / 2^off % 2^len`。
+这是「一行拆成带子/状态/头位置」的全部算术内容。 -/
+theorem encVal_bitsAt {N : ℕ} (x : Fin N → Bool) (off len : ℕ) (h : off + len ≤ N) :
+    encVal len (bitsAt x off len h) = encVal N x / 2 ^ off % 2 ^ len := by
+  have key : (fun i : Fin len => Nat.testBit (encVal N x / 2 ^ off) i.val)
+      = bitsAt x off len h := by
+    funext i
+    show (encVal N x / 2 ^ off).testBit i.val = x ⟨off + i.val, _⟩
+    rw [Nat.testBit_div_two_pow]
+    show (encVal N x).testBit (i.val + off) = _
+    rw [Nat.add_comm i.val off]
+    exact Nat.testBit_ofBits_lt x (off + i.val) (by omega)
+  show Nat.ofBits (bitsAt x off len h) = _
+  rw [← key]
+  exact Nat.ofBits_testBit (encVal N x / 2 ^ off) len
+
+/-- `finBits` 打包回原值：`m < 2^bitLen m` 保证 `% 2^bitLen m` 不起作用。 -/
+theorem encVal_finBits {m : ℕ} (i : Fin m) : encVal (bitLen m) (finBits i) = i.val := by
+  show Nat.ofBits (fun j : Fin (bitLen m) => Nat.testBit i.val j.val) = i.val
+  rw [Nat.ofBits_testBit,
+    Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le i.isLt (Nat.le_of_lt (lt_two_pow_bitLen m)))]
+
+/-- 从一行里取出第 `i` 格（`Fin m`；非法位型按 `% m` 归约）。 -/
+noncomputable def cellOf (T k m : ℕ) (hm : 0 < m) (x : Fin (RowBits T k m) → Bool)
+    (i : Fin (2*T+1)) : Fin m :=
+  ⟨encVal (bitLen m)
+      (bitsAt x (i.val * bitLen m) (bitLen m) (by
+        have h1 : i.val * bitLen m + bitLen m ≤ (2*T+1) * bitLen m := by
+          rw [← Nat.succ_mul]
+          exact Nat.mul_le_mul_right _ (by have := i.isLt; omega)
+        unfold RowBits
+        omega)) % m,
+   Nat.mod_lt _ hm⟩
+
+/-- 从一行里取出状态（`Fin k`）。 -/
+noncomputable def stateOf (T k m : ℕ) (hk : 0 < k) (x : Fin (RowBits T k m) → Bool) : Fin k :=
+  ⟨encVal (bitLen k)
+      (bitsAt x ((2*T+1) * bitLen m) (bitLen k) (by unfold RowBits; omega)) % k,
+   Nat.mod_lt _ hk⟩
+
+/-- 从一行里取出头位置（`Fin (2T+1)`）。 -/
+noncomputable def headOf (T k m : ℕ) (x : Fin (RowBits T k m) → Bool) : Fin (2*T+1) :=
+  ⟨encVal (bitLen (2*T+1))
+      (bitsAt x ((2*T+1) * bitLen m + bitLen k) (bitLen (2*T+1)) (by unfold RowBits; omega))
+      % (2*T+1),
+   Nat.mod_lt _ (by omega)⟩
+
+/-- 解码：位串 → `(带子格子函数, 状态, 头位置)`。 -/
+noncomputable def decodeRow (T k m : ℕ) (hm : 0 < m) (hk : 0 < k)
+    (x : Fin (RowBits T k m) → Bool) :
+    (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1) :=
+  (fun i => cellOf T k m hm x i, stateOf T k m hk x, headOf T k m x)
+
+/-- 打包：`(带子格子, 状态, 头位置)` → 位串（`decodeRow` 的编码侧）。 -/
+def packRow (T k m : ℕ) (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)) :
+    Fin (RowBits T k m) → Bool :=
+  fun j =>
+    if j.val < (2*T+1) * bitLen m then
+      Nat.testBit (r.1 ⟨(j.val / bitLen m) % (2*T+1), Nat.mod_lt _ (by omega)⟩).val
+        (j.val % bitLen m)
+    else if j.val < (2*T+1) * bitLen m + bitLen k then
+      Nat.testBit r.2.1.val (j.val - (2*T+1) * bitLen m)
+    else
+      Nat.testBit r.2.2.val (j.val - (2*T+1) * bitLen m - bitLen k)
+
+/-- 打包后的带子块：第 `i` 格的位恰好是 `finBits (r.1 i)`。 -/
+theorem packRow_tape (T k m : ℕ) (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1))
+    (i : Fin (2*T+1)) (h : i.val * bitLen m + bitLen m ≤ RowBits T k m) :
+    bitsAt (packRow T k m r) (i.val * bitLen m) (bitLen m) h = finBits (r.1 i) := by
+  funext jd
+  show packRow T k m r ⟨i.val * bitLen m + jd.val, _⟩ = Nat.testBit (r.1 i).val jd.val
+  have hjlt : i.val * bitLen m + jd.val < (2*T+1) * bitLen m := by
+    have hi : i.val + 1 ≤ 2*T+1 := by have := i.isLt; omega
+    calc i.val * bitLen m + jd.val < i.val * bitLen m + bitLen m := by omega
+      _ = (i.val + 1) * bitLen m := (Nat.succ_mul i.val (bitLen m)).symm
+      _ ≤ (2*T+1) * bitLen m := Nat.mul_le_mul_right _ hi
+  have hdiv : (i.val * bitLen m + jd.val) / bitLen m = i.val := by
+    rw [Nat.mul_comm i.val (bitLen m), Nat.mul_add_div (bitLen_pos m),
+      Nat.div_eq_of_lt jd.isLt, Nat.add_zero]
+  have hmod : (i.val * bitLen m + jd.val) % bitLen m = jd.val := by
+    rw [Nat.mul_comm i.val (bitLen m), Nat.mul_add_mod, Nat.mod_eq_of_lt jd.isLt]
+  rw [packRow, ite_eq_left hjlt]
+  have hmodd : (i.val * bitLen m + jd.val) / bitLen m % (2*T+1) = i.val := by
+    rw [hdiv, Nat.mod_eq_of_lt i.isLt]
+  have hfin :
+      (⟨(i.val * bitLen m + jd.val) / bitLen m % (2*T+1), Nat.mod_lt _ (by omega)⟩ :
+        Fin (2*T+1)) = i := Fin.ext hmodd
+  rw [hfin, hmod]
+
+/-- 打包后的状态块。 -/
+theorem packRow_state (T k m : ℕ) (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1))
+    (h : (2*T+1) * bitLen m + bitLen k ≤ RowBits T k m) :
+    bitsAt (packRow T k m r) ((2*T+1) * bitLen m) (bitLen k) h = finBits r.2.1 := by
+  funext jd
+  show packRow T k m r ⟨(2*T+1) * bitLen m + jd.val, _⟩ = Nat.testBit r.2.1.val jd.val
+  have h1 : ¬ ((2*T+1) * bitLen m + jd.val < (2*T+1) * bitLen m) := by omega
+  have h2 : (2*T+1) * bitLen m + jd.val < (2*T+1) * bitLen m + bitLen k := by
+    have := jd.isLt; omega
+  rw [packRow, ite_eq_right h1, ite_eq_left h2]
+  rw [Nat.add_sub_cancel_left]
+
+/-- 打包后的头位置块。 -/
+theorem packRow_head (T k m : ℕ) (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1))
+    (h : (2*T+1) * bitLen m + bitLen k + bitLen (2*T+1) ≤ RowBits T k m) :
+    bitsAt (packRow T k m r) ((2*T+1) * bitLen m + bitLen k) (bitLen (2*T+1)) h
+      = finBits r.2.2 := by
+  funext jd
+  show packRow T k m r ⟨(2*T+1) * bitLen m + bitLen k + jd.val, _⟩
+    = Nat.testBit r.2.2.val jd.val
+  have h1 : ¬ ((2*T+1) * bitLen m + bitLen k + jd.val < (2*T+1) * bitLen m) := by omega
+  have h2 : ¬ ((2*T+1) * bitLen m + bitLen k + jd.val < (2*T+1) * bitLen m + bitLen k) := by
+    have := jd.isLt; omega
+  rw [packRow, ite_eq_right h1, ite_eq_right h2]
+  have : (2*T+1) * bitLen m + bitLen k + jd.val - (2*T+1) * bitLen m - bitLen k = jd.val := by
+    omega
+  rw [this]
+
+/-- 往返（带子块）：`cellOf` 从 `packRow` 里取回原来的格子。 -/
+theorem cellOf_packRow (T k m : ℕ) (hm : 0 < m)
+    (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)) (i : Fin (2*T+1)) :
+    cellOf T k m hm (packRow T k m r) i = r.1 i := by
+  have h : i.val * bitLen m + bitLen m ≤ RowBits T k m := by
+    have h1 : i.val * bitLen m + bitLen m ≤ (2*T+1) * bitLen m := by
+      rw [← Nat.succ_mul]
+      exact Nat.mul_le_mul_right _ (by have := i.isLt; omega)
+    unfold RowBits
+    omega
+  apply Fin.ext
+  show encVal (bitLen m) (bitsAt (packRow T k m r) (i.val * bitLen m) (bitLen m) h) % m
+      = (r.1 i).val
+  rw [packRow_tape, encVal_finBits, Nat.mod_eq_of_lt (r.1 i).isLt]
+
+/-- 往返（状态块）。 -/
+theorem stateOf_packRow (T k m : ℕ) (hk : 0 < k)
+    (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)) :
+    stateOf T k m hk (packRow T k m r) = r.2.1 := by
+  have h : (2*T+1) * bitLen m + bitLen k ≤ RowBits T k m := by
+    unfold RowBits; omega
+  apply Fin.ext
+  show encVal (bitLen k) (bitsAt (packRow T k m r) ((2*T+1) * bitLen m) (bitLen k) h) % k
+      = r.2.1.val
+  rw [packRow_state, encVal_finBits, Nat.mod_eq_of_lt r.2.1.isLt]
+
+/-- 往返（头位置块）。 -/
+theorem headOf_packRow (T k m : ℕ)
+    (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)) :
+    headOf T k m (packRow T k m r) = r.2.2 := by
+  have h : (2*T+1) * bitLen m + bitLen k + bitLen (2*T+1) ≤ RowBits T k m := by
+    unfold RowBits; omega
+  apply Fin.ext
+  show encVal (bitLen (2*T+1))
+      (bitsAt (packRow T k m r) ((2*T+1) * bitLen m + bitLen k) (bitLen (2*T+1)) h)
+      % (2*T+1) = r.2.2.val
+  rw [packRow_head, encVal_finBits, Nat.mod_eq_of_lt r.2.2.isLt]
+
+/-- **往返恒等**：`packRow` 之后再 `decodeRow` 一点不差（`0 < k`、`0 < m` 下）。
+注意反方向 `packRow (decodeRow x) = x` 对**任意**位串不成立（非法位型会被 `%` 归约），
+所以本文件只证明这个方向。 -/
+theorem decodeRow_packRow (T k m : ℕ) (hm : 0 < m) (hk : 0 < k)
+    (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)) :
+    decodeRow T k m hm hk (packRow T k m r) = r := by
+  obtain ⟨cells, st, hp⟩ := r
+  simp only [decodeRow, Prod.mk.injEq]
+  exact ⟨funext (fun i => cellOf_packRow T k m hm ⟨cells, st, hp⟩ i),
+         stateOf_packRow T k m hk ⟨cells, st, hp⟩,
+         headOf_packRow T k m ⟨cells, st, hp⟩⟩
+
 end PvsNP.CircuitSim
