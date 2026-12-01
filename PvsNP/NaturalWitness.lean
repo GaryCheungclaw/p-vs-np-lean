@@ -5,6 +5,7 @@ import Mathlib.SetTheory.Cardinal.NatCard
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.Positivity
+import Mathlib.Data.Nat.Log
 
 /-!
 # 非空性见证（S2-N4-witness）：`Large ∧ UsefulAgainstPPoly` 有具体模型
@@ -439,4 +440,252 @@ theorem succ_mul_sizeBound_le (n : ℕ) (hn : 20 ≤ n) :
     _ = 2 ^ (2 ^ (n / 2) * (4 * n + 14)) := by
         rw [show 2 ^ (n / 2) + 2 ^ (n / 2) * (4 * n + 13) = 2 ^ (n / 2) * (4 * n + 14) by ring]
 
+/-! ## §5 多项式 vs 指数：`n^k + k ≤ 2^(n/2)`（充分大 `n`） -/
+
+/-- `(L+1)^2 + 1 ≤ 2^(L-1)`（`L ≥ 8`）。 -/
+theorem sq_succ_le_two_pow_pred (L : ℕ) (hL : 8 ≤ L) : (L + 1) ^ 2 + 1 ≤ 2 ^ (L - 1) := by
+  induction L, hL using Nat.le_induction with
+  | base => norm_num
+  | succ m _ ih =>
+      have hstep : (m + 1 + 1) ^ 2 + 1 ≤ 2 * ((m + 1) ^ 2 + 1) := by nlinarith
+      have hpow : 2 ^ (m + 1 - 1) = 2 * 2 ^ (m - 1) := by
+        rw [show m + 1 - 1 = (m - 1) + 1 by omega, pow_succ, mul_comm]
+      calc (m + 1 + 1) ^ 2 + 1 ≤ 2 * ((m + 1) ^ 2 + 1) := hstep
+        _ ≤ 2 * 2 ^ (m - 1) := Nat.mul_le_mul_left 2 ih
+        _ = 2 ^ (m + 1 - 1) := by rw [hpow]
+
+/-- `k*(L+1) + 1 ≤ 2^(L-1)`，从阈值 `L₀ = max (2k+4) 8` 起逐步归纳。 -/
+theorem coeff_le_two_pow_pred_aux (k m : ℕ) :
+    k * ((max (2 * k + 4) 8 + m) + 1) + 1 ≤ 2 ^ ((max (2 * k + 4) 8 + m) - 1) := by
+  induction m with
+  | zero =>
+      set L := max (2 * k + 4) 8 with hLdef
+      have hk : k ≤ L + 1 := by
+        have h1 : k ≤ 2 * k + 4 := by omega
+        have h2 : 2 * k + 4 ≤ L := le_max_left _ _
+        omega
+      have hL8 : 8 ≤ L := le_max_right _ _
+      have h1 : k * (L + 1) + 1 ≤ (L + 1) * (L + 1) + 1 := by
+        have hle := Nat.mul_le_mul_right (L + 1) hk
+        omega
+      have h2 : (L + 1) * (L + 1) + 1 ≤ 2 ^ (L - 1) := by
+        have := sq_succ_le_two_pow_pred L hL8
+        simpa [pow_two] using this
+      exact le_trans h1 h2
+  | succ m ih =>
+      set L := max (2 * k + 4) 8 + m with hLdef
+      have hstep : k * ((L + 1) + 1) + 1 ≤ 2 * (k * (L + 1) + 1) := by nlinarith
+      have hL1 : 1 ≤ L := by omega
+      have hpow : 2 ^ ((L + 1) - 1) = 2 * 2 ^ (L - 1) := by
+        rw [show (L + 1) - 1 = (L - 1) + 1 by omega, pow_succ, mul_comm]
+      calc k * ((L + 1) + 1) + 1 ≤ 2 * (k * (L + 1) + 1) := hstep
+        _ ≤ 2 * 2 ^ (L - 1) := Nat.mul_le_mul_left 2 ih
+        _ = 2 ^ ((L + 1) - 1) := by rw [hpow]
+
+/-- `k*(L+1) + 1 ≤ 2^(L-1)`（`L ≥ max (2k+4) 8`）。 -/
+theorem coeff_le_two_pow_pred (k : ℕ) {L : ℕ} (hL : max (2 * k + 4) 8 ≤ L) :
+    k * (L + 1) + 1 ≤ 2 ^ (L - 1) := by
+  obtain ⟨m, rfl⟩ : ∃ m, L = max (2 * k + 4) 8 + m := ⟨L - max (2 * k + 4) 8, by omega⟩
+  exact coeff_le_two_pow_pred_aux k m
+
+/-- `6+2m ≤ 2^(3+m)` 与 `7+2m ≤ 2^(3+m)`。 -/
+theorem self_le_aux : ∀ m : ℕ, 6 + 2 * m ≤ 2 ^ (3 + m) ∧ 7 + 2 * m ≤ 2 ^ (3 + m) := by
+  intro m
+  induction m with
+  | zero => constructor <;> norm_num
+  | succ m ih =>
+      obtain ⟨h1, h2⟩ := ih
+      constructor
+      · have hstep : 6 + 2 * (m + 1) ≤ 2 * (6 + 2 * m) := by omega
+        have hpow : 2 ^ (3 + (m + 1)) = 2 * 2 ^ (3 + m) := by
+          rw [show 3 + (m + 1) = (3 + m) + 1 by omega, pow_succ, mul_comm]
+        calc 6 + 2 * (m + 1) ≤ 2 * (6 + 2 * m) := hstep
+          _ ≤ 2 * 2 ^ (3 + m) := Nat.mul_le_mul_left 2 h1
+          _ = 2 ^ (3 + (m + 1)) := by rw [hpow]
+      · have hstep : 7 + 2 * (m + 1) ≤ 2 * (7 + 2 * m) := by omega
+        have hpow : 2 ^ (3 + (m + 1)) = 2 * 2 ^ (3 + m) := by
+          rw [show 3 + (m + 1) = (3 + m) + 1 by omega, pow_succ, mul_comm]
+        calc 7 + 2 * (m + 1) ≤ 2 * (7 + 2 * m) := hstep
+          _ ≤ 2 * 2 ^ (3 + m) := Nat.mul_le_mul_left 2 h2
+          _ = 2 ^ (3 + (m + 1)) := by rw [hpow]
+
+/-- `n ≤ 2^(n/2)`（`n ≥ 6`）。 -/
+theorem self_le_two_pow_half (n : ℕ) (hn : 6 ≤ n) : n ≤ 2 ^ (n / 2) := by
+  have hdm := Nat.div_add_mod n 2
+  have hmod : n % 2 = 0 ∨ n % 2 = 1 := Nat.mod_two_eq_zero_or_one n
+  have hk : 3 ≤ n / 2 := by omega
+  obtain ⟨m, hm⟩ : ∃ m, n / 2 = 3 + m := ⟨n / 2 - 3, by omega⟩
+  rcases hmod with h | h <;> rw [h] at hdm
+  · have hn' : n = 6 + 2 * m := by omega
+    have hdiv : (6 + 2 * m) / 2 = 3 + m := by omega
+    rw [hn', hdiv]
+    exact (self_le_aux m).1
+  · have hn' : n = 7 + 2 * m := by omega
+    have hdiv : (7 + 2 * m) / 2 = 3 + m := by omega
+    rw [hn', hdiv]
+    exact (self_le_aux m).2
+
+/-- `2 * n^k ≤ 2^(n/2)`（`n` 足够大，门槛显式）。 -/
+theorem two_mul_pow_le (k n : ℕ) (h1 : 2 ^ (2 * k + 4) ≤ n) (h2 : 8 ≤ Nat.log 2 n) :
+    2 * n ^ k ≤ 2 ^ (n / 2) := by
+  have hn : n ≠ 0 := by
+    have hpos : 1 ≤ n := le_trans (Nat.one_le_two_pow) h1
+    omega
+  have hL : max (2 * k + 4) 8 ≤ Nat.log 2 n :=
+    max_le (Nat.le_log_of_pow_le (by norm_num) h1) h2
+  have hnpos : 1 ≤ n := Nat.one_le_iff_ne_zero.mpr hn
+  -- n ≤ 2^(log n + 1)
+  have hlt : n ≤ 2 ^ (Nat.log 2 n + 1) := le_of_lt (Nat.lt_pow_succ_log_self (by norm_num) n)
+  have hnk : n ^ k ≤ (2 ^ (Nat.log 2 n + 1)) ^ k := Nat.pow_le_pow_left hlt k
+  have hkey : k * (Nat.log 2 n + 1) + 1 ≤ 2 ^ (Nat.log 2 n - 1) := coeff_le_two_pow_pred k hL
+  have hlog1 : 1 ≤ Nat.log 2 n := le_trans (by norm_num) hL
+  -- 2^(log n - 1) ≤ n/2
+  have hhalf : 2 ^ (Nat.log 2 n - 1) ≤ n / 2 := by
+    have hp : 2 ^ (Nat.log 2 n) ≤ n := Nat.pow_log_le_self 2 hn
+    have hdecomp : 2 ^ (Nat.log 2 n) = 2 ^ (Nat.log 2 n - 1) * 2 := by
+      conv_lhs => rw [show Nat.log 2 n = (Nat.log 2 n - 1) + 1 by omega]
+      rw [pow_succ]
+    rw [Nat.le_div_iff_mul_le (by norm_num), ← hdecomp]
+    exact hp
+  calc 2 * n ^ k ≤ 2 * (2 ^ (Nat.log 2 n + 1)) ^ k := Nat.mul_le_mul_left 2 hnk
+    _ = 2 * 2 ^ (k * (Nat.log 2 n + 1)) := by rw [← pow_mul]; ring_nf
+    _ = 2 ^ (k * (Nat.log 2 n + 1) + 1) := by rw [← pow_succ']
+    _ ≤ 2 ^ (n / 2) := Nat.pow_le_pow_right (by norm_num) (le_trans hkey hhalf)
+
+/-- **多项式 vs 指数**：`n^k + k ≤ 2^(n/2)` 对充分大 `n` 成立（门槛显式）。 -/
+theorem poly_add_le_two_pow_half (k : ℕ) :
+    ∃ N, ∀ n ≥ N, n ^ k + k ≤ 2 ^ (n / 2) := by
+  refine ⟨max (max (2 ^ (2 * k + 4)) 256) (2 * k + 6), fun n hn => ?_⟩
+  have hNA : 2 ^ (2 * k + 4) ≤ n :=
+    le_trans (le_trans (le_max_left _ _) (le_max_left _ _)) hn
+  have hN256 : 256 ≤ n := le_trans (le_trans (le_max_right _ _) (le_max_left _ _)) hn
+  have hN2k : 2 * k + 6 ≤ n := le_trans (le_max_right _ _) hn
+  have h8 : 8 ≤ Nat.log 2 n :=
+    Nat.le_log_of_pow_le (by norm_num) (le_trans (by norm_num : 2 ^ 8 ≤ 256) hN256)
+  have hA : 2 * n ^ k ≤ 2 ^ (n / 2) := two_mul_pow_le k n hNA h8
+  have hB : 2 * k ≤ 2 ^ (n / 2) := by
+    calc 2 * k ≤ 2 * k + 6 := by omega
+      _ ≤ n := hN2k
+      _ ≤ 2 ^ (n / 2) := self_le_two_pow_half n (by omega)
+  omega
+
+/-! ## §6 主结论：`Large ∧ UsefulAgainstPPoly` 的非空性见证 -/
+
+/-- 「难函数」性质：没有规模 `2^(n/2)` 的电路。 -/
+def hardProperty : Property := fun n => {f | ¬ HasCircuitOfSize f (2 ^ (n / 2))}
+
+theorem hasCircuitOfSize_mono {n s t : ℕ} {f : BoolFn n} (hst : s ≤ t)
+    (h : HasCircuitOfSize f s) : HasCircuitOfSize f t := by
+  obtain ⟨c, hc, he⟩ := h
+  exact ⟨c, le_trans hc hst, he⟩
+
+/-- `n + 1 ≤ 2^(n-1)`（`n ≥ 4`）。 -/
+theorem succ_le_two_pow_pred (n : ℕ) (hn : 4 ≤ n) : n + 1 ≤ 2 ^ (n - 1) := by
+  induction n, hn using Nat.le_induction with
+  | base => norm_num
+  | succ m _ ih =>
+      have hstep : m + 1 + 1 ≤ 2 * (m + 1) := by omega
+      have hpow : 2 ^ (m + 1 - 1) = 2 * 2 ^ (m - 1) := by
+        conv_lhs => rw [show m + 1 - 1 = (m - 1) + 1 by omega]
+        rw [pow_succ, mul_comm]
+      calc m + 1 + 1 ≤ 2 * (m + 1) := hstep
+        _ ≤ 2 * 2 ^ (m - 1) := Nat.mul_le_mul_left 2 ih
+        _ = 2 ^ (m + 1 - 1) := hpow.symm
+
+/-- `2^m ≤ (2^m - b) * 2^n`（`b ≤ 2^(m-n-1)`，`n ≥ 1`，`m ≥ n+1`）。 -/
+theorem two_pow_sub_mul_le (m n b : ℕ) (hn : 1 ≤ n) (hm : n + 1 ≤ m)
+    (hb : b ≤ 2 ^ (m - n - 1)) : 2 ^ m ≤ (2 ^ m - b) * 2 ^ n := by
+  have hdecomp : 2 ^ m = 2 ^ (m - 1) * 2 := by
+    conv_lhs => rw [show m = (m - 1) + 1 by omega]
+    rw [pow_succ]
+  have hhalf : 2 ^ m - 2 ^ (m - 1) = 2 ^ (m - 1) := by
+    rw [hdecomp, show 2 ^ (m - 1) * 2 = 2 ^ (m - 1) + 2 ^ (m - 1) by ring]
+    omega
+  have hle1 : 2 ^ (m - n - 1) ≤ 2 ^ (m - 1) :=
+    Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hc1 : 2 ^ m - 2 ^ (m - 1) ≤ 2 ^ m - 2 ^ (m - n - 1) := Nat.sub_le_sub_left hle1 _
+  have hc2 : 2 ^ m - 2 ^ (m - n - 1) ≤ 2 ^ m - b := Nat.sub_le_sub_left hb _
+  have htarget : 2 ^ m ≤ 2 ^ (m - 1) * 2 ^ n := by
+    calc 2 ^ m = 2 ^ (m - 1) * 2 := hdecomp
+      _ ≤ 2 ^ (m - 1) * 2 ^ n :=
+          Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (n := 2) (by norm_num) hn)
+  calc 2 ^ m ≤ 2 ^ (m - 1) * 2 ^ n := htarget
+    _ = (2 ^ m - 2 ^ (m - 1)) * 2 ^ n := by rw [hhalf]
+    _ ≤ (2 ^ m - b) * 2 ^ n := Nat.mul_le_mul_right _ (le_trans hc1 hc2)
+
+/-- `2^(n/2) * (4n+14) ≤ 2^n - n - 1`（`n ≥ 20`）。 -/
+theorem s_mul_le (n : ℕ) (hn : 20 ≤ n) :
+    2 ^ (n / 2) * (4 * n + 14) ≤ 2 ^ n - n - 1 := by
+  have hlin := linear_le_two_pow_half n hn
+  have hcoef : 2 * (4 * n + 14) ≤ 2 ^ (n / 2) := by nlinarith
+  have h2 : 2 * (2 ^ (n / 2) * (4 * n + 14)) ≤ 2 ^ n := by
+    calc 2 * (2 ^ (n / 2) * (4 * n + 14)) = 2 ^ (n / 2) * (2 * (4 * n + 14)) := by ring
+      _ ≤ 2 ^ (n / 2) * 2 ^ (n / 2) := Nat.mul_le_mul_left _ hcoef
+      _ ≤ 2 ^ n := two_pow_half_sq n
+  have hpow2 : 2 ^ (n - 1) * 2 = 2 ^ n := by
+    rw [← pow_succ]
+    congr 1
+    omega
+  have ha : 2 ^ (n / 2) * (4 * n + 14) ≤ 2 ^ (n - 1) := by
+    rw [← hpow2] at h2
+    rw [mul_comm 2 (2 ^ (n / 2) * (4 * n + 14))] at h2
+    exact Nat.le_of_mul_le_mul_right h2 (by norm_num)
+  have h1 : n + 1 ≤ 2 ^ (n - 1) := succ_le_two_pow_pred n (by omega)
+  have hsum : 2 ^ (n - 1) + (n + 1) ≤ 2 ^ n := by
+    have hpow : 2 ^ n = 2 ^ (n - 1) + 2 ^ (n - 1) := by
+      rw [← hpow2, show 2 ^ (n - 1) * 2 = 2 ^ (n - 1) + 2 ^ (n - 1) by ring]
+    omega
+  omega
+
+/-- **`Large`**：`hardProperty` 在第 `n` 层至少占 `2^{-n}` 的比例。 -/
+theorem large_hard : Large hardProperty := by
+  refine ⟨1, 20, fun n hn => ?_⟩
+  have hcard : (Finset.univ.filter (fun f : BoolFn n => HasCircuitOfSize f (2 ^ (n / 2)))).card
+      ≤ (2 ^ (n / 2) + 1) * sizeBound n (2 ^ (n / 2)) := filter_card_le n _
+  have hB : (2 ^ (n / 2) + 1) * sizeBound n (2 ^ (n / 2))
+      ≤ 2 ^ (2 ^ (n / 2) * (4 * n + 14)) := succ_mul_sizeBound_le n hn
+  have hkey : 2 ^ (2 ^ (n / 2) * (4 * n + 14)) ≤ 2 ^ (2 ^ n - n - 1) :=
+    Nat.pow_le_pow_right (by norm_num) (s_mul_le n hn)
+  have hsmall : (Finset.univ.filter (fun f : BoolFn n => HasCircuitOfSize f (2 ^ (n / 2)))).card
+      ≤ 2 ^ (2 ^ n - n - 1) := le_trans hcard (le_trans hB hkey)
+  have hsmall' : (Finset.univ.filter (fun f : BoolFn n => ¬ (f ∈ hardProperty n))).card
+      ≤ 2 ^ (2 ^ n - n - 1) := by
+    simpa [hardProperty, Set.mem_ofPred_eq] using hsmall
+  have htop : (Finset.univ : Finset (BoolFn n)).card = 2 ^ (2 ^ n) := by
+    rw [Finset.card_univ, card_boolFn n]
+  have hsumC : (Finset.univ.filter (fun f : BoolFn n => f ∈ hardProperty n)).card
+      + (Finset.univ.filter (fun f : BoolFn n => ¬ (f ∈ hardProperty n))).card = 2 ^ (2 ^ n) := by
+    rw [← htop]
+    exact Finset.card_filter_add_card_filter_not (p := fun f : BoolFn n => f ∈ hardProperty n)
+  have hcomplC : (Finset.univ.filter (fun f : BoolFn n => f ∈ hardProperty n)).card
+      = 2 ^ (2 ^ n) - (Finset.univ.filter (fun f : BoolFn n => ¬ (f ∈ hardProperty n))).card :=
+    Nat.eq_sub_of_add_eq hsumC
+  rw [hcomplC]
+  have hmain := two_pow_sub_mul_le (2 ^ n) n
+    ((Finset.univ.filter (fun f : BoolFn n => ¬ (f ∈ hardProperty n))).card)
+    (by omega : 1 ≤ n) (by have := Nat.lt_two_pow_self (n := n); omega) hsmall'
+  simpa using hmain
+
+/-- **`UsefulAgainstPPoly`**：`f ∈ P/poly` 不可能在无穷多层落在 `hardProperty` 里。 -/
+theorem useful_hard : UsefulAgainstPPoly hardProperty := by
+  intro f hcof hfP
+  obtain ⟨k, hk⟩ := hfP
+  obtain ⟨N, hN⟩ := poly_add_le_two_pow_half k
+  obtain ⟨n, hnN, hfn⟩ := hcof N
+  have hle : n ^ k + k ≤ 2 ^ (n / 2) := hN n hnN
+  obtain ⟨c, hc, hev⟩ := hk n
+  exact hfn (hasCircuitOfSize_mono hle ⟨c, hc, hev⟩)
+
+/-- **主定理**：`Large ∧ UsefulAgainstPPoly` 有具体模型（`hardProperty`）。 -/
+theorem exists_large_useful : ∃ C : Property, Large C ∧ UsefulAgainstPPoly C :=
+  ⟨hardProperty, large_hard, useful_hard⟩
+
 end PvsNP.Natural
+
+#print axioms PvsNP.Natural.exGen_card_le
+#print axioms PvsNP.Natural.card_functions_le
+#print axioms PvsNP.Natural.sizeBound_le
+#print axioms PvsNP.Natural.poly_add_le_two_pow_half
+#print axioms PvsNP.Natural.large_hard
+#print axioms PvsNP.Natural.useful_hard
+#print axioms PvsNP.Natural.exists_large_useful
