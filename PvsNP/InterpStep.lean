@@ -9,13 +9,14 @@ import PvsNP.TapeLayout
 | 段 | 内容 | 状态 |
 |---|---|---|
 | §1 | 空间：`step_zLen_le`（任何 TM 一步 ≤ +1）、`simStep_cellsUsed_le`、`interpStep_space` | ✅ |
-| §2 | `interpBase`：**不带 `c`** 的固定 5 状态机；`interpCtrl_indep`、`interpStateCount_indep` | ✅ |
+| §2 | `interpBase`：**不带 `c`** 的固定 4 状态机（读相位）；`interpCtrl_indep`、`interpStateCount_indep` | ✅ |
 | §3 | 读相位：恰好 `\|left\|+3` 步到代码分隔符、`\|left\|+2` 步折回标记；往返 `2\|left\|+5` 步，空间 `+0` | ✅ |
 | §4 | 卡点量化：写符号 / 改状态为什么做不到（`interp_write_indep`），还差几趟 | ✅（负结果） |
 
-**状态数能不能与编码无关：能。** `interpBase : TM Ctrl Sym` 的构造里没有 `c`
-（`interpCtrl c := interpBase`），状态集固定 5 个，`δ` 也不会随 `c` 变
-（`interpCtrl_indep : interpCtrl c₁ = interpCtrl c₂`，`rfl`）。
+**状态数能不能与编码无关：能（读相位）。** `interpBase : TM Ctrl Sym` 的构造里没有 `c`
+（`interpCtrl c := interpBase`），状态集固定 4 个，`δ` 也不会随 `c` 变
+（`interpCtrl_indep : interpCtrl c₁ = interpCtrl c₂`，`rfl`）。注意这台机器**只读**：`δ` 不写
+任何一格、不查表，「状态数与编码无关」说的是**读相位**（见 `AUDIT6_InterpStep.md` §A）。
 
 **代价是硬的**：`δ` 的写符号被 `(状态, 读符号)` 钉死（`interp_write_indep`），想写
 `(lookupRule s a).a'` 就得把 `a'` 搬到读头下（跑一趟代码块再回来）；「改状态」要么把
@@ -134,8 +135,10 @@ theorem layout_length (cfg : SimCfg) :
   simp [TapeLayout.layout, List.length_append]
   omega
 
-/-- **反例：卡里「单步后带长 ≤ 原长 + 2」按 `layout` 字面读不成立** ——
-一元状态块让状态一涨带子就长（这里状态 0 → 3，带长 3 → 6）。 -/
+/-- **（弱）反例：`layout` 长度不是状态的常函数** —— 两个配置 `⟨0,[],0,[]⟩`/`⟨3,[],0,[]⟩`
+的布局长度 `3` vs `6`。⚠️ 这两者之间**没有一步也没有多步的转移关系**，所以它**不是**
+「单步后带长 ≤ +2」的反例（那只是算术）。真正的一步反例在
+`InterpStepFix.layout_grow_one_step`（`simStep` 一步 `3 → 6`，`decide` 机检）。 -/
 theorem layout_grow_counterexample :
     ∃ cfg cfg' : SimCfg, (TapeLayout.layout cfg').length > (TapeLayout.layout cfg).length + 2 := by
   refine ⟨⟨0, [], 0, []⟩, ⟨3, [], 0, []⟩, ?_⟩
@@ -145,27 +148,33 @@ theorem layout_grow_counterexample :
 /-! ## §2 固定状态数的机器（构造里没有 `c`）
 
 `interpBase` 是一台**固定**的单带机：字母表是 `Sym`（布局那套符号），
-状态 5 个，`δ` 只认 `(状态, 读符号)`。它的语义正是解释器的一个来回：
+状态 4 个（读相位），`δ` 只认 `(状态, 读符号)`。它的语义正是解释器的一个来回：
 `.toLeft` 向左扫到 `sep`（代码块的分隔符），`.turn` 掉头，`.toMark` 向右扫回 `mark`，
 `.ready` 停住（停机态）。**注意 `δ` 里没有任何 `c`** —— 这就是 §2 的全部内容。 -/
 
-/-- 解释器的有限控制（固定 5 个状态）。 -/
+/-- 解释器的有限控制（固定 4 个状态）。
+
+审计 §A 机检：原 `halt`（只为填 `reject` 位）**从未被进入**（`δ` 仅有 `halt→halt` 自环），
+已删除；`reject` 复用 `ready`（它本就 `= accept`，停机后 `step` 恒等，语义不变）。 -/
 inductive Ctrl where
   | toLeft
   | turn
   | toMark
   | ready
-  | halt
   deriving DecidableEq, Repr
 
-/-- 状态表（用来数状态数、并证明「不多不少就这 5 个」）。 -/
-def ctrlList : List Ctrl := [.toLeft, .turn, .toMark, .ready, .halt]
+/-- 状态表（用来数状态数、并证明「不多不少就这 4 个」）。 -/
+def ctrlList : List Ctrl := [.toLeft, .turn, .toMark, .ready]
 
-/-- 解释器机器。**签名里没有 `MachineCode`** —— 这正是状态数独立性的来源。 -/
+/-- 解释器机器。**签名里没有 `MachineCode`** —— 这正是状态数独立性的来源。
+
+⚠️ `blank` / `inp` 是 `TM` 结构的**必填填充物**，本文件零使用（读相位的头永不走出已写区）。
+**将来会咬人的坑**：`blank := Sym.data 0`，若日后真让头走进空白，`move` 会往带子插一格
+「数据 0」——那是个真符号，不是「空」。要扩展写相位时先定 `blank` 的语义。 -/
 def interpBase : TM Ctrl Sym where
   start := .toLeft
   accept := .ready
-  reject := .halt
+  reject := .ready
   blank := Sym.data 0
   inp := fun b => Sym.data (if b then 1 else 0)
   δ := fun s a =>
@@ -178,7 +187,6 @@ def interpBase : TM Ctrl Sym where
         (if a = Sym.mark then .ready else .toMark, a,
           if a = Sym.mark then Dir.stay else Dir.right)
     | .ready => (.ready, a, Dir.stay)
-    | .halt => (.halt, a, Dir.stay)
 
 /-- 给定机器编码，解释器机器（忽略 `c`）。 -/
 def interpCtrl (_ : MachineCode) : TM Ctrl Sym := interpBase
@@ -189,13 +197,13 @@ theorem interpCtrl_indep (c₁ c₂ : MachineCode) : interpCtrl c₁ = interpCtr
 /-- 解释器的状态数。 -/
 def stateCountOf (_ : MachineCode) : ℕ := ctrlList.length
 
-/-- **§2 卡里要的形状：状态数与编码无关。** -/
+/-- **§2 卡里要的形状（读相位版）：状态数与编码无关。** -/
 theorem interpStateCount_indep (c₁ c₂ : MachineCode) :
     stateCountOf c₁ = stateCountOf c₂ := rfl
 
-theorem stateCountOf_eq_five (c : MachineCode) : stateCountOf c = 5 := rfl
+theorem stateCountOf_eq_four (c : MachineCode) : stateCountOf c = 4 := rfl
 
-/-- 状态集恰是这 5 个（没有藏着编码）。 -/
+/-- 状态集恰是这 4 个（没有藏着编码）。 -/
 theorem states_covered (q : Ctrl) : q ∈ ctrlList := by
   cases q <;> simp [ctrlList]
 
@@ -360,7 +368,10 @@ theorem startCfg_tape (cfg : SimCfg) : tapeOf (startCfg cfg) = layoutFwd cfg := 
   unfold tapeOf startCfg layoutFwd TapeLayout.tapeFwd
   simp [List.reverse_append, List.append_assoc]
 
-/-! ### §3e 读相位：精确步数 -/
+/-! ### §3e 读相位：精确步数
+
+⚠️ 本小节所有定理（及 `interpStep_*`）的 `c : MachineCode` 都是**白带**：陈述与证明都不用它，
+只为对上卡的签名形状（`unusedVariables false` 已关掉相应 linter）。真用 `c` 的是写相位的机器（见 §4）。 -/
 
 /-- **向左走到代码块分隔符：恰好 `|left| + 3` 步**，带子一格不动。 -/
 theorem interpStep_read_exact (c : MachineCode) (cfg : SimCfg) :
@@ -383,7 +394,9 @@ theorem interpStep_read_exact (c : MachineCode) (cfg : SimCfg) :
   rw [hstart]
   simpa [List.reverse_cons, List.append_assoc] using h
 
-/-- 卡里要的形状（§1）：存在有界步数 `t ≤ T c cfg` 让解释器走到代码块。 -/
+/-- 卡里要的形状（§1）：存在有界步数 `t ≤ T c cfg` 让解释器走到代码块。
+
+⚠️ `c` 白带（`T` 根本不看编码）。 -/
 def T (c : MachineCode) (cfg : SimCfg) : ℕ := cfg.left.length + 3
 
 theorem interpStep_read_correct (c : MachineCode) (cfg : SimCfg) :
@@ -424,7 +437,7 @@ theorem interpStep_space_roundtrip (c : MachineCode) (cfg : SimCfg) :
 
 /-! ## §4 卡点量化：还差什么
 
-已证（§3）：固定 5 状态机，**读**这一半齐了 —— 到代码块再折回标记，`2|left| + 5` 步，
+已证（§3）：固定 4 状态机（读相位），**读**这一半齐了 —— 到代码块再折回标记，`2|left| + 5` 步，
 空间 `+0`。差的：
 
 1. **写符号**：`interp_write_indep` ⇒ `δ` 不可能输出 `(lookupRule s a).a'`，所以 `a'`
@@ -446,6 +459,7 @@ theorem interpStep_space_roundtrip (c : MachineCode) (cfg : SimCfg) :
 #print axioms interpStep_space
 #print axioms interpCtrl_indep
 #print axioms interpStateCount_indep
+#print axioms stateCountOf_eq_four
 #print axioms interp_write_indep
 #print axioms scanL
 #print axioms scanR
