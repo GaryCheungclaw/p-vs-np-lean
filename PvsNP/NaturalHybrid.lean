@@ -217,4 +217,71 @@ theorem Hyb2_sub_Hyb1 {n t : ℕ} (h : Fin (2 ^ t) → BoolFn n)
   rw [Finset.sum_sub_distrib, sum_div_rat, sum_div_rat]
   field_simp
 
+/-! ## 6. `Blocks 1 n` ↔ 块对 的桥（把 `PrUnif`/`PrGen` 换成 `Hyb0`/`Hyb2`） -/
+
+/-- `T : Set (Blocks 1 n)` 的块对视图：`p ∈ pairOf T ↔ e.symm p ∈ T`。 -/
+def pairOf {n : ℕ} (T : Set (Blocks 1 n)) : Set (BoolFn n × BoolFn n) :=
+  {p | (finTwoArrowEquiv (BoolFn n)).symm p ∈ T}
+
+/-- `Fin 2 → α` 上的求和换到 `α × α`。 -/
+theorem sum_fin_two_arrow {α : Type*} [Fintype α] (F : (Fin 2 → α) → ℚ) :
+    (∑ g : Fin 2 → α, F g) = ∑ p : α × α, F ((finTwoArrowEquiv α).symm p) :=
+  Fintype.sum_equiv (finTwoArrowEquiv α) F _ (fun g => by simp)
+
+/-- `|Blocks 1 n| = Nq n * Nq n`（在 ℚ 上）。 -/
+theorem Blocks_one_card (n : ℕ) :
+    (Fintype.card (Blocks 1 n) : ℚ) = Nq n * Nq n := by
+  unfold Blocks Nq
+  rw [Fintype.card_fun, Fintype.card_fin]
+  push_cast
+  ring
+
+/-- `|Fin (2^1) → Fin (2^t)| = Mq t * Mq t`（在 ℚ 上）。 -/
+theorem seed_card (t : ℕ) :
+    (Fintype.card (Fin (2 ^ 1) → Fin (2 ^ t)) : ℚ) = Mq t * Mq t := by
+  have h : (Fintype.card (Fin (2 ^ 1) → Fin (2 ^ t)) : ℚ)
+      = (2 : ℚ) ^ t * (2 : ℚ) ^ t := by
+    rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin]
+    push_cast
+    ring
+  rw [h, Mq_eq]
+
+/-- **`Hyb0` 就是整串均匀**：`PrUnif T = Hyb0 (pairOf T)`。 -/
+theorem PrUnif_pairOf {n : ℕ} (T : Set (Blocks 1 n)) :
+    PrUnif T = Hyb0 (pairOf T) := by
+  have hnum : (∑ g : Blocks 1 n, (if g ∈ T then (1 : ℚ) else 0))
+      = (∑ a : BoolFn n, ∑ b : BoolFn n, bag (pairOf T) (a, b)) := by
+    change (∑ g : Fin 2 → BoolFn n, (if g ∈ T then (1 : ℚ) else 0))
+      = (∑ a : BoolFn n, ∑ b : BoolFn n, bag (pairOf T) (a, b))
+    rw [sum_fin_two_arrow (α := BoolFn n) (F := fun g => (if g ∈ T then (1 : ℚ) else 0)),
+      Fintype.sum_prod_type (f := fun p : BoolFn n × BoolFn n =>
+        (if ((finTwoArrowEquiv (BoolFn n)).symm p) ∈ T then (1 : ℚ) else 0))]
+    refine Finset.sum_congr rfl (fun a _ => Finset.sum_congr rfl (fun b _ => ?_))
+    by_cases hp : ((finTwoArrowEquiv (BoolFn n)).symm (a, b)) ∈ T <;>
+      simp [bag, pairOf, hp]
+  unfold PrUnif Hyb0
+  rw [card_filter_eq_sum, hnum, Blocks_one_card]
+
+/-- **`Hyb2` 就是整串全生成**：`PrGen h T = Hyb2 h (pairOf T)`。 -/
+theorem PrGen_pairOf {n t : ℕ} (h : Fin (2 ^ t) → BoolFn n) (T : Set (Blocks 1 n)) :
+    PrGen h T = Hyb2 h (pairOf T) := by
+  have hnum : (∑ s : Fin (2 ^ 1) → Fin (2 ^ t),
+        (if (fun j => h (s j)) ∈ T then (1 : ℚ) else 0))
+      = (∑ i : Fin (2 ^ t), ∑ i' : Fin (2 ^ t), bag (pairOf T) (h i, h i')) := by
+    change (∑ s : Fin 2 → Fin (2 ^ t), (if (fun j => h (s j)) ∈ T then (1 : ℚ) else 0))
+      = (∑ i : Fin (2 ^ t), ∑ i' : Fin (2 ^ t), bag (pairOf T) (h i, h i'))
+    rw [sum_fin_two_arrow (α := Fin (2 ^ t))
+          (F := fun s => (if (fun j => h (s j)) ∈ T then (1 : ℚ) else 0)),
+        Fintype.sum_prod_type (f := fun p : Fin (2 ^ t) × Fin (2 ^ t) =>
+          (if (fun j => h (((finTwoArrowEquiv (Fin (2 ^ t))).symm p) j)) ∈ T then (1 : ℚ) else 0))]
+    refine Finset.sum_congr rfl (fun i _ => Finset.sum_congr rfl (fun i' _ => ?_))
+    simp only [bag, pairOf, Set.mem_ofPred_eq]
+    have hfun : (fun j => h (((finTwoArrowEquiv (Fin (2 ^ t))).symm (i, i')) j))
+        = ((finTwoArrowEquiv (BoolFn n)).symm (h i, h i')) := by
+      funext j; fin_cases j <;> simp [finTwoArrowEquiv]
+    rw [hfun]
+    by_cases hp : ((finTwoArrowEquiv (BoolFn n)).symm (h i, h i')) ∈ T <;> simp [hp]
+  unfold PrGen Hyb2
+  rw [card_filter_eq_sum, hnum, seed_card]
+
 end PvsNP.Natural
