@@ -262,3 +262,38 @@ N116 的 `PvsNP/NondetTM.lean`（`NTM` 带 `blank/inp/start/accept/stepN` + `NSt
 名字已机检、缺陷已具名）；但**第二步整体还差一件**：`SliceGapFor codeOracle2`
 （= Savitch 核心）。补上它，相对化才真正闭合；代数化则还差「代数 oracle 求值进 PSPACE
 的机器」这一件（外加软定义本身的修补，N109 已写明）。
+
+---
+
+# 附录 A · 2026-12-02 凌晨：Savitch 链（N111–N129）
+
+本节只登记，不改上面任何结论。
+
+## A.1 已落盘（每条都单独 commit、单独 `lake env lean` = 0）
+
+| 文件 | 行数 | 内容 | 它补的是哪一格 |
+|---|---|---|---|
+| `SavitchCore.lean` | 500 | `Reachable ↔ ∃k, Dbl`；`Reachable ↔ Dbl (log₂n+1)`；`frameBits`/`doublingSpace` 显式 | 图论核心 |
+| `SavitchBudget.lean` | 363 | `DblT`（≤ 2^k 游走）↔ `WalkLen`，双向 | 带预算 |
+| `DblLoop.lean` | 360 | `findMid` + 循环位账（`log₂n + 4` 位） | 枚举层 |
+| `DblEval.lean` | 449 | `evalDbl` 递归判定器；`=true ↔ Reachable`；栈深 = `(k+1)·frameBits` | 递归层 |
+| `DblStack.lean` | 400 | `Frame`/`Stack`、`StackInv`、`depth ≤ K+1`、`stack_bits_le` | 栈形状 |
+| `DblBridge.lean` | 180 | `evalDbl = dblB` 逐点（消双胞胎） | 一致性 |
+| `NondetTM.lean` | 497 | `NTM`/`NStep`/`NRun`/`NAccepts`；`det_as_ntm_accepts` | 非确定语法层 |
+| `CfgCode.lean` | 400 | `encCfg` 单射 + 显式指数界 + `cfgAdj_bound` | 格局编码 |
+| `SpaceGrowth.lean` | 328 | 单步 `= space ∨ +1`；`t` 步 `≤ |x|+1+t` | 逐格局空间 |
+| `SpaceAccounting.lean` | 317 | `log₂(encCfg) ≤ nQ + nS·logCell nΓ + 2`；拼 `doublingSpace` | 空间算术 |
+| `OpenGaps.lean` + `OPEN_GAPS.md` | 200 + 119 | 六块缺口全部只作 `def` 登记 | 单一事实来源 |
+
+## A.2 仍然没有的（说清楚，别被上面的表骗了）
+
+1. **那台真机**：`DblEval`/`DblStack` 是函数与栈形状，**不是** `TM` 转移表；
+   「栈机运行 ↔ `evalDbl` 的模拟等价」**没证**。
+2. **`O(log² n)` 工作带**：`doublingSpace` 的账是**递归深度 × 帧宽**，
+   不是「一台输出机只用 `O(log²n)` 工作带」的机器定理。
+3. **`SliceGapFor codeOracle2` 仍未被无条件产出**。上面十一件都是它的**零件**。
+
+## A.3 两处口径必须一直带着说
+
+- 「Savitch 的图论核心已机检」✅；「Savitch 定理已机检」❌。
+- 「空间 = |x| + O(时间)」（带子格数）✅；「NP^PSPACE ⊆ PSPACE 已证」❌。
