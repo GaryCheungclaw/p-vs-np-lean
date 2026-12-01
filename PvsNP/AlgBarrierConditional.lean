@@ -58,25 +58,39 @@ namespace PvsNP
     注意这不是一个固定 `Prop`——相对化/代数化这两个词只对命题族有意义。 -/
 def sepStatement : OracleStatement := fun A => OracleP A ≠ OracleNP A
 
-/-- 「`A` 是某个代数 oracle」：`A` 落在 `algOracleBit p nbits m f` 的像里。
+/-- 「`A` 是某个**非退化**代数 oracle」：`A` 落在 `algOracleBit p nbits m f` 的像里，
+    且位宽 `nbits` 为正。
 
     写成 `def` 而不是 `Set.range`，是因为 `algOracleBit` 的实例参数 `Fact p.Prime`
-    依赖 `p`，用 `Σ`/`Set.range` 会很别扭；这里直接用存在量化摊开。 -/
+    依赖 `p`，用 `Σ`/`Set.range` 会很别扭；这里直接用存在量化摊开。
+
+    ⚠️ D11（S2-N118）：`0 < nbits` 是**有意**加进来的。`nbits = 0` 时 `encQuery p 0 m x j = []`
+    （`AlgWorldSeparation.encQuery_zero`），oracle 退化成一个常值函数——空串上答 `f 0⃗`
+    的那一位、其余一律 `false`。把这种退化 oracle 当「代数坍缩世界」的见证，是把
+    屏障说弱了。正位宽由守门定理 `algCollapseWitness_ne_zero` 钉死。 -/
 def AlgCollapseWitness (A : List Bool → Bool) : Prop :=
   ∃ (p nbits m : ℕ) (inst : Fact p.Prime) (f : (Fin m → Bool) → Bool),
-    A = @algOracleBit p nbits m inst f
+    0 < nbits ∧ A = @algOracleBit p nbits m inst f
 
 /-- `sepStatement` 在某世界成立，就是 `P ≠ NP` 在那里成立（定义即应用）。 -/
 theorem sepStatement_holdsAt (A : List Bool → Bool) :
     HoldsAt sepStatement A ↔ OracleP A ≠ OracleNP A :=
   Iff.rfl
 
-/-- `AlgCollapseWitness` 的展开版，方便 `obtain`。 -/
+/-- `AlgCollapseWitness` 的展开版，方便 `obtain`（注意 `0 < nbits` 的位置）。 -/
 theorem algCollapseWitness_iff (A : List Bool → Bool) :
     AlgCollapseWitness A ↔
       ∃ (p nbits m : ℕ) (inst : Fact p.Prime) (f : (Fin m → Bool) → Bool),
-        A = @algOracleBit p nbits m inst f :=
+        0 < nbits ∧ A = @algOracleBit p nbits m inst f :=
   Iff.rfl
+
+/-- **守门定理（D11 钉死）**：代数坍缩见证里**必有**正位宽。
+    这就是定义的展开，单独立一条是为了让「见证必有 `0 < nbits`」能被 `#check` 到、
+    也被下游当接口用；谁再想让退化 oracle 冒充见证，就会在这一步卡住。 -/
+theorem algCollapseWitness_ne_zero {A : List Bool → Bool} (h : AlgCollapseWitness A) :
+    ∃ (p nbits m : ℕ) (inst : Fact p.Prime) (f : (Fin m → Bool) → Bool),
+      0 < nbits ∧ A = @algOracleBit p nbits m inst f :=
+  h
 
 /-! ## §2 逆否引擎
 
@@ -99,7 +113,11 @@ theorem algebrizing_alg_failure_kills_all {S : OracleStatement} (hAlg : Algebriz
 
 这是本文件能给出的**最强无条件形式**：坍缩世界带了代数性（显式参数给出）。
 注意**不需要** `0 < nbits`：`Algebrizing` 的定义对 `nbits` 没有任何约束，
-所以正性前提是多余的（这本身说明该定义偏弱，见 §8 的讨论）。 -/
+所以正性前提是多余的（这本身说明该定义偏弱，见 §8 的讨论）。
+
+正因为本定理对**任意** `nbits` 成立，下面 `algebrization_barrier_of_collapse_world`
+里从 `AlgCollapseWitness` 解构出的 `hnb : 0 < nbits` **不进证明**——它只是定义的
+诚实性要求（D11），不是证明需要；退化的 `nbits = 0` 情形依旧由本定理直接覆盖。 -/
 
 /-- **主定理（一个代数世界坍缩 ⇒ 不可代数化证明）**。
 
@@ -119,12 +137,17 @@ theorem algebrization_barrier_of_one_alg_world
   exact (hAlg B p nbits m f hB) h
 
 /-- **① 的诚实形式**：若坍缩见证 `A` 同时是代数 oracle，则不可代数化证明。
-    （交接卡 §2-① 的原始陈述要求 `A` 任意；**那条在这里推不出来**，见 §8。） -/
+    （交接卡 §2-① 的原始陈述要求 `A` 任意；**那条在这里推不出来**，见 §8。）
+
+    D11（S2-N118）：见证现在自带 `hnb : 0 < nbits`。此处的 `hnb` **确实没进证明**：
+    本定理直接转发给 `algebrization_barrier_of_one_alg_world`，而那条对任意 `nbits` 成立；
+    也就是说本条只是「把见证拆开」，不靠正性。正性的作用是把退化 oracle 挡在
+    `AlgCollapseWitness` **之外**，不是帮本条证明。 -/
 theorem algebrization_barrier_of_collapse_world
     (A : List Bool → Bool) (hA : AlgCollapseWitness A)
     (h : OracleP A = OracleNP A) :
     ¬ Algebrizing sepStatement := by
-  obtain ⟨p, nbits, m, inst, f, rfl⟩ := hA
+  obtain ⟨p, nbits, m, inst, f, _hnb, rfl⟩ := hA
   exact algebrization_barrier_of_one_alg_world p nbits m f h
 
 /-! ## §4 ① 的存在形式
@@ -257,6 +280,7 @@ theorem not_relativizing_collapseStatement :
 
 #print axioms sepStatement_holdsAt
 #print axioms algCollapseWitness_iff
+#print axioms algCollapseWitness_ne_zero
 #print axioms algebrizing_alg_failure_kills_all
 #print axioms algebrization_barrier_of_one_alg_world
 #print axioms algebrization_barrier_of_collapse_world

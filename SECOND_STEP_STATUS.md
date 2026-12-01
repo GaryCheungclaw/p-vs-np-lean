@@ -211,6 +211,21 @@ HEAD 新增文件。本卡为让 `#check` 通过，用 `lean -o` 单文件补了
 > 成功（oleans 落盘，00:54）；`lake env lean PvsNP/SecondStepLedger.lean` **EXIT=0**，四条连接定理
 > 公理仍 ⊆ `propext / Classical.choice / Quot.sound`。
 
+> 附（S2-N118）：**D11 已修**。上面表格保留为**修复前**的登记快照，现状如下。
+> * `AlgCollapseWitness`（`AlgBarrierConditional.lean:71`）的 `∃` 里加了 `0 < nbits`；
+>   展开版 `algCollapseWitness_iff` 同步，新增守门定理 `algCollapseWitness_ne_zero`（`:90`）。
+> * `AlgBarrierConditional` 的 8 条主定理全部重新过（`lake env lean` EXIT=0，`lake build PvsNP.AlgBarrierConditional` EXIT=0）；
+>   直接消费见证的 3 处（`:146` / `:159` / `:181`）中，仅 `:146` 多解构出一个 `hnb`
+>   （证明不用它，已在代码注释里写明原因：`algebrization_barrier_of_one_alg_world` 对任意 `nbits` 成立，
+>   退化 `nbits=0` 情形仍由它直接覆盖）；另两处只做转发、不拆见证。其余 5 处不经过见证，签名不变。
+> * `SecondStepLedger` 的 `alg_barrier_needs_alg_world` 改为
+>   `¬ AlgebrizingPos sepStatement ↔ ∃ A, AlgCollapseWitness A ∧ 坍缩`。
+>   **软版 `¬Algebrizing` 的 `↔` 不能保留**：`push Not` 只能拿到「原 `nbits`（可能为 0）」处的坍缩，
+>   补不出 `0 < nbits`（`nbits=0` 的 oracle 在空串上可答 `true`，任何正位宽 oracle 在空串上恒答 `false`，
+>   故它不在正位宽像里）——这正是 D11 说的「退化见证冒充代数世界」。
+> * 公理自检仍只有 `propext / Classical.choice / Quot.sound`（两文件 `#print axioms` 全过）。
+> * commit：`S2-N118`（`git log --oneline --grep=S2-N118`）。
+
 ---
 
 ## 不许对外说的三句话（虚假声称黑名单）

@@ -19,7 +19,7 @@
   与 `PvsNP.AlgBarrierConditional.algebrization_barrier_of_one_alg_world` 都**不存在**；
   实际名字分别是 `PvsNP.Natural.natural_barrier_dag_closed`（`NaturalFinal.lean:229`，
   命名空间是 `PvsNP.Natural`）与 `PvsNP.algebrization_barrier_of_one_alg_world`
-  （`AlgBarrierConditional.lean:113`，命名空间是 `PvsNP`）。下文的 `#check` 用的是实际名字。
+  （`AlgBarrierConditional.lean:131`，命名空间是 `PvsNP`）。下文的 `#check` 用的是实际名字。
 
   零 `sorry` / `admit` / 新 `axiom`；公理只许 `propext` / `Classical.choice` / `Quot.sound`。
 -/
@@ -82,13 +82,16 @@ namespace PvsNP
 
 `algebrization_barrier_of_one_alg_world` 的命名空间是 `PvsNP`，不是 `PvsNP.AlgBarrierConditional`。 -/
 
--- 条件式主定理：一个**代数**世界坍缩 ⇒ `¬ Algebrizing sepStatement`（`AlgBarrierConditional.lean:113`）
+-- 条件式主定理：一个**代数**世界坍缩 ⇒ `¬ Algebrizing sepStatement`（`AlgBarrierConditional.lean:131`）
 #check @PvsNP.algebrization_barrier_of_one_alg_world
 
--- 「坍缩见证落在 algOracleBit 的像里」这个前提（`AlgBarrierConditional.lean:65`）
+-- 「坍缩见证落在 algOracleBit 的像里」这个前提（`AlgBarrierConditional.lean:71`，D11 后带 `0 < nbits`）
 #check @PvsNP.AlgCollapseWitness
 
--- ∃ 形式：存在某个代数坍缩世界 ⇒ 不可代数化证明（`AlgBarrierConditional.lean:136`）
+-- 守门定理：见证里必有正位宽（`AlgBarrierConditional.lean:90`）
+#check @PvsNP.algCollapseWitness_ne_zero
+
+-- ∃ 形式：存在某个代数坍缩世界 ⇒ 不可代数化证明（`AlgBarrierConditional.lean:159`）
 #check @PvsNP.algebrization_barrier_of_alg_collapse_world
 
 -- 严格版谓词（补 `0 < nbits`，`AlgWorldSeparation.lean:30`）
@@ -125,29 +128,37 @@ theorem natural_barrier_excludes_poly_test :
         Natural.SecureAgainstSmallDag C c m → False :=
   fun C c m hdata hsec => NaturalMinimal.natural_barrier_dag_minimal C c m hdata hsec
 
-/-- **连接③（代数化屏障的必要性，写成 `↔`）**：
-    在软版 `Algebrizing` 下，「`P ≠ NP` 不可代数化证明」**当且仅当**
-    存在一个**代数**坍缩世界（坍缩见证落在 `algOracleBit` 的像里）。
+/-- **连接③（代数化屏障的必要性，写成 `↔`；D11 硬化版）**：
+    在**严格版** `AlgebrizingPos`（带 `0 < nbits`，`AlgWorldSeparation.lean:30`）下，
+    「`P ≠ NP` 不可代数化证明」**当且仅当**存在一个**非退化**代数坍缩世界
+    （坍缩见证落在 `algOracleBit` 的像里，且位宽为正）。
 
     两个方向都机检：
-    * ←：`algebrization_barrier_of_alg_collapse_world`；
-    * →：把 `Algebrizing` 的定义取反后 `push Not`，得到的正是一个
-      「某代数 oracle 处 `P^Ã = NP^Ã`」的见证（`sepStatement` 在源世界成立是触发项，结论世界里正是坍缩）。
+    * ←：有正位宽代数坍缩世界 ⇒ `¬ AlgebrizingPos`（见证直接交给 `AlgebrizingPos`
+      的定义，与 `bgs_separation` 的分离世界相撞）；沿链也给出 `¬ Algebrizing`
+      （`algebrization_barrier_of_alg_collapse_world`）；
+    * →：把 `AlgebrizingPos` 取反后 `push Not`，得到的正是一个
+      「某代数 oracle（**且 `0 < nbits`**）处 `P^Ã = NP^Ã`」的见证。
 
-    ⚠️ 诚实边界：这条 `↔` 之所以成立，部分原因是软版 `Algebrizing` 的定义很弱
-    （只要求 `S A → S Ã`，不比较 `A` 与 `Ã`，也不要求 `0 < nbits`）。
-    它**不是**「AW 定理」；它只说明：在这个口径下，条件式屏障的假设与结论等强。 -/
+    ⚠️ D11（S2-N118）：**这里的左侧必须是 `AlgebrizingPos` 而不是软版 `Algebrizing`**。
+    软版 `Algebrizing` 对 `nbits` 无约束，取反只能得到「某个 `nbits`（可能为 0）的
+    oracle 处坍缩」——那种退化见证**推不出** `0 < nbits`，所以带正位宽见证的 `↔`
+    在软版下是**假的**（且本仓库无任何定理能补出正性：`nbits = 0` 的 oracle 在空串上
+    可以答 `true`，而任何正位宽的 oracle 在空串上恒答 `false`，故它根本不在正位宽像里）。
+    原来那条软版 `↔` 之所以成立，全靠 `AlgCollapseWitness` 当时容许退化见证。 -/
 theorem alg_barrier_needs_alg_world :
-    ¬ Algebrizing sepStatement ↔
+    ¬ AlgebrizingPos sepStatement ↔
       ∃ A : List Bool → Bool, AlgCollapseWitness A ∧ OracleP A = OracleNP A := by
   constructor
   · intro h
-    rw [Algebrizing] at h
+    rw [AlgebrizingPos] at h
     push Not at h
-    obtain ⟨A, p, nbits, m, inst, f, _hA, hc⟩ := h
-    exact ⟨algOracleBit p nbits m f, ⟨p, nbits, m, inst, f, rfl⟩, not_not.mp hc⟩
-  · rintro ⟨A, hA, hc⟩
-    exact algebrization_barrier_of_alg_collapse_world ⟨A, hA, hc⟩
+    obtain ⟨A, p, nbits, m, inst, f, hnb, _hA, hc⟩ := h
+    exact ⟨algOracleBit p nbits m f, ⟨p, nbits, m, inst, f, hnb, rfl⟩, not_not.mp hc⟩
+  · rintro ⟨A, hA, hc⟩ hAlgPos
+    obtain ⟨p, nbits, m, inst, f, hnb, rfl⟩ := hA
+    obtain ⟨B, hB⟩ := bgs_separation
+    exact (hAlgPos B p nbits m f hnb hB) hc
 
 /-- **连接④（BGS 两半并排）**：在「那一格」补上的条件下，两件事**同时**成立——
     存在一个坍缩世界、也存在一个分离世界。这就是相对化屏障的全部内容：
@@ -175,10 +186,11 @@ theorem two_oracles_coexist (h : SliceGapFor codeOracle2) :
 自然证明   | Natural.natural_barrier_dag_closed                        | 六件（含 Constructive/h0） | 否
 自然证明   | NaturalMinimal.natural_barrier_dag_minimal                | 一层数据 + 一层安全  | 否
 代数化     | algebrization_barrier_of_one_alg_world                    | 一个代数世界坍缩     | 否（条件式）
-代数化     | alg_barrier_needs_alg_world（本文件）                      | 无                   | **是（↔）**
+代数化     | alg_barrier_needs_alg_world（本文件）                      | 无                   | **是（↔；左端 AlgebrizingPos）**
 ```
 
 一句话：**三道屏障里，只有相对化的「分离」方向与这里的代数化等价式是无条件的；
-其余头条全部是「假设 ⇒ 矛盾」的条件式。** -/
+其余头条全部是「假设 ⇒ 矛盾」的条件式。**（D11 后等价式的左端从软版 `Algebrizing`
+换成 `AlgebrizingPos`——软版取反补不出正位宽，见连接③注释。） -/
 
 end PvsNP
