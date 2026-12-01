@@ -368,3 +368,22 @@ DAG 规模 = 1（`hasDag_var`），`PrFunSet S = 1/2`，故 `advPoint S h = 1/2`
 - 这是**换口径**，不是复原。原 26 条头条**不能**原样搬到 (S) 上。
 - RR 完整屏障（自然性质 ⇒ 无 PRF）**仍未形式化**，库里没有 PRF。
 - 「小电路 ⇒ 可区分」只做到「该层接受率 ≥ 1−ε ⇒ 几乎全函数」，止步于此。
+
+## B.6 (S) 口径的机检落地（2026-12-02，`PvsNP/D13Ledger.lean`，134 行，commit `31b2c47`）
+
+单文件 `lake env lean PvsNP/D13Ledger.lean` EXIT=0，零 error / 零 warning，零 sorry，
+公理 ⊆ `{propext, Classical.choice, Quot.sound}`。三件事：
+
+1. **降级清单进库**：`d13Headlines : List String` 逐字抄录 B.2 的 24 个名字、26 条出现；
+   `d13Headlines_length : d13Headlines.length = secondaryStepAppendixBHeadlineCount`（`rfl`，=26），
+   `d13Headlines_eraseDups_length = 24`（`decide`），`d13Headlines_registered` 合并二者。
+   从此附录 B 的口径有一份可 diff 的机检副本。
+2. **`no_carryover`**：`¬ ∀ C c n₀, IndistSmallDag C c n₀ → SecureAgainstSmallDag C c n₀`。
+   具体反例取空层 `C ≡ ∅`、`c=1`、`n₀=0`：`indistSmallDag_empty` 使 (S) 真空成立，
+   而 `empty_not_secureAgainstSmallDag` 用单点测试（`advPoint_projSet = 1/2` vs 界 `1/4`）
+   证旧前提为假；`exists_indist_not_secure` 给出存在性版。
+   **结论：换口径 ≠ 复原，26 条头条不能原样搬到 (S) 上。**
+3. 文件头口径注记：本库无 PRF，RR 完整屏障未形式化，(S) 只到「该层接受率 ≥ 1−ε ⇒ 几乎全函数」。
+
+**仍然不能说**「本库机检了自然证明屏障」——旧前提不可满足；也不说「(S) 下屏障成立」——
+`no_carryover` 正说明相反方向推不过去。
