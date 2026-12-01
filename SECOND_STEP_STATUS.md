@@ -1,0 +1,199 @@
+# 第二步收口 · 状态总账（S2-N114）
+
+> 写于 HEAD `31231a2` ＋ 本卡的两个新文件。
+> 机检口径：`lake env lean PvsNP/SecondStepLedger.lean` → **EXIT=0**，零 error / 零 warning；
+> 本卡新增四条连接定理的 `#print axioms` 全为 `[propext, Classical.choice, Quot.sound]`。
+> 本文件**只记账**，不改任何已存在文件。
+
+一句话：**三道屏障的「分离/矛盾」头条都已机检；但没有任何一条是无条件的屏障定理——**
+相对化的分离方向无条件、塌缩方向缺 Savitch；自然证明与代数化都还是「假设 ⇒ 矛盾」。
+
+---
+
+## 第一步（闭合塌缩定理）— 状态
+
+**状态：条件式闭合。** 封面定理：
+
+- `PvsNP.bgs_collapse : UpspaceSliceGap → ∃ A, OracleP A = OracleNP A`（`Collapse.lean`）。
+  前提 `UpspaceSliceGap` 是显式 `def`（`Collapse.lean:109`），不是注释。
+- `PvsNP.pspace_subset_OracleP_unconditional_final : PSPACE ⊆ OracleP codeOracle2`
+  （`CollapseExactD0Final.lean:388`）——**无条件**，这是腿一的地基。
+
+**缺口（具名）：** `SliceGapFor codeOracle2`（`TqbfRoute.lean:130`）。N106 已机检等价于
+「每个切片语言都落在 PSPACE」（`SliceGapProbe.lean:101`，
+`sliceGapFor_iff_forall_slice_mem_pspace`），而主格正是 `NP^PSPACE ⊆ PSPACE`，
+即 **Savitch**。仓库没有非确定性机器模型（N106 普查），N111 卡（`SavitchCore.lean`）
+**没有产出文件**（见缺陷 D9）。
+
+**对外铁律（沿用 Gary 2026-11-29 口径）：** 只能说「用 Lean 4 形式化验证了一个
+复杂度塌缩定理（BGS 方向）」，不能说证明了 P ≠ NP。
+
+---
+
+## 第二步 · ① 相对化 — 状态
+
+**已证（无条件）：**
+
+| 定理 | 文件:行 | 内容 |
+|---|---|---|
+| `bgs_separation` | `Verifier.lean:75` | `∃ B, OracleP B ≠ OracleNP B` |
+| `pspace_subset_OracleP_unconditional_final` | `CollapseExactD0Final.lean:388` | `PSPACE ⊆ P^{codeOracle2}` |
+| `relativization_gives_alg_collapse_free` | `SecondStepLedger.lean`（本卡） | `¬ Relativizing (fun A => P^A = NP^A)`：坍缩命题不相对化 |
+
+**条件式（一格就够）：** `exists_collapse_of_sliceGap`（`RelativizationBarrier.lean:182`）：
+`SliceGapFor codeOracle2 → ∃ A, P^A = NP^A`。本卡把它与 `bgs_separation` 并成
+`two_oracles_coexist`（同一前提下两件事同时成立）。
+
+**缺口（具名，按依赖顺序）：**
+
+1. `SliceGapFor codeOracle2` —— 唯一数学缺口，等于 Savitch（见第一步）。
+2. 反向（坍缩 ⇒ SliceGap）需要两块额外机器（N106）：`RelativeDecidersInP A`、`SpaceInterp A`；
+   仓库内只有 `SliceGapFor ⇒ 坍缩` 一个方向，`not_sliceGapFor_codeOracle2_of_no_collapse`
+   只是逆否，不含反向信息。
+3. N111 卡未执行 ⇒ 没有任何 `Reachable`/二分可达性的 Savitch 核心。
+
+---
+
+## 第二步 · ② 自然证明 — 状态
+
+**已证（全部机检，零 sorry）：**
+
+| 定理 | 文件:行 | 内容 |
+|---|---|---|
+| `Natural.natural_barrier_dag_closed` | `NaturalFinal.lean:229` | 旧头条：六件假设（`NaturalAgainstPPoly` + 桥 + `h0` + `∀c` 安全）⇒ False |
+| `NaturalMinimal.natural_barrier_dag_minimal` | `NaturalMinimal.lean:141` | 一层 `LayerBarrierData` + 一层 `SecureAgainstSmallDag` ⇒ False |
+| `NaturalMinimal.layerData_of_closed_hypotheses` | `NaturalMinimal.lean:177` | 旧假设 ⇒ 存在一层数据；`Constructive` 与 `h0` **不进证明** |
+| `NaturalMinimal.natural_barrier_dag_closed_no_constructive` | `NaturalMinimal.lean:218` | 去掉 `Constructive`/`h0` 的旧头条 |
+| `NaturalMinimal.strict_weaker_counterexample` | `NaturalMinimal.lean:361` | 具体 `C`：一层数据成立而 `Large` 假 ⇒ 新假设严格更弱 |
+| `natural_barrier_excludes_poly_test` | `SecondStepLedger.lean`（本卡） | `∀ C c m, 一层数据 → 一层安全 → False`（对外版） |
+
+**缺口：**
+
+1. `LayerBarrierData` 与 `SecureAgainstSmallDag` 都是**前提**：没有无条件的小判定器、
+   没有无条件的「与均匀不可区分」。屏障定理在文献里本来就是条件式的，这不是缺陷——但
+   **不能**读成「自然证明路线被排除了」。
+2. 安全性假设不能弱到「某一层一个测试」以外（`IndistinguishableAt` 已是最小；
+   `natural_barrier_dag_minimal_self`，`NaturalMinimal.lean:118`）。
+3. 四条必要性反例（`data_alone_not_false` :367 / `large_needed` :373 /
+   `escape_needed` :387 / `small_needed` :403）说明三件数据 + 安全**一件都不能删**；
+   要再弱化只能换模型，不是删假设。
+
+---
+
+## 第二步 · ③ 代数化 — 状态
+
+**已证（全部条件式或诊断项）：**
+
+| 定理 | 文件:行 | 内容 |
+|---|---|---|
+| `algebrization_barrier_of_one_alg_world` | `AlgBarrierConditional.lean:113` | 一个**代数**世界坍缩 ⇒ `¬ Algebrizing sepStatement` |
+| `algebrization_barrier_of_collapse_world` | `AlgBarrierConditional.lean:123` | 同上，见证打包成 `AlgCollapseWitness` |
+| `algebrization_barrier_of_alg_collapse_world` | `AlgBarrierConditional.lean:136` | `∃` 代数坍缩世界 ⇒ 不可代数化证明 |
+| `AlgWorldSeparation.AlgebrizingPos` | `AlgWorldSeparation.lean:30` | 补 `0 < nbits` 的严格版谓词 |
+| `algebrizing_implies_algebrizingPos` | `AlgWorldSeparation.lean:36` | 软版 ⇒ 严格版 |
+| `alg_barrier_needs_alg_world` | `SecondStepLedger.lean`（本卡） | `¬ Algebrizing sepStatement ↔ ∃ 代数坍缩世界` |
+
+**缺口（具名）：**
+
+1. **① 与 ③ 之间没有桥**：相对化的坍缩见证是**任意** oracle，代数化屏障要求见证落在
+   `algOracleBit` 的像里（`AlgCollapseWitness`，`AlgBarrierConditional.lean:65`）。
+   任意坍缩 ⇒ 不可代数化 **推不出来**，§8 把它登记为 `def`，不是定理。
+   本卡的 `alg_barrier_needs_alg_world` 把「必要性」精确成 `↔`，同时注明该 `↔`
+   部分依赖软版定义偏弱（见缺陷 D2/D3）。
+2. 代数 oracle 求值进 PSPACE 的机器：N113 卡（`AlgOracleSpace.lean`）**未产出**；
+   实测估价 2,600–3,800 行（`ALGEBRAIZATION.md` 缺口 ①）。
+3. 代数查询复杂度下界：全库无，全球无 Lean 版。
+4. `mulExt` 系数的一般情形：N112 卡（`MobiusInversion.lean`）**未产出**，仍只有
+   「0/1 值 + 经 ℤ 因子化」一档。
+5. 软版 `Algebrizing` 的定义本身偏弱（漏 `0 < nbits`；收 `fun _ => False`）——
+   这是定义缺陷，不是证明缺口。
+
+---
+
+## 今天新发现的缺陷清单（每条带文件:行 ＋ 机检定理性）
+
+> 口径：「今天」＝ 2026-12-01 至 12-02 这轮（N101、N106、N107、N109、N110 与本卡）。
+
+**D1 · 交接卡定理名两处写错（本卡发现）**
+`PvsNP.NaturalFinal.natural_barrier_dag_closed` 不存在，真名 `PvsNP.Natural.natural_barrier_dag_closed`
+（`NaturalFinal.lean:229`，命名空间是 `PvsNP.Natural`）；`PvsNP.AlgBarrierConditional.algebrization_barrier_of_one_alg_world`
+不存在，真名 `PvsNP.algebrization_barrier_of_one_alg_world`（`AlgBarrierConditional.lean:113`）。
+机检证据：`SecondStepLedger.lean` 用真名 `#check` 全过；用卡里的名字 Lean 报 unknown declaration。
+教训：卡片里的名字也必须先 `grep`。
+
+**D2 · `Algebrizing` 漏 `0 < nbits`（N109）**
+定义在 `AlgStatement.lean:59-62`，没有正性前提。`nbits = 0` 时代数 oracle 退化：
+`encQuery_zero`（`AlgWorldSeparation.lean:37`）、`algOracleBit_zero_apply_of_ne_nil`（:54）、
+`algOracleBit_zero_eq_iff`（:103）机检；并证伪 R1 原话「任意 `f g` 逐点相等」
+（`r1_pointwise_equal_claim_false`，:123）。补丁谓词 `AlgebrizingPos`（:30）。
+
+**D3 · `Algebrizing_not_impl_relativizing` 被当成 AW 实质内容登记（N109）**
+`AlgStatement.lean:88` 是 `def`；`algebrizing_not_impl_relativizing_trivially`
+（`AlgWorldSeparation.lean:192`）三行证出（取 `S := fun _ => False`）。
+结论：软版 L1 不能承载 AW；该命题只是退化性诊断（注释已于 `c427ff4` 更正）。
+
+**D4 · 卡 ③ 原样形状符号写反且不可满足（N109）**
+`separation_shape_unsatisfiable`（`AlgWorldSeparation.lean:177`）：恒 false 的 `f` 的代数 oracle
+恰是 `⊥`，故「所有代数 oracle 满足 ∧ `⊤` 满足 ∧ `⊥` 不满足」不存在。
+`exists_world_separating_statement`（:158）形状正确但内容空洞。
+
+**D5 · 条件式屏障的「代数见证」不能省（N110）**
+`algebrization_barrier_of_collapse_world`（`AlgBarrierConditional.lean:123`）必须要
+`AlgCollapseWitness`；「任意坍缩 ⇒ 不可代数化」在 §8 只登记为 `def`。
+本卡补 `alg_barrier_needs_alg_world`（`SecondStepLedger.lean`）把它精确成 `↔`，并注明
+成立的一部分原因是软定义偏弱——**不许**把它读成 AW。
+
+**D6 · 解释器总时间不是多项式（N104）**
+`InterpCost.no_unconditional_polynomial`（`InterpCost.lean:290`）：
+`∀ D, ∃ n t, t = 2^n ∧ (n+1)^D < totalBudget t n n`。
+所以只能说「每步是当前空间的多项式」（`runCost_le_budget`，`InterpCost.lean:198`），
+不能说「总时间多项式」。这是定理级反例，不是措辞问题。
+
+**D7 · 自然屏障旧头条的六件假设有六件不被消费（N107）**
+`layerData_of_closed_hypotheses`（`NaturalMinimal.lean:177`）把证明收紧到一层；
+`natural_barrier_dag_closed_no_constructive`（:218）去掉 `Constructive` 与 `h0`；
+`strict_weaker_counterexample`（:361）证新假设严格更弱（`propHalfAt1`：一层数据成立、`Large` 假）。
+⇒ 任何文档照抄六件假设都是夸大（定理没错，是口径错）。
+
+**D8 · N101 审计抓到的四条「名不副实」（`ae41395` 已只改注释）**
+`carry_tradeoff`（`CarryTradeoff.lean:362`）= 四条独立事实并置（第三项 `rfl`），不是权衡；
+`C_cannot_deliver_three`（:338）真因是「读啥写啥」（`C_write_is_read`），与 2 状态无关；
+`blockWidth` 的「`⌈log₂ m⌉`」标签错（`blockWidth 4 = 3`；最小性刻画见
+`CarryTradeoffSharp.blockWidth_spec`）；B 栏 `D·s·(s+2)` 是 `def BSteps` 不是 `run` 实测。
+定理名与陈述未动，只有注释被修。
+
+**D9 · 三张卡零产出（N111/N112/N113）**
+`PvsNP/SavitchCore.lean`、`PvsNP/MobiusInversion.lean`、`PvsNP/AlgOracleSpace.lean`
+均不在 `PvsNP/` 目录（`ls | grep` 无）。三个缺口因此仍是缺口，不是「已交给下一位」。
+
+**D10 · HEAD 的构建产物不含最新两个代数化模块（流程缺陷）**
+`.lake/build/lib/lean/PvsNP/AlgWorldSeparation.olean` 与 `AlgBarrierConditional.olean`
+在 HEAD 缺失（`lake env lean` 只类型检查、不落 olean），所以「全库 N jobs 全绿」不能覆盖
+HEAD 新增文件。本卡为让 `#check` 通过，用 `lean -o` 单文件补了这两个 olean（未跑 lake build）。
+
+---
+
+## 不许对外说的三句话（虚假声称黑名单）
+
+1. **不能说「证明了代数化屏障」。** 只有条件式：`algebrization_barrier_of_one_alg_world`
+   吃「一个**代数**世界坍缩」这个前提；无条件的代数化屏障在库里不存在，AW 定理也没证。
+2. **不能说「解释器总时间多项式」。** `no_unconditional_polynomial`（`InterpCost.lean:290`）
+   机检地否证了统一固定次数界；能说的只有「每步多项式」。
+3. **不能说「`Algebrizing_not_impl_relativizing` 是成果」。**
+   `algebrizing_not_impl_relativizing_trivially` 三行可证，它证明的是软版定义太弱。
+
+追加三条（同样禁止）：
+
+4. 不能说「`∃A, P^A = NP^A` 已证」——只有 `exists_collapse_of_sliceGap`，
+   缺 `SliceGapFor codeOracle2`（= Savitch）。
+5. 不能说「自然证明屏障无条件成立」——`natural_barrier_dag_minimal` 吃一层数据 + 一层安全。
+6. 不能说「`carry_tradeoff` 证明了状态数与步数的权衡」——它是四条事实的并置。
+
+---
+
+## 收口判定
+
+**现在是「收口」还是「还差一件」：** 文档与总账可以收口（三个屏障的头条都已并排、
+名字已机检、缺陷已具名）；但**第二步整体还差一件**：`SliceGapFor codeOracle2`
+（= Savitch 核心）。补上它，相对化才真正闭合；代数化则还差「代数 oracle 求值进 PSPACE
+的机器」这一件（外加软定义本身的修补，N109 已写明）。
