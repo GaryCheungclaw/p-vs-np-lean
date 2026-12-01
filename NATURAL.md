@@ -5,18 +5,22 @@
 
 ## 1. 现在最硬的那条
 
-`PvsNP.BarrierInf.natural_barrier_inf`（`PvsNP/BarrierInf.lean:71`，commit `68094b9`）
+`PvsNP.BarrierSingle.natural_barrier_single`（`PvsNP/BarrierSingle.lean:47`，commit `a81747c`）
 
 ```lean
-theorem natural_barrier_inf (C : Property)
-    (hcon : ConstructiveWeak C)               -- 只要真值表算对，不要求 L ∈ P、不要求停机
-    (hU : UsefulAgainstPPoly C)               -- C 能挤掉某个 P/poly 族
-    (hInf : LargeInf C)                       -- 只要无穷多层大（不要每层都大）
-    (hsec : ∀ c, SecureAgainstSmallDag C c 1) -- 从 m ≥ 1 起
-    (F : BoolSeq) (hF : F ∈ PPoly) : False
+theorem natural_barrier_single (C : Property)
+    (hcon : ConstructiveWeak C)                    -- 只要真值表算对
+    (c n : ℕ) (hn : 1 ≤ n) (hnL : LargeAt C c n)   -- 只要**某一层**大
+    (F : BoolSeq) (hF : F ∈ PPoly) (hnU : F n ∉ C n)  -- 只要 F 在该层逃出
+    (hsec : ∀ c', SecureAgainstSmallDag C c' 1) : False  -- 从 m ≥ 1 起
 ```
 
 公理：`[propext, Classical.choice, Quot.sound]`。零 `sorry` / 零新 `axiom`。
+
+⚠️ **这条比之前报的 headline 都弱**。第三轮审计（`AUDIT3_新定理账.md`）实测发现：
+`natural_barrier_both` 的 `∀ N` 只用到了 `N = 1`，`∀ f` 只用到了给定的 `F`。
+所以所谓「无穷多层大」的合并前提，真正需要的只有**一层**。
+本条的实现与 `natural_barrier_both_of_single` 一起把这个事实机检了。
 
 ## 2. 这条相对经典写法的放宽（都是机检的，不是口头）
 
@@ -51,7 +55,9 @@ hsec（m ≥ 1 起安全）─────────────────�
 | `BarrierFinal.lean` | `98fd227` | 弱判定 + 无补丁，合并 |
 | `BarrierInf.lean` | `68094b9` | **`Large` → `LargeInf`**，只要求无穷多层大 |
 | `BarrierMenu.lean` | `bb8c52e` | 取舍版：`Useful` → `UsefulWeak`，代价是 `Large` 留全称 |
-| `BarrierBoth.lean` | `fcef088` | **`LargeInfUseful`**：同一层又大又逃出，头条 `natural_barrier_both` |
+| `BarrierBoth.lean` | `fcef088` | `LargeInfUseful`：同一层又大又逃出（**后被审计查出 `∀N`/`∀f` 用不上**）|
+| `BarrierSingle.lean` | `a81747c` | **单层头条**：只吃一层（当前最硬）|
+| `AUDIT3_新定理账.md` | — | 第三轮：5 条装饰 / 7 处可弱化（含 `∀N` 只用 `N=1`）|
 | `Regression.lean` | `fecb81e` | 12 条头条的签名护栏（只 `example`） |
 | `AUDIT_假设账.md` | — | 第一轮审计：2 装饰 / 4 可弱化 |
 | `AUDIT2_自然性质三件套.md` | — | 第二轮：`Large`→`LargeInf` 可行、`Useful` 可大弱 |
