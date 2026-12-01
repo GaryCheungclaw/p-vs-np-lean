@@ -90,6 +90,12 @@ import PvsNP.CertEnumTM
 import PvsNP.CertSearchAssemble
 import PvsNP.AcceptBridge
 import PvsNP.Regression
+import PvsNP.CarryTradeoffSharp
+import PvsNP.InterpCost
+import PvsNP.InterpStepTM
+import PvsNP.SimStepBridge
+import PvsNP.StateMoveTM
+import PvsNP.WalkTM
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -2059,3 +2065,195 @@ open PvsNP PvsNP.Natural
 #print axioms PvsNP.askedNonvac_holds
 #print axioms PvsNP.parseFwd_tapeFwd
 #print axioms PvsNP.asked_not_imply_askedNonvac_machine
+
+
+/-! ### 2026-12-02 新增：N97–N104 六文件（StateMoveTM / WalkTM / InterpStepTM / SimStepBridge / InterpCost / CarryTradeoffSharp）
+
+公理记号：P = `propext`，C = `Classical.choice`，Q = `Quot.sound`，∅ = 不依赖任何公理。
+每条都在 `lake env lean` 下 `#print axioms` 实测（2026-12-02，HEAD 27925b0），原文见本段末尾。
+六文件零 `sorry` / `admit` / 新 `axiom`；全部公理集 ⊆ {P, C, Q}。-/
+
+-- PvsNP.StateMoveTM.moveM_right_run — 右移承重：4 步精确等式，`pre`/`suf`/`c` 任意、零前提（P）
+-- PvsNP.StateMoveTM.moveM_left_run — 左移承重：4 步精确等式（P）
+-- PvsNP.StateMoveTM.moveM_right_tape — 右移出口摊平 = `tapeFwd (moveRightCons cfg r1 rs)`（`cfg.right = r1::rs`）（P）
+-- PvsNP.StateMoveTM.moveM_left_tape — 左移出口摊平 = `tapeFwd (moveLeftCons cfg pre d cfg.head)`（`cfg.left = pre++[d]`）（P）
+-- PvsNP.StateMoveTM.moveM_right_noHalt / moveM_left_noHalt — 4 步内不进 accept/reject（P）
+-- PvsNP.StateMoveTM.moveM_right_space / moveM_left_space — 出口与入口 `zLen` 相等（不涨格）（P,Q）
+-- PvsNP.StateMoveTM.setStateM_step — 写一位、右移一格（前提 `s'.val = s.val + 1`）（P,Q）
+-- PvsNP.StateMoveTM.setStateM_run — 步数恰 `width`：`⟨[], w, r⟩ → ⟨⟨width⟩, (stateBlock k').reverse, sep, rest⟩`（前提把入口拼成 `w::r`）（P,C,Q）
+-- PvsNP.StateMoveTM.setStateM_tape — 出口摊平 = `layoutFixed width ⟨k', …⟩`（`stateBlock k` 换成 `stateBlock k'`）（P,C,Q）
+-- PvsNP.StateMoveTM.setStateM_noHalt — `width` 步内不停机（P,C,Q）
+-- PvsNP.StateMoveTM.setStateM_space — `width` 步后 `zLen` 不变（P,C,Q）
+
+-- PvsNP.WalkTM.rewindM_walk — 一般起点版：`|P| = m`、`s+m+1 ≤ n` ⇒ 走 `m+1` 步到带首（P,Q）
+-- PvsNP.WalkTM.rewindM_run — 承重：`|P|+1 = n` ⇒ `run n = ⟨accept, [], c, P.reverse ++ a::r⟩`（P,Q）
+-- PvsNP.WalkTM.rewindM_noHalt — `n` 步内（不含第 n 步）不进停机态（P,Q）
+-- PvsNP.WalkTM.rewindM_space — 入口/出口 `zLen` 相等（P,Q）
+-- PvsNP.WalkTM.rewindM_run_ge — 步数下界：`< |P|+1` 步到不了（与 `rewindM_run` 夹成等号）（P,C,Q）
+-- PvsNP.WalkTM.walkToMarkM_arrive — `|mid|+1` 步头落在 `mark`、状态 `go`（P）
+-- PvsNP.WalkTM.walkToMarkM_run — `|mid|+2` 步停机、头在 `mark`（前提 `a ≠ mark`、`mid` 无 `mark`）（P）
+-- PvsNP.WalkTM.walkToMarkM_noHalt — 整段不停机（P,C,Q）
+-- PvsNP.WalkTM.walkToMarkM_space — `zLen` 不变（P,Q）
+-- PvsNP.WalkTM.walkToMarkM_run_ge — 到标记的步数下界 `|mid|+1`（P,C,Q）
+-- PvsNP.WalkTM.walkToMarkM_exit_moveM_entry — 出口左带 = `(已走过部分).reverse`，直接接 `moveM` 入口形状（P）
+-- PvsNP.WalkTM.leftLen_run_lip — 通用 Lipschitz：每步头位置至多变一格（`t` 步界）（P,C,Q）
+
+-- PvsNP.InterpStepTM.interpAll_run_gen — 链前段（toLeft 段）一般出口，`2|left|+8` 步（P,Q）
+-- PvsNP.InterpStepTM.interpAll_gen_noHalt — 前段 `2|left|+8` 步内不停机（P,C,Q）
+-- PvsNP.InterpStepTM.AB_run — 前段 ▸ `rewindM`：`+1+(L+w+2)` 步，出口逐字（P,C,Q）
+-- PvsNP.InterpStepTM.ABC_run — 再 ▸ `setStateM`：步数再加 `1+width`（P,C,Q）
+-- PvsNP.InterpStepTM.chain4_run — 四段（不含 moveM）精确 run（P,C,Q）
+-- PvsNP.InterpStepTM.chain4_tape_stay — stay 支：出口摊平 = `layoutFixed width (c.simStep cfg)`（前提 hnh/hdir/hk'/haN）（P,C,Q）
+-- PvsNP.InterpStepTM.chain5_run_right — 五段右移精确 run（出口状态 `Qmv.fin`，带子形状给出）（P,C,Q）
+-- PvsNP.InterpStepTM.chain5_run_left — 五段左移精确 run（前提 `cfg.left = pre++[d]`）（P,C,Q）
+-- PvsNP.InterpStepTM.chain5_noHalt_right / chain5_noHalt_left — 整链全程不停机（P,C,Q）
+-- PvsNP.InterpStepTM.chain5_tape_right — 出口摊平 = `layoutFixed width (moveRightCons ⟨k', cfg.left, aNum, cfg.right⟩ r1 rs)`（P,C,Q）
+-- PvsNP.InterpStepTM.chain5_tape_left — 出口摊平 = `layoutFixed width ⟨k', pre, d, aNum :: cfg.right⟩`（P,C,Q）
+-- PvsNP.InterpStepTM.chain5_steps — 步数闭式 `4L + 2w + 20`（纯算术，不重数）（P,Q）
+-- PvsNP.InterpStepTM.chain5_space_right — `zLen` 两端相等（不是 ≤）（P,C,Q）
+-- PvsNP.InterpStepTM.simStep_right / simStep_stay — `simStep` 在 right/stay 两支的计算式（P）
+-- PvsNP.InterpStepTM.simStep_right_matches_of_left_nil — `cfg.left = []` 时 `layoutFixed` 与 `moveRightCons` 对齐（P）
+
+-- PvsNP.SimStepBridge.layoutFixed_left_inj — `layoutFixed` 左带部分注入（同 width/state/head/right）（P,Q）
+-- PvsNP.SimStepBridge.simStep_mirror_right — 右移精确桥（镜像共轭）：`simStep (revLeftCfg cfg) = revLeftCfg (moveRightCons …)`，**零 hleft**（P）
+-- PvsNP.SimStepBridge.simStep_mirror_left — 左移精确桥（镜像共轭），前提只有 `cfg.left = pre++[d]` + 判据（P）
+-- PvsNP.SimStepBridge.simStep_mirror_left_blank — 左带空支的镜像桥（空白取 `c.blank % c.m`）（P）
+-- PvsNP.SimStepBridge.simStep_right_bridge_iff — 直接形式两边等 **⟺** 左带每一格都等于写符号 `aNum`（P,Q）
+-- PvsNP.SimStepBridge.simStep_left_bridge_iff — 同上（左移支，⟺ 每格 = `d`）（P,Q）
+-- PvsNP.SimStepBridge.simStep_left_blank_bridge — 左带空支直接桥（`hleft` 本身即前提）（P）
+-- PvsNP.SimStepBridge.chain5_tape_right_mirror — 五段链出口带子 = `layoutFixed width (revLeftCfg (c.simStep (revLeftCfg cfg)))`（右移）（P,C,Q）
+-- PvsNP.SimStepBridge.chain5_tape_left_mirror — 同上（左移）（P,C,Q）
+
+-- PvsNP.InterpCost.stepCost_eq_chain5 — `stepCost L w` 逐字等于 `chain5_steps` 右端（不重新数）（P,Q）
+-- PvsNP.InterpCost.stepCost_le_linear — 单步 ≤ `26·(L+w+1)`（一次多项式）（P,Q）
+-- PvsNP.InterpCost.chain5_run_right_cost — 右移一步 **恰** `stepCost L w` 步（等式，把上游步数换名）（P,C,Q）
+-- PvsNP.InterpCost.chain5_run_left_cost — 左移一步也恰 `stepCost L w` 步（P,C,Q）
+-- PvsNP.InterpCost.runCost_succ — 实际账本一步递推（∅）
+-- PvsNP.InterpCost.runCost_eq_sum — `runCost = Σ stepCost`（P,C,Q）
+-- PvsNP.InterpCost.runCost_le_budget — 实际账本 ≤ 上界账本（取 `L₀ = cfg.left.length`，无附加前提）（P,C,Q）
+-- PvsNP.InterpCost.totalBudget_closed — 精确闭式 `t·stepCost L₀ w + 2·t·(t−1)`（P,C,Q）
+-- PvsNP.InterpCost.totalBudget_le_quadratic — ≤ `t·stepCost L₀ w + 2t²`（P,C,Q）
+-- PvsNP.InterpCost.totalBudget_poly — 条件版：`L₀,w ≤ n+1` 且 `t ≤ (n+1)^a`（`a ≥ 1`）⇒ ≤ `28·(n+1)^{2a}`（`D = 2a`）（P,C,Q）
+-- PvsNP.InterpCost.totalBudget_poly_quadratic — `t ≤ (n+1)²` ⇒ `D = 4`（P,C,Q）
+-- PvsNP.InterpCost.no_unconditional_polynomial — `∀ D, ∃ n t, t = 2^n ∧ (n+1)^D < totalBudget t n n`（「总时间多项式」是假的）（P,C,Q）
+-- PvsNP.InterpCost.cost_dichotomy — 四件合取：单步多项式 ∧ 二次总账 ∧ 无统一多项式反例 ∧ 条件多项式（P,C,Q）
+-- PvsNP.InterpCost.zLen_entry_eq — 带长 = `cellsUsed + width + 2`（P,Q）
+-- PvsNP.InterpCost.chain5_space_right_abs — 右移出口 `zLen = cellsUsed + width + 2`（绝对式，非增量）（P,C,Q）
+-- PvsNP.InterpCost.chain5_space_left — 左移支同一等式（P,C,Q）
+-- PvsNP.InterpCost.zLen_iterate — 每步 `zLen` 不变 ⇒ `t` 步不变（∅）
+
+-- PvsNP.CarryTradeoffSharp.carryMF_scan_to_mark — A 栏 scan 段 `L` 步到 `mark`（照 `scan_to_mark` 重证）（P）
+-- PvsNP.CarryTradeoffSharp.A_halted — A 在 `L+3` 步停机（`run` 语句，非 `def`）（P）
+-- PvsNP.CarryTradeoffSharp.A_noHalt — `t < L+3` 不停机（精确停机时刻的另一半）（P,Q）
+-- PvsNP.CarryTradeoffSharp.B_halted — B（`shiftM`）在 `n+3` 步停机（P）
+-- PvsNP.CarryTradeoffSharp.B_noHalt — `t < n+1` 不停机（B 的停机下界）（P,C,Q）
+-- PvsNP.CarryTradeoffSharp.blockWidth_spec — `blockWidth m ≤ w ↔ m < 2^w`（最小宽度刻画）（P,C,Q）
+-- PvsNP.CarryTradeoffSharp.blockWidth_four — `blockWidth 4 = 3`（不是 `⌈log₂4⌉ = 2`）（∅）
+-- PvsNP.CarryTradeoffSharp.tradeoff_states — A 状态 `2m+1`、B 状态 `4`、`4 < 2m+1`（`m ≥ 2`）（P,C,Q）
+-- PvsNP.CarryTradeoffSharp.tradeoff_steps — A 恰 `L+3` 停 ∧ B 在 `t < L·s` 不停 ∧ `L+3 ≤ L·s`（同一条定理、同一组 (m,L)）（P,C,Q）
+-- PvsNP.CarryTradeoffSharp.no_constant_exchange — `∀ C, ∃ m L, C·(L+3) < L·s`（且 A 状态严格多于 B）：交换比无常数界（P,C,Q）
+-- PvsNP.CarryTradeoffSharp.concrete_two_three — `m=2, L=3` 具体数（5/4 状态，6 步 vs [6,8]）（P,C,Q）
+-- PvsNP.CarryTradeoffSharp.concrete_five_ten — `m=5, L=10` 具体数（11/4 状态，13 步 vs [30,32]）（P,C,Q）
+
+/- 以上各条的 `#print axioms` 实测（与上面括号里的公理集一致）： -/
+#print axioms PvsNP.StateMoveTM.moveM_right_run
+#print axioms PvsNP.StateMoveTM.moveM_left_run
+#print axioms PvsNP.StateMoveTM.moveM_right_tape
+#print axioms PvsNP.StateMoveTM.moveM_left_tape
+#print axioms PvsNP.StateMoveTM.moveM_right_noHalt
+#print axioms PvsNP.StateMoveTM.moveM_left_noHalt
+#print axioms PvsNP.StateMoveTM.moveM_right_space
+#print axioms PvsNP.StateMoveTM.moveM_left_space
+#print axioms PvsNP.StateMoveTM.setStateM_step
+#print axioms PvsNP.StateMoveTM.setStateM_run
+#print axioms PvsNP.StateMoveTM.setStateM_tape
+#print axioms PvsNP.StateMoveTM.setStateM_noHalt
+#print axioms PvsNP.StateMoveTM.setStateM_space
+#print axioms PvsNP.WalkTM.rewindM_walk
+#print axioms PvsNP.WalkTM.rewindM_run
+#print axioms PvsNP.WalkTM.rewindM_noHalt
+#print axioms PvsNP.WalkTM.rewindM_space
+#print axioms PvsNP.WalkTM.rewindM_run_ge
+#print axioms PvsNP.WalkTM.walkToMarkM_arrive
+#print axioms PvsNP.WalkTM.walkToMarkM_run
+#print axioms PvsNP.WalkTM.walkToMarkM_noHalt
+#print axioms PvsNP.WalkTM.walkToMarkM_space
+#print axioms PvsNP.WalkTM.walkToMarkM_run_ge
+#print axioms PvsNP.WalkTM.walkToMarkM_exit_moveM_entry
+#print axioms PvsNP.WalkTM.leftLen_run_lip
+#print axioms PvsNP.InterpStepTM.interpAll_run_gen
+#print axioms PvsNP.InterpStepTM.interpAll_gen_noHalt
+#print axioms PvsNP.InterpStepTM.AB_run
+#print axioms PvsNP.InterpStepTM.ABC_run
+#print axioms PvsNP.InterpStepTM.chain4_run
+#print axioms PvsNP.InterpStepTM.chain4_tape_stay
+#print axioms PvsNP.InterpStepTM.chain5_run_right
+#print axioms PvsNP.InterpStepTM.chain5_run_left
+#print axioms PvsNP.InterpStepTM.chain5_noHalt_right
+#print axioms PvsNP.InterpStepTM.chain5_noHalt_left
+#print axioms PvsNP.InterpStepTM.chain5_tape_right
+#print axioms PvsNP.InterpStepTM.chain5_tape_left
+#print axioms PvsNP.InterpStepTM.chain5_steps
+#print axioms PvsNP.InterpStepTM.chain5_space_right
+#print axioms PvsNP.InterpStepTM.simStep_right
+#print axioms PvsNP.InterpStepTM.simStep_stay
+#print axioms PvsNP.InterpStepTM.simStep_right_matches_of_left_nil
+#print axioms PvsNP.SimStepBridge.layoutFixed_left_inj
+#print axioms PvsNP.SimStepBridge.simStep_mirror_right
+#print axioms PvsNP.SimStepBridge.simStep_mirror_left
+#print axioms PvsNP.SimStepBridge.simStep_mirror_left_blank
+#print axioms PvsNP.SimStepBridge.simStep_right_bridge_iff
+#print axioms PvsNP.SimStepBridge.simStep_left_bridge_iff
+#print axioms PvsNP.SimStepBridge.simStep_left_blank_bridge
+#print axioms PvsNP.SimStepBridge.chain5_tape_right_mirror
+#print axioms PvsNP.SimStepBridge.chain5_tape_left_mirror
+#print axioms PvsNP.InterpCost.stepCost_eq_chain5
+#print axioms PvsNP.InterpCost.stepCost_le_linear
+#print axioms PvsNP.InterpCost.chain5_run_right_cost
+#print axioms PvsNP.InterpCost.chain5_run_left_cost
+#print axioms PvsNP.InterpCost.runCost_succ
+#print axioms PvsNP.InterpCost.runCost_eq_sum
+#print axioms PvsNP.InterpCost.runCost_le_budget
+#print axioms PvsNP.InterpCost.totalBudget_closed
+#print axioms PvsNP.InterpCost.totalBudget_le_quadratic
+#print axioms PvsNP.InterpCost.totalBudget_poly
+#print axioms PvsNP.InterpCost.totalBudget_poly_quadratic
+#print axioms PvsNP.InterpCost.no_unconditional_polynomial
+#print axioms PvsNP.InterpCost.cost_dichotomy
+#print axioms PvsNP.InterpCost.zLen_entry_eq
+#print axioms PvsNP.InterpCost.chain5_space_right_abs
+#print axioms PvsNP.InterpCost.chain5_space_left
+#print axioms PvsNP.InterpCost.zLen_iterate
+#print axioms PvsNP.CarryTradeoffSharp.carryMF_scan_to_mark
+#print axioms PvsNP.CarryTradeoffSharp.A_halted
+#print axioms PvsNP.CarryTradeoffSharp.A_noHalt
+#print axioms PvsNP.CarryTradeoffSharp.B_halted
+#print axioms PvsNP.CarryTradeoffSharp.B_noHalt
+#print axioms PvsNP.CarryTradeoffSharp.blockWidth_spec
+#print axioms PvsNP.CarryTradeoffSharp.blockWidth_four
+#print axioms PvsNP.CarryTradeoffSharp.tradeoff_states
+#print axioms PvsNP.CarryTradeoffSharp.tradeoff_steps
+#print axioms PvsNP.CarryTradeoffSharp.no_constant_exchange
+#print axioms PvsNP.CarryTradeoffSharp.concrete_two_three
+#print axioms PvsNP.CarryTradeoffSharp.concrete_five_ten
+
+/-! ### 2026-12-02 一致性抽查（N108，只读核对，未改任何他人文件）
+
+抽查 10 条主定理的 docstring 与实际强度：
+1. `moveM_right_run` — 一致（「pre/suf/c 任意、无附加前提」与零前提等式逐字相符）。
+2. `setStateM_run` — 一致（docstring 明写入口前提 `(stateBlock k ++ [sep]) ++ rest = w::r`）。
+3. `rewindM_run` — 一致（`|P|+1 = n` 与 `hlen` 相同，出口 `⟨n⟩` 即 accept）。
+4. `walkToMarkM_run` — **前提披露不全**：docstring 只提「|mid|+2 步、停机、头在 mark」，§0 又说「前提只是 mid 里没有 mark」；实际还有 `ha : a ≠ mark`（头格本身不能是 mark）。定理本身没问题，是注释少了前提。
+5. `chain5_steps` — 一致（纯算术闭式）。
+6. `chain5_tape_right` — 一致（RHS 与 `layoutFixed width (moveRightCons ⟨k',…⟩ r1 rs)` 逐字相同；`ha'`/`hBS` 是必要前提）。
+7. `simStep_right_bridge_iff` — 一致（「⟺ 左带每格 = aNum」正是语句，反例 §6b 机检）。
+8. `stepCost_eq_chain5` — 一致（证明即 `rw [chain5_steps]; simp [stepCost]`，确未重数）。
+9. `totalBudget_poly` — 一致（`a ≥ 1`、`L₀,w ≤ n+1`、`t ≤ (n+1)^a`、结论 `28·(n+1)^{2a}` 与 docstring 逐项相同）。
+10. `no_constant_exchange` — 一致（`∀ C ∃ m L, C·(L+3) < L·s` 且 `4 < |CarryCtrlF m|`，与「交换比无常数界」相符）。
+
+额外两处（不在 10 条内，顺带记）：
+- `PvsNP/InterpStepTM.lean` 模块头：「`right`/`left` 只在 `cfg.left` 为空/单元时与 `simStep` 的左字段顺序重合」——已被 N102 的 `simStep_right_bridge_iff` 推翻（充要条件是「左带每格都等于写符号」，`[aNum, aNum]` 也行）。**陈旧断言，建议该文件所属线改头注释**。
+- `PvsNP/InterpCost.lean` `runCost_le_budget` docstring：「只要每拍开始时的左带长度 ≤ L₀ + i」——定理实际无条件（取 `L₀ = cfg.left.length`），docstring 把结论说弱了。**措辞不精确，非强度夸大**。
+
+另：`tools/check_docs.py` 报 `PvsNP/InterpCost.lean` 里的 `` `L_i` ``（第 143/160 行注释，数学记法、无此声明）。按「只准改 Audit.lean」的约束本线未动该文件；修法是改写注释（如 `L₀ + i`），不是加白名单。
+-/
