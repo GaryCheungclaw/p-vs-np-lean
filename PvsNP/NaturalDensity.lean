@@ -44,4 +44,27 @@ theorem PrU_le_one (C : Property) (n : ℕ) : PrU C n ≤ 1 := by
       _ = 2 ^ (2 ^ n) := card_boolFn n
   exact_mod_cast hcard
 
+/-- **Largeness 的比例读法**：`2^(2^n) ≤ |C n| · 2^(c n)` 等价于「`C` 在这一层至少占 `2^{-cn}` 的比例」。
+（这里直接收 `Large` 的展开式，`c`、`n₀` 显式给出；陈述与原 `Large` 逐字等价。） -/
+theorem prU_lower_of_large (C : Property) {c n₀ : ℕ}
+    (hC : ∀ n ≥ n₀,
+      2 ^ (2 ^ n) ≤ (Finset.univ.filter (· ∈ C n)).card * 2 ^ (c * n)) :
+    ∀ n ≥ n₀, (1 : ℚ) / 2 ^ (c * n) ≤ PrU C n := by
+  intro n hn
+  have hnat := hC n hn
+  have hE : (0 : ℚ) < 2 ^ (c * n) := pow_pos (by norm_num) _
+  have hD : (0 : ℚ) < 2 ^ (2 ^ n) := pow_pos (by norm_num) _
+  have hQ : ((2 : ℚ) ^ (2 ^ n)) ≤
+      ((Finset.univ.filter (· ∈ C n)).card : ℚ) * (2 : ℚ) ^ (c * n) := by
+    exact_mod_cast hnat
+  unfold PrU
+  rw [div_le_div_iff₀ hE hD]
+  simpa using hQ
+
+/-- 上一条的 `Large` 包装版：`c`、`n₀` 从 `Large` 里取。 -/
+theorem prU_lower_of_large' (C : Property) (hC : Large C) :
+    ∃ c n₀, ∀ n ≥ n₀, (1 : ℚ) / 2 ^ (c * n) ≤ PrU C n := by
+  obtain ⟨c, n₀, h⟩ := hC
+  exact ⟨c, n₀, prU_lower_of_large C h⟩
+
 end PvsNP.Natural
