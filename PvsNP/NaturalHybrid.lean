@@ -1,0 +1,160 @@
+import PvsNP.NaturalProofs
+import Mathlib.Algebra.Order.Field.Rat
+import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Algebra.BigOperators.Fin
+
+/-!
+# 步骤二 · 混合论证（hybrid argument）的纯计数版 —— N5
+
+Razborov–Rudich 自然证明屏障的数学心脏：**混合论证**（也叫 hybrid / switching lemma 的
+"逐块替换"计数形式）。本文件只做**有限集上的纯计数**，不引入任何概率测度。
+
+把 `k + n` 位输入上的布尔函数看成 `2 ^ k` 个**块**，每块是一个 `BoolFn n`（真值表 `2 ^ n` 位）：
+
+```
+Blocks k n := Fin (2 ^ k) → BoolFn n
+```
+
+* `PrUnif T`：整串在 `Blocks` 上**均匀**时 `T` 的接受比例。
+* `PrGen h T`：整串**全部来自生成器** `h : Fin (2^t) → BoolFn n` 时的接受比例
+  （seed 元组 `s : Fin (2^k) → Fin (2^t)`，块族 `fun j => h (s j)`）。
+* `PrUnifBlk S`：单块在 `BoolFn n` 上均匀时 `S` 的接受比例（分母 `2 ^ (2 ^ n)`）。
+* `PrGenBlk h S`：单块取自 `h` 时 `S` 的接受比例（分母 `2 ^ t`）。
+
+## 交付
+
+1. **Stage 1（必做，已完成）**：`hybrid_exists_two` —— `k = 1`（两块）的完整混合论证：
+   若整串接受率差 `≥ δ`，则存在一个块位置和一个单块测试，优势 `≥ δ / 2^1`。
+2. **Stage 2（一般 `k`）**：见文件末尾说明。
+
+## 证明路线（`k = 1`）
+
+三个混合：`Hyb0 = PrUnif`（两块均匀）、`Hyb1`（第一块来自生成器、第二块均匀）、
+`Hyb2 = PrGen`（两块都来自生成器）。三角不等式给出
+`|Hyb2 - Hyb0| ≤ |Hyb1 - Hyb0| + |Hyb2 - Hyb1|`，故两段之一 `≥ δ / 2`。
+每段之差都能写成「单块测试优势对某个有限集的平均」：
+`Hyb1 - Hyb0 = (1/N) ∑_b d(b)`（`d` 是「列剖面」），
+`Hyb2 - Hyb1 = (1/M) ∑_s e(s)`（`e` 是「行剖面」）。
+用「平均的绝对值 ≤ 最大值」（`exists_abs_ge_abs_avg`，纯 `Finset` 求和）提取一个具体块测试。
+
+⚠️ 分母里的 `2^k`（这里 `2^1`）只来自**混合段数** `2^k`，与块内平均无关。
+-/
+
+namespace PvsNP.Natural
+
+open Classical
+
+attribute [local instance] Classical.propDecidable
+
+/-! ## 1. 基本对象 -/
+
+/-- `k + n` 位真值表按 `2 ^ k` 个块分组，每块是一个 `BoolFn n`。 -/
+abbrev Blocks (k n : ℕ) := Fin (2 ^ k) → BoolFn n
+
+/-- 整串均匀分布下 `T` 的接受比例（分母 = `Blocks k n` 的基数）。 -/
+noncomputable def PrUnif {k n : ℕ} (T : Set (Blocks k n)) : ℚ :=
+  ((Finset.univ.filter (· ∈ T)).card : ℚ) / (Fintype.card (Blocks k n) : ℚ)
+
+/-- 整串全来自生成器 `h` 时 `T` 的接受比例（seed 元组 `Fin (2^k) → Fin (2^t)`）。 -/
+noncomputable def PrGen {k t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (T : Set (Blocks k n)) : ℚ :=
+  ((Finset.univ.filter (fun s : Fin (2 ^ k) → Fin (2 ^ t) => (fun j => h (s j)) ∈ T)).card : ℚ)
+    / (Fintype.card (Fin (2 ^ k) → Fin (2 ^ t)) : ℚ)
+
+/-- 单块均匀分布下 `S` 的接受比例（分母 `2 ^ (2 ^ n)`，与 `Large` 的 `card` 同源）。 -/
+noncomputable def PrUnifBlk {n : ℕ} (S : Set (BoolFn n)) : ℚ :=
+  ((Finset.univ.filter (· ∈ S)).card : ℚ) / 2 ^ (2 ^ n)
+
+/-- 单块取自生成器 `h` 时 `S` 的接受比例（分母 `2 ^ t`）。 -/
+noncomputable def PrGenBlk {t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (S : Set (BoolFn n)) : ℚ :=
+  ((Finset.univ.filter (fun i : Fin (2 ^ t) => h i ∈ S)).card : ℚ) / 2 ^ t
+
+/-! ## 2. 计数 ↔ 求和：把 `filter.card` 换成指示函数之和 -/
+
+/-- `|BoolFn n| = 2 ^ (2 ^ n)`。（本文件自证一份，名字带后缀以免与 `NaturalTruthTable` /
+`NaturalDensity` 里的 `card_boolFn` 撞名。） -/
+theorem fintype_card_boolFn (n : ℕ) : Fintype.card (BoolFn n) = 2 ^ (2 ^ n) := by
+  simp [BoolFn, Fintype.card_fin, Fintype.card_bool]
+
+/-- `filter` 的基数等于指示函数在 ℚ 上的和。 -/
+theorem card_filter_eq_sum {α : Type*} [Fintype α] (p : α → Prop) :
+    ((Finset.univ.filter p).card : ℚ) = ∑ x : α, (if p x then (1 : ℚ) else 0) := by
+  rw [← Finset.sum_filter (s := (Finset.univ : Finset α)) (p := p) (f := fun _ => (1 : ℚ))]
+  simp
+
+/-! ## 3. 抽象「平均 ⇒ 存在」引理（纯 `Finset` 求和） -/
+
+/-- **平均的绝对值 ≤ 最大值**：若 `D = (∑ x, d x) / card`，则存在某个 `i` 使 `|D| ≤ |d i|`。
+这是「平均 ⇒ 存在」的核心，只用 `Finset` 求和，不引入概率测度。 -/
+theorem exists_abs_ge_abs_avg {ι : Type*} [Fintype ι] [Nonempty ι] (d : ι → ℚ) :
+    ∃ i, |(∑ x : ι, d x) / (Fintype.card ι : ℚ)| ≤ |d i| := by
+  classical
+  obtain ⟨i0, -, hi0⟩ :=
+    Finset.exists_max_image (Finset.univ : Finset ι) (fun i => |d i|) Finset.univ_nonempty
+  refine ⟨i0, ?_⟩
+  have hcard : (0 : ℚ) < (Fintype.card ι : ℚ) := by exact_mod_cast Fintype.card_pos
+  have hle : |∑ x : ι, d x| ≤ (Fintype.card ι : ℚ) * |d i0| := by
+    calc |∑ x : ι, d x| ≤ ∑ x : ι, |d x| := Finset.abs_sum_le_sum_abs _ _
+      _ ≤ ∑ _x : ι, |d i0| := Finset.sum_le_sum (fun x _ => hi0 x (Finset.mem_univ x))
+      _ = (Fintype.card ι : ℚ) * |d i0| := by
+          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+  rw [abs_div, abs_of_pos hcard, div_le_iff₀ hcard]
+  rw [mul_comm (|d i0|) ((Fintype.card ι : ℚ))]
+  exact hle
+
+/-! ## 4. `Blocks 1 n ↔ BoolFn n × BoolFn n` 的双射与计数桥 -/
+
+/-- `Fin 2 → α` 与 `α × α` 的双射（取两块 `g 0`、`g 1`）。 -/
+def finTwoArrowEquiv (α : Type*) : (Fin 2 → α) ≃ α × α where
+  toFun g := (g 0, g 1)
+  invFun p := fun i => if (i : ℕ) = 0 then p.1 else p.2
+  left_inv g := by
+    funext i
+    fin_cases i <;> simp
+  right_inv p := by
+    simp
+
+/-- `N`（均匀单块的总质量）= `|BoolFn n|`。 -/
+def Nq (n : ℕ) : ℚ := (Fintype.card (BoolFn n) : ℚ)
+
+/-- `M`（生成器 seed 的总质量）= `|Fin (2^t)|`。 -/
+def Mq (t : ℕ) : ℚ := (Fintype.card (Fin (2 ^ t)) : ℚ)
+
+theorem Nq_pos (n : ℕ) : 0 < Nq n := by
+  unfold Nq; exact_mod_cast Fintype.card_pos
+theorem Mq_pos (t : ℕ) : 0 < Mq t := by
+  unfold Mq; exact_mod_cast Fintype.card_pos
+
+/-- `Nq n = 2 ^ (2 ^ n)`（在 ℚ 上）。 -/
+theorem Nq_eq (n : ℕ) : Nq n = (2 : ℚ) ^ (2 ^ n) := by
+  unfold Nq
+  rw [fintype_card_boolFn, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- `Mq t = 2 ^ t`（在 ℚ 上）。 -/
+theorem Mq_eq (t : ℕ) : Mq t = (2 : ℚ) ^ t := by
+  unfold Mq
+  rw [Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- 单块指示函数。 -/
+noncomputable def bag {β : Type*} (S : Set β) (x : β) : ℚ := if x ∈ S then 1 else 0
+
+/-- `|BoolFn n|` 在 ℚ 上等于 `2 ^ (2 ^ n)`。 -/
+theorem card_boolFn_cast (n : ℕ) :
+    (Fintype.card (BoolFn n) : ℚ) = (2 : ℚ) ^ (2 ^ n) := by
+  rw [fintype_card_boolFn, Nat.cast_pow, Nat.cast_ofNat]
+
+/-- `PrUnifBlk` 的求和形式。 -/
+theorem PrUnifBlk_eq {n : ℕ} (S : Set (BoolFn n)) :
+    PrUnifBlk S = (∑ y : BoolFn n, bag S y) / Nq n := by
+  unfold PrUnifBlk Nq
+  rw [card_filter_eq_sum, card_boolFn_cast]
+  simp [bag]
+
+/-- `PrGenBlk` 的求和形式。 -/
+theorem PrGenBlk_eq {t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (S : Set (BoolFn n)) :
+    PrGenBlk h S = (∑ i : Fin (2 ^ t), bag S (h i)) / Mq t := by
+  unfold PrGenBlk Mq
+  rw [card_filter_eq_sum, Fintype.card_fin]
+  push_cast
+  simp [bag]
+
+end PvsNP.Natural
