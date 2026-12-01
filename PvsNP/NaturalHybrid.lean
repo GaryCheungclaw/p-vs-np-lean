@@ -4,6 +4,7 @@ import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
 
 /-!
 # 步骤二 · 混合论证（hybrid argument）的纯计数版 —— N5
@@ -284,4 +285,85 @@ theorem PrGen_pairOf {n t : ℕ} (h : Fin (2 ^ t) → BoolFn n) (T : Set (Blocks
   unfold PrGen Hyb2
   rw [card_filter_eq_sum, hnum, seed_card]
 
+/-! ## 7. Stage 1：两块（`k = 1`）的完整混合论证 -/
+
+/-- **混合论证（`k = 1`）**：若整串「均匀」与「全来自生成器 `h`」的接受率差 `≥ δ`，
+则存在一个块位置和一个单块测试 `S`，优势 `≥ δ / 2`（即 `δ / 2^k`，`k = 1`）。
+
+证明：三角不等式把 `|Hyb2 - Hyb0|` 分摊到两段 `|Hyb1 - Hyb0|`、`|Hyb2 - Hyb1|`，
+两段之一 `≥ δ/2`；再把该段写成单块优势对某个有限集（列剖面 / 行剖面）的平均，
+用 `exists_abs_ge_abs_avg` 提取一个具体块测试。 -/
+theorem hybrid_exists_two {t n : ℕ} (h : Fin (2 ^ t) → BoolFn n)
+    (T : Set (Blocks 1 n)) (δ : ℚ)
+    (hδ : δ ≤ |PrUnif T - PrGen h T|) :
+    ∃ j : Fin (2 ^ 1), ∃ S : Set (BoolFn n),
+      δ / 2 ≤ |PrUnifBlk S - PrGenBlk h S| := by
+  set T' : Set (BoolFn n × BoolFn n) := pairOf T with hT'
+  have hδ' : δ ≤ |Hyb0 T' - Hyb2 h T'| := by
+    rw [hT']
+    rw [PrUnif_pairOf T, PrGen_pairOf h T] at hδ
+    exact hδ
+  haveI hneF : Nonempty (BoolFn n) := ⟨fun _ => false⟩
+  haveI hneS : Nonempty (Fin (2 ^ t)) := ⟨⟨0, Nat.two_pow_pos t⟩⟩
+  have hAB : Hyb1 h T' - Hyb0 T' + (Hyb2 h T' - Hyb1 h T') = Hyb2 h T' - Hyb0 T' := by
+    ring
+  have htri : δ ≤ |Hyb1 h T' - Hyb0 T'| + |Hyb2 h T' - Hyb1 h T'| := by
+    have h1 := abs_add_le (Hyb1 h T' - Hyb0 T') (Hyb2 h T' - Hyb1 h T')
+    rw [hAB] at h1
+    calc δ ≤ |Hyb0 T' - Hyb2 h T'| := hδ'
+      _ = |Hyb2 h T' - Hyb0 T'| := abs_sub_comm _ _
+      _ ≤ |Hyb1 h T' - Hyb0 T'| + |Hyb2 h T' - Hyb1 h T'| := h1
+  by_cases hc : δ / 2 ≤ |Hyb1 h T' - Hyb0 T'|
+  · -- 第一段（列剖面）：在块 0 上提取
+    obtain ⟨b, hb⟩ := exists_abs_ge_abs_avg
+      (fun b => PrGenBlk h (colSet T' b) - PrUnifBlk (colSet T' b))
+    refine ⟨⟨0, by decide⟩, colSet T' b, ?_⟩
+    have key : (∑ b, (PrGenBlk h (colSet T' b) - PrUnifBlk (colSet T' b)))
+          / (Fintype.card (BoolFn n) : ℚ) = Hyb1 h T' - Hyb0 T' :=
+      (Hyb1_sub_Hyb0 h T').symm
+    rw [key] at hb
+    rw [abs_sub_comm (PrUnifBlk (colSet T' b)) (PrGenBlk h (colSet T' b))]
+    exact le_trans hc hb
+  · -- 第二段（行剖面）：在块 1 上提取
+    push_neg at hc
+    have hr : δ / 2 ≤ |Hyb2 h T' - Hyb1 h T'| := by linarith
+    obtain ⟨s, hs⟩ := exists_abs_ge_abs_avg
+      (fun s => PrGenBlk h (rowSet T' (h s)) - PrUnifBlk (rowSet T' (h s)))
+    refine ⟨⟨1, by decide⟩, rowSet T' (h s), ?_⟩
+    have key : (∑ s, (PrGenBlk h (rowSet T' (h s)) - PrUnifBlk (rowSet T' (h s))))
+          / (Fintype.card (Fin (2 ^ t)) : ℚ) = Hyb2 h T' - Hyb1 h T' :=
+      (Hyb2_sub_Hyb1 h T').symm
+    rw [key] at hs
+    rw [abs_sub_comm (PrUnifBlk (rowSet T' (h s))) (PrGenBlk h (rowSet T' (h s)))]
+    exact le_trans hr hs
+
+/-! ## Stage 2（一般 `k`）—— 未完成，说明如下（不给假声明、不留 `sorry`）
+
+把上面 `k = 1` 的做法推广到一般 `k` 需要：
+
+1. 对 `j = 0..2^k` 定义**前缀混合** `Hyb j`：坐标 `i : Fin (2^k)` 中 `i.val < j` 的块来自生成器
+   （部分 seed 赋值 `{i // i.val < j} → Fin (2^t)`），其余块均匀（`{i // ¬ i.val < j} → BoolFn n`）。
+   需要用子类型 `{i // i.val < j}` 的组合函数、子类型基数（`|{i // i.val < j}| = j`）和
+   `Hyb 0 = PrUnif`、`Hyb (2^k) = PrGen`。
+2. **伸缩**：`Finset.sum_range_sub` 给 `∑_{j<2^k} (Hyb (j+1) - Hyb j) = Hyb (2^k) - Hyb 0 = PrGen - PrUnif`。
+3. **和 ≤ 项数 × 最大**：`|PrGen - PrUnif| ≤ ∑_{j<2^k} |Hyb (j+1) - Hyb j| ≤ 2^k · max_j |…|`，
+   于是存在 `j` 使 `|Hyb (j+1) - Hyb j| ≥ δ / 2^k`。
+4. **单步提取**：第 `j` 块之外的所有坐标固定时，第 `j` 块上的单块测试 `S_rest`；
+   `Hyb (j+1) - Hyb j` 正是 `S_rest` 优势对「其余坐标」的平均，再用 `exists_abs_ge_abs_avg` 提取。
+
+目前的卡点在 **第 1 步的子类型组合与基数记账**（尤其 `Hyb 0`/`Hyb (2^k)` 的端点识别与
+`|{i // i.val < j}| = j`），属于纯 `Fin`/`Finset` 机械活，但体量较大，本轮未完成。
+本文件**不**声明 `hybrid_exists`，以免留下无法闭合的 `sorry`。
+-/
+
 end PvsNP.Natural
+
+/-! ## 公理检查（应当只有 `propext` / `Classical.choice` / `Quot.sound`） -/
+#print axioms PvsNP.Natural.hybrid_exists_two
+#print axioms PvsNP.Natural.Hyb1_sub_Hyb0
+#print axioms PvsNP.Natural.Hyb2_sub_Hyb1
+#print axioms PvsNP.Natural.PrUnif_pairOf
+#print axioms PvsNP.Natural.PrGen_pairOf
+#print axioms PvsNP.Natural.exists_abs_ge_abs_avg
+#print axioms PvsNP.Natural.PrUnifBlk_eq
+#print axioms PvsNP.Natural.PrGenBlk_eq
