@@ -111,7 +111,8 @@ theorem algebrizing_alg_failure_kills_all {S : OracleStatement} (hAlg : Algebriz
 
 /-! ## §3 主定理：一个代数世界坍缩 ⇒ `P ≠ NP` 不可代数化证明
 
-这是本文件能给出的**最强无条件形式**：坍缩世界带了代数性（显式参数给出）。
+这是本文件能给出的**最强条件形式**（不是无条件）：前提是「某个代数世界坍缩」
+（`h : OracleP (algOracleBit …) = OracleNP (algOracleBit …)`，显式参数给出）。
 注意**不需要** `0 < nbits`：`Algebrizing` 的定义对 `nbits` 没有任何约束，
 所以正性前提是多余的（这本身说明该定义偏弱，见 §8 的讨论）。
 
