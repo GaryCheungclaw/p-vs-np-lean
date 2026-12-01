@@ -36,7 +36,13 @@ def scan(path: Path):
     for i, line in enumerate(lines, 1):
         m = NS.match(line)
         if m:
-            stack.append(m.group(1))
+            raw = m.group(1)
+            cur = ".".join(stack)
+            # 内部 `namespace PvsNP.Natural` 已经是绝对前缀时，替换而非堆叠
+            if cur and (raw == cur or raw.startswith(cur + ".")):
+                stack = [raw]
+            else:
+                stack.append(raw)
             continue
         m = END.match(line)
         if m:
@@ -91,9 +97,14 @@ def main():
     out = res.stdout + res.stderr
     axioms = {}
     for line in out.splitlines():
-        m = re.search(r"^'([^']+)' depends on axioms:\s*\[(.*)\]", line.strip())
+        s = line.strip()
+        m = re.search(r"^'(.*)' depends on axioms:\s*\[(.*)\]", s)
         if m:
             axioms[m.group(1)] = [a.strip() for a in m.group(2).split(",") if a.strip()]
+            continue
+        m = re.search(r"^'(.*)' does not depend on any axioms", s)
+        if m:
+            axioms[m.group(1)] = []
 
     bad = []
     for fname, ln, name, sig, cands in decls:

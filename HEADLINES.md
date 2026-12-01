@@ -1,6 +1,6 @@
 # HEADLINES —— 由 `tools/gen_headlines.py` 生成，**勿手改**
 
-抓取文件：23 个　｜　解析成功：159 条　｜　未解析：7 条
+抓取文件：23 个　｜　解析成功：166 条　｜　未解析：0 条
 
 | 定理 | 文件:行 | 公理 | 超出许可公理？ |
 |---|---|---|---|
@@ -26,6 +26,7 @@
 | `PvsNP.BridgeClosed.decidesInTime_reindex` | `BridgeClosed.lean:478` | `propext, Quot.sound` | 否 |
 | `PvsNP.BridgeClosed.decidesInTime_finMachine` | `BridgeClosed.lean:502` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.BridgeClosed.eval_notVar` | `BridgeClosed.lean:516` | `propext, Quot.sound` | 否 |
+| `PvsNP.BridgeClosed.extend_fin` | `BridgeClosed.lean:522` | `（无）` | 否 |
 | `PvsNP.BridgeClosed.hasDag_notVar` | `BridgeClosed.lean:526` | `propext, Quot.sound` | 否 |
 | `PvsNP.BridgeClosed.hasDag_one` | `BridgeClosed.lean:536` | `propext, Quot.sound` | 否 |
 | `PvsNP.BridgeClosed.hasDagCircuitOfSize_testFn_zero` | `BridgeClosed.lean:586` | `propext, Classical.choice, Quot.sound` | 否 |
@@ -104,9 +105,12 @@
 | `PvsNP.indTerm_eval` | `AlgExtFormula.lean:44` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.extPoly_eval_sum` | `AlgExtFormula.lean:59` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.sum_terms_count` | `AlgExtFormula.lean:74` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.holdsAt_iff` | `AlgStatement.lean:41` | `（无）` | 否 |
 | `PvsNP.relativizing_implies_algebrizing` | `AlgStatement.lean:70` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.subsetStatement_relativizing` | `AlgStatement.lean:96` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.subsetStatement_algebrizing` | `AlgStatement.lean:100` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.orun_succ` | `AlgContainsP.lean:36` | `（无）` | 否 |
+| `PvsNP.orun_irrelevant_of_no_ask` | `AlgContainsP.lean:43` | `（无）` | 否 |
 | `PvsNP.otmOfTM_never_ask` | `AlgContainsP.lean:68` | `propext, Quot.sound` | 否 |
 | `PvsNP.otmOfTM_orun_irrelevant` | `AlgContainsP.lean:77` | `propext, Quot.sound` | 否 |
 | `PvsNP.otmOfTM_ODecidesInTime` | `AlgContainsP.lean:88` | `propext, Quot.sound` | 否 |
@@ -153,6 +157,7 @@
 | `PvsNP.topStatement_not_algebrizingSharp` | `AlgAW.lean:149` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.algebrizingOnAlg_not_imply_sharp` | `AlgAW.lean:167` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.algebrizingOnAlgAsked_not_imply_sharp` | `AlgAW.lean:174` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.asked_unfold_zero` | `AlgAW.lean:193` | `（无）` | 否 |
 | `PvsNP.sharp_implies_algebrizingOnAlg` | `AlgAW.lean:197` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.sharp_not_imply_algebrizingOnAlgAsked` | `AlgAW.lean:202` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.algebrizing_implies_algebrizingOnAlgAsked` | `AlgAW.lean:222` | `propext, Classical.choice, Quot.sound` | 否 |
@@ -163,6 +168,8 @@
 | `PvsNP.asked_not_imply_algebrizing` | `AlgAskedVsSoft.lean:70` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.asked_strictly_weaker_than_algebrizing` | `AlgAskedVsSoft.lean:76` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.algOracle_congruent_clean` | `AlgClean.lean:34` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.Natural.no_natural_property_dag_closed_ge1'` | `AlgClean.lean:56` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.BridgeClosed.no_natural_property_dag_closed'` | `AlgClean.lean:69` | `propext, Classical.choice, Quot.sound` | 否 |
 
 ## 1. 超出许可公理的（应为空）
 
@@ -170,13 +177,7 @@
 
 ## 2. 未能解析的名字
 
-- `BridgeClosed.lean:522` —— `extend_fin`
-- `AlgStatement.lean:41` —— `holdsAt_iff`
-- `AlgContainsP.lean:36` —— `orun_succ`
-- `AlgContainsP.lean:43` —— `orun_irrelevant_of_no_ask`
-- `AlgAW.lean:193` —— `asked_unfold_zero`
-- `AlgClean.lean:56` —— `no_natural_property_dag_closed_ge1'`
-- `AlgClean.lean:69` —— `no_natural_property_dag_closed'`
+（空）
 
 ## 3. 用法
 
