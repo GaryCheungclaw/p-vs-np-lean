@@ -35,7 +35,7 @@ import PvsNP.RearmLoopFull
    关键坑：`home` 读到 `hs` 就落 `halt`，所以「除 `halt` 外全体」对 `δ` 不封闭；
    本文件把核心段（`scan → wr → home`）单独切出来，收尾那程 `walkHomeL` 只证到
    **撞墙前一步**（状态仍是 `home`，`walkHomeL_state`），于是「核心段内部不停」成立。
-3. **`rearmLoop_exit_nh`**：把 `RearmLoopFull.rearmLoop_exit` 证明里局部的 `nhE` / `nhZ`
+3. **`rearmLoop_exit_noHalt`**：把 `RearmLoopFull.rearmLoop_exit` 证明里局部的 `nhE` / `nhZ`
    拼成一条**合取定理**导出：整趟 `NoHaltG`（`nhE` 段 + 交棒 + `nhZ` 段）+ 整趟 `run`，
    外加「整趟之内状态不踩 `RS.halt`」（`exitHand_run` 的 `hst`）。
    为此补两条抬层引理 `cLift_noHalt` / `rLift_noHalt`。

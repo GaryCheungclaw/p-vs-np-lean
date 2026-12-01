@@ -24,7 +24,7 @@ import PvsNP.CollapseDecodeMark2
 2. 每轮步数闭式 `2m + 2k + 5`（`k` = 已消耗位数），整机 `3m² + 5m + 2` 步后**接受**；
 3. 整词二次界 `≤ 8·|w|²`（`d = 2`、`C = 8`，与 `decodeMarkTM_run_budget2` 同口径）；
 4. 机器侧**正面**对照定理：`dF`（数据 `false`）在扫相里**不**转向、
-   `dS`（终止符）与 `dF` 是**不同符号**（`sep_ne_dataF`）—— 4 符号卡点在 5 符号下消失。
+   `dS`（终止符）与 `dF` 是**不同符号**（本模块用单步语义证过）—— 4 符号卡点在 5 符号下消失。
 
 ## 红线
 零 `sorry` / 零 `admit`；公理只 `propext / Classical.choice / Quot.sound`；不改任何已存在 `.lean`。

@@ -348,12 +348,12 @@ theorem hybrid_exists_two {t n : ℕ} (h : Fin (2 ^ t) → BoolFn n)
 2. **伸缩**：`Finset.sum_range_sub` 给 `∑_{j<2^k} (Hyb (j+1) - Hyb j) = Hyb (2^k) - Hyb 0 = PrGen - PrUnif`。
 3. **和 ≤ 项数 × 最大**：`|PrGen - PrUnif| ≤ ∑_{j<2^k} |Hyb (j+1) - Hyb j| ≤ 2^k · max_j |…|`，
    于是存在 `j` 使 `|Hyb (j+1) - Hyb j| ≥ δ / 2^k`。
-4. **单步提取**：第 `j` 块之外的所有坐标固定时，第 `j` 块上的单块测试 `S_rest`；
-   `Hyb (j+1) - Hyb j` 正是 `S_rest` 优势对「其余坐标」的平均，再用 `exists_abs_ge_abs_avg` 提取。
+4. **单步提取**：第 `j` 块之外的所有坐标固定时，第 `j` 块上的单块测试（其余坐标剩下的那块）；
+   `Hyb (j+1) - Hyb j` 正是该测试的优势对「其余坐标」的平均，再用 `exists_abs_ge_abs_avg` 提取。
 
 目前的卡点在 **第 1 步的子类型组合与基数记账**（尤其 `Hyb 0`/`Hyb (2^k)` 的端点识别与
 `|{i // i.val < j}| = j`），属于纯 `Fin`/`Finset` 机械活，但体量较大，本轮未完成。
-本文件**不**声明 `hybrid_exists`，以免留下无法闭合的 `sorry`。
+本文件**不**声明一般 `k` 的混合存在性，以免留下无法闭合的 `sorry`。
 -/
 
 end PvsNP.Natural

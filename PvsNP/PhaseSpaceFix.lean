@@ -12,7 +12,7 @@ import PvsNP.PhaseSpace
   —— 加法记账本身**不引入乘法级膨胀**，只多常数 1；折进 `n^D + D` 形状时 `D` 正好 **+1**（§3）。
 * §2 `space_le_enumPeakAdd` / `peak_le_enumPeakAdd`：由 `run` 导出的机器峰值界。
 * §3 `enumPeakAdd_bound`：`∃ D, ∀ n, enumPeakAdd q K n ≤ n^D + D`。
-* §4 路线 B `reuse_invariant`：对真实两相结构**不成立**，给出否证与「哪一步越界」。
+* §4 路线 B 的复用不变量：对真实两相结构**不成立**（见 `reuse_invariant_fails_of_capacity` / `reuse_invariant_fails_real`），给出否证与「哪一步越界」。
 
 判据：零 sorry / 零 admit；公理只许 `propext` / `Classical.choice` / `Quot.sound`。
 -/

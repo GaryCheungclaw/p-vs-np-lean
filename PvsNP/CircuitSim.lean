@@ -26,7 +26,7 @@ set_option linter.unusedVariables false
   * `packRow` / `decodeRow`：位串 ↔ `(带子格子, 状态, 头位置)`，并证明 `decodeRow_packRow`
     **往返恒等**（在 `0 < k`、`0 < m`、`W = 2T+1` 下，encode 再 decode 一点不差）；
   * `stepFn`：单步函数 `BoolFn (RowBits T k m)` 的定义。
-* `stepFn_hasCircuit` **未完成**，见文件末尾 §5 的「缺什么」（精确到三个子问题）。
+* 把 `stepFn` 做成多项式规模电路这条定理 **未完成**，见文件末尾 §5 的「缺什么」（精确到三个子问题）。
 
 ## 编码约定
 
@@ -486,7 +486,7 @@ theorem stepRow_packRow (T k m : ℕ) (M : TM (Fin k) (Fin m)) (hk : 0 < k) (hm 
 def HasBitCircuits {n N : ℕ} (v : Fin n → BoolFn N) (s : ℕ) : Prop :=
   ∀ j, ∃ c : Circuit N, c.size ≤ s ∧ c.eval = v j
 
-/-! ## 5. 未完成说明：`stepFn_hasCircuit` 还差什么
+/-! ## 5. 未完成说明：把 `stepFn` 做成电路还差什么
 
 本文件交付了 `P ⊆ P/poly` 地基里**已经能单独成立**的全部组件，但
 `HasBitCircuits (stepBitFn T k m M hk hm) (poly(k,m,log T))` **没有证**，也**没有陈述成定理**
@@ -509,7 +509,7 @@ def HasBitCircuits {n N : ℕ} (v : Fin n → BoolFn N) (s : ℕ) : Prop :=
 **Stage 3 还差的不变量**：`stepHead` 在窗口边界做夹取，只在「头不出窗」时才等于 `TM.step`
 的语义。需要的不变量是：从初始行（头在 `T`）出发，`t ≤ T` 步内 `|head - T| ≤ t`，故 `head ∈ [0, 2T]`。
 这一步只需对 `nextRow` 的头部归纳（`nextRow_cell_ne` 已给出「其它格不变」），但本文件不做整机，
-所以留给 `layers_hasCircuit` 那张卡。
+所以留给下一张（整层电路）卡。
 
 **为什么卡上的 `stepFn : BoolFn (RowBits)` 没有照抄**：`BoolFn n = (Fin n → Bool) → Bool` 是
 **标量**输出，一头装不下整行；本文件把它拆成 `stepRow`（整行位串 → 整行位串）与

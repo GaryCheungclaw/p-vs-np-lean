@@ -11,7 +11,7 @@ import PvsNP.NaturalHybridGeneral
 
 * `HybS_zero` / `HybS_last` / `HybS_step`（§2–§3）**成立**，并且是单 seed 版本的正确形状：
   单步差是「**一个固定 seed** 的第 `jc` 块指示差 − 单块均匀测度」在「seed × 其余块」上的平均。
-* 但任务卡 §3 Stage 1 的主结论 `hybrid_single_exists`（把上面的「固定 seed 指示」换成
+* 但任务卡 §3 Stage 1 的主结论（把上面的「固定 seed 指示」换成
   **对 seed 取平均**的 `PrGenBlkS`）**是假命题**。机检反例见 §5：
   取 `k = 1, t = 1, n = 0`，`G` 每块都输出同一个 `BoolFn 0`（对角生成器），
   `T` 是单点集，则 `|PrUnif T - PrGenS G T| = 1/4`，而**每个**单块优势都是 `0`。
@@ -473,8 +473,8 @@ theorem heart_point_advantage {k t : ℕ} (hk : 0 < 2 ^ k) (C : Property) (hc : 
 * 但每个单块边缘都是**均匀**的：`PrGenBlkS G1 j S = |S|/2 = PrUnifBlk S`，优势恒为 `0`；
 * 结论要求 `(1/4)/2 = 1/8 ≤ 0`，矛盾。
 
-所以 Stage 1 的 `hybrid_single_exists` **不可证**；正确的可证形状是 §4 的 `hybrid_single_point_exists`
-（保留 `∃ x`，把平均换成点指示）。Stage 2 的 `heart_advantage` 的**结论式子与上面同形**
+所以 Stage 1 的均摊版主结论 **不可证**；正确的可证形状是 §4 的 `hybrid_single_point_exists`
+（保留 `∃ x`，把平均换成点指示）。Stage 2 那条「心脏优势」的**结论式子与上面同形**
 （只把 `T` 换成 `blockSet C k n`、额外要求 `Large C` 与「避开」），§5 的 `heart_point_advantage`
 是它的正确替身。Stage 2 版本的机检反例见 §7 第 4 条的说明（需要额外造一个 `Large` 的 `C`）。 -/
 
@@ -559,7 +559,7 @@ theorem PrGenBlkS_G1 (j : Fin (2 ^ 1)) (S : Set (BoolFn 0)) :
 
 end HeartCounterexample
 
-/-- **任务卡 Stage 1 主结论（`hybrid_single_exists`，用 `PrGenBlkS` 的版本）是假命题。** -/
+/-- **任务卡 Stage 1 主结论（均摊版，用 `PrGenBlkS`）是假命题。** -/
 theorem hybrid_single_exists_false :
     ¬ (∀ (k t n : ℕ), 0 < 2 ^ k →
         ∀ (G : SingleGen k t n) (T : Set (Blocks k n)) (δ : ℚ),
@@ -581,7 +581,7 @@ theorem hybrid_single_exists_false :
    `BoolSeq` 后可证 `UsefulAgainstPPoly C → ∃ N, ∀ n ≥ N, AvoidsProperty C k n (G n)`：
    门槛只依赖那**一个** `BoolSeq`（正是 `NOTES_S2_NATURAL_SPEC.md` §2 强调的「必须固定一个
    不依赖 seed 的门槛」）。这一步与组合心脏正交，可随时补。
-2. 但卡里 `natural_heart` 的**结论形状**
+2. 但卡里那条「心脏优势」的**结论形状**
    （`∃ j S, 1/2^{c(k+n)+k} ≤ |PrUnifBlk S - PrGenBlkS (G n) j S|`）与 §6 反例同形，
    仍然为假：`PrGenBlkS` 对 seed 取平均，会把「具体 seed 的块」优势抹平。
 3. 正确的拼法（RR 的真实形状，本文件已给出可证的前半）：`heart_point_advantage`（§5）给出
@@ -590,7 +590,7 @@ theorem hybrid_single_exists_false :
    （RR 里块索引就是 seed：`G : {0,1}^n → {0,1}^{2n}`，第 `x` 块 = `G(x)`）；
    (b) 用 `C` 的**构造性**把测试 `S` 在 `2^{O(n)}` 时间内判定出来——这才是 RR 只挡
    `2^{O(n)}`-安全 PRG 的原因（卡 §4 明确不做 PRG）。
-4. **未机检的一步**：卡 Stage 2 的 `heart_advantage`（`PrGenBlkS` 版）为假。本文件机检了
+4. **未机检的一步**：卡 Stage 2 那条「心脏优势」（`PrGenBlkS` 版）为假。本文件机检了
    与之同形的 Stage 1 版本（§6）；Stage 2 的机检反例需要额外造一个 `Large` 的 `C`：
    取 `C 1 := 非常数布尔函数`（`card = 2`）、其余层 `Set.univ`，`Large` 取 `c = 1, n₀ = 1` 可验；
    再用对角生成器 `G1`（每块都是 `eEquiv x`，全部落在常数里 ⇒ 避开 `C`）与

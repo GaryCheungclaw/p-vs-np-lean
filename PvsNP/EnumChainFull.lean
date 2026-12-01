@@ -206,7 +206,7 @@ set_option maxHeartbeats 1000000 in
 
 步数：`p x + 1 + N`（`N` 由 `stripClose_decides` 供给）。
 正向用 `run_padded` 把「前端交出的带子」搬回理想入口；
-反向用 `seq_run_inl` + `seq_step_bridge` + `seq_run_inr_any` 逐段拆开。 -/
+反向用 `seq_run_inl` + `seq_step_bridge_cfg` + `seq_run_inr_any` 逐段拆开。 -/
 theorem chainFront_accept_iff {Qb QP : Type} [DecidableEq Qb] [DecidableEq QP]
     {B : TM Qb (Option Bool)} {l : List ℕ} {mOf : List Bool → ℕ}
     {P : TM QP (Option Bool)} {p : List Bool → ℕ} {dom : List Bool → Prop}

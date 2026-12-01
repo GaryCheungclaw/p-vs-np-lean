@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>代数化屏障的地基模型</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    span.smallcaps{font-variant: small-caps;}
+    em, em em em, em em em em em {
+      font-style: italic;
+    }
+    em em, em em em em {
+      font-style: normal;
+    }
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    /* CSS for syntax highlighting */
+    html { -webkit-text-size-adjust: 100%; }
+    pre > code.sourceCode { white-space: pre; position: relative; }
+    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+    pre > code.sourceCode > span:empty { height: 1.2em; }
+    .sourceCode { overflow: visible; }
+    code.sourceCode > span { color: inherit; text-decoration: inherit; }
+    div.sourceCode { margin: 1em 0; }
+    pre.sourceCode { margin: 0; }
+    @media screen {
+    div.sourceCode { overflow: auto; }
+    }
+    @media print {
+    pre > code.sourceCode { white-space: pre-wrap; }
+    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+    }
+    pre.numberSource code
+      { counter-reset: source-line 0; }
+    pre.numberSource code > span
+      { position: relative; left: -4em; counter-increment: source-line; }
+    pre.numberSource code > span > a:first-child::before
+      { content: counter(source-line);
+        position: relative; left: -1em; text-align: right; vertical-align: baseline;
+        border: none; display: inline-block;
+        -webkit-touch-callout: none; -webkit-user-select: none;
+        -khtml-user-select: none; -moz-user-select: none;
+        -ms-user-select: none; user-select: none;
+        padding: 0 4px; width: 4em;
+        color: #aaaaaa;
+      }
+    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
+    div.sourceCode
+      {   }
+    @media screen {
+    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+    }
+    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
+    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
+    code span.at { color: #7d9029; } /* Attribute */
+    code span.bn { color: #40a070; } /* BaseN */
+    code span.bu { color: #008000; } /* BuiltIn */
+    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
+    code span.ch { color: #4070a0; } /* Char */
+    code span.cn { color: #880000; } /* Constant */
+    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
+    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
+    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
+    code span.dt { color: #902000; } /* DataType */
+    code span.dv { color: #40a070; } /* DecVal */
+    code span.er { color: #ff0000; font-weight: bold; } /* Error */
+    code span.ex { } /* Extension */
+    code span.fl { color: #40a070; } /* Float */
+    code span.fu { color: #06287e; } /* Function */
+    code span.im { color: #008000; font-weight: bold; } /* Import */
+    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
+    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
+    code span.op { color: #666666; } /* Operator */
+    code span.ot { color: #007020; } /* Other */
+    code span.pp { color: #bc7a00; } /* Preprocessor */
+    code span.sc { color: #4070a0; } /* SpecialChar */
+    code span.ss { color: #bb6688; } /* SpecialString */
+    code span.st { color: #4070a0; } /* String */
+    code span.va { color: #19177c; } /* Variable */
+    code span.vs { color: #4070a0; } /* VerbatimString */
+    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
+    @media print {
+      html {
+        color-scheme: light only;
+      }
+      html, body, pre, code {
+        background-color: transparent;
+      }
+      body, a, a:visited, blockquote {
+        color: black;
+      }
+      pre, code {
+        padding: 0;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }  </style>
+  <link rel="stylesheet" href="/dev/null" />
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">代数化屏障的地基模型</h1>
+</header>
+<h1
+id="代数化屏障的地基模型一份机器可检验的形式化">代数化屏障的地基模型：一份机器可检验的形式化</h1>
+<p><strong>日期</strong>：2026-12-01 <strong>形式化语言</strong>：Lean
+4（mathlib v4.35.0）
+<strong>仓库</strong>：<code>projects/frontier/p-vs-np-lean</code>
+<strong>规模</strong>：9 个新文件，约 1,900 行；零
+<code>sorry</code>，零新公理，全部 <code>lake env lean</code> 通过</p>
+<hr />
+<h2 id="这份东西是什么">1. 这份东西是什么</h2>
+<p>Aaronson 和 Wigderson 2008 年那篇《Algebrization》，说的是： 把 P 和
+NP 都加上<strong>代数
+oracle</strong>（对低次多项式扩展的求值访问）之后，
+现有的证明技术仍然搬不过去。它比相对化强，也比自然证明更贴近核心。</p>
+<p>全世界到目前为止，<strong>没有一份机器可检验的代数化形式化</strong>。</p>
+<p>这份工作做的是<strong>地基</strong>，不是屏障本身。具体说，是把那条论证所依赖的一整套模型
+在 Lean 4 里定义出来并证明干净：</p>
+<ol type="1">
+<li>布尔函数在立方体上的<strong>唯一</strong>多线性扩展</li>
+<li>它的<strong>次数与系数</strong>账（次数不超过变量数，系数全是整数，没有分母）</li>
+<li>把「域元素答案」压成一位一位的<strong>位编码 oracle</strong></li>
+<li>代数化世界里的 <code>P</code> 和 <code>NP</code></li>
+<li>「代数化」这件事本身的<strong>定义</strong>（带 oracle
+参数的命题）</li>
+<li>查询次数的账（一次运行最多看多少不同的点）</li>
+</ol>
+<p><strong>没有证的东西写在第 8 节，那里一条也不含糊。</strong></p>
+<h2 id="为什么需要唯一性这一条">2. 为什么需要「唯一性」这一条</h2>
+<p>代数 oracle 的定义是：给定布尔函数 <code>f : {0,1}^m → {0,1}</code>，
+取它唯一的<strong>多线性</strong>多项式扩展
+<code>p̃ : F^m → F</code>，然后允许机器查询 <code>p̃</code>
+在任意域元素上的值。</p>
+<p>「唯一」两个字是整个定义的前提。如果同一个布尔函数有两个不同的多线性扩展，
+那么「它的扩展」这句话就没有意义，oracle 也就不确定。</p>
+<p>形式化里这条是这样写的：</p>
+<pre class="lean"><code>def Multilinear (p : MvPolynomial (Fin m) R) : Prop := ∀ i, p.degreeOf i ≤ 1
+
+theorem multilinear_unique (hp : Multilinear p) (hq : Multilinear q)
+    (h : ∀ x : Fin m → Bool, eval (cubePt x) p = eval (cubePt x) q) : p = q
+
+noncomputable def mulExt (f : (Fin m → Bool) → R) : MvPolynomial (Fin m) R
+
+theorem mulExt_eval (x) : eval (cubePt x) (mulExt f) = f x
+theorem mulExt_unique (hp : Multilinear p) (h : ∀ x, eval (cubePt x) p = f x) : p = mulExt f</code></pre>
+<p><strong>两条工程上的选择值得说</strong>：</p>
+<p>第一，<strong>不用有限域，用一般交换环</strong>。多线性多项式由它在布尔立方体上的值唯一确定，
+这件事不需要除法，任何交换环上都成立（对变量个数归纳即可）。 把陈述放在
+<code>[CommRing R]</code> 上，等于绕开了 mathlib
+里「多线性外延定理只对无限整环成立」
+这个坑，也让证明不依赖任何域的特殊性。</p>
+<p>第二，<strong>存在性走 Lagrange 指示项，而不是走 Möbius
+反演</strong>。数学上两者等价， 但 Lagrange 写法
+<code>∏ i, (y i ? X i : 1 - X i)</code> 没有交错的除法与求和，在 Lean
+里稳得多。</p>
+<p>零环（非平凡性不成立的情形）单独用 <code>Subsingleton R</code>
+处理，所以定理<strong>不带</strong> <code>Nontrivial</code> 前提。</p>
+<h2 id="为什么必须每变量一次两次就不行">3.
+为什么必须「每变量一次」，两次就不行</h2>
+<p>这一节是整个地基里唯一靠反例立住的地方，也是这份形式化最有说服力的部分。</p>
+<p>放宽到「每变量次数 ≤ 2」会怎样？</p>
+<pre class="lean"><code>theorem not_unique_degree_two :
+    ∃ p q : MvPolynomial (Fin 1) (ZMod 3),
+      (∀ i, p.degreeOf i ≤ 2) ∧ (∀ i, q.degreeOf i ≤ 2) ∧
+      (∀ x : Fin 1 → Bool, eval (cubePt x) p = eval (cubePt x) q) ∧ p ≠ q</code></pre>
+<p>取 <code>p = X</code>、<code>q = X²</code>。在立方体
+<code>{0,1}</code>
+上，<code>0 = 0²</code>、<code>1 = 1²</code>，两者一致。 但在
+<code>x = 2</code> 处，<code>2 ≠ 1 = 2²</code>（模 3），所以
+<code>p ≠ q</code>。</p>
+<p><strong>这条反例是机器检查过的</strong>。它在说：一旦把次数放宽，同一个布尔函数就对应多个扩展，
+“唯一的扩展”这句话立刻失效。AW
+之所以用多线性而不是二次，就是这个原因。</p>
+<h2 id="次数的账与系数的账">4. 次数的账与系数的账</h2>
+<pre class="lean"><code>theorem totalDegree_mulExt_le (f) : (mulExt f).totalDegree ≤ m
+theorem mulExt_coeff_int (hf : ∀ x, f x = 0 ∨ f x = 1) (s) :
+    ∃ c : ℤ, (mulExt f).coeff s = (c : R)</code></pre>
+<p>第一条：多线性 ⇒ 每条单项式都是平方自由的 ⇒ 指数和不超过变量个数。
+第二条：系数是整数，也就是<strong>没有分母</strong>。这条决定了
+<code>ZMod p</code> 上能直接算， 不需要任何除法或求逆。</p>
+<p>这两条合起来，才是「代数 oracle 可以按定义算出来」的前提。</p>
+<h2 id="位编码为什么不能直接问一个域元素">5.
+位编码：为什么不能直接问一个域元素</h2>
+<p>现有的 oracle 机器模型 <code>OTM</code> 从第一天起就定死了：oracle
+的回答类型是 <code>Bool</code>。 这个字段 <code>.wr</code> 在仓库里出现
+<strong>777 次</strong>，改它等于动整栋楼的地基。</p>
+<p>所以代数 oracle 只能<strong>一位一位地问</strong>：机器查询
+<code>(点, 第几位)</code>，oracle 回答那一位。</p>
+<pre class="lean"><code>noncomputable def algOracleBit (p nbits m : ℕ) [Fact p.Prime]
+    (f : (Fin m → Bool) → Bool) : List Bool → Bool :=
+  fun w =&gt; match decQuery p nbits m w with
+    | none =&gt; false
+    | some (x, j) =&gt; ((MvPolynomial.eval x (extPoly (ZMod p) f))).val.testBit j</code></pre>
+<p>配套证明了往返性（<code>decQuery_encQuery</code>）、立方体点上与原函数一致（<code>algOracle_at_cube_bit0</code>）、
+以及<strong>代价</strong>：一次域元素查询 = <code>m·nbits + nbits</code>
+次位查询，这个因子不能忽略。</p>
+<p>编码本身有两个真实前提：位宽非零，以及每个坐标和位下标都放得进
+<code>nbits</code> 位。
+它们不是为省事而加的条件，是编码这个东西本身的契约。</p>
+<h2 id="插值公式把神秘对象变成2m-项求和">6.
+插值公式：把「神秘对象」变成「2^m 项求和」</h2>
+<p>在这之前，<code>mulExt</code>
+是个黑盒：知道它取对值、知道它唯一，但没人写过它长什么样。</p>
+<pre class="lean"><code>theorem extPoly_eval_sum (f) (x) :
+    eval x (mulExt f) = ∑ y : Fin m → Bool, f y * ∏ i, (if y i then x i else 1 - x i)
+
+theorem sum_terms_count (m) : Fintype.card (Fin m → Bool) = 2 ^ m</code></pre>
+<p>右边就是插值公式，一共 <code>2^m</code>
+项。这一步的意义在<strong>可计算性</strong>： 只要 <code>m</code>
+落在对数级，oracle 的每次求值就是枚举 <code>2^m</code>
+个立方体点加出来的， 不需要任何魔法。<code>m</code> 一大就不是，这也是
+AW 里维数必须小的原因。</p>
+<p>再往前接一步，把纯函数的求和式和 oracle 的回答接上：</p>
+<pre class="lean"><code>def cubeSum (f) (x) : ZMod p := ∑ y, (if f y then 1 else 0) * ∏ i, (if y i then x i else 1 - x i)
+
+theorem cubeSum_eq_eval : cubeSum f x = eval x (extPoly f)
+theorem algOracleBit_eq_cubeSum :
+    algOracleBit p nbits m f (encQuery p nbits m x j) = (cubeSum f x).val.testBit j</code></pre>
+<p>到这里链条闭合：<strong>布尔函数 → 立方体上 2^m 项求和 → 多项式求值 →
+oracle 回答的那一位</strong>。</p>
+<h2 id="代数化世界里的-p-与-np以及代数化的定义">7. 代数化世界里的 P 与
+NP，以及「代数化」的定义</h2>
+<pre class="lean"><code>noncomputable def AlgP (p nbits m) [Fact p.Prime] (f) : Set Language :=
+  OracleP (algOracleBit p nbits m f)
+noncomputable def AlgNP ... := OracleNP (algOracleBit p nbits m f)
+
+theorem algOracle_congruent (h : ∀ w ∈ (M.unfold t c).asked (algOracleBit … f),
+      algOracleBit … f w = algOracleBit … g w) :
+    M.orun (algOracleBit … f) t c = M.orun (algOracleBit … g) t c</code></pre>
+<p><code>algOracle_congruent</code>
+是这块地基里最有用的一条：只要两个函数的扩展在<strong>机器实际会问到的点上</strong>
+取值相同，整台机器的状态、头、纸带、缓冲区就逐字相同。它直接套用相对化那一条
+<code>otm_congruent</code>，前提形状完全对得上。</p>
+<p><code>P ⊆ AlgP</code> 也交了完整版（不是条件版）：</p>
+<pre class="lean"><code>theorem orun_irrelevant_of_no_ask (h : ∀ n ≤ t, state ≠ ask) :
+    M.orun A t c = M.orun B t c
+theorem P_subset_AlgP (p nbits m) [Fact p.Prime] (f) : P ⊆ AlgP p nbits m f</code></pre>
+<p>链条是：<code>P</code> 的机器 → 状态重标号到有限字母表 →
+加一个<strong>永远到不了</strong>的新鲜状态作为 <code>ask</code> →
+于是「不问 oracle」成立 → 换什么 oracle 都算同一个语言。</p>
+<p>「代数化」这个谓词：</p>
+<pre class="lean"><code>def OracleStatement : Type := (List Bool → Bool) → Prop
+def Relativizing (S : OracleStatement) : Prop := ∀ A, S A
+def Algebrizing (S : OracleStatement) : Prop :=
+  ∀ (A) (p nbits m) [Fact p.Prime] (f), S A → S (algOracleBit p nbits m f)
+
+theorem relativizing_implies_algebrizing (h : Relativizing S) : Algebrizing S</code></pre>
+<p>第一条定理本身平凡（代数 oracle 也是
+oracle），但它把「相对化」和「代数化」
+放进同一个框架，于是「代数化比相对化强」第一次有了确切含义。
+反方向登记为<strong>命题</strong>
+<code>Algebrizing_not_impl_relativizing</code>，<strong>不是定理</strong>：
+那是 AW 的实质内容，我们没有证。</p>
+<h2 id="没有做的事一条都不含糊">8. 没有做的事（一条都不含糊）</h2>
+<ol type="1">
+<li><strong>屏障本身没有证。</strong> 这份东西是模型和地基，不是 AW
+定理。 要证它至少还需要两件东西：一台「代数 oracle 求值落在
+PSPACE」的机器， 和代数查询复杂度的下界。前者按本仓库的实测代价估 2,600
+到 3,800 行、 约 2,000 万 token；后者全球没有 Lean 版本。</li>
+<li><strong><code>Algebrizing</code> 这个定义不够锋利。</strong>
+它不比较 <code>A</code> 与替换后的代数 oracle， <code>S A</code>
+只起「有东西可搬」的触发作用。更强的、把新旧 oracle
+挂钩的版本没做。</li>
+<li><strong><code>mulExt</code> 的系数一般情形</strong>（<code>f</code>
+取值不在 <code>{0,1}</code>）需要 Möbius 反演，没做。
+现在这一档正好覆盖实际用途。</li>
+<li><strong><code>P^A ⊆ NP^A</code> 是定义级平凡</strong>，因为
+<code>OracleNP</code> 的定义本身就含 <code>OracleP</code>。
+它只用来验证框架能被填满，不是结构定理。</li>
+<li><strong>没有复杂度结论。</strong> 所有「<code>2^m</code>
+项」的记账都只是计数，不构成任何关于 P 与 NP 的断言。</li>
+</ol>
+<h2 id="复现">9. 复现</h2>
+<div class="sourceCode" id="cb10"><pre
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> projects/frontier/p-vs-np-lean</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">PATH</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$HOME</span><span class="st">/.elan/bin:</span><span class="va">$PATH</span><span class="st">&quot;</span></span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> env lean PvsNP/AlgModel.lean</span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> env lean PvsNP/AlgDegree.lean</span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> env lean PvsNP/AlgExtFormula.lean</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> env lean PvsNP/AlgOracleBit.lean</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> env lean PvsNP/AlgOracleCompute.lean</span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> env lean PvsNP/AlgClasses.lean</span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> env lean PvsNP/AlgStatement.lean</span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> env lean PvsNP/AlgContainsP.lean</span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a><span class="ex">lake</span> env lean PvsNP/AlgQueryBound.lean</span></code></pre></div>
+<p>每个文件末尾都有 <code>#print axioms</code>
+审计，输出只允许出现三种：
+<code>propext</code>、<code>Classical.choice</code>、<code>Quot.sound</code>。</p>
+<h2 id="对外怎么说">10. 对外怎么说</h2>
+<p>可以说：<strong>「用 Lean 4 形式化验证了代数化屏障所需的地基模型：
+低次扩展的存在唯一性、次数与系数结构、位编码代数
+oracle、代数化谓词。」</strong></p>
+<p>不能说：证明了 P ≠ NP，证明了代数化屏障，证明了 AW 定理。</p>
+</body>
+</html>

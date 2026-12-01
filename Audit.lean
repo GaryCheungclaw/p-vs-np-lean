@@ -67,6 +67,29 @@ import PvsNP.Reemit2H
 import PvsNP.ReemitSegsH
 import PvsNP.ReemitOrderH
 import PvsNP.RoundRegionReset
+import PvsNP.TapeDecoder
+import PvsNP.TapeLayout
+import PvsNP.InterpStep
+import PvsNP.InterpStepFix
+import PvsNP.FixedStateBlock
+import PvsNP.InterpFull
+import PvsNP.SymEncoding
+import PvsNP.Wiring
+import PvsNP.AlgAskedFree
+import PvsNP.AlgMachineSep
+import PvsNP.AlgMachineSep2
+import PvsNP.Audit5Fixes
+import PvsNP.CertVerifyTM
+import PvsNP.UnivSimTM
+import PvsNP.UniversalSpaceSim
+import PvsNP.SliceGapCert
+import PvsNP.BarrierSingle
+import PvsNP.PhaseSpace
+import PvsNP.PhaseSpaceFix
+import PvsNP.CertEnumTM
+import PvsNP.CertSearchAssemble
+import PvsNP.AcceptBridge
+import PvsNP.Regression
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -2001,3 +2024,38 @@ open PvsNP PvsNP.Natural
 -- PvsNP.SeamShift.run1 — 状态 1 起跑版（n + 2mb + 8 步）；代 n = W-mb-2 总步数 = W + mb + 7
 -- PvsNP.SeamShift.walk1 / walk2 / back4 — 三个相位引理（右行压 hw / 块内写 hw / 左行回块首）
 -- PvsNP.SeamShift.rep_cons / peel1 — replicate 与 ++ 形状小件（peel1 是 rfl）
+
+
+/-! ### 2026-12-01 新增：单带解释器与代数化补丁的公理审计 -/
+
+#print axioms PvsNP.TapeDecoder.readNat_by_fixed_machine
+#print axioms PvsNP.TapeLayout.parse_layout
+#print axioms PvsNP.TapeLayout.parse_some_layout
+#print axioms PvsNP.TapeLayout.layout_injective
+#print axioms PvsNP.TapeLayout.step_local
+#print axioms PvsNP.TapeLayout.tapeFwd_length
+#print axioms PvsNP.InterpStep.interpCtrl_indep
+#print axioms PvsNP.InterpStep.stateCountOf_eq_four
+#print axioms PvsNP.InterpStep.interpStep_read_exact
+#print axioms PvsNP.InterpStep.interpStep_roundtrip
+#print axioms PvsNP.InterpStep.layout_grow_one_step
+#print axioms PvsNP.InterpStep.interpStep_read_no_early
+#print axioms PvsNP.InterpStep.interpStep_roundtrip_no_early
+#print axioms PvsNP.FixedStateBlock.stateBlock_length
+#print axioms PvsNP.FixedStateBlock.setState_local
+#print axioms PvsNP.FixedStateBlock.layoutFixed_length
+#print axioms PvsNP.FixedStateBlock.carrySymbol_run
+#print axioms PvsNP.FixedStateBlock.carrySymbol_space
+#print axioms PvsNP.InterpFull.interpBudget_le
+#print axioms PvsNP.InterpFull.interpBound_c_indep
+#print axioms PvsNP.InterpFull.interpFullStep_space
+#print axioms PvsNP.SymEncoding.bitsToTape_tapeToBits
+#print axioms PvsNP.SymEncoding.carryBits_stateCount
+#print axioms PvsNP.SymEncoding.shiftCtrl_card_four
+#print axioms PvsNP.SymEncoding.carryBits_steps
+#print axioms PvsNP.SymEncoding.cells_blowup
+#print axioms PvsNP.asked_is_free
+#print axioms PvsNP.asked_nonvac_not_free
+#print axioms PvsNP.askedNonvac_holds
+#print axioms PvsNP.parseFwd_tapeFwd
+#print axioms PvsNP.asked_not_imply_askedNonvac_machine

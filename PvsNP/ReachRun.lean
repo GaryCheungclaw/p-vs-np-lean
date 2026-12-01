@@ -4,7 +4,7 @@ import PvsNP.RenameCycle
 # 桥（brick 7b）：可达链 → 最小步数的 `run`
 
 前面所有砖（`DupCycle*`、`LogCycled`、`PowCycle`、`RenameCycle`）证的都是
-**可达链** `Reaches (c) (c')`，而 `TM.seq` 的搬运引理（`seq_run_append`）需要的是
+**可达链** `Reaches (c) (c')`，而 `TM.seq` 的搬运引理（`seq_run_append_cfg`）需要的是
 **具体步数** `k`，外加「这 `k` 步里没停机」。
 
 这一层就是那条桥：
@@ -16,7 +16,7 @@ import PvsNP.RenameCycle
 后面全等于它。于是「跑到终点」的步数取最小，就自动保证之前没停机。
 
 有了这条桥，把 `K` 段可达链抬到 `seq` 上就是机械的：
-`seq_run_append` 三段条件（`h1`、`hacc`、`h2`）正好由它供货。
+`seq_run_append_cfg` 三段条件（`h1`、`hacc`、`h2`）正好由它供货。
 
 判据：零报错、无 sorryAx。
 -/

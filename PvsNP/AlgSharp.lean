@@ -13,7 +13,7 @@
   §3  关系定理：
       - `relativizing_implies_algebrizingSharp`（成立）
       - `algebrizing_implies_algebrizingSharp`（成立：软版扔掉一个前提就得到锋利版）
-      - `sharp_implies_algebrizing`（**不成立**，见 §3 注释）+
+      - 「Sharp ⇒ Algebrizing」的无前提版（**不成立**，见 §3 注释）+
         能成立的替代 `algebrizing_of_sharp_of_witness`
   §4  一条**无隐藏前提**的搬运定理：`StableOnAsked` 显式写出来，
       并用 `machineStatement`（机器在 `t` 步后接受）实例化，证明该前提非空。

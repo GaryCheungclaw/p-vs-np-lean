@@ -81,26 +81,26 @@ open Polynomial
 （`Verifier.testLang_mem_OracleNPSlice` / `testLang_mem_OracleNP`）。
 下面是第二部分用得到、但库里**没有**的四条结构事实。 -/
 
-/-- `L_B` **按长度封闭**：`x ∈ L_B` 且 `|z| = |x|` ⇒ `z ∈ L_B`。
-（对角化里「把一个串塞进 `B`，整层 `{0,1}^n` 全进 `L_B`」就靠这条。） -/
+/-- `testLang B` **按长度封闭**：`x ∈ testLang B` 且 `|z| = |x|` ⇒ `z ∈ testLang B`。
+（对角化里「把一个串塞进 `B`，整层 `{0,1}^n` 全进 `testLang B`」就靠这条。） -/
 theorem testLang_length_closed {B : List Bool → Bool} {x : List Bool}
     (hx : x ∈ testLang B) {z : List Bool} (hz : z.length = x.length) : z ∈ testLang B := by
   obtain ⟨y, hy, hBy⟩ := hx
   exact ⟨y, by omega, hBy⟩
 
-/-- **命中即全层**：`B y = true` ⇒ 所有与 `y` 同长的串都在 `L_B` 里。
-这是 BGS 对角化第二步的精确形状（把 `y` 放进 `B` 之后 `1^n` 必须进 `L_B`）。 -/
+/-- **命中即全层**：`B y = true` ⇒ 所有与 `y` 同长的串都在 `testLang B` 里。
+这是 BGS 对角化第二步的精确形状（把 `y` 放进 `B` 之后 `1^n` 必须进 `testLang B`）。 -/
 theorem testLang_all_of_hits {B : List Bool → Bool} {y : List Bool} (hy : B y = true) :
     ∀ z : List Bool, z.length = y.length → z ∈ testLang B :=
   fun _ hz => ⟨y, hz.symm, hy⟩
 
-/-- `L_B` 对 oracle 单调：`B ⊆ B'`（逐点）⇒ `L_B ⊆ L_{B'}`。 -/
+/-- `testLang B` 对 oracle 单调：`B ⊆ B'`（逐点）⇒ `testLang B ⊆ testLang B'`。 -/
 theorem testLang_mono {B B' : List Bool → Bool} (h : ∀ y : List Bool, B y = true → B' y = true) :
     testLang B ⊆ testLang B' := by
   rintro x ⟨y, hy, hBy⟩
   exact ⟨y, hy, h y hBy⟩
 
-/-- 空 oracle ⇒ 空测试语言（对角化的「拒绝分支」：`B` 空时 `L_B` 空）。 -/
+/-- 空 oracle ⇒ 空测试语言（对角化的「拒绝分支」：`B` 空时 `testLang B` 空）。 -/
 theorem testLang_eq_empty_of_all_false {B : List Bool → Bool} (h : ∀ y : List Bool, B y = false) :
     testLang B = ∅ := by
   ext x
@@ -216,7 +216,7 @@ end PvsNP
   `codeQuery_budget_lt_length : S < |w|` ⇒ 内联所需空间被查询长度卡死。
 
 **库里还缺什么（三条，都在机器层）**：
-1. `codeQuery` 的**解码机**（`DecodeTM` / 打印机线 L257–L284 已有一半）；
+1. `codeQuery` 的**解码机**（打印机线 L257–L284 已有一半）；
 2. 一台**有界空间的通用模拟机**：给定「机器代码 + 输入 + 预算 `S`」，用
    `poly(|查询串|)` 空间跑完（要单步前进 + 存档，不能重跑整条轨迹）；
 3. 证书枚举循环 + 峰值空间记账 `n^d + d`（`SpaceInterp.interp_space_le` / `Growth`）。

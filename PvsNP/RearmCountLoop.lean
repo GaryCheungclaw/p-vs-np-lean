@@ -782,7 +782,7 @@ theorem cntTrip_seq_hand (w : ΓH) (g : ΓH) :
 * `cntLoop_round` 把「一圈」写成**两个并列的 `run`**（往返 + 重排），
   `cntLoop_exit` 给收尾。要写成**一台机一口气**跑 `q''` 圈，还差一族
   cntTrip_nh（与 `RearmLoop.rearmerTM_nh` 同形的「沿途不停机」），
-  有了它就能用 `SeqTM.seq_run_append` / `cntRearm_δ_inl` / `cntRearm_δ_back`
+  有了它就能用 `seq_run_append_cfg` / `cntRearm_δ_inl` / `cntRearm_δ_back`
   把 `2q''` 段串成一条 `run`，步数账就是
   `Σ_{i<q''} (2*(|cells|+W+g'+q''-i) + 10 + 2i + 2q' + 10) + (2q''+2q'+9)`。
 * 相位隔离的**实质**不是 δ 的写法，而是两条「半边不动」定理：

@@ -1,0 +1,426 @@
+import PvsNP.StepBridge
+
+/-!
+# E4 · `bridge` 本体：五段串成一台机
+
+`NOTES_E3_BRIDGE.md` §3 的五段接法（本文件按它的物理位置逐格接）：
+`rightBy (W+1)` ▸ `fillW` 写镜像格 ▸ `rightBy (W·|A|+W)` ▸ `rightBy W` ▸
+`fillW` 写新格 ▸ 小写入器（`fillW (k'+3) (s :: o^(k'+1) :: z)`）▸ `leftBy` 回锚点。
+
+入口 = `oneStepOut` 的带子（逐字），出口 = 下一趟 `oneStepIn` 的带子（逐字，`NOTES_E1_SIMLOOP.md` §4 的口径
+`q' = m`、`m' = 新镜像格值`、`A' = A ++ [(a,false)]`、`a' = k`、`v' = k'`）。
+
+**卡点（垫片算术）**：尾部残留段长度变了（`o^(k+1)` → `o^(k'+1)`），新格 `W` 格又写在残留段前面，
+所以必须 `R6 = J ++ R6'` 且 `|J| + k = W + k'` —— 这是显式前提 `hJ`（来源：`PolyLayout` 没有对应引理，
+布局的补齐段只是段长账，不是带形；这里按 E3 §3.4 写成参数，注明是垫片算术）。
+
+判据：零 sorry、零 admit、公理只 `propext` / `Quot.sound` / `Classical.choice`。
+-/
+
+namespace PvsNP
+namespace BridgeFull
+
+open PvsNP Lookup Lookup.CfgCodec
+open PvsNP.StepBridge
+open PvsNP.StepB (oneStep oneStepIn oneStepOut oneStepSteps)
+open PvsNP.Search5Run (seq_round)
+
+set_option autoImplicit false
+set_option maxRecDepth 200000
+set_option maxHeartbeats 4000000
+set_option synthInstance.maxSize 2000
+
+/-! ## 1. 列表手术小引理 -/
+
+theorem take_cons_at (A : List ΓL) (b : ΓL) (r : List ΓL) :
+    (A ++ b :: r).take (A.length + 1) = A ++ [b] := by
+  induction A with
+  | nil => simp
+  | cons x A ih =>
+    simp only [List.length_cons, List.cons_append]
+    rw [show A.length + 1 + 1 = (A.length + 1) + 1 from rfl, List.take_succ_cons, ih]
+
+theorem drop_cons_at (A : List ΓL) (b : ΓL) (r : List ΓL) :
+    (A ++ b :: r).drop (A.length + 1) = r := by
+  induction A with
+  | nil => simp
+  | cons x A ih =>
+    simp only [List.length_cons, List.cons_append]
+    rw [show A.length + 1 + 1 = (A.length + 1) + 1 from rfl, List.drop_succ_cons, ih]
+
+theorem getD_app_cons0 (A : List ΓL) (b : ΓL) (r : List ΓL) :
+    (A ++ b :: r).getD A.length z = b := by
+  induction A with
+  | nil => simp
+  | cons x A ih =>
+    simp only [List.length_cons, List.cons_append]
+    rw [List.getD_cons_succ, ih]
+
+theorem getD_app_self (X Y : List ΓL) (n : ℕ) : (X ++ Y).getD (X.length + n) z = Y.getD n z := by
+  induction X generalizing n with
+  | nil => simp
+  | cons x X ih =>
+    simp only [List.length_cons, List.cons_append]
+    rw [show X.length + 1 + n = (X.length + n) + 1 from by omega, List.getD_cons_succ, ih]
+
+theorem take_app_app (A B r : List ΓL) :
+    (A ++ B ++ r).take (A.length + B.length) = A ++ B := by
+  rw [List.take_append_of_le_length (by rw [List.length_append]),
+    List.take_of_length_le (by rw [List.length_append])]
+
+theorem drop_app_app (A B r : List ΓL) :
+    (A ++ B ++ r).drop (A.length + B.length) = r := by
+  rw [List.drop_append_of_le_length (by rw [List.length_append]),
+    List.drop_eq_nil_of_le (by rw [List.length_append]), List.nil_append]
+
+theorem drop_app_append_self (X Y : List ΓL) : (X ++ Y).drop X.length = Y := by
+  rw [List.drop_append_of_le_length (Nat.le_refl _), List.drop_length, List.nil_append]
+
+theorem take_getD_drop (l : List ΓL) (n : ℕ) (hn : n < l.length) :
+    l.take n ++ l.getD n z :: l.drop (n + 1) = l := by
+  induction l generalizing n with
+  | nil => simp at hn
+  | cons x l ih =>
+    cases n with
+    | zero => rfl
+    | succ n =>
+      simp only [List.take_succ_cons, List.drop_succ_cons, List.getD_cons_succ, List.cons_append]
+      rw [ih n (by simpa using hn)]
+
+theorem encCellW_ne_nil (W v : ℕ) : encCellW W v ≠ [] := by
+  simp [encCellW, List.replicate]
+
+theorem encCellW_tail_cons (W v : ℕ) : encCellW W v = o :: (encCellW W v).tail := by
+  have h : encCellW W v = o :: (List.replicate v o ++ (z :: List.replicate (W - (v + 2)) w)) := by
+    simp only [encCellW, List.replicate_succ, List.cons_append]
+  rw [h]
+  congr 1
+
+theorem encHeadW_tail_cons (W v : ℕ) : encHeadW W v = o :: (encHeadW W v).tail := by
+  have h : encHeadW W v = o :: (List.replicate v o ++ (x :: List.replicate (W - (v + 2)) w)) := by
+    simp only [encHeadW, List.replicate_succ, List.cons_append]
+  rw [h]
+  congr 1
+
+theorem encCellW_cons_app (W v : ℕ) (r : List ΓL) :
+    encCellW W v ++ r = o :: ((encCellW W v).tail ++ r) := by
+  conv_lhs => rw [encCellW_tail_cons W v]
+  rw [List.cons_append]
+
+theorem encHeadW_cons_app (W v : ℕ) (r : List ΓL) :
+    encHeadW W v ++ r = o :: ((encHeadW W v).tail ++ r) := by
+  conv_lhs => rw [encHeadW_tail_cons W v]
+  rw [List.cons_append]
+
+/-- 格区串 + 一格，开头都是 `o`（`bridge` B 段「写完镜像格之后头落在哪儿」用）。 -/
+theorem cells_cell_head (W a : ℕ) (A : List (ℕ × Bool)) (r : List ΓL) :
+    ∃ t, encCellsW W A ++ (encCellW W a ++ r) = o :: t := by
+  cases A with
+  | nil =>
+    exact ⟨(encCellW W a).tail ++ r, by
+      simp [encCellsW, encCellW_cons_app]⟩
+  | cons p A' =>
+    obtain ⟨v, h⟩ := p
+    cases h with
+    | false =>
+      exact ⟨(encCellW W v).tail ++ (encCellsW W A' ++ (encCellW W a ++ r)), by
+        simp [encCellsW, encCellW_cons_app]⟩
+    | true =>
+      exact ⟨(encHeadW W v).tail ++ (encCellsW W A' ++ (encCellW W a ++ r)), by
+        simp [encCellsW, encHeadW_cons_app]⟩
+
+/-! ## 2. 三台机件的「块」版 run 引理
+
+`rightBy` / `fillW` / `leftBy` 的 run 引理换成「跨过一整块 `pre`」的说法，
+`bridge` 每一段都正好是「跨一块 / 写一块」，这样不用在每段里重算 `take`/`drop`。 -/
+
+theorem rightBy_run_block0 (K : ℕ) (i : ℕ) (pre : List ΓL) (rest : List ΓL)
+    (a b : ΓL) (L_A : List ΓL) (hi : i = pre.length + 1) (hq : i ≤ K) :
+    (rightBy K).run i ⟨(0 : Fin (K + 2)), L_A, a, pre ++ (b :: rest)⟩
+      = ⟨⟨i, by omega⟩, (a :: pre).reverse ++ L_A, b, rest⟩ := by
+  subst hi
+  exact rightBy_run_block K pre rest 0 a b L_A (by simpa using hq)
+
+theorem rightBy_run_block (K : ℕ) (pre : List ΓL) (rest : List ΓL) (q : Fin (K + 2))
+    (a b : ΓL) (L_A : List ΓL) (hq : q.val + (pre.length + 1) ≤ K) :
+    (rightBy K).run (pre.length + 1) ⟨q, L_A, a, pre ++ (b :: rest)⟩
+      = ⟨⟨q.val + (pre.length + 1), by omega⟩, (a :: pre).reverse ++ L_A, b, rest⟩ := by
+  induction pre generalizing q a b L_A with
+  | nil =>
+    simp only [List.length_nil, Nat.zero_add, List.nil_append]
+    rw [run_one, rightBy_step K q (by simpa using hq) L_A a b rest]
+    simp
+  | cons y pre ih =>
+    simp only [List.length_cons, List.cons_append] at hq ⊢
+    have hq' : q.val + (pre.length + 1 + 1) ≤ K := hq
+    have hq1 : q.val + 1 ≤ K := by omega
+    have hstep1 : (rightBy K).run (pre.length + 1 + 1) ⟨q, L_A, a, y :: (pre ++ (b :: rest))⟩
+        = (rightBy K).run (pre.length + 1)
+            ((rightBy K).step ⟨q, L_A, a, y :: (pre ++ (b :: rest))⟩) :=
+      run_succ_eq (rightBy K) (pre.length + 1) _
+    rw [hstep1, rightBy_step K q hq1 L_A a y (pre ++ (b :: rest))]
+    rw [ih (q := ⟨q.val + 1, by omega⟩) (a := y) (b := b) (L_A := a :: L_A) (by
+      show q.val + 1 + (pre.length + 1) ≤ K; omega)]
+    simp only [List.reverse_cons, List.cons_append, List.append_assoc, List.nil_append]
+    refine cfg_mk_eq ?_ ?_ rfl rfl
+    · exact Fin.ext (by simp only [Fin.val_mk]; omega)
+    · simp
+
+theorem fillW_run_block0 (W : ℕ) (hW : 0 < W) (c : List ΓL) (hc : c.length = W)
+    (pre : List ΓL) (hpre : pre.length + 1 = W) (b : ΓL) (rest : List ΓL) (L_A : List ΓL)
+    (a : ΓL) :
+    (fillW W c).run W ⟨(0 : Fin (W + 2)), L_A, a, pre ++ (b :: rest)⟩
+      = ⟨⟨W, by omega⟩, c.reverse ++ L_A, b, rest⟩ :=
+  fillW_run W hW c hc pre hpre L_A a b rest
+
+theorem leftBy_not_halted (K : ℕ) (q : Fin (K + 2)) (hq : (q : ℕ) < K)
+    (L : List ΓL) (a : ΓL) (R : List ΓL) : ¬ (leftBy K).halted ⟨q, L, a, R⟩ := by
+  intro h
+  simp only [TM.halted, leftBy] at h
+  rcases h with h | h
+  · have h2 := congrArg Fin.val h; simp only at h2; omega
+  · have h2 := congrArg Fin.val h; simp only at h2; omega
+
+theorem leftBy_delta (K : ℕ) (q : Fin (K + 2)) (hq : (q : ℕ) < K) (a : ΓL) :
+    (leftBy K).δ q a = (⟨q.val + 1, by omega⟩, a, Dir.left) := by
+  simp only [leftBy, dif_pos hq]
+
+theorem leftBy_step (K : ℕ) (q : Fin (K + 2)) (hq : (q : ℕ) < K)
+    (L : List ΓL) (a b : ΓL) (R : List ΓL) :
+    (leftBy K).step ⟨q, b :: L, a, R⟩ = ⟨⟨q.val + 1, by omega⟩, L, b, a :: R⟩ := by
+  simp only [TM.step, if_neg (leftBy_not_halted K q hq (b :: L) a R), leftBy_delta K q hq a,
+    TM.move]
+
+theorem leftBy_run_succ (K : ℕ) (i : ℕ) (q : Fin (K + 2)) (Lg : List ΓL) (a : ΓL)
+    (R : List ΓL) (hq : q.val + (i + 1) ≤ K) (hL : i + 1 ≤ Lg.length) :
+    (leftBy K).run (i + 1) ⟨q, Lg, a, R⟩
+      = ⟨⟨q.val + (i + 1), by omega⟩, Lg.drop (i + 1), Lg.getD i z,
+          (Lg.take i).reverse ++ (a :: R)⟩ := by
+  induction i generalizing q Lg a R with
+  | zero =>
+    cases Lg with
+    | nil => simp at hL
+    | cons b l' =>
+      have h1 : (leftBy K).run (0 + 1) ⟨q, b :: l', a, R⟩
+          = (leftBy K).step ⟨q, b :: l', a, R⟩ := run_one (leftBy K) _
+      rw [h1, leftBy_step K q (by omega) l' a b R]
+      simp
+  | succ i ih =>
+    cases Lg with
+    | nil => simp at hL
+    | cons b l' =>
+      simp only [List.length_cons] at hL ⊢
+      have hll : i + 1 ≤ l'.length := by omega
+      have hstep : (leftBy K).step ⟨q, b :: l', a, R⟩
+          = ⟨⟨q.val + 1, by omega⟩, l', b, a :: R⟩ := leftBy_step K q (by omega) l' a b R
+      have hrun : (leftBy K).run (i + 1 + 1) ⟨q, b :: l', a, R⟩
+          = (leftBy K).run (i + 1) ⟨⟨q.val + 1, by omega⟩, l', b, a :: R⟩ := by
+        rw [show i + 1 + 1 = (i + 1) + 1 from rfl, run_succ_eq, hstep]
+      rw [hrun, ih (q := ⟨q.val + 1, by omega⟩) (Lg := l') (a := b) (R := a :: R)
+        (by show q.val + 1 + (i + 1) ≤ K; omega) hll]
+      refine cfg_mk_eq ?_ ?_ ?_ ?_
+      · exact Fin.ext (by simp only [Fin.val_mk]; omega)
+      · simp only [Fin.val_mk, List.drop_succ_cons]
+      · simp only [Fin.val_mk, List.getD_cons_succ]
+      · simp only [Fin.val_mk, List.take_succ_cons, List.reverse_cons, List.cons_append,
+          List.append_assoc, List.singleton_append, List.nil_append]
+
+/-- **`leftBy` 块版**：左文 = `X'.reverse ++ (x :: Y)` 时，左走 `|X'|+1` 步回到 `x`，
+左文正好剥到 `Y`，右文原样接回 `X'`。 -/
+theorem leftBy_run_block0 (K : ℕ) (i : ℕ) (x : ΓL) (X' Y : List ΓL) (a : ΓL)
+    (R : List ΓL) (hi : i = X'.length + 1) (hq : i ≤ K) :
+    (leftBy K).run i ⟨(0 : Fin (K + 2)), X'.reverse ++ (x :: Y), a, R⟩
+      = ⟨⟨i, by omega⟩, Y, x, X' ++ (a :: R)⟩ := by
+  subst hi
+  exact leftBy_run_block K 0 x X' Y a R (by simpa using hq)
+
+theorem leftBy_run_block (K : ℕ) (q : Fin (K + 2)) (x : ΓL) (X' Y : List ΓL) (a : ΓL)
+    (R : List ΓL) (hq : q.val + (X'.length + 1) ≤ K) :
+    (leftBy K).run (X'.length + 1) ⟨q, X'.reverse ++ (x :: Y), a, R⟩
+      = ⟨⟨q.val + (X'.length + 1), by omega⟩, Y, x, X' ++ (a :: R)⟩ := by
+  rw [leftBy_run_succ K X'.length q (X'.reverse ++ (x :: Y)) a R hq (by simp)]
+  have hdrop : (X'.reverse ++ (x :: Y)).drop (X'.length + 1) = Y := by
+    rw [show X'.length + 1 = X'.reverse.length + 1 from by rw [List.length_reverse], drop_cons_at]
+  have hgetD : (X'.reverse ++ (x :: Y)).getD X'.length z = x := by
+    rw [← List.length_reverse (as := X'), getD_app_cons0]
+  have htake : (X'.reverse ++ (x :: Y)).take X'.length = X'.reverse := by
+    rw [← List.length_reverse (as := X'), List.take_append_of_le_length (Nat.le_refl _),
+      List.take_of_length_le (Nat.le_refl _)]
+  rw [hdrop, hgetD, htake, List.reverse_reverse]
+
+
+/-! ## 3. 带子形状（物理序）与机器 -/
+
+/-- 尾部一元残留段 `s :: o^(k+1) :: z`。 -/
+def tSeg (k : ℕ) : List ΓL := s :: (List.replicate (k + 1) o ++ [z])
+
+/-- 桥入口右文（`oneStepOut` 的右文，逐字）。 -/
+def brInRight (W mb kb a : ℕ) (A : List (ℕ × Bool)) (J : List ΓL) (y : ΓL)
+    (R6s : List ΓL) : List ΓL :=
+  (encCellW W mb).tail ++
+    (s :: (encCellW W mb ++ (encCellsW W A ++ (encCellW W a ++ (encHeadW W kb ++
+      (tSeg kb ++ (J ++ (y :: R6s))))))))
+
+/-- 桥出口右文（下一趟 `oneStepIn` 的右文，逐字；口径 `q'=mb, m'=mn, a'=kb, v'=kn`）。 -/
+def brOutRight (W mb mn kb kn a : ℕ) (A : List (ℕ × Bool)) (y : ΓL)
+    (R6s : List ΓL) : List ΓL :=
+  (encCellW W mb).tail ++
+    (s :: (encCellW W mn ++ (encCellsW W A ++ (encCellW W a ++ (encHeadW W kb ++
+      (encCellW W kn ++ (tSeg kn ++ (y :: R6s))))))))
+
+/-- 回锚点要走的距离（= 前面五段的总步数）。 -/
+def backLen (W nA kn : ℕ) : ℕ := W * nA + 5 * W + kn + 4
+
+/-- 桥的总步数（五段 + 小写入器 + 回锚点 + 5 次 `seq` 交接）。 -/
+def bridgeSteps (W nA kn : ℕ) : ℕ := backLen W nA kn + 5 + backLen W nA kn
+
+abbrev Qbr (W kn nA : ℕ) : Type :=
+  Fin (W + 1 + 2) ⊕ (Fin (W + 2) ⊕ (Fin (W * nA + W + 2) ⊕ (Fin (W + 2) ⊕
+    (Fin (W + 2) ⊕ (Fin (kn + 3 + 2) ⊕ Fin (backLen W nA kn + 2))))))
+
+/-- `bridge`：`rightBy (W+1)` ▸ 写镜像格 ▸ `rightBy (W·|A|+W)` ▸ `rightBy W` ▸
+写新格 ▸ 小写入器 ▸ 回锚点。 -/
+def bridgeTM (W mb mn kb kn nA : ℕ) : TM (Qbr W kn nA) ΓL :=
+  (rightBy (W + 1)).seq ((fillW W (encCellW W mn)).seq ((rightBy (W * nA + W)).seq
+    ((rightBy W).seq ((fillW W (encCellW W kn)).seq
+      ((fillW (kn + 3) (tSeg kn)).seq (leftBy (backLen W nA kn)))))))
+
+/-! ## 4. 六段（A..F）的整趟引理 -/
+
+theorem cells_cell_cons (W a : ℕ) (A : List (ℕ × Bool)) :
+    encCellsW W A ++ encCellW W a = o :: (encCellsW W A ++ encCellW W a).tail := by
+  obtain ⟨t, ht⟩ := cells_cell_head W a A []
+  rw [List.append_nil] at ht
+  rw [ht]
+  rfl
+
+theorem headW_tail_length (W kb : ℕ) (hkb : kb + 2 ≤ W) :
+    (encHeadW W kb).tail.length + 1 = W := by
+  have h1 : encHeadW W kb = o :: (encHeadW W kb).tail := encHeadW_tail_cons W kb
+  have h2 : (encHeadW W kb).length = W := encHeadW_length W kb hkb
+  rw [h1, List.length_cons] at h2
+  omega
+
+/-- **A**：跳过状态格 + `s`，落在镜像格头。 -/
+theorem stageA (W mb kb a : ℕ) (A : List (ℕ × Bool)) (J : List ΓL) (y : ΓL)
+    (R6s : List ΓL) (L : List ΓL) (hmb : mb + 2 ≤ W) :
+    (rightBy (W + 1)).run (W + 1)
+        ⟨(0 : Fin (W + 1 + 2)), s :: L, o, brInRight W mb kb a A J y R6s⟩
+      = ⟨⟨W + 1, by omega⟩, ((encCellW W mb) ++ [s]).reverse ++ (s :: L), o,
+          (encCellW W mb).tail ++ (encCellsW W A ++ (encCellW W a ++ (encHeadW W kb ++
+            (tSeg kb ++ (J ++ (y :: R6s))))))⟩ := by
+  have hlen : ((encCellW W mb).tail ++ [s]).length + 1 = W + 1 := by
+    rw [List.length_append, List.length_singleton]
+    have := encCellW_tail_length W mb hmb
+    omega
+  have hbr : brInRight W mb kb a A J y R6s
+      = ((encCellW W mb).tail ++ [s]) ++ (o :: ((encCellW W mb).tail ++ (encCellsW W A ++
+          (encCellW W a ++ (encHeadW W kb ++ (tSeg kb ++ (J ++ (y :: R6s)))))))) := by
+    rw [show (encCellW W mb) = o :: (encCellW W mb).tail from encCellW_tail_cons W mb]
+    simp only [brInRight, List.tail_cons, List.singleton_append, List.cons_append,
+      List.append_assoc]
+  rw [hbr, rightBy_run_block0 (i := W + 1) (pre := (encCellW W mb).tail ++ [s])
+    (rest := (encCellW W mb).tail ++ (encCellsW W A ++ (encCellW W a ++ (encHeadW W kb ++
+      (tSeg kb ++ (J ++ (y :: R6s))))))) (a := o) (b := o) (L_A := s :: L)
+    hlen (by omega)]
+  refine cfg_mk_eq rfl ?_ rfl rfl
+  rw [← List.cons_append, ← encCellW_tail_cons W mb]
+
+/-- **B**：把镜像格原位写成 `encCellW W mn`。 -/
+theorem stageB (W mb mn : ℕ) (hmb : mb + 2 ≤ W) (hmn : mn + 2 ≤ W)
+    (L_A t : List ΓL) :
+    (fillW W (encCellW W mn)).run W
+        ⟨(0 : Fin (W + 2)), L_A, o, (encCellW W mb).tail ++ (o :: t)⟩
+      = ⟨⟨W, by omega⟩, (encCellW W mn).reverse ++ L_A, o, t⟩ :=
+  fillW_run_block0 W (by omega) _ (encCellW_length W mn hmn) _
+    (encCellW_tail_length W mb hmb) o t L_A o
+
+/-- **C**：跳过 `A` 的格与 `(a,false)` 格，落在头格 `(k,true)` 的第一格符号上。 -/
+theorem stageC (W nA a : ℕ) (A : List (ℕ × Bool)) (b : ΓL) (rest : List ΓL)
+    (L_C : List ΓL) (ha : a + 2 ≤ W) (hA : ∀ p ∈ A, p.1 + 2 ≤ W) (hAn : A.length = nA) :
+    (rightBy (W * nA + W)).run (W * nA + W)
+        ⟨(0 : Fin (W * nA + W + 2)), L_C, o,
+          (encCellsW W A ++ encCellW W a).tail ++ (b :: rest)⟩
+      = ⟨⟨W * nA + W, by omega⟩, (encCellsW W A ++ encCellW W a).reverse ++ L_C, b, rest⟩ := by
+  have hlen : (encCellsW W A ++ encCellW W a).length = W * nA + W := by
+    rw [List.length_append, encCellsW_length W A hA, encCellW_length W a ha, hAn]
+  have hpre : (encCellsW W A ++ encCellW W a).tail.length + 1 = W * nA + W := by
+    rw [List.length_tail]
+    omega
+  rw [rightBy_run_block0 (i := W * nA + W) (pre := (encCellsW W A ++ encCellW W a).tail)
+    (rest := rest) (a := o) (b := b) (L_A := L_C) hpre (by omega)]
+  refine cfg_mk_eq rfl ?_ rfl rfl
+  rw [← cells_cell_cons]
+
+/-- **D**：跳过 `(k,true)` 这一格，落在尾部残留段的 `s` 上。 -/
+theorem stageD (W kb : ℕ) (hkb : kb + 2 ≤ W) (J : List ΓL) (y : ΓL) (R6s : List ΓL)
+    (L_D : List ΓL) :
+    (rightBy W).run W
+        ⟨(0 : Fin (W + 2)), L_D, o,
+          (encHeadW W kb).tail ++ (s :: ((tSeg kb).tail ++ (J ++ (y :: R6s))))⟩
+      = ⟨⟨W, by omega⟩, (encHeadW W kb).reverse ++ L_D, s,
+          (tSeg kb).tail ++ (J ++ (y :: R6s))⟩ := by
+  rw [rightBy_run_block0 (i := W) (pre := (encHeadW W kb).tail)
+    (rest := (tSeg kb).tail ++ (J ++ (y :: R6s))) (a := o) (b := s) (L_A := L_D)
+    (headW_tail_length W kb hkb) (by omega)]
+  refine cfg_mk_eq rfl ?_ rfl rfl
+  rw [← encHeadW_tail_cons W kb]
+
+/-- **E1**：把新格 `encCellW W kn` 原位写在尾部残留段的位置上。 -/
+theorem stageE1 (W kb kn : ℕ) (hW : 1 ≤ W) (J : List ΓL) (y : ΓL) (R6s : List ΓL)
+    (L_E : List ΓL) (hJ : J.length + kb = W + kn) :
+    (fillW W (encCellW W kn)).run W
+        ⟨(0 : Fin (W + 2)), L_E, s, (tSeg kb).tail ++ (J ++ (y :: R6s))⟩
+      = ⟨⟨W, by omega⟩, (encCellW W kn).reverse ++ L_E,
+          ((tSeg kb).tail ++ (J ++ (y :: R6s))).getD (W - 1) z,
+          ((tSeg kb ++ J).drop (W + 1)) ++ (y :: R6s)⟩ := by
+  have hRlen : ((tSeg kb).tail ++ (J ++ (y :: R6s))).length = W + kn + 3 + R6s.length := by
+    simp only [tSeg, List.tail_cons, List.length_append, List.length_replicate,
+      List.length_cons, List.length_nil]
+    omega
+  have hpre : (((tSeg kb).tail ++ (J ++ (y :: R6s))).take (W - 1)).length + 1 = W := by
+    rw [List.length_take]
+    omega
+  rw [← take_getD_drop ((tSeg kb).tail ++ (J ++ (y :: R6s))) (W - 1) (by omega)]
+  rw [fillW_run_block0 W (by omega) (encCellW W kn) (encCellW_length W kn
+      (by omega)) _ hpre _ _ L_E s]
+  refine cfg_mk_eq rfl rfl rfl ?_
+  -- `drop W` 拆成 `(tSeg kb ++ J).drop (W+1) ++ (y :: R6s)`
+  rw [show (tSeg kb).tail ++ (J ++ (y :: R6s)) = (tSeg kb ++ (J ++ (y :: R6s))).tail from by
+    simp only [tSeg, List.tail_cons]]
+  rw [show (tSeg kb ++ (J ++ (y :: R6s))) = (tSeg kb ++ J) ++ (y :: R6s) from by
+    simp only [List.append_assoc]]
+  rw [List.tail_append_of_ne_nil (by simp [tSeg]),
+    show (tSeg kb ++ J).tail = (tSeg kb ++ J).drop 1 from by cases h : tSeg kb ++ J <;> simp_all,
+    List.drop_drop]
+  rw [show 1 + W = W + 1 from by omega, List.drop_append_of_le_length (by
+    simp only [tSeg, List.length_append, List.length_cons, List.length_replicate,
+      List.length_nil]; omega)]
+
+/-- **E2**：小写入器 —— 写 `s :: o^(kn+1) :: z`，头落到 `y`、右文正好剩 `R6s`。 -/
+theorem stageE2 (W kb kn : ℕ) (hW : 1 ≤ W) (J : List ΓL) (y : ΓL) (R6s : List ΓL)
+    (L_E : List ΓL) (hJ : J.length + kb = W + kn) :
+    (fillW (kn + 3) (tSeg kn)).run (kn + 3)
+        ⟨(0 : Fin (kn + 3 + 2)), L_E, ((tSeg kb).tail ++ (J ++ (y :: R6s))).getD (W - 1) z,
+          ((tSeg kb ++ J).drop (W + 1)) ++ (y :: R6s)⟩
+      = ⟨⟨kn + 3, by omega⟩, (tSeg kn).reverse ++ L_E, y, R6s⟩ := by
+  have hZlen : ((tSeg kb ++ J).drop (W + 1)).length = kn + 2 := by
+    rw [List.length_drop]
+    simp only [tSeg, List.length_append, List.length_cons, List.length_replicate,
+      List.length_nil]
+    omega
+  rw [fillW_run_block0 (kn + 3) (by omega) (tSeg kn) (by
+      simp only [tSeg, List.length_cons, List.length_append, List.length_replicate,
+        List.length_nil])
+    ((tSeg kb ++ J).drop (W + 1)) (by rw [hZlen]) y R6s L_E _]
+
+/-- **F**：左走回锚点（`backLen` 步），左文剥回 `s :: L`、头回到 `o`。 -/
+theorem stageF (W nA kb kn : ℕ) (X' : List ΓL) (L : List ΓL) (a : ΓL) (R : List ΓL)
+    (hX : X'.length + 1 = backLen W nA kn) :
+    (leftBy (backLen W nA kn)).run (backLen W nA kn)
+        ⟨(0 : Fin (backLen W nA kn + 2)), X'.reverse ++ (o :: (s :: L)), a, R⟩
+      = ⟨⟨backLen W nA kn, by omega⟩, s :: L, o, X' ++ (a :: R)⟩ :=
+  leftBy_run_block0 (backLen W nA kn) (backLen W nA kn) o X' (s :: L) a R hX (by omega)
+
+end BridgeFull
+end PvsNP

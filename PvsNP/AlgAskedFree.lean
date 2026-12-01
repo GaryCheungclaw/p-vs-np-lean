@@ -10,7 +10,7 @@
   就是白贴的：整条陈述的全部信息在 `¬ AlgebrizingSharp` 上。
 
   `asked_free_pack` 的证明体就是「取任意机器 + 上游的无条件 Asked」（一行）。
-  审计的 `a3_generic_pack` 判断成立。
+  审计报告里那条通用打包判断成立。
 
   ⚠️ 形状说明（与卡片原稿不同；卡片写明「按上游实际参数调」）：
   `Asked` 是**机器相对**的（`AlgebrizingOnAlgAsked M t c S` 里 `S` 与 `M` 分开出现），
@@ -56,7 +56,7 @@ theorem asked_is_free {Q Γ : Type} [DecidableEq Q] (M : OTM Q Γ) (t : ℕ)
     AlgebrizingOnAlgAsked M t c (machineStatement M t c) :=
   machineStatement_algebrizingOnAlgAsked M t c
 
-/-- **通用包装（审计 `a3_generic_pack`）**：只要某个机器命题不 Sharp，
+/-- **通用包装（审计报告里那条通用打包）**：只要某个机器命题不 Sharp，
     整条「`Asked ∧ ¬ Sharp`」就免费得到——`Asked` 半项没有任何输入。
     换句话说：被审计定理的全部信息量 =「存在一个不 Sharp 的机器命题」。 -/
 theorem asked_free_pack {Q Γ : Type} [DecidableEq Q] (M : OTM Q Γ) (t : ℕ)

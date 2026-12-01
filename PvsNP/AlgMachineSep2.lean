@@ -10,7 +10,7 @@
   本文件把机器改成**问一个具体的非空、非立方体编码的点** `wQuery`，
   并让 `algOracleBit` 在该点上的回答是**真**的，于是：
 
-  * `Asked` 的前提真的成立（`wAlg_true`：p = 3, nbits = 2, m = 1，f = 坐标投影）；
+  * `Asked` 的前提真的成立（取 p = 3, nbits = 2, m = 1，f = 坐标投影）；
   * `Sharp` 仍被违反（`hSharp` 的反例换参数 p = 2, nbits = 1, m = 1，
     那里 `wQuery` 长度 4 ≠ 2，`decQuery` 解码失败，`alg f wQuery = false`，
     而自定义 oracle `wOracle` 在 `wQuery` 上答 `true`、在立方体查询上跟常数 `false`

@@ -38,6 +38,7 @@
 -/
 import PvsNP.SliceGapCert
 import PvsNP.SymEncoding
+import PvsNP.UniversalSpaceSim
 
 set_option autoImplicit false
 set_option maxHeartbeats 800000

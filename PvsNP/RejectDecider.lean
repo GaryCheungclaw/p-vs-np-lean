@@ -68,12 +68,12 @@ theorem step_core_eq {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ)
     have hd : d ≠ Dir.left := fun h => hL q a (by rw [hδ]; exact h)
     cases d with
     | stay =>
-      simp [TM.step, if_neg hhalt, if_neg hhalt', hδ, TM.move]
+      simp [TM.step, ite_eq_right hhalt, ite_eq_right hhalt', hδ, TM.move]
     | left => exact absurd rfl hd
     | right =>
       cases r with
-      | nil => simp [TM.step, if_neg hhalt, if_neg hhalt', hδ, TM.move]
-      | cons b r' => simp [TM.step, if_neg hhalt, if_neg hhalt', hδ, TM.move]
+      | nil => simp [TM.step, ite_eq_right hhalt, ite_eq_right hhalt', hδ, TM.move]
+      | cons b r' => simp [TM.step, ite_eq_right hhalt, ite_eq_right hhalt', hδ, TM.move]
 
 /-- **永不左移的机器：`(state, head, right)` 轨迹与起点左侧带子无关。** -/
 theorem run_core_eq {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ)
@@ -278,7 +278,7 @@ theorem step_width_succ {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q �
     (hhalt : ¬ M.halted c) (hdir : (M.δ c.state c.head).2.2 = Dir.right) (hnil : c.right = []) :
     Cfg.width (M.step c) = Cfg.width c + 1 := by
   unfold TM.step
-  rw [if_neg hhalt]
+  rw [ite_eq_right hhalt]
   generalize hδ : M.δ c.state c.head = dd
   obtain ⟨q', ad⟩ := dd
   obtain ⟨a', d⟩ := ad
@@ -310,23 +310,23 @@ theorem Ext_step {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ)
     cases d with
     | stay =>
       refine ⟨?_, ?_, ?_, ?_⟩
-      all_goals simp [TM.step, if_neg hhalt, if_neg hhalt', hδ, hδ', TM.move, hst, hl, ha, hr]
+      all_goals simp [TM.step, ite_eq_right hhalt, ite_eq_right hhalt', hδ, TM.move, hst, hl, ha, hr]
     | left =>
       cases hl' : c.left with
       | nil =>
         refine ⟨?_, ?_, ?_, ?_⟩
-        all_goals simp [TM.step, if_neg hhalt, if_neg hhalt', hδ, hδ', TM.move, hst, hl, ha, hr, hl']
+        all_goals simp [TM.step, ite_eq_right hhalt, ite_eq_right hhalt', hδ, TM.move, hst, hl, ha, hr, hl']
       | cons b l' =>
         refine ⟨?_, ?_, ?_, ?_⟩
-        all_goals simp [TM.step, if_neg hhalt, if_neg hhalt', hδ, hδ', TM.move, hst, hl, ha, hr, hl']
+        all_goals simp [TM.step, ite_eq_right hhalt, ite_eq_right hhalt', hδ, TM.move, hst, hl, ha, hr, hl']
     | right =>
       rcases hok with hne | hne | hhalt'
       · cases hr' : c.right with
         | nil => exact absurd hr' hne
         | cons b r' =>
           refine ⟨?_, ?_, ?_, ?_⟩
-          all_goals simp [TM.step, if_neg hhalt, if_neg hhalt', hδ, hδ', TM.move, hst, hl, ha, hr, hr']
-      · exact absurd hδ (by simpa using hne)
+          all_goals simp [TM.step, ite_eq_right hhalt, ite_eq_right hhalt', hδ, TM.move, hst, hl, ha, hr, hr']
+      · exact absurd rfl hne
       · exact absurd hhalt' hhalt
 
 /-- **影子不变量**：`s ≠ []`，短跑（输入 `s`）在 `T` 步内宽度守恒（`hw`），
@@ -405,7 +405,7 @@ theorem run_ext_shadow {Q : Type} [DecidableEq Q] (M : TM Q (Option Bool))
       · have hrt : rt = (M.run t (EnumLoop.homeAt M.start (b :: (bs ++ e)))).right := by
           rw [hcase]
         rw [hrt, hr, h]
-        simp [EnumLoop.homeAt_cons, PvsNP.Count.pack_append, PvsNP.Count.pack]
+        simp [EnumLoop.homeAt_cons, PvsNP.Count.pack]
 
 /-- **no-go 主定理**：若 `B` 在长度 `m`、`m'` 上都 `InnerOK`，且满足 `hS`，
 则 `OtmAccept j` 对「延长」不变（`s ≠ []`）。 -/

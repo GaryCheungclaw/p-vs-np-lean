@@ -264,7 +264,7 @@ theorem PrGenBlk_eq_PrG (t n : ℕ) (h : Fin (2 ^ t) → BoolFn n) (S : Set (Boo
    `G`/`C` 必须用 `blkLiftGen`/`blkLiftProp`（在 `n` 层退化为原对象，其余层是退化值）。
 3. `hybrid_exists_two`（`NaturalHybrid`）——`δ ≤ |PrUnif T - PrGen h T| ⇒ ∃ j S, δ/2 ≤ |PrUnifBlk S - PrGenBlk h S|`。
    前提：`T : Set (Blocks 1 n)`（**只对 `k = 1` 成立**；一般 `k` 的 Stage 2 在 `NaturalHybrid` 里未完成）。
-   组装时若用 `k ≥ 2`，需先补 `hybrid_exists`（一般 `k`），否则只能走 `k = 1` 的两块情形。
+   组装时若用 `k ≥ 2`，需先补一条一般 `k` 的混合存在性（计划中），否则只能走 `k = 1` 的两块情形。
 
 链条：`PrUnif T = PrU (unifLift T) (1 + n)`（`k=1`）→ `hybrid_exists_two` 给单块优势
 → `PrGenBlk_eq_PrG` 把 `PrGenBlk h S` 换成 `PrG (fun _ => t) (blkLiftGen h) (blkLiftProp S) n`

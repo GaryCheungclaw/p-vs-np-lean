@@ -1,4 +1,5 @@
 .lake/
-*.olean
-build.log
-.lake
+__pycache__/
+*.pyc
+tmp_*.py
+tmp_*.lean

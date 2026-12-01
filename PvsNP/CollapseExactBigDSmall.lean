@@ -686,7 +686,7 @@ theorem big_prints_cons (s : SpaceDecider) (hd : 3 ≤ s.d) (b1 b2 : Bool) (bs :
     rw [big_ostep_g1_nb s codeOracle2 _ ((odoChain s).toTM.inp b2) (odoChain_inp_val_ne s b2) _
       [] (by simp)]
     simp
-  -- `odo` 链跑 `T_odo` 步
+  -- `odo` 链跑固定步数（见 `odoTotalSteps`）
   obtain ⟨l', a', r', hodo⟩ := printer_exact_run s hd (x := b1 :: b2 :: bs) (by simp)
   have hpre : ∀ i < odoTotalSteps s.d (b1 :: b2 :: bs).length + 1 + (codeTail s).length,
       ¬ (odoChain s).halted
