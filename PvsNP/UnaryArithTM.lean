@@ -15,7 +15,7 @@ import Mathlib.Tactic.Linarith
 |---|---|---|---|
 | `addTM` | 4 | 6 | `1^a # 1^b ↦ 1^(a+b)` |
 | `leTM`  | 6 | 6 | `1^a # 1^b`：`a ≤ b` 接受，否则拒绝 |
-| `mulTM` | 8 | 6 | `1^a # 1^b ↦ 1^(a·b)`（重复加法） |
+| `mulTM` | — | 6 | `1^a # 1^b ↦ 1^(a·b)`（**未交付**，见 §4 卡点） |
 
 ## 出口口径（带子内容）
 
@@ -35,8 +35,8 @@ tape c = 空白^pre ++ 1^n ++ 空白^suf
 * `addTM`：**精确** `a + b + 2` 步（线性）。
 * `leTM`：两段一元数配对的单带下界是 `Ω(min(a,b)·(a+b))`（同 `ww` 的下界），
   所以这一台**不可能**线性；本文件给 `≤ 16·(a+1)·(b+1) + 16`（= `O(ab)`）的界。
-* `mulTM`：重复加法，总步数 = 显式递归 `mulSteps a b`，
-  闭式上界 `mulSteps a b ≤ 64·(a+1)·(b+1)·(a·b+1)^2`（如实，见 §4）。
+* `mulTM`：**本轮未交付**。设计（重复加法 + `yy` 输出格 + `bar` 模板占位）与卡点
+  逐条写在 §4；不写占位定理，`mulTM_spec` 不存在。
 
 零 `sorry` / `admit` / 新 `axiom`；公理 ⊆ `{propext, Classical.choice, Quot.sound}`。
 -/
