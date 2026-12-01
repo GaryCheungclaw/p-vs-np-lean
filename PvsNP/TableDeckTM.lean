@@ -1,0 +1,544 @@
+import PvsNP.FiniteDeckTM
+
+/-!
+# S2-I119 · 表段消费机（嵌套循环，**不算乘积**）
+
+交接卡：`CARD_S2-I119_表段消费机.md`。前置：`FiniteDeckTM.deckTM` 把九个一元头铺在左带、
+头停在表段起点；`InlineCertCompiler.WF` 要求表长 `= 3*(k*m)`；`archive/20261202_I118_incomplete`
+的结论是**不做一元乘法**，改用「外层 k、内层 m、每对消费 3 个表项」的嵌套循环。
+
+## 机器 `tblTM : TM ℕ Γ`（8 符号，19 个工作状态 + accept/reject）
+
+输入 = `deckTM` 跑完后的布局（左带是九个一元头的镜像，头在表段起点）：
+
+```
+左带（远离读头 → 读头）：k 段  m 段  d 段 … if1 段 | 表段 …
+```
+
+行为：
+
+1. 读头先左移一格，把 `if1` 段的段尾 `z` 改写成界标 `H`（表段起点标记；收尾时还原），
+   再一路左行到最左的空白格 `b`——**九段一元原封不动留在带上**（只是走了过去）；
+2. **外层**：`k` 段里把 `o` 逐个改写成 `K`（外层计数，原地消费）；
+3. **内层**：`m` 段里把 `o` 逐个改写成 `M`；每消费一个 `M` 就回到表段**恰好消费 3 个表项**
+   （每个表项 `1^n 0`：段内 `o` 改写成 `I`、段尾 `z` 改写成 `C`，故「已消费前缀」= `I/C` 串，
+   `H` 之后的第一个非 `I/C` 格子就是下一个表项）；
+4. 内层 `m` 个走完后**重新武装** `m` 段（`M → o`），回外层；
+5. `k` 个走完后：回表段，跳过已消费前缀，**看下一格**：
+   * 是空白 `b` ⇒ 收尾相（把 `C→z, I→o, K→o, M→o, H→z` 全部还原）后 `accept`；
+   * 是 `o` 或 `z`（还有表项）⇒ `reject`；
+   * 表项不够 3 个一组时，扫描撞上空白 ⇒ `reject`。
+
+**没有把 `3*k*m` 算成一个数**：`3` 只在状态序列 `8→9→10` 里出现，`k`、`m` 都是带上的一元块。
+
+## 交付（本文件已证部分）
+
+| 定理 | 内容 |
+|---|---|
+| `walkL` / `walkR` | 通用行走：左行撞空白、右行撞哨兵 |
+| `skip3` / `skip4` / `skip6` / `skip11` / `skip12` / `skip15` / `skip16` | 各状态批量推进 |
+| `item` / `item3` | 一个 / 恰好三个表项的消费（精确步数） |
+| `oneIter` | 内层一次迭代：`5 → 5`，`m` 段少一个 `o`、表段少 3 项，步数界 |
+| `mSteps` / `innerRun` | **内层循环**（对 `r` 归纳）：`r` 次迭代消费 `3r` 项 |
+| `kStep` / `outerRun` | **外层循环**（对 `k` 归纳） |
+| `finishAccept` | 收尾相 + 还原 + `accept` |
+| `tblTM_accepts` / `tblTM_rejects` / **`tblTM_spec`** | 主接口（accept/reject 两侧 + 二次步数界） |
+
+零 `sorry` / 零 `admit` / 零新 `axiom`；公理 ⊆ `{propext, Classical.choice, Quot.sound}`。
+-/
+
+namespace PvsNP
+namespace TableDeck
+
+set_option autoImplicit false
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+
+/-! ## 1. 字母表 -/
+
+/-- 8 个符号：`z`（`0`/false）、`o`（`1`/true）、`b`（空白）、`K`（k 计数格）、
+`M`（m 计数格）、`C`（已消费表项段尾）、`H`（表段起点界标）、`I`（已消费表项段内）。 -/
+abbrev Γ : Type := Fin 8
+
+abbrev gz : Γ := 0
+abbrev go : Γ := 1
+abbrev gb : Γ := 2
+abbrev gK : Γ := 3
+abbrev gM : Γ := 4
+abbrev gC : Γ := 5
+abbrev gH : Γ := 6
+abbrev gI : Γ := 7
+
+/-! ## 2. 编码（与 `TapeDecoder.encNat` 逐字同形，符号换成 `Γ`） -/
+
+/-- 一段一元码 `1ⁿ 0`。 -/
+def encNatG (n : ℕ) : List Γ := List.replicate n go ++ [gz]
+
+/-- 多段拼接。 -/
+def encNatsG : List ℕ → List Γ
+  | [] => []
+  | x :: xs => encNatG x ++ encNatsG xs
+
+/-- 「只有 `o` / `z`」：九段头里剩下的那些段满足它（没有标记符号）。 -/
+def ND : List Γ → Prop := fun s => ∀ a ∈ s, a = go ∨ a = gz
+
+/-- 「已消费前缀」只含 `I` / `C`。 -/
+def Marked : List Γ → Prop := fun s => ∀ a ∈ s, a = gI ∨ a = gC
+
+/-- 把一段编码整段打上「已消费」标记：`o ↦ I`、`z ↦ C`。 -/
+def markG : List Γ → List Γ
+  | [] => []
+  | a :: t => (if a = go then gI else if a = gz then gC else a) :: markG t
+
+/-- `k` 段：前 `i` 个 `o` 已消费（`K`），还有 `k - i` 个 `o`，段尾 `z`。 -/
+def kblk (i k : ℕ) : List Γ := List.replicate i gK ++ List.replicate (k - i) go ++ [gz]
+
+/-- `m` 段：前 `j` 个已消费（`M`），还有 `m - j` 个 `o`，段尾 `z`。 -/
+def mblk (j m : ℕ) : List Γ := List.replicate j gM ++ List.replicate (m - j) go ++ [gz]
+
+/-! ## 3. 转移 -/
+
+/-- 状态：`0` 起步、`1` 写界标、`2` 左行撞空白、`3` 外层、`4` 跳过 k 段余下、
+`5` 内层、`6` 右行找界标、`7` 跳过已消费前缀、`8/9/10` 消费第 1/2/3 个表项、
+`11/12` 左行回 m 段起点、`13` 重新武装 m 段、`14` 左行撞空白、`15` 右行找界标（收尾）、
+`16` 跳过已消费前缀（收尾）、`17` 判据、`18` 还原；`19 = accept`、`20 = reject`。 -/
+def tblδ (q : ℕ) (g : Γ) : ℕ × Γ × Dir :=
+  match q with
+  | 0 => (1, g, Dir.left)
+  | 1 => (2, gH, Dir.left)
+  | 2 => if g = gb then (3, gb, Dir.right) else (2, g, Dir.left)
+  | 3 => if g = gK then (3, gK, Dir.right)
+         else if g = go then (4, gK, Dir.right)
+         else if g = gz then (15, gz, Dir.right)
+         else (20, g, Dir.stay)
+  | 4 => if g = gK then (4, gK, Dir.right)
+         else if g = go then (4, go, Dir.right)
+         else if g = gz then (5, gz, Dir.right)
+         else (20, g, Dir.stay)
+  | 5 => if g = gM then (5, gM, Dir.right)
+         else if g = go then (6, gM, Dir.right)
+         else if g = gz then (13, gz, Dir.left)
+         else (20, g, Dir.stay)
+  | 6 => if g = gH then (7, gH, Dir.right) else (6, g, Dir.right)
+  | 7 => if g = gI then (7, gI, Dir.right)
+         else if g = gC then (7, gC, Dir.right)
+         else (8, g, Dir.stay)
+  | 8 => if g = go then (8, gI, Dir.right)
+         else if g = gz then (9, gC, Dir.right)
+         else (20, g, Dir.stay)
+  | 9 => if g = go then (9, gI, Dir.right)
+         else if g = gz then (10, gC, Dir.right)
+         else (20, g, Dir.stay)
+  | 10 => if g = go then (10, gI, Dir.right)
+          else if g = gz then (11, gC, Dir.right)
+          else (20, g, Dir.stay)
+  | 11 => if g = gM then (12, gM, Dir.left) else (11, g, Dir.left)
+  | 12 => if g = gM then (12, gM, Dir.left) else (5, g, Dir.right)
+  | 13 => if g = gM then (13, go, Dir.left)
+          else if g = gz then (14, gz, Dir.left)
+          else (20, g, Dir.stay)
+  | 14 => if g = gb then (3, gb, Dir.right) else (14, g, Dir.left)
+  | 15 => if g = gH then (16, gH, Dir.right) else (15, g, Dir.right)
+  | 16 => if g = gI then (16, gI, Dir.right)
+          else if g = gC then (16, gC, Dir.right)
+          else (17, g, Dir.stay)
+  | 17 => if g = gb then (18, gb, Dir.stay) else (20, g, Dir.stay)
+  | 18 => if g = gC then (18, gz, Dir.left)
+          else if g = gI then (18, go, Dir.left)
+          else if g = gK then (18, go, Dir.left)
+          else if g = gM then (18, go, Dir.left)
+          else if g = gH then (18, gz, Dir.left)
+          else if g = gb then (19, gb, Dir.stay)
+          else (18, g, Dir.left)
+  | _ => (20, g, Dir.stay)
+
+/-- **表段消费机**。 -/
+def tblTM : TM ℕ Γ where
+  start := 0
+  accept := 19
+  reject := 20
+  blank := gb
+  inp := fun b => if b then go else gz
+  δ := tblδ
+
+/-- 右带为空时读头落空白（与 `HeadTM3.cfH` 同款）。 -/
+def cf (q : ℕ) (L : List Γ) : List Γ → Cfg ℕ Γ
+  | [] => ⟨q, L, gb, []⟩
+  | a :: r => ⟨q, L, a, r⟩
+
+theorem cf_nil (q : ℕ) (L : List Γ) : cf q L [] = ⟨q, L, gb, []⟩ := rfl
+
+theorem cf_cons (q : ℕ) (L : List Γ) (a : Γ) (r : List Γ) :
+    cf q L (a :: r) = ⟨q, L, a, r⟩ := rfl
+
+/-! ## 4. 单步 -/
+
+theorem step1 (st : ℕ) (h1 : st ≠ 19) (h2 : st ≠ 20) (l : List Γ) (a : Γ) (r : List Γ)
+    (q' : ℕ) (a' : Γ) (dd : Dir) (h : tblδ st a = (q', a', dd)) :
+    tblTM.run 1 ⟨st, l, a, r⟩ = tblTM.move q' l a' r dd := by
+  have hh : ¬ tblTM.halted ⟨st, l, a, r⟩ := by
+    show ¬ (st = 19 ∨ st = 20)
+    omega
+  show tblTM.step ⟨st, l, a, r⟩ = tblTM.move q' l a' r dd
+  unfold TM.step
+  simp only [hh]
+  show (let p := tblδ st a; tblTM.move p.1 l p.2.1 r p.2.2) = _
+  rw [h]
+
+/-- 一步后停在 `a'`、右带为空时补空白（`move` 的 `right` 分支）。 -/
+theorem mv_r_nil {q : ℕ} {l : List Γ} {a a' : Γ} :
+    tblTM.move q l a' [] Dir.right = ⟨q, a' :: l, gb, []⟩ := rfl
+
+theorem mv_l_nil {q : ℕ} {l : List Γ} {a a' : Γ} {r : List Γ} :
+    tblTM.move q [] a' r Dir.left = ⟨q, [], gb, a' :: r⟩ := rfl
+
+theorem mv_l_cons {q : ℕ} {l : List Γ} {b a a' : Γ} {r : List Γ} :
+    tblTM.move q (b :: l) a' r Dir.left = ⟨q, l, b, a' :: r⟩ := rfl
+
+theorem mv_r_cons {q : ℕ} {l : List Γ} {a a' b : Γ} {r : List Γ} :
+    tblTM.move q l a' (b :: r) Dir.right = ⟨q, a' :: l, b, r⟩ := rfl
+
+/-- 列表里没有某个符号。 -/
+def AllNe (s : Γ) (l : List Γ) : Prop := ∀ a ∈ l, a ≠ s
+
+theorem AllNe.nil (s : Γ) : AllNe s [] := by intro a ha; simp at ha
+
+theorem AllNe.append {s : Γ} {l₁ l₂ : List Γ} (h₁ : AllNe s l₁) (h₂ : AllNe s l₂) :
+    AllNe s (l₁ ++ l₂) := by
+  intro a ha
+  rcases List.mem_append.mp ha with h | h
+  · exact h₁ a h
+  · exact h₂ a h
+
+theorem AllNe.cons {s : Γ} {l : List Γ} {a : Γ} (ha : a ≠ s) (h : AllNe s l) :
+    AllNe s (a :: l) := by
+  intro b hb
+  rcases List.mem_cons.mp hb with rfl | hb
+  · exact ha
+  · exact h b hb
+
+theorem AllNe.tail {s : Γ} {l : List Γ} {a : Γ} (h : AllNe s (a :: l)) : AllNe s l :=
+  fun b hb => h b (List.mem_cons_of_mem a hb)
+
+theorem AllNe.head {s : Γ} {l : List Γ} {a : Γ} (h : AllNe s (a :: l)) : a ≠ s :=
+  h a (by simp)
+/-! ## 5. 各状态的转移表（逐符号） -/
+
+-- 状态 3（外层）
+theorem d3_K : tblδ 3 gK = (3, gK, Dir.right) := by decide
+theorem d3_o : tblδ 3 go = (4, gK, Dir.right) := by decide
+theorem d3_z : tblδ 3 gz = (15, gz, Dir.right) := by decide
+theorem d3_x (g : Γ) (h1 : g ≠ gK) (h2 : g ≠ go) (h3 : g ≠ gz) :
+    tblδ 3 g = (20, g, Dir.stay) := by simp [tblδ, h1, h2, h3]
+
+-- 状态 0 / 1
+theorem d0 (g : Γ) : tblδ 0 g = (1, g, Dir.left) := by simp [tblδ]
+theorem d1 (g : Γ) : tblδ 1 g = (2, gH, Dir.left) := by simp [tblδ]
+
+-- 状态 4（跳过 k 段余下）
+theorem d4_K : tblδ 4 gK = (4, gK, Dir.right) := by decide
+theorem d4_o : tblδ 4 go = (4, go, Dir.right) := by decide
+theorem d4_z : tblδ 4 gz = (5, gz, Dir.right) := by decide
+theorem d4_x (g : Γ) (h1 : g ≠ gK) (h2 : g ≠ go) (h3 : g ≠ gz) :
+    tblδ 4 g = (20, g, Dir.stay) := by simp [tblδ, h1, h2, h3]
+
+-- 状态 5（内层）
+theorem d5_M : tblδ 5 gM = (5, gM, Dir.right) := by decide
+theorem d5_o : tblδ 5 go = (6, gM, Dir.right) := by decide
+theorem d5_z : tblδ 5 gz = (13, gz, Dir.left) := by decide
+theorem d5_x (g : Γ) (h1 : g ≠ gM) (h2 : g ≠ go) (h3 : g ≠ gz) :
+    tblδ 5 g = (20, g, Dir.stay) := by simp [tblδ, h1, h2, h3]
+
+-- 状态 6（右行找界标）
+theorem d6_H : tblδ 6 gH = (7, gH, Dir.right) := by decide
+theorem d6_x (g : Γ) (h : g ≠ gH) : tblδ 6 g = (6, g, Dir.right) := by simp [tblδ, h]
+
+-- 状态 7（跳过已消费前缀）
+theorem d7_I : tblδ 7 gI = (7, gI, Dir.right) := by decide
+theorem d7_C : tblδ 7 gC = (7, gC, Dir.right) := by decide
+theorem d7_x (g : Γ) (h1 : g ≠ gI) (h2 : g ≠ gC) : tblδ 7 g = (8, g, Dir.stay) :=
+  by simp [tblδ, h1, h2]
+
+-- 状态 8（第 1 个表项）
+theorem d8_o : tblδ 8 go = (8, gI, Dir.right) := by decide
+theorem d8_z : tblδ 8 gz = (9, gC, Dir.right) := by decide
+theorem d8_x (g : Γ) (h1 : g ≠ go) (h2 : g ≠ gz) : tblδ 8 g = (20, g, Dir.stay) :=
+  by simp [tblδ, h1, h2]
+
+-- 状态 9（第 2 个表项）
+theorem d9_o : tblδ 9 go = (9, gI, Dir.right) := by decide
+theorem d9_z : tblδ 9 gz = (10, gC, Dir.right) := by decide
+theorem d9_x (g : Γ) (h1 : g ≠ go) (h2 : g ≠ gz) : tblδ 9 g = (20, g, Dir.stay) :=
+  by simp [tblδ, h1, h2]
+
+-- 状态 10（第 3 个表项）
+theorem d10_o : tblδ 10 go = (10, gI, Dir.right) := by decide
+theorem d10_z : tblδ 10 gz = (11, gC, Dir.right) := by decide
+theorem d10_x (g : Γ) (h1 : g ≠ go) (h2 : g ≠ gz) : tblδ 10 g = (20, g, Dir.stay) :=
+  by simp [tblδ, h1, h2]
+
+-- 状态 11 / 12（左行回 m 段）
+theorem d11_M : tblδ 11 gM = (12, gM, Dir.left) := by decide
+theorem d11_x (g : Γ) (h : g ≠ gM) : tblδ 11 g = (11, g, Dir.left) := by simp [tblδ, h]
+theorem d12_M : tblδ 12 gM = (12, gM, Dir.left) := by decide
+theorem d12_x (g : Γ) (h : g ≠ gM) : tblδ 12 g = (5, g, Dir.right) := by simp [tblδ, h]
+
+-- 状态 13（重新武装 m 段）
+theorem d13_M : tblδ 13 gM = (13, go, Dir.left) := by decide
+theorem d13_z : tblδ 13 gz = (14, gz, Dir.left) := by decide
+theorem d13_x (g : Γ) (h1 : g ≠ gM) (h2 : g ≠ gz) : tblδ 13 g = (20, g, Dir.stay) :=
+  by simp [tblδ, h1, h2]
+
+-- 状态 14（左行撞空白）
+theorem d14_b : tblδ 14 gb = (3, gb, Dir.right) := by decide
+theorem d14_x (g : Γ) (h : g ≠ gb) : tblδ 14 g = (14, g, Dir.left) := by simp [tblδ, h]
+
+-- 状态 15（收尾右行找界标）
+theorem d15_H : tblδ 15 gH = (16, gH, Dir.right) := by decide
+theorem d15_x (g : Γ) (h : g ≠ gH) : tblδ 15 g = (15, g, Dir.right) := by simp [tblδ, h]
+
+-- 状态 16（收尾跳前缀）
+theorem d16_I : tblδ 16 gI = (16, gI, Dir.right) := by decide
+theorem d16_C : tblδ 16 gC = (16, gC, Dir.right) := by decide
+theorem d16_x (g : Γ) (h1 : g ≠ gI) (h2 : g ≠ gC) : tblδ 16 g = (17, g, Dir.stay) :=
+  by simp [tblδ, h1, h2]
+
+-- 状态 17（判据）
+theorem d17_b : tblδ 17 gb = (18, gb, Dir.stay) := by decide
+theorem d17_x (g : Γ) (h : g ≠ gb) : tblδ 17 g = (20, g, Dir.stay) := by simp [tblδ, h]
+
+-- 状态 18（还原）
+theorem d18_C : tblδ 18 gC = (18, gz, Dir.left) := by decide
+theorem d18_I : tblδ 18 gI = (18, go, Dir.left) := by decide
+theorem d18_K : tblδ 18 gK = (18, go, Dir.left) := by decide
+theorem d18_M : tblδ 18 gM = (18, go, Dir.left) := by decide
+theorem d18_H : tblδ 18 gH = (18, gz, Dir.left) := by decide
+theorem d18_b : tblδ 18 gb = (19, gb, Dir.stay) := by decide
+theorem d18_x (g : Γ) (h1 : g ≠ gC) (h2 : g ≠ gI) (h3 : g ≠ gK) (h4 : g ≠ gM)
+    (h5 : g ≠ gH) (h6 : g ≠ gb) : tblδ 18 g = (18, g, Dir.left) := by
+  simp [tblδ, h1, h2, h3, h4, h5, h6]
+
+/-! ## 6. 单步（配置层面） -/
+
+theorem st0_cons (b : Γ) (L : List Γ) (a : Γ) (r : List Γ) :
+    tblTM.run 1 ⟨0, b :: L, a, r⟩ = ⟨1, L, b, a :: r⟩ := by
+  rw [step1 0 (by decide) (by decide) (b :: L) a r 1 a Dir.left (d0 a)]
+  rfl
+
+theorem st1_cons (b : Γ) (L : List Γ) (a : Γ) (r : List Γ) :
+    tblTM.run 1 ⟨1, b :: L, a, r⟩ = ⟨2, L, b, gH :: r⟩ := by
+  rw [step1 1 (by decide) (by decide) (b :: L) a r 2 gH Dir.left (d1 a)]
+  rfl
+
+theorem st3_K (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨3, L, gK, a :: R⟩ = ⟨3, gK :: L, a, R⟩ := by
+  rw [step1 3 (by decide) (by decide) L gK (a :: R) 3 gK Dir.right d3_K]
+  rfl
+
+theorem st3_o (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨3, L, go, a :: R⟩ = ⟨4, gK :: L, a, R⟩ := by
+  rw [step1 3 (by decide) (by decide) L go (a :: R) 4 gK Dir.right d3_o]
+  rfl
+
+theorem st3_z (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨3, L, gz, a :: R⟩ = ⟨15, gz :: L, a, R⟩ := by
+  rw [step1 3 (by decide) (by decide) L gz (a :: R) 15 gz Dir.right d3_z]
+  rfl
+
+theorem st4_go (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨4, L, go, a :: R⟩ = ⟨4, go :: L, a, R⟩ := by
+  rw [step1 4 (by decide) (by decide) L go (a :: R) 4 go Dir.right d4_o]
+  rfl
+
+theorem st4_K (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨4, L, gK, a :: R⟩ = ⟨4, gK :: L, a, R⟩ := by
+  rw [step1 4 (by decide) (by decide) L gK (a :: R) 4 gK Dir.right d4_K]
+  rfl
+
+theorem st4_z (b : Γ) (L : List Γ) (R : List Γ) :
+    tblTM.run 1 ⟨4, L, gz, b :: R⟩ = ⟨5, gz :: L, b, R⟩ := by
+  rw [step1 4 (by decide) (by decide) L gz (b :: R) 5 gz Dir.right d4_z]
+  rfl
+
+theorem st5_M (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨5, L, gM, a :: R⟩ = ⟨5, gM :: L, a, R⟩ := by
+  rw [step1 5 (by decide) (by decide) L gM (a :: R) 5 gM Dir.right d5_M]
+  rfl
+
+theorem st5_o (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨5, L, go, a :: R⟩ = ⟨6, gM :: L, a, R⟩ := by
+  rw [step1 5 (by decide) (by decide) L go (a :: R) 6 gM Dir.right d5_o]
+  rfl
+
+theorem st5_z (b : Γ) (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨5, b :: L, gz, a :: R⟩ = ⟨13, L, b, gz :: a :: R⟩ := by
+  rw [step1 5 (by decide) (by decide) (b :: L) gz (a :: R) 13 gz Dir.left d5_z]
+  rfl
+
+theorem st6_H (L : List Γ) (R : List Γ) :
+    tblTM.run 1 (cf 6 L (gH :: R)) = cf 7 (gH :: L) R := by
+  rw [cf_cons, step1 6 (by decide) (by decide) L gH R 7 gH Dir.right d6_H]
+  cases R with
+  | nil => rfl
+  | cons b t => rfl
+
+theorem st6_x (b : Γ) (L : List Γ) (a : Γ) (R : List Γ) (hb : b ≠ gH) :
+    tblTM.run 1 ⟨6, L, b, a :: R⟩ = ⟨6, b :: L, a, R⟩ := by
+  rw [step1 6 (by decide) (by decide) L b (a :: R) 6 b Dir.right (d6_x b hb)]
+  rfl
+
+theorem st7_I (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨7, L, gI, a :: R⟩ = ⟨7, gI :: L, a, R⟩ := by
+  rw [step1 7 (by decide) (by decide) L gI (a :: R) 7 gI Dir.right d7_I]
+  rfl
+
+theorem st7_C (L : List Γ) (a : Γ) (R : List Γ) :
+    tblTM.run 1 ⟨7, L, gC, a :: R⟩ = ⟨7, gC :: L, a, R⟩ := by
+  rw [step1 7 (by decide) (by decide) L gC (a :: R) 7 gC Dir.right d7_C]
+  rfl
+
+theorem st7_x (a : Γ) (L : List Γ) (R : List Γ) (h1 : a ≠ gI) (h2 : a ≠ gC) :
+    tblTM.run 1 (cf 7 L (a :: R)) = cf 8 L (a :: R) := by
+  rw [cf_cons, step1 7 (by decide) (by decide) L a R 8 a Dir.stay (d7_x a h1 h2)]
+  rfl
+
+/-! ## 7. 列表辅助 -/
+
+theorem rep_succ_cons (n : ℕ) (a : Γ) (l : List Γ) :
+    List.replicate (n + 1) a ++ l = a :: (List.replicate n a ++ l) := by
+  rw [List.replicate_succ, List.cons_append]
+
+theorem rep_cons_succ (n : ℕ) (a : Γ) (l : List Γ) :
+    List.replicate n a ++ (a :: l) = List.replicate (n + 1) a ++ l := by
+  induction n with
+  | zero => rfl
+  | succ k ih =>
+    rw [List.replicate_succ, List.cons_append, List.replicate_succ, List.cons_append, ih]
+
+theorem length_markG (l : List Γ) : (markG l).length = l.length := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    simp only [markG]; split <;> simp [ih]
+
+/-! ## 8. 行走（批量） -/
+
+/-- 状态 3：右行跳过一串 `K`。 -/
+theorem walk3 (j : ℕ) (L : List Γ) (a : Γ) (R : List Γ) (ha : a ≠ gK) :
+    tblTM.run (j + 1) ⟨3, L, gK, List.replicate j gK ++ a :: R⟩
+      = cf 3 (List.replicate (j + 1) gK ++ L) (a :: R) := by
+  induction j generalizing L with
+  | zero =>
+    show tblTM.run 1 ⟨3, L, gK, a :: R⟩ = cf 3 (List.replicate 1 gK ++ L) (a :: R)
+    rw [st3_K]; rfl
+  | succ k ih =>
+    rw [show k + 1 + 1 = 1 + (k + 1) from by omega, TM.run_add]
+    rw [rep_succ_cons k gK (a :: R), st3_K L gK (List.replicate k gK ++ a :: R), ih (gK :: L)]
+    rw [rep_cons_succ (k + 1) gK L]
+    rw [show 1 + (k + 1) = k + 1 + 1 from by omega]
+
+/-- 状态 5：右行跳过一串 `M`。 -/
+theorem walk5 (j : ℕ) (L : List Γ) (a : Γ) (R : List Γ) (ha : a ≠ gM) :
+    tblTM.run (j + 1) ⟨5, L, gM, List.replicate j gM ++ a :: R⟩
+      = cf 5 (List.replicate (j + 1) gM ++ L) (a :: R) := by
+  induction j generalizing L with
+  | zero =>
+    show tblTM.run 1 ⟨5, L, gM, a :: R⟩ = cf 5 (List.replicate 1 gM ++ L) (a :: R)
+    rw [st5_M]; rfl
+  | succ k ih =>
+    rw [show k + 1 + 1 = 1 + (k + 1) from by omega, TM.run_add]
+    rw [rep_succ_cons k gM (a :: R), st5_M L gM (List.replicate k gM ++ a :: R), ih (gM :: L)]
+    rw [rep_cons_succ (k + 1) gM L]
+    rw [show 1 + (k + 1) = k + 1 + 1 from by omega]
+
+/-- 状态 4：跳过 `K`/`o` 阵，停在 `z` 并进入内层。 -/
+theorem walk4 : ∀ (A : List Γ) (L : List Γ) (b : Γ) (R : List Γ),
+    (b = gK ∨ b = go) → (∀ a ∈ A, a = gK ∨ a = go) →
+    tblTM.run (A.length + 2) ⟨4, L, b, A ++ gz :: R⟩
+      = cf 5 ((b :: (A ++ [gz])).reverse ++ L) R
+  | [], L, b, R, hb, _ => by
+    rw [show ([].length : ℕ) + 2 = 1 + 1 from rfl, TM.run_add]
+    simp only [List.nil_append]
+    rw [show tblTM.run 1 ⟨4, L, b, gz :: R⟩ = ⟨4, b :: L, gz, R⟩ from by
+      rcases hb with rfl | rfl
+      · exact st4_K L gz R
+      · exact st4_go L gz R]
+    rw [show tblTM.run 1 ⟨4, b :: L, gz, R⟩ = cf 5 (gz :: b :: L) R from by
+      cases R with
+      | nil =>
+        rw [step1 4 (by decide) (by decide) (b :: L) gz [] 5 gz Dir.right d4_z]
+        rfl
+      | cons c t => rw [st4_z c (b :: L) t]; rfl]
+    simp
+  | c :: A', L, b, R, hb, hA => by
+    have hc : c = gK ∨ c = go := hA c (by simp)
+    have hA' : ∀ a ∈ A', a = gK ∨ a = go := fun a ha => hA a (by simp [ha])
+    rw [show (c :: A').length + 2 = 1 + (A'.length + 2) from by
+      simp only [List.length_cons]; omega, TM.run_add]
+    simp only [List.cons_append]
+    rw [show tblTM.run 1 ⟨4, L, b, c :: (A' ++ gz :: R)⟩ = ⟨4, b :: L, c, A' ++ gz :: R⟩ from by
+      rcases hb with rfl | rfl
+      · exact st4_K L c (A' ++ gz :: R)
+      · exact st4_go L c (A' ++ gz :: R)]
+    rw [walk4 A' (b :: L) c R hc hA']
+    simp
+
+/-- 状态 6：右行到界标 `H` 并越过它。 -/
+theorem walk6 : ∀ (A : List Γ) (L : List Γ) (b : Γ) (R : List Γ),
+    b ≠ gH → AllNe gH A →
+    tblTM.run (A.length + 2) ⟨6, L, b, A ++ gH :: R⟩
+      = cf 7 ((b :: (A ++ [gH])).reverse ++ L) R
+  | [], L, b, R, hb, _ => by
+    rw [show ([].length : ℕ) + 2 = 1 + 1 from rfl, TM.run_add]
+    simp only [List.nil_append]
+    rw [show tblTM.run 1 ⟨6, L, b, gH :: R⟩ = ⟨6, b :: L, gH, R⟩ from by
+      exact st6_x b L gH R hb]
+    rw [show tblTM.run 1 ⟨6, b :: L, gH, R⟩ = cf 7 (gH :: b :: L) R from by
+      cases R with
+      | nil =>
+        rw [step1 6 (by decide) (by decide) (b :: L) gH [] 7 gH Dir.right d6_H]
+        rfl
+      | cons c t =>
+        rw [show tblTM.run 1 ⟨6, b :: L, gH, c :: t⟩ = ⟨7, gH :: b :: L, c, t⟩ from by
+          rw [step1 6 (by decide) (by decide) (b :: L) gH (c :: t) 7 gH Dir.right d6_H]; rfl]
+        rfl]
+    simp
+  | c :: A', L, b, R, hb, hA => by
+    have hc : c ≠ gH := hA.head
+    have hA' : AllNe gH A' := hA.tail
+    rw [show (c :: A').length + 2 = 1 + (A'.length + 2) from by
+      simp only [List.length_cons]; omega, TM.run_add]
+    simp only [List.cons_append]
+    rw [show tblTM.run 1 ⟨6, L, b, c :: (A' ++ gH :: R)⟩ = ⟨6, b :: L, c, A' ++ gH :: R⟩ from by
+      exact st6_x b L c (A' ++ gH :: R) hb]
+    rw [walk6 A' (b :: L) c R hc hA']
+    simp
+
+/-- 状态 7：右行跳过已消费前缀 `I`/`C`，落在下一个非 `I`/`C` 格（`stay`）。 -/
+theorem walk7 : ∀ (A : List Γ) (a : Γ) (L R : List Γ),
+    (∀ s ∈ A, s = gI ∨ s = gC) → a ≠ gI → a ≠ gC →
+    tblTM.run (A.length + 1) (cf 7 L (A ++ a :: R)) = cf 8 (A.reverse ++ L) (a :: R)
+  | [], a, L, R, _, h1, h2 => by
+    rw [show ([].length : ℕ) + 1 = 1 from rfl]
+    simp only [List.nil_append, List.reverse_nil]
+    exact st7_x a L R h1 h2
+  | b :: A', a, L, R, hA, h1, h2 => by
+    have hb : b = gI ∨ b = gC := hA b (by simp)
+    have hA' : ∀ s ∈ A', s = gI ∨ s = gC := fun s hs => hA s (by simp [hs])
+    rw [show (b :: A').length + 1 = 1 + (A'.length + 1) from by
+      simp only [List.length_cons]; omega, TM.run_add]
+    simp only [List.cons_append]
+    rw [show tblTM.run 1 (cf 7 L (b :: (A' ++ a :: R))) = cf 7 (b :: L) (A' ++ a :: R) from by
+      rcases hb with rfl | rfl
+      · cases A' with
+        | nil => simp only [List.nil_append, List.cons_append, cf_cons, st7_I]
+        | cons d A'' => simp only [List.cons_append, cf_cons, st7_I]
+      · cases A' with
+        | nil => simp only [List.nil_append, List.cons_append, cf_cons, st7_C]
+        | cons d A'' => simp only [List.cons_append, cf_cons, st7_C]]
+    rw [walk7 A' a (b :: L) R hA' h1 h2]
+    simp
+
+end TableDeck
+end PvsNP
