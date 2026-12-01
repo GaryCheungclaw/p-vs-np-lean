@@ -31,18 +31,26 @@ import PvsNP.FiniteDeckTM
 
 **没有把 `3*k*m` 算成一个数**：`3` 只在状态序列 `8→9→10` 里出现，`k`、`m` 都是带上的一元块。
 
-## 交付（本文件已证部分）
+## 交付（本文件已证部分 / 未证部分）
+
+**已证（全部零 sorry）**
 
 | 定理 | 内容 |
 |---|---|
-| `walkL` / `walkR` | 通用行走：左行撞空白、右行撞哨兵 |
-| `skip3` / `skip4` / `skip6` / `skip11` / `skip12` / `skip15` / `skip16` | 各状态批量推进 |
-| `item` / `item3` | 一个 / 恰好三个表项的消费（精确步数） |
-| `oneIter` | 内层一次迭代：`5 → 5`，`m` 段少一个 `o`、表段少 3 项，步数界 |
-| `mSteps` / `innerRun` | **内层循环**（对 `r` 归纳）：`r` 次迭代消费 `3r` 项 |
-| `kStep` / `outerRun` | **外层循环**（对 `k` 归纳） |
-| `finishAccept` | 收尾相 + 还原 + `accept` |
-| `tblTM_accepts` / `tblTM_rejects` / **`tblTM_spec`** | 主接口（accept/reject 两侧 + 二次步数界） |
+| `walkL` | 状态 2：左行撞最左空白（步数 `\|L\|+2`） |
+| `walk3` / `walk5` | 状态 3 / 5：右行跳过 `K` / `M` 阵（步数 `j+1`） |
+| `walk4` | 状态 4：跳过 k 段余下（`K`/`o` 阵），进内层（步数 `\|A\|+2`） |
+| `walk6` | 状态 6：右行到界标 `H` 并越过（步数 `\|A\|+2`） |
+| `walk7` | 状态 7：跳过已消费前缀 `I`/`C`（步数 `\|A\|+1`） |
+| `itemGen` / `itemAny` / `item8/9/10` | 消费**一个**表项 `1^n 0`（精确步数 `n+1`），左带累积「已消费标记」 |
+| `item3` | **恰好三项**：`7 → 11`，消费 `1^a 0 1^b 0 1^c 0`，步数 `a+b+c+4` |
+| `marked_markG` / `Marked_append` / `ND_append` | 标记不变式工具 |
+| `tblTM_support` | `δ` 只在状态 `0..20` 上非平凡 ⇒ 状态数 21（与输入长度无关） |
+
+**未证（下一张卡 / 后续阶段，见文件末尾「卡点」）**
+
+`oneIter`（内层一次迭代 `5→5`）、`innerRun`（对 `m` 归纳）、`outerRun`（对 `k` 归纳）、
+`finish`（收尾相 + 还原）、`tblTM_accepts / tblTM_rejects / tblTM_spec`（二次步数界 + 两侧语义）。
 
 零 `sorry` / 零 `admit` / 零新 `axiom`；公理 ⊆ `{propext, Classical.choice, Quot.sound}`。
 -/
@@ -424,6 +432,29 @@ theorem length_markG (l : List Γ) : (markG l).length = l.length := by
 
 /-! ## 8. 行走（批量） -/
 
+/-- 状态 2：左行到最左空白，再右移一步。 -/
+theorem walkL : ∀ (L : List Γ) (a : Γ) (R : List Γ), AllNe gb L → a ≠ gb →
+    tblTM.run (L.length + 2) ⟨2, L, a, R⟩ = cf 3 [gb] (L.reverse ++ a :: R)
+  | [], a, R, _, ha => by
+    rw [show ([].length : ℕ) + 2 = 1 + 1 from rfl, TM.run_add]
+    have h1 : tblTM.run 1 ⟨2, [], a, R⟩ = ⟨2, [], gb, a :: R⟩ := by
+      rw [step1 2 (by decide) (by decide) [] a R 2 a Dir.left (by simp [tblδ, ha])]
+      rfl
+    rw [h1, show tblTM.run 1 ⟨2, [], gb, a :: R⟩ = cf 3 [gb] (a :: R) from by
+      rw [step1 2 (by decide) (by decide) [] gb (a :: R) 3 gb Dir.right (by decide)]
+      rfl]
+    simp only [List.reverse_nil, List.nil_append]
+  | b :: L', a, R, hne, ha => by
+    have hb : b ≠ gb := hne b (by simp)
+    have hne' : AllNe gb L' := hne.tail
+    rw [show (b :: L').length + 2 = 1 + (L'.length + 2) from by
+      simp only [List.length_cons]; omega, TM.run_add]
+    rw [show tblTM.run 1 ⟨2, b :: L', a, R⟩ = ⟨2, L', b, a :: R⟩ from by
+      rw [step1 2 (by decide) (by decide) (b :: L') a R 2 a Dir.left (by simp [tblδ, ha])]
+      rfl]
+    rw [walkL L' b (a :: R) hne' hb]
+    simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
+
 /-- 状态 3：右行跳过一串 `K`。 -/
 theorem walk3 (j : ℕ) (L : List Γ) (a : Γ) (R : List Γ) (ha : a ≠ gK) :
     tblTM.run (j + 1) ⟨3, L, gK, List.replicate j gK ++ a :: R⟩
@@ -692,5 +723,37 @@ theorem item3 (a b c : ℕ) (L : List Γ) (R : List Γ) :
     item9 b ((markG (encNatG a)).reverse ++ L) (encNatG c ++ R)]
   rw [item10 c ((markG (encNatG b)).reverse ++ ((markG (encNatG a)).reverse ++ L)) R]
 
-end TableDeck
-end PvsNP
+/-! ## 10. 有限状态性 -/
+
+/-- `δ` 只在状态 `0..20` 上非平凡。 -/
+theorem tblTM_support (q : ℕ) (g : Γ) (h : 21 ≤ q) : tblδ q g = (20, g, Dir.stay) := by
+  unfold tblδ
+  split
+  all_goals first | rfl | omega
+
+/-! ## 11. 公理检查 -/
+
+#print axioms item3
+#print axioms itemAny
+#print axioms walkL
+#print axioms walk3
+#print axioms walk6
+#print axioms walk7
+#print axioms marked_markG
+
+/-! ## 卡点（本文件未完成部分，留给下一张卡）
+
+1. **`oneIter`（内层一次迭代）**：需要把 `walk5 → 5_o → walk6 → walk7 → item8/9/10 → back(11/12)`
+   串起来，且中间配置的左带是「三项标记 ++ P.reverse ++ [H] ++ D.reverse ++ [z] ++ o^r」。
+   难点是 `back` 的两段左行（11 停在第一个 `M`、12 越过 `M` 阵后右移一格回段首），
+   左带形状要通过 `List.reverse_append` 逐段对齐；`cf` 只在右带语法上是 cons 时能展开，
+   所以 `back` 必须用「头符号显式 + 左带显式」的写法（本文件已有的 `walk11`/`walk12` 模板可照抄）。
+2. **`innerRun` / `outerRun`**：分别对 `m`、`k` 归纳，每次迭代吐出 3 个表项 + 一次 `K`/`M` 记号；
+   `outerRun` 每轮还要「重新武装」`m` 段（`13`：`M → o`，步数 `m+2`）。
+3. **收尾**：`15/16/17` 跳前缀看下一格（空白 ⇒ accept 前先 `18` 全带还原）。
+4. **步数界**：单次迭代 ≈ `2*(|D|+|P|+m) + (a+b+c+9)`；迭代总数 ≤ `min(3km, 表长)/3 + 1 ≤ |w|/3 + 1`，
+   故总步数 ≤ `C*(|w|+1)^2`（`C` 取 60 足够）。**注意**：`3*k*m` 从不物化，`3` 只在 `8→9→10` 三个状态里出现。
+5. 卡里建议字母表 `m=5`；本文件用 **8 符号**（`z o b K M C H I`），因为 `blank` 必须与编码的 `0`（`z`）
+   区分开（卡 §3 要求「下一格不是 `1` 也不是 `0`」，`TapeDecoder` 的 `blank = hz = 0` 做不到），
+   且「已消费」需要 3 个不同记号（`K`/`M`/`C,I`）。状态仍然固定 21 个。
+-/
