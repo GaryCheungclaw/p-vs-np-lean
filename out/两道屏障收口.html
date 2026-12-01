@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc 3.14" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>两道屏障：机器检验现状（2026-12-01）</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    html {
+      color: #1a1a1a;
+      color: light-dark(#1a1a1a, #fdfdfd);
+      background-color: #fdfdfd;
+      background-color: light-dark(#fdfdfd, #1a1a1a);
+      color-scheme: light dark;
+    }
+    body {
+      margin: 0 auto;
+      max-width: 36em;
+      padding-left: 50px;
+      padding-right: 50px;
+      padding-top: 50px;
+      padding-bottom: 50px;
+      hyphens: auto;
+      overflow-wrap: break-word;
+      text-rendering: optimizeLegibility;
+      font-kerning: normal;
+    }
+    @media (max-width: 600px) {
+      body {
+        font-size: 0.9em;
+        padding: 12px;
+      }
+      h1 {
+        font-size: 1.8em;
+      }
+    }
+    p {
+      margin: 1em 0;
+    }
+    a, a:visited {
+      color: inherit;
+    }
+    img {
+      max-width: 100%;
+    }
+    svg {
+      height: auto;
+      max-width: 100%;
+    }
+    h1, h2, h3, h4, h5, h6 {
+      margin-top: 1.4em;
+    }
+    h5, h6 {
+      font-size: 1em;
+      font-style: italic;
+    }
+    h6 {
+      font-weight: normal;
+    }
+    ol, ul {
+      padding-left: 1.7em;
+      margin-top: 1em;
+    }
+    li > ol, li > ul {
+      margin-top: 0;
+    }
+    blockquote {
+      margin: 1em 0 1em 1.7em;
+      padding-left: 1em;
+      border-left: 2px solid;
+      border-color: #e6e6e6;
+      border-color: light-dark(#e6e6e6, #4c4c4c);
+      color: #606060;
+      color: light-dark(#606060, #b6b6b6);
+    }
+    code {
+      white-space: pre-wrap;
+      font-family: Menlo, Monaco, Consolas, 'Lucida Console', monospace;
+      font-size: 85%;
+      margin: 0;
+      hyphens: manual;
+    }
+    pre {
+      margin: 1em 0;
+      overflow: auto;
+    }
+    pre code {
+      padding: 0;
+      overflow: visible;
+      overflow-wrap: normal;
+    }
+    .sourceCode {
+     background-color: transparent;
+     overflow: visible;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid currentColor;
+      height: 1px;
+      margin: 1em 0;
+    }
+    table {
+      margin: 1em 0;
+      border-collapse: collapse;
+      width: 100%;
+      overflow-x: auto;
+      display: block;
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+    table caption {
+      margin-bottom: 0.75em;
+    }
+    tbody {
+      margin-top: 0.5em;
+      border-top: 1px solid currentColor;
+      border-bottom: 1px solid currentColor;
+    }
+    th {
+      border-top: 1px solid currentColor;
+      padding: 0.25em 0.5em 0.25em 0.5em;
+    }
+    td {
+      padding: 0.125em 0.5em 0.25em 0.5em;
+    }
+    header {
+      margin-bottom: 4em;
+      text-align: center;
+    }
+    #TOC li {
+      list-style: none;
+    }
+    #TOC ul {
+      padding-left: 1.3em;
+    }
+    #TOC > ul {
+      padding-left: 0;
+    }
+    #TOC a:not(:hover) {
+      text-decoration: none;
+    }
+    span.smallcaps{font-variant: small-caps;}
+    em, em em em, em em em em em {
+      font-style: italic;
+    }
+    em em, em em em em {
+      font-style: normal;
+    }
+    div.columns{display: flex; gap: 1.5em;}
+    div.column{flex: auto;}
+    @media screen {
+    div.columns{gap: min(4vw, 1.5em);}
+    div.column{overflow-x: auto;}
+    }
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    @media print {
+      html {
+        color-scheme: light only;
+      }
+      html, body, pre, code {
+        background-color: transparent;
+      }
+      body, a, a:visited, blockquote {
+        color: black;
+      }
+      pre, code {
+        padding: 0;
+      }
+      p, h2, h3 {
+        orphans: 3;
+        widows: 3;
+      }
+      h2, h3, h4 {
+        page-break-after: avoid;
+      }
+    }  </style>
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">两道屏障：机器检验现状（2026-12-01）</h1>
+</header>
+<h1
+id="两道屏障机器检验现状2026-12-01-收口">两道屏障：机器检验现状（2026-12-01
+收口）</h1>
+<blockquote>
+<p>全部结论均为 Lean 4 机检，全库 166 条定理公理只有
+<code>propext</code> / <code>Classical.choice</code> /
+<code>Quot.sound</code> （逐条见 <code>HEADLINES.md</code>，由
+<code>tools/gen_headlines.py</code> 从代码导出，非手写）。
+<strong>不蕴含 P ≠ NP，也不宣称证明了任何屏障。</strong></p>
+</blockquote>
+<h2 id="一自然证明屏障四条头条并存">一、自然证明屏障：四条头条并存</h2>
+<h3 id="结论形状">1.1 结论形状</h3>
+<p>四条都是「假设全部成立 ⇒
+<code>False</code>」，区别只在于各自放弃了什么：</p>
+<table>
+<colgroup>
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+<col style="width: 20%" />
+</colgroup>
+<thead>
+<tr>
+<th>头条</th>
+<th>位置</th>
+<th>构造性</th>
+<th>大性</th>
+<th>通用性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>no_natural_property_dag_closed_final</code></td>
+<td><code>BarrierFinal.lean:75</code></td>
+<td>弱</td>
+<td>每层都大</td>
+<td>整条尾巴</td>
+</tr>
+<tr>
+<td><code>natural_barrier_inf</code></td>
+<td><code>BarrierInf.lean:71</code></td>
+<td>弱</td>
+<td>无穷多层大</td>
+<td>整条尾巴</td>
+</tr>
+<tr>
+<td><code>natural_barrier_large_weakuseful</code></td>
+<td><code>BarrierMenu.lean:91</code></td>
+<td>弱</td>
+<td>每层都大</td>
+<td>单层逃出</td>
+</tr>
+<tr>
+<td><code>natural_barrier_both</code></td>
+<td><code>BarrierBoth.lean:80</code></td>
+<td>弱</td>
+<td>无穷多层大</td>
+<td>单层逃出（同一层）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="弱构造性到底弱在哪">1.2 「弱构造性」到底弱在哪</h3>
+<p>经典要求 <code>L ∈ P</code>（有判定器、必须停机）。这里的
+<code>WeakDecidesInTime</code> 只要求：</p>
+<pre><code>∀ n, ∀ v : Fin (2^n) → Bool,
+  (M.run (p.eval (2^n)) (M.init v)).state = accept  ↔  v 的真值表 ∈ L</code></pre>
+<p><strong>不要求停机，不要求处理别的长度，只要求真值表那一步算对。</strong></p>
+<h3 id="大性的放宽">1.3 「大性」的放宽</h3>
+<p><code>Large</code> 原版要求 <code>n ≥ n₀</code>
+之后<strong>每一层</strong>都不小。审计发现证明只吃<strong>一层</strong>，
+于是给出 <code>LargeInf</code>：存在固定常数 <code>c</code>，对任意门槛
+<code>N</code> 都有 <code>n ≥ N</code> 使该层不小。</p>
+<p><code>natural_barrier_both</code>
+更进一步，把「大」和「通用」塞进同一个 <code>∃ n</code>：</p>
+<pre><code>∃ c, ∀ N f ∈ PPoly, ∃ n ≥ N, LargeAt C c n ∧ f n ∉ C n</code></pre>
+<h3 id="尺寸敏感安全假设">1.4 尺寸敏感安全假设</h3>
+<p>从 <code>m ≥ 0</code> 收紧到 <code>m ≥ 1</code>，<code>m = 0</code>
+那块补丁（<code>hasDagCircuitOfSize_testFn_zero</code>）
+<strong>从前提里彻底消失</strong>（验收时 grep 计数为 0）。</p>
+<h3 id="两次审计的发现">1.5 两次审计的发现</h3>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>轮次</th>
+<th>发现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>第一轮（<code>AUDIT_假设账.md</code>）</td>
+<td>2 条纯装饰前提（<code>algOracle_congruent</code> 的 <code>hm</code>
+/ <code>hnb</code>）；4 处可弱化（<code>hdec</code> ×2、<code>hF</code>
+×2）</td>
+</tr>
+<tr>
+<td>第二轮（<code>AUDIT2_自然性质三件套.md</code>）</td>
+<td><code>Large</code> 可换成「无穷多层」；<code>Useful</code>
+可弱到单层逃出；两件不能同时弱（凑不到同一层）</td>
+</tr>
+</tbody>
+</table>
+<h2 id="二代数化四层关系闭合">二、代数化：四层关系闭合</h2>
+<h3 id="三个谓词">2.1 三个谓词</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>谓词</th>
+<th>量化范围</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Algebrizing</code>（软版）</td>
+<td>任意 <code>A</code></td>
+<td>太松，<code>A</code> 与 <code>f</code> 无关</td>
+</tr>
+<tr>
+<td><code>AlgebrizingOnAlgAsked</code></td>
+<td>只在两份代数 oracle 之间，只在会问到的点要求一致</td>
+<td>弱版被证是恒真式，故必须机器相对</td>
+</tr>
+<tr>
+<td><code>AlgebrizingSharp</code></td>
+<td><code>A</code> 必须真是 <code>f</code>
+的扩展（<code>ExtendsOnCube</code>）</td>
+<td>仍不是 AW 真正的定义</td>
+</tr>
+</tbody>
+</table>
+<h3 id="已证关系">2.2 已证关系</h3>
+<table>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th>关系</th>
+<th>结论</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>软版 ⇒ <code>Sharp</code></td>
+<td>✅</td>
+<td><code>algebrizing_implies_algebrizingSharp</code></td>
+</tr>
+<tr>
+<td>软版 ⇒ <code>Asked</code></td>
+<td>✅</td>
+<td><code>algebrizing_implies_algebrizingOnAlgAsked</code></td>
+</tr>
+<tr>
+<td><code>Sharp</code> ⇒ 软版</td>
+<td>❌</td>
+<td><code>sharp_not_imply_weak</code>（反例
+<code>botStatement</code>）</td>
+</tr>
+<tr>
+<td><code>Asked</code> ⇒ 软版</td>
+<td>❌</td>
+<td><code>asked_strictly_weaker_than_algebrizing</code>（反例
+<code>topEqStatement</code>）</td>
+</tr>
+<tr>
+<td><code>Asked</code> ⇒ <code>Sharp</code></td>
+<td>❌</td>
+<td><code>algebrizingOnAlgAsked_not_imply_sharp</code></td>
+</tr>
+<tr>
+<td><code>Sharp</code> ⇒ <code>Asked</code></td>
+<td>❌</td>
+<td><code>sharp_not_imply_algebrizingOnAlgAsked</code></td>
+</tr>
+</tbody>
+</table>
+<p>关键机制（Sharp 为何搬不过去）：<strong>Sharp
+的结论永远用前提里同一个 <code>f</code></strong>， 它只能从「承载
+<code>f</code> 的任意非代数 <code>A</code>」搬到「<code>f</code>
+自己的代数 oracle」， <strong>不能跨 <code>f → g</code></strong>；而
+<code>Asked</code>
+恰恰要跨。两者互不蕴含不是偶然，是量化结构决定的。</p>
+<h3 id="机器命题不是空话">2.3 机器命题不是空话</h3>
+<p><code>machineStatement M t c := fun O =&gt; (M.orun O t c).cfg.state = M.accept</code>
+无条件满足 <code>Asked</code>（靠
+<code>QTree.eval_congr</code>）。即「机器接不接受」这类命题天然只看会问到的点。</p>
+<h2 id="三工程护栏">三、工程护栏</h2>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr>
+<th>手段</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PvsNP/Regression.lean</code>（135 行，只
+<code>example</code>）</td>
+<td>12 条头条签名钉死；改一个参数就编不过。已做过敏感性自测（故意把
+<code>c 1</code> 改成 <code>c 0</code> → 立刻 Type mismatch）</td>
+</tr>
+<tr>
+<td><code>tools/gen_headlines.py</code> + <code>HEADLINES.md</code></td>
+<td>166 条定理自动导出：文件:行 + 公理清单 +
+是否超纲。改完重跑即可对账</td>
+</tr>
+<tr>
+<td>全库 <code>lake build</code></td>
+<td>3626 jobs，successfully</td>
+</tr>
+</tbody>
+</table>
+<h2 id="四明确没做到的">四、明确没做到的</h2>
+<ol type="1">
+<li><strong>代数化屏障本身没证</strong>。求值机全量估 3,200–3,800
+行、≈2,000 万 token，且 <code>2^m</code> 仍指数， 拿不到新东西 —— 只做了
+258 行样板验接线。</li>
+<li><strong>AW
+原文里「搬运的是证明技术」那层语义</strong>没法用谓词表达，纯逻辑形式化只能做到上面四层。</li>
+<li><strong><code>Asked</code> 与 <code>Sharp</code>
+的反方向</strong>都给了反例，但反例都是退化的（<code>⊥</code> / 恒
+<code>⊤</code>）。 「非退化情形下谁更强」仍未定。</li>
+<li><code>mulExt</code> 的系数一般情形（Möbius 反演）未做。</li>
+</ol>
+<h2 id="五对外口径不许越线">五、对外口径（不许越线）</h2>
+<blockquote>
+<p>用 Lean 4 形式化验证了自然证明与代数化两条路线所需的模型与塌缩定理，
+并把自然证明一侧的三条常用假设各自放宽了一档（构造性只要真值表算对、
+大性只要无穷多层、跳过 <code>m = 0</code>），结论仍是矛盾。 全部公理仅
+<code>propext</code> / <code>Classical.choice</code> /
+<code>Quot.sound</code>。</p>
+</blockquote>
+<p><strong>不得说</strong>：证明了 P ≠ NP、证明了代数化屏障、证明了 AW
+定理。</p>
+</body>
+</html>
