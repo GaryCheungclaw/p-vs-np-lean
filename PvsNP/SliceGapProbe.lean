@@ -50,7 +50,7 @@ def SliceGapFor (A : List Bool → Bool) : Prop :=
 | `CodeOracleObligations`（def） | `CodeOracleRoute.lean:124` | `PSPACE ⊆ P^{codeOracle2} ∧ SliceGapFor codeOracle2` |
 | `codeOracle_route_of_slice` | `CodeOracleRoute.lean:134` | 只吃切片那一格 ⇒ 坍缩 |
 | `codeOracle_collapse_of_strict` | `PspaceOracle.lean:235` | 严格口径版 |
-| `collapse_codeOracle_of_exactGaps` | `CollapseCodeOracle.lean:60` | 与 `ExactGapSmallD/BigD` 并列 |
+| `collapse_codeOracle2_of_slice` | `CollapseCodeOracle.lean:60` | 吃 `ExactGapSmallD/BigD` 与切片格 ⇒ 坍缩 |
 | `codeOracle_collapse_of_...` | `CollapseReductionPlan.lean:106` | 归约计划 |
 | `sliceGapFor_codeOracle2_of_inlineCertSearch` | `SliceGapCert.lean:288` | 每 `(j,q)` 一台规格机 ⇒ 全档 |
 | `sliceGapFor_of_components` | `CertSearchAssemble.lean:371` | 组件包 ⇒ 全档 |
