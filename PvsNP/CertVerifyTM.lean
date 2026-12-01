@@ -358,10 +358,13 @@ theorem certVerify_spec (w : List Bool) :
 
 /-! ## §5 代价：显式界，接 `certPeak`
 
-`certPeak q K n = (b+1) + (u+1) + W + 8(W+1)²` 里两项：`(u+1)` = 验证机带子，跑
-`configCount k m S` 步、单步最多涨 1 格 ⇒ `≤ (S+1) + (k*(S+1)*(m+1)^S + 1)`；
-`8(W+1)²` = 内联应答工作区，只要 `|codeQuery s z S| ≤ W`。两条都**无条件**，
-可直接塞进 `certPeak`。 -/
+`certPeak q K n = (b+1) + (u+1) + W + 8(W+1)²` 里两项：
+`8(W+1)²` = 内联应答工作区，只要 `|codeQuery s z S| ≤ W`，**这一项真能直接塞进 `certPeak`**。
+
+⚠️ **但第一项不能**（第四轮审计 `AUDIT4_最后五个文件.md` §名不副实 点名）：
+`(S+1) + (k*(S+1)*(m+1)^S + 1)` 是把「空间 ≤ 入口 + 步数」的步数代成 `configCount`，
+而 `configCount` 关于 `S` 是**指数**的（`S = 100` 时远超 `u+1`）。它**不是** `certPeak` 的 `(u+1)` 槽。
+要拿到 `(u+1)` 级，还需要逐相空间上界（仓库现在没有，见 `PhaseSpace.lean` / `NOTES_L258`）。 -/
 
 /-- 验证阶段的**运行级**空间：跑 `configCount k m S` 步，带子 ≤ 入口 + 步数（显式）。 -/
 theorem certVerify_run_cost (s : SpaceDecider) (S : ℕ) (cfg : SimCfg)
