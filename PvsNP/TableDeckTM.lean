@@ -750,8 +750,9 @@ theorem walk11 : ∀ (A : List Γ) (c : Γ) (K : List Γ) (a : Γ) (R : List Γ)
         (d11_x a ha),
       show tblTM.move 11 (b :: (A' ++ (gM :: (c :: K)))) a R Dir.left
         = ⟨11, A' ++ (gM :: (c :: K)), b, a :: R⟩ from rfl,
-      walk11 A' c K b (a :: R) hb hA']
-    simp [List.reverse_cons]
+      walk11 A' c K b (a :: R) hb hA',
+      show gM :: (A'.reverse ++ b :: a :: R) = gM :: ((b :: A').reverse ++ a :: R) from by
+        rw [List.reverse_cons, List.append_assoc, List.singleton_append]]
 
 /-- 状态 12：左行吃掉 `M` 阵，然后右移一格回到 `m` 段首格。 -/
 theorem walk12 : ∀ (j : ℕ) (b : Γ) (L : List Γ) (R : List Γ), b ≠ gM →
@@ -764,7 +765,9 @@ theorem walk12 : ∀ (j : ℕ) (b : Γ) (L : List Γ) (R : List Γ), b ≠ gM �
       step1 12 (by decide) (by decide) (b :: L) gM R 12 gM Dir.left d12_M,
       show tblTM.move 12 (b :: L) gM R Dir.left = ⟨12, L, b, gM :: R⟩ from rfl,
       step1 12 (by decide) (by decide) L b (gM :: R) 5 b Dir.right (d12_x b hb),
-      show tblTM.move 5 L b (gM :: R) Dir.right = ⟨5, b :: L, gM, R⟩ from rfl]
+      show tblTM.move 5 L b (gM :: R) Dir.right = ⟨5, b :: L, gM, R⟩ from rfl,
+      show (R : List Γ) = List.replicate 0 gM ++ R from by
+        rw [List.replicate_zero, List.nil_append]]
     simp
   | k + 1, b, L, R, hb => by
     rw [show List.replicate (k + 1) gM ++ (b :: L) = gM :: (List.replicate k gM ++ (b :: L)) from by
