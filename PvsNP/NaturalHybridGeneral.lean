@@ -357,4 +357,104 @@ theorem mkB_sum_unif {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
       (by intro p; simp)
   rw [hcomm1, key, ← hcomm2]
 
+/-! ## 7. 单步：`HybB(j+1) - HybB j` = 单块优势在 `PairB` 上的平均 -/
+
+/-- 固定 `p`、把第 `jc` 块自由变化得到的单块测试。 -/
+def blkSet {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (T : Set (BlocksB b n)) (p : PairB b t n) : Set (BoolFn n) :=
+  {z | mkB h jc p z ∈ T}
+
+/-- `mkB` 取生成器值等于 `mixB (jc.val+1)`。 -/
+theorem mkB_succ {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (p : PairB b t n) :
+    mkB h jc p (h (p.1 jc)) = mixB h (jc.val + 1) p := by
+  funext i
+  simp only [mkB, mixB]
+  by_cases hi : i = jc
+  · subst hi; simp
+  · have hv : i.val ≠ jc.val := fun hh => hi (Fin.ext hh)
+    by_cases hlt : i.val < jc.val
+    · rw [if_pos hlt, if_pos (by omega)]
+    · rw [if_neg hlt, if_neg hi, if_neg (by omega)]
+
+/-- `mkB` 取均匀值等于 `mixB jc.val`。 -/
+theorem mkB_at {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (p : PairB b t n) :
+    mkB h jc p (p.2 jc) = mixB h jc.val p := by
+  funext i
+  simp only [mkB, mixB]
+  by_cases hi : i = jc
+  · subst hi; simp
+  · have hv : i.val ≠ jc.val := fun hh => hi (Fin.ext hh)
+    by_cases hlt : i.val < jc.val
+    · rw [if_pos hlt, if_pos hlt]
+    · rw [if_neg hlt, if_neg hi, if_neg (by omega)]
+
+/-- `HybB` 的分子化为指示函数之和（生成器端点）。 -/
+theorem HybB_succ_eq {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (T : Set (BlocksB b n)) :
+    HybB h (jc.val + 1) T
+      = (∑ p : PairB b t n,
+          (if mkB h jc p (h (p.1 jc)) ∈ T then (1 : ℚ) else 0))
+          / (Fintype.card (PairB b t n) : ℚ) := by
+  unfold HybB
+  rw [card_filter_eq_sum (fun p : PairB b t n => mixB h (jc.val + 1) p ∈ T)]
+  congr 1
+  exact Finset.sum_congr rfl (fun p _ => by rw [← mkB_succ])
+
+/-- `HybB` 的分子化为指示函数之和（均匀端点）。 -/
+theorem HybB_at_eq {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (T : Set (BlocksB b n)) :
+    HybB h jc.val T
+      = (∑ p : PairB b t n,
+          (if mkB h jc p (p.2 jc) ∈ T then (1 : ℚ) else 0))
+          / (Fintype.card (PairB b t n) : ℚ) := by
+  unfold HybB
+  rw [card_filter_eq_sum (fun p : PairB b t n => mixB h jc.val p ∈ T)]
+  congr 1
+  exact Finset.sum_congr rfl (fun p _ => by rw [← mkB_at])
+
+/-- **单步恒等式**：`HybB(j+1) - HybB j` = 单块优势在全部 `p` 上的平均。 -/
+theorem HybB_step {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (T : Set (BlocksB b n)) :
+    HybB h (jc.val + 1) T - HybB h jc.val T
+      = (∑ p : PairB b t n,
+          (PrGenBlk h (blkSet h jc T p) - PrUnifBlk (blkSet h jc T p)))
+          / (Fintype.card (PairB b t n) : ℚ) := by
+  have hcp : (Fintype.card (PairB b t n) : ℚ) ≠ 0 := by
+    have hpos : 0 < Fintype.card (PairB b t n) := Fintype.card_pos
+    exact_mod_cast hpos.ne'
+  rw [HybB_succ_eq, HybB_at_eq]
+  rw [div_sub_div_same]
+  congr 1
+  -- 目标：∑p [gen] - ∑p [unif] = ∑p (PrGenBlk - PrUnifBlk)
+  rw [Finset.sum_sub_distrib]
+  congr 1
+  · -- ∑p PrGenBlk (blkSet p) = ∑p [gen]
+    rw [Finset.sum_congr rfl (fun p _ => PrGenBlk_eq h (blkSet h jc T p))]
+    rw [sum_div_rat]
+    have hnum : (∑ p : PairB b t n, ∑ i : Fin (2 ^ t), bag (blkSet h jc T p) (h i))
+        = (∑ p : PairB b t n, ∑ i : Fin (2 ^ t),
+            (if mkB h jc p (h i) ∈ T then (1 : ℚ) else 0)) := by
+      refine Finset.sum_congr rfl (fun p _ => Finset.sum_congr rfl (fun i _ => ?_))
+      simp only [bag, blkSet, Set.mem_setOf_eq]
+    rw [hnum, mkB_sum_gen h jc T]
+    rw [show (Fintype.card (Fin (2 ^ t)) : ℚ) = Mq t from rfl]
+    have hM : Mq t ≠ 0 := (Mq_pos t).ne'
+    rw [eq_div_iff hM]
+    ring
+  · -- ∑p PrUnifBlk (blkSet p) = ∑p [unif]
+    rw [Finset.sum_congr rfl (fun p _ => PrUnifBlk_eq (blkSet h jc T p))]
+    rw [sum_div_rat]
+    have hnum : (∑ p : PairB b t n, ∑ y : BoolFn n, bag (blkSet h jc T p) y)
+        = (∑ p : PairB b t n, ∑ y : BoolFn n,
+            (if mkB h jc p y ∈ T then (1 : ℚ) else 0)) := by
+      refine Finset.sum_congr rfl (fun p _ => Finset.sum_congr rfl (fun y _ => ?_))
+      simp only [bag, blkSet, Set.mem_setOf_eq]
+    rw [hnum, mkB_sum_unif h jc T]
+    rw [show (Fintype.card (BoolFn n) : ℚ) = Nq n from rfl]
+    have hN : Nq n ≠ 0 := (Nq_pos n).ne'
+    rw [eq_div_iff hN]
+    ring
+
 end PvsNP.Natural
