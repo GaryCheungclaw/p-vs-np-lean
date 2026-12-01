@@ -37,9 +37,15 @@
 import PvsNP.BridgeClosed
 import PvsNP.NaturalNoPatch
 import PvsNP.BarrierFinal
+import PvsNP.BarrierInf
+import PvsNP.BarrierMenu
+import PvsNP.BarrierBoth
 import PvsNP.AlgClean
 import PvsNP.AlgContainsP
 import PvsNP.AlgSharpCounter
+import PvsNP.AlgAskedVsSoft
+import PvsNP.AlgMachineSep2
+import PvsNP.RelativizationBarrier
 import PvsNP.AlgModel
 import PvsNP.OracleMono
 
@@ -131,5 +137,36 @@ example : ∀ {R : Type*} [CommRing R] {m : ℕ} {p : MvPolynomial (Fin m) R}
     (∀ x : Fin m → Bool, MvPolynomial.eval (PvsNP.cubePt (R := R) x) p = f x) →
     p = PvsNP.mulExt f :=
   PvsNP.mulExt_unique
+
+/-! ## 13 相对化：`SliceGapFor codeOracle2` ⇒ 存在坍缩 oracle -/
+
+example : PvsNP.SliceGapFor PvsNP.codeOracle2 →
+    ∃ A : List Bool → Bool, PvsNP.OracleP A = PvsNP.OracleNP A :=
+  PvsNP.exists_collapse_of_sliceGap
+
+/-! ## 14 非真空分离：机器命题满足 Asked（前提真）但不满足 Sharp -/
+
+example : ∃ (Q Γ : Type) (_ : DecidableEq Q) (M : PvsNP.OTM Q Γ) (t : ℕ)
+    (c : PvsNP.OCfg Q Γ),
+    PvsNP.AlgebrizingOnAlgAsked M t c (PvsNP.machineStatement M t c) ∧
+    (∃ (p nbits m : ℕ) (_ : Fact p.Prime) (f : (Fin m → Bool) → Bool),
+      PvsNP.machineStatement M t c (PvsNP.algOracleBit p nbits m f)) ∧
+    ¬ PvsNP.AlgebrizingSharp (PvsNP.machineStatement M t c) :=
+  PvsNP.machineStatement_not_sharp_nonvacuous
+
+/-! ## 15 强版严格弱于软版 -/
+
+example : ∀ {Q Γ : Type} [DecidableEq Q] (M : PvsNP.OTM Q Γ) (c : PvsNP.OCfg Q Γ),
+    (∀ S, PvsNP.Algebrizing S → PvsNP.AlgebrizingOnAlgAsked M 0 c S) ∧
+      ∃ S, PvsNP.AlgebrizingOnAlgAsked M 0 c S ∧ ¬ PvsNP.Algebrizing S :=
+  fun M c => PvsNP.asked_strictly_weaker_than_algebrizing M c
+
+/-! ## 16 `Large` 只要求无穷多层 + 同一层又大又逃出 -/
+
+example : ∀ (C : PvsNP.Natural.Property),
+    PvsNP.BridgeOpen.ConstructiveWeak C → PvsNP.BarrierBoth.LargeInfUseful C →
+    (∀ c : ℕ, PvsNP.Natural.SecureAgainstSmallDag C c 1) →
+    ∀ (F : PvsNP.Natural.BoolSeq), F ∈ PvsNP.Natural.PPoly → False :=
+  fun C => PvsNP.BarrierBoth.natural_barrier_both C
 
 end PvsNP.Regression
