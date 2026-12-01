@@ -138,6 +138,111 @@ theorem parse_layout (cfg : SimCfg) : parse (layout cfg) = some cfg := by
       = l.reverse.map Sym.data ++ (Sym.mark :: Sym.data hd :: r.map Sym.data) := by simp
   rw [h1, parseTape_map_data]
   simp [Sym.isData, Function.comp_def, Sym.toNat, map_toNat_map_data]
+/-! ### §1b 反方向的半边：`parse` 只对 `layout` 的像返回 `some`
+
+`parse_layout` 只说 `parse (layout cfg) = some cfg`；反方向（成功即来自像）缺着。
+审计（AUDIT5 §A）已判定它是真的（`parse` 只接受 `tick^* sep` 前缀 + 合法磁带区），
+这里补上，`parse` 就变成 `layout` 的完整左逆 ⇒ `layout` 单射。 -/
+
+/-- 一元状态块的**成功**解析一定是 `tick^st · sep · r` 形状（反方向）。 -/
+theorem parseState_shape :
+    ∀ (w : List Sym) (st : ℕ) (r : List Sym),
+      parseState w = some (st, r) → w = List.replicate st Sym.tick ++ Sym.sep :: r
+  | [], st, r, h => by simp [parseState] at h
+  | Sym.tick :: t, st, r, h => by
+      obtain ⟨y, hy, hfy⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨s', r'⟩ := y
+      simp only [Prod.mk.injEq] at hfy
+      obtain ⟨hst, hr⟩ := hfy
+      subst hst
+      subst hr
+      rw [parseState_shape t s' r' hy]
+      simp [List.replicate_succ, List.cons_append]
+  | Sym.sep :: t, st, r, h => by
+      simp only [parseState, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨hst, hr⟩ := h
+      subst hst
+      subst hr
+      simp
+  | Sym.data n :: t, st, r, h => by simp [parseState] at h
+  | Sym.mark :: t, st, r, h => by simp [parseState] at h
+
+/-- 全数据串上 `toNat`/`data` 互为逆（`parseTape` 反方向重建磁带用）。 -/
+theorem map_data_toNat_of_all (w : List Sym) (h : w.all Sym.isData = true) :
+    (w.map Sym.toNat).map Sym.data = w := by
+  induction w with
+  | nil => rfl
+  | cons a t ih =>
+      have ht : t.all Sym.isData = true := by
+        have := h
+        simp only [List.all_cons, Bool.and_eq_true] at this
+        exact this.2
+      cases a with
+      | data n => simp [Sym.toNat, ih ht]
+      | mark => simp [Sym.isData] at h
+      | sep => simp [Sym.isData] at h
+      | tick => simp [Sym.isData] at h
+
+/-- 磁带区的**成功**解析：原串恰是「左带正序 · 头标 · 当前 · 右带」（反方向）。 -/
+theorem parseTape_shape :
+    ∀ (w : List Sym) (acc l : List ℕ) (h : ℕ) (r : List ℕ),
+      parseTape acc w = some (l, h, r) →
+      ∃ xs ys : List ℕ, l = xs.reverse ++ acc ∧ r = ys ∧
+        w = xs.map Sym.data ++ Sym.mark :: Sym.data h :: ys.map Sym.data
+  | [], acc, l, h, r, hst => by simp [parseTape] at hst
+  | Sym.data a :: t, acc, l, h, r, hst => by
+      have hst' : parseTape (a :: acc) t = some (l, h, r) := hst
+      obtain ⟨xs, ys, hl, hr, hw⟩ := parseTape_shape t (a :: acc) l h r hst'
+      refine ⟨a :: xs, ys, ?_, hr, ?_⟩
+      · simp [hl, List.reverse_cons, List.append_assoc]
+      · simp [hw, List.map_cons]
+  | Sym.mark :: t, acc, l, h, r, hst => by
+      cases t with
+      | nil => simp [parseTape] at hst
+      | cons b t' =>
+          cases b with
+          | data h' =>
+              by_cases hall : (t'.all Sym.isData) = true
+              · simp only [parseTape, hall, ite_true, Option.some.injEq, Prod.mk.injEq] at hst
+                obtain ⟨hl, hh, hr⟩ := hst
+                refine ⟨[], r, by simp [hl], rfl, ?_⟩
+                simp [hh, ← hr, map_data_toNat_of_all t' hall]
+              · simp [parseTape, hall] at hst
+          | mark => simp [parseTape] at hst
+          | sep => simp [parseTape] at hst
+          | tick => simp [parseTape] at hst
+  | Sym.sep :: t, acc, l, h, r, hst => by simp [parseTape] at hst
+  | Sym.tick :: t, acc, l, h, r, hst => by simp [parseTape] at hst
+
+/-- **§1 另一半：`parse` 只对 `layout` 的像返回 `some`。** -/
+theorem parse_some_layout {w : List Sym} {cfg : SimCfg} (h : parse w = some cfg) :
+    w = layout cfg := by
+  obtain ⟨st, l, hd, r⟩ := cfg
+  cases hs : parseState w with
+  | none => simp [parse, hs] at h
+  | some p =>
+      obtain ⟨st', r'⟩ := p
+      cases hpt : parseTape [] r' with
+      | none => simp [parse, hs, hpt] at h
+      | some y =>
+          obtain ⟨y1, y2, y3⟩ := y
+          simp only [parse, hs, hpt, Option.map_some, Option.some.injEq] at h
+          injection h with h1 h2 h3 h4
+          rw [h1] at hs
+          rw [h2, h3, h4] at hpt
+          obtain ⟨xs, ys, hl, hr, hw⟩ := parseTape_shape r' [] l hd r hpt
+          have hs' := parseState_shape w st r' hs
+          rw [hs']
+          simp only [hw, hl, hr, layout, List.append_nil, List.reverse_reverse]
+          simp [List.append_assoc]
+
+/-- **§1 收口：`layout` 单射**（`parse` 是它的左逆）。 -/
+theorem layout_injective : Function.Injective layout := by
+  intro c1 c2 h
+  have h2 : parse (layout c2) = some c1 := h ▸ parse_layout c1
+  rw [parse_layout c2] at h2
+  exact (Option.some.inj h2).symm
+
 /-! ## §2 位置记账与局部移动
 正序磁带区 `tapeFwd`：`[左带正序] 头标 [当前] 右带`。与 §1 的反序相对——正序才让
 「一格移动」变成常数格改写。`headPos` 数头标（第一个 `mark`）的绝对位置。 -/
@@ -232,7 +337,13 @@ theorem headPos_tapeFwd (cfg : SimCfg) :
   rw [h]
   exact headPos_data_map_mark cfg.left _
 
-/-- **§2c 卡上主定理形状：`∃ k ≤ 6, ∃ w'`，且长度不变（不要额外格）。** -/
+/-- **§2c 卡上主定理形状：`∃ k ≤ 6, ∃ w'`，且长度不变（不要额外格）。**
+
+⚠️ **`∃ k ≤ 6` 一项不承重，纯装饰**：`k` 在后面四个合取项里一次都不出现，
+所以 `∃ k, k ≤ 6 ∧ P` 逻辑上就等于 `P`（取 `k := 0` 即可），证明体里的 `2` 是硬写的，
+没有任何定理把「改了几格」和它接起来。真内容是第 4 项
+`w' = pre ++ c :: Sym.mark :: suf`——输入 `pre ++ mark :: c :: suf` 只差 **2 格相邻交换**；
+第 5 项 `w'.length = 输入.length` 由换序自动成立，也是冗余。 -/
 theorem step_local (pre suf : List Sym) (c : Sym)
     (hpre : ∀ x ∈ pre, x ≠ Sym.mark) (hc : c ≠ Sym.mark) :
     ∃ (k : ℕ) (w' : List Sym), k ≤ 6
@@ -333,6 +444,8 @@ theorem fwd_layout_stepRight_leftblock_fixed (cfg : SimCfg) (r1 : ℕ) (rs : Lis
 /-! ## 公理自检 -/
 
 #print axioms parse_layout
+#print axioms parse_some_layout
+#print axioms layout_injective
 #print axioms step_local
 #print axioms tapeFwd_stepRight_local
 #print axioms tapeFwd_stepLeft_local

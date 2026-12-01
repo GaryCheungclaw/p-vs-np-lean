@@ -41,8 +41,8 @@ import PvsNP.BarrierSingle
 
 namespace PvsNP.Wiring
 
-example : ∃ D, ∀ n : ℕ, certPeak 0 1 n ≤ n ^ D + D :=
-  certPeak_le_pow 0 1
+example : ∃ D, ∀ n : ℕ, certPeak Polynomial.X 1 n ≤ n ^ D + D :=
+  certPeak_le_pow Polynomial.X 1
 
 example : ∀ (w : List Bool), CertVerifyTM.certVerify w = true ↔
     ∃ (s : SpaceDecider) (z : List Bool) (S : ℕ),
