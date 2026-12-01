@@ -2,6 +2,8 @@ import PvsNP.NaturalProofs
 import Mathlib.Algebra.Order.Field.Rat
 import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Algebra.BigOperators.Fin
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.FieldSimp
 
 /-!
 # 步骤二 · 混合论证（hybrid argument）的纯计数版 —— N5
@@ -156,5 +158,63 @@ theorem PrGenBlk_eq {t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (S : Set (BoolFn 
   rw [card_filter_eq_sum, Fintype.card_fin]
   push_cast
   simp [bag]
+
+/-! ## 5. 三个混合值（`k = 1`）与伸缩恒等式
+
+* `Hyb0`：两块都均匀；`Hyb1`：第一块来自 `h`、第二块均匀；`Hyb2`：两块都来自 `h`。
+* `colSet T b`：固定第二块为 `b` 后的单块测试（变第一块）。
+* `rowSet T a`：固定第一块为 `a` 后的单块测试（变第二块）。 -/
+
+/-- 固定第二块为 `b`：第一块任取，得单块测试。 -/
+def colSet {n : ℕ} (T : Set (BoolFn n × BoolFn n)) (b : BoolFn n) : Set (BoolFn n) :=
+  {y | (y, b) ∈ T}
+
+/-- 固定第一块为 `a`：第二块任取，得单块测试。 -/
+def rowSet {n : ℕ} (T : Set (BoolFn n × BoolFn n)) (a : BoolFn n) : Set (BoolFn n) :=
+  {y | (a, y) ∈ T}
+
+/-- 两块都均匀下 `T` 的接受比例。 -/
+noncomputable def Hyb0 {n : ℕ} (T : Set (BoolFn n × BoolFn n)) : ℚ :=
+  (∑ a : BoolFn n, ∑ b : BoolFn n, bag T (a, b)) / (Nq n * Nq n)
+
+/-- 第一块来自 `h`、第二块均匀下的接受比例。 -/
+noncomputable def Hyb1 {n t : ℕ} (h : Fin (2 ^ t) → BoolFn n)
+    (T : Set (BoolFn n × BoolFn n)) : ℚ :=
+  (∑ s : Fin (2 ^ t), ∑ b : BoolFn n, bag T (h s, b)) / (Mq t * Nq n)
+
+/-- 两块都来自 `h` 下的接受比例。 -/
+noncomputable def Hyb2 {n t : ℕ} (h : Fin (2 ^ t) → BoolFn n)
+    (T : Set (BoolFn n × BoolFn n)) : ℚ :=
+  (∑ s : Fin (2 ^ t), ∑ s' : Fin (2 ^ t), bag T (h s, h s')) / (Mq t * Mq t)
+
+/-- 把除数从 `∑` 里提出来：`∑ x, f x / a = (∑ x, f x) / a`（ℚ 上）。 -/
+theorem sum_div_rat {ι : Type*} [Fintype ι] (f : ι → ℚ) (a : ℚ) :
+    (∑ x : ι, f x / a) = (∑ x : ι, f x) / a := by
+  simp only [div_eq_mul_inv, Finset.sum_mul]
+
+/-- **伸缩第一步**：`Hyb1 - Hyb0` 等于「列剖面优势」对 `b` 的平均（分母 `N`）。 -/
+theorem Hyb1_sub_Hyb0 {n t : ℕ} (h : Fin (2 ^ t) → BoolFn n)
+    (T : Set (BoolFn n × BoolFn n)) :
+    Hyb1 h T - Hyb0 T
+      = (∑ b : BoolFn n, (PrGenBlk h (colSet T b) - PrUnifBlk (colSet T b))) / Nq n := by
+  have hN := (Nq_pos n).ne'
+  have hM := (Mq_pos t).ne'
+  simp only [Hyb1, Hyb0, PrGenBlk_eq, PrUnifBlk_eq, bag, colSet, Set.mem_ofPred_eq]
+  rw [Finset.sum_sub_distrib, sum_div_rat, sum_div_rat,
+    Finset.sum_comm (f := fun b s => if (h s, b) ∈ T then (1 : ℚ) else 0),
+    Finset.sum_comm (f := fun b y => if (y, b) ∈ T then (1 : ℚ) else 0)]
+  field_simp
+
+/-- **伸缩第二步**：`Hyb2 - Hyb1` 等于「行剖面优势」对 `s` 的平均（分母 `M`）。 -/
+theorem Hyb2_sub_Hyb1 {n t : ℕ} (h : Fin (2 ^ t) → BoolFn n)
+    (T : Set (BoolFn n × BoolFn n)) :
+    Hyb2 h T - Hyb1 h T
+      = (∑ s : Fin (2 ^ t),
+          (PrGenBlk h (rowSet T (h s)) - PrUnifBlk (rowSet T (h s)))) / Mq t := by
+  have hN := (Nq_pos n).ne'
+  have hM := (Mq_pos t).ne'
+  simp only [Hyb2, Hyb1, PrGenBlk_eq, PrUnifBlk_eq, bag, rowSet, Set.mem_ofPred_eq]
+  rw [Finset.sum_sub_distrib, sum_div_rat, sum_div_rat]
+  field_simp
 
 end PvsNP.Natural
