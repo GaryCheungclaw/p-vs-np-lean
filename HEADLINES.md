@@ -1,6 +1,6 @@
 # HEADLINES —— 由 `tools/gen_headlines.py` 生成，**勿手改**
 
-抓取文件：37 个　｜　解析成功：357 条　｜　未解析：0 条
+抓取文件：41 个　｜　解析成功：427 条　｜　未解析：0 条
 
 | 定理 | 文件:行 | 公理 | 超出许可公理？ |
 |---|---|---|---|
@@ -273,8 +273,8 @@
 | `PvsNP.CertVerifyTM.mkTM_tailOf` | `CertVerifyTM.lean:248` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.CertVerifyTM.codeTail_machine_self` | `CertVerifyTM.lean:311` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.CertVerifyTM.certVerify_spec` | `CertVerifyTM.lean:321` | `propext, Classical.choice, Quot.sound` | 否 |
-| `PvsNP.CertVerifyTM.certVerify_run_cost` | `CertVerifyTM.lean:367` | `propext, Classical.choice, Quot.sound` | 否 |
-| `PvsNP.CertVerifyTM.certVerify_cost` | `CertVerifyTM.lean:379` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.CertVerifyTM.certVerify_run_cost` | `CertVerifyTM.lean:370` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.CertVerifyTM.certVerify_cost` | `CertVerifyTM.lean:382` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.UnivSimTM.stateCount_def` | `UnivSimTM.lean:58` | `（无）` | 否 |
 | `PvsNP.UnivSimTM.stateCount_pos` | `UnivSimTM.lean:61` | `（无）` | 否 |
 | `PvsNP.UnivSimTM.stateCount_finite` | `UnivSimTM.lean:64` | `propext, Classical.choice, Quot.sound` | 否 |
@@ -344,6 +344,76 @@
 | `PvsNP.BarrierSingle.oracleNP_eq_oracleP_of_sliceInPSPACE` | `BarrierSingle.lean:93` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.BarrierSingle.oracleNP_eq_oracleP_of_sliceInPSPACE'` | `BarrierSingle.lean:117` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.BarrierSingle.oracleNP_eq_oracleP_codeOracle2_of_sliceInPSPACE` | `BarrierSingle.lean:123` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.TapeLayout.map_toNat_map_data` | `TapeLayout.lean:102` | `propext` | 否 |
+| `PvsNP.TapeLayout.parseState_replicate` | `TapeLayout.lean:107` | `propext` | 否 |
+| `PvsNP.TapeLayout.parseTape_map_data` | `TapeLayout.lean:119` | `propext` | 否 |
+| `PvsNP.TapeLayout.parse_layout` | `TapeLayout.lean:128` | `propext, Quot.sound` | 否 |
+| `PvsNP.TapeLayout.parseState_shape` | `TapeLayout.lean:148` | `propext, Quot.sound` | 否 |
+| `PvsNP.TapeLayout.map_data_toNat_of_all` | `TapeLayout.lean:171` | `propext` | 否 |
+| `PvsNP.TapeLayout.parseTape_shape` | `TapeLayout.lean:187` | `propext` | 否 |
+| `PvsNP.TapeLayout.parse_some_layout` | `TapeLayout.lean:218` | `propext, Quot.sound` | 否 |
+| `PvsNP.TapeLayout.layout_injective` | `TapeLayout.lean:240` | `propext, Quot.sound` | 否 |
+| `PvsNP.TapeLayout.headPos_append_mark_of_no_mark` | `TapeLayout.lean:285` | `propext` | 否 |
+| `PvsNP.TapeLayout.headPos_data_map_mark` | `TapeLayout.lean:300` | `propext` | 否 |
+| `PvsNP.TapeLayout.headPos_data_map_data_mark` | `TapeLayout.lean:307` | `propext` | 否 |
+| `PvsNP.TapeLayout.tapeFwd_stepRight_local` | `TapeLayout.lean:314` | `propext` | 否 |
+| `PvsNP.TapeLayout.tapeFwd_stepLeft_local` | `TapeLayout.lean:323` | `propext` | 否 |
+| `PvsNP.TapeLayout.headPos_tapeFwd` | `TapeLayout.lean:332` | `propext` | 否 |
+| `PvsNP.TapeLayout.step_local` | `TapeLayout.lean:347` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.TapeLayout.headPos_tapeFwd_right` | `TapeLayout.lean:366` | `propext` | 否 |
+| `PvsNP.TapeLayout.headPos_tapeFwd_left` | `TapeLayout.lean:377` | `propext` | 否 |
+| `PvsNP.TapeLayout.tapeFwd_stepRightBlank` | `TapeLayout.lean:388` | `propext` | 否 |
+| `PvsNP.TapeLayout.tapeFwd_stepLeftBlank` | `TapeLayout.lean:394` | `propext` | 否 |
+| `PvsNP.TapeLayout.tapeFwd_length` | `TapeLayout.lean:400` | `propext, Quot.sound` | 否 |
+| `PvsNP.TapeLayout.rev_layout_stepRight_shifts` | `TapeLayout.lean:410` | `propext` | 否 |
+| `PvsNP.TapeLayout.fwd_layout_stepRight_leftblock_fixed` | `TapeLayout.lean:429` | `propext` | 否 |
+| `PvsNP.InterpStep.move_zLen_le` | `InterpStep.lean:58` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.InterpStep.step_zLen_le` | `InterpStep.lean:71` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.InterpStep.run_zLen_le` | `InterpStep.lean:83` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.InterpStep.stepCore_cellsUsed_le` | `InterpStep.lean:95` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.InterpStep.normalize_cellsUsed` | `InterpStep.lean:111` | `（无）` | 否 |
+| `PvsNP.InterpStep.simStep_cellsUsed_le` | `InterpStep.lean:115` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.InterpStep.interpStep_space` | `InterpStep.lean:126` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.InterpStep.layout_length` | `InterpStep.lean:132` | `propext, Quot.sound` | 否 |
+| `PvsNP.InterpStep.layout_grow_counterexample` | `InterpStep.lean:139` | `propext, Quot.sound` | 否 |
+| `PvsNP.InterpStep.interpCtrl_indep` | `InterpStep.lean:187` | `（无）` | 否 |
+| `PvsNP.InterpStep.interpStateCount_indep` | `InterpStep.lean:193` | `（无）` | 否 |
+| `PvsNP.InterpStep.stateCountOf_eq_five` | `InterpStep.lean:196` | `（无）` | 否 |
+| `PvsNP.InterpStep.states_covered` | `InterpStep.lean:199` | `propext` | 否 |
+| `PvsNP.InterpStep.interp_write_indep` | `InterpStep.lean:203` | `（无）` | 否 |
+| `PvsNP.InterpStep.data_ne_sep` | `InterpStep.lean:211` | `（无）` | 否 |
+| `PvsNP.InterpStep.data_ne_mark` | `InterpStep.lean:214` | `（无）` | 否 |
+| `PvsNP.InterpStep.mark_ne_sep` | `InterpStep.lean:217` | `（无）` | 否 |
+| `PvsNP.InterpStep.map_data_ne_sep` | `InterpStep.lean:220` | `propext, Quot.sound` | 否 |
+| `PvsNP.InterpStep.map_data_ne_mark` | `InterpStep.lean:225` | `propext, Quot.sound` | 否 |
+| `PvsNP.InterpStep.toLeft_step_cons` | `InterpStep.lean:232` | `propext` | 否 |
+| `PvsNP.InterpStep.toLeft_step_sep` | `InterpStep.lean:236` | `propext` | 否 |
+| `PvsNP.InterpStep.turn_step_cons` | `InterpStep.lean:240` | `propext` | 否 |
+| `PvsNP.InterpStep.toMark_step_cons` | `InterpStep.lean:244` | `propext` | 否 |
+| `PvsNP.InterpStep.toMark_step_mark` | `InterpStep.lean:248` | `propext` | 否 |
+| `PvsNP.InterpStep.run_succ` | `InterpStep.lean:256` | `（无）` | 否 |
+| `PvsNP.InterpStep.scanL` | `InterpStep.lean:259` | `propext` | 否 |
+| `PvsNP.InterpStep.scanR` | `InterpStep.lean:287` | `propext` | 否 |
+| `PvsNP.InterpStep.scanR_turn` | `InterpStep.lean:315` | `propext` | 否 |
+| `PvsNP.InterpStep.startCfg_tape` | `InterpStep.lean:359` | `propext` | 否 |
+| `PvsNP.InterpStep.interpStep_read_exact` | `InterpStep.lean:366` | `propext, Quot.sound` | 否 |
+| `PvsNP.InterpStep.interpStep_read_correct` | `InterpStep.lean:389` | `propext, Quot.sound` | 否 |
+| `PvsNP.InterpStep.interpStep_roundtrip` | `InterpStep.lean:398` | `propext, Quot.sound` | 否 |
+| `PvsNP.InterpStep.interpStep_roundtrip_space` | `InterpStep.lean:412` | `propext, Quot.sound` | 否 |
+| `PvsNP.InterpStep.interpStep_space_roundtrip` | `InterpStep.lean:420` | `propext, Quot.sound` | 否 |
+| `PvsNP.parseTapeFwd_map_data` | `Audit5Fixes.lean:50` | `propext, Quot.sound` | 否 |
+| `PvsNP.parseTapeFwd_mark` | `Audit5Fixes.lean:72` | `propext` | 否 |
+| `PvsNP.parseTapeFwd_map_data_mark` | `Audit5Fixes.lean:82` | `propext, Quot.sound` | 否 |
+| `PvsNP.parseFwd_tapeFwd` | `Audit5Fixes.lean:93` | `propext, Quot.sound` | 否 |
+| `PvsNP.wMachine_zero_not_accept` | `Audit5Fixes.lean:106` | `propext` | 否 |
+| `PvsNP.asked_not_imply_askedNonvac_machine` | `Audit5Fixes.lean:119` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.asked_is_free` | `AlgAskedFree.lean:54` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.asked_free_pack` | `AlgAskedFree.lean:62` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.asked_free_conj` | `AlgAskedFree.lean:71` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.askedNonvac_implies_asked` | `AlgAskedFree.lean:97` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.asked_not_imply_askedNonvac` | `AlgAskedFree.lean:105` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.asked_nonvac_not_free` | `AlgAskedFree.lean:116` | `propext, Classical.choice, Quot.sound` | 否 |
+| `PvsNP.askedNonvac_holds` | `AlgAskedFree.lean:129` | `propext, Classical.choice, Quot.sound` | 否 |
 | `PvsNP.emptyOracle_eq_false` | `AlgMachineSep.lean:63` | `（无）` | 否 |
 | `PvsNP.qMachine_orun_one` | `AlgMachineSep.lean:72` | `propext, Quot.sound` | 否 |
 | `PvsNP.qMachine_statement_iff` | `AlgMachineSep.lean:80` | `propext, Quot.sound` | 否 |

@@ -23,7 +23,8 @@ FILES = [
     "PhaseSpace.lean", "PhaseSpaceFix.lean", "AcceptBridge.lean",
     "CertVerifyTM.lean", "UnivSimTM.lean", "UniversalSpaceSim.lean",
     "CertSearchAssemble.lean", "TapeDecoder.lean", "BarrierSingle.lean",
-    "AlgMachineSep.lean", "AlgMachineSep2.lean",
+    "TapeLayout.lean", "InterpStep.lean", "Audit5Fixes.lean",
+    "AlgAskedFree.lean", "AlgMachineSep.lean", "AlgMachineSep2.lean",
 ]
 
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
