@@ -189,6 +189,30 @@ theorem splitFin_symm_apply_fst {α : Type*} (jc : Fin b)
   have hp := (splitFin α jc).apply_symm_apply (v, r)
   exact congrArg Prod.fst hp
 
+/-- `splitFin` 的逆在其余坐标上只依赖 `r`。 -/
+theorem splitFin_symm_apply_snd {α : Type*} (jc : Fin b)
+    (v : α) (r : {i : Fin b // i ≠ jc} → α) :
+    (fun i : {i : Fin b // i ≠ jc} => (splitFin α jc).symm (v, r) i.1) = r := by
+  have hp := (splitFin α jc).apply_symm_apply (v, r)
+  exact congrArg Prod.snd hp
+
+/-- `symm(v,r)` 与 `symm(v',r)` 只在 `jc` 处不同。 -/
+theorem splitFin_symm_congr {α : Type*} (jc : Fin b) (v v' : α)
+    (r : {i : Fin b // i ≠ jc} → α) :
+    (splitFin α jc).symm (v, r)
+      = fun k => if k = jc then v else (splitFin α jc).symm (v', r) k := by
+  funext k
+  by_cases hk : k = jc
+  · subst hk; rw [if_pos rfl, splitFin_symm_apply_fst]
+  · rw [if_neg hk]
+    have h1 : (splitFin α jc).symm (v, r) k = r ⟨k, hk⟩ := by
+      have hh := congrFun (splitFin_symm_apply_snd jc v r) ⟨k, hk⟩
+      simpa using hh
+    have h2 : (splitFin α jc).symm (v', r) k = r ⟨k, hk⟩ := by
+      have hh := congrFun (splitFin_symm_apply_snd jc v' r) ⟨k, hk⟩
+      simpa using hh
+    rw [h1, h2]
+
 /-- 在 `∑ s : Fin b → α` 上按坐标 `jc` 拆成两重和。 -/
 theorem sum_fin_split {α : Type*} [Fintype α] (jc : Fin b) (F : (Fin b → α) → ℚ) :
     (∑ s : Fin b → α, F s)
@@ -277,5 +301,60 @@ theorem sum_indep_first {b : ℕ} {α γ : Type*} [Fintype α] [Fintype γ] [Non
           (f := fun (v : α) (u : Fin b → γ) =>
             Φ ((splitFin α jc).symm (z, r), u) v)]
   rw [hL, hR]
+
+/-! ## 6. 两个具体求和恒等式（生成器分量 / 均匀分量） -/
+
+/-- 生成器侧：`∑_p ∑_i [mkB p (h i) ∈ T] = #ι · ∑_p [mkB p (h (p.1 jc)) ∈ T]`。 -/
+theorem mkB_sum_gen {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (T : Set (BlocksB b n)) :
+    (∑ p : PairB b t n, ∑ i : Fin (2 ^ t),
+        (if mkB h jc p (h i) ∈ T then (1 : ℚ) else 0))
+      = (Fintype.card (Fin (2 ^ t)) : ℚ)
+          * (∑ p : PairB b t n,
+              (if mkB h jc p (h (p.1 jc)) ∈ T then (1 : ℚ) else 0)) := by
+  refine sum_indep_first (α := Fin (2 ^ t)) (γ := BoolFn n) jc
+    (Φ := fun p i => if mkB h jc p (h i) ∈ T then (1 : ℚ) else 0) ?_
+  intro v v' r u i
+  have heq : mkB h jc ((splitFin (Fin (2 ^ t)) jc).symm (v, r), u) (h i)
+      = mkB h jc ((splitFin (Fin (2 ^ t)) jc).symm (v', r), u) (h i) := by
+    rw [splitFin_symm_congr jc v v' r]
+    exact mkB_ignores_fst h jc ((splitFin (Fin (2 ^ t)) jc).symm (v', r), u) v (h i)
+  rw [heq]
+
+/-- 均匀侧：`∑_p ∑_y [mkB p y ∈ T] = #β · ∑_p [mkB p (p.2 jc) ∈ T]`。 -/
+theorem mkB_sum_unif {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
+    (T : Set (BlocksB b n)) :
+    (∑ p : PairB b t n, ∑ y : BoolFn n,
+        (if mkB h jc p y ∈ T then (1 : ℚ) else 0))
+      = (Fintype.card (BoolFn n) : ℚ)
+          * (∑ p : PairB b t n,
+              (if mkB h jc p (p.2 jc) ∈ T then (1 : ℚ) else 0)) := by
+  have key := sum_indep_first (b := b) (α := BoolFn n) (γ := Fin (2 ^ t)) jc
+    (Φ := fun (p' : (Fin b → BoolFn n) × (Fin b → Fin (2 ^ t))) (y : BoolFn n) =>
+      if mkB h jc (p'.2, p'.1) y ∈ T then (1 : ℚ) else 0)
+    (by
+      intro v v' r u i
+      have heq : mkB h jc (u, (splitFin (BoolFn n) jc).symm (v, r)) i
+          = mkB h jc (u, (splitFin (BoolFn n) jc).symm (v', r)) i := by
+        rw [splitFin_symm_congr jc v v' r]
+        exact mkB_ignores_snd h jc (u, (splitFin (BoolFn n) jc).symm (v', r)) v i
+      rw [heq])
+  have hcomm1 : (∑ p : PairB b t n, ∑ y : BoolFn n,
+        (if mkB h jc p y ∈ T then (1 : ℚ) else 0))
+      = ∑ p' : (Fin b → BoolFn n) × (Fin b → Fin (2 ^ t)), ∑ y : BoolFn n,
+          (if mkB h jc (p'.2, p'.1) y ∈ T then (1 : ℚ) else 0) :=
+    Fintype.sum_equiv (Equiv.prodComm (Fin b → Fin (2 ^ t)) (Fin b → BoolFn n))
+      (fun p => ∑ y : BoolFn n, (if mkB h jc p y ∈ T then (1 : ℚ) else 0))
+      (fun p' => ∑ y : BoolFn n, (if mkB h jc (p'.2, p'.1) y ∈ T then (1 : ℚ) else 0))
+      (by intro p; simp)
+  have hcomm2 : (∑ p : PairB b t n,
+        (if mkB h jc p (p.2 jc) ∈ T then (1 : ℚ) else 0))
+      = ∑ p' : (Fin b → BoolFn n) × (Fin b → Fin (2 ^ t)),
+          (if mkB h jc (p'.2, p'.1) (p'.1 jc) ∈ T then (1 : ℚ) else 0) :=
+    Fintype.sum_equiv (Equiv.prodComm (Fin b → Fin (2 ^ t)) (Fin b → BoolFn n))
+      (fun p => (if mkB h jc p (p.2 jc) ∈ T then (1 : ℚ) else 0))
+      (fun p' => (if mkB h jc (p'.2, p'.1) (p'.1 jc) ∈ T then (1 : ℚ) else 0))
+      (by intro p; simp)
+  rw [hcomm1, key, ← hcomm2]
 
 end PvsNP.Natural
