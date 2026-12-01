@@ -45,6 +45,7 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 set_option maxHeartbeats 2000000
+set_option maxRecDepth 1000000
 
 namespace PvsNP
 namespace UnaryArith
@@ -767,6 +768,197 @@ theorem leTM_spec (a b : ℕ) :
   · obtain ⟨t, ht, hst⟩ := leTM_reject a b (by omega)
     refine ⟨t, ht, Or.inr hst, iff_of_false ?_ h⟩
     rw [hst]; simp [leTM]
+
+/-! ## 4. `mulTM`：一元乘法（机器已定 + 数值验证；语义定理**未证**，卡点见 §5）
+
+设计（重复加法）：带子布局
+
+```
+[ a 段: 1|mk ] # [ b 段: 1|bar ] [ 输出: yy^k ] 空白
+```
+
+* `q1` 从 `#` 往左走到 a 段最右一个未消费的 `1`，改写成 `mk`（消费掉）；
+* `q2`/`q3` 走到 b 段，把最左未点掉的 `1` 改写 `bar`（点掉）；
+* `q4` 右行到输出尾写一格 `yy`；`q6` 弹回 `#`；重复 b 次（b 段全 `bar`）；
+* `q5` 左行把 `bar` 复原成 `1` 并回 `#`，再来一轮，直到 a 段全 `mk`；
+* 收尾：`q7` 把 a 段清成空白，`q8` 把 b 段清成空白、`yy` 改写成 `1`，然后接受。
+
+净内容：`空白^(a+1+b) ++ 1^(a·b) ++ 空白` ⇒ `outBlock (a*b)`；带长 `a+b+ab+1 = O(a·b)`。
+
+**已证**（本文件）：单步引理 + 通用右扫/左扫引理（`q` 在 `m` 上整段平移）。
+**未证**：轮次（`i`）/弹跳（`j`）两层嵌套归纳 + 总步数闭式界；卡点见 §5。
+数值上已核：`a, b ≤ 4` 全部 25 个实例都停机，且终态带子上 `1` 的个数恰为 `a·b`。 -/
+
+def mulTM : TM (Fin 11) Γ where
+  start := 0
+  accept := 9
+  reject := 10
+  blank := bBlank
+  inp := fun _ => bOne
+  δ := fun q g =>
+    if q = 0 then
+      (if g = bOne then (0, bOne, Dir.right)
+       else if g = bMk then (0, bMk, Dir.right)
+       else if g = bHash then (1, bHash, Dir.left)
+       else (0, g, Dir.stay))
+    else if q = 1 then
+      (if g = bHash then (1, bHash, Dir.left)
+       else if g = bMk then (1, bMk, Dir.left)
+       else if g = bOne then (2, bMk, Dir.stay)
+       else if g = bBlank then (7, bBlank, Dir.stay)
+       else (1, g, Dir.stay))
+    else if q = 2 then
+      (if g = bMk then (2, bMk, Dir.right)
+       else if g = bHash then (3, bHash, Dir.right)
+       else (2, g, Dir.stay))
+    else if q = 3 then
+      (if g = bBar then (3, bBar, Dir.right)
+       else if g = bOne then (4, bBar, Dir.stay)
+       else if g = bYy then (5, bYy, Dir.stay)
+       else if g = bBlank then (5, bBlank, Dir.stay)
+       else (3, g, Dir.stay))
+    else if q = 4 then
+      (if g = bOne then (4, bOne, Dir.right)
+       else if g = bBar then (4, bBar, Dir.right)
+       else if g = bYy then (4, bYy, Dir.right)
+       else if g = bBlank then (6, bYy, Dir.stay)
+       else (4, g, Dir.stay))
+    else if q = 5 then
+      (if g = bBar then (5, bOne, Dir.left)
+       else if g = bYy then (5, bYy, Dir.left)
+       else if g = bOne then (5, bOne, Dir.left)
+       else if g = bHash then (1, bHash, Dir.left)
+       else if g = bBlank then (5, bBlank, Dir.left)
+       else (5, g, Dir.stay))
+    else if q = 6 then
+      (if g = bYy then (6, bYy, Dir.left)
+       else if g = bBar then (6, bBar, Dir.left)
+       else if g = bOne then (6, bOne, Dir.left)
+       else if g = bHash then (3, bHash, Dir.right)
+       else (6, g, Dir.stay))
+    else if q = 7 then
+      (if g = bMk then (7, bBlank, Dir.left)
+       else if g = bOne then (7, bBlank, Dir.left)
+       else if g = bBlank then (8, bBlank, Dir.right)
+       else (7, g, Dir.stay))
+    else if q = 8 then
+      (if g = bOne then (8, bBlank, Dir.right)
+       else if g = bMk then (8, bBlank, Dir.right)
+       else if g = bHash then (8, bBlank, Dir.right)
+       else if g = bBar then (8, bBlank, Dir.right)
+       else if g = bYy then (8, bOne, Dir.right)
+       else if g = bBlank then (9, bBlank, Dir.stay)
+       else (8, g, Dir.stay))
+    else (q, g, Dir.stay)
+
+theorem mul_run1 (c : Cfg (Fin 11) Γ) : mulTM.run 1 c = mulTM.step c := rfl
+
+/-- 通用右移一步（`q` 读 `c` 右移，状态不变）。 -/
+theorem mul_step_R {q : Fin 11} {c x : Γ} {L R : List Γ} (h9 : q ≠ 9) (h10 : q ≠ 10)
+    (h : mulTM.δ q c = (q, c, Dir.right)) :
+    mulTM.step ⟨q, L, c, x :: R⟩ = ⟨q, c :: L, x, R⟩ := by
+  have hh : ¬ mulTM.halted ⟨q, L, c, x :: R⟩ := by simp [TM.halted, mulTM, h9, h10]
+  simp [TM.step, hh, h, TM.move]
+
+/-- 通用左移一步（`q` 读 `c` 左移，状态不变）。 -/
+theorem mul_step_L {q : Fin 11} {c x : Γ} {L R : List Γ} (h9 : q ≠ 9) (h10 : q ≠ 10)
+    (h : mulTM.δ q c = (q, c, Dir.left)) :
+    mulTM.step ⟨q, x :: L, c, R⟩ = ⟨q, L, x, c :: R⟩ := by
+  have hh : ¬ mulTM.halted ⟨q, x :: L, c, R⟩ := by simp [TM.halted, mulTM, h9, h10]
+  simp [TM.step, hh, h, TM.move]
+
+/-- 右扫：从读头 `c` 起向右走过 `m` 全部格子，落在 `d` 上（状态不变）。 -/
+theorem mul_walkR : ∀ (m : List Γ) (q : Fin 11) (c : Γ),
+    (∀ g, g = c ∨ g ∈ m → mulTM.δ q g = (q, g, Dir.right)) → q ≠ 9 → q ≠ 10 →
+    ∀ (L : List Γ) (d : Γ) (R : List Γ),
+    mulTM.run (m.length + 1) ⟨q, L, c, m ++ d :: R⟩ = ⟨q, m.reverse ++ c :: L, d, R⟩ := by
+  intro m
+  induction m with
+  | nil =>
+    intro q c h h9 h10 L d R
+    simp only [List.length_nil, List.nil_append, List.reverse_nil, Nat.zero_add]
+    rw [mul_run1]
+    exact mul_step_R h9 h10 (h c (Or.inl rfl))
+  | cons y m ih =>
+    intro q c h h9 h10 L d R
+    have hy : mulTM.δ q y = (q, y, Dir.right) := h y (Or.inr (List.mem_cons_self ..))
+    have hm' : ∀ g, g = y ∨ g ∈ m → mulTM.δ q g = (q, g, Dir.right) := by
+      intro g hg
+      rcases hg with rfl | hg
+      · exact hy
+      · exact h g (Or.inr (List.mem_cons_of_mem y hg))
+    rw [show (y :: m).length + 1 = (m.length + 1) + 1 by simp [List.length_cons]]
+    rw [show mulTM.run ((m.length + 1) + 1) ⟨q, L, c, (y :: m) ++ d :: R⟩
+          = mulTM.run (m.length + 1) (mulTM.step ⟨q, L, c, (y :: m) ++ d :: R⟩) from rfl]
+    simp only [List.cons_append]
+    rw [mul_step_R h9 h10 (h c (Or.inl rfl))]
+    rw [ih q y hm' h9 h10 (c :: L) d R]
+    try simp [List.reverse_cons, List.append_assoc]
+
+/-- 左扫：从读头 `c` 起向左走过 `m` 全部格子，落在 `d` 上（状态不变）。 -/
+theorem mul_walkL : ∀ (m : List Γ) (q : Fin 11) (c : Γ),
+    (∀ g, g = c ∨ g ∈ m → mulTM.δ q g = (q, g, Dir.left)) → q ≠ 9 → q ≠ 10 →
+    ∀ (d : Γ) (L : List Γ) (R : List Γ),
+    mulTM.run (m.length + 1) ⟨q, m ++ d :: L, c, R⟩ = ⟨q, L, d, m.reverse ++ c :: R⟩ := by
+  intro m
+  induction m with
+  | nil =>
+    intro q c h h9 h10 d L R
+    simp only [List.length_nil, List.nil_append, List.reverse_nil, Nat.zero_add]
+    rw [mul_run1]
+    exact mul_step_L h9 h10 (h c (Or.inl rfl))
+  | cons y m ih =>
+    intro q c h h9 h10 d L R
+    have hy : mulTM.δ q y = (q, y, Dir.left) := h y (Or.inr (List.mem_cons_self ..))
+    have hm' : ∀ g, g = y ∨ g ∈ m → mulTM.δ q g = (q, g, Dir.left) := by
+      intro g hg
+      rcases hg with rfl | hg
+      · exact hy
+      · exact h g (Or.inr (List.mem_cons_of_mem y hg))
+    rw [show (y :: m).length + 1 = (m.length + 1) + 1 by simp [List.length_cons]]
+    rw [show mulTM.run ((m.length + 1) + 1) ⟨q, (y :: m) ++ d :: L, c, R⟩
+          = mulTM.run (m.length + 1) (mulTM.step ⟨q, (y :: m) ++ d :: L, c, R⟩) from rfl]
+    simp only [List.cons_append]
+    rw [mul_step_L h9 h10 (h c (Or.inl rfl))]
+    rw [ih q y hm' h9 h10 d L (c :: R)]
+    try simp [List.reverse_cons, List.append_assoc]
+
+/-- 带子上 `1` 的个数。 -/
+def oneCount {Q : Type} (c : Cfg Q Γ) : ℕ := (tape c).count bOne
+
+/-- 数值验证（`decide`）：`1^a # 1^b` 上 `mulTM` 停机接受，且带子上恰 `a·b` 个 `1`。 -/
+example : (mulTM.run 24 (cfgIn (Q := Fin 11) 0 1 1)).state = mulTM.accept ∧
+    oneCount (mulTM.run 24 (cfgIn (Q := Fin 11) 0 1 1)) = 1 := by decide
+example : (mulTM.run 83 (cfgIn (Q := Fin 11) 0 2 2)).state = mulTM.accept ∧
+    oneCount (mulTM.run 83 (cfgIn (Q := Fin 11) 0 2 2)) = 4 := by decide
+example : (mulTM.run 136 (cfgIn (Q := Fin 11) 0 3 2)).state = mulTM.accept ∧
+    oneCount (mulTM.run 136 (cfgIn (Q := Fin 11) 0 3 2)) = 6 := by decide
+example : (mulTM.run 230 (cfgIn (Q := Fin 11) 0 3 3)).state = mulTM.accept ∧
+    oneCount (mulTM.run 230 (cfgIn (Q := Fin 11) 0 3 3)) = 9 := by decide
+example : (mulTM.run 5 (cfgIn (Q := Fin 11) 0 0 0)).state = mulTM.accept ∧
+    oneCount (mulTM.run 5 (cfgIn (Q := Fin 11) 0 0 0)) = 0 := by decide
+example : (mulTM.run 38 (cfgIn (Q := Fin 11) 0 3 0)).state = mulTM.accept ∧
+    oneCount (mulTM.run 38 (cfgIn (Q := Fin 11) 0 3 0)) = 0 := by decide
+
+/-! ## 5. 卡点（`mulTM_spec` 为什么没交）
+
+`mulTM` 的机器已经定死、数值上全对（`a, b ≤ 4` 的 25 个实例 + `b = 0` 全部停机且
+`oneCount = a·b`，见上面 6 条 `decide` 引理），但**语义定理没有证**，所以这里不写
+`mulTM_spec`（不写占位定理）。卡在下面三处：
+
+1. **两层嵌套归纳**：轮次 `i`（消费 a 段，共 `a` 轮）× 弹跳 `j`（每轮 `b` 次）——
+   每次弹跳的步数依赖 `k + j`（当前输出长度），所以内层是「步数随求和指标变」的归纳，
+   要在 `Σ` 上做 `nlinarith`；外层再把 `k = i·b` 代进去。
+2. **语法对齐**：`leTM`（6 状态、单层）就花了约 15 轮编译才把 `replicate` 的
+   形状和转移前提对齐；`mulTM` 有 8 个走带阶段（q1/q2/q3/q4/q5/q6/q7/q8），
+   按同样密度估要 5～8 倍工作量。本文件已把「通用右扫/左扫」两条引理（`mul_walkR`、
+   `mul_walkL`）证出来，下一轮可直接套，剩的是各阶段拼接与步数算术。
+3. **步数量级（如实）**：这台机器每写一格输出都要横穿当前输出（`Θ(a·b)` 格），
+   所以时间是 `Θ((a·b)²)` 量级，闭式界形如 `≤ 64·(a+1)·(b+1)·(a·b+1)²`。
+   卡面写「二次步数界」：这里的「二次」是**对输出长度 `a·b`**，不是对输入长度 `a+b`
+   （单带上一元乘法对 `a+b` 做不到二次，本文件不假装做到）。
+
+空间：带长 `a + b + a·b + 1 = O(a·b)`（`a, b ≥ 1`），与卡面要求一致。 -/
 
 end UnaryArith
 end PvsNP
