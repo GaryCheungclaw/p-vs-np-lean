@@ -67,4 +67,41 @@ theorem prU_lower_of_large' (C : Property) (hC : Large C) :
   obtain ⟨c, n₀, h⟩ := hC
   exact ⟨c, n₀, prU_lower_of_large C h⟩
 
+/-- **Usefulness 的展开**：对 `f ∈ P/poly`，`f` 只在有限多层落进 `C`。
+注意门槛 `N` **依赖 `f`**（这正是 usefulness 与「逐层排除」的区别，见 `useful_not_pointwise`）。 -/
+theorem ppoly_eventually_out {C : Property} (hC : UsefulAgainstPPoly C) {f : BoolSeq}
+    (hf : f ∈ PPoly) : ∃ N, ∀ n ≥ N, f n ∉ C n := by
+  by_contra h
+  push Not at h
+  exact (hC f h) hf
+
+/-- **Usefulness 不等于逐层排除**。
+
+反例：`C n := univ`（仅 `n = 0`）`else ∅` —— 它在除第 0 层外全空，于是没有任何 `f`
+在无穷多层落进它，usefulness 真空成立；但常值 `false` 族在 `P/poly` 里且 `f 0 ∈ C 0`。
+
+（原卡要求打掉 `∀ C, Useful → ∀ f ∈ PPoly, ∀ n, f n ∉ C n`，这里保持原式，不削弱。） -/
+theorem useful_not_pointwise :
+    ¬ (∀ (C : Property), UsefulAgainstPPoly C →
+        ∀ (f : BoolSeq), f ∈ PPoly → ∀ n, f n ∉ C n) := by
+  intro h
+  have hUse : UsefulAgainstPPoly (fun n => if n = 0 then (Set.univ : Set (BoolFn n)) else ∅) := by
+    intro f hinf hfP
+    obtain ⟨n, hn, hfn⟩ := hinf 1
+    have hn0 : n ≠ 0 := Nat.one_le_iff_ne_zero.mp hn
+    simp [hn0] at hfn
+  have hf : (fun _ _ => false : BoolSeq) ∈ PPoly := by
+    refine ⟨0, fun n => ?_⟩
+    simpa using const_false_has_circuit n
+  exact h _ hUse (fun _ _ => false) hf 0 (by simp)
+
 end PvsNP.Natural
+
+#print axioms PvsNP.Natural.PrU
+#print axioms PvsNP.Natural.PrG
+#print axioms PvsNP.Natural.card_boolFn
+#print axioms PvsNP.Natural.PrU_le_one
+#print axioms PvsNP.Natural.prU_lower_of_large
+#print axioms PvsNP.Natural.prU_lower_of_large'
+#print axioms PvsNP.Natural.ppoly_eventually_out
+#print axioms PvsNP.Natural.useful_not_pointwise
