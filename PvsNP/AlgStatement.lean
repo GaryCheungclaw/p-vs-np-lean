@@ -77,8 +77,14 @@ theorem relativizing_implies_algebrizing {S : OracleStatement} (h : Relativizing
 成立、却在某个（非代数的）oracle 下失败。AW 的做法是拿「代数 oracle 之间可以证出的
 分离」来造这个 `S`——那是后面的实质工作，这里只登记命题，不假装证过。 -/
 
-/-- **不是定理**：存在代数化但不相对化的命题族。这是 AW 的实质内容，
-    登记成 `def … : Prop`（可被假设、永不被断言），而不是 `theorem`。 -/
+/-- **诊断项（不是成就）**：存在代数化但不相对化的命题族。
+
+⚠️ 2026-12-02 更正（S2-N109 机检）：这条**三行就证得出来**，取 `S := fun _ => False`
+（`AlgWorldSeparation.algebrizing_not_impl_relativizing_trivially`）。
+所以它说明的**不是**「AW 成立」，而是「软版 `Algebrizing` 弱到没有内容可以承载 AW」。
+`Algebrizing` 漏了 `0 < nbits`（`nbits = 0` 时代数 oracle 退化成常值），
+见 `AlgWorldSeparation.AlgebrizingPos` 与守门定理。
+结论：**不得把此条当成就登记**，只能当退化性诊断。 -/
 def Algebrizing_not_impl_relativizing : Prop :=
   ∃ S : OracleStatement, Algebrizing S ∧ ¬ Relativizing S
 
