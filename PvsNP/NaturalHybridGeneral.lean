@@ -457,4 +457,100 @@ theorem HybB_step {b t n : ℕ} (h : Fin (2 ^ t) → BoolFn n) (jc : Fin b)
     rw [eq_div_iff hN]
     ring
 
+/-! ## 8. 鸽巢：`∑_{j<b} |f j| ≥ δ` ⇒ 存在 `j` 使 `δ/b ≤ |f j|` -/
+
+theorem exists_of_sum_abs {b : ℕ} (hb : 0 < b) (f : ℕ → ℚ) (δ : ℚ)
+    (h : δ ≤ ∑ j ∈ Finset.range b, |f j|) :
+    ∃ j ∈ Finset.range b, δ / b ≤ |f j| := by
+  by_contra hcon
+  simp only [not_exists, not_and, not_le] at hcon
+  have hmem : (0 : ℕ) ∈ Finset.range b := Finset.mem_range.mpr hb
+  have hlt : (∑ j ∈ Finset.range b, |f j|) < ∑ j ∈ Finset.range b, (δ / b) := by
+    refine Finset.sum_lt_sum (fun j hj => le_of_lt (hcon j hj)) ⟨0, hmem, hcon 0 hmem⟩
+  rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul] at hlt
+  have hbne : (b : ℚ) ≠ 0 := by exact_mod_cast hb.ne'
+  rw [mul_div_cancel₀ δ hbne] at hlt
+  linarith
+
+/-! ## 9. 主定理：一般块数的混合论证 -/
+
+/-- **混合论证（一般块数 `b`）**：若整串「均匀」与「全来自生成器 `h`」的接受率差 ≥ `δ`，
+则存在一个块位置 `j : Fin b` 与一个单块测试 `S`，优势 `δ / b ≤ |PrUnifBlk S - PrGenBlk h S|`。
+
+证明：前缀混合 `HybB` 从 `j=0`（全均匀）到 `j=b`（全生成）伸缩；
+三角不等式 + 鸽巢给出某一步 `|HybB(j+1)-HybB j| ≥ δ/b`；
+再由单步恒等式，该差值 = 单块优势在 `PairB` 上的平均，用 `exists_abs_ge_abs_avg` 提取一个块。 -/
+theorem hybrid_exists_general (b t n : ℕ) (hb : 0 < b)
+    (h : Fin (2 ^ t) → BoolFn n) (T : Set (BlocksB b n)) (δ : ℚ)
+    (hδ : δ ≤ |PrUnifB b n T - PrGenB b t n h T|) :
+    ∃ j : Fin b, ∃ S : Set (BoolFn n),
+      δ / b ≤ |PrUnifBlk S - PrGenBlk h S| := by
+  -- 1) 伸缩 + 三角不等式
+  have hsum_abs : δ ≤ ∑ j ∈ Finset.range b, |HybB h (j + 1) T - HybB h j T| := by
+    have hchain : (∑ j ∈ Finset.range b, (HybB h (j + 1) T - HybB h j T))
+        = PrGenB b t n h T - PrUnifB b n T := by
+      rw [Finset.sum_range_sub (fun j => HybB h j T) b, HybB_last, HybB_zero]
+    calc δ ≤ |PrUnifB b n T - PrGenB b t n h T| := hδ
+      _ = |PrGenB b t n h T - PrUnifB b n T| := abs_sub_comm _ _
+      _ = |∑ j ∈ Finset.range b, (HybB h (j + 1) T - HybB h j T)| := by rw [hchain]
+      _ ≤ ∑ j ∈ Finset.range b, |HybB h (j + 1) T - HybB h j T| :=
+          Finset.abs_sum_le_sum_abs _ _
+  -- 2) 鸽巢：某一步 ≥ δ/b
+  obtain ⟨j, hjmem, hjge⟩ :=
+    exists_of_sum_abs hb (fun j => HybB h (j + 1) T - HybB h j T) δ hsum_abs
+  -- 3) 定位坐标 jc : Fin b，应用单步恒等式 + 平均 ⇒ 存在
+  let jc : Fin b := ⟨j, Finset.mem_range.mp hjmem⟩
+  have hstep : HybB h (j + 1) T - HybB h j T
+      = (∑ p : PairB b t n,
+          (PrGenBlk h (blkSet h jc T p) - PrUnifBlk (blkSet h jc T p)))
+          / (Fintype.card (PairB b t n) : ℚ) := HybB_step h jc T
+  haveI : Nonempty (PairB b t n) :=
+    ⟨⟨fun _ => ⟨0, Nat.two_pow_pos t⟩, fun _ => fun _ => false⟩⟩
+  have hge : δ / b ≤ |(∑ p : PairB b t n,
+        (PrGenBlk h (blkSet h jc T p) - PrUnifBlk (blkSet h jc T p)))
+        / (Fintype.card (PairB b t n) : ℚ)| := by
+    rw [← hstep]; exact hjge
+  obtain ⟨p, hp⟩ := exists_abs_ge_abs_avg
+    (fun p : PairB b t n =>
+      PrGenBlk h (blkSet h jc T p) - PrUnifBlk (blkSet h jc T p))
+  refine ⟨jc, blkSet h jc T p, ?_⟩
+  rw [abs_sub_comm]
+  exact le_trans hge hp
+
+/-! ## 10. Stage A / Stage B：对接 `NaturalHybrid` 的 `Blocks` / `PrUnif` / `PrGen` -/
+
+/-- **Stage A**：`b = 2` 的实例，与 `NativeHybrid.hybrid_exists_two` 同形（`Blocks 1 n = BlocksB 2 n`）。 -/
+theorem hybrid_exists_general_two {t n : ℕ} (h : Fin (2 ^ t) → BoolFn n)
+    (T : Set (Blocks 1 n)) (δ : ℚ) (hδ : δ ≤ |PrUnif T - PrGen h T|) :
+    ∃ j : Fin (2 ^ 1), ∃ S : Set (BoolFn n),
+      δ / 2 ≤ |PrUnifBlk S - PrGenBlk h S| := by
+  have key : δ ≤ |PrUnifB 2 n T - PrGenB 2 t n h T| :=
+    hδ
+  have hres := hybrid_exists_general 2 t n (by norm_num) h T δ key
+  simpa using hres
+
+/-- **Stage B / 一般 `k`**：`b = 2 ^ k` 代入，直接给出 `NaturalHybrid.Blocks k n` 上的混合论证。 -/
+theorem hybrid_exists_general_blocks (k t n : ℕ) (h : Fin (2 ^ t) → BoolFn n)
+    (T : Set (Blocks k n)) (δ : ℚ) (hδ : δ ≤ |PrUnif T - PrGen h T|) :
+    ∃ j : Fin (2 ^ k), ∃ S : Set (BoolFn n),
+      δ / 2 ^ k ≤ |PrUnifBlk S - PrGenBlk h S| := by
+  have key : δ ≤ |PrUnifB (2 ^ k) n T - PrGenB (2 ^ k) t n h T| :=
+    hδ
+  obtain ⟨j, S, hS⟩ := hybrid_exists_general (2 ^ k) t n (Nat.two_pow_pos k) h T δ key
+  refine ⟨j, S, ?_⟩
+  rw [Nat.cast_pow, Nat.cast_ofNat] at hS
+  exact hS
+
 end PvsNP.Natural
+
+/-! ## 公理检查（应当只有 `propext` / `Classical.choice` / `Quot.sound`） -/
+#print axioms PvsNP.Natural.hybrid_exists_general_blocks
+#print axioms PvsNP.Natural.hybrid_exists_general_two
+#print axioms PvsNP.Natural.hybrid_exists_general
+#print axioms PvsNP.Natural.HybB_step
+#print axioms PvsNP.Natural.mkB_sum_gen
+#print axioms PvsNP.Natural.mkB_sum_unif
+#print axioms PvsNP.Natural.sum_indep_first
+#print axioms PvsNP.Natural.HybB_zero
+#print axioms PvsNP.Natural.HybB_last
+#print axioms PvsNP.Natural.exists_of_sum_abs
