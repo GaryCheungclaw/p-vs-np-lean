@@ -349,3 +349,22 @@ DAG 规模 = 1（`hasDag_var`），`PrFunSet S = 1/2`，故 `advPoint S h = 1/2`
 
 1. 给 `SecureAgainstSmallDag` 一个**可满足**的替代（概率化口径：对随机 `h` 期望优势），重证一条屏障；
 2. 或按 N107 的 `LayerBarrierData` 路线，明确「层数据 + 逃逸」是**假设**而非推导，并停止把 26 条称为屏障。
+
+## B.5 修复进展（2026-12-02 01:32，`PvsNP/NaturalRepair.lean`，380 行，commit `36b2152`）
+
+三条候选的机检结论：
+
+| 口径 | 结果 |
+|---|---|
+| (P) 概率化（对随机 `h ∈ C m` 期望） | **仍不可满足**（`probSecureDag_false`）：单点测试在 `C m` 上的平均优势恒 1/2，与 h 无关 |
+| (Q) 密度浮动 | 二分引理机检（`densitySecureDag_dichotomy`）；终局矛盾只到「论证」 |
+| (S) 分布化（`C m` 条件均匀 vs 全局均匀） | **有模型**（`repair_satisfiable`，`C ≡ univ` 或 `C ≡ ∅`），且 `repair_satisfiable_large` 同时 largeness |
+| (R) 只对 `S = C m` | 可满足但它自己逼 `C m = univ`，小电路从未进入，等于 D13 更弱前提版 |
+
+选 (S)。已证：`indistSmallDag_implies_nearly_all` —— (S) + **小 DAG 判定器（真正被消费）** + 该层非空
+⇒ `PrU C m ≥ 1 - (1/2)·2^(-c·m)`。以及 `indistSmallDag_implies_codensity`、`indistSmallDag_bit_marginal`。
+
+**口径（重要）**：
+- 这是**换口径**，不是复原。原 26 条头条**不能**原样搬到 (S) 上。
+- RR 完整屏障（自然性质 ⇒ 无 PRF）**仍未形式化**，库里没有 PRF。
+- 「小电路 ⇒ 可区分」只做到「该层接受率 ≥ 1−ε ⇒ 几乎全函数」，止步于此。
