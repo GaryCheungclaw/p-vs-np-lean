@@ -143,7 +143,201 @@ theorem card_blocks_split (k n : ℕ) (jc : Fin (2 ^ k)) :
     _ = Fintype.card (BoolFn n) * Fintype.card ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) :=
         Fintype.card_prod ..
 
+/-! ## 3. 单步：`HybS (jc+1) - HybS jc` 的精确形状
+
+关键事实：`mixS G (jc.val+1)` 不读均匀分量 `p.2` 的第 `jc` 块，而 `mixS G jc.val` 读它。
+把 `p` 拆成「seed `x`」「其余块 `r`」「第 `jc` 块 `z`」，单步差就是
+
+  `∑_{x,r} ([((G x) jc) ∈ S_{x,r}] - PrUnifBlk S_{x,r}) / (2^t · #其余块)`
+
+其中 `S_{x,r}` 是「把第 `jc` 块换成自由变量 `z`」得到的**单块测试**。
+注意方括号里是**固定 seed `x` 的指示**（点测度），**不是**对 seed 取平均的 `PrGenBlkS`：
+这正是 §5 反例的根源（两者不等，见 §5）。
+-/
+
+/-- 把第 `jc` 块换成 `z`、`< jc` 的块取自 seed `x`、`> jc` 的块取自 `r`。 -/
+noncomputable def mkS {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
+    (x : Fin (2 ^ t)) (r : {i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) (z : BoolFn n) :
+    Blocks k n :=
+  fun i => if h : i = jc then z else if i.val < jc.val then (G x) i else r ⟨i, h⟩
+
+/-- 固定 seed `x` 与其余块 `r` 时的单块测试（`z` 是自由变量）。 -/
+noncomputable def blkSetS {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
+    (T : Set (Blocks k n)) (q : Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n)) :
+    Set (BoolFn n) :=
+  {z | mkS G jc q.1 q.2 z ∈ T}
+
+theorem mkS_gen {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
+    (x : Fin (2 ^ t)) (g : Blocks k n) :
+    mkS G jc x (fun i => g i.1) ((G x) jc) = mixS G (jc.val + 1) (x, g) := by
+  funext i
+  simp only [mkS, mixS]
+  by_cases hi : i = jc
+  · subst hi; simp
+  · have hv : i.val ≠ jc.val := fun hh => hi (Fin.ext hh)
+    by_cases hlt : i.val < jc.val
+    · rw [dif_neg hi, if_pos hlt, if_pos (by omega)]
+    · rw [dif_neg hi, if_neg hlt, if_neg (by omega)]
+
+theorem mkS_at {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
+    (x : Fin (2 ^ t)) (g : Blocks k n) :
+    mkS G jc x (fun i => g i.1) (g jc) = mixS G jc.val (x, g) := by
+  funext i
+  simp only [mkS, mixS]
+  by_cases hi : i = jc
+  · subst hi; simp
+  · have hv : i.val ≠ jc.val := fun hh => hi (Fin.ext hh)
+    by_cases hlt : i.val < jc.val
+    · rw [dif_neg hi, if_pos hlt]
+    · rw [dif_neg hi, if_neg hlt]
+
+/-- `∑_y [y ∈ S] = |BoolFn n| · PrUnifBlk S`。 -/
+theorem sum_ind_eq_card_mul_PrUnifBlk {n : ℕ} (S : Set (BoolFn n)) :
+    (∑ y : BoolFn n, (if y ∈ S then (1 : ℚ) else 0))
+      = (Fintype.card (BoolFn n) : ℚ) * PrUnifBlk S := by
+  have hpos : (0 : ℚ) < Nq n := Nq_pos n
+  rw [PrUnifBlk_eq]
+  field_simp
+  rw [card_boolFn_cast]
+  simp [bag]
+  rw [Nq_eq]
+  ring
+
+/-- 生成器端点：`HybS (jc+1)` 的分子 `= |BoolFn n| · ∑_{x,r} [点 ∈ 块测试]`。 -/
+theorem HybS_succ_num {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
+    (T : Set (Blocks k n)) :
+    ((Finset.univ.filter (fun p : PairS k t n => mixS G (jc.val + 1) p ∈ T)).card : ℚ)
+      = (Fintype.card (BoolFn n) : ℚ)
+          * ((Finset.univ.filter (fun q : Fin (2 ^ t) ×
+                ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) =>
+              mkS G jc q.1 q.2 ((G q.1) jc) ∈ T)).card : ℚ) := by
+  rw [card_filter_eq_sum (fun p : PairS k t n => mixS G (jc.val + 1) p ∈ T),
+    card_filter_eq_sum (fun q : Fin (2 ^ t) ×
+      ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) =>
+      mkS G jc q.1 q.2 ((G q.1) jc) ∈ T)]
+  rw [Fintype.sum_prod_type, Fintype.sum_prod_type, Finset.mul_sum]
+  refine Finset.sum_congr rfl (fun x _ => ?_)
+  have h1 : (∑ g : Blocks k n,
+        (if mixS G (jc.val + 1) (x, g) ∈ T then (1 : ℚ) else 0))
+      = ∑ g : Blocks k n,
+        (if mkS G jc x (fun i => g i.1) ((G x) jc) ∈ T then (1 : ℚ) else 0) :=
+    Finset.sum_congr rfl (fun g _ => by rw [mkS_gen])
+  rw [h1]
+  rw [sum_fin_split (α := BoolFn n) jc
+    (fun g => (if mkS G jc x (fun i => g i.1) ((G x) jc) ∈ T then (1 : ℚ) else 0))]
+  have hstep : ∀ (v : BoolFn n) (r : {i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+      (if mkS G jc x (fun i => (splitFin (BoolFn n) jc).symm (v, r) i.1) ((G x) jc) ∈ T
+        then (1 : ℚ) else 0)
+      = (if mkS G jc x r ((G x) jc) ∈ T then (1 : ℚ) else 0) := by
+    intro v r
+    rw [show (fun i : {i : Fin (2 ^ k) // i ≠ jc} =>
+          (splitFin (BoolFn n) jc).symm (v, r) i.1) = r from
+        splitFin_symm_apply_snd jc v r]
+  rw [show (∑ v : BoolFn n, ∑ r : ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+        (if mkS G jc x (fun i => (splitFin (BoolFn n) jc).symm (v, r) i.1) ((G x) jc) ∈ T
+          then (1 : ℚ) else 0))
+      = (∑ v : BoolFn n, ∑ r : ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+        (if mkS G jc x r ((G x) jc) ∈ T then (1 : ℚ) else 0)) from
+      Finset.sum_congr rfl (fun v _ => Finset.sum_congr rfl (fun r _ => hstep v r))]
+  rw [Finset.sum_comm (s := (Finset.univ : Finset (BoolFn n)))
+    (t := (Finset.univ : Finset ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n)))
+    (f := fun (_ : BoolFn n) (_ : {i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) =>
+      (if mkS G jc x _ ((G x) jc) ∈ T then (1 : ℚ) else 0))]
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl (fun r _ => ?_)
+  rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+
+/-- 均匀端点：`HybS jc.val` 的分子 `= |BoolFn n| · ∑_{x,r} PrUnifBlk（块测试）`。 -/
+theorem HybS_at_num {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
+    (T : Set (Blocks k n)) :
+    ((Finset.univ.filter (fun p : PairS k t n => mixS G jc.val p ∈ T)).card : ℚ)
+      = (Fintype.card (BoolFn n) : ℚ)
+          * (∑ q : Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+              PrUnifBlk (blkSetS G jc T q)) := by
+  rw [card_filter_eq_sum (fun p : PairS k t n => mixS G jc.val p ∈ T)]
+  rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl (fun x _ => ?_)
+  have h1 : (∑ g : Blocks k n,
+        (if mixS G jc.val (x, g) ∈ T then (1 : ℚ) else 0))
+      = ∑ g : Blocks k n,
+        (if mkS G jc x (fun i => g i.1) (g jc) ∈ T then (1 : ℚ) else 0) :=
+    Finset.sum_congr rfl (fun g _ => by rw [mkS_at])
+  rw [h1]
+  rw [sum_fin_split (α := BoolFn n) jc
+    (fun g => (if mkS G jc x (fun i => g i.1) (g jc) ∈ T then (1 : ℚ) else 0))]
+  have hstep : ∀ (v : BoolFn n) (r : {i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+      (if mkS G jc x (fun i => (splitFin (BoolFn n) jc).symm (v, r) i.1)
+          ((splitFin (BoolFn n) jc).symm (v, r) jc) ∈ T then (1 : ℚ) else 0)
+      = (if v ∈ blkSetS G jc T (x, r) then (1 : ℚ) else 0) := by
+    intro v r
+    rw [splitFin_symm_apply_fst jc v r,
+      show (fun i : {i : Fin (2 ^ k) // i ≠ jc} =>
+          (splitFin (BoolFn n) jc).symm (v, r) i.1) = r from
+        splitFin_symm_apply_snd jc v r]
+    rfl
+  rw [show (∑ v : BoolFn n, ∑ r : ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+        (if mkS G jc x (fun i => (splitFin (BoolFn n) jc).symm (v, r) i.1)
+            ((splitFin (BoolFn n) jc).symm (v, r) jc) ∈ T then (1 : ℚ) else 0))
+      = (∑ v : BoolFn n, ∑ r : ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+        (if v ∈ blkSetS G jc T (x, r) then (1 : ℚ) else 0)) from
+      Finset.sum_congr rfl (fun v _ => Finset.sum_congr rfl (fun r _ => hstep v r))]
+  rw [Finset.sum_comm (s := (Finset.univ : Finset (BoolFn n)))
+    (t := (Finset.univ : Finset ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n)))
+    (f := fun (v : BoolFn n) (r : {i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) =>
+      (if v ∈ blkSetS G jc T (x, r) then (1 : ℚ) else 0))]
+  rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl (fun r _ => sum_ind_eq_card_mul_PrUnifBlk (blkSetS G jc T (x, r)))
+
+/-- **单步恒等式（单 seed）**：
+`HybS (jc+1) - HybS jc` 等于「固定 seed 的第 `jc` 块指示 − 单块均匀测度」在
+「seed × 其余块」上的平均（分母 `2^t · #其余块`）。 -/
+theorem HybS_step {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
+    (T : Set (Blocks k n)) :
+    HybS G (jc.val + 1) T - HybS G jc.val T
+      = (∑ q : Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+          ((if mkS G jc q.1 q.2 ((G q.1) jc) ∈ T then (1 : ℚ) else 0)
+            - PrUnifBlk (blkSetS G jc T q)))
+        / ((Fintype.card (Fin (2 ^ t)) : ℚ)
+            * Fintype.card ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n)) := by
+  have hpair : (Fintype.card (PairS k t n) : ℚ)
+      = (Fintype.card (Fin (2 ^ t)) : ℚ)
+        * ((Fintype.card (BoolFn n) : ℚ)
+            * Fintype.card ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n)) := by
+    rw [pairS_card, card_blocks_split (k := k) (n := n) jc]
+    push_cast; ring
+  have hseed : (Fintype.card (Fin (2 ^ t)) : ℚ) ≠ 0 := by
+    have h : 0 < Fintype.card (Fin (2 ^ t)) := Fintype.card_pos
+    exact_mod_cast h.ne'
+  have hN : (Fintype.card (BoolFn n) : ℚ) ≠ 0 := by
+    have h : 0 < Fintype.card (BoolFn n) := Fintype.card_pos
+    exact_mod_cast h.ne'
+  have hrest : (Fintype.card ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) : ℚ) ≠ 0 := by
+    have h : 0 < Fintype.card ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) := Fintype.card_pos
+    exact_mod_cast h.ne'
+  unfold HybS
+  rw [div_sub_div_same, HybS_succ_num, HybS_at_num, hpair]
+  have hkey : ((Fintype.card (BoolFn n) : ℚ)
+        * ((Finset.univ.filter (fun q : Fin (2 ^ t) ×
+              ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) =>
+            mkS G jc q.1 q.2 ((G q.1) jc) ∈ T)).card : ℚ)
+      - (Fintype.card (BoolFn n) : ℚ)
+        * (∑ q : Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+            PrUnifBlk (blkSetS G jc T q)))
+      = (Fintype.card (BoolFn n) : ℚ)
+        * (∑ q : Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+            ((if mkS G jc q.1 q.2 ((G q.1) jc) ∈ T then (1 : ℚ) else 0)
+              - PrUnifBlk (blkSetS G jc T q))) := by
+    rw [card_filter_eq_sum (fun q : Fin (2 ^ t) ×
+      ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) =>
+      mkS G jc q.1 q.2 ((G q.1) jc) ∈ T)]
+    rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl (fun q _ => by ring)
+  rw [hkey]
+  field_simp
+
 end PvsNP.Natural
 
 #print axioms PvsNP.Natural.HybS_zero
 #print axioms PvsNP.Natural.HybS_last
+#print axioms PvsNP.Natural.HybS_step
