@@ -140,7 +140,8 @@ theorem iterCfg_cellsUsed_le (c : MachineCode) (cfg : SimCfg) (t : ℕ) :
 
 /-! ## §3 总账：精确递推 + 精确闭式 + 实际账本压上界 -/
 
-/-- 实际账本：第 `i` 拍花的是 `stepCost (L_i) w`，`L_i` 是第 `i` 拍开始时的左带长度。 -/
+/-- 实际账本：第 `i` 拍花的是 `stepCost (L₀ + i) w` 的形式，其中 `L₀ + i` 取代第 `i` 拍
+开始时的左带长度 `(iterCfg c cfg i).left.length`。 -/
 def runCost (c : MachineCode) (w : ℕ) (cfg : SimCfg) : ℕ → ℕ
   | 0 => 0
   | t + 1 => runCost c w cfg t + stepCost ((iterCfg c cfg t).left.length) w
@@ -192,7 +193,8 @@ theorem totalBudget_le_quadratic (t L0 w : ℕ) :
   have h2 : 2 * (t * (t - 1)) ≤ 2 * (t * t) := Nat.mul_le_mul_left 2 h1
   exact Nat.add_le_add_left h2 _
 
-/-- **实际账本压到上界账本**：只要每拍“开始时的左带长度 ≤ `L₀ + i`”。 -/
+/-- **实际账本压到上界账本**（无条件）：取 `L₀ = cfg.left.length`，逐拍用左带长度增长
+的 Lipschitz 界把 `(iterCfg c cfg i).left.length` 压到 `cfg.left.length + i`。 -/
 theorem runCost_le_budget (c : MachineCode) (w : ℕ) (cfg : SimCfg) (t : ℕ) :
     runCost c w cfg t ≤ totalBudget t cfg.left.length w := by
   induction t with

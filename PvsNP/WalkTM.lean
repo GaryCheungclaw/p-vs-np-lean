@@ -223,7 +223,8 @@ theorem walkToMarkM_arrive (pre : List Sym) (a : Sym) (mid rest : List Sym)
       = ⟨Qwk.go, mid.reverse ++ a :: pre, Sym.mark, rest⟩ :=
   walkToMarkM_prefix mid rest Sym.mark a pre ha hmid
 
-/-- **§2 承重（精确运行等式）**：`|mid| + 2` 步、停机态、头在 `mark` 上。 -/
+/-- **§2 承重（精确运行等式）**：`|mid| + 2` 步、停机态、头在 `mark` 上。
+前提两条：`hmid`（`mid` 里没有 `mark`）与 `ha`（头格本身不是 `mark`）。 -/
 theorem walkToMarkM_run (pre : List Sym) (a : Sym) (mid rest : List Sym)
     (ha : a ≠ Sym.mark) (hmid : ∀ x ∈ mid, x ≠ Sym.mark) :
     (walkToMarkM).run (mid.length + 2) ⟨Qwk.go, pre, a, mid ++ Sym.mark :: rest⟩

@@ -9,8 +9,9 @@ import PvsNP.Seq
 `T = 4|left| + 2·width + 20` 步（`chain5_steps`；`|left|=3, width=2` ⇒ 36）后带子逐字是
 `layoutFixed width ⟨k', 新 left/head/right⟩`（右移 = `moveRightCons`，左移 = `moveLeftCons`），
 中途不停机（`chain5_noHalt_right`），格数不涨（`zLen` 两端相等）。§9 是到 `c.simStep` 的桥：
-`stay` 用四段前缀 `chain4` 逐字对上（无需额外前提）；`right`/`left` 只在 `cfg.left` 为空/单元
-时与 `simStep` 的左字段顺序重合（两套展示序，见 `InterpStep.lean §3d`；反例在 §9c）。
+`stay` 用四段前缀 `chain4` 逐字对上（无需额外前提）；`right`/`left` 的精确条件已由
+`SimStepBridge.simStep_right_bridge_iff` / `simStep_left_bridge_iff` 给出：充要条件是
+左带每一格都等于写入符号（不是「左带为空/单元」这种更弱的说法，反例见该文件）。
 零 `sorry`/`admit`/新 `axiom`；公理只有 `propext` / `Classical.choice` / `Quot.sound`。
 -/
 
