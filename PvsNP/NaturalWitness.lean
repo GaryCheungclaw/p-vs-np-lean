@@ -262,4 +262,67 @@ theorem exGen_card_le (n : ℕ) (s : ℕ) : (exGen (n := n) s).card ≤ sizeBoun
         _ = (2 * k + 5) * sizeBound n (k + 1) := by ring
         _ ≤ sizeBound n (k + 2) := sizeBound_step n k
 
+/-! ## §3′ 从「公式个数」到「布尔函数个数」 -/
+
+/-- 规模 `≤ s` 的公式全体（各层的并）。 -/
+noncomputable def allGen (n s : ℕ) : Finset (Circuit n) :=
+  (Finset.range (s + 1)).biUnion (exGen (n := n))
+
+theorem mem_allGen {n s : ℕ} {c : Circuit n} (h : c.size ≤ s) : c ∈ allGen n s := by
+  rw [allGen, Finset.mem_biUnion]
+  exact ⟨c.size, by simp only [Finset.mem_range]; omega, mem_exGen_self c⟩
+
+theorem allGen_card_le (n s : ℕ) : (allGen n s).card ≤ (s + 1) * sizeBound n s := by
+  rw [allGen]
+  refine le_trans Finset.card_biUnion_le ?_
+  calc ∑ i ∈ Finset.range (s + 1), (exGen (n := n) i).card
+      ≤ ∑ _i ∈ Finset.range (s + 1), sizeBound n s := by
+        apply Finset.sum_le_sum
+        intro i hi
+        exact le_trans (exGen_card_le n i) (sizeBound_mono n (by simp only [Finset.mem_range] at hi; omega))
+    _ = (s + 1) * sizeBound n s := by
+        rw [Finset.sum_const, Finset.card_range, smul_eq_mul]
+
+/-- 规模 `≤ s` 的公式树总数不超过 `(s+1) * sizeBound n s`。 -/
+theorem card_circuits_le (n s : ℕ) :
+    Nat.card {c : Circuit n // c.size ≤ s} ≤ (s + 1) * sizeBound n s := by
+  have hinj : Function.Injective
+      (fun x : {c : Circuit n // c.size ≤ s} =>
+        (⟨x.1, mem_allGen x.2⟩ : {c : Circuit n // c ∈ allGen n s})) := by
+    intro x y h
+    exact Subtype.ext (congrArg (fun z : {c : Circuit n // c ∈ allGen n s} => z.1) h)
+  calc Nat.card {c : Circuit n // c.size ≤ s}
+      ≤ Nat.card {c : Circuit n // c ∈ allGen n s} := Nat.card_le_card_of_injective _ hinj
+    _ = (allGen n s).card := by simp
+    _ ≤ (s + 1) * sizeBound n s := allGen_card_le n s
+
+/-- 有规模 `≤ s` 电路的布尔函数个数也不超过 `(s+1) * sizeBound n s`。 -/
+theorem card_functions_le (n s : ℕ) :
+    Nat.card {f : BoolFn n // HasCircuitOfSize f s} ≤ (s + 1) * sizeBound n s := by
+  have hinj : Function.Injective
+      (fun x : {c : Circuit n // c.size ≤ s} =>
+        (⟨x.1, mem_allGen x.2⟩ : {c : Circuit n // c ∈ allGen n s})) := by
+    intro x y h
+    exact Subtype.ext (congrArg (fun z : {c : Circuit n // c ∈ allGen n s} => z.1) h)
+  have : Finite {c : Circuit n // c.size ≤ s} := Finite.of_injective _ hinj
+  have hsurj : Function.Surjective
+      (fun c : {c : Circuit n // c.size ≤ s} =>
+        (⟨Circuit.eval c.1, ⟨c.1, c.2, rfl⟩⟩ : {f : BoolFn n // HasCircuitOfSize f s})) := by
+    intro f
+    obtain ⟨c, hc, hev⟩ := f.2
+    exact ⟨⟨c, hc⟩, Subtype.ext hev⟩
+  calc Nat.card {f : BoolFn n // HasCircuitOfSize f s}
+      ≤ Nat.card {c : Circuit n // c.size ≤ s} := Nat.card_le_card_of_surjective _ hsurj
+    _ ≤ (s + 1) * sizeBound n s := card_circuits_le n s
+
+/-- 用 `Finset` 过滤写的同一件事（`Large` 里用的是这个形式）。 -/
+theorem filter_card_le (n s : ℕ) :
+    (Finset.univ.filter (fun f : BoolFn n => HasCircuitOfSize f s)).card
+      ≤ (s + 1) * sizeBound n s := by
+  have h : Nat.card {f : BoolFn n // HasCircuitOfSize f s}
+      = (Finset.univ.filter (fun f : BoolFn n => HasCircuitOfSize f s)).card := by
+    rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
+  rw [← h]
+  exact card_functions_le n s
+
 end PvsNP.Natural
