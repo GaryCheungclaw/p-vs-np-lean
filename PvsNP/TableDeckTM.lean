@@ -42,6 +42,7 @@ import PvsNP.FiniteDeckTM
 | `walk4` | 状态 4：跳过 k 段余下（`K`/`o` 阵），进内层（步数 `\|A\|+2`） |
 | `walk6` | 状态 6：右行到界标 `H` 并越过（步数 `\|A\|+2`） |
 | `walk7` | 状态 7：跳过已消费前缀 `I`/`C`（步数 `\|A\|+1`） |
+| `walk11` / `walk12` | 状态 11/12：回程 —— 左行越过表段/前段落到 `M` 上、再吃掉 `M` 阵右移一格回 `m` 段首 |
 | `itemGen` / `itemAny` / `item8/9/10` | 消费**一个**表项 `1^n 0`（精确步数 `n+1`），左带累积「已消费标记」 |
 | `item3` | **恰好三项**：`7 → 11`，消费 `1^a 0 1^b 0 1^c 0`，步数 `a+b+c+4` |
 | `marked_markG` / `Marked_append` / `ND_append` | 标记不变式工具 |
@@ -723,6 +724,60 @@ theorem item3 (a b c : ℕ) (L : List Γ) (R : List Γ) :
     item9 b ((markG (encNatG a)).reverse ++ L) (encNatG c ++ R)]
   rw [item10 c ((markG (encNatG b)).reverse ++ ((markG (encNatG a)).reverse ++ L)) R]
 
+/-! ## 9b. 回程（11/12：从表段回到 m 段起点） -/
+
+/-- 状态 11：左行越过非 `M` 阵，落到 `M` 上并左移一步，进状态 12。 -/
+theorem walk11 : ∀ (A : List Γ) (c : Γ) (K : List Γ) (a : Γ) (R : List Γ),
+    a ≠ gM → (∀ s ∈ A, s ≠ gM) →
+    tblTM.run (A.length + 2) ⟨11, A ++ (gM :: (c :: K)), a, R⟩
+      = ⟨12, K, c, gM :: (A.reverse ++ a :: R)⟩
+  | [], c, K, a, R, ha, _ => by
+    rw [show ([].length : ℕ) + 2 = 1 + 1 from rfl, TM.run_add]
+    simp only [List.nil_append, List.reverse_nil, List.nil_append]
+    rw [step1 11 (by decide) (by decide) (gM :: (c :: K)) a R 11 a Dir.left (d11_x a ha),
+      show tblTM.move 11 (gM :: (c :: K)) a R Dir.left = ⟨11, c :: K, gM, a :: R⟩ from rfl,
+      show tblTM.run 1 ⟨11, c :: K, gM, a :: R⟩ = ⟨12, K, c, gM :: a :: R⟩ from by
+        rw [step1 11 (by decide) (by decide) (c :: K) gM (a :: R) 12 gM Dir.left d11_M]
+        rfl]
+  | b :: A', c, K, a, R, ha, hA => by
+    have hb : b ≠ gM := hA b (by simp)
+    have hA' : ∀ s ∈ A', s ≠ gM := fun s hs => hA s (by simp [hs])
+    rw [show (b :: A') ++ (gM :: (c :: K)) = b :: (A' ++ (gM :: (c :: K))) from by
+        rw [List.cons_append],
+      show (b :: A').length + 2 = 1 + (A'.length + 2) from by
+        simp only [List.length_cons]; omega, TM.run_add,
+      step1 11 (by decide) (by decide) (b :: (A' ++ (gM :: (c :: K)))) a R 11 a Dir.left
+        (d11_x a ha),
+      show tblTM.move 11 (b :: (A' ++ (gM :: (c :: K)))) a R Dir.left
+        = ⟨11, A' ++ (gM :: (c :: K)), b, a :: R⟩ from rfl,
+      walk11 A' c K b (a :: R) hb hA']
+    simp [List.reverse_cons]
+
+/-- 状态 12：左行吃掉 `M` 阵，然后右移一格回到 `m` 段首格。 -/
+theorem walk12 : ∀ (j : ℕ) (b : Γ) (L : List Γ) (R : List Γ), b ≠ gM →
+    tblTM.run (j + 2) ⟨12, List.replicate j gM ++ (b :: L), gM, R⟩
+      = ⟨5, b :: L, gM, List.replicate j gM ++ R⟩
+  | 0, b, L, R, hb => by
+    rw [show List.replicate 0 gM ++ (b :: L) = b :: L from by
+        rw [List.replicate_zero, List.nil_append],
+      show 0 + 2 = 1 + 1 from rfl, TM.run_add,
+      step1 12 (by decide) (by decide) (b :: L) gM R 12 gM Dir.left d12_M,
+      show tblTM.move 12 (b :: L) gM R Dir.left = ⟨12, L, b, gM :: R⟩ from rfl,
+      step1 12 (by decide) (by decide) L b (gM :: R) 5 b Dir.right (d12_x b hb),
+      show tblTM.move 5 L b (gM :: R) Dir.right = ⟨5, b :: L, gM, R⟩ from rfl]
+    simp
+  | k + 1, b, L, R, hb => by
+    rw [show List.replicate (k + 1) gM ++ (b :: L) = gM :: (List.replicate k gM ++ (b :: L)) from by
+        rw [List.replicate_succ, List.cons_append],
+      show k + 1 + 2 = 1 + (k + 2) from by omega, TM.run_add,
+      step1 12 (by decide) (by decide) (gM :: (List.replicate k gM ++ (b :: L))) gM R 12 gM
+        Dir.left d12_M,
+      show tblTM.move 12 (gM :: (List.replicate k gM ++ (b :: L))) gM R Dir.left
+        = ⟨12, List.replicate k gM ++ (b :: L), gM, gM :: R⟩ from rfl,
+      walk12 k b L (gM :: R) hb,
+      show List.replicate k gM ++ (gM :: R) = List.replicate (k + 1) gM ++ R from
+        rep_cons_succ k gM R]
+
 /-! ## 10. 有限状态性 -/
 
 /-- `δ` 只在状态 `0..20` 上非平凡。 -/
@@ -740,6 +795,8 @@ theorem tblTM_support (q : ℕ) (g : Γ) (h : 21 ≤ q) : tblδ q g = (20, g, Di
 #print axioms walk6
 #print axioms walk7
 #print axioms marked_markG
+#print axioms walk11
+#print axioms walk12
 
 /-! ## 卡点（本文件未完成部分，留给下一张卡）
 
@@ -747,7 +804,9 @@ theorem tblTM_support (q : ℕ) (g : Γ) (h : 21 ≤ q) : tblδ q g = (20, g, Di
    串起来，且中间配置的左带是「三项标记 ++ P.reverse ++ [H] ++ D.reverse ++ [z] ++ o^r」。
    难点是 `back` 的两段左行（11 停在第一个 `M`、12 越过 `M` 阵后右移一格回段首），
    左带形状要通过 `List.reverse_append` 逐段对齐；`cf` 只在右带语法上是 cons 时能展开，
-   所以 `back` 必须用「头符号显式 + 左带显式」的写法（本文件已有的 `walk11`/`walk12` 模板可照抄）。
+   所以 `back` 必须用「头符号显式 + 左带显式」的写法 —— `walk11`/`walk12` 已证，直接把
+   `walk11`（`A.length+2` 步）与 `walk12`（`j+2` 步）用 `TM.run_add` 串起来即可，
+   左带取 `A = M₀.reverse ++ P.reverse ++ [H] ++ D.reverse ++ [z] ++ o^(r-1)`、`c` 取 `z`。
 2. **`innerRun` / `outerRun`**：分别对 `m`、`k` 归纳，每次迭代吐出 3 个表项 + 一次 `K`/`M` 记号；
    `outerRun` 每轮还要「重新武装」`m` 段（`13`：`M → o`，步数 `m+2`）。
 3. **收尾**：`15/16/17` 跳前缀看下一格（空白 ⇒ accept 前先 `18` 全带还原）。
