@@ -15,12 +15,14 @@ import PvsNP.FixedStateBlock
 | §1 | `moveM (d : Dir) : TM Qmv Sym` | 出口 = `tapeFwd` 说好的形状（`step_local` 的机器版） |
 | §2 | `setStateM (width k' : ℕ) : TM (Qst width) Sym` | 出口带子 = `stateBlock width k' ++ sep :: 其余`（`setState_local` 的机器版，**精确等式**） |
 
-## 两条诚实边界（都在正文里给成定理，不是注释）
+## 两条诚实边界（**没有一条在正文里形式化**，只有设计论证）
 
 1. **§1 的 `Qmv` 带一个字母表槽位**（`back c`）。这不是偷懒：交换相邻两格的**内容**要求
-   「离开一格后仍记得那格的符号」，故 `|Q| ≥ |Γ|`（`NOTES_L206_SHIFT.md` §4 已论证同一条；
-   `FixedStateBlock.carryM` 的 `toCell a'` 是同一模式的先例）。`|Qmv| = 4 + |Sym|`，
-   **与输入长度、与机器编码 `c` 都无关**。
+   「离开一格后仍记得那格的符号」，故 `|Q| ≥ |Γ|` —— 这一步**只有 NOTES 里的非形式论证**
+   （`NOTES_L206_SHIFT.md` §4，自己标了「非形式论证，本卡未形式化」），四文件里没有定理。
+   `Qmv` 的形状是「4 个固定状态 + 每个符号一个 `back c`」；`|Qmv| = 4 + |Sym|` 这句话
+   **无法陈述**，因为 `Sym` 是无限类型、没有 `Fintype`（`#synth Fintype Sym` 失败）。
+   能说的只是「与输入长度、与机器编码 `c` 都无关」。
 2. **§1 只做「纯移位」，不写新符号**。`tapeFwd_stepLeft_local` 里那个 `a'`（左移时要写的
    符号）由 `carryM` 的 `toCell a'` 相负责（`carrySymbol_run` 已证），本文件不让 `moveM`
    兼任，因为兼任就得让 `Qmv` 再带一个符号槽位、并把两相的步数混在一起——分开更诚实。

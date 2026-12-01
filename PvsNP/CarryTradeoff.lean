@@ -6,12 +6,13 @@
 | 做法 | 状态数 | 步数 | 出处 |
 |---|---|---|---|
 | A 控制里存 `a'` | `2·c.m+1`（随字母表涨） | `\|left\|+3` | `FixedStateBlock.carryM` |
-| B 控制里存 1 比特逐块搬 | 4（与 `\|Γ\|` 无关） | `D·s·(s+2)`，`s=log₂\|Γ\|+1` | `SymEncoding.shiftM` |
+| B 控制里存 1 比特逐块搬 | 4（与 `\|Γ\|` 无关） | `D·s·(s+2)`（**这是 `def BSteps` 的定义式，不是 `run` 实测**；单格 `s+2` 有 `B_perCell`，`D·s` 格逐格复合无定理），`s=log₂\|Γ\|+1` | `SymEncoding.shiftM` |
 | C 只送头过去读（导航） | 2 | `\|left\|+state+4`，搬不回来 | `OnTapeProgram.fetchM` |
 
 **口径**：被模拟字母表 = `Fin c.m`（**有限**，§1 `Alphabet`）；`Sym` 只是 `TapeLayout` 的运输格式。
 **不许越界声称**「状态数与字母表无关 ∧ 步数线性 ∧ 真搬任意符号」——§4 机检了那条下界
-（读同一个符号时要写 `m` 个不同符号 ⇒ 状态数 `≥ m`），C 栏 2 状态因此写不出 3 个符号。
+（`δ` 表在读同一个符号时映到 `m` 个不同符号 ⇒ 状态数 `≥ m`，`blind_write_needs_states`）。
+C 栏写不出第二个符号的**真因是「读啥写啥」**（`C_write_is_read`），与它有 2 个状态无关。
 零 `sorry`/`admit`/新 `axiom`；公理只有 `propext` / `Classical.choice` / `Quot.sound`。
 -/
 import PvsNP.SymEncoding
@@ -48,7 +49,9 @@ def symOf {m : ℕ} (a : Fin m) : Sym := Sym.data a.val
 theorem symOf_injective {m : ℕ} : Function.Injective (@symOf m) :=
   fun a b h => Fin.ext (data_inj h)
 
-/-- B 栏的块宽：`⌈log₂ m⌉` 的具体实现 `log2 m + 1`。 -/
+/-- B 栏的块宽：`Nat.log2 m + 1`。**不是** `⌈log₂ m⌉`（`blockWidth 4 = 3`，而 `⌈log₂4⌉ = 2`，
+2 的幂处差 1）。机检过的刻画（`CarryTradeoffSharp.blockWidth_spec`，`m ≥ 1`）：
+`blockWidth m` 是使 `m < 2^w` 的**最小** `w`。 -/
 def blockWidth (m : ℕ) : ℕ := Nat.log2 m + 1
 
 /-- **装得下**：`m` 个符号每个都 `< 2^blockWidth m`（非空前提：`0 < m`）。 -/
@@ -280,9 +283,11 @@ theorem BSteps_le_poly {m : ℕ} (hm : 0 < m) (D : ℕ) :
 
 /-! ## §4 不可兼得：状态数 `≥ 字母表大小` 的下界（机检的反证） -/
 
-/-- **下界（非上界）**：若一台机器的控制要在读**同一个**符号 `a` 时写出 `m` 个互不相同的符号，
-则 `m ≤ |Q|`。**不是空前提**：§2 的 `A_delivers` 给出可达的正向见证；
-否证侧见下一条（C 栏 2 状态写不出 3 个符号）。 -/
+/-- **下界（非上界）**：若一台机器的 `δ` **表**在读**同一个**符号 `a` 时，把 `m` 个状态
+映到 `m` 个互不相同的符号（`(M.δ (f i) a).2.1 = g i`，`g` 单射），则 `m ≤ |Q|`。
+注意这只是 **`δ` 表的约束，不是「运行时真的写出」**：取 `f i := M.accept`（停机态）时，
+`δ` 表照样可以映到任意 `g i`，而 `step` 在停机态是恒等——一格也没写。
+**不是空前提**：§2 的 `A_delivers` 给出可达的正向见证；否证侧见下一条。 -/
 theorem blind_write_needs_states {Q Γ : Type} [Fintype Q] [DecidableEq Q]
     (M : TM Q Γ) (a : Γ) {m : ℕ} (f : Fin m → Q) (g : Fin m → Γ)
     (hg : Function.Injective g) (hd : ∀ i, (M.δ (f i) a).2.1 = g i) :
@@ -326,8 +331,10 @@ local instance : Fintype FetchCtrl where
   elems := {OnTapeProgram.FetchCtrl.goL, OnTapeProgram.FetchCtrl.fin}
   complete := by intro x; cases x <;> simp
 
-/-- C 栏 2 个状态的**机检否证**：它写不出 3 个互不相同的符号（读同一个 `a` 时）。
-——「2 状态 + 与字母表无关」和「能搬任意符号」**不可兼得**，这是机检的那一半。 -/
+/-- C 栏的**机检否证**：它写不出 3 个互不相同的符号（读同一个 `a` 时）。
+**真因是「读啥写啥」**（`C_write_is_read`：`δ` 只看读到的符号，写回的永远等于读到的），
+与「只有 2 个状态」**无关**——`blind_write_needs_states` 只是恰好也能推出这条否证；
+任何状态数的「只读不写」机器都写不出第二个符号。 -/
 theorem C_cannot_deliver_three (a : SymE) :
     ¬ ∃ f : Fin 3 → FetchCtrl, ∀ i,
         (fetchM.δ (f i) a).2.1 = some (Sym.data i.val) := by
@@ -346,9 +353,12 @@ theorem carry_finite_alphabet (c : MachineCode) (hm : 0 < c.m) :
     Fintype.card (Alphabet c) = c.m ∧ Fintype.card (CarryCtrlF c.m) = 2 * c.m + 1 :=
   ⟨alphabet_card c, A_stateCount c.m⟩
 
-/-- **两栏对照**：同一条 `D = |left|`，A 用 `2·c.m+1` 个状态、`D+3` 步（$c^0$$|Γ|^1$）；
-B 用 4 个状态、`D·s·(s+2)` 步（`|Γ|^0 · log²|Γ|`）。两边都是 `D` 上的多项式。
-（A 步数的精确出口见 `A_steps_exact`；这里只钉状态数 + B 的成本式子。） -/
+/-- **本定理不表达权衡**：它只是把 A/B 两栏各自的数字**并排**陈述——A 的状态数
+`2·c.m+1`、B 的状态数 `4`、`BSteps` 的定义式、以及 `BSteps` 的多项式上界；四项互不相干
+（第三项就是 `rfl`），结论里既没有 A 的步数，也没有任何「此消彼长」命题。
+真正的同实例对照（同一 `m`、同一 `L`，两栏步数都来自 `run`）见
+`PvsNP/CarryTradeoffSharp.lean` 的 `tradeoff_states` / `tradeoff_steps` /
+`no_constant_exchange`。 -/
 theorem carry_tradeoff (c : MachineCode) (hm : 0 < c.m) :
     Fintype.card (CarryCtrlF c.m) = 2 * c.m + 1
     ∧ Fintype.card ShiftCtrl = 4
@@ -377,7 +387,8 @@ theorem concrete_three :
 
 **什么时候选 B**：只有状态数被外部钉死（通用解释器一台吃所有 `c` / 状态表要塞定长块）时，
 B 的「4 状态、与 `|Γ|` 无关」才是真收益，代价是 `log²` 因子 + 带长 ×`log`。
-**C 永远不够**（`C_cannot_deliver_three`）：2 状态在 ≥3 符号的字母表上写不出「头下没有」的符号。
+**C 永远不够**（`C_cannot_deliver_three`）：这台机器写不出「头下没有」的符号——真因是它
+**读啥写啥**（`C_write_is_read`，`δ` 只看读到的符号），与状态数是 2 无关；换任何状态数都一样。
 -/
 
 /-! ## 公理自检 -/
