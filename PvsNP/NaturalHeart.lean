@@ -176,8 +176,8 @@ theorem mkS_gen {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
   · subst hi; simp
   · have hv : i.val ≠ jc.val := fun hh => hi (Fin.ext hh)
     by_cases hlt : i.val < jc.val
-    · rw [dif_neg hi, if_pos hlt, if_pos (by omega)]
-    · rw [dif_neg hi, if_neg hlt, if_neg (by omega)]
+    · rw [dite_eq_right hi, ite_eq_left hlt, ite_eq_left (by omega)]
+    · rw [dite_eq_right hi, ite_eq_right hlt, ite_eq_right (by omega)]
 
 theorem mkS_at {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
     (x : Fin (2 ^ t)) (g : Blocks k n) :
@@ -188,8 +188,8 @@ theorem mkS_at {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
   · subst hi; simp
   · have hv : i.val ≠ jc.val := fun hh => hi (Fin.ext hh)
     by_cases hlt : i.val < jc.val
-    · rw [dif_neg hi, if_pos hlt]
-    · rw [dif_neg hi, if_neg hlt]
+    · rw [dite_eq_right hi, ite_eq_left hlt]
+    · rw [dite_eq_right hi, ite_eq_right hlt]
 
 /-- `∑_y [y ∈ S] = |BoolFn n| · PrUnifBlk S`。 -/
 theorem sum_ind_eq_card_mul_PrUnifBlk {n : ℕ} (S : Set (BoolFn n)) :
@@ -375,10 +375,12 @@ theorem hybrid_single_point_exists {k t n : ℕ} (hk : 0 < 2 ^ k)
     rw [HybS_step G jc T, Fintype.card_prod]
     push_cast
     ring_nf
-  haveI : Nonempty (Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n)) :=
+  have hne : Nonempty (Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n)) :=
     ⟨⟨⟨0, Nat.two_pow_pos t⟩, fun _ => fun _ => false⟩⟩
-  obtain ⟨q, hq⟩ := exists_abs_ge_abs_avg
-    (fun q : Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) =>
+  obtain ⟨q, hq⟩ :=
+    @exists_abs_ge_abs_avg (Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n))
+      (inferInstance) hne
+      (fun q : Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) =>
       ((if mkS G jc q.1 q.2 ((G q.1) jc) ∈ T then (1 : ℚ) else 0)
         - PrUnifBlk (blkSetS G jc T q)))
   refine ⟨q.1, jc, blkSetS G jc T q, ?_⟩
@@ -405,7 +407,7 @@ theorem PrUnif_blockSet (C : Property) (k n : ℕ) :
     ext f
     show blocksOf f ∈ blockSet C k n ↔ f ∈ C (k + n)
     unfold blockSet
-    rw [Set.mem_setOf_eq, concatFnSplit_blocksOf]
+    rw [Set.mem_ofPred_eq, concatFnSplit_blocksOf]
   unfold PrU
   rw [hlev]
 
@@ -472,8 +474,9 @@ theorem heart_point_advantage {k t : ℕ} (hk : 0 < 2 ^ k) (C : Property) (hc : 
 * 结论要求 `(1/4)/2 = 1/8 ≤ 0`，矛盾。
 
 所以 Stage 1 的 `hybrid_single_exists` **不可证**；正确的可证形状是 §4 的 `hybrid_single_point_exists`
-（保留 `∃ x`，把平均换成点指示）。Stage 2 的 `heart_advantage` 是同一条假结论的特化，
-同样不可证；§5 的 `heart_point_advantage` 是它的正确替身。 -/
+（保留 `∃ x`，把平均换成点指示）。Stage 2 的 `heart_advantage` 的**结论式子与上面同形**
+（只把 `T` 换成 `blockSet C k n`、额外要求 `Large C` 与「避开」），§5 的 `heart_point_advantage`
+是它的正确替身。Stage 2 版本的机检反例见 §7 第 4 条的说明（需要额外造一个 `Large` 的 `C`）。 -/
 
 namespace HeartCounterexample
 
@@ -571,6 +574,29 @@ theorem hybrid_single_exists_false :
     H 1 1 0 (by norm_num) HeartCounterexample.G1 HeartCounterexample.T1 (1 / 4) hδ
   rw [HeartCounterexample.PrGenBlkS_G1 j S, sub_self, abs_zero] at hS
   norm_num at hS
+
+/-! ## 7. Stage 3 与整体状态（说明，不是定理）
+
+1. **Stage 3（usefulness ⇒ 避开）本身没问题，但它救不了 Stage 1/2。** 把生成器族打包成一个
+   `BoolSeq` 后可证 `UsefulAgainstPPoly C → ∃ N, ∀ n ≥ N, AvoidsProperty C k n (G n)`：
+   门槛只依赖那**一个** `BoolSeq`（正是 `NOTES_S2_NATURAL_SPEC.md` §2 强调的「必须固定一个
+   不依赖 seed 的门槛」）。这一步与组合心脏正交，可随时补。
+2. 但卡里 `natural_heart` 的**结论形状**
+   （`∃ j S, 1/2^{c(k+n)+k} ≤ |PrUnifBlk S - PrGenBlkS (G n) j S|`）与 §6 反例同形，
+   仍然为假：`PrGenBlkS` 对 seed 取平均，会把「具体 seed 的块」优势抹平。
+3. 正确的拼法（RR 的真实形状，本文件已给出可证的前半）：`heart_point_advantage`（§5）给出
+   「存在具体 seed `x`、块位 `j`、块测试 `S`，点指示优势 `≥ 2^{-c(k+n)}/2^k`」；
+   要接回 PRG 还需两步，均**不在本卡范围**：(a) 把「块位 `j`」与「seed `j`」认同
+   （RR 里块索引就是 seed：`G : {0,1}^n → {0,1}^{2n}`，第 `x` 块 = `G(x)`）；
+   (b) 用 `C` 的**构造性**把测试 `S` 在 `2^{O(n)}` 时间内判定出来——这才是 RR 只挡
+   `2^{O(n)}`-安全 PRG 的原因（卡 §4 明确不做 PRG）。
+4. **未机检的一步**：卡 Stage 2 的 `heart_advantage`（`PrGenBlkS` 版）为假。本文件机检了
+   与之同形的 Stage 1 版本（§6）；Stage 2 的机检反例需要额外造一个 `Large` 的 `C`：
+   取 `C 1 := 非常数布尔函数`（`card = 2`）、其余层 `Set.univ`，`Large` 取 `c = 1, n₀ = 1` 可验；
+   再用对角生成器 `G1`（每块都是 `eEquiv x`，全部落在常数里 ⇒ 避开 `C`）与
+   `δ = 1/2^{c·1} = 1/2`（`PrUnif (blockSet C 1 0) = PrU C 1 = 2/4 = 1/2`，`PrGenS = 0`）
+   得到同一矛盾（单块优势恒为 0 但要求 `≥ 1/4`）。本轮未做，留作后续接口。
+-/
 
 end PvsNP.Natural
 
