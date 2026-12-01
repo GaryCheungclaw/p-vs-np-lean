@@ -325,4 +325,118 @@ theorem filter_card_le (n s : ℕ) :
   rw [← h]
   exact card_functions_le n s
 
+/-! ## §4 计数界 → `Large` -/
+
+theorem card_boolFn (n : ℕ) : Fintype.card (BoolFn n) = 2 ^ (2 ^ n) := by
+  simp [BoolFn, Fintype.card_fin, Fintype.card_bool]
+
+/-- 线性 vs 指数（两个同余类一起归纳）。 -/
+theorem linear_le_two_pow_aux (k : ℕ) (hk : 10 ≤ k) :
+    20 * (2 * k) + 40 ≤ 2 ^ k ∧ 20 * (2 * k + 1) + 40 ≤ 2 ^ k := by
+  induction k, hk using Nat.le_induction with
+  | base => constructor <;> norm_num
+  | succ n _ ih =>
+      obtain ⟨h1, h2⟩ := ih
+      constructor
+      · have hstep : 20 * (2 * (n + 1)) + 40 ≤ 2 * (20 * (2 * n) + 40) := by nlinarith
+        calc 20 * (2 * (n + 1)) + 40 ≤ 2 * (20 * (2 * n) + 40) := hstep
+          _ ≤ 2 * 2 ^ n := Nat.mul_le_mul_left 2 h1
+          _ = 2 ^ (n + 1) := by rw [pow_succ, mul_comm]
+      · have hstep : 20 * (2 * (n + 1) + 1) + 40 ≤ 2 * (20 * (2 * n + 1) + 40) := by nlinarith
+        calc 20 * (2 * (n + 1) + 1) + 40 ≤ 2 * (20 * (2 * n + 1) + 40) := hstep
+          _ ≤ 2 * 2 ^ n := Nat.mul_le_mul_left 2 h2
+          _ = 2 ^ (n + 1) := by rw [pow_succ, mul_comm]
+
+/-- `20n+40 ≤ 2^(n/2)`（`n ≥ 20`）。 -/
+theorem linear_le_two_pow_half (n : ℕ) (hn : 20 ≤ n) : 20 * n + 40 ≤ 2 ^ (n / 2) := by
+  have hk : 10 ≤ n / 2 := by omega
+  obtain ⟨-, h2⟩ := linear_le_two_pow_aux (n / 2) hk
+  have hle : n ≤ 2 * (n / 2) + 1 := by
+    have := Nat.div_add_mod n 2
+    omega
+  have hmono : 20 * n + 40 ≤ 20 * (2 * (n / 2) + 1) + 40 := by nlinarith
+  exact le_trans hmono h2
+
+/-- `2^(n/2) · 2^(n/2) ≤ 2^n`。 -/
+theorem two_pow_half_sq (n : ℕ) : 2 ^ (n / 2) * 2 ^ (n / 2) ≤ 2 ^ n := by
+  rw [← pow_add]
+  exact Nat.pow_le_pow_right (by norm_num) (by omega)
+
+/-- `2s ≤ 2^s`（`s ≥ 2`）。 -/
+theorem two_mul_le_two_pow (s : ℕ) (hs : 2 ≤ s) : 2 * s ≤ 2 ^ s := by
+  induction s, hs using Nat.le_induction with
+  | base => norm_num
+  | succ n _ ih =>
+      have hstep : 2 * (n + 1) ≤ 2 * (2 * n) := by omega
+      calc 2 * (n + 1) ≤ 2 * (2 * n) := hstep
+        _ ≤ 2 * 2 ^ n := Nat.mul_le_mul_left 2 ih
+        _ = 2 ^ (n + 1) := by rw [pow_succ, mul_comm]
+
+/-- `alpha n ≤ 2^(n+3)`。 -/
+theorem alpha_le_two_pow (n : ℕ) : alpha n ≤ 2 ^ (n + 3) := by
+  induction n with
+  | zero => norm_num [alpha]
+  | succ k ih =>
+      have hstep : 2 * (k + 1) + 8 ≤ 2 * (2 * k + 8) := by omega
+      calc alpha (k + 1) = 2 * (k + 1) + 8 := rfl
+        _ ≤ 2 * (2 * k + 8) := hstep
+        _ = 2 * alpha k := rfl
+        _ ≤ 2 * 2 ^ (k + 3) := Nat.mul_le_mul_left 2 ih
+        _ = 2 ^ (k + 1 + 3) := by rw [show k + 1 + 3 = k + 3 + 1 by omega, pow_succ]; ring
+
+/-- `(alpha n)^3 ≤ 2^(3n+9)`。 -/
+theorem alpha_cube_le (n : ℕ) : (alpha n) ^ 3 ≤ 2 ^ (3 * n + 9) := by
+  have h := alpha_le_two_pow n
+  have h3 := Nat.pow_le_pow_left h 3
+  calc (alpha n) ^ 3 ≤ (2 ^ (n + 3)) ^ 3 := h3
+    _ = 2 ^ ((n + 3) * 3) := by rw [← pow_mul]
+    _ = 2 ^ (3 * n + 9) := by rw [show (n + 3) * 3 = 3 * n + 9 by ring]
+
+/-- `(2^(n/2) + 2)^2 ≤ 2^(n+4)`。 -/
+theorem half_plus_two_sq_le (n : ℕ) : (2 ^ (n / 2) + 2) ^ 2 ≤ 2 ^ (n + 4) := by
+  have hs : 1 ≤ 2 ^ (n / 2) := Nat.one_le_two_pow
+  have h1 : 2 ^ (n / 2) + 2 ≤ 3 * 2 ^ (n / 2) := by omega
+  have h2 : (2 ^ (n / 2) + 2) ^ 2 ≤ (3 * 2 ^ (n / 2)) ^ 2 := Nat.pow_le_pow_left h1 2
+  have h3 : (3 * 2 ^ (n / 2)) ^ 2 ≤ 2 ^ (n + 4) := by
+    have hsq := two_pow_half_sq n
+    calc (3 * 2 ^ (n / 2)) ^ 2 = 9 * (2 ^ (n / 2) * 2 ^ (n / 2)) := by ring
+      _ ≤ 16 * (2 ^ (n / 2) * 2 ^ (n / 2)) := by nlinarith
+      _ = (2 ^ (n / 2) * 2 ^ (n / 2)) * 16 := by ring
+      _ ≤ 2 ^ n * 16 := Nat.mul_le_mul_right 16 hsq
+      _ = 2 ^ (n + 4) := by rw [pow_add]; norm_num
+  exact le_trans h2 h3
+
+/-- 计数界：`sizeBound n (2^(n/2)) ≤ 2^(2^(n/2) * (4n+13))`（`n ≥ 20`）。 -/
+theorem sizeBound_le (n : ℕ) (_hn : 20 ≤ n) :
+    sizeBound n (2 ^ (n / 2)) ≤ 2 ^ (2 ^ (n / 2) * (4 * n + 13)) := by
+  unfold sizeBound sizeBase
+  have hA := alpha_cube_le n
+  have hB := half_plus_two_sq_le n
+  have hbase : (alpha n) ^ 3 * (2 ^ (n / 2) + 2) ^ 2 ≤ 2 ^ (4 * n + 13) := by
+    refine le_trans (Nat.mul_le_mul hA hB) ?_
+    have h1 : 2 ^ (3 * n + 9) * 2 ^ (n + 4) = 2 ^ (4 * n + 13) := by
+      rw [← pow_add, show 3 * n + 9 + (n + 4) = 4 * n + 13 by ring]
+    rw [h1]
+  calc ((alpha n) ^ 3 * (2 ^ (n / 2) + 2) ^ 2) ^ (2 ^ (n / 2))
+      ≤ (2 ^ (4 * n + 13)) ^ (2 ^ (n / 2)) := Nat.pow_le_pow_left hbase _
+    _ = 2 ^ ((4 * n + 13) * 2 ^ (n / 2)) := by rw [← pow_mul]
+    _ = 2 ^ (2 ^ (n / 2) * (4 * n + 13)) := by rw [mul_comm]
+
+/-- `(s+1) * sizeBound n s ≤ 2^(s * (4n+14))`（`s = 2^(n/2)`，`n ≥ 20`）。 -/
+theorem succ_mul_sizeBound_le (n : ℕ) (hn : 20 ≤ n) :
+    (2 ^ (n / 2) + 1) * sizeBound n (2 ^ (n / 2)) ≤
+      2 ^ (2 ^ (n / 2) * (4 * n + 14)) := by
+  have hB := sizeBound_le n hn
+  have hs2 : 2 ≤ 2 ^ (n / 2) := by
+    calc 2 = 2 ^ 1 := by norm_num
+      _ ≤ 2 ^ (n / 2) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  have hlin : 2 ^ (n / 2) + 1 ≤ 2 ^ (2 ^ (n / 2)) := by
+    have h2s : 2 ^ (n / 2) + 1 ≤ 2 * 2 ^ (n / 2) := by omega
+    exact le_trans h2s (two_mul_le_two_pow _ hs2)
+  calc (2 ^ (n / 2) + 1) * sizeBound n (2 ^ (n / 2))
+      ≤ 2 ^ (2 ^ (n / 2)) * 2 ^ (2 ^ (n / 2) * (4 * n + 13)) := Nat.mul_le_mul hlin hB
+    _ = 2 ^ (2 ^ (n / 2) + 2 ^ (n / 2) * (4 * n + 13)) := by rw [← pow_add]
+    _ = 2 ^ (2 ^ (n / 2) * (4 * n + 14)) := by
+        rw [show 2 ^ (n / 2) + 2 ^ (n / 2) * (4 * n + 13) = 2 ^ (n / 2) * (4 * n + 14) by ring]
+
 end PvsNP.Natural
