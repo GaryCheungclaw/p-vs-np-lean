@@ -360,4 +360,160 @@ theorem decodeRow_packRow (T k m : ℕ) (hm : 0 < m) (hk : 0 < k)
          stateOf_packRow T k m hk ⟨cells, st, hp⟩,
          headOf_packRow T k m ⟨cells, st, hp⟩⟩
 
+/-! ## Stage 1.6：选择器 `mux`（转移表查表的基本砖）
+
+转移表 `δ` 有 `k·m` 个条目，每个条目是「若状态 = q 且头上符号 = a 则…」的分支。
+电路侧用 **嵌套 mux** 实现：每层代价至多翻倍，深度 `O(log (k·m))` ⇒ 总规模 `poly(k, m)`。
+本节的 `eval_mux` / `size_mux` / `hasCircuit_mux` 就是这一层的全部算术。 -/
+
+/-- 选择器：`q` 为真取 `a`，否则取 `b`。 -/
+def mux {N : ℕ} (q a b : Circuit N) : Circuit N :=
+  .or (.and q a) (.and (.not q) b)
+
+theorem eval_mux {N : ℕ} (q a b : Circuit N) (x : Fin N → Bool) :
+    (mux q a b).eval x = if q.eval x then a.eval x else b.eval x := by
+  unfold mux
+  simp only [Circuit.eval]
+  cases q.eval x <;> simp
+
+theorem size_mux {N : ℕ} (q a b : Circuit N) :
+    (mux q a b).size = 2 * q.size + a.size + b.size + 4 := by
+  simp only [mux, Circuit.size]
+  omega
+
+/-- `mux` 在 `HasCircuitOfSize` 下的闭包：规模 `2*Sq + Sa + Sb + 4`。 -/
+theorem hasCircuit_mux {N : ℕ} {q a b : BoolFn N} {Sq Sa Sb : ℕ}
+    (hq : HasCircuitOfSize q Sq) (ha : HasCircuitOfSize a Sa) (hb : HasCircuitOfSize b Sb) :
+    HasCircuitOfSize (fun x => if q x then a x else b x) (2 * Sq + Sa + Sb + 4) := by
+  obtain ⟨cq, hqs, hqe⟩ := hq
+  obtain ⟨ca, has, hae⟩ := ha
+  obtain ⟨cb, hbs, hbe⟩ := hb
+  refine ⟨mux cq ca cb, ?_, ?_⟩
+  · rw [size_mux]
+    omega
+  · funext x
+    rw [eval_mux, hqe, hae, hbe]
+
+/-! ## Stage 2B：单步函数 `stepFn`（定义 + 局部性引理） -/
+
+/-- 头位置的更新：左移/右移在窗口边界**夹住**（窗口外的行为由 Stage 3 的
+「头不出窗」不变量保证；本文件只做单层，不证那个不变量）。 -/
+def stepHead (W : ℕ) (hp : Fin W) : Dir → Fin W
+  | .left => if h : hp.val = 0 then hp else ⟨hp.val - 1, by have := hp.isLt; omega⟩
+  | .right => if h : hp.val + 1 < W then ⟨hp.val + 1, h⟩ else hp
+  | .stay => hp
+
+/-- 一行的「一步」（**局部规则**，与 `TM.step` 在头不出窗时一致）：
+只有头下那一格被改写，状态与头位置按 `δ` 更新；停在接受/拒绝态则不动。 -/
+noncomputable def nextRow (T k m : ℕ) (M : TM (Fin k) (Fin m))
+    (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)) :
+    (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1) :=
+  if r.2.1 = M.accept ∨ r.2.1 = M.reject then r
+  else
+    let d := M.δ r.2.1 (r.1 r.2.2)
+    (fun i => if i.val = r.2.2.val then d.2.1 else r.1 i,
+     d.1,
+     stepHead (2*T+1) r.2.2 d.2.2)
+
+/-- 停机行是 `nextRow` 的不动点。 -/
+theorem nextRow_halted {T k m : ℕ} {M : TM (Fin k) (Fin m)}
+    {r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)}
+    (h : r.2.1 = M.accept ∨ r.2.1 = M.reject) : nextRow T k m M r = r := by
+  unfold nextRow
+  rw [ite_eq_left h]
+
+/-- **局部性**：非头下的格子一步后完全不变。这是「单层电路只读一个邻域」的结构事实。 -/
+theorem nextRow_cell_ne {T k m : ℕ} {M : TM (Fin k) (Fin m)}
+    {r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)} {i : Fin (2*T+1)}
+    (h : i.val ≠ r.2.2.val) : (nextRow T k m M r).1 i = r.1 i := by
+  unfold nextRow
+  split_ifs with hh
+  · rfl
+  · simp only
+    rw [ite_eq_right (by omega : ¬ (i.val = r.2.2.val))]
+
+/-- 头下那一格一步后变成 `δ` 写入的符号。 -/
+theorem nextRow_cell_head {T k m : ℕ} {M : TM (Fin k) (Fin m)}
+    {r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)}
+    (h : ¬ (r.2.1 = M.accept ∨ r.2.1 = M.reject)) :
+    (nextRow T k m M r).1 r.2.2 = (M.δ r.2.1 (r.1 r.2.2)).2.1 := by
+  unfold nextRow
+  rw [ite_eq_right h]
+  simp
+
+/-- 次态由 `δ` 决定（停机则不变）。 -/
+theorem nextRow_state {T k m : ℕ} {M : TM (Fin k) (Fin m)}
+    (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)) :
+    (nextRow T k m M r).2.1
+      = if r.2.1 = M.accept ∨ r.2.1 = M.reject then r.2.1 else (M.δ r.2.1 (r.1 r.2.2)).1 := by
+  by_cases hh : r.2.1 = M.accept ∨ r.2.1 = M.reject
+  · rw [nextRow, ite_eq_left hh, ite_eq_left hh]
+  · rw [nextRow, ite_eq_right hh, ite_eq_right hh]
+
+/-- **单步后的整行**（位串 → 位串）。
+注意：卡上写的 `stepFn : BoolFn (RowBits T k m)` 是**标量**输出类型，一头放不下整行；
+这里拆成 `stepRow`（整行）+ `stepBitFn`（每个输出位，真正的 `BoolFn`），语义上等价。 -/
+noncomputable def stepRow (T k m : ℕ) (M : TM (Fin k) (Fin m)) (hk : 0 < k) (hm : 0 < m) :
+    (Fin (RowBits T k m) → Bool) → (Fin (RowBits T k m) → Bool) :=
+  fun x => packRow T k m (nextRow T k m M (decodeRow T k m hm hk x))
+
+/-- 单步后第 `j` 位（一行 → 一位，就是卡上 `BoolFn (RowBits T k m)` 那个类型）。 -/
+noncomputable def stepBitFn (T k m : ℕ) (M : TM (Fin k) (Fin m)) (hk : 0 < k) (hm : 0 < m)
+    (j : Fin (RowBits T k m)) : BoolFn (RowBits T k m) :=
+  fun x => stepRow T k m M hk hm x j
+
+theorem stepBitFn_apply (T k m : ℕ) (M : TM (Fin k) (Fin m)) (hk : 0 < k) (hm : 0 < m)
+    (j : Fin (RowBits T k m)) (x : Fin (RowBits T k m) → Bool) :
+    stepBitFn T k m M hk hm j x = stepRow T k m M hk hm x j := rfl
+
+/-- 在合法行（`packRow` 的像）上，单步就是「解码 → 一步 → 重编码」。 -/
+theorem stepRow_packRow (T k m : ℕ) (M : TM (Fin k) (Fin m)) (hk : 0 < k) (hm : 0 < m)
+    (r : (Fin (2*T+1) → Fin m) × Fin k × Fin (2*T+1)) :
+    stepRow T k m M hk hm (packRow T k m r) = packRow T k m (nextRow T k m M r) := by
+  unfold stepRow
+  rw [decodeRow_packRow]
+
+/-! ## Stage 3 已经能用的部分：层与层之间怎么串
+
+单层 `stepRow` 是「位串 → 位串」。`HasCircuitOfSize` 只管标量函数，所以整行的电路族用下面的
+`HasBitCircuits` 描述（每输出位一条电路）。**复合**则用 §Stage 1.6 的 `hasCircuit_comp`：
+如果把整层看成「`RowBits` 个输出位各自的小电路 + 把前一层的每个输出位当输入」的复合，
+总规模就是 `单层规模`；`T` 层串联再由 `hasCircuit_comp` 逐步乘 ── 但**整层一次性的规模界**
+需要 §5 里列出的那些算术子电路，本文件不声称已拿到。 -/
+
+/-- 「每个输出位都有一条 `s` 规模电路」。这是整行（位串 → 位串）电路的诚实接口：
+`BoolFn` 是标量，一行要靠这个族表达。 -/
+def HasBitCircuits {n N : ℕ} (v : Fin n → BoolFn N) (s : ℕ) : Prop :=
+  ∀ j, ∃ c : Circuit N, c.size ≤ s ∧ c.eval = v j
+
+/-! ## 5. 未完成说明：`stepFn_hasCircuit` 还差什么
+
+本文件交付了 `P ⊆ P/poly` 地基里**已经能单独成立**的全部组件，但
+`HasBitCircuits (stepBitFn T k m M hk hm) (poly(k,m,log T))` **没有证**，也**没有陈述成定理**
+（不做假定理、不放宽陈述）。把它拆成电路语言后，缺的是四块**纯算术子电路**：
+
+1. **全加器**：`HasCircuitOfSize (fun ⟨a,b,c⟩ => a+b+c 的进位 / 和位) O(1)`。
+2. **行波进位加法 / 常数乘法**：把 (1) 串成 `len` 位加法，规模 `O(len^2)`；
+   用来算 `i * bitLen m + r`（`packRow`/`cellOf` 的偏移）与 `x - (2T+1)*bitLen m`。
+3. **常数比较与归约**：`HasCircuitOfSize (fun v => decide (v < c)) O(log c)`，`c` 是硬编码常数；
+   用来做 `% m`、`% k`、`% (2T+1)` 以及 `= hp` 判定（`c` 取 `m`、`k`、`2T+1`）。
+4. **`δ` 查表**：`k·m` 条目的嵌套 `mux`（本文件 §Stage 1.6 已给出 `eval_mux`/`size_mux`/
+   `hasCircuit_mux`），深度 `O(log (k·m))`，规模 `O(k·m·log(k·m))`。
+
+四块拼起来后，整层规模是
+`O((k*m) * log(k*m) + (k+m+1)^2 * bitLen(2T+1)^2)`，即 `poly(k, m, log T)`（`bitLen (2T+1) = O(log T)`），
+与任务卡「规模是 `k, m` 的多项式、不随 `T` 爆炸（至多 `O(log T)`）」一致。
+本文件已经把它们**需要的一切结构性事实**都证好了：解码/编码往返恒等（`decodeRow_packRow`）、
+块分解（`encVal_bitsAt`）、单步局部性（`nextRow_cell_ne` / `nextRow_cell_head`）、mux 三件套。
+
+**Stage 3 还差的不变量**：`stepHead` 在窗口边界做夹取，只在「头不出窗」时才等于 `TM.step`
+的语义。需要的不变量是：从初始行（头在 `T`）出发，`t ≤ T` 步内 `|head - T| ≤ t`，故 `head ∈ [0, 2T]`。
+这一步只需对 `nextRow` 的头部归纳（`nextRow_cell_ne` 已给出「其它格不变」），但本文件不做整机，
+所以留给 `layers_hasCircuit` 那张卡。
+
+**为什么卡上的 `stepFn : BoolFn (RowBits)` 没有照抄**：`BoolFn n = (Fin n → Bool) → Bool` 是
+**标量**输出，一头装不下整行；本文件把它拆成 `stepRow`（整行位串 → 整行位串）与
+`stepBitFn`（每个输出位，真正的 `BoolFn`），并在 §Stage 2B 末说明两者关系。这是对卡上陈述的
+诚实修正，不是放宽。 -/
+
 end PvsNP.CircuitSim
