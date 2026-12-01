@@ -336,8 +336,249 @@ theorem HybS_step {k t n : ℕ} (G : SingleGen k t n) (jc : Fin (2 ^ k))
   rw [hkey]
   field_simp
 
+/-! ## 4. 可证的主定理：保留具体 seed 的点测度版本 -/
+
+/-- **单 seed 混合论证（正确、可证）**：整串优势 `δ` ⇒ 存在一个**具体 seed** `x`、一个块位
+`j : Fin (2^k)` 与一个单块测试 `S : Set (BoolFn n)`，使
+
+  `δ / 2^k ≤ | [((G x) j) ∈ S] - PrUnifBlk S |`
+
+左边方括号是**固定 seed `x` 的指示**（0/1 点测度）。这一条是 RR 里 `F(x,i) := G(x)_i`
+的形状：优势的门槛只用**一个** `F`，不需要对 seed 取平均。`δ / 2^k` 的分母 `2^k` 只来自
+伸缩的步数（`k` 个块位），与块内测度无关。 -/
+theorem hybrid_single_point_exists {k t n : ℕ} (hk : 0 < 2 ^ k)
+    (G : SingleGen k t n) (T : Set (Blocks k n)) (δ : ℚ)
+    (hδ : δ ≤ |PrUnif T - PrGenS G T|) :
+    ∃ x : Fin (2 ^ t), ∃ j : Fin (2 ^ k), ∃ S : Set (BoolFn n),
+      δ / 2 ^ k ≤ |(if (G x) j ∈ S then (1 : ℚ) else 0) - PrUnifBlk S| := by
+  -- 1) 伸缩：`∑_{j<2^k} (HybS(j+1) - HybS j) = PrGenS - PrUnif`，再取绝对值
+  have hsum : δ ≤ ∑ j ∈ Finset.range (2 ^ k), |HybS G (j + 1) T - HybS G j T| := by
+    have hchain : (∑ j ∈ Finset.range (2 ^ k), (HybS G (j + 1) T - HybS G j T))
+        = PrGenS G T - PrUnif T := by
+      rw [Finset.sum_range_sub (fun j => HybS G j T) (2 ^ k), HybS_last, HybS_zero]
+    calc δ ≤ |PrUnif T - PrGenS G T| := hδ
+      _ = |PrGenS G T - PrUnif T| := abs_sub_comm _ _
+      _ = |∑ j ∈ Finset.range (2 ^ k), (HybS G (j + 1) T - HybS G j T)| := by rw [hchain]
+      _ ≤ ∑ j ∈ Finset.range (2 ^ k), |HybS G (j + 1) T - HybS G j T| :=
+          Finset.abs_sum_le_sum_abs _ _
+  -- 2) 鸽巢：某一步 ≥ δ / 2^k
+  obtain ⟨j, hjmem, hjge⟩ :=
+    exists_of_sum_abs hk (fun j => HybS G (j + 1) T - HybS G j T) δ hsum
+  -- 3) 该步 = 单块点优势在「seed × 其余块」上的平均；用平均⇒存在取一项
+  let jc : Fin (2 ^ k) := ⟨j, Finset.mem_range.mp hjmem⟩
+  have hstep : HybS G (j + 1) T - HybS G j T
+      = (∑ q : Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n),
+          ((if mkS G jc q.1 q.2 ((G q.1) jc) ∈ T then (1 : ℚ) else 0)
+            - PrUnifBlk (blkSetS G jc T q)))
+        / (Fintype.card (Fin (2 ^ t) ×
+            ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n)) : ℚ) := by
+    rw [HybS_step G jc T, Fintype.card_prod]
+    push_cast
+    ring_nf
+  haveI : Nonempty (Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n)) :=
+    ⟨⟨⟨0, Nat.two_pow_pos t⟩, fun _ => fun _ => false⟩⟩
+  obtain ⟨q, hq⟩ := exists_abs_ge_abs_avg
+    (fun q : Fin (2 ^ t) × ({i : Fin (2 ^ k) // i ≠ jc} → BoolFn n) =>
+      ((if mkS G jc q.1 q.2 ((G q.1) jc) ∈ T then (1 : ℚ) else 0)
+        - PrUnifBlk (blkSetS G jc T q)))
+  refine ⟨q.1, jc, blkSetS G jc T q, ?_⟩
+  rw [hstep] at hjge
+  rw [Nat.cast_pow] at hjge
+  exact le_trans hjge hq
+
+/-! ## 5. 接 `C`：块化、避开性质、以及（点测度版的）心脏
+
+⚠️ 任务卡 §3 的 `blockSet` 原文 `{g | blocksOf (concatFn g) ∈ C (k + n)}` 有两处类型错误
+（`concatFn` 的值域是 `(Fin (2^k) × Fin (2^n)) → Bool`，不是 `BoolFn (k+n)`；且左边是 `Blocks`、
+右边是 `Set (BoolFn (k+n))`）。这里取它在「块分解双射」下的正确含义：`concatFnSplit g ∈ C (k+n)`。 -/
+
+/-- `C` 在 `k + n` 层的块化版本（用 `concatFnSplit`，与 `blocksOf` 互逆）。 -/
+noncomputable def blockSet (C : Property) (k n : ℕ) : Set (Blocks k n) :=
+  {g | concatFnSplit g ∈ C (k + n)}
+
+/-- 块化不改变均匀测度：`PrUnif (blockSet C k n) = PrU C (k + n)`。 -/
+theorem PrUnif_blockSet (C : Property) (k n : ℕ) :
+    PrUnif (blockSet C k n) = PrU C (k + n) := by
+  rw [PrUnif_eq_PrU]
+  have hlev : unifLift (blockSet C k n) (k + n) = C (k + n) := by
+    rw [unifLift_apply]
+    ext f
+    show blocksOf f ∈ blockSet C k n ↔ f ∈ C (k + n)
+    unfold blockSet
+    rw [Set.mem_setOf_eq, concatFnSplit_blocksOf]
+  unfold PrU
+  rw [hlev]
+
+/-- 生成器避开 `C`：每个 seed 拼出来的整串都不在 `C` 里。 -/
+def AvoidsProperty {t : ℕ} (C : Property) (k n : ℕ) (G : SingleGen k t n) : Prop :=
+  ∀ x, concatFnSplit (G x) ∉ C (k + n)
+
+/-- 避开 `C` ⇒ 整串比例为零。 -/
+theorem PrGenS_zero_of_avoids {k t n : ℕ} {C : Property} {G : SingleGen k t n}
+    (h : AvoidsProperty C k n G) : PrGenS G (blockSet C k n) = 0 := by
+  unfold PrGenS
+  have hemp : (Finset.univ.filter (fun x : Fin (2 ^ t) => G x ∈ blockSet C k n)) = ∅ := by
+    rw [Finset.filter_eq_empty_iff]
+    intro x _
+    show concatFnSplit (G x) ∉ C (k + n)
+    exact h x
+  rw [hemp]
+  simp
+
+/-- `PrUnif` 非负。 -/
+theorem PrUnif_nonneg {k n : ℕ} (T : Set (Blocks k n)) : (0 : ℚ) ≤ PrUnif T := by
+  unfold PrUnif
+  positivity
+
+/-- **心脏（点测度版，可证）**：`Large C` + 生成器避开 `C` ⇒ 存在一个具体 seed `x`、块位 `j`
+与块测试 `S`，使固定 seed 的第 `j` 块指示与单块均匀测度相差 `≥ 2^{-c(k+n)}/2^k`。
+
+这正是 RR 的量化结论（`F(x,i) := G(x)_i` 的块位测试），也是 Stage 2 的**正确**替身：
+任务卡把它写成 `PrGenBlkS`（对 seed 取平均）后就成了假命题（反例见 §6）。 -/
+theorem heart_point_advantage {k t : ℕ} (hk : 0 < 2 ^ k) (C : Property) (hc : Large C) :
+    ∃ c n₀ : ℕ, ∀ n ≥ n₀, ∀ (G : SingleGen k t n), AvoidsProperty C k n G →
+      ∃ x : Fin (2 ^ t), ∃ j : Fin (2 ^ k), ∃ S : Set (BoolFn n),
+        (1 : ℚ) / 2 ^ (c * (k + n)) / 2 ^ k
+          ≤ |(if (G x) j ∈ S then (1 : ℚ) else 0) - PrUnifBlk S| := by
+  obtain ⟨c, n₀, hc'⟩ := hc
+  refine ⟨c, n₀, fun n hn G hAvoid => ?_⟩
+  have hkn : n₀ ≤ k + n := by omega
+  have hlarge := prU_lower_of_large C hc' (k + n) hkn
+  rw [← PrUnif_blockSet] at hlarge
+  have hzero : PrGenS G (blockSet C k n) = 0 := PrGenS_zero_of_avoids hAvoid
+  have hδ : (1 : ℚ) / 2 ^ (c * (k + n))
+      ≤ |PrUnif (blockSet C k n) - PrGenS G (blockSet C k n)| := by
+    rw [hzero, sub_zero, abs_of_nonneg (PrUnif_nonneg _)]
+    exact hlarge
+  obtain ⟨x, j, S, hS⟩ :=
+    hybrid_single_point_exists hk G (blockSet C k n) ((1 : ℚ) / 2 ^ (c * (k + n))) hδ
+  exact ⟨x, j, S, hS⟩
+
+/-! ## 6. 机检反例：任务卡 Stage 1 的主结论是假命题
+
+任务卡想要
+
+```lean
+∃ j S, δ / 2^k ≤ |PrUnifBlk S - PrGenBlkS G j S|      -- PrGenBlkS 对 seed 取平均
+```
+
+但单 seed 时各块**强相关**：整串被区分不蕴含任何单块**边缘分布**被区分。反例（k=1, t=1, n=0）：
+
+* `BoolFn 0` 只有两个元素（常 false / 常 true），用双射 `eEquiv : Fin 2 ≃ BoolFn 0` 索引；
+* 生成器 `G1 x := fun _ => eEquiv x`（两块都等于 `eEquiv x`，即「对角生成器」）；
+* 测试 `T1 := {p1}`，`p1 := fun _ => eEquiv 0`（单点）；
+* 则 `PrGenS G1 T1 = 1/2`（只有 `x = 0` 命中），`PrUnif T1 = 1/4`，优势 `δ = 1/4`；
+* 但每个单块边缘都是**均匀**的：`PrGenBlkS G1 j S = |S|/2 = PrUnifBlk S`，优势恒为 `0`；
+* 结论要求 `(1/4)/2 = 1/8 ≤ 0`，矛盾。
+
+所以 Stage 1 的 `hybrid_single_exists` **不可证**；正确的可证形状是 §4 的 `hybrid_single_point_exists`
+（保留 `∃ x`，把平均换成点指示）。Stage 2 的 `heart_advantage` 是同一条假结论的特化，
+同样不可证；§5 的 `heart_point_advantage` 是它的正确替身。 -/
+
+namespace HeartCounterexample
+
+/-- 取值探针：`Fin 0 → Bool` 的唯一元素。 -/
+def E0 : Fin 0 → Bool := fun i => i.elim0
+
+/-- `Fin 2 ≃ BoolFn 0`（`BoolFn 0` 恰有两个元素）。 -/
+noncomputable def eEquiv : Fin 2 ≃ BoolFn 0 :=
+  (Fintype.equivOfCardEq (α := BoolFn 0) (β := Fin 2) (by
+    rw [fintype_card_boolFn, Fintype.card_fin]
+    norm_num)).symm
+
+/-- 对角生成器：每个 seed 输出的两块都等于 `eEquiv x`。 -/
+noncomputable def G1 : SingleGen 1 1 0 := fun x => fun _ => eEquiv x
+
+/-- 单点：两块都等于 `eEquiv 0` 的整串。 -/
+noncomputable def p1 : Blocks 1 0 := fun _ => eEquiv 0
+
+/-- 单点集 `{p1}`。 -/
+def T1 : Set (Blocks 1 0) := {p1}
+
+/-- 单块边缘：seed 第 `j` 块落在 `S` 的比例 = `S` 的均匀测度（因为 `eEquiv` 是双射）。 -/
+theorem card_seed_eq (S : Set (BoolFn 0)) :
+    (Finset.univ.filter (fun x : Fin (2 ^ 1) => eEquiv x ∈ S)).card
+      = (Finset.univ.filter (fun y : BoolFn 0 => y ∈ S)).card := by
+  have h1 : (Finset.univ.filter (fun x : Fin (2 ^ 1) => eEquiv x ∈ S)).card
+      = Fintype.card {x : Fin (2 ^ 1) // eEquiv x ∈ S} := (Fintype.card_subtype _).symm
+  have h2 : (Finset.univ.filter (fun y : BoolFn 0 => y ∈ S)).card
+      = Fintype.card {y : BoolFn 0 // y ∈ S} := (Fintype.card_subtype _).symm
+  rw [h1, h2]
+  exact Fintype.card_congr (eEquiv.subtypeEquiv (fun x => Iff.rfl))
+
+/-- 整串比例：`PrGenS G1 T1 = 1/2`（只有 `x = 0` 命中单点）。 -/
+theorem PrGenS_G1 : PrGenS G1 T1 = 1 / 2 := by
+  unfold PrGenS
+  have hfilt : (Finset.univ.filter (fun x : Fin (2 ^ 1) => G1 x ∈ T1)) = ({0} : Finset (Fin (2 ^ 1))) := by
+    ext x
+    rw [Finset.mem_filter, Finset.mem_singleton]
+    constructor
+    · rintro ⟨-, hx⟩
+      simp only [T1, Set.mem_singleton_iff] at hx
+      have h2 : eEquiv x = eEquiv 0 := by
+        funext z
+        have := congrFun (congrFun hx (0 : Fin (2 ^ 1))) z
+        simpa [G1, p1] using this
+      exact eEquiv.injective h2
+    · rintro rfl
+      refine ⟨Finset.mem_univ _, ?_⟩
+      show G1 0 ∈ T1
+      rw [T1]
+      exact rfl
+  rw [hfilt, Finset.card_singleton, Fintype.card_fin]
+  norm_num
+
+/-- 均匀比例：`PrUnif T1 = 1/4`（单点占 `Blocks 1 0` 的 1/4）。 -/
+theorem PrUnif_T1 : PrUnif T1 = 1 / 4 := by
+  unfold PrUnif
+  have hcard : (Finset.univ.filter (fun g : Blocks 1 0 => g ∈ T1)).card = 1 := by
+    have hset : (Finset.univ.filter (fun g : Blocks 1 0 => g ∈ T1))
+        = ({p1} : Finset (Blocks 1 0)) := by
+      ext g
+      simp [T1]
+    rw [hset]
+    simp
+  have htot : Fintype.card (Blocks 1 0) = 4 := by
+    show Fintype.card (Fin 2 → BoolFn 0) = 4
+    rw [Fintype.card_fun, fintype_card_boolFn, Fintype.card_fin]
+    norm_num
+  rw [hcard, htot]
+  norm_num
+
+/-- 单块边缘**恒等**：`PrGenBlkS G1 j S = PrUnifBlk S`（所以单块优势恒为 `0`）。 -/
+theorem PrGenBlkS_G1 (j : Fin (2 ^ 1)) (S : Set (BoolFn 0)) :
+    PrGenBlkS G1 j S = PrUnifBlk S := by
+  unfold PrGenBlkS PrUnifBlk
+  have hG : ∀ x : Fin (2 ^ 1), (G1 x) j = eEquiv x := fun x => rfl
+  simp only [hG]
+  rw [card_seed_eq S, Fintype.card_fin]
+  norm_num
+
+end HeartCounterexample
+
+/-- **任务卡 Stage 1 主结论（`hybrid_single_exists`，用 `PrGenBlkS` 的版本）是假命题。** -/
+theorem hybrid_single_exists_false :
+    ¬ (∀ (k t n : ℕ), 0 < 2 ^ k →
+        ∀ (G : SingleGen k t n) (T : Set (Blocks k n)) (δ : ℚ),
+          δ ≤ |PrUnif T - PrGenS G T| →
+          ∃ j : Fin (2 ^ k), ∃ S : Set (BoolFn n),
+            δ / 2 ^ k ≤ |PrUnifBlk S - PrGenBlkS G j S|) := by
+  intro H
+  have hδ : (1 / 4 : ℚ) ≤ |PrUnif HeartCounterexample.T1 - PrGenS HeartCounterexample.G1 HeartCounterexample.T1| := by
+    rw [HeartCounterexample.PrUnif_T1, HeartCounterexample.PrGenS_G1]
+    norm_num
+  obtain ⟨j, S, hS⟩ :=
+    H 1 1 0 (by norm_num) HeartCounterexample.G1 HeartCounterexample.T1 (1 / 4) hδ
+  rw [HeartCounterexample.PrGenBlkS_G1 j S, sub_self, abs_zero] at hS
+  norm_num at hS
+
 end PvsNP.Natural
 
 #print axioms PvsNP.Natural.HybS_zero
 #print axioms PvsNP.Natural.HybS_last
 #print axioms PvsNP.Natural.HybS_step
+#print axioms PvsNP.Natural.hybrid_single_point_exists
+#print axioms PvsNP.Natural.PrUnif_blockSet
+#print axioms PvsNP.Natural.PrGenS_zero_of_avoids
+#print axioms PvsNP.Natural.heart_point_advantage
+#print axioms PvsNP.Natural.hybrid_single_exists_false
