@@ -114,5 +114,151 @@ theorem valList_stateBlock_rev (k n : ℕ) :
     valList ((stateBlock k n).reverse.map symBit) = n % 2 ^ k := by
   rw [List.map_reverse, valList_reverse_map_symBit, blkVal_stateBlock]
 
+/-! ## 3. 机器定义 -/
+
+/-- 状态空间：`Fin (2^k + 2)`（`abbrev` 让 `#check` 直接显示 `Fin _`）。 -/
+abbrev Q (k : ℕ) := Fin (2 ^ k + 2)
+
+def startS (k : ℕ) : Q k := ⟨0, by positivity⟩
+def acceptS (k : ℕ) : Q k := ⟨2 ^ k, by omega⟩
+def rejectS (k : ℕ) : Q k := ⟨2 ^ k + 1, by omega⟩
+
+@[simp] theorem startS_val (k : ℕ) : (startS k).val = 0 := rfl
+@[simp] theorem acceptS_val (k : ℕ) : (acceptS k).val = 2 ^ k := rfl
+@[simp] theorem rejectS_val (k : ℕ) : (rejectS k).val = 2 ^ k + 1 := rfl
+
+/-- 位 `b` 的带符号。 -/
+def bitSym (b : ℕ) : Option LSym := some (LSym.st b)
+
+/-- 转移：
+* 读态 `q < 2^k` + `st 0`/`st 1` → `q ← 2q+b`，左移；
+* 读态 + `markS`/`markH`（终止符）→ accept（不动）；
+* 读态 + 其它（`st n, n≥2` / `data _` / 空白）→ reject；
+* 已停机（`2^k` / `2^k+1`）→ 自环 `stay`。 -/
+def readBlockδ (k : ℕ) (q : Q k) (a : Option LSym) : Q k × Option LSym × Dir :=
+  if h : q.val < 2 ^ k then
+    match a with
+    | some (LSym.st 0) =>
+        if h2 : q.val * 2 < 2 ^ k then (⟨q.val * 2, by omega⟩, a, Dir.left)
+        else (rejectS k, a, Dir.stay)
+    | some (LSym.st 1) =>
+        if h2 : q.val * 2 + 1 < 2 ^ k then (⟨q.val * 2 + 1, by omega⟩, a, Dir.left)
+        else (rejectS k, a, Dir.stay)
+    | some LSym.markS => (acceptS k, a, Dir.stay)
+    | some LSym.markH => (acceptS k, a, Dir.stay)
+    | _ => (rejectS k, a, Dir.stay)
+  else (q, a, Dir.stay)
+
+/-- 读块机。 -/
+def readBlockTM (k : ℕ) : TM (Q k) (Option LSym) where
+  start := startS k
+  accept := acceptS k
+  reject := rejectS k
+  blank := none
+  inp := fun b => some (LSym.st b.toNat)
+  δ := readBlockδ k
+
+/-! ## 4. `δ` 的化简引理 -/
+
+@[simp] theorem δ_bit0 {k : ℕ} {q : Q k} (hq : q.val < 2 ^ k) (h2 : q.val * 2 < 2 ^ k) :
+    readBlockδ k q (some (LSym.st 0)) = (⟨q.val * 2, by omega⟩, some (LSym.st 0), Dir.left) := by
+  simp [readBlockδ, hq, h2]
+
+@[simp] theorem δ_bit1 {k : ℕ} {q : Q k} (hq : q.val < 2 ^ k) (h2 : q.val * 2 + 1 < 2 ^ k) :
+    readBlockδ k q (some (LSym.st 1)) = (⟨q.val * 2 + 1, by omega⟩, some (LSym.st 1), Dir.left) := by
+  simp [readBlockδ, hq, h2]
+
+@[simp] theorem δ_markS {k : ℕ} {q : Q k} (hq : q.val < 2 ^ k) :
+    readBlockδ k q (some LSym.markS) = (acceptS k, some LSym.markS, Dir.stay) := by
+  simp [readBlockδ, hq]
+
+@[simp] theorem δ_markH {k : ℕ} {q : Q k} (hq : q.val < 2 ^ k) :
+    readBlockδ k q (some LSym.markH) = (acceptS k, some LSym.markH, Dir.stay) := by
+  simp [readBlockδ, hq]
+
+@[simp] theorem δ_none {k : ℕ} {q : Q k} (hq : q.val < 2 ^ k) :
+    readBlockδ k q none = (rejectS k, none, Dir.stay) := by
+  simp [readBlockδ, hq]
+
+@[simp] theorem δ_data {k : ℕ} {q : Q k} (hq : q.val < 2 ^ k) (m : ℕ) :
+    readBlockδ k q (some (LSym.data m)) = (rejectS k, some (LSym.data m), Dir.stay) := by
+  simp [readBlockδ, hq]
+
+@[simp] theorem δ_st_bad {k : ℕ} {q : Q k} (hq : q.val < 2 ^ k) {n : ℕ}
+    (h0 : n ≠ 0) (h1 : n ≠ 1) :
+    readBlockδ k q (some (LSym.st n)) = (rejectS k, some (LSym.st n), Dir.stay) := by
+  simp [readBlockδ, hq, h0, h1]
+
+/-- 停机态（`2^k` / `2^k+1`）上 `δ` 是 `stay` 自环。 -/
+theorem δ_stay {k : ℕ} {q : Q k} (hq : ¬ q.val < 2 ^ k) (a : Option LSym) :
+    readBlockδ k q a = (q, a, Dir.stay) := by
+  simp [readBlockδ, hq]
+
+/-- 读态不停机。 -/
+theorem not_halted {k : ℕ} {q : Q k} (hq : q.val < 2 ^ k)
+    (l : List (Option LSym)) (a : Option LSym) (r : List (Option LSym)) :
+    ¬ (readBlockTM k).halted ⟨q, l, a, r⟩ := by
+  simp [TM.halted, readBlockTM, acceptS, rejectS, Fin.ext_iff]
+  omega
+
+/-! ## 5. 扫描配置与单步 -/
+
+/-- 表头取法（`[] ↦ none` = 空白）。 -/
+def headOpt : List (Option LSym) → Option LSym
+  | [] => none
+  | a :: _ => a
+
+/-- 「未读带面在左侧」的配置：`W` 是读序剩余位（最近的在头），`pre` 是块外左侧
+（含终止符 `markS`），`acc` 是已读位（按带序）。 -/
+def scanCfg (k : ℕ) (W : List ℕ) (q : ℕ) (hq : q < 2 ^ k)
+    (pre acc : List (Option LSym)) : Cfg (Q k) (Option LSym) :=
+  ⟨⟨q, by omega⟩, ((W.map bitSym) ++ pre).tail, headOpt ((W.map bitSym) ++ pre), acc⟩
+
+@[simp] theorem scanCfg_left (k W q hq pre acc) :
+    (scanCfg k W q hq pre acc).left = ((W.map bitSym) ++ pre).tail := rfl
+
+@[simp] theorem scanCfg_head (k W q hq pre acc) :
+    (scanCfg k W q hq pre acc).head = headOpt ((W.map bitSym) ++ pre) := rfl
+
+@[simp] theorem scanCfg_right (k W q hq pre acc) :
+    (scanCfg k W q hq pre acc).right = acc := rfl
+
+@[simp] theorem scanCfg_state_val (k W q hq pre acc) :
+    (scanCfg k W q hq pre acc).state.val = q := rfl
+
+@[simp] theorem headOpt_cons (a : Option LSym) (l : List (Option LSym)) :
+    headOpt (a :: l) = a := rfl
+
+/-- 左移一步的 zipper 形状（`blank = none` 的带子）。 -/
+theorem move_left_none {Q : Type} {M : TM Q (Option LSym)} (hb : M.blank = none)
+    (s : Q) (l : List (Option LSym)) (a : Option LSym) (acc : List (Option LSym)) :
+    M.move s l a acc Dir.left = ⟨s, l.tail, headOpt l, a :: acc⟩ := by
+  cases l with
+  | nil => simp [TM.move, hb, headOpt]
+  | cons b l' => rfl
+
+/-- 扫描走一步（读一个位）。 -/
+theorem step_scan (k : ℕ) {b : ℕ} (hb : b ≤ 1) {t : List ℕ} {q : ℕ} (hq : q < 2 ^ k)
+    (h2 : q * 2 + b < 2 ^ k) (pre acc : List (Option LSym)) :
+    (readBlockTM k).step (scanCfg k (b :: t) q hq pre acc)
+      = scanCfg k t (q * 2 + b) h2 pre (bitSym b :: acc) := by
+  have hnh : ¬ (readBlockTM k).halted (scanCfg k (b :: t) q hq pre acc) :=
+    not_halted (q := (⟨q, by omega⟩ : Q k)) hq _ _ _
+  unfold TM.step
+  split
+  · rename_i h
+    exact absurd h hnh
+  · interval_cases b
+    · have h20 : q * 2 < 2 ^ k := by omega
+      simp only [scanCfg, readBlockTM, readBlockδ, headOpt, bitSym, List.map_cons,
+        List.tail_cons, List.cons_append, hq, h20, ↓reduceDIte]
+      simp only [move_left_none]
+      rfl
+    · have h21 : q * 2 + 1 < 2 ^ k := by omega
+      simp only [scanCfg, readBlockTM, readBlockδ, headOpt, bitSym, List.map_cons,
+        List.tail_cons, List.cons_append, hq, h21, ↓reduceDIte]
+      simp only [move_left_none]
+      rfl
+
 end ReadBlockTM
 end PvsNP
