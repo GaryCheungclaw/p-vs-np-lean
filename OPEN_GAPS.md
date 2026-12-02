@@ -1,7 +1,7 @@
 # OPEN_GAPS.md — 「还差什么」的单一事实来源
 
 > 生成：S2-N124 · 2026-12-02
-> 仓库：`projects/frontier/p-vs-np-lean/` · HEAD `e764131`
+> 仓库：`projects/frontier/p-vs-np-lean/` · HEAD `c62c77e`（初稿写于 `e764131`，已过时，勿再引用旧 HEAD）
 > （交接卡写的是 `4686c61`；实际 HEAD 已到 N116 的 `e764131`，本文件按实际 HEAD 写。）
 >
 > 机检方式：`~/.elan/bin/lake env lean PvsNP/OpenGaps.lean` → **EXIT=0，0 error，0 warning**。
@@ -38,10 +38,9 @@
 所以缺的其实是 Savitch，不是 BGS。填上它，坍缩是现成的（一条转发定理）。
 
 **①-b Savitch 栈机器**：心脏（`log²` 位、二分可达、栈位数）已经在 Lean 里；
-缺的是**非确定性语法层**（全库 grep `NTM` 零命中）和「压栈/枚举中点/弹栈」那台真机。
+非确定性语法层也有（`NondetTM.lean:64` 的 `structure NTM`，提交 `da0ed8e`）；「压栈/枚举中点/弹栈」真机已落地：计数器 `SavitchStack.lean:46`（`24deea8`）、显式栈 `SavitchStackTM.lean:134/159/200`（`24cfdbd`）、空间桥 `SavitchSpaceBridge.lean:67/118/130`（`ebea94b`）；控制图与真 δ 见 `SavitchControl.lean:155/176`（`9bed406`）、`SavitchRealControl.lean:271`（`c62c77e`）。现在只差 5 条单带一步做不到的控制边（`SavitchRealControl.lean:29-46`）。
 
-**①-c 空间账**：位数账有了，缺「位 → 带格」的编码和逐格局不变式；
-这就是 `Cfg.space` 与 `doublingSpace` 之间那条没搭的桥。形状已写进 `def`，但没证。
+**①-c 空间账**：位数账有了；「位 → 带格」的桥已补（`SavitchSpaceBridge.lean:67 spaceOfStack`、`:73 spaceOfStack_eq`、`:130 savitch_space_bound`，`ebea94b`）；`OpenGaps.lean:69` 的 `def` 仍未改，但两侧已有逐字对齐定理。
 
 **③-1 求值机**：`foldSum` 是什么、空间 `O(m)`、时间 `2^m`，全部机检；
 缺的是把它实现成 `SpaceDecider` 并与 `algOracleBit` 逐位对齐。纯工程，但是最大的一块工程。
