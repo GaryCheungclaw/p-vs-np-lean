@@ -74,5 +74,74 @@ theorem backPrefix_length (as : List ℕ) (m j : ℕ) (MD : List Γ) (i1 : ℕ) 
     List.length_reverse]
   omega
 
+/-! ## 2. `backIter`：状态 11/12 → 5 -/
+
+/-- 空右带还原：只要 `bs ≠ []`，`encNatsG bs` 有头，可拆成 `a :: R`。 -/
+theorem encNatsG_ne_nil {bs : List ℕ} (hbs : bs ≠ []) : encNatsG bs ≠ [] := by
+  obtain ⟨b0, bs', rfl⟩ := List.exists_cons_of_ne_nil hbs
+  intro h
+  have hlen : (encNatsG (b0 :: bs')).length = 0 := by rw [h]; rfl
+  simp only [encNatsG, encNatG, List.length_append, List.length_replicate,
+    List.length_singleton] at hlen
+  omega
+
+/-- **回程（`j = 0` 分支）**：走 `12` 的 `d12_x`。步数 `|backPrefix|+3`，`k` 段侧左带 `gz :: K`
+还原不变。 -/
+theorem backIter_j0 (as : List ℕ) (m : ℕ) (MD : List Γ) (i1 : ℕ) (K : List Γ)
+    (bs : List ℕ) (hbs : bs ≠ []) (hMD : ND MD) :
+    tblTM.run ((backPrefix as m 0 MD i1).length + 3)
+      (cf 11 (backList as m 0 MD i1 (gz :: K)) (encNatsG bs))
+      = ⟨5, gz :: K, gM, mBlk m 1 ++ tailRegion MD i1 as bs⟩ := by
+  have hne : encNatsG bs ≠ [] := encNatsG_ne_nil hbs
+  obtain ⟨a, R, hX⟩ : ∃ a R, encNatsG bs = a :: R := ⟨_, _, eq_headD_tail hne⟩
+  have ha : a ≠ gM :=
+    AllNe_gM_of_ND (ND_encNatsG bs) a (by rw [hX]; exact List.mem_cons_self ..)
+  have hAllNe : AllNe gM (backPrefix as m 0 MD i1) := AllNe_gM_backPrefix as m 0 MD i1 hMD
+  have hgz : gz ≠ gM := by decide
+  rw [hX]
+  rw [cf_cons 11 (backList as m 0 MD i1 (gz :: K)) a R]
+  rw [backList_eq_backPrefix]
+  rw [show (backPrefix as m 0 MD i1).length + 3
+        = (backPrefix as m 0 MD i1).length + 2 + 1 from by omega, TM.run_add]
+  rw [walk11 (backPrefix as m 0 MD i1) gz K a R ha hAllNe]
+  rw [step1 12 (by decide) (by decide) K gz
+        (gM :: ((backPrefix as m 0 MD i1).reverse ++ a :: R)) 5 gz Dir.right (d12_x gz hgz)]
+  rw [mv_r_cons (a := gz)]
+  rw [backPrefix_rev as m 0 MD i1 a R bs hX]
+
+/-- **回程（`j ≥ 1` 分支）**：走 `walk12`（吃 `M` 阵）。步数 `(|backPrefix|+2)+(j+1)`，`k` 段侧左带
+还原不变，`M` 阵移到右带（供状态 5 跳过）。 -/
+theorem backIter_pos (as : List ℕ) (m j : ℕ) (MD : List Γ) (i1 : ℕ) (K : List Γ)
+    (bs : List ℕ) (hj : 1 ≤ j) (hbs : bs ≠ []) (hMD : ND MD) :
+    tblTM.run (((backPrefix as m j MD i1).length + 2) + (j + 1))
+      (cf 11 (backList as m j MD i1 (List.replicate j gM ++ gz :: K)) (encNatsG bs))
+      = ⟨5, gz :: K, gM,
+          List.replicate j gM ++ mBlk m (j + 1) ++ tailRegion MD i1 as bs⟩ := by
+  have hne : encNatsG bs ≠ [] := encNatsG_ne_nil hbs
+  obtain ⟨a, R, hX⟩ : ∃ a R, encNatsG bs = a :: R := ⟨_, _, eq_headD_tail hne⟩
+  have ha : a ≠ gM :=
+    AllNe_gM_of_ND (ND_encNatsG bs) a (by rw [hX]; exact List.mem_cons_self ..)
+  have hAllNe : AllNe gM (backPrefix as m j MD i1) := AllNe_gM_backPrefix as m j MD i1 hMD
+  have hsplit : List.replicate j gM ++ gz :: K
+      = gM :: (List.replicate (j - 1) gM ++ gz :: K) := by
+    conv_lhs => rw [show j = (j - 1) + 1 from (Nat.sub_add_cancel hj).symm]
+    rw [rep_succ_cons]
+  rw [hX, cf_cons 11 (backList as m j MD i1 (List.replicate j gM ++ gz :: K)) a R,
+    backList_eq_backPrefix, hsplit,
+    TM.run_add (m := (backPrefix as m j MD i1).length + 2) (n := j + 1),
+    walk11 (backPrefix as m j MD i1) gM (List.replicate (j - 1) gM ++ gz :: K) a R ha hAllNe]
+  conv_lhs => rw [show j + 1 = (j - 1) + 2 from by omega]
+  rw [walk12 (j - 1) gz K (gM :: ((backPrefix as m j MD i1).reverse ++ a :: R)) (by decide)]
+  rw [rep_cons_succ, show (j - 1) + 1 = j from Nat.sub_add_cancel hj,
+    backPrefix_rev as m j MD i1 a R bs hX, List.append_assoc]
+
+/-! ## 3. 公理检查 -/
+
+#print axioms backList_eq_backPrefix
+#print axioms backPrefix_rev
+#print axioms AllNe_gM_backPrefix
+#print axioms backIter_j0
+#print axioms backIter_pos
+
 end TableDeck
 end PvsNP
