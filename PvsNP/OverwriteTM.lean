@@ -200,6 +200,30 @@ theorem overwrite_tape_len (w : List LSym) (L : List LSym) (x : LSym) (pre : Lis
   simp only [tapeLen, List.length_append, List.length_reverse, List.length_nil]
   omega
 
+/-! ## 定理 3：撞空白 ⇒ reject（部分写语义） -/
+
+/-- **撞空白**：要写 `a ++ b`，其中 `a` 这段（`a.length = pre.length + 1`）能写下去，
+下一格却是空白 ⇒ 走 `pre.length + 2` 步后进 reject（`some []`）。
+
+**部分写**：已写的 `a` 留在左带（`a.reverse ++ L`），读头停在撞空白那格上（`head = ob`），
+右带 `post` 原样保留 —— 没有回滚，也没有擦除。 -/
+theorem overwrite_blank (a b : List LSym) (L : List LSym) (x : LSym)
+    (pre post : List LSym) (hlen : a.length = pre.length + 1) (hb : b ≠ [])
+    (hx : x ≠ ob) (hpre : ∀ c ∈ pre, c ≠ ob) :
+    (overwriteTM (a ++ b)).run (pre.length + 2) ⟨nextState (a ++ b), L, x, pre ++ ob :: post⟩
+      = ⟨some [], a.reverse ++ L, ob, post⟩ := by
+  have hane : a ≠ [] := by intro h; rw [h] at hlen; simp at hlen
+  have hns : nextState (a ++ b) = some (a ++ b) :=
+    nextState_eq_some (fun h => hane (List.append_eq_nil_iff.mp h).1)
+  rw [run_ow, hns]
+  rw [show pre.length + 2 = (pre.length + 1) + 1 from rfl, TM.run_add, run_succ, TM.run]
+  rw [run_cells (a := a) (b := b) (L := L) (x := x) (pre := pre) (rest := ob :: post)
+    hlen hx hpre]
+  rw [nextState_eq_some hb]
+  rcases b with _ | ⟨u, us⟩
+  · exact absurd rfl hb
+  · simp [TM.step, TM.halted, owTM]
+
 end Overwrite
 
 end PvsNP
