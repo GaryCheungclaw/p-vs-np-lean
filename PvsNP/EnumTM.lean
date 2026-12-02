@@ -22,7 +22,7 @@ import PvsNP.TuringMachine
 * 回读：`readBits c` = 整条带子按从左到右取出符号、丢掉空白 —— 结果就是工作区的位
   串（从高到低）。
 
-本文件零 sorry。公理只用 `propext` / `Quot.sound`。
+本文件零 sorry、零 `native_decide`。公理 ⊆ `propext` / `Classical.choice` / `Quot.sound`。
 -/
 
 namespace PvsNP
