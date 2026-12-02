@@ -48,6 +48,10 @@ def sep : LSym := LSym.markS
 /-- 表尾（带子上的 `markH`）。 -/
 def endT : LSym := LSym.markH
 
+@[simp] theorem sep_eq : sep = LSym.markS := rfl
+
+@[simp] theorem endT_eq : endT = LSym.markH := rfl
+
 @[simp] theorem sep_ne_endT : sep ≠ endT := by decide
 
 @[simp] theorem endT_ne_sep : endT ≠ sep := by decide
@@ -171,6 +175,9 @@ theorem encodeTable3_length (k : ℕ) (T : List TableEntry) :
       simp [encodeTable3, encodeEntry3_length, ih]
       ring
 
+@[simp] theorem encodeTable3_cons (k : ℕ) (x : TableEntry) (rest : List TableEntry) :
+    encodeTable3 k (x :: rest) = encodeEntry3 k x ++ encodeTable3 k rest := rfl
+
 /-- 编码至少比表项数多一枚（每项至少贡献 1 枚）。 -/
 theorem encodeTable3_length_ge (k : ℕ) (T : List TableEntry) :
     T.length + 1 ≤ (encodeTable3 k T).length := by
@@ -206,6 +213,18 @@ def decodeTable3Go (k : ℕ) : ℕ → List LSym → Option (List TableEntry)
 /-- 解码入口：燃料取整段长度（每项至少 1 枚，够用）。 -/
 def decodeTable3 (k : ℕ) (l : List LSym) : Option (List TableEntry) :=
   decodeTable3Go k l.length l
+
+theorem decodeTable3Go_markS (k fuel : ℕ) (rest : List LSym) :
+    decodeTable3Go k (fuel + 1) (LSym.markS :: rest) =
+      (match readEnt3 k rest with
+       | none => none
+       | some (x, rest') => (decodeTable3Go k fuel rest').map (fun l => x :: l)) := rfl
+
+theorem decodeTable3Go_markH_nil (k fuel : ℕ) :
+    decodeTable3Go k (fuel + 1) [LSym.markH] = some [] := rfl
+
+theorem decodeTable3Go_markH_cons (k fuel : ℕ) (t : LSym) (ts : List LSym) :
+    decodeTable3Go k (fuel + 1) (LSym.markH :: t :: ts) = none := rfl
 
 /-- 燃料只会帮忙：成功一次，加燃料仍成功、结果不变。 -/
 theorem decodeTable3Go_succ (k : ℕ) :
@@ -247,3 +266,107 @@ theorem decodeTable3Go_mono (k : ℕ) {n : ℕ} {l : List LSym} {r : List TableE
   | succ m ih =>
       rw [Nat.add_succ]
       exact decodeTable3Go_succ k (n + m) l r ih
+
+/-! ## 8. 往返互逆 -/
+
+/-- **编码-解码往返**（带燃料版）：五字段都界内 ⇒ 解回原表。 -/
+theorem decodeTable3Go_encode (k : ℕ) :
+    ∀ (T : List TableEntry), (∀ e ∈ T, InBound k e) →
+      decodeTable3Go k (T.length + 1) (encodeTable3 k T) = some T
+  | [], _ => rfl
+  | x :: rest, h => by
+      have hx : InBound k x := h x (by simp)
+      have hrest : ∀ e ∈ rest, InBound k e := fun e he => h e (by simp [he])
+      have ih := decodeTable3Go_encode k rest hrest
+      have hent := readEnt3_encode k x rest hx
+      rw [encodeTable3_cons]
+      simp only [encodeEntry3, sep_eq, List.cons_append]
+      rw [decodeTable3Go_markS]
+      simp only [List.length_cons]
+      simp only [hent, ih]
+      rfl
+
+/-- **`decodeTable3_encodeTable3`**：`decodeTable3 (encodeTable3 T) = some T`（界内）。 -/
+theorem decodeTable3_encodeTable3 (k : ℕ) (T : List TableEntry)
+    (h : ∀ e ∈ T, InBound k e) :
+    decodeTable3 k (encodeTable3 k T) = some T := by
+  have h0 := decodeTable3Go_encode k T h
+  have hge := encodeTable3_length_ge k T
+  have hm := decodeTable3Go_mono k h0 ((encodeTable3 k T).length - (T.length + 1))
+  have heq : T.length + 1 + ((encodeTable3 k T).length - (T.length + 1))
+      = (encodeTable3 k T).length := Nat.add_sub_of_le hge
+  rw [decodeTable3, ← heq]
+  exact hm
+
+/-- **单射**：定 `k` 下（各自界内）两张表编码相同 ⇒ 表相同。 -/
+theorem encodeTable3_injective (k : ℕ) {T T' : List TableEntry}
+    (hT : ∀ e ∈ T, InBound k e) (hT' : ∀ e ∈ T', InBound k e)
+    (h : encodeTable3 k T = encodeTable3 k T') : T = T' := by
+  have h1 := decodeTable3_encodeTable3 k T hT
+  have h2 := decodeTable3_encodeTable3 k T' hT'
+  rw [h] at h1
+  exact Option.some.inj (h1.symm.trans h2)
+
+/-! ## 9. 定长 ⇒ 五字段可唯一切分 -/
+
+/-- **`encodeTable3_field_split`**：一段表项区的五个字段**只靠定长 `k` 切分**
+（机器逐格读 `5k` 枚即可还原五个编号），且切出的五段各自恰为 `k` 枚。 -/
+theorem encodeTable3_field_split (k : ℕ) (x : TableEntry) (rest : List TableEntry)
+    (hx : InBound k x) :
+    readEnt3 k (stateBlock k x.1 ++ stateBlock k x.2.1 ++ stateBlock k x.2.2.1 ++
+        stateBlock k x.2.2.2.1 ++ stateBlock k x.2.2.2.2 ++ encodeTable3 k rest)
+        = some (x, encodeTable3 k rest) ∧
+      (stateBlock k x.1).length = k ∧ (stateBlock k x.2.1).length = k ∧
+      (stateBlock k x.2.2.1).length = k ∧ (stateBlock k x.2.2.2.1).length = k ∧
+      (stateBlock k x.2.2.2.2).length = k := by
+  refine ⟨readEnt3_encode k x rest hx, ?_, ?_, ?_, ?_, ?_⟩ <;> simp [stateBlock_length]
+
+/-! ## 10. `k = 1` 与旧 `TableLayout.encodeTable` 的差别 -/
+
+/-- `k = 1` 时一块就是一个 `st` 位。 -/
+theorem stateBlock_k1 (n : ℕ) (hn : n < 2) : stateBlock 1 n = [LSym.st n] := by
+  have : n = 0 ∨ n = 1 := by omega
+  rcases this with rfl | rfl <;> decide
+
+/-- `k = 1` 时编码长度 = `6|T| + 1`。
+
+**与旧版 `TableLayout.encodeTable` 的区别**（写清）：
+
+* 旧版：一项是**一个** `TSym.e` 节点（五个 ℕ 载荷不进带子），形如
+  `e sep e … endT`，非空表长度 `2|T|`（每项 1 枚 + 项间 `sep` + 尾 `endT`）；
+* 本版：一项是 `sep` + **五枚** `st` 位（每个编号单独占格，`k = 1` 时只能存 `0/1`），
+  形如 `sep st st st st st sep … endT`，长度 `6|T| + 1`。
+
+即：旧版把「字段值」留在记号载荷里（抽象、不能上带子），本版把它**摊平成定长格**，
+换来「目录表整体可被只看有限符号的机器逐格读写」。 -/
+theorem encodeTable3_k1 (T : List TableEntry) :
+    (encodeTable3 1 T).length = 6 * T.length + 1 := by
+  rw [encodeTable3_length]
+  ring
+
+/-! ## 11. 小测 -/
+
+example : decodeTable3 2 (encodeTable3 2 ([] : List TableEntry)) = some [] := by decide
+
+example : decodeTable3 2 (encodeTable3 2 [(0, 0, 0, 0, 0)]) = some [(0, 0, 0, 0, 0)] := by
+  decide
+
+example : decodeTable3 3 (encodeTable3 3 [(1, 2, 3, 4, 5), (6, 7, 0, 1, 2)])
+    = some [(1, 2, 3, 4, 5), (6, 7, 0, 1, 2)] := by decide
+
+/-- `k = 2`：每个字段取满 `0..3`。 -/
+example : decodeTable3 2 (encodeTable3 2 [(3, 2, 1, 0, 3)]) = some [(3, 2, 1, 0, 3)] := by
+  decide
+
+example : (encodeTable3 2 [(0, 0, 0, 0, 0), (1, 1, 1, 1, 1)]).length = 2 * (5 * 2 + 1) + 1 := by
+  decide
+
+example : (encodeTable3 1 [(0, 0, 0, 0, 0), (1, 0, 1, 0, 1)]).length = 13 := by decide
+
+/-! ## 12. 公理表 -/
+
+#print axioms decodeTable3_encodeTable3
+#print axioms encodeTable3_injective
+#print axioms encodeTable3_length
+#print axioms encodeTable3_field_split
+#print axioms encodeTable3_k1
