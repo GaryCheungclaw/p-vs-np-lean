@@ -121,8 +121,7 @@ theorem reachDecide_self (adj : ℕ → List ℕ) {n u : ℕ} (hu : u < n) :
 它是那台真机**必须实现**的语义，加上 Savitch 的位数账。机器缺口见 §6。 -/
 
 /-- **可达性决策器**：纯函数决策器 + 三条账。 -/
-structure ReachabilityDecider (adj : ℕ → List ℕ) (n : ℕ)
-    (hbound : ∀ a b, b ∈ adj a → b < n) where
+structure ReachabilityDecider (adj : ℕ → List ℕ) (n : ℕ) where
   /-- 决策函数：两个顶点进，Bool 出。 -/
   decide : ℕ → ℕ → Bool
   /-- 正确性：窗口内判的就是 `Reachable`。 -/
@@ -136,7 +135,7 @@ structure ReachabilityDecider (adj : ℕ → List ℕ) (n : ℕ)
 
 /-- **主交付**：`reachDecide` 装成 `ReachabilityDecider`。 -/
 def reachabilityDecider (adj : ℕ → List ℕ) (n : ℕ)
-    (hbound : ∀ a b, b ∈ adj a → b < n) : ReachabilityDecider adj n hbound where
+    (hbound : ∀ a b, b ∈ adj a → b < n) : ReachabilityDecider adj n where
   decide := reachDecide adj n
   correct := fun {u v} hu _ => reachDecide_iff_reachable adj hbound hu v
   spaceBits := doublingSpace (doublingDepth n) n
