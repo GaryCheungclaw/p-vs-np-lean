@@ -97,7 +97,53 @@ theorem legs_rew_general_m (k v s' : ℕ) (xs : List (Option V3Sym)) (a : Option
     (legs_rew_general k v s' xs a M R hxs ha han).2.2.2.m = xs.length + 1 :=
   ⟨rfl, rfl, rfl, rfl⟩
 
-/-! ## 3. 公理表 -/
+/-! ## 2. 组二：`readS` 段 `∀ k`（与 `legH_general` 同构） -/
+
+/-- `preVal k [] v [] s'` 宽 `2k+5`（`start / hd / sep` 三桩 + 两段 k 位 + 两 `sep`）。 -/
+theorem preVal_nil_length (k v s' : ℕ) :
+    (ReadStateV3TM.preVal k [] v [] s').length = 2 * k + 5 := by
+  simp [ReadStateV3TM.preVal, ReadStateV3TM.preList, TapeV3.cells,
+    TapeV3.bits_length, TapeV3.cell_length]
+  all_goals omega
+
+/-- 通用 `readS` 段：`m = 3k+7`，第 `3k+8` 步恰 accept（k=1 时 10 / 11）。 -/
+def legS_general (k : ℕ) (hk : 0 < k) (v s' : ℕ) (hs : s' < 2 ^ k) :
+    Leg (StepTMV2General.stepV2 k v s') Ph.readS
+      (ReadStateV3TM.initCfg k [] v [] s' []) where
+  m := 3 * k + 7
+  hne := by
+    have _hk := hk
+    intro i hi
+    have hlen : (ReadStateV3TM.preVal k [] v [] s').length = 2 * k + 5 :=
+      preVal_nil_length k v s'
+    have hi' : i ≤ (ReadStateV3TM.preVal k [] v [] s').length + 1
+        + (TapeV3.cell k s').length := by
+      rw [hlen, TapeV3.cell_length]
+      omega
+    have h := ReadNotHalted.readStateV3_not_halted_before k [] v [] s' [] i hi'
+    change ((ReadStateV3TM.readStateV3TM k).run i
+        (ReadStateV3TM.initCfg k [] v [] s' [])).state
+        ≠ (ReadStateV3TM.readStateV3TM k).accept ∧
+      ((ReadStateV3TM.readStateV3TM k).run i
+        (ReadStateV3TM.initCfg k [] v [] s' [])).state
+        ≠ (ReadStateV3TM.readStateV3TM k).reject
+    exact ⟨fun hacc => h (Or.inl hacc), fun hrej => h (Or.inr hrej)⟩
+  hacc := by
+    have hlen : (ReadStateV3TM.preVal k [] v [] s').length = 2 * k + 5 :=
+      preVal_nil_length k v s'
+    have h := StepBridges.readStateV3_run_cfg k [] v [] s' [] hs
+    rw [show (ReadStateV3TM.preVal k [] v [] s').length + 1
+        + (TapeV3.cell k s').length + 1 = (3 * k + 7) + 1 from by
+      rw [hlen, TapeV3.cell_length]
+      omega] at h
+    change ((ReadStateV3TM.readStateV3TM k).run (3 * k + 7 + 1)
+        (ReadStateV3TM.initCfg k [] v [] s' [])).state
+      = (ReadStateV3TM.readStateV3TM k).accept
+    exact congrArg Cfg.state h
+
+/-- 段长就是 `3k+7`（k=1 给 10）。 -/
+theorem legS_general_m (k : ℕ) (hk : 0 < k) (v s' : ℕ) (hs : s' < 2 ^ k) :
+    (legS_general k hk v s' hs).m = 3 * k + 7 := rfl
 
 /-! ## 3. 公理表 -/
 
@@ -105,6 +151,9 @@ theorem legs_rew_general_m (k v s' : ℕ) (xs : List (Option V3Sym)) (a : Option
 #print axioms rew_general_hacc
 #print axioms legs_rew_general
 #print axioms legs_rew_general_m
+#print axioms preVal_nil_length
+#print axioms legS_general
+#print axioms legS_general_m
 
 end LegGeneral2
 end PvsNP
