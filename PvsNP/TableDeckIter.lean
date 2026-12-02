@@ -172,15 +172,6 @@ theorem mBlk_midTail_eq (m j : ℕ) (MD : List Γ) (i1 : ℕ) (R : List Γ) (hj 
   rw [hrep]
   simp only [List.append_assoc, List.cons_append, List.nil_append]
 
-/-! ## 4. 公理检查 -/
-
-#print axioms backList_eq_backPrefix
-#print axioms backPrefix_rev
-#print axioms AllNe_gM_backPrefix
-#print axioms backIter_j0
-#print axioms backIter_pos
-
-/-- 一次内层迭代的精确步数：`consume3` + `backIter` + `skipM`。 -/
 def iterCost (m j : ℕ) (MD : List Γ) (i1 : ℕ) (as : List ℕ) (t1 t2 t3 : ℕ) : ℕ :=
   ((midTail m j MD i1).length + 2
       + ((markG (encNatsG as)).length + 1 + (t1 + 1 + (t2 + 1 + (t3 + 1)))))
@@ -242,6 +233,96 @@ theorem oneIter (m j : ℕ) (MD : List Γ) (i1 : ℕ) (as : List ℕ)
             + ((j' + 1) + 1) from by omega, TM.run_add,
         backIter_pos (as ++ [t1, t2, t3]) m (j' + 1) MD i1 K bs' (by omega) hb hMD]
     exact finishIter m (j' + 1) MD i1 (as ++ [t1, t2, t3]) bs' K
+
+/-! ## 5. 内层循环 `innerRun`（对剩余迭代数归纳） -/
+
+/-- 从第 `j` 位置起把 `bs`（每 3 个一组）消费完的总步数（精确递归式）。 -/
+def innerCost (m : ℕ) (MD : List Γ) (i1 : ℕ) (j : ℕ) (as bs : List ℕ) : ℕ :=
+  match bs with
+  | t1 :: t2 :: t3 :: bs' =>
+      iterCost m j MD i1 as t1 t2 t3 + innerCost m MD i1 (j + 1) (as ++ [t1, t2, t3]) bs'
+  | _ => 0
+
+/-- `(t1::t2::t3::L).take (3+K) = [t1,t2,t3] ++ L.take K`。 -/
+theorem take_three (t1 t2 t3 : ℕ) (L : List ℕ) (K : ℕ) :
+    (t1 :: t2 :: t3 :: L).take (3 + K) = [t1, t2, t3] ++ L.take K := by
+  have h : 3 + K = ((0 + K) + 1) + 1 + 1 := by omega
+  rw [h, List.take_succ_cons, List.take_succ_cons, List.take_succ_cons, Nat.zero_add]
+  rfl
+
+/-- `(t1::t2::t3::L).drop (3+K) = L.drop K`。 -/
+theorem drop_three (t1 t2 t3 : ℕ) (L : List ℕ) (K : ℕ) :
+    (t1 :: t2 :: t3 :: L).drop (3 + K) = L.drop K := by
+  have h : 3 + K = ((0 + K) + 1) + 1 + 1 := by omega
+  rw [h, List.drop_succ_cons, List.drop_succ_cons, List.drop_succ_cons, Nat.zero_add]
+
+/-- **内层循环**：从第 `j` 位置起走完剩余 `m-j` 次（`bs` 预留 1 个看头项），
+步数精确为 `innerCost`；对剩余迭代数归纳。 -/
+theorem innerRun (m : ℕ) (MD : List Γ) (i1 : ℕ) (hMD : ND MD) :
+    ∀ (j : ℕ) (as bs : List ℕ) (K : List Γ), j ≤ m → bs.length = 3 * (m - j) + 1 →
+      tblTM.run (innerCost m MD i1 j as bs) (Icfg m j MD i1 as bs K)
+        = Icfg m m MD i1 (as ++ bs.take (3 * (m - j))) (bs.drop (3 * (m - j))) K := by
+  have aux : ∀ (r : ℕ) (j : ℕ) (as bs : List ℕ) (K : List Γ),
+      m - j = r → j ≤ m → bs.length = 3 * (m - j) + 1 →
+        tblTM.run (innerCost m MD i1 j as bs) (Icfg m j MD i1 as bs K)
+          = Icfg m m MD i1 (as ++ bs.take (3 * (m - j))) (bs.drop (3 * (m - j))) K := by
+    intro r
+    induction r with
+    | zero =>
+      intro j as bs K hr hj hbs
+      have hjm : j = m := by omega
+      subst hjm
+      have h1 : bs.length = 1 := by omega
+      obtain ⟨x, rfl⟩ : ∃ x, bs = [x] := by
+        cases bs with
+        | nil => simp only [List.length_nil] at h1; exfalso; omega
+        | cons x xs =>
+          cases xs with
+          | nil => exact ⟨x, rfl⟩
+          | cons y ys => simp only [List.length_cons] at h1; exfalso; omega
+      simp only [innerCost, Nat.sub_self, Nat.mul_zero, List.take_zero, List.drop_zero,
+        List.append_nil]
+      rfl
+    | succ r ih =>
+      intro j as bs K hr hj hbs
+      have hjm : j < m := by omega
+      cases bs with
+      | nil => simp only [List.length_nil] at hbs; exfalso; omega
+      | cons t1 r1 =>
+        cases r1 with
+        | nil => simp only [List.length_cons, List.length_nil] at hbs; exfalso; omega
+        | cons t2 r2 =>
+          cases r2 with
+          | nil => simp only [List.length_cons, List.length_nil] at hbs; exfalso; omega
+          | cons t3 bs' =>
+            simp only [List.length_cons] at hbs
+            have hlen : bs'.length = 3 * (m - (j + 1)) + 1 := by omega
+            have hne : bs' ≠ [] := by intro h; rw [h] at hlen; simp at hlen
+            have h3 : 3 * (m - j) = 3 + 3 * (m - (j + 1)) := by omega
+            rw [show innerCost m MD i1 j as (t1 :: t2 :: t3 :: bs')
+                  = iterCost m j MD i1 as t1 t2 t3
+                    + innerCost m MD i1 (j + 1) (as ++ [t1, t2, t3]) bs' from rfl,
+              TM.run_add,
+              oneIter m j MD i1 as t1 t2 t3 bs' K hMD hjm hne,
+              ih (j + 1) (as ++ [t1, t2, t3]) bs' K (by omega) (by omega) hlen]
+            rw [h3, take_three, drop_three, List.append_assoc]
+  intro j as bs K hj hbs
+  exact aux (m - j) j as bs K rfl hj hbs
+
+/-! ## 6. 公理检查 -/
+
+#print axioms backList_eq_backPrefix
+#print axioms backPrefix_rev
+#print axioms AllNe_gM_backPrefix
+#print axioms backIter_j0
+#print axioms backIter_pos
+#print axioms skipM
+#print axioms mBlk_midTail_eq
+#print axioms take_three
+#print axioms drop_three
+#print axioms finishIter
+#print axioms oneIter
+#print axioms innerRun
 
 end TableDeck
 end PvsNP
