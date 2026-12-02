@@ -5,8 +5,9 @@
 
 ## 1. 全库状态
 
-- `lake build`（全库）：**4027 jobs，EXIT=0，error 0**。warning 行 4809 条，
-  全部是 mathlib 的「imports … consider adding `module`」类提示（非证明告警）。
+- `lake build`（全库）：**4027 jobs，EXIT=0，error 0**。warning 行 **4809 条**，无一来自 `sorry`：
+  `if_neg` 弃用 1659 · 未使用 simp 参数 1539 · `if_pos` 弃用 447 · `<;>` linter 133 ·
+  `dif_pos` 84 · 永不执行的 tactic 81 · `tac1 <;> tac2` 写法 75 · `if_true` 68 · mathlib module 提示 101。
 - 真 `sorry`（剥掉行注释/块注释后 token 级扫描 `PvsNP/` + `PvsNP.lean`）：**1 处**——
   `PvsNP/Main.lean:12` `theorem P_ne_NP : P ≠ NP := sorry`。无 `admit`，无 `native_decide`。
 - 公理分布（build 日志内 `#print axioms` 共 4782 条）：
