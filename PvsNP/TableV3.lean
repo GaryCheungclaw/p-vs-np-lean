@@ -38,7 +38,7 @@ set_option autoImplicit false
 namespace PvsNP
 namespace TableV3
 
-open PvsNP.TapeL5g PvsNP.StateBlock
+open PvsNP.TapeL5g PvsNP.StateBlock PvsNP.TableLookup
 
 /-! ## 1. 结构记号 -/
 
@@ -108,3 +108,142 @@ def readBlk (k : ℕ) (l : List LSym) : Option (ℕ × List LSym) :=
 theorem readBlk_block (k n : ℕ) (hn : n < 2 ^ k) (rest : List LSym) :
     readBlk k (stateBlock k n ++ rest) = some (n, rest) := by
   simp [readBlk, takeK_append_block, stateBlockVal_block k n hn]
+
+/-! ## 4. 解一项（五个定长块连排） -/
+
+/-- 一项 = 五块，块间无记号，靠定长 `k` 切分。 -/
+def readEnt3 (k : ℕ) (l : List LSym) : Option (TableEntry × List LSym) :=
+  match readBlk k l with
+  | none => none
+  | some p1 =>
+      match readBlk k p1.2 with
+      | none => none
+      | some p2 =>
+          match readBlk k p2.2 with
+          | none => none
+          | some p3 =>
+              match readBlk k p3.2 with
+              | none => none
+              | some p4 =>
+                  match readBlk k p4.2 with
+                  | none => none
+                  | some p5 => some ((p1.1, p2.1, p3.1, p4.1, p5.1), p5.2)
+
+/-! ## 5. 编码 -/
+
+/-- 单项编码：`sep` + 五块连排。 -/
+def encodeEntry3 (k : ℕ) (x : TableEntry) : List LSym :=
+  sep :: (stateBlock k x.1 ++ stateBlock k x.2.1 ++ stateBlock k x.2.2.1 ++
+          stateBlock k x.2.2.2.1 ++ stateBlock k x.2.2.2.2)
+
+/-- 整张表：逐项 `sep`-起头，末尾一枚 `endT`；空表只有 `endT`。 -/
+def encodeTable3 (k : ℕ) : List TableEntry → List LSym
+  | [] => [endT]
+  | x :: rest => encodeEntry3 k x ++ encodeTable3 k rest
+
+/-- 五字段都界内的谓词。 -/
+def InBound (k : ℕ) (x : TableEntry) : Prop :=
+  x.1 < 2 ^ k ∧ x.2.1 < 2 ^ k ∧ x.2.2.1 < 2 ^ k ∧ x.2.2.2.1 < 2 ^ k ∧ x.2.2.2.2 < 2 ^ k
+
+/-- **五项连排可解**：五字段都界内时，`readEnt3` 唯一地读回 `x`，余下不变。 -/
+theorem readEnt3_encode (k : ℕ) (x : TableEntry) (rest : List TableEntry)
+    (hx : InBound k x) :
+    readEnt3 k (stateBlock k x.1 ++ stateBlock k x.2.1 ++ stateBlock k x.2.2.1 ++
+        stateBlock k x.2.2.2.1 ++ stateBlock k x.2.2.2.2 ++ encodeTable3 k rest)
+      = some (x, encodeTable3 k rest) := by
+  obtain ⟨a, b, c, d, e⟩ := x
+  obtain ⟨h1, h2, h3, h4, h5⟩ := hx
+  simp [readEnt3, readBlk_block, h1, h2, h3, h4, h5]
+
+/-! ## 6. 长度 -/
+
+theorem encodeEntry3_length (k : ℕ) (x : TableEntry) :
+    (encodeEntry3 k x).length = 5 * k + 1 := by
+  simp [encodeEntry3, stateBlock_length]
+  ring
+
+/-- **`encodeTable3_length`**：`|T| * (5k + 1) + 1`（每项 `5k + 1` 枚 + 表尾 1 枚）。 -/
+theorem encodeTable3_length (k : ℕ) (T : List TableEntry) :
+    (encodeTable3 k T).length = T.length * (5 * k + 1) + 1 := by
+  induction T with
+  | nil => simp [encodeTable3]
+  | cons x rest ih =>
+      simp [encodeTable3, encodeEntry3_length, ih]
+      ring
+
+/-- 编码至少比表项数多一枚（每项至少贡献 1 枚）。 -/
+theorem encodeTable3_length_ge (k : ℕ) (T : List TableEntry) :
+    T.length + 1 ≤ (encodeTable3 k T).length := by
+  rw [encodeTable3_length]
+  have h1 : 1 ≤ 5 * k + 1 := by omega
+  have h2 : T.length * 1 ≤ T.length * (5 * k + 1) := Nat.mul_le_mul_left _ h1
+  simpa using Nat.add_le_add_right h2 1
+
+/-! ## 7. 解码 -/
+
+/-- 带燃料的表解码：每读一项耗一枚燃料。燃料耗尽即 `none`（输入不完整或未收尾）。
+
+直接在记号上分支（`sep = markS`、`endT = markH`，定义上就是那两个构造子）：
+
+* `markS`：读五块后解余下；
+* `markH`：必须恰是整段最后一枚（空表）；
+* 其它：`none`。 -/
+def decodeTable3Go (k : ℕ) : ℕ → List LSym → Option (List TableEntry)
+  | 0, _ => none
+  | _ + 1, [] => none
+  | fuel + 1, s :: rest =>
+      match s with
+      | LSym.markS =>
+          (match readEnt3 k rest with
+           | none => none
+           | some (x, rest') => (decodeTable3Go k fuel rest').map (fun l => x :: l))
+      | LSym.markH =>
+          (match rest with
+           | [] => some []
+           | _ :: _ => none)
+      | _ => none
+
+/-- 解码入口：燃料取整段长度（每项至少 1 枚，够用）。 -/
+def decodeTable3 (k : ℕ) (l : List LSym) : Option (List TableEntry) :=
+  decodeTable3Go k l.length l
+
+/-- 燃料只会帮忙：成功一次，加燃料仍成功、结果不变。 -/
+theorem decodeTable3Go_succ (k : ℕ) :
+    ∀ (n : ℕ) (l : List LSym) (r : List TableEntry),
+      decodeTable3Go k n l = some r → decodeTable3Go k (n + 1) l = some r
+  | 0, l, r, h => by simp [decodeTable3Go] at h
+  | n + 1, l, r, h => by
+      cases l with
+      | nil => simp [decodeTable3Go] at h
+      | cons s rest =>
+          cases s with
+          | markS =>
+              cases hr : readEnt3 k rest with
+              | none => simp [decodeTable3Go, hr] at h
+              | some p =>
+                  obtain ⟨x, rest'⟩ := p
+                  cases hq : decodeTable3Go k n rest' with
+                  | none => simp [decodeTable3Go, hr, hq] at h
+                  | some q =>
+                      simp only [decodeTable3Go, hr, hq, Option.map_some,
+                        Option.some.injEq] at h
+                      subst h
+                      simp [decodeTable3Go, hr, decodeTable3Go_succ k n rest' q hq]
+          | markH =>
+              cases rest with
+              | nil => exact h
+              | cons t ts => simp [decodeTable3Go] at h
+          | data m => simp [decodeTable3Go] at h
+          | markL => simp [decodeTable3Go] at h
+          | markR => simp [decodeTable3Go] at h
+          | st m => simp [decodeTable3Go] at h
+
+/-- 燃料单调：多给燃料不会改变已成功的结果。 -/
+theorem decodeTable3Go_mono (k : ℕ) {n : ℕ} {l : List LSym} {r : List TableEntry}
+    (h : decodeTable3Go k n l = some r) (m : ℕ) :
+    decodeTable3Go k (n + m) l = some r := by
+  induction m with
+  | zero => rw [Nat.add_zero]; exact h
+  | succ m ih =>
+      rw [Nat.add_succ]
+      exact decodeTable3Go_succ k (n + m) l r ih
