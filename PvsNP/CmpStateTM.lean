@@ -246,3 +246,97 @@ theorem run_succ (target : List LSym) (n : ℕ) (c : Cfg FS Γ) :
 
 end CmpStateTM
 end PvsNP
+
+namespace PvsNP
+namespace CmpStateTM
+
+open PvsNP.TapeL5g
+
+variable (target : List LSym)
+
+/-! ## 3. 扫描段：`pre` 个格子后正好落到 `markS` -/
+
+theorem scan_to_markS (l : List Γ) (a : LSym) (ha : a ≠ LSym.markS)
+    (pre : List LSym) (hpre : ∀ x ∈ pre, x ≠ LSym.markS) (C : List Γ) :
+    (cmpSt target).run (pre.length + 1)
+        ⟨FS.scan, l, some a, pre.map some ++ some LSym.markS :: C⟩
+      = ⟨FS.scan, (pre.map some).reverse ++ some a :: l, some LSym.markS, C⟩ := by
+  induction pre generalizing l a with
+  | nil =>
+    rw [show ([].length : ℕ) + 1 = 1 from rfl, run_one, step_scan_ok target ha]
+    rfl
+  | cons b bs ih =>
+    have hb : b ≠ LSym.markS := hpre b (by simp)
+    have hpre' : ∀ x ∈ bs, x ≠ LSym.markS := fun x hx => hpre x (List.mem_cons_of_mem b hx)
+    rw [List.length_cons, show bs.length + 1 + 1 = (bs.length + 1) + 1 from rfl,
+      run_succ, List.map_cons, step_scan_ok target ha]
+    change (cmpSt target).run (bs.length + 1)
+        ⟨FS.scan, some a :: l, some b, List.map some bs ++ some LSym.markS :: C⟩
+      = ⟨FS.scan, (some b :: List.map some bs).reverse ++ some a :: l, some LSym.markS, C⟩
+    rw [ih (some a :: l) b hb hpre']
+    simp [List.reverse_cons]
+
+/-! ## 4. 比对段：共同前缀 `P` 逐格吃掉 -/
+
+/-- 一步比对（相等）：`cmp (b :: bs)` 在 `b` 上 → 右移进 `cmp bs`。 -/
+theorem step_cmp_go (b : LSym) (bs A' : List LSym) (l : List Γ) (Rg : List Γ) :
+    (cmpSt target).step (cmpGo (b :: bs) l (b :: A') Rg) = cmpGo bs (some b :: l) A' Rg := by
+  rw [cmpGo_cons, step_cmp_cons_eq]
+  cases A' with
+  | nil => cases Rg <;> rfl
+  | cons c rest => rfl
+
+/-- **共同前缀消去**：`P` 与实串前 `|P|` 格全等时，走 `|P|` 步后剩 `T'` 对 `A'`。 -/
+theorem cmp_prefix (P T' A' : List LSym) (l : List Γ) (Rg : List Γ) :
+    (cmpSt target).run P.length (cmpGo (P ++ T') l (P ++ A') Rg)
+      = cmpGo T' ((P.map some).reverse ++ l) A' Rg := by
+  induction P generalizing l with
+  | nil => rfl
+  | cons p ps ih =>
+    rw [List.length_cons, run_succ,
+      show (p :: ps) ++ T' = p :: (ps ++ T') from rfl,
+      show (p :: ps) ++ A' = p :: (ps ++ A') from rfl,
+      step_cmp_go target p (ps ++ T') (ps ++ A') l Rg, ih (some p :: l)]
+    simp [List.reverse_cons]
+
+/-! ## 5. 收尾判定（`cmp []` 一步到 `acc` / `rej`） -/
+
+theorem finish_nil (l : List Γ) :
+    (cmpSt target).run 1 (cmpGo [] l [] []) = ⟨FS.acc, l, none, []⟩ := by
+  rw [run_one, cmpGo_nil_empty, step_cmp_nil_ok target (fun n => by simp)]
+
+theorem finish_cons {c : LSym} (cs : List LSym) (l : List Γ) (hc : ∀ n, c ≠ LSym.st n) :
+    (cmpSt target).run 1 (cmpGo [] l (c :: cs) [])
+      = ⟨FS.acc, l, some c, cs.map some⟩ := by
+  rw [run_one, cmpGo_cons, step_cmp_nil_ok target
+    (fun n h => hc n (Option.some.inj h))]
+  simp
+
+/-! ## 6. 主流水线：`pre.length + target.length + 2` 步停在 `cmp []` -/
+
+theorem cmp_done (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS) (C : List LSym) :
+    (cmpSt target).run (pre.length + target.length + 2) (entCfg l a pre (target ++ C))
+      = cmpGo [] ((target.map some).reverse ++ some LSym.markS
+          :: ((pre.map some).reverse ++ some a :: l.map some)) C [] := by
+  have hscan := scan_to_markS target (l.map some) a ha pre hpre ((target ++ C).map some)
+  have hstep : (cmpSt target).run 1
+      ⟨FS.scan, (pre.map some).reverse ++ some a :: l.map some, some LSym.markS,
+        (target ++ C).map some⟩
+      = cmpGo target (some LSym.markS
+          :: ((pre.map some).reverse ++ some a :: l.map some)) (target ++ C) [] := by
+    rw [run_one, step_scan_markS]
+    cases hC : target ++ C with
+    | nil => rfl
+    | cons c cs => simp [List.map_cons]
+  have hcmp := cmp_prefix target target [] C
+    (some LSym.markS :: ((pre.map some).reverse ++ some a :: l.map some)) []
+  rw [List.append_nil] at hcmp
+  simp only [entCfg]
+  rw [show pre.length + target.length + 2 = (pre.length + 1 + 1) + target.length from by omega,
+    (cmpSt target).run_add (pre.length + 1 + 1) target.length,
+    (cmpSt target).run_add (pre.length + 1) 1,
+    hscan, hstep, hcmp]
+
+end CmpStateTM
+end PvsNP
