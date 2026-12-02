@@ -122,6 +122,46 @@ theorem step_accept (L r : List LSym) (a : LSym) :
     owTM.step ⟨none, L, a, r⟩ = ⟨none, L, a, r⟩ := by
   simp [TM.step, TM.halted, owTM]
 
+/-! ## 主运行引理：走过 `pre` 这一段（全部非空白） -/
+
+/-- 从「还剩 `a ++ b` 要写」出发，走 `pre.length + 1` 步（覆盖读头格 + `pre` 各格，
+全部非空白）：左带多出 `a.reverse`，状态剩 `b`（空则 accept），读头/右带取自 `rest`。 -/
+theorem run_cells (a b : List LSym) (L : List LSym) :
+    ∀ (x : LSym) (pre rest : List LSym), a.length = pre.length + 1 →
+      x ≠ ob → (∀ c ∈ pre, c ≠ ob) →
+      owTM.run (pre.length + 1) ⟨some (a ++ b), L, x, pre ++ rest⟩
+        = ⟨nextState b, a.reverse ++ L, rest.headD ob, rest.tail⟩ := by
+  intro x pre
+  induction pre generalizing a L x with
+  | nil =>
+      intro rest hlen hx _
+      obtain ⟨t, rfl⟩ := List.length_eq_one_iff.mp hlen
+      have hns : some ([t] ++ b) = (some (t :: b) : Option (List LSym)) := by simp
+      rw [hns]
+      simp only [List.nil_append, List.length_nil]
+      rw [run_succ]
+      rw [step_work (t := t) (ts := b) (L := L) (r := rest) (a := x) hx]
+      rfl
+  | cons c cs ih =>
+      intro rest hlen hx hpre
+      rcases a with _ | ⟨t, a'⟩
+      · simp at hlen
+      · have hlen' : a'.length = cs.length + 1 := by simpa using hlen
+        have ha'ne : a' ≠ [] := by
+          intro h; rw [h] at hlen'; simp at hlen'
+        have hc : c ≠ ob := hpre c (by simp)
+        have hcs : ∀ y ∈ cs, y ≠ ob := fun y hy => hpre y (by simp [hy])
+        have hns2 : nextState (a' ++ b) = some (a' ++ b) :=
+          nextState_eq_some (fun h => ha'ne (List.append_eq_nil_iff.mp h).1)
+        simp only [List.cons_append]
+        rw [run_succ]
+        rw [step_work (t := t) (ts := a' ++ b) (L := L)
+          (r := c :: (cs ++ rest)) (a := x) hx]
+        simp only [List.length_cons, List.headD_cons, List.tail_cons]
+        rw [hns2]
+        rw [ih (a := a') (L := t :: L) (x := c) (rest := rest) hlen' hc hcs]
+        simp [List.reverse_cons, List.append_assoc]
+
 end Overwrite
 
 end PvsNP
