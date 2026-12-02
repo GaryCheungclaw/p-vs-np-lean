@@ -109,6 +109,23 @@ theorem blkVal_stateBlock (k n : ℕ) : blkVal (stateBlock k n) = n % 2 ^ k := b
   rw [hstep, blkVal_map_st_eq_codeVal _ hbits, ← hcode, PvsNP.Code.code_eq_codeR]
   exact PvsNP.Code.codeVal_codeR k n
 
+/-- 全是位（`st 0`/`st 1`）的串，`blkVal` 不超过 `2^长度 - 1`。 -/
+theorem blkVal_bits_le (l : List LSym)
+    (h : ∀ s ∈ l, s = LSym.st 0 ∨ s = LSym.st 1) :
+    blkVal l ≤ 2 ^ l.length - 1 := by
+  induction l with
+  | nil => simp [blkVal]
+  | cons s t ih =>
+      have hs := h s (by simp)
+      have ht : ∀ x ∈ t, x = LSym.st 0 ∨ x = LSym.st 1 := fun x hx => h x (by simp [hx])
+      have ih' := ih ht
+      have hb : symBit s ≤ 1 := by rcases hs with rfl | rfl <;> decide
+      have hpos : 1 ≤ 2 ^ t.length := Nat.one_le_two_pow
+      have hp : 2 ^ (s :: t).length = 2 ^ t.length * 2 := by
+        rw [List.length_cons, Nat.pow_succ]
+      show blkVal t * 2 + symBit s ≤ 2 ^ (s :: t).length - 1
+      omega
+
 /-- 读序（块的反序）上的 `valList` 值。 -/
 theorem valList_stateBlock_rev (k n : ℕ) :
     valList ((stateBlock k n).reverse.map symBit) = n % 2 ^ k := by
@@ -188,6 +205,28 @@ def readBlockTM (k : ℕ) : TM (Q k) (Option LSym) where
     (h0 : n ≠ 0) (h1 : n ≠ 1) :
     readBlockδ k q (some (LSym.st n)) = (rejectS k, some (LSym.st n), Dir.stay) := by
   simp [readBlockδ, hq, h0, h1]
+
+/-- 读态上遇到任何「非位、非终止符」的记号 ⇒ reject（stay）。 -/
+theorem δ_reject {k : ℕ} {q : Q k} (hq : q.val < 2 ^ k) {a : Option LSym}
+    (h0 : a ≠ some (LSym.st 0)) (h1 : a ≠ some (LSym.st 1))
+    (h2 : a ≠ some LSym.markS) (h3 : a ≠ some LSym.markH) :
+    readBlockδ k q a = (rejectS k, a, Dir.stay) := by
+  unfold readBlockδ
+  rw [dite_eq_left hq]
+  cases a with
+  | none => rfl
+  | some s =>
+      cases s with
+      | st n =>
+          rcases n with _ | _ | m
+          · exact absurd rfl h0
+          · exact absurd rfl h1
+          · rfl
+      | data m => rfl
+      | markL => rfl
+      | markR => rfl
+      | markS => exact absurd rfl h2
+      | markH => exact absurd rfl h3
 
 /-- 停机态（`2^k` / `2^k+1`）上 `δ` 是 `stay` 自环。 -/
 theorem δ_stay {k : ℕ} {q : Q k} (hq : ¬ q.val < 2 ^ k) (a : Option LSym) :
@@ -284,6 +323,315 @@ theorem run_scan (k : ℕ) :
       rw [run_scan k t (q * 2 + b) hbnd pre (bitSym b :: acc) hbt hfin']
       rw [hacc]
       rfl
+
+/-! ## 7. 初始配置（带子 `markS :: blk ++ rest`，读头在 `blk` 末格） -/
+
+/-- `st` 壳与 `data` 壳在 `{0,1}` 位上逐枚对齐（`some` 包装版）。 -/
+theorem map_bitSym_symBit (l : List LSym)
+    (h : ∀ s ∈ l, s = LSym.st 0 ∨ s = LSym.st 1) :
+    (l.map symBit).map bitSym = l.map some := by
+  induction l with
+  | nil => rfl
+  | cons s t ih =>
+      have hs : s = LSym.st 0 ∨ s = LSym.st 1 := h s (by simp)
+      have ht : ∀ x ∈ t, x = LSym.st 0 ∨ x = LSym.st 1 := fun x hx => h x (by simp [hx])
+      rw [List.map_cons, List.map_cons, List.map_cons, ih ht]
+      rcases hs with rfl | rfl <;> rfl
+
+/-- `stateBlock` 的每一枚都是 `st 0`/`st 1`。 -/
+theorem stateBlock_bits (k n : ℕ) :
+    ∀ s ∈ stateBlock k n, s = LSym.st 0 ∨ s = LSym.st 1 := by
+  intro s hs
+  rw [stateBlock] at hs
+  obtain ⟨i, _, hi⟩ := List.mem_map.mp hs
+  subst hi
+  have h2 : n / 2 ^ i % 2 < 2 := Nat.mod_lt _ (by decide)
+  interval_cases n / 2 ^ i % 2 <;> simp
+
+/-- 通用初始配置：带子 `t :: blk ++ rest`，读头在 `blk` 的末格（`blk` 空时读头就在 `t`）。 -/
+def initCfgT (k : ℕ) (blk : List LSym) (t : Option LSym)
+    (rest : List (Option LSym)) : Cfg (Q k) (Option LSym) :=
+  ⟨startS k, ((blk.map some).reverse ++ [t]).tail,
+    headOpt ((blk.map some).reverse ++ [t]), rest⟩
+
+/-- 标准初始配置：终止符 `markS` 紧贴块左。 -/
+def initCfg (k : ℕ) (blk : List LSym) (rest : List (Option LSym)) : Cfg (Q k) (Option LSym) :=
+  initCfgT k blk (some LSym.markS) rest
+
+/-- 块外左侧就是 `markS` 的标准配置 = 扫描配置（读序 = `blk` 反序）。 -/
+theorem initCfg_scan (k : ℕ) (blk : List LSym) (rest : List (Option LSym))
+    (hbits : ∀ s ∈ blk, s = LSym.st 0 ∨ s = LSym.st 1) :
+    initCfg k blk rest
+      = scanCfg k (blk.reverse.map symBit) 0 (by positivity) [some LSym.markS] rest := by
+  have hmap : ∀ (l : List LSym), (∀ s ∈ l, s = LSym.st 0 ∨ s = LSym.st 1) →
+      (l.map some).reverse = ((l.reverse.map symBit).map bitSym) := by
+    intro l
+    induction l with
+    | nil => intro _; rfl
+    | cons s t ih =>
+        intro h
+        have hs := h s (by simp)
+        have ht : ∀ x ∈ t, x = LSym.st 0 ∨ x = LSym.st 1 := fun x hx => h x (by simp [hx])
+        simp only [List.map_cons, List.reverse_cons, List.map_append]
+        rw [ih ht]
+        rcases hs with rfl | rfl <;> rfl
+  simp [initCfg, initCfgT, scanCfg, startS, hmap blk hbits]
+
+/-! ## 8. `readBlock_run`：k 步读满、状态值 = n；k+1 步 accept -/
+
+theorem readBlock_val (k n : ℕ) (hn : n < 2 ^ k) (rest : List (Option LSym)) :
+    (readBlockTM k).run k (initCfg k (stateBlock k n) rest)
+      = ⟨⟨n, by omega⟩, [], some LSym.markS, (stateBlock k n).map some ++ rest⟩ := by
+  rw [initCfg_scan k _ rest (stateBlock_bits k n)]
+  have hbits : ∀ b ∈ (stateBlock k n).reverse.map symBit, b ≤ 1 := by
+    intro b hb
+    obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hb
+    rw [List.mem_reverse] at hs
+    rcases stateBlock_bits k n s hs with rfl | rfl <;> decide
+  have hfin : walkVal 0 ((stateBlock k n).reverse.map symBit) < 2 ^ k := by
+    rw [walkVal_zero, valList_stateBlock_rev, Nat.mod_eq_of_lt hn]
+    exact hn
+  have hlen : ((stateBlock k n).reverse.map symBit).length = k := by
+    simp [stateBlock_length]
+  rw [show (readBlockTM k).run k (scanCfg k ((stateBlock k n).reverse.map symBit) 0 (by positivity)
+        [some LSym.markS] rest)
+      = (readBlockTM k).run ((stateBlock k n).reverse.map symBit).length
+        (scanCfg k ((stateBlock k n).reverse.map symBit) 0 (by positivity) [some LSym.markS] rest)
+      from by rw [hlen]]
+  rw [run_scan k _ 0 (by positivity) [some LSym.markS] rest hbits hfin]
+  have hval : walkVal 0 ((stateBlock k n).reverse.map symBit) = n := by
+    rw [walkVal_zero, valList_stateBlock_rev, Nat.mod_eq_of_lt hn]
+  have hbitsB : ∀ s ∈ (stateBlock k n).reverse, s = LSym.st 0 ∨ s = LSym.st 1 := by
+    intro s hs
+    rw [List.mem_reverse] at hs
+    exact stateBlock_bits k n s hs
+  have hcomp : ((stateBlock k n).reverse.map symBit).map bitSym
+      = ((stateBlock k n).reverse).map some :=
+    map_bitSym_symBit _ hbitsB
+  have hmap : (((stateBlock k n).reverse.map symBit).map bitSym).reverse
+      = (stateBlock k n).map some := by
+    rw [hcomp, List.map_reverse, List.reverse_reverse]
+  have hfin_eq : (⟨walkVal 0 ((stateBlock k n).reverse.map symBit), by omega⟩ : Q k)
+      = ⟨n, by omega⟩ := Fin.ext hval
+  rw [hmap]
+  show (⟨⟨walkVal 0 ((stateBlock k n).reverse.map symBit), by omega⟩, [],
+      some LSym.markS, (stateBlock k n).map some ++ rest⟩ : Cfg (Q k) (Option LSym)) = _
+  rw [hfin_eq]
+
+/-- **`readBlock_run`**：k 步后状态值 = `n`（值在状态里）；k+1 步后 accept，带子不变。 -/
+theorem readBlock_run (k n : ℕ) (hn : n < 2 ^ k) (rest : List (Option LSym)) :
+    ((readBlockTM k).run k (initCfg k (stateBlock k n) rest)).state = ⟨n, by omega⟩ ∧
+    (readBlockTM k).run (k + 1) (initCfg k (stateBlock k n) rest)
+      = ⟨acceptS k, [], some LSym.markS, (stateBlock k n).map some ++ rest⟩ := by
+  constructor
+  · rw [readBlock_val k n hn rest]
+  · rw [TM.run_add (M := readBlockTM k) k 1, readBlock_val k n hn rest]
+    have hnh : ¬ (readBlockTM k).halted
+        ⟨⟨n, by omega⟩, [], some LSym.markS, (stateBlock k n).map some ++ rest⟩ :=
+      not_halted hn _ _ _
+    show (readBlockTM k).step
+        ⟨⟨n, by omega⟩, [], some LSym.markS, (stateBlock k n).map some ++ rest⟩
+      = ⟨acceptS k, [], some LSym.markS, (stateBlock k n).map some ++ rest⟩
+    unfold TM.step
+    split
+    · rename_i h; exact absurd h hnh
+    · simp [readBlockTM, hn, acceptS]
+
+/-! ## 9. `readBlock_tape_eq`：带子逐字不变 -/
+
+/-- 初始配置摊平后就是 `markS :: blk ++ rest`。 -/
+theorem initCfg_flat (k : ℕ) (blk : List LSym) (rest : List (Option LSym)) :
+    (initCfg k blk rest).left.reverse ++ (initCfg k blk rest).head :: (initCfg k blk rest).right
+      = [some LSym.markS] ++ blk.map some ++ rest := by
+  have hgen : ∀ (x : List (Option LSym)), x ≠ [] →
+      x.tail.reverse ++ headOpt x :: rest = x.reverse ++ rest := by
+    intro x hx
+    cases x with
+    | nil => exact absurd rfl hx
+    | cons a x' => simp [headOpt, List.reverse_cons]
+  have hne : ((blk.map some).reverse ++ [some LSym.markS]) ≠ [] := by simp
+  have hx : ((blk.map some).reverse ++ [some LSym.markS]).reverse
+      = [some LSym.markS] ++ blk.map some := by
+    rw [List.reverse_append, List.reverse_singleton, List.reverse_reverse]
+  show (((blk.map some).reverse ++ [some LSym.markS]).tail).reverse
+      ++ headOpt ((blk.map some).reverse ++ [some LSym.markS]) :: rest
+    = [some LSym.markS] ++ blk.map some ++ rest
+  rw [hgen _ hne, hx]
+
+/-- **`readBlock_tape_eq`**：跑完 `k+1` 步后摊平的带子与初始配置逐字相同。 -/
+theorem readBlock_tape_eq (k n : ℕ) (hn : n < 2 ^ k) (rest : List (Option LSym)) :
+    let c := (readBlockTM k).run (k + 1) (initCfg k (stateBlock k n) rest)
+    let c0 := initCfg k (stateBlock k n) rest
+    c.left.reverse ++ c.head :: c.right = c0.left.reverse ++ c0.head :: c0.right := by
+  obtain ⟨-, hrun⟩ := readBlock_run k n hn rest
+  dsimp only
+  rw [hrun, initCfg_flat]
+  simp
+
+/-! ## 10. `readBlock_bad`：块内坏符号 ⇒ reject -/
+
+/-- 读完 `W`（全是位）后撞上坏符号 `a`：一步 reject，之后冻结。 -/
+theorem run_scan_bad (k : ℕ) (W : List ℕ) (q : ℕ) (hq : q < 2 ^ k)
+    (pre acc : List (Option LSym)) (a : Option LSym)
+    (hbits : ∀ b ∈ W, b ≤ 1) (hfin : walkVal q W < 2 ^ k)
+    (hbad : a ≠ some (LSym.st 0) ∧ a ≠ some (LSym.st 1) ∧
+      a ≠ some LSym.markS ∧ a ≠ some LSym.markH) :
+    (readBlockTM k).run (W.length + 1) (scanCfg k W q hq (a :: pre) acc)
+      = ⟨rejectS k, pre, a, (W.map bitSym).reverse ++ acc⟩ := by
+  rw [TM.run_add (M := readBlockTM k) W.length 1]
+  rw [run_scan k W q hq (a :: pre) acc hbits hfin]
+  -- 一步：状态值 < 2^k，读到坏符号 a ⇒ reject（stay）
+  have hnh : ¬ (readBlockTM k).halted
+      ⟨⟨walkVal q W, by omega⟩, pre, a, (W.map bitSym).reverse ++ acc⟩ :=
+    not_halted hfin _ _ _
+  show (readBlockTM k).step
+      ⟨⟨walkVal q W, by omega⟩, pre, a, (W.map bitSym).reverse ++ acc⟩ = _
+  unfold TM.step
+  split
+  · rename_i h; exact absurd h hnh
+  · obtain ⟨h0, h1, h2, h3⟩ := hbad
+    simp only [readBlockTM, δ_reject (k := k) (q := (⟨walkVal q W, by omega⟩ : Q k)) hfin h0 h1 h2 h3, TM.move]
+
+/-- **`readBlock_bad`**（符号型）：块 = `gs ++ a :: ts`，坏符号 `a` 在块内
+（其右侧 `ts` 是 `ts.length` 个好位、且 `ts.length + 1 ≤ k`）⇒ 跑 `k+1` 步后 reject。
+
+`a = st 2` 或 `a = data m`（块内空白见 `decide` 小测，同理由 `none` 分支）。 -/
+theorem readBlock_bad (k : ℕ) (gs : List LSym) (a : LSym) (ts : List LSym)
+    (rest : List (Option LSym))
+    (hts : ∀ s ∈ ts, s = LSym.st 0 ∨ s = LSym.st 1)
+    (hlen : ts.length + 1 ≤ k)
+    (hbad : a = LSym.st 2 ∨ (∃ m, a = LSym.data m)) :
+    ((readBlockTM k).run (k + 1) (initCfg k (gs ++ a :: ts) rest)).state = rejectS k := by
+  -- 读序 = ts 反序（好位）++ a ++ gs 反序
+  have hkey : List.map bitSym (List.map symBit ts.reverse) = (List.map some ts).reverse := by
+    rw [List.map_reverse (f := symBit), List.map_reverse (f := bitSym)]
+    exact congrArg List.reverse (map_bitSym_symBit ts hts)
+  have hx : ((gs ++ a :: ts).map some).reverse
+      = ((ts.reverse.map symBit).map bitSym) ++ some a :: (gs.map some).reverse := by
+    rw [List.map_append, List.map_cons, List.reverse_append, List.reverse_cons]
+    rw [hkey, List.append_assoc]
+    rfl
+  have hcfg : initCfg k (gs ++ a :: ts) rest
+      = scanCfg k (ts.reverse.map symBit) 0 (by positivity)
+          (some a :: ((gs.map some).reverse ++ [some LSym.markS])) rest := by
+    show initCfgT k (gs ++ a :: ts) (some LSym.markS) rest = _
+    simp [initCfgT, scanCfg, startS, map_bitSym_symBit ts hts]
+  rw [hcfg]
+  have hbitsW : ∀ b ∈ ts.reverse.map symBit, b ≤ 1 := by
+    intro b hb
+    obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hb
+    rcases hts s (List.mem_reverse.mp hs) with rfl | rfl <;> decide
+  have hfin : walkVal 0 (ts.reverse.map symBit) < 2 ^ k := by
+    have hle1 : ts.length ≤ k := by omega
+    rw [walkVal_zero]
+    calc valList (ts.reverse.map symBit) = valList ((ts.map symBit).reverse) := by rw [List.map_reverse]
+      _ = blkVal ts := valList_reverse_map_symBit ts
+      _ ≤ 2 ^ ts.length - 1 := blkVal_bits_le ts hts
+      _ < 2 ^ k := by
+          have hp : 2 ^ ts.length ≤ 2 ^ k := Nat.pow_le_pow_right (by decide : 0 < 2) hle1
+          have hpos : 1 ≤ 2 ^ ts.length := Nat.one_le_two_pow
+          omega
+  have hbad' : some a ≠ some (LSym.st 0) ∧ some a ≠ some (LSym.st 1) ∧
+      some a ≠ some LSym.markS ∧ some a ≠ some LSym.markH := by
+    rcases hbad with rfl | ⟨m, rfl⟩
+    · refine ⟨by simp, by simp, by simp, by simp⟩
+    · refine ⟨by simp, by simp, by simp, by simp⟩
+  have hstep := run_scan_bad k (ts.reverse.map symBit) 0 (by positivity)
+    ((gs.map some).reverse ++ [some LSym.markS]) rest (some a) hbitsW hfin hbad'
+  have hstep' : (readBlockTM k).run (ts.length + 1)
+      (scanCfg k (ts.reverse.map symBit) 0 (by positivity)
+        (some a :: ((gs.map some).reverse ++ [some LSym.markS])) rest)
+      = ⟨rejectS k, (gs.map some).reverse ++ [some LSym.markS], some a,
+          ((ts.reverse.map symBit).map bitSym).reverse ++ rest⟩ := by
+    simpa [List.length_map] using hstep
+  rw [show k + 1 = (ts.length + 1) + (k + 1 - (ts.length + 1)) by omega]
+  rw [TM.run_add (M := readBlockTM k) (ts.length + 1) (k + 1 - (ts.length + 1)), hstep']
+  rw [TM.run_of_halted (M := readBlockTM k) (Or.inr rfl) (k + 1 - (ts.length + 1))]
+
+/-! ## 11. 有限性、WF、小测 -/
+
+/-- 状态集有限（`Fin (2^k+2)`）。 -/
+instance readBlock_fintype (k : ℕ) : Fintype (Q k) := inferInstance
+
+/-- **`readBlock_wf`**：停机态上 `δ` 是 `stay` 自环（可安全组合）。 -/
+theorem readBlock_wf (k : ℕ) : SeqTM.WF (readBlockTM k) := by
+  intro q a hq
+  have h : ¬ q.val < 2 ^ k := by
+    rcases hq with h | h
+    · subst h; simp [readBlockTM, acceptS]
+    · subst h; simp [readBlockTM, rejectS]
+  exact δ_stay h a
+/-- **`readBlock_bad_blank`**：块只有 `ts.length < k` 格、随后就是空白 ⇒ 跑到空白处 reject。 -/
+theorem readBlock_bad_blank (k : ℕ) (ts : List LSym) (rest : List (Option LSym))
+    (hts : ∀ s ∈ ts, s = LSym.st 0 ∨ s = LSym.st 1)
+    (hlen : ts.length + 1 ≤ k) :
+    ((readBlockTM k).run (k + 1) (initCfgT k ts none rest)).state = rejectS k := by
+  have hcfg : initCfgT k ts none rest
+      = scanCfg k (ts.reverse.map symBit) 0 (by positivity) (none :: []) rest := by
+    simp [initCfgT, scanCfg, startS, map_bitSym_symBit ts hts]
+  rw [hcfg]
+  have hbitsW : ∀ b ∈ ts.reverse.map symBit, b ≤ 1 := by
+    intro b hb
+    obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hb
+    rcases hts s (List.mem_reverse.mp hs) with rfl | rfl <;> decide
+  have hfin : walkVal 0 (ts.reverse.map symBit) < 2 ^ k := by
+    have hle1 : ts.length ≤ k := by omega
+    rw [walkVal_zero]
+    calc valList (ts.reverse.map symBit) = valList ((ts.map symBit).reverse) := by rw [List.map_reverse]
+      _ = blkVal ts := valList_reverse_map_symBit ts
+      _ ≤ 2 ^ ts.length - 1 := blkVal_bits_le ts hts
+      _ < 2 ^ k := by
+          have hp : 2 ^ ts.length ≤ 2 ^ k := Nat.pow_le_pow_right (by decide : 0 < 2) hle1
+          have hpos : 1 ≤ 2 ^ ts.length := Nat.one_le_two_pow
+          omega
+  have hbad' : none ≠ some (LSym.st 0) ∧ none ≠ some (LSym.st 1) ∧
+      none ≠ some LSym.markS ∧ none ≠ some LSym.markH := by
+    refine ⟨by simp, by simp, by simp, by simp⟩
+  have hstep := run_scan_bad k (ts.reverse.map symBit) 0 (by positivity)
+    [] rest none hbitsW hfin hbad'
+  have hstep' : (readBlockTM k).run (ts.length + 1)
+      (scanCfg k (ts.reverse.map symBit) 0 (by positivity) (none :: []) rest)
+      = ⟨rejectS k, [], none, ((ts.reverse.map symBit).map bitSym).reverse ++ rest⟩ := by
+    simpa [List.length_map] using hstep
+  rw [show k + 1 = (ts.length + 1) + (k + 1 - (ts.length + 1)) by omega]
+  rw [TM.run_add (M := readBlockTM k) (ts.length + 1) (k + 1 - (ts.length + 1)), hstep']
+  rw [TM.run_of_halted (M := readBlockTM k) (Or.inr rfl) (k + 1 - (ts.length + 1))]
+
+/-! ## 12. `k = 3` 小测（`decide`，不用 `native_decide`） -/
+
+-- `stateBlock 3 5 = [st 1, st 0, st 1]`（低位在前，5 = 101₂）
+example : ((readBlockTM 3).run 3 (initCfg 3 (stateBlock 3 5) [])).state.val = 5 := by decide
+
+-- k+1 = 4 步后进 accept（accept 状态值 = 2^3 = 8）
+example : ((readBlockTM 3).run 4 (initCfg 3 (stateBlock 3 5) [])).state.val = 8 := by decide
+
+example : ((readBlockTM 3).run 3 (initCfg 3 (stateBlock 3 0) [])).state.val = 0 := by decide
+example : ((readBlockTM 3).run 3 (initCfg 3 (stateBlock 3 7) [])).state.val = 7 := by decide
+
+-- 坏符号：块内 `st 2`
+example : ((readBlockTM 3).run 4 (initCfg 3 [LSym.st 1, LSym.st 2, LSym.st 0] [])).state.val = 9 := by
+  decide
+
+-- 坏符号：块内 `data 7`
+example : ((readBlockTM 3).run 4 (initCfg 3 [LSym.st 1, LSym.data 7, LSym.st 0] [])).state.val = 9 := by
+  decide
+
+-- 坏符号：块内空白（短块 `[st 1, st 0]` 后紧接空白）
+example : ((readBlockTM 3).run 4 (initCfgT 3 [LSym.st 1, LSym.st 0] none [])).state.val = 9 := by
+  decide
+
+#check @readBlockTM
+#check fun (k : ℕ) (c : Cfg (Fin (2 ^ k + 2)) (Option LSym)) => (readBlockTM k).run 0 c
+
+-- 状态类型就是 `Fin (2^k+2)`（`Q` 是 abbrev，可定义性展开）
+example (k : ℕ) : (readBlockTM k).start = (⟨0, by positivity⟩ : Fin (2 ^ k + 2)) := rfl
+
+#print axioms readBlock_val
+#print axioms readBlock_run
+#print axioms readBlock_tape_eq
+#print axioms readBlock_bad
+#print axioms readBlock_wf
+
 
 end ReadBlockTM
 end PvsNP
