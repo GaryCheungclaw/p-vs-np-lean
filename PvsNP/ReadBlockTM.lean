@@ -260,5 +260,30 @@ theorem step_scan (k : ℕ) {b : ℕ} (hb : b ≤ 1) {t : List ℕ} {q : ℕ} (h
       simp only [move_left_none]
       rfl
 
+/-! ## 6. 扫描主定理 -/
+
+/-- 读序 `W`（最近读的位在头）从左到右走完，状态值 = `walkVal q W`，带子只动读头。 -/
+theorem run_scan (k : ℕ) :
+    ∀ (W : List ℕ) (q : ℕ) (hq : q < 2 ^ k) (pre acc : List (Option LSym)),
+      (∀ b ∈ W, b ≤ 1) → (hfin : walkVal q W < 2 ^ k) →
+      (readBlockTM k).run W.length (scanCfg k W q hq pre acc)
+        = scanCfg k [] (walkVal q W) hfin pre ((W.map bitSym).reverse ++ acc)
+  | [], q, _, pre, acc, _, _ => rfl
+  | b :: t, q, hq, pre, acc, hbits, hfin => by
+      have hb : b ≤ 1 := hbits b (by simp)
+      have hbt : ∀ x ∈ t, x ≤ 1 := fun x hx => hbits x (by simp [hx])
+      have hfin' : walkVal (q * 2 + b) t < 2 ^ k := hfin
+      have hbnd : q * 2 + b < 2 ^ k := by
+        have h1 : q * 2 + b ≤ walkVal (q * 2 + b) t := le_walkVal _ _
+        omega
+      have hacc : (t.map bitSym).reverse ++ bitSym b :: acc = ((b :: t).map bitSym).reverse ++ acc := by
+        simp [List.map_cons, List.reverse_cons]
+      rw [List.length_cons, show t.length + 1 = t.length + 1 from rfl]
+      simp only [TM.run]
+      rw [step_scan k hb hq hbnd pre acc]
+      rw [run_scan k t (q * 2 + b) hbnd pre (bitSym b :: acc) hbt hfin']
+      rw [hacc]
+      rfl
+
 end ReadBlockTM
 end PvsNP
