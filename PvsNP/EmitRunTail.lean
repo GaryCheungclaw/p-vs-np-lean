@@ -125,6 +125,16 @@ theorem rightOf_cons_headD_tail (R : List Γ) (n : ℕ) :
       | succ n => exact rightOf_nil n
   | cons a t => rfl
 
+/-- `rightOf` 就是「`n` 次右移后的头/右带」（`drop` 口径）。 -/
+theorem rightOf_eq_drop (l : List Γ) (n : ℕ) :
+    rightOf l n = ((l.drop n).headD none, (l.drop n).tail) := by
+  induction l generalizing n with
+  | nil => rw [rightOf_nil]; cases n <;> rfl
+  | cons a t ih =>
+      cases n with
+      | zero => rfl
+      | succ n => exact ih n
+
 /-- 带子走完以后（`|l| ≤ n`）恒为「空白 + 空右带」。 -/
 theorem rightOf_eq_none (l : List Γ) (n : ℕ) (h : l.length ≤ n) :
     (l.drop n).headD none = none ∧ (l.drop n).tail = ([] : List Γ) := by
@@ -236,6 +246,192 @@ theorem eTail_run (k s : ℕ) (L : List Γ) (g : Γ) (R : List Γ) :
 #print axioms tailList_rev_eq
 #print axioms eTail_step_done
 #print axioms eTail_run
+
+end EmitTM
+end PvsNP
+
+namespace PvsNP
+namespace EmitTM
+
+open PvsNP.TapeV3
+open PvsNP.ReadToWriteBridge (flat)
+open PvsNP.Read3Fixed (cellm)
+
+/-! ## 3. 段 E：`eHome`（走回 `start`，数步不探空） -/
+
+/-- `eHome` 单步（不见 `start` 就左移一格）。 -/
+theorem eHome_step_go (k s : ℕ) (b : Γ) (l : List Γ) (g : Γ) (R : List Γ)
+    (hg : g ≠ some V3Sym.start) :
+    (emitTM k s).step ⟨⟨EPh.eHome, 0, 0⟩, b :: l, g, R⟩
+      = ⟨⟨EPh.eHome, 0, 0⟩, l, b, g :: R⟩ := by
+  cases R with
+  | nil => simp [TM.step, TM.halted, emitTM, emitδ, hg, TM.move]
+  | cons b' r' => simp [TM.step, TM.halted, emitTM, emitδ, hg, TM.move]
+
+/-- `eHome` 单步（见 `start` ⇒ `eAcc`，带子原样）。 -/
+theorem eHome_step_stop (k s : ℕ) (L : List Γ) (R : List Γ) :
+    (emitTM k s).step ⟨⟨EPh.eHome, 0, 0⟩, L, some V3Sym.start, R⟩
+      = ⟨⟨EPh.eAcc, 0, 0⟩, L, some V3Sym.start, R⟩ := by
+  simp [TM.step, TM.halted, emitTM, emitδ, TM.move]
+
+/-- `cellm na ++ cellm nq' ++ cellm na'` 里没有 `start`。 -/
+theorem cellms_ne_start (k na nq' na' : ℕ) :
+    ∀ x ∈ cellm k na ++ cellm k nq' ++ cellm k na', x ≠ some V3Sym.start := by
+  intro x hx
+  rcases List.mem_append.mp hx with h | h
+  · rcases List.mem_append.mp h with h | h
+    · exact cellm_ne_start k na x h
+    · exact cellm_ne_start k nq' x h
+  · exact cellm_ne_start k na' x h
+
+/-- **段 E**：从 `A ++ [start]`（`A` 无 `start`，头格非 `start`）一格格左走，
+恰 `|A| + 2` 步见 `start` 进 `eAcc`——**不探空**（每步都落在已写的带上）。 -/
+theorem eHome_run (k s : ℕ) :
+    ∀ (A : List Γ) (g : Γ) (R : List Γ),
+      (∀ x ∈ A, x ≠ some V3Sym.start) → g ≠ some V3Sym.start →
+      (emitTM k s).run (A.length + 2)
+        ⟨⟨EPh.eHome, 0, 0⟩, A ++ [some V3Sym.start], g, R⟩
+        = ⟨⟨EPh.eAcc, 0, 0⟩, [], some V3Sym.start, A.reverse ++ g :: R⟩ := by
+  intro A
+  induction A with
+  | nil =>
+      intro g R _ hg
+      rw [show ([] : List Γ).length + 2 = 1 + 1 from rfl, TM.run_add]
+      simp only [List.nil_append]
+      rw [show (emitTM k s).run 1 ⟨⟨EPh.eHome, 0, 0⟩, [some V3Sym.start], g, R⟩
+            = (emitTM k s).step ⟨⟨EPh.eHome, 0, 0⟩, [some V3Sym.start], g, R⟩ from rfl,
+        eHome_step_go k s (some V3Sym.start) [] g R hg]
+      rw [show (emitTM k s).run 1 ⟨⟨EPh.eHome, 0, 0⟩, [], some V3Sym.start, g :: R⟩
+            = (emitTM k s).step ⟨⟨EPh.eHome, 0, 0⟩, [], some V3Sym.start, g :: R⟩ from rfl,
+        eHome_step_stop k s [] (g :: R)]
+      simp
+  | cons a A' ih =>
+      intro g R hA hg
+      have ha : a ≠ some V3Sym.start := hA a (by simp)
+      have hA' : ∀ x ∈ A', x ≠ some V3Sym.start :=
+        fun x hx => hA x (List.mem_cons_of_mem a hx)
+      rw [show (a :: A').length + 2 = 1 + (A'.length + 2) from by
+        simp only [List.length_cons]; omega, TM.run_add]
+      simp only [List.cons_append]
+      rw [show (emitTM k s).run 1
+            ⟨⟨EPh.eHome, 0, 0⟩, a :: (A' ++ [some V3Sym.start]), g, R⟩
+          = (emitTM k s).step
+              ⟨⟨EPh.eHome, 0, 0⟩, a :: (A' ++ [some V3Sym.start]), g, R⟩ from rfl,
+        eHome_step_go k s a (A' ++ [some V3Sym.start]) g R hg]
+      rw [ih a (g :: R) hA' ha]
+      simp only [List.reverse_cons, List.append_assoc, List.singleton_append]
+
+/-! ## 4. 段 D 的实带出口（`cellm nd` 被覆盖 + 末格 `blank`） -/
+
+/-- 段 E 的入口左带（`homeA ++ [start]`）。 -/
+def homeA (k s na nq' na' : ℕ) : List Γ :=
+  (cellm k s).reverse ++ (some V3Sym.endCfg :: some V3Sym.hd ::
+    (cellm k na ++ cellm k nq' ++ cellm k na').reverse)
+
+theorem homeA_length (k s na nq' na' : ℕ) :
+    (homeA k s na nq' na').length = 4 * k + 6 := by
+  simp [homeA, cellm_len, List.length_reverse]
+  omega
+
+theorem homeA_ne_start (k s na nq' na' : ℕ) :
+    ∀ x ∈ homeA k s na nq' na', x ≠ some V3Sym.start := by
+  intro x hx
+  rw [homeA] at hx
+  rcases List.mem_append.mp hx with h | h
+  · exact cellm_ne_start k s x (by rwa [List.mem_reverse] at h)
+  · rw [List.mem_cons] at h
+    rcases h with h | h
+    · subst h
+      exact some_ne_start_of V3Sym.endCfg (by intro hh; cases hh)
+    · rw [List.mem_cons] at h
+      rcases h with h | h
+      · subst h
+        exact some_ne_start_of V3Sym.hd (by intro hh; cases hh)
+      · exact cellms_ne_start k na nq' na' x (by rwa [List.mem_reverse] at h)
+
+/-- `homeA ++ [start]` = 段 D 出口左带（`(tailList.reverse).tail ++ 段C出口左带`）。 -/
+theorem homeA_append (k s na nq' na' : ℕ) :
+    homeA k s na nq' na' ++ [some V3Sym.start]
+      = (tailList k s).reverse.tail
+        ++ (some V3Sym.start :: cellm k na ++ cellm k nq' ++ cellm k na'
+            ++ [some V3Sym.hd]).reverse := by
+  rw [tailList_rev_eq]
+  simp [homeA, List.reverse_cons, List.reverse_append, List.append_assoc]
+
+/-- **段 D 出口（实带）**：`eTail` 从段 C 出口接着跑 `k+4` 步 ⇒ `eHome`；
+左带 = `homeA ++ [start]`，头压 `endSt`，右带 = `[blank]`（多出一格空白）。 -/
+theorem eTail_nd_run (k s na nq' na' nd : ℕ) :
+    (emitTM k s).run ((tailList k s).length + 1)
+      ⟨⟨EPh.eTail, 0, 0⟩,
+        (some V3Sym.start :: cellm k na ++ cellm k nq' ++ cellm k na'
+          ++ [some V3Sym.hd]).reverse,
+        (cellm k nd).headD none, (cellm k nd).tail⟩
+      = ⟨⟨EPh.eHome, 0, 0⟩, homeA k s na nq' na' ++ [some V3Sym.start],
+          some V3Sym.endSt, [none]⟩ := by
+  rw [eTail_run]
+  have hnd : (cellm k nd).headD none :: (cellm k nd).tail = cellm k nd :=
+    cons_headD_tail _ _ (cellm_ne_nil k nd)
+  have hlen : (cellm k nd).length ≤ (tailList k s).length := by
+    rw [cellm_len, tailList_length]; omega
+  obtain ⟨h1, h2⟩ := rightOf_eq_none (cellm k nd) (tailList k s).length hlen
+  rw [hnd, rightOf_eq_drop (cellm k nd) (tailList k s).length, h1, h2,
+    tailList_rev_eq, homeA_append, tailList_rev_eq]
+  simp
+
+/-! ## 5. 六段总账：`16k + 26` 步 -/
+
+/-- **六段总账**：`eBack ▸ eBackWrite ▸ eFwd ▸ eFwdWrite ▸ eTail ▸ eHome`，
+合计 `3(k+1) + 1 + 3(k+1) + (5k+7) + (k+4) + (4k+8) = 16k+26` 步，落 `eAcc`。 -/
+theorem emit_full_run (k s na nq' na' nd : ℕ) :
+    (emitTM k s).run (16 * k + 26) (entryCfg k na nq' na' nd)
+      = ⟨⟨EPh.eAcc, 0, 0⟩, [], some V3Sym.start,
+          (homeA k s na nq' na').reverse ++ some V3Sym.endSt :: [none]⟩ := by
+  rw [show 16 * k + 26
+        = (3 * (k + 1) + 1 + 3 * (k + 1)) + ((5 * k + 7)
+            + (((tailList k s).length + 1) + ((homeA k s na nq' na').length + 2)))
+      from by rw [tailList_length, homeA_length]; omega]
+  rw [TM.run_add, eFwd_run, TM.run_add, eFwdWrite_run, TM.run_add, eTail_nd_run,
+    eHome_run k s (homeA k s na nq' na') (some V3Sym.endSt) [none]
+      (homeA_ne_start k s na nq' na')
+      (some_ne_start_of V3Sym.endSt (by intro hh; cases hh))]
+
+/-- **实际出口带面（逐字）**：`start · na · nq' · na' · hd · endCfg · cellm s · endSt · blank`。 -/
+theorem emit_full_face (k s na nq' na' nd : ℕ) :
+    flat ((emitTM k s).run (16 * k + 26) (entryCfg k na nq' na' nd))
+      = some V3Sym.start :: (cellm k na ++ cellm k nq' ++ cellm k na'
+          ++ (some V3Sym.hd :: (some V3Sym.endCfg ::
+              (cellm k s ++ [some V3Sym.endSt, none])))) := by
+  rw [emit_full_run]
+  simp [flat, homeA, List.reverse_append, List.reverse_reverse, List.reverse_cons,
+    List.append_assoc]
+
+/-- **逐字差**（实测，不是笔误）：实际带面 vs `emitFrame`。
+差 ①：`hd` 后面**没有** `cellm nd`（`k+1` 格被尾串前 `k+1` 格就地覆盖）；
+差 ②：末尾多一格 `blank`（`k+3 > k+1`，尾串写到带外）。 -/
+theorem emit_full_gap (k s na nq' na' nd : ℕ) :
+    flat ((emitTM k s).run (16 * k + 26) (entryCfg k na nq' na' nd))
+      = some V3Sym.start :: (cellm k na ++ cellm k nq' ++ cellm k na'
+          ++ (some V3Sym.hd :: (some V3Sym.endCfg ::
+              (cellm k s ++ [some V3Sym.endSt, none])))) ∧
+    flat (PvsNP.Read3Emit.emitFrame k [na', nq', na] nd [] s [])
+      = some V3Sym.start :: (cellm k na ++ cellm k nq' ++ cellm k na'
+          ++ (some V3Sym.hd :: (cellm k nd ++ (some V3Sym.endCfg ::
+              (cellm k s ++ [some V3Sym.endSt]))))) := by
+  refine ⟨emit_full_face k s na nq' na' nd, ?_⟩
+  rcases PvsNP.Read3Emit.emit_gap k 0 na nq' na' nd s with ⟨-, h2⟩
+  simpa only [List.append_assoc] using h2
+
+#print axioms eHome_step_go
+#print axioms eHome_step_stop
+#print axioms cellms_ne_start
+#print axioms eHome_run
+#print axioms homeA_length
+#print axioms homeA_ne_start
+#print axioms homeA_append
+#print axioms eTail_nd_run
+#print axioms emit_full_run
+#print axioms emit_full_face
+#print axioms emit_full_gap
 
 end EmitTM
 end PvsNP
