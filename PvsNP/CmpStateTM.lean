@@ -340,3 +340,130 @@ theorem cmp_done (l : List LSym) (a : LSym) (pre : List LSym)
 
 end CmpStateTM
 end PvsNP
+
+namespace PvsNP
+namespace CmpStateTM
+
+open PvsNP.TapeL5g
+
+variable (target : List LSym)
+
+/-! ## 7. 接受：精确终态（`target ++ R` 两情形） -/
+
+theorem cmpSt_accept_nil (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS) :
+    (cmpSt target).run (pre.length + target.length + 3) (entCfg l a pre target)
+      = ⟨FS.acc, (target.map some).reverse ++ some LSym.markS
+          :: ((pre.map some).reverse ++ some a :: l.map some), none, []⟩ := by
+  have h := cmp_done target l a pre ha hpre []
+  rw [List.append_nil] at h
+  rw [show pre.length + target.length + 3 = (pre.length + target.length + 2) + 1 from by omega,
+    (cmpSt target).run_add (pre.length + target.length + 2) 1, h, finish_nil target _]
+
+theorem cmpSt_accept_cons (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS)
+    (c : LSym) (cs : List LSym) (hc : ∀ n, c ≠ LSym.st n) :
+    (cmpSt target).run (pre.length + target.length + 3) (entCfg l a pre (target ++ c :: cs))
+      = ⟨FS.acc, (target.map some).reverse ++ some LSym.markS
+          :: ((pre.map some).reverse ++ some a :: l.map some), some c, cs.map some⟩ := by
+  have h := cmp_done target l a pre ha hpre (c :: cs)
+  rw [show pre.length + target.length + 3 = (pre.length + target.length + 2) + 1 from by omega,
+    (cmpSt target).run_add (pre.length + target.length + 2) 1, h, finish_cons target cs _ (c := c) hc]
+
+/-- **接受**（卡 §2.2）：尾部 `markS :: target ++ R`、`R` 不以 `st _` 开头 ⇒
+`pre.length + target.length + 3` 步后进 `acc`。 -/
+theorem cmpSt_accept (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS)
+    (R : List LSym) (hR : ∀ (n : ℕ) (rs : List LSym), R ≠ LSym.st n :: rs) :
+    ((cmpSt target).run (pre.length + target.length + 3)
+      (entCfg l a pre (target ++ R))).state = FS.acc := by
+  cases R with
+  | nil => rw [List.append_nil, cmpSt_accept_nil target l a pre ha hpre]
+  | cons c cs =>
+    have hc : ∀ n, c ≠ LSym.st n := fun n h => hR n cs (by rw [h])
+    rw [cmpSt_accept_cons target l a pre ha hpre c cs hc]
+
+/-! ## 8. 拒绝：比对点不一致（`A'` 空 → 撞空白；`A' = c :: cs` 且 `c ≠ b`） -/
+
+theorem step_diff_blank (b : LSym) (bs : List LSym) (l : List Γ) :
+    (cmpSt target).step (cmpGo (b :: bs) l [] []) = ⟨FS.rej, l, none, []⟩ := by
+  rw [cmpGo_nil_empty, step_cmp_cons_ne target (by simp)]
+
+theorem step_diff_symbol {b c : LSym} (h : c ≠ b) (bs cs : List LSym) (l : List Γ)
+    (Rg : List Γ) :
+    (cmpSt target).step (cmpGo (b :: bs) l (c :: cs) Rg)
+      = ⟨FS.rej, l, some c, cs.map some ++ Rg⟩ := by
+  rw [cmpGo_cons, step_cmp_cons_ne target (fun hh => h (Option.some.inj hh))]
+
+/-- **拒绝终态（`A' = []`，撞空白）**。 -/
+theorem cmpSt_reject_cfg_nil (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS)
+    (P : List LSym) (b : LSym) (bs : List LSym) (hT : target = P ++ b :: bs) :
+    (cmpSt target).run (pre.length + P.length + 3) (entCfg l a pre (P ++ []))
+      = ⟨FS.rej, (P.map some).reverse ++ some LSym.markS
+          :: ((pre.map some).reverse ++ some a :: l.map some), none, []⟩ := by
+  have hscan := scan_to_markS target (l.map some) a ha pre hpre ((P ++ []).map some)
+  have hstep : (cmpSt target).run 1
+      ⟨FS.scan, (pre.map some).reverse ++ some a :: l.map some, some LSym.markS,
+        (P ++ []).map some⟩
+      = cmpGo target (some LSym.markS
+          :: ((pre.map some).reverse ++ some a :: l.map some)) (P ++ []) [] := by
+    rw [run_one, step_scan_markS]
+    cases hC : P ++ [] with
+    | nil => rfl
+    | cons c cs => simp [List.map_cons]
+  have hcmp := cmp_prefix target P (b :: bs) []
+    (some LSym.markS :: ((pre.map some).reverse ++ some a :: l.map some)) []
+  rw [← hT] at hcmp
+  simp only [entCfg]
+  rw [show pre.length + P.length + 3 = ((pre.length + 1 + 1) + P.length) + 1 from by omega,
+    (cmpSt target).run_add ((pre.length + 1 + 1) + P.length) 1,
+    (cmpSt target).run_add (pre.length + 1 + 1) P.length,
+    (cmpSt target).run_add (pre.length + 1) 1,
+    hscan, hstep, hcmp, run_one, step_diff_blank]
+
+/-- **拒绝终态（`A' = c :: cs`，`c ≠ b`）**。 -/
+theorem cmpSt_reject_cfg_cons (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS)
+    (P : List LSym) (b : LSym) (bs : List LSym) (hT : target = P ++ b :: bs)
+    (c : LSym) (cs : List LSym) (hcb : c ≠ b) :
+    (cmpSt target).run (pre.length + P.length + 3) (entCfg l a pre (P ++ c :: cs))
+      = ⟨FS.rej, (P.map some).reverse ++ some LSym.markS
+          :: ((pre.map some).reverse ++ some a :: l.map some), some c, cs.map some⟩ := by
+  have hscan := scan_to_markS target (l.map some) a ha pre hpre ((P ++ c :: cs).map some)
+  have hstep : (cmpSt target).run 1
+      ⟨FS.scan, (pre.map some).reverse ++ some a :: l.map some, some LSym.markS,
+        (P ++ c :: cs).map some⟩
+      = cmpGo target (some LSym.markS
+          :: ((pre.map some).reverse ++ some a :: l.map some)) (P ++ c :: cs) [] := by
+    rw [run_one, step_scan_markS]
+    cases hC : P ++ c :: cs with
+    | nil => rfl
+    | cons d ds => simp [List.map_cons]
+  have hcmp := cmp_prefix target P (b :: bs) (c :: cs)
+    (some LSym.markS :: ((pre.map some).reverse ++ some a :: l.map some)) []
+  rw [← hT] at hcmp
+  simp only [entCfg]
+  rw [show pre.length + P.length + 3 = ((pre.length + 1 + 1) + P.length) + 1 from by omega,
+    (cmpSt target).run_add ((pre.length + 1 + 1) + P.length) 1,
+    (cmpSt target).run_add (pre.length + 1 + 1) P.length,
+    (cmpSt target).run_add (pre.length + 1) 1,
+    hscan, hstep, hcmp, run_one, step_diff_symbol target hcb]
+  simp
+
+/-- **拒绝**（卡 §2.2）：尾部是 `markS :: P ++ A'`，`target = P ++ b :: bs`，
+而 `A'` 空或首格 `c ≠ b` ⇒ `pre.length + P.length + 3` 步后进 `rej`。 -/
+theorem cmpSt_reject (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS)
+    (P : List LSym) (b : LSym) (bs : List LSym) (hT : target = P ++ b :: bs)
+    (A' : List LSym) (hA : ∀ (c : LSym) (cs : List LSym), A' = c :: cs → c ≠ b) :
+    ((cmpSt target).run (pre.length + P.length + 3) (entCfg l a pre (P ++ A'))).state
+      = FS.rej := by
+  cases A' with
+  | nil => rw [cmpSt_reject_cfg_nil target l a pre ha hpre P b bs hT]
+  | cons c cs =>
+    have hcb : c ≠ b := hA c cs rfl
+    rw [cmpSt_reject_cfg_cons target l a pre ha hpre P b bs hT c cs hcb]
+
+end CmpStateTM
+end PvsNP
