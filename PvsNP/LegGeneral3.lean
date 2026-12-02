@@ -104,14 +104,86 @@ theorem leg_writeH_general_run (k : ℕ) (hk : 0 < k) (v s' : ℕ) (hv : v < 2 ^
             (WriteHeadV3TM.initCfg k [] v [] s' [])).right⟩ :=
   (leg_writeH_general k hk v s' hv).run
 
+/-! ## 3. 组二：`writeS` 段 `∀ k` -/
 
-/-! ## 4. 公理表（组一） -/
+/-- 通用 `writeS` 段：`m = 2k+4`，第 `2k+5` 步恰 accept（k=1 时 6 / 7）。
+`pre = preList k [] v []`、`old = bits k s'`，故题面要求的「`preList 1`→`preList k`、
+`bits 1`→`bits k`」代入在此。 -/
+def leg_writeS_general (k : ℕ) (hk : 0 < k) (v s' : ℕ) (hs : s' < 2 ^ k) :
+    Leg (StepTMV2General.stepV2 k v s') Ph.writeS
+      (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+        (TapeV3.bits k s') [some V3Sym.endSt]) where
+  m := 2 * k + 4
+  hne := by
+    have _hk := hk
+    have _hs := hs
+    intro i hi
+    have hpre : (ReadStateV3TM.preList k [] v []).length = k + 3 :=
+      preListR_nil_length k v
+    have h := StepBridges.writeStateV3_not_halted_before k s'
+      (ReadStateV3TM.preList k [] v []) (TapeV3.bits k s') [some V3Sym.endSt]
+      (StepFinal2.preList_wpass k [] v []) (TapeV3.bits_length k s')
+      i (by rw [hpre]; omega)
+    change ((WriteStateV3TM.writeStateV3TM k s').run i
+        (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+          (TapeV3.bits k s') [some V3Sym.endSt])).state
+        ≠ (WriteStateV3TM.writeStateV3TM k s').accept ∧
+      ((WriteStateV3TM.writeStateV3TM k s').run i
+        (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+          (TapeV3.bits k s') [some V3Sym.endSt])).state
+        ≠ (WriteStateV3TM.writeStateV3TM k s').reject
+    exact ⟨fun hacc => h (Or.inl hacc), fun hrej => h (Or.inr hrej)⟩
+  hacc := by
+    have h := StepBridges.writeStateV3_run_cfg k s'
+      (ReadStateV3TM.preList k [] v []) (TapeV3.bits k s') [some V3Sym.endSt]
+      (StepFinal2.preList_wpass k [] v []) (TapeV3.bits_length k s')
+    rw [writeS_steps k v s'] at h
+    change ((WriteStateV3TM.writeStateV3TM k s').run (2 * k + 4 + 1)
+        (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+          (TapeV3.bits k s') [some V3Sym.endSt])).state
+      = (WriteStateV3TM.writeStateV3TM k s').accept
+    exact congrArg Cfg.state h
+
+/-- 段长就是 `2k+4`（k=1 给 6）。 -/
+theorem leg_writeS_general_m (k : ℕ) (hk : 0 < k) (v s' : ℕ) (hs : s' < 2 ^ k) :
+    (leg_writeS_general k hk v s' hs).m = 2 * k + 4 := rfl
+
+/-- 组二落到流水线下一相位 `rew5`：`2k+5` 步后 state = `go`，带面 = 写态机终局。 -/
+theorem leg_writeS_general_run (k : ℕ) (hk : 0 < k) (v s' : ℕ) (hs : s' < 2 ^ k) :
+    (StepTMV2.phaseTM (StepTMV2General.stepV2 k v s')).run (2 * k + 4 + 1)
+      ⟨StepTMV2.runSt Ph.writeS
+          (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+            (TapeV3.bits k s') [some V3Sym.endSt]).state,
+        (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+          (TapeV3.bits k s') [some V3Sym.endSt]).left,
+        (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+          (TapeV3.bits k s') [some V3Sym.endSt]).head,
+        (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+          (TapeV3.bits k s') [some V3Sym.endSt]).right⟩
+      = ⟨StepTMV2.runSt Ph.rew5 (RewindV3TM.St.go),
+          ((WriteStateV3TM.writeStateV3TM k s').run (2 * k + 4 + 1)
+            (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+              (TapeV3.bits k s') [some V3Sym.endSt])).left,
+          ((WriteStateV3TM.writeStateV3TM k s').run (2 * k + 4 + 1)
+            (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+              (TapeV3.bits k s') [some V3Sym.endSt])).head,
+          ((WriteStateV3TM.writeStateV3TM k s').run (2 * k + 4 + 1)
+            (WriteStateV3TM.initCfg k (ReadStateV3TM.preList k [] v [])
+              (TapeV3.bits k s') [some V3Sym.endSt])).right⟩ :=
+  (leg_writeS_general k hk v s' hs).run
+
+/-! ## 4. 公理表 -/
 
 #print axioms prehd_nil_length
+#print axioms preListR_nil_length
 #print axioms writeH_steps
+#print axioms writeS_steps
 #print axioms leg_writeH_general
 #print axioms leg_writeH_general_m
 #print axioms leg_writeH_general_run
+#print axioms leg_writeS_general
+#print axioms leg_writeS_general_m
+#print axioms leg_writeS_general_run
 
 end LegGeneral3
 end PvsNP
