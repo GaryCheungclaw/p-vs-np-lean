@@ -129,5 +129,53 @@ def leg_rew5_std (v s' : ℕ) (xs : List (Option V3Sym)) (a : Option V3Sym)
       RewindV3TM.rewindV3_run xs a M R hxs ha han]
     rfl
 
+
+/-! ## 2. `rew2` 段：入口 = 读头机终局的 `[start]` 左带 -/
+
+theorem cfg_ext {Q Γ : Type} {a b : Cfg Q Γ}
+    (h1 : a.state = b.state) (h2 : a.left = b.left) (h3 : a.head = b.head)
+    (h4 : a.right = b.right) : a = b := by
+  obtain ⟨s, l, a, r⟩ := a
+  obtain ⟨s2, l2, a2, r2⟩ := b
+  simp only at h1 h2 h3 h4
+  subst h1; subst h2; subst h3; subst h4; rfl
+
+theorem c2_eq (v s' : ℕ) :
+    c2 v s' (R0 v s') = ReadHeadV3TM.initCfg 1 [] v [] s' [] :=
+  cfg_ext rfl
+    ((StepFinal.c2_left v s').trans (StepFinal.init_left v s').symm)
+    ((StepFinal.c2_head v s').trans (StepFinal.init_head v s').symm)
+    ((StepFinal.c2_right v s').trans (StepFinal.init_right v s').symm)
+
+theorem run8_c2 (v s' : ℕ) (hv : v < 2) :
+    (ReadHeadV3TM.readHeadV3TM 1).run 8 (c2 v s' (R0 v s'))
+      = ⟨ReadHeadV3TM.acceptS 1, (ReadHeadV3TM.junk 1 []).map some,
+          some V3Sym.hd, ReadHeadV3TM.seen 1 v [] s' []⟩ := by
+  rw [c2_eq v s']
+  have hlen : (ReadHeadV3TM.preList 1 [] v []).length = 4 := by
+    simp [ReadHeadV3TM.preList, TapeV3.cells, TapeV3.bits]
+  have h := StepBridges.readHeadV3_run_cfg 1 v [] [] s' [] hv (by simp)
+  rw [show (ReadHeadV3TM.preList 1 [] v []).length + ([] : List ℕ).length * (1 + 1)
+        + 1 + 3 = 8 from by rw [hlen]; rfl] at h
+  exact h
+
+theorem c3_eq (v s' : ℕ) (hv : v < 2) :
+    c3 v s' (R0 v s') 7
+      = rewCfg [] (some V3Sym.hd) [] (ReadHeadV3TM.seen 1 v [] s' []) := by
+  change (⟨RewindV3TM.St.go,
+      ((ReadHeadV3TM.readHeadV3TM 1).run 8 (c2 v s' (R0 v s'))).left,
+      ((ReadHeadV3TM.readHeadV3TM 1).run 8 (c2 v s' (R0 v s'))).head,
+      ((ReadHeadV3TM.readHeadV3TM 1).run 8 (c2 v s' (R0 v s'))).right⟩ :
+      Cfg RewindV3TM.St (Option V3Sym))
+    = rewCfg [] (some V3Sym.hd) [] (ReadHeadV3TM.seen 1 v [] s' [])
+  rw [run8_c2 v s' hv]
+  simp [rewCfg, ReadHeadV3TM.junk, TapeV3.cells]
+
+def leg_rew2 (v s' : ℕ) (hv : v < 2) :
+    Leg (stepV2 v s') Ph.rew2 (c3 v s' (R0 v s') 7) := by
+  rw [c3_eq v s' hv]
+  exact leg_rew2_std v s' [] (some V3Sym.hd) [] (ReadHeadV3TM.seen 1 v [] s' [])
+    (by simp) (by simp) (by simp)
+
 end StepFinal2
 end PvsNP
