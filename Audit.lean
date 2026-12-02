@@ -96,6 +96,10 @@ import PvsNP.InterpStepTM
 import PvsNP.SimStepBridge
 import PvsNP.StateMoveTM
 import PvsNP.WalkTM
+import PvsNP.SecureDagUnsat
+import PvsNP.NaturalRepair
+import PvsNP.TableDeckTM
+import PvsNP.NondetTM
 open PvsNP PvsNP.Natural
 #print axioms PvsNP.T9.srcGrow_run
 #print axioms PvsNP.T9.srcGrow_tape_len
@@ -2257,3 +2261,18 @@ open PvsNP PvsNP.Natural
 
 另：`tools/check_docs.py` 报 `PvsNP/InterpCost.lean` 里的 `` `L_i` ``（第 143/160 行注释，数学记法、无此声明）。按「只准改 Audit.lean」的约束本线未动该文件；修法是改写注释（如 `L₀ + i`），不是加白名单。
 -/
+
+/-! ### 2026-12-02 · L4 全库复核：D13 真空真 / 修复件 / 机器链四件 的公理登记
+
+登记口径：只登记已存在定理，不改任何被登记文件。
+- `SecureDagUnsat`（D13）：旧 `SecureAgainstSmallDag` 前提不可满足（真空真之源）；
+- `NaturalRepair`：(S) 分布化口径的可满足修复 + 消费小 DAG 判定器的推论；
+- `TableDeckTM`：表段消费机（`item3` 恰好三项 / 支撑态转移）；
+- `NondetTM`：`NAccepts ⟺ 存在长度 ≤ t 的游走到接受格局`。 -/
+#print axioms PvsNP.Natural.large_secure_witness_false
+#print axioms PvsNP.Natural.secureAgainstSmallDag_all_univ
+#print axioms PvsNP.Natural.repair_satisfiable
+#print axioms PvsNP.Natural.indistSmallDag_implies_nearly_all
+#print axioms PvsNP.TableDeck.tblTM_support
+#print axioms PvsNP.TableDeck.item3
+#print axioms PvsNP.NTM.naccepts_iff_reachable
