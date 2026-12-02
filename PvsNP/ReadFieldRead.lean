@@ -513,5 +513,30 @@ theorem readBlkCnt_reject (k : ℕ) (hk : 1 ≤ k) (gs : List ℕ) (bad : Γ) (T
     simpa only [List.tail_cons, List.nil_append, List.append_nil] using h
 
 
+/-! ## 7. decide 小测：`k = 2`、`n = 1`（位串 `[1,0]`，非回文） -/
+
+example : bits 2 1 = [1, 0] := by decide
+
+/-- 读到第 1 位（高位 0）后 state = `(1, 0)` 编码 `1*4+0 = 4`。 -/
+example : ((readBlkCntTM 2).run 2
+    ⟨startS 2, [bsym 0, bsym 1], some V3Sym.sep, []⟩).state.val = 4 := by decide
+
+/-- `k + 1 = 3` 步后 accept（第 2 位是 1，`acc = 0*2+1 = 1 = n % 4`）。 -/
+example : ((readBlkCntTM 2).run 3
+    ⟨startS 2, [bsym 0, bsym 1], some V3Sym.sep, []⟩).state
+      = (readBlkCntTM 2).accept := by decide
+
+/-- 字段值 = `n % 2^k`（`k = 2, n = 1`）。 -/
+example : valList ((bits 2 1).reverse.take 2) = 1 := by decide
+
+/-! ## 8. 公理检查 -/
+
+#print axioms cnt_step
+#print axioms cnt_run
+#print axioms readBlkCnt_run
+#print axioms readBlkCnt_accept
+#print axioms readBlkCnt_tape_eq
+#print axioms readBlkCnt_reject
+
 end ReadFieldRead
 end PvsNP
