@@ -245,9 +245,140 @@ theorem start_phase (k m : ℕ) (MD : List Γ) (i1 : ℕ) (hMD : ND MD)
       List.nil_append, List.append_assoc]]
   simp
 
-end TableDeck
-end PvsNP
 
-#print axioms PvsNP.TableDeck.start_phase
-#print axioms PvsNP.TableDeck.start_two
-#print axioms PvsNP.TableDeck.encNatG_length
+
+/-! ### 2.3 单项消费三段（`7→11`）：`consume3` -/
+
+/-- `m` 块在内层第 `j` 次迭代后、到界标前的剩余段。 -/
+def midTail (m j : ℕ) (MD : List Γ) (i1 : ℕ) : List Γ :=
+  List.replicate (m - j - 1) go ++ gz :: (MD ++ List.replicate i1 go)
+
+/-- 三项消费后、回程前的左带（`gM :: L` 前缀之后的完整形状）。 -/
+def backList (as : List ℕ) (m j : ℕ) (MD : List Γ) (i1 : ℕ) (L : List Γ) : List Γ :=
+  (markG (encNatsG as)).reverse ++
+    gH :: (List.replicate i1 go ++ (MD.reverse ++ gz :: (List.replicate (m - j - 1) go ++ gM :: L)))
+
+theorem ND_encNatsG : ∀ (xs : List ℕ), ND (encNatsG xs)
+  | [] => fun a ha => by cases ha
+  | x :: xs => ND_append (ND_encNatG x) (ND_encNatsG xs)
+
+theorem ND_cons {a : Γ} {l : List Γ} (ha : a = go ∨ a = gz) (h : ND l) : ND (a :: l) := by
+  intro b hb
+  rcases List.mem_cons.mp hb with rfl | hb
+  · exact ha
+  · exact h b hb
+
+theorem encNatsG_append : ∀ (x y : List ℕ), encNatsG (x ++ y) = encNatsG x ++ encNatsG y
+  | [], y => rfl
+  | x :: xs, y => by
+    show encNatG x ++ encNatsG (xs ++ y) = (encNatG x ++ encNatsG xs) ++ encNatsG y
+    rw [encNatsG_append xs y, List.append_assoc]
+
+theorem eq_headD_tail {l : List Γ} (h : l ≠ []) : l = l.headD gb :: l.tail := by
+  cases l with
+  | nil => exact absurd rfl h
+  | cons a t => rfl
+
+theorem ND_midTail (m j : ℕ) (MD : List Γ) (i1 : ℕ) (hMD : ND MD) : ND (midTail m j MD i1) :=
+  ND_append (ND_replicate_go (m - j - 1))
+    (ND_cons (Or.inr rfl) (ND_append hMD (ND_replicate_go i1)))
+
+theorem midTail_ne (m j : ℕ) (MD : List Γ) (i1 : ℕ) : midTail m j MD i1 ≠ [] := by
+  intro h
+  have hl := congrArg List.length h
+  simp only [midTail, List.length_append, List.length_cons, List.length_nil] at hl
+  omega
+
+/-- `(midTail ++ [gH]).reverse` 的展开（左带 `gH` 之后的形状）。 -/
+theorem midTail_rev_gH (m j : ℕ) (MD : List Γ) (i1 : ℕ) :
+    (midTail m j MD i1 ++ [gH]).reverse
+      = gH :: (List.replicate i1 go ++ (MD.reverse ++ gz :: List.replicate (m - j - 1) go)) := by
+  unfold midTail
+  simp [List.append_assoc]
+
+/-- **三项消费（不含回程）**：状态 5 第 `j` 个未消费 `o` 出发，消费表段前三项，到状态 11。
+左带只通过 `gM :: L` 依赖 `L`。 -/
+theorem consume3 (m j : ℕ) (MD : List Γ) (i1 : ℕ) (hMD : ND MD)
+    (as : List ℕ) (t1 t2 t3 : ℕ) (bs : List ℕ) (L : List Γ) :
+    tblTM.run ((midTail m j MD i1).length + 2 + ((markG (encNatsG as)).length + 1 +
+        (t1 + 1 + (t2 + 1 + (t3 + 1)))))
+        (cf 5 L (go :: (midTail m j MD i1 ++ gH ::
+          (markG (encNatsG as) ++ encNatsG (t1 :: t2 :: t3 :: bs)))))
+      = cf 11 (backList (as ++ [t1, t2, t3]) m j MD i1 L) (encNatsG bs) := by
+  obtain ⟨a0, R0, hX⟩ : ∃ a0 R0, encNatsG (t1 :: t2 :: t3 :: bs) = a0 :: R0 := by
+    cases t1 with
+    | zero => exact ⟨gz, encNatsG (t2 :: t3 :: bs), by simp [encNatsG, encNatG]⟩
+    | succ t1' =>
+      exact ⟨go, List.replicate t1' go ++ gz :: encNatsG (t2 :: t3 :: bs), by
+        simp [encNatsG, encNatG, List.replicate_succ]⟩
+  have hMideq : midTail m j MD i1
+      = (midTail m j MD i1).headD gb :: (midTail m j MD i1).tail :=
+    eq_headD_tail (midTail_ne m j MD i1)
+  have hbne : (midTail m j MD i1).headD gb ≠ gH := by
+    have h := ND_midTail m j MD i1 hMD
+    rcases h _ (by rw [hMideq]; exact List.mem_cons_self ..) with h' | h'
+    · rw [h']; decide
+    · rw [h']; decide
+  have hAllNe : AllNe gH (midTail m j MD i1).tail := by
+    refine AllNe_of_ND ?_ (by decide) (by decide)
+    intro x hx
+    exact ND_midTail m j MD i1 hMD x (by rw [hMideq]; exact List.mem_cons_of_mem _ hx)
+  have ha0' : a0 = go ∨ a0 = gz :=
+    ND_encNatsG (t1 :: t2 :: t3 :: bs) a0 (by rw [hX]; exact List.mem_cons_self ..)
+  have ha0 : a0 ≠ gI ∧ a0 ≠ gC := by
+    rcases ha0' with h' | h'
+    · rw [h']; exact ⟨by decide, by decide⟩
+    · rw [h']; exact ⟨by decide, by decide⟩
+  have hPmark : Marked (markG (encNatsG as)) := marked_markG (ND_encNatsG as)
+  -- 步数拆解：`|mid|+2 = 1 + (|mid.tail|+2)`
+  rw [show (midTail m j MD i1).length + 2 + ((markG (encNatsG as)).length + 1 +
+        (t1 + 1 + (t2 + 1 + (t3 + 1))))
+      = 1 + (((midTail m j MD i1).tail.length + 2) + ((markG (encNatsG as)).length + 1 +
+        (t1 + 1 + (t2 + 1 + (t3 + 1))))) from by
+    rw [hMideq]; simp; omega]
+  rw [TM.run_add]
+  rw [show cf 5 L (go :: (midTail m j MD i1 ++ gH ::
+        (markG (encNatsG as) ++ encNatsG (t1 :: t2 :: t3 :: bs))))
+      = ⟨5, L, go, (midTail m j MD i1).headD gb ::
+          ((midTail m j MD i1).tail ++ gH :: (markG (encNatsG as) ++ a0 :: R0))⟩ from by
+    rw [hMideq, hX]; rfl]
+  rw [st5_o L ((midTail m j MD i1).headD gb)
+    ((midTail m j MD i1).tail ++ gH :: (markG (encNatsG as) ++ a0 :: R0))]
+  rw [TM.run_add]
+  rw [walk6 ((midTail m j MD i1).tail) (gM :: L) ((midTail m j MD i1).headD gb)
+    (markG (encNatsG as) ++ a0 :: R0) hbne hAllNe]
+  rw [show ((midTail m j MD i1).headD gb ::
+        ((midTail m j MD i1).tail ++ [gH])).reverse ++ gM :: L
+      = (midTail m j MD i1 ++ [gH]).reverse ++ gM :: L from by rw [hMideq]; rfl]
+  rw [TM.run_add]
+  rw [walk7 (markG (encNatsG as)) a0 ((midTail m j MD i1 ++ [gH]).reverse ++ gM :: L) R0
+    hPmark ha0.1 ha0.2]
+  rw [show (t1 + 1 + (t2 + 1 + (t3 + 1))) = (t1 + 1) + (t2 + 1 + (t3 + 1)) from by omega,
+    TM.run_add]
+  rw [← hX, show encNatsG (t1 :: t2 :: t3 :: bs) = encNatG t1 ++ encNatsG (t2 :: t3 :: bs) from rfl]
+  rw [item8 t1 ((markG (encNatsG as)).reverse ++ ((midTail m j MD i1 ++ [gH]).reverse ++ gM :: L))
+    (encNatsG (t2 :: t3 :: bs))]
+  rw [show (t2 + 1 + (t3 + 1)) = (t2 + 1) + (t3 + 1) from by omega, TM.run_add]
+  rw [show encNatsG (t2 :: t3 :: bs) = encNatG t2 ++ encNatsG (t3 :: bs) from rfl]
+  rw [item9 t2 ((markG (encNatG t1)).reverse ++ ((markG (encNatsG as)).reverse ++
+    ((midTail m j MD i1 ++ [gH]).reverse ++ gM :: L))) (encNatsG (t3 :: bs))]
+  rw [show encNatsG (t3 :: bs) = encNatG t3 ++ encNatsG bs from rfl]
+  rw [item10 t3 ((markG (encNatG t2)).reverse ++ ((markG (encNatG t1)).reverse ++
+    ((markG (encNatsG as)).reverse ++ ((midTail m j MD i1 ++ [gH]).reverse ++ gM :: L))))
+    (encNatsG bs)]
+  rw [show (markG (encNatG t3)).reverse ++ ((markG (encNatG t2)).reverse ++
+        ((markG (encNatG t1)).reverse ++ ((markG (encNatsG as)).reverse ++
+          ((midTail m j MD i1 ++ [gH]).reverse ++ gM :: L))))
+      = backList (as ++ [t1, t2, t3]) m j MD i1 L from by
+    rw [midTail_rev_gH]
+    unfold backList
+    have e1 : encNatsG (as ++ [t1, t2, t3])
+        = encNatsG as ++ encNatG t1 ++ encNatG t2 ++ encNatG t3 := by
+      rw [encNatsG_append]
+      simp [encNatsG, encNatG, List.append_assoc]
+    rw [e1]
+    simp [markG_append, List.append_assoc]]
+
+end TableDeck
+#print axioms PvsNP.TableDeck.consume3
+#print axioms PvsNP.TableDeck.midTail_rev_gH
