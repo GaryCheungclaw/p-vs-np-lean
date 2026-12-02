@@ -324,7 +324,8 @@ theorem rotPow_length : ∀ (r : ℕ) (V : List Γ), V ≠ [] → (rotPow r V).l
         simp only [List.length_cons]; omega
       obtain ⟨y, u, hy⟩ := List.exists_cons_of_ne_nil
         (l := rotPow r (x :: t))
-        (fun hh => by rw [hh] at hpos; simp only [List.length_nil] at hpos; omega)
+        (fun hh : rotPow r (x :: t) = [] => by
+          rw [hh] at hpos; simp only [List.length_nil] at hpos; omega)
       rw [rotPow, hy, rotL1_cons]
       have hlen := rotPow_length r (x :: t) (by simp)
       rw [hy] at hlen
