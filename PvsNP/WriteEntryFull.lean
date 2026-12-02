@@ -148,9 +148,77 @@ theorem skip_first_accept (N : ℕ) (pre : List Γ) (hpre : pre.length = N) (hne
   rw [SkipN.sqSt_val (by omega), SkipN.sqSt_val (by omega)] at h2
   omega
 
+/-! ## 4. 机器级主定理（`W` 任意、`|W| = j*(k+1)`） -/
+
+/-- **整段 run**：跳 `N = j*(k+1)+k` 格（`N+1` 步）→ 交接 1 步 → 写 `k` 位（`k+1` 步），
+共 `(N+1)+1+(k+1)` 步。读头落在第 `j` 格最低位，`accept`。 -/
+theorem writeEntryV3_run_gen (k j v : ℕ) (hk : 1 ≤ k) (W : List Γ)
+    (hw : W.length = j * (k + 1)) (o : ℕ) (L₀ R : List Γ)
+    (hgoodW : ∀ x ∈ W ++ WriteEntryRun.blkΓ k o, x ≠ none ∧ x ≠ some V3Sym.endSt) :
+    (WriteEntryV3TM.writeEntryV3TM k j v).run (j * (k + 1) + k + 1 + 1 + (k + 1))
+      ⟨Sum.inl (SkipN.skipTM (j * (k + 1) + k)).start, L₀,
+        (W ++ WriteEntryRun.blkΓ k o).headD none,
+        (W ++ WriteEntryRun.blkΓ k o).tail ++ some V3Sym.sep :: R⟩
+    = ⟨Sum.inr (WriteEntryV3TM.accS k),
+        W.reverse ++ L₀,
+        some (V3Sym.b (v % 2)),
+        (WriteEntryRun.blkΓ k v).tail ++ some V3Sym.sep :: R⟩ := by
+  set N := j * (k + 1) + k with hN
+  generalize hpre : (W ++ WriteEntryRun.blkΓ k o) = pre
+  have hlen : pre.length = N := by
+    rw [← hpre, List.length_append, WriteEntryRun.blkΓ_length, hw, hN]
+  have hpre_ne : pre ≠ [] := by
+    intro h
+    have h2 := congrArg List.length h
+    rw [← hpre, List.length_append, WriteEntryRun.blkΓ_length] at h2
+    simp at h2
+    omega
+  cases pre with
+  | nil => exact absurd rfl hpre_ne
+  | cons a B =>
+  have hg' : ∀ x ∈ (a :: B), x ≠ none ∧ x ≠ some V3Sym.endSt := by
+    rw [← hpre]; exact hgoodW
+  show (WriteEntryV3TM.writeEntryV3TM k j v).run (N + 1 + 1 + (k + 1))
+      ⟨Sum.inl (SkipN.skipTM N).start, L₀, a, B ++ some V3Sym.sep :: R⟩
+    = ⟨Sum.inr (WriteEntryV3TM.accS k),
+        W.reverse ++ L₀,
+        some (V3Sym.b (v % 2)),
+        (WriteEntryRun.blkΓ k v).tail ++ some V3Sym.sep :: R⟩
+  have hne : (SkipN.skipTM N).accept ≠ (SkipN.skipTM N).reject := by
+    show SkipN.sqSt N (N + 1) ≠ SkipN.sqSt N (N + 2)
+    intro h
+    have h2 := congrArg Fin.val h
+    rw [SkipN.sqSt_val (by omega), SkipN.sqSt_val (by omega)] at h2
+    omega
+  have h1 : (SkipN.skipTM N).run (N + 1)
+      ⟨SkipN.sqSt N 0, L₀, a, B ++ some V3Sym.sep :: R⟩
+      = ⟨SkipN.sqSt N (N + 1), (a :: B).reverse ++ L₀, some V3Sym.sep, R⟩ :=
+    SkipN.skipN_run N L₀ a B (some V3Sym.sep) R hlen hg'
+  have hfirst := skip_first_accept N (a :: B) hlen (by simp) hg' L₀ (some V3Sym.sep) R
+  have hmain := SeqTM.seqTM_run (M₁ := SkipN.skipTM N) (M₂ := WriteEntryV3TM.writeTM k v)
+    (Γ := Γ) (by rfl) (WriteEntryV3TM.writeTM_wf k v) hne
+    (⟨SkipN.sqSt N 0, L₀, a, B ++ some V3Sym.sep :: R⟩ : Cfg (Fin (N + 3)) Γ)
+    (N + 1) (k + 1)
+    (⟨SkipN.sqSt N (N + 1), (a :: B).reverse ++ L₀, some V3Sym.sep, R⟩ :
+      Cfg (Fin (N + 3)) Γ) h1 rfl hfirst
+  change (SeqTM.seqTM (SkipN.skipTM N) (WriteEntryV3TM.writeTM k v)).run
+      (N + 1 + 1 + (k + 1))
+      ⟨Sum.inl (SkipN.skipTM N).start, L₀, a, B ++ some V3Sym.sep :: R⟩
+    = ⟨Sum.inr (WriteEntryV3TM.accS k), W.reverse ++ L₀,
+        some (V3Sym.b (v % 2)),
+        (WriteEntryRun.blkΓ k v).tail ++ some V3Sym.sep :: R⟩
+  rw [show (⟨Sum.inl (SkipN.skipTM N).start, L₀, a, B ++ some V3Sym.sep :: R⟩ :
+        Cfg (Fin (N + 3) ⊕ WriteEntryV3TM.Q k) Γ)
+      = SeqTM.mapState Sum.inl
+        (⟨SkipN.sqSt N 0, L₀, a, B ++ some V3Sym.sep :: R⟩ : Cfg (Fin (N + 3)) Γ) from rfl,
+    hmain]
+  rw [← hpre, List.reverse_append, List.append_assoc,
+    show (WriteEntryV3TM.writeTM k v).start = WriteEntryV3TM.scanS k from rfl,
+    WriteEntryRun.writeTM_sep_run k v hk (W.reverse ++ L₀) R o]
+  rfl
+
 
 end WriteEntryFull
 end PvsNP
 
-#print axioms PvsNP.WriteEntryFull.skip_run_le
-#print axioms PvsNP.WriteEntryFull.skip_first_accept
+#print axioms PvsNP.WriteEntryFull.writeEntryV3_run_gen
