@@ -224,6 +224,22 @@ theorem overwrite_blank (a b : List LSym) (L : List LSym) (x : LSym)
   · exact absurd rfl hb
   · simp [TM.step, TM.halted, owTM]
 
+/-! ## 小测（`decide`） -/
+
+/-- 正常覆盖：`[d1,d2]` 覆盖读头格 + 下一格，左带变 `[d2,d1]`，accept。 -/
+example :
+    (overwriteTM [LSym.data 1, LSym.data 2]).run 2
+        ⟨nextState [LSym.data 1, LSym.data 2], [], LSym.data 5, [LSym.data 6]⟩
+      = ⟨none, [LSym.data 2, LSym.data 1], ob, []⟩ := by
+  decide
+
+/-- 撞空白（部分写）：写第 2 格时撞空白 ⇒ reject，已写的 `d1` 留在左带。 -/
+example :
+    (overwriteTM [LSym.data 1, LSym.data 2, LSym.data 3]).run 2
+        ⟨nextState [LSym.data 1, LSym.data 2, LSym.data 3], [], LSym.data 7, [ob]⟩
+      = ⟨some [], [LSym.data 1], ob, []⟩ := by
+  decide
+
 end Overwrite
 
 end PvsNP
