@@ -218,5 +218,153 @@ theorem eFwdWrite_shiftLoop (k s : ℕ) :
 #print axioms eFwdWrite_shift4
 #print axioms eFwdWrite_shiftLoop
 
+/-! ## 4. 主定理：`5k+7` 步 -/
+
+/-- `L0` 头是 `sep`（`A_A` 以 `cellm` 结尾）。 -/
+theorem L0_headD (k na nq' na' : ℕ) :
+    ((some V3Sym.start :: cellm k na ++ cellm k nq' ++ cellm k na').reverse).headD none
+      = some V3Sym.sep := by
+  simp [List.reverse_cons, List.reverse_append, List.append_assoc, cellm_eq_blk']
+
+theorem L0_ne_nil (k na nq' na' : ℕ) :
+    (some V3Sym.start :: cellm k na ++ cellm k nq' ++ cellm k na').reverse ≠ [] := by
+  intro h
+  have hl := congrArg List.length h
+  simp [List.length_reverse] at hl
+
+/-- `B.reverse ++ [sep]` 拼回 `cellm`。 -/
+theorem B_reverse_append (k nd : ℕ) :
+    (((PvsNP.TapeV3.blk k nd).map some).reverse).reverse ++ [some V3Sym.sep] = cellm k nd := by
+  rw [List.reverse_reverse, cellm_eq_blk']
+
+/-- 末尾带面等式。 -/
+theorem final_face (k na nq' na' : ℕ) :
+    some V3Sym.hd :: some V3Sym.sep ::
+        ((some V3Sym.start :: cellm k na ++ cellm k nq' ++ cellm k na').reverse).tail
+      = (some V3Sym.start :: cellm k na ++ cellm k nq' ++ cellm k na' ++ [some V3Sym.hd]).reverse := by
+  simp [List.reverse_cons, List.reverse_append, List.append_assoc, cellm_eq_blk']
+
+/-- **段 C②**：`eFwdWrite` 恰 `5k+7` 步，把 `hd` 插在 `na'` 项尾后、`cellm nd` 之前。 -/
+theorem eFwdWrite_run (k s na nq' na' nd : ℕ) :
+    (emitTM k s).run (5 * k + 7)
+        ⟨⟨EPh.eFwdWrite, 0, 0⟩,
+          (some V3Sym.start :: cellm k na ++ cellm k nq' ++ cellm k na').reverse,
+          (cellm k nd).headD none, (cellm k nd).tail⟩
+      = ⟨⟨EPh.eTail, 0, 0⟩,
+          (some V3Sym.start :: cellm k na ++ cellm k nq' ++ cellm k na' ++ [some V3Sym.hd]).reverse,
+          (cellm k nd).headD none, (cellm k nd).tail⟩ := by
+  cases k with
+  | zero =>
+      simp [cellm_eq_blk', PvsNP.TapeV3.blk, PvsNP.TapeV3.bits,
+        TM.run, TM.step, TM.halted, emitTM, emitδ, TM.move, symDec_symCode,
+        List.reverse_cons]
+  | succ k' =>
+      set B : List Γ := ((PvsNP.TapeV3.blk (k'+1) nd).map some).reverse with hBdef
+      have hBlen : B.length = k' + 1 := by
+        rw [hBdef]; simp [List.length_reverse, PvsNP.TapeV3.blk_length]
+      have hBne : B ≠ [] := by
+        intro h; rw [h] at hBlen; simp at hBlen
+      have hBsep : ∀ g ∈ B, g ≠ some V3Sym.sep := by
+        intro g hg
+        rw [hBdef, List.mem_reverse] at hg
+        exact blkm_ne_sep (k'+1) nd g hg
+      obtain ⟨b0, B', hBcons⟩ : ∃ b0 B', B = b0 :: B' := by
+        cases hBeq : B with
+        | nil => rw [hBeq] at hBne; exact absurd rfl hBne
+        | cons b0 B' => exact ⟨b0, B', rfl⟩
+      have hrev : (cellm (k'+1) nd).reverse = some V3Sym.sep :: B := by
+        rw [cellm_reverse_cons, ← hBdef]
+      have hBS : B.reverse ++ [some V3Sym.sep] = cellm (k'+1) nd := by
+        rw [hBdef]; exact B_reverse_append (k'+1) nd
+      -- ① walk
+      have hwalk := eFwdWrite_walk0 (k'+1) s (k'+2)
+        ((some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse)
+        (cellm (k'+1) nd) (by rw [cellm_len]) (cellm_ne_none_take (k'+1) nd (k'+2))
+      have htake : (cellm (k'+1) nd).take (k'+2) = cellm (k'+1) nd := by
+        rw [List.take_of_length_le (by rw [cellm_len])]
+      have hdrop : (cellm (k'+1) nd).drop (k'+2) = [] := by
+        rw [List.drop_eq_nil_of_le (by rw [cellm_len])]
+      have h1 : (emitTM (k'+1) s).run (k'+2)
+          ⟨⟨EPh.eFwdWrite, 0, 0⟩,
+            (some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse,
+            (cellm (k'+1) nd).headD none, (cellm (k'+1) nd).tail⟩
+          = ⟨⟨EPh.eFwdWrite, 0, 0⟩,
+              (cellm (k'+1) nd).reverse
+                ++ (some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse,
+              none, []⟩ := by
+        rw [htake, hdrop] at hwalk
+        simpa using hwalk
+      -- ② 空白探测：转 cnt1
+      have h2 : (emitTM (k'+1) s).run 1
+          ⟨⟨EPh.eFwdWrite, 0, 0⟩,
+            (cellm (k'+1) nd).reverse
+              ++ (some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse,
+            none, []⟩
+          = ⟨⟨EPh.eFwdWrite, 1, 0⟩,
+              B ++ (some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse,
+              some V3Sym.sep, [none]⟩ := by
+        rw [show (emitTM (k'+1) s).run 1 _ = (emitTM (k'+1) s).step _ from rfl,
+          hrev, List.cons_append]
+        exact eFwdWrite_step_blank (k'+1) s (some V3Sym.sep) _ []
+      -- ③ 首格移位（mode1/2/3）
+      have h3 : (emitTM (k'+1) s).run 3
+          ⟨⟨EPh.eFwdWrite, 1, 0⟩,
+            B ++ (some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse,
+            some V3Sym.sep, [none]⟩
+          = ⟨⟨EPh.eFwdWrite, 4, symCode (some V3Sym.sep)⟩,
+              B.tail ++ (some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse,
+              B.headD none, [some V3Sym.sep].headD none :: [some V3Sym.sep]⟩ := by
+        simp only [TM.run]
+        rw [hBcons, List.cons_append]
+        simp only [List.headD_cons, List.tail_cons]
+        rw [eFwdWrite_step_carry (k'+1) s 0 (some V3Sym.sep) (b0 :: (B' ++ _)) [none]]
+        simp only [List.headD_cons, List.tail_cons]
+        rw [eFwdWrite_step_write (k'+1) s (symCode (some V3Sym.sep)) none (some V3Sym.sep)
+          (b0 :: (B' ++ _)) []]
+        rw [eFwdWrite_step_back (k'+1) s (symCode (some V3Sym.sep))
+          (some V3Sym.sep) b0 (B' ++ _) [symDec (symCode (some V3Sym.sep))]]
+        rw [symDec_symCode]
+      -- ④ 移位环
+      have h4 := eFwdWrite_shiftLoop (k'+1) s B [some V3Sym.sep]
+        ((some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse)
+        (symCode (some V3Sym.sep)) hBne hBsep (by simp) (L0_ne_nil _ _ _ _)
+      -- ⑤ 左邻 sep：转 cnt5
+      have h5 : (emitTM (k'+1) s).run 1
+          ⟨⟨EPh.eFwdWrite, 4, symCode (B.reverse.headD none)⟩,
+            ((some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse).tail,
+            ((some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse).headD none,
+            B.reverse.headD none :: (B.reverse ++ [some V3Sym.sep])⟩
+          = ⟨⟨EPh.eFwdWrite, 5, symCode (B.reverse.headD none)⟩,
+              some V3Sym.sep
+                :: ((some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse).tail,
+              B.reverse.headD none, B.reverse ++ [some V3Sym.sep]⟩ := by
+        rw [show (emitTM (k'+1) s).run 1 _ = (emitTM (k'+1) s).step _ from rfl,
+          L0_headD]
+        exact eFwdWrite_step_sep (k'+1) s _ _ (B.reverse.headD none :: (B.reverse ++ [some V3Sym.sep]))
+      -- ⑥ 写 hd
+      have h6 : (emitTM (k'+1) s).run 1
+          ⟨⟨EPh.eFwdWrite, 5, symCode (B.reverse.headD none)⟩,
+            some V3Sym.sep
+              :: ((some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse).tail,
+            B.reverse.headD none, B.reverse ++ [some V3Sym.sep]⟩
+          = ⟨⟨EPh.eTail, 0, 0⟩,
+              some V3Sym.hd :: some V3Sym.sep
+                :: ((some V3Sym.start :: cellm (k'+1) na ++ cellm (k'+1) nq' ++ cellm (k'+1) na').reverse).tail,
+              (cellm (k'+1) nd).headD none, (cellm (k'+1) nd).tail⟩ := by
+        rw [show (emitTM (k'+1) s).run 1 _ = (emitTM (k'+1) s).step _ from rfl, hBS]
+        exact eFwdWrite_step_hd (k'+1) s _ _ _ _
+      rw [show 5 * (k'+1) + 7 = (k'+2) + (1 + (3 + (4 * B.length + (1 + 1)))) from by
+        rw [hBlen]; ring]
+      rw [TM.run_add, TM.run_add, TM.run_add, TM.run_add, TM.run_add]
+      rw [h1, h2, h3, h4, h5, h6]
+      rw [final_face (k'+1) na nq' na']
+
+#print axioms headD_append_of_ne
+#print axioms L0_headD
+#print axioms L0_ne_nil
+#print axioms B_reverse_append
+#print axioms final_face
+#print axioms eFwdWrite_run
+
 end EmitTM
 end PvsNP
