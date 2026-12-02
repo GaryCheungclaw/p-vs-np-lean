@@ -175,5 +175,24 @@ theorem seg2_flat (k nq na nq' na' nd : ℕ) :
           ++ (some V3Sym.hd :: cellm k nd)) := by
   simp [flat, c2, segLeft, cellm_eq_blk, List.reverse_append, List.append_assoc]
 
+/-! ## 3. 段 3：尾部补 `endCfg · cellm s · endSt` -/
+
+/-- 段 3 出口配置：`cellm nd` 之后写出 `endCfg · cellm s · endSt`。 -/
+def c3 (k nq na nq' na' nd s : ℕ) : Cfg (PvsNP.Read3Fixed.QF k) Γ :=
+  ⟨(c0 k nq na nq' na' nd).state, some V3Sym.sep :: segLeft k na nq' na',
+    some V3Sym.hd,
+    cellm k nd ++ (some V3Sym.endCfg :: (cellm k s ++ [some V3Sym.endSt]))⟩
+
+/-- **段 3（带面）**：尾三样已补齐。 -/
+theorem seg3_flat (k nq na nq' na' nd s : ℕ) :
+    flat (c3 k nq na nq' na' nd s)
+      = some V3Sym.start
+        :: (cellm k na ++ cellm k nq' ++ cellm k na'
+          ++ (some V3Sym.hd
+            :: (cellm k nd ++ (some V3Sym.endCfg
+              :: (cellm k s ++ [some V3Sym.endSt]))))) := by
+  simp [flat, c3, segLeft, cellm_eq_blk, List.reverse_append, List.append_assoc]
+
+
 end Read3Emit
 end PvsNP
