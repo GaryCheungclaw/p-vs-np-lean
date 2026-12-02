@@ -942,5 +942,145 @@ theorem writeSt_reject_long (target : List LSym) (l : List LSym) (a : LSym) (pre
     have htpos : 0 < (t0 :: ts).length := by simp
     exact reject_long_pos (t0 :: ts) l a pre ns rest hpre ha hgt htpos
 
+/-! ## 12. 带子视图、合并的失败定理、`cells`、步数与 `WF` -/
+
+/-- 入口带子（从左到右）。 -/
+theorem tapeList_ent (l : List LSym) (a : LSym) (pre old rest : List LSym) :
+    tapeList (entCfg l a pre old rest)
+      = (l.map some).reverse ++ some a ::
+          ((pre.map some) ++ some LSym.markS :: (old.map some ++ rest.map some)) := by
+  simp [tapeList, entCfg]
+
+/-- 回滚出口带子（从左到右）：与入口只差 `markS` 右侧那一段。 -/
+theorem tapeList_rej (l : List LSym) (a : LSym) (pre : List LSym) (rgt : List Γ) :
+    tapeList (rejCfg l a pre rgt)
+      = (l.map some).reverse ++ some a ::
+          ((pre.map some) ++ some LSym.markS :: rgt) := by
+  simp [tapeList, rejCfg, List.reverse_append, List.map_reverse, List.append_assoc]
+
+/-- **失败总定理**：区段宽度与 `target` 不符（或撞空白）⇒ `rej`，带子逐字复原。 -/
+theorem writeSt_reject (target : List LSym) (l : List LSym) (a : LSym) (pre : List LSym)
+    (ns : List ℕ) (rest : List LSym)
+    (hpre : ∀ s ∈ pre, s ≠ LSym.markS) (ha : a ≠ LSym.markS)
+    (hne : ns.length ≠ target.length)
+    (hcell : ∀ n : ℕ, afterHd rest ≠ some (LSym.st n)) :
+    ∃ t : ℕ, t ≤ 2 * pre.length + 2 * target.length + 4 ∧
+      ((writeSt target).run t (entCfg l a pre (ns.map LSym.st) rest)).state = FS.rej ∧
+      (tapeList ((writeSt target).run t (entCfg l a pre (ns.map LSym.st) rest))
+          = tapeList (entCfg l a pre (ns.map LSym.st) rest) ∨
+       tapeList ((writeSt target).run t (entCfg l a pre (ns.map LSym.st) rest))
+          = tapeList (entCfg l a pre (ns.map LSym.st) rest) ++ [none]) := by
+  rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
+  · refine ⟨pre.length + 2 * ns.length + 4, by omega, ?_, ?_⟩
+    · rw [writeSt_reject_short target l a pre ns rest hpre ha hlt hcell]
+      rfl
+    · rw [writeSt_reject_short target l a pre ns rest hpre ha hlt hcell,
+        tapeList_rej, tapeList_ent]
+      cases rest with
+      | nil => right; simp [shortRight, afterHd]
+      | cons r rs => left; simp [shortRight, afterHd]
+  · refine ⟨pre.length + 2 * target.length + 4, by omega, ?_, ?_⟩
+    · rw [writeSt_reject_long target l a pre ns rest hpre ha hgt]
+      rfl
+    · rw [writeSt_reject_long target l a pre ns rest hpre ha hgt, tapeList_rej, tapeList_ent]
+      left
+      simp [longRight]
+
+/-- 特殊情形：区段比目标短、右邻就是空白（`rest = []`）。 -/
+theorem writeSt_reject_blank (target : List LSym) (l : List LSym) (a : LSym) (pre : List LSym)
+    (ns : List ℕ) (hpre : ∀ s ∈ pre, s ≠ LSym.markS) (ha : a ≠ LSym.markS)
+    (hlt : ns.length < target.length) :
+    (writeSt target).run (pre.length + 2 * ns.length + 4) (entCfg l a pre (ns.map LSym.st) [])
+      = rejCfg l a pre (shortRight (ns.map LSym.st) []) :=
+  writeSt_reject_short target l a pre ns [] hpre ha hlt (by
+    intro n h
+    simp [afterHd] at h)
+
+/-- **定宽：不挪格、不开新格**（步数取成功路径）。右侧带尾非空时 `cells` 严格不变；
+`rest = []` 时机器会在末尾读一格空白，`cells` 记 `+1`（物理带不变）。 -/
+theorem writeSt_cells_eq (target : List LSym) (l : List LSym) (a : LSym) (pre old rest : List LSym)
+    (hpre : ∀ s ∈ pre, s ≠ LSym.markS) (ha : a ≠ LSym.markS)
+    (hlen : old.length = target.length)
+    (hst : ∀ s ∈ old, ∃ n : ℕ, s = LSym.st n)
+    (hrest : ∀ n : ℕ, rest.head? ≠ some (LSym.st n)) :
+    SeqTM.cells ((writeSt target).run (pre.length + target.length + 3)
+        (entCfg l a pre old rest))
+        ≤ SeqTM.cells (entCfg l a pre old rest) + 1 := by
+  rw [writeSt_accept target l a pre old rest hpre ha hlen hst hrest]
+  cases rest with
+  | nil =>
+    simp [SeqTM.cells, outCfg, entCfg, atG]
+    omega
+  | cons r rs =>
+    have hc : outCfg l a pre target (r :: rs)
+        = ⟨FS.acc, (target.reverse).map some ++ some LSym.markS ::
+            ((pre.reverse).map some ++ some a :: l.map some), some r, rs.map some⟩ := rfl
+    rw [hc]
+    simp only [SeqTM.cells, entCfg, List.length_map, List.length_append,
+      List.length_cons, List.length_reverse]
+    omega
+
+/-- 带尾非空时 `cells` **严格不变**（读头始终落在实格里）。 -/
+theorem writeSt_cells_eq_of_ne (target : List LSym) (l : List LSym) (a : LSym) (pre old rest : List LSym)
+    (hpre : ∀ s ∈ pre, s ≠ LSym.markS) (ha : a ≠ LSym.markS)
+    (hlen : old.length = target.length)
+    (hst : ∀ s ∈ old, ∃ n : ℕ, s = LSym.st n)
+    (hrest : ∀ n : ℕ, rest.head? ≠ some (LSym.st n)) (hne : rest ≠ []) :
+    SeqTM.cells ((writeSt target).run (pre.length + target.length + 3)
+        (entCfg l a pre old rest))
+      = SeqTM.cells (entCfg l a pre old rest) := by
+  rw [writeSt_accept target l a pre old rest hpre ha hlen hst hrest]
+  cases rest with
+  | nil => exact absurd rfl hne
+  | cons r rs =>
+    have hc : outCfg l a pre target (r :: rs)
+        = ⟨FS.acc, (target.reverse).map some ++ some LSym.markS ::
+            ((pre.reverse).map some ++ some a :: l.map some), some r, rs.map some⟩ := rfl
+    rw [hc]
+    simp only [SeqTM.cells, entCfg, List.length_map, List.length_append,
+      List.length_cons, List.length_reverse]
+    omega
+
+/-- **步数上界**：扫到 `markS` 的 `pre.length + 1` 步 + 写入 + 收尾。 -/
+theorem writeSt_steps_le (target : List LSym) (l : List LSym) (a : LSym) (pre old rest : List LSym)
+    (hpre : ∀ s ∈ pre, s ≠ LSym.markS) (ha : a ≠ LSym.markS)
+    (hlen : old.length = target.length)
+    (hst : ∀ s ∈ old, ∃ n : ℕ, s = LSym.st n)
+    (hrest : ∀ n : ℕ, rest.head? ≠ some (LSym.st n)) :
+    ∃ t : ℕ, t ≤ pre.length + target.length + 3 ∧
+      ((writeSt target).run t (entCfg l a pre old rest)).state = FS.acc ∧
+      tapeList ((writeSt target).run t (entCfg l a pre old rest))
+        = tapeList (outCfg l a pre target rest) := by
+  refine ⟨pre.length + target.length + 3, le_refl _, ?_, ?_⟩
+  · rw [writeSt_accept target l a pre old rest hpre ha hlen hst hrest]
+    cases rest <;> rfl
+  · rw [writeSt_accept target l a pre old rest hpre ha hlen hst hrest]
+
+/-- 停机态都是 `stay` 自环 ⇒ 可作 `seqTM` 的任意一台。 -/
+theorem writeSt_wf (target : List LSym) : SeqTM.WF (writeSt target) := by
+  intro q g h
+  cases q with
+  | scan => exact absurd h (by simp [writeSt])
+  | go t hist => exact absurd h (by simp [writeSt])
+  | rb hist => exact absurd h (by simp [writeSt])
+  | acc => rfl
+  | rej => rfl
+
+/-! ## 13. `decide` 小测 -/
+
+/-- 空目标、空区段：1 步扫到 `markS`、1 步进区段、1 步收尾 = 3 步 accept。 -/
+example : (writeSt []).run 3 (entCfg [] (LSym.data 1) [] [] [])
+    = outCfg [] (LSym.data 1) [] [] [] := by decide
+
+/-- 区段比目标长：`rej`。 -/
+example : ((writeSt [LSym.data 1]).run 6
+    (entCfg [] (LSym.data 1) [] [LSym.st 3, LSym.st 4] [])).state = FS.rej := by decide
+
+/-- 成功重写：`st 3` 被改写成 `data 1`。 -/
+example : (writeSt [LSym.data 1]).run 4
+    (entCfg [] (LSym.data 0) [] [LSym.st 3] []) 
+    = outCfg [] (LSym.data 0) [] [LSym.data 1] [] := by decide
+
+
 end WriteStateTM
 end PvsNP
