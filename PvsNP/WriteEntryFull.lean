@@ -217,8 +217,111 @@ theorem writeEntryV3_run_gen (k j v : ℕ) (hk : 1 ≤ k) (W : List Γ)
     WriteEntryRun.writeTM_sep_run k v hk (W.reverse ++ L₀) R o]
   rfl
 
+/-! ## 5. 表项版：`W = fieldTape k fs₁`，`j = fs₁.length` -/
+
+theorem fieldTape_length (k : ℕ) (l : List ℕ) :
+    (WriteEntryV3TM.fieldTape k l).length = l.length * (k + 1) := by
+  induction l with
+  | nil => simp [WriteEntryV3TM.fieldTape]
+  | cons a t ih =>
+    have h1 : (WriteEntryV3TM.fieldTape k (a :: t)).length
+        = (cell k a).length + (WriteEntryV3TM.fieldTape k t).length := by
+      simp [WriteEntryV3TM.fieldTape, List.map_cons, List.flatten_cons]
+    rw [h1, ih, TapeV3.cell_length, List.length_cons]
+    ring
+
+/-- **表项回写整段定理**：第 `j = fs₁.length` 项改成 `v`，`(N+1)+1+(k+1)` 步，
+`N = j*(k+1)+k`。 -/
+theorem writeEntryV3_run (k v : ℕ) (hk : 1 ≤ k) (fs₁ fs₂ : List ℕ) (o : ℕ)
+    (L₀ R : List Γ) :
+    (WriteEntryV3TM.writeEntryV3TM k fs₁.length v).run
+        (fs₁.length * (k + 1) + k + 1 + 1 + (k + 1))
+      ⟨Sum.inl (SkipN.skipTM (fs₁.length * (k + 1) + k)).start, L₀,
+        (List.map some (WriteEntryV3TM.fieldTape k fs₁) ++ WriteEntryRun.blkΓ k o).headD none,
+        (List.map some (WriteEntryV3TM.fieldTape k fs₁) ++ WriteEntryRun.blkΓ k o).tail ++
+          some V3Sym.sep :: (List.map some (WriteEntryV3TM.fieldTape k fs₂) ++ R)⟩
+    = ⟨Sum.inr (WriteEntryV3TM.accS k),
+        (List.map some (WriteEntryV3TM.fieldTape k fs₁)).reverse ++ L₀,
+        some (V3Sym.b (v % 2)),
+        (WriteEntryRun.blkΓ k v).tail ++ some V3Sym.sep ::
+          (List.map some (WriteEntryV3TM.fieldTape k fs₂) ++ R)⟩ :=
+  writeEntryV3_run_gen k fs₁.length v hk (List.map some (WriteEntryV3TM.fieldTape k fs₁))
+    (by simp [fieldTape_length]) o L₀ (List.map some (WriteEntryV3TM.fieldTape k fs₂) ++ R)
+    (good_append (good_fieldTape k fs₁) (good_blkΓ k o))
+
+/-! ## 6. 带面形态：`fieldTape_setAt` 三段式 -/
+
+/-- `blkΓ k v` 的首位恰是最低有效位（`k ≥ 1`）。 -/
+theorem blkΓ_cons {k v : ℕ} (hk : 1 ≤ k) :
+    WriteEntryRun.blkΓ k v = some (V3Sym.b (v % 2)) :: (WriteEntryRun.blkΓ k v).tail := by
+  have h := List.drop_eq_getElem_cons (l := WriteEntryRun.blkΓ k v) (i := 0)
+    (by rw [WriteEntryRun.blkΓ_length]; omega)
+  rw [List.drop_zero] at h
+  rw [h, WriteEntryRun.blkΓ_get (k := k) (n := v) (i := 0) hk]
+  simp
+
+theorem map_some_cell (k n : ℕ) :
+    List.map some (cell k n) = WriteEntryRun.blkΓ k n ++ [some V3Sym.sep] := by
+  simp [cell, WriteEntryRun.blkΓ, List.map_append]
+
+theorem fieldTape_cons (k : ℕ) (a : ℕ) (l : List ℕ) :
+    WriteEntryV3TM.fieldTape k (a :: l) = cell k a ++ WriteEntryV3TM.fieldTape k l := by
+  simp [WriteEntryV3TM.fieldTape, List.flatten_cons]
+
+theorem fieldTape_append' (k : ℕ) (l₁ l₂ : List ℕ) :
+    WriteEntryV3TM.fieldTape k (l₁ ++ l₂)
+      = WriteEntryV3TM.fieldTape k l₁ ++ WriteEntryV3TM.fieldTape k l₂ := by
+  simp [WriteEntryV3TM.fieldTape, List.map_append]
+
+/-- **带面形态**：跑完后整条带子 = 前段不变 ++ 新第 `j` 格 ++ 后段不变。 -/
+theorem writeEntryV3_tape (k v : ℕ) (hk : 1 ≤ k) (fs₁ fs₂ : List ℕ) (o : ℕ)
+    (L₀ R : List Γ) :
+    let c := (WriteEntryV3TM.writeEntryV3TM k fs₁.length v).run
+        (fs₁.length * (k + 1) + k + 1 + 1 + (k + 1))
+      ⟨Sum.inl (SkipN.skipTM (fs₁.length * (k + 1) + k)).start, L₀,
+        (List.map some (WriteEntryV3TM.fieldTape k fs₁) ++ WriteEntryRun.blkΓ k o).headD none,
+        (List.map some (WriteEntryV3TM.fieldTape k fs₁) ++ WriteEntryRun.blkΓ k o).tail ++
+          some V3Sym.sep :: (List.map some (WriteEntryV3TM.fieldTape k fs₂) ++ R)⟩
+    c.left.reverse ++ c.head :: c.right
+      = L₀.reverse ++ List.map some (WriteEntryV3TM.fieldTape k (fs₁ ++ v :: fs₂)) ++ R := by
+  intro c
+  have hc : c = (WriteEntryV3TM.writeEntryV3TM k fs₁.length v).run
+      (fs₁.length * (k + 1) + k + 1 + 1 + (k + 1))
+      ⟨Sum.inl (SkipN.skipTM (fs₁.length * (k + 1) + k)).start, L₀,
+        (List.map some (WriteEntryV3TM.fieldTape k fs₁) ++ WriteEntryRun.blkΓ k o).headD none,
+        (List.map some (WriteEntryV3TM.fieldTape k fs₁) ++ WriteEntryRun.blkΓ k o).tail ++
+          some V3Sym.sep :: (List.map some (WriteEntryV3TM.fieldTape k fs₂) ++ R)⟩ := rfl
+  rw [hc, writeEntryV3_run k v hk fs₁ fs₂ o L₀ R]
+  simp only [List.reverse_append, List.reverse_reverse]
+  rw [← List.cons_append, ← blkΓ_cons hk]
+  rw [fieldTape_append', fieldTape_cons, List.map_append, List.map_append, map_some_cell]
+  simp [List.append_assoc]
+
+/-! ## 7. decide 小测：`k = 2, j = 2, v = 1`，`[0,1,0,2,3] → [0,1,1,2,3]`，13 步 -/
+
+/-- 13 步后带面恰为改过的字段面。 -/
+example :
+    let c := (WriteEntryV3TM.writeEntryV3TM 2 2 1).run 13
+      (WriteEntryV3TM.mk _ (WriteEntryV3TM.writeEntryV3TM 2 2 1).start
+        (List.map some (WriteEntryV3TM.fieldTape 2 [0, 1, 0, 2, 3])))
+    c.left.reverse ++ c.head :: c.right
+      = List.map some (WriteEntryV3TM.fieldTape 2 [0, 1, 1, 2, 3]) := by
+  decide
+
+/-- 13 步恰在 accept（`inr accS`）。 -/
+example :
+    ((WriteEntryV3TM.writeEntryV3TM 2 2 1).run 13
+        (WriteEntryV3TM.mk _ (WriteEntryV3TM.writeEntryV3TM 2 2 1).start
+          (List.map some (WriteEntryV3TM.fieldTape 2 [0, 1, 0, 2, 3])))).state
+      = (WriteEntryV3TM.writeEntryV3TM 2 2 1).accept := by
+  decide
 
 end WriteEntryFull
 end PvsNP
 
+#print axioms PvsNP.WriteEntryFull.take_succ_cons
+#print axioms PvsNP.WriteEntryFull.skip_run_le
+#print axioms PvsNP.WriteEntryFull.skip_first_accept
 #print axioms PvsNP.WriteEntryFull.writeEntryV3_run_gen
+#print axioms PvsNP.WriteEntryFull.writeEntryV3_run
+#print axioms PvsNP.WriteEntryFull.writeEntryV3_tape
