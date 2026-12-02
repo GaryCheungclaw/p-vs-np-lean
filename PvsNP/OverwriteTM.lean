@@ -72,6 +72,34 @@ theorem overwrite_wf (w : List LSym) : SeqTM.WF (overwriteTM w) := by
   · rfl
   · rfl
 
+
+/-! ## 一步化简 -/
+
+/-- 在工作状态 `some (t :: ts)` 上读非空白 `a`：写 `t`、右移一格、状态换成 `nextState ts`。 -/
+theorem step_work (w : List LSym) (t : LSym) (ts : List LSym) (L r : List LSym)
+    (a : LSym) (ha : a ≠ ob) :
+    (overwriteTM w).step ⟨some (t :: ts), L, a, r⟩
+      = ⟨nextState ts, t :: L, r.headD ob, r.tail⟩ := by
+  have hh : ¬ (overwriteTM w).halted ⟨some (t :: ts), L, a, r⟩ := by
+    intro h
+    unfold TM.halted at h
+    simp [overwriteTM] at h
+  unfold TM.step
+  rw [ite_eq_right hh]
+  cases r with
+  | nil => simp [overwriteTM, ha, TM.move]
+  | cons b r' => simp [overwriteTM, ha, TM.move]
+
+/-- 在 reject 态上：冻结。 -/
+theorem step_reject (w : List LSym) (L r : List LSym) (a : LSym) :
+    (overwriteTM w).step ⟨some [], L, a, r⟩ = ⟨some [], L, a, r⟩ := by
+  simp [TM.step, TM.halted, overwriteTM]
+
+/-- 在 accept 态上：冻结。 -/
+theorem step_accept (w : List LSym) (L r : List LSym) (a : LSym) :
+    (overwriteTM w).step ⟨none, L, a, r⟩ = ⟨none, L, a, r⟩ := by
+  simp [TM.step, TM.halted, overwriteTM]
+
 end Overwrite
 
 end PvsNP
