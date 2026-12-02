@@ -210,5 +210,165 @@ theorem readCells_spec (k : ℕ) (cur acc : List ℕ) (t : List V3Sym)
             exact ⟨[], by simp, by simp [cells]⟩
           · simp at h
 
+/-! ## 4. 收口：解码成功 ⇔ 是某编码 -/
+
+/-- 干净带子解码成功 ⇒ 带子恰是解的编码（逆向主定理）。 -/
+theorem encodeV3_of_decodeV3S {k : ℕ} {l : List V3Sym} {c : XCfg}
+    (h : decodeV3S k l = some c) : encodeV3 k c = l := by
+  unfold decodeV3S at h
+  split at h
+  · rename_i hclean
+    cases l with
+    | nil => simp [decodeV3] at h
+    | cons s rest =>
+      cases s with
+      | b x => simp [decodeV3] at h
+      | sep => simp [decodeV3] at h
+      | hd => simp [decodeV3] at h
+      | endCfg => simp [decodeV3] at h
+      | endSt => simp [decodeV3] at h
+      | start =>
+        simp only [decodeV3] at h
+        cases h1 : readCells k [] [] rest with
+        | none => rw [h1] at h; cases h
+        | some p1 =>
+          rw [h1] at h
+          simp only [Option.bind_some] at h
+          obtain ⟨acc1, t1⟩ := p1
+          cases t1 with
+          | nil => simp at h
+          | cons s1 r1 =>
+            cases s1 with
+            | hd =>
+              dsimp only at h
+              cases h2 : readBits k [] r1 with
+              | none => rw [h2] at h; cases h
+              | some q =>
+                rw [h2] at h
+                simp only [Option.bind_some] at h
+                obtain ⟨n1, t2⟩ := q
+                dsimp only at h
+                cases h3 : readCells k [] [] t2 with
+                | none => rw [h3] at h; cases h
+                | some p2 =>
+                  rw [h3] at h
+                  simp only [Option.bind_some] at h
+                  obtain ⟨acc2, t3⟩ := p2
+                  cases t3 with
+                  | nil => simp at h
+                  | cons s3 r3 =>
+                    cases s3 with
+                    | endCfg =>
+                      dsimp only at h
+                      cases h4 : readBits k [] r3 with
+                      | none => rw [h4] at h; cases h
+                      | some q2 =>
+                        rw [h4] at h
+                        simp only [Option.bind_some] at h
+                        obtain ⟨n2, t4⟩ := q2
+                        cases t4 with
+                        | nil => simp at h
+                        | cons s4 r4 =>
+                          cases s4 with
+                          | endSt =>
+                            cases r4 with
+                            | cons _ _ => simp at h
+                            | nil =>
+                              obtain hc := Option.some.inj h
+                              subst hc
+                              obtain ⟨vs1, hacc1, hrest1⟩ :=
+                                readCells_spec k [] [] rest acc1 (V3Sym.hd :: r1)
+                                  (fun x hx => (List.not_mem_nil hx).elim)
+                                  (fun x hx =>
+                                    allB_b_le x hclean (List.mem_cons_of_mem _ hx)) h1
+                              obtain ⟨bs1, hr1, hlen1, hn1⟩ :=
+                                readBits_spec k [] r1 n1 t2 h2
+                              simp only [List.map_nil, List.nil_append] at hrest1
+                              have hmem2 : ∀ x, V3Sym.b x ∈ t2 → x ≤ 1 := by
+                                intro x hx
+                                apply allB_b_le x hclean
+                                have h1 : V3Sym.b x ∈ V3Sym.sep :: t2 :=
+                                  List.mem_cons_of_mem _ hx
+                                have h2 : V3Sym.b x ∈ bs1.map V3Sym.b ++ V3Sym.sep :: t2 :=
+                                  List.mem_append_right _ h1
+                                have h3 : V3Sym.b x ∈ V3Sym.hd ::
+                                    (bs1.map V3Sym.b ++ V3Sym.sep :: t2) :=
+                                  List.mem_cons_of_mem _ h2
+                                rw [hrest1, hr1]
+                                exact List.mem_cons_of_mem _ (List.mem_append_right _ h3)
+                              obtain ⟨vs2, hacc2, ht2⟩ :=
+                                readCells_spec k [] [] t2 acc2 (V3Sym.endCfg :: r3)
+                                  (fun x hx => (List.not_mem_nil hx).elim) hmem2 h3
+                              obtain ⟨bs2, hr3, hlen2, hn2⟩ :=
+                                readBits_spec k [] r3 n2 [V3Sym.endSt] h4
+                              simp only [List.map_nil, List.nil_append] at ht2
+                              simp only [List.nil_append] at hlen1 hlen2
+                              simp only [List.nil_append] at hn1 hn2 hacc1 hacc2
+                              have hbs1 : ∀ y ∈ bs1, y ≤ 1 := by
+                                intro y hy
+                                apply allB_b_le y hclean
+                                have h1 : V3Sym.b y ∈ bs1.map V3Sym.b :=
+                                  List.mem_map_of_mem hy
+                                have h2 : V3Sym.b y ∈ r1 := by
+                                  rw [hr1]; exact List.mem_append_left _ h1
+                                have h3 : V3Sym.b y ∈ V3Sym.hd :: r1 :=
+                                  List.mem_cons_of_mem _ h2
+                                rw [hrest1]
+                                exact List.mem_cons_of_mem _ (List.mem_append_right _ h3)
+                              have hbs2 : ∀ y ∈ bs2, y ≤ 1 := by
+                                intro y hy
+                                apply allB_b_le y hclean
+                                have h1 : V3Sym.b y ∈ bs2.map V3Sym.b :=
+                                  List.mem_map_of_mem hy
+                                have h2 : V3Sym.b y ∈ r3 := by
+                                  rw [hr3]; exact List.mem_append_left _ h1
+                                have h3 : V3Sym.b y ∈ V3Sym.endCfg :: r3 :=
+                                  List.mem_cons_of_mem _ h2
+                                have h4 : V3Sym.b y ∈ cells k vs2 ++ V3Sym.endCfg :: r3 :=
+                                  List.mem_append_right _ h3
+                                have h5 : V3Sym.b y ∈
+                                    V3Sym.sep :: (cells k vs2 ++ V3Sym.endCfg :: r3) :=
+                                  List.mem_cons_of_mem _ h4
+                                have h6 : V3Sym.b y ∈ bs1.map V3Sym.b ++
+                                    V3Sym.sep :: (cells k vs2 ++ V3Sym.endCfg :: r3) :=
+                                  List.mem_append_right _ h5
+                                have h7 : V3Sym.b y ∈ V3Sym.hd :: (bs1.map V3Sym.b ++
+                                    V3Sym.sep :: (cells k vs2 ++ V3Sym.endCfg :: r3)) :=
+                                  List.mem_cons_of_mem _ h6
+                                rw [hrest1, hr1, ht2]
+                                exact List.mem_cons_of_mem _ (List.mem_append_right _ h7)
+                              have hcell1 : cell k (bitsVal bs1) =
+                                  bs1.map V3Sym.b ++ [V3Sym.sep] := by
+                                rw [cell_eq, bits_bitsVal k bs1 hlen1 hbs1]
+                              have hcell2 : cell k (bitsVal bs2) =
+                                  bs2.map V3Sym.b ++ [V3Sym.sep] := by
+                                rw [cell_eq, bits_bitsVal k bs2 hlen2 hbs2]
+                              subst hacc1; subst hacc2; subst hn1; subst hn2
+                              rw [encodeV3_mk, hrest1, hr1, ht2, hr3, hcell1, hcell2]
+                              simp [List.reverse_reverse, List.append_assoc]
+                          | _ => simp at h
+                    | _ => simp at h
+            | _ => simp at h
+  · cases h
+
+/-- 收口命题：解码成功且等于 `c` ⇔ `l` 是 `c` 的编码（`c` 在界内时反向成立）。 -/
+theorem decodeV3S_iff_exists (k : ℕ) (l : List V3Sym) (c : XCfg)
+    (hb : ∀ v ∈ c.left ++ c.head :: c.right ++ [c.st], v < 2 ^ k) :
+    decodeV3S k l = some c ↔ encodeV3 k c = l := by
+  constructor
+  · exact encodeV3_of_decodeV3S
+  · intro h
+    rw [← h]
+    exact decodeV3S_encodeV3 k c hb
+
 end TapeV3
 end PvsNP
+
+/-! ## 5. 公理体检 -/
+
+#print axioms PvsNP.TapeV3.bits_bitsVal
+#print axioms PvsNP.TapeV3.codeR_codeVal_map
+#print axioms PvsNP.TapeV3.bitsVal_lt_two_pow
+#print axioms PvsNP.TapeV3.readCells_spec
+#print axioms PvsNP.TapeV3.encodeV3_of_decodeV3S
+#print axioms PvsNP.TapeV3.decodeV3S_iff_exists
