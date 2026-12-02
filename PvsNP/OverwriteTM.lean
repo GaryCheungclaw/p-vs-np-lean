@@ -162,6 +162,44 @@ theorem run_cells (a b : List LSym) (L : List LSym) :
         rw [ih (a := a') (L := t :: L) (x := c) (rest := rest) hlen' hc hcs]
         simp [List.reverse_cons, List.append_assoc]
 
+/-! ## 定理 1：正常覆盖 -/
+
+/-- 左带+读头+右带的总格数（含读头格）。`SeqTM.cells` 不含读头格，故另记。 -/
+def tapeLen (c : Cfg (Option (List LSym)) LSym) : ℕ := c.left.length + 1 + c.right.length
+
+/-- **正常覆盖**：起点右带恰好 `pre`（`pre.length + 1 = w.length`）且整段非空白，
+走 `w.length` 步后：状态 accept、左带 = `w.reverse ++ L`、读头落回空白、右带清空。 -/
+theorem overwrite_run (w : List LSym) (L : List LSym) (x : LSym) (pre : List LSym)
+    (hlen : pre.length + 1 = w.length) (hx : x ≠ ob) (hpre : ∀ c ∈ pre, c ≠ ob) :
+    (overwriteTM w).run w.length ⟨nextState w, L, x, pre⟩
+      = ⟨none, w.reverse ++ L, ob, []⟩ := by
+  have hne : w ≠ [] := by intro h; rw [h] at hlen; simp at hlen
+  rw [run_ow, show w.length = pre.length + 1 from by omega]
+  rw [nextState_eq_some hne]
+  simpa using
+    run_cells (a := w) (b := []) (L := L) (x := x) (pre := pre) (rest := [])
+      (by omega) hx hpre
+
+/-- **定理 2a：覆盖区宽度不变**。整条带子（`left.reverse ++ head :: right`）在覆盖后
+就是 `L ++ w ++ [ob]` —— 原区域 `L ++ [x] ++ pre` 被逐格改写成 `L ++ w`，一格不多一格不少。 -/
+theorem overwrite_content (w : List LSym) (L : List LSym) (x : LSym) (pre : List LSym)
+    (hlen : pre.length + 1 = w.length) (hx : x ≠ ob) (hpre : ∀ c ∈ pre, c ≠ ob) :
+    (overwriteTM w).run w.length ⟨nextState w, L, x, pre⟩
+      = ⟨none, w.reverse ++ L, ob, []⟩ :=
+  overwrite_run w L x pre hlen hx hpre
+
+/-- **定理 2：格数不增不减**（读头格计入）。
+
+注意精确式子：`tapeLen = tapeLen 初 + 1` —— 那 `+1` 是读头向右跨出原区域后落在的
+**新空白格**（单带机的标准语义，不是插入）。覆盖区本身宽度 `|w| = |pre| + 1` 不变。 -/
+theorem overwrite_tape_len (w : List LSym) (L : List LSym) (x : LSym) (pre : List LSym)
+    (hlen : pre.length + 1 = w.length) (hx : x ≠ ob) (hpre : ∀ c ∈ pre, c ≠ ob) :
+    tapeLen ((overwriteTM w).run w.length ⟨nextState w, L, x, pre⟩)
+      = tapeLen ⟨nextState w, L, x, pre⟩ + 1 := by
+  rw [overwrite_run w L x pre hlen hx hpre]
+  simp only [tapeLen, List.length_append, List.length_reverse, List.length_nil]
+  omega
+
 end Overwrite
 
 end PvsNP
