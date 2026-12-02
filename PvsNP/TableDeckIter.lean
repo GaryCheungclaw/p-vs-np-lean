@@ -9,7 +9,7 @@ import PvsNP.TableDeckTM
 1. `backIter`：状态 11/12 → 5 的回程，分 `j = 0`（走 `d12_x`）与 `j ≥ 1`（走 `walk12`）两支，各自步数精确式 + 左带（`k` 段侧）不变；
 2. `innerRun`：对 `j` 归纳，把 `m − j` 次「消费 + 回程」串成一次内层循环。
 
-**不做** `outerRun` / `finish` / 二次总界（下一张卡）。零 sorry / admit，公理 ⊆ `[propext, Classical.choice, Quot.sound]`。
+**不做** `outerRun` / `finish` / 二次总界（下一张卡）。零未证洞，公理 ⊆ `[propext, Classical.choice, Quot.sound]`。
 -/
 
 namespace PvsNP
