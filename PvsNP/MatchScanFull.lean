@@ -559,6 +559,57 @@ theorem matchScan_reject_a {k q a a' : ℕ} (hq : q < 2 ^ k) (ha : a < 2 ^ k)
     h4, h5]
   rfl
 
+
+/-- **带子不改**：`2k+2` 步（accept 前一步）时展平带面 = 初始展平。 -/
+theorem matchScan_tape_eq {k q a : ℕ} (hq : q < 2 ^ k) (ha : a < 2 ^ k)
+    (hkey : q * 2 ^ k + a < A k) :
+    flat ((matchScanTM k (keyS k q a hkey)).run (2 * k + 2)
+        (zc k (keyS k q a hkey) (entry k q a) []))
+      = flat (zc k (keyS k q a hkey) (entry k q a) []) := by
+  have h1 := matchScan_step_entry k q q a a hkey
+  have h2 : (matchScanTM k (keyS k q a hkey)).run k
+      (zc k (scanS k (q * 2 ^ k + a) 0)
+        (bitsHi k q ++ (some V3Sym.sep :: (bitsHi k a ++ [some V3Sym.sep])))
+        [some V3Sym.sep])
+    = zc k (scanS k (q * 2 ^ k + a) q)
+        (some V3Sym.sep :: (bitsHi k a ++ [some V3Sym.sep]))
+        ((bits k q).map bitSym ++ [some V3Sym.sep]) := by
+    have h := matchScan_step_block (k := k) (n0 := keyS k q a hkey)
+      (key := q * 2 ^ k + a) hkey 0 (by simp) q hq
+      (some V3Sym.sep :: (bitsHi k a ++ [some V3Sym.sep])) [some V3Sym.sep]
+    simp only [scanS_zero_add] at h
+    exact h
+  have h3 : (matchScanTM k (keyS k q a hkey)).run 1
+      (zc k (scanS k (q * 2 ^ k + a) q)
+        (some V3Sym.sep :: (bitsHi k a ++ [some V3Sym.sep]))
+        ((bits k q).map bitSym ++ [some V3Sym.sep]))
+    = zc k (scanS k (q * 2 ^ k + a) (2 ^ k)) (bitsHi k a ++ [some V3Sym.sep])
+        (some V3Sym.sep :: ((bits k q).map bitSym ++ [some V3Sym.sep])) := by
+    rw [run_one]
+    simpa using step_sep0_hit hkey hq (key_div k q a ha)
+      (bitsHi k a ++ [some V3Sym.sep]) ((bits k q).map bitSym ++ [some V3Sym.sep])
+  have h4 : (matchScanTM k (keyS k q a hkey)).run k
+      (zc k (scanS k (q * 2 ^ k + a) (2 ^ k)) (bitsHi k a ++ [some V3Sym.sep])
+        (some V3Sym.sep :: ((bits k q).map bitSym ++ [some V3Sym.sep])))
+    = zc k (scanS k (q * 2 ^ k + a) (1 * 2 ^ k + a)) [some V3Sym.sep]
+        ((bits k a).map bitSym ++ (some V3Sym.sep :: ((bits k q).map bitSym ++ [some V3Sym.sep]))) := by
+    have h := matchScan_step_block (k := k) (n0 := keyS k q a hkey)
+      (key := q * 2 ^ k + a) hkey 1
+      (by rw [one_mul, Nat.add_zero]; exact Nat.pow_lt_pow_right (by norm_num) (by omega))
+      a ha [some V3Sym.sep] (some V3Sym.sep :: ((bits k q).map bitSym ++ [some V3Sym.sep]))
+    simp only [scanS_one_zero] at h
+    exact h
+  have hrun : (matchScanTM k (keyS k q a hkey)).run (2 * k + 2)
+      (zc k (keyS k q a hkey) (entry k q a) [])
+    = zc k (scanS k (q * 2 ^ k + a) (1 * 2 ^ k + a)) [some V3Sym.sep]
+        ((bits k a).map bitSym ++ (some V3Sym.sep :: ((bits k q).map bitSym ++ [some V3Sym.sep]))) := by
+    simp only [show 2 * k + 2 = 1 + (2 * k + 1) from by ring, TM.run_add, h1,
+      show 2 * k + 1 = k + (k + 1) from by ring, h2,
+      show k + 1 = 1 + k from by ring, TM.run_add, h3, h4]
+  rw [hrun]
+  simp [flat, zc, entry, bitsHi, headOpt, List.reverse_append, List.map_reverse,
+    List.append_assoc]
+
 /-! ## 6. 良形（写回原符号、从不右移） -/
 
 theorem matchScan_wf (k : ℕ) :
