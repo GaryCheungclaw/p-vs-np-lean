@@ -396,3 +396,7 @@ theorem consume3 (m j : ℕ) (MD : List Γ) (i1 : ℕ) (hMD : ND MD)
 end TableDeck
 #print axioms PvsNP.TableDeck.consume3
 #print axioms PvsNP.TableDeck.midTail_rev_gH
+
+#print axioms PvsNP.TableDeck.start_phase
+#print axioms PvsNP.TableDeck.start_two
+#print axioms PvsNP.TableDeck.consume3
