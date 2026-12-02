@@ -467,3 +467,109 @@ theorem cmpSt_reject (l : List LSym) (a : LSym) (pre : List LSym)
 
 end CmpStateTM
 end PvsNP
+
+namespace PvsNP
+namespace CmpStateTM
+
+open PvsNP.TapeL5g
+
+variable (target : List LSym)
+
+/-! ## 9. 带子：只动读头，一格不改（唯一例外：读到带外时会把一个 `none` 显式化） -/
+
+/-- 整条带子（左带反序 ++ 读头 :: 右带）。 -/
+def tape (c : Cfg FS Γ) : List Γ := c.left.reverse ++ c.head :: c.right
+
+/-- **带子一字不改**（接受、`R = c :: cs` 非空）：`pre.length + target.length + 3`
+步后整条带子逐格相同。 -/
+theorem cmpSt_tape_eq (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS)
+    (c : LSym) (cs : List LSym) (hc : ∀ n, c ≠ LSym.st n) :
+    tape ((cmpSt target).run (pre.length + target.length + 3)
+        (entCfg l a pre (target ++ c :: cs)))
+      = tape (entCfg l a pre (target ++ c :: cs)) := by
+  rw [cmpSt_accept_cons target l a pre ha hpre c cs hc]
+  simp [tape, entCfg, List.reverse_append, List.reverse_cons, List.append_assoc]
+
+/-- 接受但 `R = []`：带尾隐式空白被显式化，带子 = 起点 ++ `[none]`
+（所有原格符号不变）。 -/
+theorem cmpSt_tape_accept_nil (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS) :
+    tape ((cmpSt target).run (pre.length + target.length + 3) (entCfg l a pre target))
+      = tape (entCfg l a pre target) ++ [none] := by
+  rw [cmpSt_accept_nil target l a pre ha hpre]
+  simp [tape, entCfg, List.reverse_append, List.reverse_cons, List.append_assoc]
+
+/-- 拒绝（比对点在带尾之外，撞空白）：带子 = 起点 ++ `[none]`。 -/
+theorem cmpSt_tape_reject_nil (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS)
+    (P : List LSym) (b : LSym) (bs : List LSym) (hT : target = P ++ b :: bs) :
+    tape ((cmpSt target).run (pre.length + P.length + 3) (entCfg l a pre (P ++ [])))
+      = tape (entCfg l a pre (P ++ [])) ++ [none] := by
+  rw [cmpSt_reject_cfg_nil target l a pre ha hpre P b bs hT]
+  simp [tape, entCfg, List.reverse_append, List.reverse_cons, List.append_assoc]
+
+/-- 拒绝（逐格不符）：带子逐格不变。 -/
+theorem cmpSt_tape_reject_cons (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS)
+    (P : List LSym) (b : LSym) (bs : List LSym) (hT : target = P ++ b :: bs)
+    (c : LSym) (cs : List LSym) (hcb : c ≠ b) :
+    tape ((cmpSt target).run (pre.length + P.length + 3) (entCfg l a pre (P ++ c :: cs)))
+      = tape (entCfg l a pre (P ++ c :: cs)) := by
+  rw [cmpSt_reject_cfg_cons target l a pre ha hpre P b bs hT c cs hcb]
+  simp [tape, entCfg, List.reverse_append, List.reverse_cons, List.append_assoc]
+
+/-! ## 10. 步数界与 `WF` -/
+
+/-- **步数界**（卡 §2.1）：接受所需步数 ≤ `pre.length + target.length + 3`
+（扫描距离 `= pre.length + 1`，常数项 `= 3`）。 -/
+theorem cmpSt_steps_le (l : List LSym) (a : LSym) (pre : List LSym)
+    (ha : a ≠ LSym.markS) (hpre : ∀ x ∈ pre, x ≠ LSym.markS)
+    (R : List LSym) (hR : ∀ (n : ℕ) (rs : List LSym), R ≠ LSym.st n :: rs) :
+    ∃ t, t ≤ pre.length + target.length + 3 ∧
+      ((cmpSt target).run t (entCfg l a pre (target ++ R))).state = FS.acc :=
+  ⟨_, le_refl _, cmpSt_accept target l a pre ha hpre R hR⟩
+
+/-- **`WF`**：停机态 `δ` 是 `stay` 自环，可做 `seqTM` 的第二台。 -/
+theorem cmpSt_wf : SeqTM.WF (cmpSt target) := by
+  intro q a h
+  cases q with
+  | scan => exact absurd h (by simp [cmpSt])
+  | cmp t => exact absurd h (by simp [cmpSt])
+  | acc => rfl
+  | rej => rfl
+
+/-- §2.2 接线：`cmpSt` 可做 `seqTM` 的第二台（交接步 +1 由 `seqTM_run` 付）。 -/
+example (Q₁ : Type) [DecidableEq Q₁] (M₁ : TM Q₁ Γ) :
+    (SeqTM.seqTM M₁ (cmpSt target)).accept = Sum.inr FS.acc := rfl
+
+/-! ## 11. 小测（`decide`，不用 `native_decide`） -/
+
+/-- 目标 `[data 1]`、实串 `[data 1]`：4 步进 `acc`。 -/
+example : ((cmpSt [LSym.data 1]).run 4
+    (entCfg [] (LSym.data 0) [] [LSym.data 1])).state = FS.acc := by decide
+
+/-- 目标 `[data 1]`、实串 `[data 2]`：4 步进 `rej`。 -/
+example : ((cmpSt [LSym.data 1]).run 4
+    (entCfg [] (LSym.data 0) [] [LSym.data 2])).state = FS.rej := by decide
+
+/-- 目标 `[]`、实串 `[data 5]`：3 步进 `acc`（右邻不是 `st`）。 -/
+example : ((cmpSt []).run 3
+    (entCfg [] (LSym.data 0) [] [LSym.data 5])).state = FS.acc := by decide
+
+/-- 目标 `[]`、`markS` 右邻是 `st 7`：3 步进 `rej`（卡 §2.1 的空目标特例）。 -/
+example : ((cmpSt []).run 3
+    (entCfg [] (LSym.data 0) [] [LSym.st 7])).state = FS.rej := by decide
+
+/-- 实串比目标短（提前撞空白）：`rej`。 -/
+example : ((cmpSt [LSym.data 1, LSym.data 2]).run 5
+    (entCfg [] (LSym.data 0) [] [LSym.data 1])).state = FS.rej := by decide
+
+#print axioms cmpSt_accept
+#print axioms cmpSt_reject
+#print axioms cmpSt_tape_eq
+#print axioms cmpSt_steps_le
+#print axioms cmpSt_wf
+
+end CmpStateTM
+end PvsNP
