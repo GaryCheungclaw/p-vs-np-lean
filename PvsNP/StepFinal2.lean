@@ -172,10 +172,28 @@ theorem c3_eq (v s' : ℕ) (hv : v < 2) :
   simp [rewCfg, ReadHeadV3TM.junk, TapeV3.cells]
 
 def leg_rew2 (v s' : ℕ) (hv : v < 2) :
-    Leg (stepV2 v s') Ph.rew2 (c3 v s' (R0 v s') 7) := by
-  rw [c3_eq v s' hv]
-  exact leg_rew2_std v s' [] (some V3Sym.hd) [] (ReadHeadV3TM.seen 1 v [] s' [])
-    (by simp) (by simp) (by simp)
+    Leg (stepV2 v s') Ph.rew2 (c3 v s' (R0 v s') 7) where
+  m := 1
+  hne := by
+    intro i hi
+    rw [c3_eq v s' hv]
+    change (RewindV3TM.rewindV3TM.run i
+        (⟨RewindV3TM.St.go, [] ++ some V3Sym.start :: [], some V3Sym.hd,
+          ReadHeadV3TM.seen 1 v [] s' []⟩ : Cfg RewindV3TM.St (Option V3Sym))).state ≠ RewindV3TM.rewindV3TM.accept ∧
+      (RewindV3TM.rewindV3TM.run i (⟨RewindV3TM.St.go, [] ++ some V3Sym.start :: [], some V3Sym.hd,
+          ReadHeadV3TM.seen 1 v [] s' []⟩ : Cfg RewindV3TM.St (Option V3Sym))).state ≠ RewindV3TM.rewindV3TM.reject
+    have h := RewindV3TM.rewindV3_not_halted_before [] (some V3Sym.hd) []
+      (ReadHeadV3TM.seen 1 v [] s' []) (by simp) (by simp) (by simp) i (by omega)
+    rw [h]
+    refine ⟨?_, ?_⟩ <;> intro hh <;> cases hh
+  hacc := by
+    rw [c3_eq v s' hv]
+    change (RewindV3TM.rewindV3TM.run (([] : List (Option V3Sym)).length + 2)
+        (⟨RewindV3TM.St.go, [] ++ some V3Sym.start :: [], some V3Sym.hd,
+          ReadHeadV3TM.seen 1 v [] s' []⟩ : Cfg RewindV3TM.St (Option V3Sym))).state = RewindV3TM.rewindV3TM.accept
+    rw [RewindV3TM.rewindV3_run [] (some V3Sym.hd) [] (ReadHeadV3TM.seen 1 v [] s' [])
+        (by simp) (by simp) (by simp)]
+    rfl
 
 
 /-! ## 3. `readS` 段：回首页把读头带回 `start`，读状态机 11 步 -/
@@ -203,10 +221,11 @@ theorem c4_eq (v s' : ℕ) (hv : v < 2) :
     TapeV3.cells, TapeV3.cell_eq, TapeV3.bits, ReadHeadV3TM.seen]
 
 def leg_readS (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
-    Leg (stepV2 v s') Ph.readS (c4 v s' (R0 v s') 7 1) := by
-  rw [c4_eq v s' hv]
-  refine { m := 10, hne := ?_, hacc := ?_ }
-  · intro i hi
+    Leg (stepV2 v s') Ph.readS (c4 v s' (R0 v s') 7 1) where
+  m := 10
+  hne := by
+    intro i hi
+    rw [c4_eq v s' hv]
     have hlen : (ReadStateV3TM.preVal 1 [] v [] s').length = 7 := by
       simp [ReadStateV3TM.preVal, ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits,
         TapeV3.cell_length]
@@ -219,14 +238,16 @@ def leg_readS (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
         (ReadStateV3TM.initCfg 1 [] v [] s' [])).state
         ≠ (ReadStateV3TM.readStateV3TM 1).reject
     exact ⟨fun hacc => h (Or.inl hacc), fun hrej => h (Or.inr hrej)⟩
-  · have hlen : (ReadStateV3TM.preVal 1 [] v [] s').length = 7 := by
+  hacc := by
+    rw [c4_eq v s' hv]
+    have hlen : (ReadStateV3TM.preVal 1 [] v [] s').length = 7 := by
       simp [ReadStateV3TM.preVal, ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits,
         TapeV3.cell_length]
     have h := StepBridges.readStateV3_run_cfg 1 [] v [] s' [] hs
     rw [show (ReadStateV3TM.preVal 1 [] v [] s').length + 1
         + (TapeV3.cell 1 s').length + 1 = 11 from by
       simp [hlen, TapeV3.cell_length]] at h
-    change ((ReadStateV3TM.readStateV3TM 1).run 11
+    change ((ReadStateV3TM.readStateV3TM 1).run (10 + 1)
         (ReadStateV3TM.initCfg 1 [] v [] s' [])).state
       = (ReadStateV3TM.readStateV3TM 1).accept
     exact congrArg Cfg.state h
@@ -259,27 +280,6 @@ theorem c5_eq (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
   rw [c4_eq v s' hv]
   rw [hrun]
   simp [rewCfg, ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits]
-
-def leg_rew3 (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
-    Leg (stepV2 v s') Ph.rew3 (c5 v s' (R0 v s') 7 1 10) := by
-  rw [c5_eq v s' hv hs]
-  exact leg_rew3_std v s'
-    (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))
-    (some V3Sym.endCfg) []
-    ((TapeV3.bits 1 s').map (fun b => some (V3Sym.b b)) ++
-      (some V3Sym.sep :: (some V3Sym.endSt :: [])))
-    (by
-      intro x hx
-      simp only [List.mem_cons, List.mem_append, List.mem_map] at hx
-      rcases hx with rfl | ⟨b, -, rfl⟩ | rfl | hnil
-      · exact ⟨(by intro hh; cases hh), (by simp)⟩
-      · exact ⟨(by intro hh; cases hh), (by simp)⟩
-      · exact ⟨(by intro hh; cases hh), (by simp)⟩
-      · simp at hnil)
-    (by intro hh; cases hh) (by simp)
-
-
-/-! ## 5. `writeH` 段：回首页后从 `start` 重扫，写头值 3 步 -/
 
 theorem xs3_ok (v : ℕ) :
     ∀ x ∈ (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b))
@@ -324,11 +324,40 @@ theorem c6_eq (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
   simp [WriteHeadV3TM.initCfg, WriteHeadV3TM.zc, WriteHeadV3TM.headOpt, TapeV3.encodeV3,
     TapeV3.cells, TapeV3.cell_eq, TapeV3.bits]
 
+def leg_rew3 (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
+    Leg (stepV2 v s') Ph.rew3 (c5 v s' (R0 v s') 7 1 10) where
+  m := 4
+  hne := by
+    intro i hi
+    rw [c5_eq v s' hv hs]
+    change (RewindV3TM.rewindV3TM.run i (⟨RewindV3TM.St.go, (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd])) ++ some V3Sym.start :: [],
+          some V3Sym.endCfg, (TapeV3.bits 1 s').map (fun b => some (V3Sym.b b)) ++ (some V3Sym.sep :: (some V3Sym.endSt :: []))⟩ : Cfg RewindV3TM.St (Option V3Sym))).state ≠ RewindV3TM.rewindV3TM.accept ∧
+      (RewindV3TM.rewindV3TM.run i (⟨RewindV3TM.St.go, (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd])) ++ some V3Sym.start :: [],
+          some V3Sym.endCfg, (TapeV3.bits 1 s').map (fun b => some (V3Sym.b b)) ++ (some V3Sym.sep :: (some V3Sym.endSt :: []))⟩ : Cfg RewindV3TM.St (Option V3Sym))).state ≠ RewindV3TM.rewindV3TM.reject
+    have h := RewindV3TM.rewindV3_not_halted_before (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))
+      (some V3Sym.endCfg) [] ((TapeV3.bits 1 s').map (fun b => some (V3Sym.b b)) ++ (some V3Sym.sep :: (some V3Sym.endSt :: []))) (xs3_ok v) (by intro hh; cases hh) (by simp) i (by simp [TapeV3.bits_length]; omega)
+    rw [h]
+    refine ⟨?_, ?_⟩ <;> intro hh <;> cases hh
+  hacc := by
+    rw [c5_eq v s' hv hs]
+    change (RewindV3TM.rewindV3TM.run ((some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd])).length + 2) (⟨RewindV3TM.St.go, (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd])) ++ some V3Sym.start :: [],
+          some V3Sym.endCfg, (TapeV3.bits 1 s').map (fun b => some (V3Sym.b b)) ++ (some V3Sym.sep :: (some V3Sym.endSt :: []))⟩ : Cfg RewindV3TM.St (Option V3Sym))).state
+      = RewindV3TM.rewindV3TM.accept
+    rw [RewindV3TM.rewindV3_run (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd])) (some V3Sym.endCfg) [] ((TapeV3.bits 1 s').map (fun b => some (V3Sym.b b)) ++ (some V3Sym.sep :: (some V3Sym.endSt :: [])))
+        (xs3_ok v) (by intro hh; cases hh) (by simp)]
+    rfl
+
+
+/-! ## 5. `writeH` 段：回首页后从 `start` 重扫，写头值 3 步 -/
+
+
+
 def leg_writeH (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
-    Leg (stepV2 v s') Ph.writeH (c6 v s' (R0 v s') 7 1 10 4) := by
-  rw [c6_eq v s' hv hs]
-  refine { m := 2, hne := ?_, hacc := ?_ }
-  · intro i hi
+    Leg (stepV2 v s') Ph.writeH (c6 v s' (R0 v s') 7 1 10 4) where
+  m := 2
+  hne := by
+    intro i hi
+    rw [c6_eq v s' hv hs]
     have hpre : (WriteHeadV3TM.prehd 1 []).length = 1 := by
       simp [WriteHeadV3TM.prehd, TapeV3.cells]
     have h := StepBridges.writeHeadV3_not_halted_before 1 v (by norm_num) [] v [] s' [] i
@@ -340,13 +369,16 @@ def leg_writeH (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
         (WriteHeadV3TM.initCfg 1 [] v [] s' [])).state
         ≠ (WriteHeadV3TM.writeHeadTM 1 v).reject
     exact ⟨fun hacc => h (Or.inl hacc), fun hrej => h (Or.inr hrej)⟩
-  · have hpre : (WriteHeadV3TM.prehd 1 []).length = 1 := by
+  hacc := by
+    rw [c6_eq v s' hv hs]
+    have hpre : (WriteHeadV3TM.prehd 1 []).length = 1 := by
       simp [WriteHeadV3TM.prehd, TapeV3.cells]
     have h := StepBridges.writeHeadV3_run_cfg 1 v (by norm_num) [] v [] s' []
-    change ((WriteHeadV3TM.writeHeadTM 1 v).run 3
+    change ((WriteHeadV3TM.writeHeadTM 1 v).run (2 + 1)
         (WriteHeadV3TM.initCfg 1 [] v [] s' [])).state
       = (WriteHeadV3TM.writeHeadTM 1 v).accept
-    simpa [hpre, TapeV3.bits_length, WriteHeadV3TM.writeHeadTM, WriteHeadV3TM.runW] using congrArg Cfg.state h
+    simpa [hpre, TapeV3.bits_length, WriteHeadV3TM.writeHeadTM, WriteHeadV3TM.runW]
+      using congrArg Cfg.state h
 
 
 /-! ## 6. `rew4` 段：写头机终局左带（值位、`hd`、`start`）→ 回首页 -/
@@ -385,12 +417,29 @@ theorem c7_eq (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
 
 
 def leg_rew4 (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
-    Leg (stepV2 v s') Ph.rew4 (c7 v s' (R0 v s') 7 1 10 4 2) := by
-  rw [c7_eq v s' hv hs]
-  exact leg_rew4_std v s'
-    ((TapeV3.bits 1 v).reverse.map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd])
-    (some V3Sym.sep) [] (WriteHeadV3TM.restAfter 1 [] s' [])
-    (xs4_ok v) (by intro hh; cases hh) (by simp)
+    Leg (stepV2 v s') Ph.rew4 (c7 v s' (R0 v s') 7 1 10 4 2) where
+  m := 3
+  hne := by
+    intro i hi
+    rw [c7_eq v s' hv hs]
+    change (RewindV3TM.rewindV3TM.run i (⟨RewindV3TM.St.go, ((TapeV3.bits 1 v).reverse.map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]) ++ some V3Sym.start :: [],
+          some V3Sym.sep, WriteHeadV3TM.restAfter 1 [] s' []⟩ : Cfg RewindV3TM.St (Option V3Sym))).state ≠ RewindV3TM.rewindV3TM.accept ∧
+      (RewindV3TM.rewindV3TM.run i (⟨RewindV3TM.St.go, ((TapeV3.bits 1 v).reverse.map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]) ++ some V3Sym.start :: [],
+          some V3Sym.sep, WriteHeadV3TM.restAfter 1 [] s' []⟩ : Cfg RewindV3TM.St (Option V3Sym))).state ≠ RewindV3TM.rewindV3TM.reject
+    have h := RewindV3TM.rewindV3_not_halted_before ((TapeV3.bits 1 v).reverse.map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]) (some V3Sym.sep) []
+      (WriteHeadV3TM.restAfter 1 [] s' []) (xs4_ok v) (by intro hh; cases hh) (by simp)
+      i (by simp [TapeV3.bits_length]; omega)
+    rw [h]
+    refine ⟨?_, ?_⟩ <;> intro hh <;> cases hh
+  hacc := by
+    rw [c7_eq v s' hv hs]
+    change (RewindV3TM.rewindV3TM.run (((TapeV3.bits 1 v).reverse.map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]).length + 2) (⟨RewindV3TM.St.go, ((TapeV3.bits 1 v).reverse.map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]) ++ some V3Sym.start :: [],
+          some V3Sym.sep, WriteHeadV3TM.restAfter 1 [] s' []⟩ : Cfg RewindV3TM.St (Option V3Sym))).state
+      = RewindV3TM.rewindV3TM.accept
+    rw [RewindV3TM.rewindV3_run ((TapeV3.bits 1 v).reverse.map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]) (some V3Sym.sep) []
+        (WriteHeadV3TM.restAfter 1 [] s' []) (xs4_ok v) (by intro hh; cases hh) (by simp)]
+    rfl
+
 
 /-! ## 7. `writeS` 段：回首页后从 `start` 重扫，写状态 7 步 -/
 
@@ -450,35 +499,145 @@ theorem preList_wpass (k : ℕ) (L : List ℕ) (h : ℕ) (R : List ℕ) :
   · exact cells_wpass k R x hx
 
 def leg_writeS (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
-    Leg (stepV2 v s') Ph.writeS (c8 v s' (R0 v s') 7 1 10 4 2 3) := by
-  rw [c8_eq v s' hv hs]
-  refine { m := 6, hne := ?_, hacc := ?_ }
-  · intro i hi
+    Leg (stepV2 v s') Ph.writeS (c8 v s' (R0 v s') 7 1 10 4 2 3) where
+  m := 6
+  hne := by
+    intro i hi
+    rw [c8_eq v s' hv hs]
     have hpre4 : (ReadStateV3TM.preList 1 [] v []).length = 4 := by
       simp [ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits]
     have h := StepBridges.writeStateV3_not_halted_before 1 s' (ReadStateV3TM.preList 1 [] v [])
       (TapeV3.bits 1 s') [some V3Sym.endSt] (preList_wpass 1 [] v [])
       (by simp [TapeV3.bits_length]) i (by rw [hpre4]; omega)
     change ((WriteStateV3TM.writeStateV3TM 1 s').run i
-        (WriteStateV3TM.initCfg 1 (ReadStateV3TM.preList 1 [] v []) (TapeV3.bits 1 s')
-          [some V3Sym.endSt])).state
+        (WriteStateV3TM.initCfg 1 (ReadStateV3TM.preList 1 [] v []) (TapeV3.bits 1 s') [some V3Sym.endSt])).state
         ≠ (WriteStateV3TM.writeStateV3TM 1 s').accept ∧
       ((WriteStateV3TM.writeStateV3TM 1 s').run i
-        (WriteStateV3TM.initCfg 1 (ReadStateV3TM.preList 1 [] v []) (TapeV3.bits 1 s')
-          [some V3Sym.endSt])).state
+        (WriteStateV3TM.initCfg 1 (ReadStateV3TM.preList 1 [] v []) (TapeV3.bits 1 s') [some V3Sym.endSt])).state
         ≠ (WriteStateV3TM.writeStateV3TM 1 s').reject
     exact ⟨fun hacc => h (Or.inl hacc), fun hrej => h (Or.inr hrej)⟩
-  · have hpre4 : (ReadStateV3TM.preList 1 [] v []).length = 4 := by
+  hacc := by
+    rw [c8_eq v s' hv hs]
+    have hpre4 : (ReadStateV3TM.preList 1 [] v []).length = 4 := by
       simp [ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits]
     have h := StepBridges.writeStateV3_run_cfg 1 s' (ReadStateV3TM.preList 1 [] v [])
       (TapeV3.bits 1 s') [some V3Sym.endSt] (preList_wpass 1 [] v [])
       (by simp [TapeV3.bits_length])
     rw [show (ReadStateV3TM.preList 1 [] v []).length + 1 + 2 = 7 from by rw [hpre4]] at h
-    change ((WriteStateV3TM.writeStateV3TM 1 s').run 7
+    change ((WriteStateV3TM.writeStateV3TM 1 s').run (6 + 1)
         (WriteStateV3TM.initCfg 1 (ReadStateV3TM.preList 1 [] v []) (TapeV3.bits 1 s')
           [some V3Sym.endSt])).state
       = (WriteStateV3TM.writeStateV3TM 1 s').accept
     exact congrArg Cfg.state h
+
+
+/-! ## 8. `rew5` 段：写状态机终局左带 → 回首页 -/
+
+theorem c9_eq (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
+    c9 v s' (R0 v s') 7 1 10 4 2 3 6
+      = rewCfg ((TapeV3.bits 1 s').reverse.map (fun b => some (V3Sym.b b)) ++ (some V3Sym.endCfg :: some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd])))
+          (some V3Sym.sep) [] [some V3Sym.endSt] := by
+  have hrun := StepBridges.writeStateV3_run_cfg 1 s' (ReadStateV3TM.preList 1 [] v [])
+    (TapeV3.bits 1 s') [some V3Sym.endSt] (preList_wpass 1 [] v [])
+    (by simp [TapeV3.bits_length])
+  have hpre4 : (ReadStateV3TM.preList 1 [] v []).length = 4 := by
+    simp [ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits]
+  rw [show (ReadStateV3TM.preList 1 [] v []).length + 1 + 2 = 7 from by rw [hpre4]] at hrun
+  change (⟨RewindV3TM.St.go,
+      ((WriteStateV3TM.writeStateV3TM 1 s').run 7
+        (c8 v s' (R0 v s') 7 1 10 4 2 3)).left,
+      ((WriteStateV3TM.writeStateV3TM 1 s').run 7
+        (c8 v s' (R0 v s') 7 1 10 4 2 3)).head,
+      ((WriteStateV3TM.writeStateV3TM 1 s').run 7
+        (c8 v s' (R0 v s') 7 1 10 4 2 3)).right⟩ :
+      Cfg RewindV3TM.St (Option V3Sym))
+    = rewCfg ((TapeV3.bits 1 s').reverse.map (fun b => some (V3Sym.b b)) ++ (some V3Sym.endCfg :: some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd])))
+        (some V3Sym.sep) [] [some V3Sym.endSt]
+  rw [c8_eq v s' hv hs]
+  rw [hrun]
+  simp [rewCfg, StepBridges.wsLeft, ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits]
+
+theorem xs5_ok (v s' : ℕ) :
+    ∀ x ∈ ((TapeV3.bits 1 s').reverse.map (fun b => some (V3Sym.b b)) ++ (some V3Sym.endCfg :: some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))),
+      x ≠ some V3Sym.start ∧ x ≠ none := by
+  intro x hx
+  simp only [List.mem_append, List.mem_cons, List.mem_map] at hx
+  rcases hx with ⟨b, -, rfl⟩ | rfl | rfl | ⟨b, -, rfl⟩ | hmem
+  · exact ⟨(by intro hh; cases hh), (by simp)⟩
+  · exact ⟨(by intro hh; cases hh), (by simp)⟩
+  · exact ⟨(by intro hh; cases hh), (by simp)⟩
+  · exact ⟨(by intro hh; cases hh), (by simp)⟩
+  · simp at hmem
+    subst hmem
+    exact ⟨(by intro hh; cases hh), (by simp)⟩
+
+def leg_rew5 (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
+    Leg (stepV2 v s') Ph.rew5 (c9 v s' (R0 v s') 7 1 10 4 2 3 6) where
+  m := 6
+  hne := by
+    intro i hi
+    rw [c9_eq v s' hv hs]
+    change (RewindV3TM.rewindV3TM.run i
+        (⟨RewindV3TM.St.go, ((TapeV3.bits 1 s').reverse.map (fun b => some (V3Sym.b b)) ++ (some V3Sym.endCfg :: some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))) ++ some V3Sym.start :: [],
+          some V3Sym.sep, [some V3Sym.endSt]⟩ : Cfg RewindV3TM.St (Option V3Sym))).state
+        ≠ RewindV3TM.rewindV3TM.accept ∧
+      (RewindV3TM.rewindV3TM.run i
+        (⟨RewindV3TM.St.go, ((TapeV3.bits 1 s').reverse.map (fun b => some (V3Sym.b b)) ++ (some V3Sym.endCfg :: some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))) ++ some V3Sym.start :: [],
+          some V3Sym.sep, [some V3Sym.endSt]⟩ : Cfg RewindV3TM.St (Option V3Sym))).state
+        ≠ RewindV3TM.rewindV3TM.reject
+    have h := RewindV3TM.rewindV3_not_halted_before ((TapeV3.bits 1 s').reverse.map (fun b => some (V3Sym.b b)) ++ (some V3Sym.endCfg :: some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))) (some V3Sym.sep) []
+      [some V3Sym.endSt] (xs5_ok v s') (by intro hh; cases hh) (by simp) i (by simp [TapeV3.bits_length]; omega)
+    rw [h]
+    refine ⟨?_, ?_⟩ <;> intro hh <;> cases hh
+  hacc := by
+    rw [c9_eq v s' hv hs]
+    change (RewindV3TM.rewindV3TM.run (((TapeV3.bits 1 s').reverse.map (fun b => some (V3Sym.b b)) ++ (some V3Sym.endCfg :: some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))).length + 2)
+        (⟨RewindV3TM.St.go, ((TapeV3.bits 1 s').reverse.map (fun b => some (V3Sym.b b)) ++ (some V3Sym.endCfg :: some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))) ++ some V3Sym.start :: [],
+          some V3Sym.sep, [some V3Sym.endSt]⟩ : Cfg RewindV3TM.St (Option V3Sym))).state
+      = RewindV3TM.rewindV3TM.accept
+    rw [RewindV3TM.rewindV3_run ((TapeV3.bits 1 s').reverse.map (fun b => some (V3Sym.b b)) ++ (some V3Sym.endCfg :: some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))) (some V3Sym.sep) [] [some V3Sym.endSt]
+        (xs5_ok v s') (by intro hh; cases hh) (by simp)]
+    rfl
+
+/-! ## 9. 全链：`stepV2_run` 无 `Leg` 假设（48 步）
+
+各段 `m`：`readH = 7`、`rew2 = 1`、`readS = 10`、`rew3 = 4`、`writeH = 2`、
+`rew4 = 3`、`writeS = 6`、`rew5 = 6`（均为结构字面量），故总步数
+`1 + 8 + 2 + 11 + 5 + 3 + 4 + 7 + 7 = 48`。 -/
+
+theorem m_readH (v s' : ℕ) (hv : v < 2) : (StepFinal.leg_readH v s' hv).m = 7 := rfl
+theorem m_rew2 (v s' : ℕ) (hv : v < 2) : (leg_rew2 v s' hv).m = 1 := rfl
+theorem m_readS (v s' : ℕ) (hv : v < 2) (hs : s' < 2) : (leg_readS v s' hv hs).m = 10 := rfl
+theorem m_rew3 (v s' : ℕ) (hv : v < 2) (hs : s' < 2) : (leg_rew3 v s' hv hs).m = 4 := rfl
+theorem m_writeH (v s' : ℕ) (hv : v < 2) (hs : s' < 2) : (leg_writeH v s' hv hs).m = 2 := rfl
+theorem m_rew4 (v s' : ℕ) (hv : v < 2) (hs : s' < 2) : (leg_rew4 v s' hv hs).m = 3 := rfl
+theorem m_writeS (v s' : ℕ) (hv : v < 2) (hs : s' < 2) : (leg_writeS v s' hv hs).m = 6 := rfl
+theorem m_rew5 (v s' : ℕ) (hv : v < 2) (hs : s' < 2) : (leg_rew5 v s' hv hs).m = 6 := rfl
+
+theorem stepV2_run2 (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
+    (phaseTM (stepV2 v s')).run 48
+        ⟨runSt Ph.rew1 RewindV3TM.St.go, [], some V3Sym.start, R0 v s'⟩
+      = ⟨runSt Ph.rew5 RewindV3TM.rewindV3TM.start,
+          (RewindV3TM.rewindV3TM.run (6 + 1) (c9 v s' (R0 v s') 7 1 10 4 2 3 6)).left,
+          (RewindV3TM.rewindV3TM.run (6 + 1) (c9 v s' (R0 v s') 7 1 10 4 2 3 6)).head,
+          (RewindV3TM.rewindV3TM.run (6 + 1) (c9 v s' (R0 v s') 7 1 10 4 2 3 6)).right⟩ := by
+  simpa only [m_readH, m_rew2, m_readS, m_rew3, m_writeH, m_rew4, m_writeS, m_rew5,
+    Nat.reduceAdd] using StepTMV2.stepV2_run (v := v) (s' := s') (R := R0 v s')
+    (StepFinal.leg_readH v s' hv) (leg_rew2 v s' hv) (leg_readS v s' hv hs)
+    (leg_rew3 v s' hv hs) (leg_writeH v s' hv hs) (leg_rew4 v s' hv hs)
+    (leg_writeS v s' hv hs) (leg_rew5 v s' hv hs)
+
+/-! ## 10. 公理表 -/
+
+#print axioms cfg_ext
+#print axioms leg_rew2
+#print axioms leg_readS
+#print axioms leg_rew3
+#print axioms leg_writeH
+#print axioms leg_rew4
+#print axioms leg_writeS
+#print axioms leg_rew5
+#print axioms stepV2_run2
 
 end StepFinal2
 end PvsNP
