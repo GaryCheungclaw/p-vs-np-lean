@@ -139,6 +139,13 @@ theorem cells_length (k : ℕ) : ∀ vs : List ℕ, (cells k vs).length = vs.len
         Nat.succ_mul]
       omega
 
+theorem cells_append (k : ℕ) (vs ws : List ℕ) :
+    cells k (vs ++ ws) = cells k vs ++ cells k ws := by
+  simp [cells, List.flatMap_append]
+
+theorem cells_singleton (k : ℕ) (n : ℕ) : cells k [n] = cell k n := by
+  simp [cells]
+
 /-! ## 4. 编码 -/
 
 /-- 配置 → 带子：左带**反序**（远→近），头格带 `hd` 标记，状态区是末格。 -/
@@ -151,6 +158,11 @@ def encodeV3 (k : ℕ) (c : XCfg) : List V3Sym :=
     encodeV3 k c = .start :: (cells k c.left.reverse ++
       (.hd :: (cell k c.head ++
         (cells k c.right ++ (.endCfg :: (cell k c.st ++ [.endSt])))))) := rfl
+
+/-- 展开版（结构字面量直接摄平，避免投影残留）。 -/
+theorem encodeV3_mk (k : ℕ) (L : List ℕ) (h : ℕ) (R : List ℕ) (s : ℕ) :
+    encodeV3 k ⟨L, h, R, s⟩ = .start :: (cells k L.reverse ++
+      (.hd :: (cell k h ++ (cells k R ++ (.endCfg :: (cell k s ++ [.endSt])))))) := rfl
 
 /-- **长度公式**：4 枚固定桩 + 每格 `k+1`，格数 = `|left| + |right| + 2`。 -/
 theorem encodeV3_length (k : ℕ) (c : XCfg) :
@@ -316,5 +328,215 @@ theorem wfV3_encode (k : ℕ) (c : XCfg)
   rw [decodeV3_encodeV3 k c hb]
   rfl
 
+/-! ## 9. 挪头 = 等宽块换位（块宽恒为 `k+1` ⇒ 不搬带子）
+
+`hd` 是**位置标记**，落在「最后一个左格」与「头格」之间。挪头只是把 `hd`
+同它旁边**一整格**（`k` 位 + `sep`，宽度固定）交换：左移把 `hd` 换到前格之前，
+右移把后格换到 `hd` 之前。两格等宽 ⇒ **总长不变，其余格逐字不动**。
+因为载荷已摊平，「头格内容随头移动」也不再需要搬带子写裸数。 -/
+
+/-- 串是否以「格」开头（位或 `sep`）；用来拒绝 `endCfg` / `endSt` 这类非格。 -/
+def startsCell : List V3Sym → Bool
+  | .b _ :: _ => true
+  | .sep :: _ => true
+  | _ => false
+
+theorem startsCell_cell (k n : ℕ) (t : List V3Sym) : startsCell (cell k n ++ t) = true := by
+  cases h : bits k n with
+  | nil => simp [cell, blk, h, startsCell]
+  | cons b bs => simp [cell, blk, h, startsCell]
+
+/-- 在 `.hd` 处切开：`l = pre ++ .hd :: post`。 -/
+def breakHd : List V3Sym → Option (List V3Sym × List V3Sym)
+  | [] => none
+  | .hd :: rest => some ([], rest)
+  | s :: rest => (breakHd rest).map fun p => (s :: p.1, p.2)
+
+theorem blk_no_hd (k n : ℕ) : ∀ s ∈ blk k n, s ≠ V3Sym.hd := by
+  intro s hs
+  simp only [blk, List.mem_map] at hs
+  obtain ⟨a, -, rfl⟩ := hs
+  simp
+
+theorem cell_no_hd (k n : ℕ) : ∀ s ∈ cell k n, s ≠ V3Sym.hd := by
+  intro s hs
+  simp only [cell, List.mem_append, List.mem_singleton] at hs
+  rcases hs with h1 | rfl
+  · exact blk_no_hd k n s h1
+  · simp
+
+theorem cells_no_hd (k : ℕ) (vs : List ℕ) : ∀ s ∈ cells k vs, s ≠ V3Sym.hd := by
+  induction vs with
+  | nil => simp [cells]
+  | cons v vs ih =>
+      intro s hs
+      rw [cells_cons, List.mem_append] at hs
+      rcases hs with h1 | h2
+      · exact cell_no_hd k v s h1
+      · exact ih s h2
+
+theorem breakHd_append (A : List V3Sym) (rest : List V3Sym)
+    (h : ∀ s ∈ A, s ≠ V3Sym.hd) :
+    breakHd (A ++ (V3Sym.hd :: rest)) = some (A, rest) := by
+  induction A with
+  | nil => rfl
+  | cons a A ih =>
+      have ha : a ≠ V3Sym.hd := h a (by simp)
+      have ih' := ih (fun s hs => h s (by simp [hs]))
+      cases a with
+      | hd => exact absurd rfl ha
+      | b x => simp [breakHd, ih']
+      | sep => simp [breakHd, ih']
+      | start => simp [breakHd, ih']
+      | endCfg => simp [breakHd, ih']
+      | endSt => simp [breakHd, ih']
+
+theorem breakHd_cells (k : ℕ) (vs : List ℕ) (rest : List V3Sym) :
+    breakHd (cells k vs ++ (V3Sym.hd :: rest)) = some (cells k vs, rest) :=
+  breakHd_append (cells k vs) rest (cells_no_hd k vs)
+
+/-- 头左移：把 `hd` 同它前面**一整格**（含 `sep`）交换。 -/
+def shiftLeftV3 (k : ℕ) : List V3Sym → Option (List V3Sym)
+  | .start :: rest =>
+      match breakHd rest with
+      | some (pre, post) =>
+          if k + 1 ≤ pre.length then
+            some (.start :: (pre.take (pre.length - (k + 1)) ++
+              (.hd :: (pre.drop (pre.length - (k + 1)) ++ post))))
+          else none
+      | none => none
+  | _ => none
+
+/-- 头右移：把 `hd` 后面**一整格**换到 `hd` 之前；后面不是格（如已是 `endCfg`）则拒绝。 -/
+def shiftRightV3 (k : ℕ) : List V3Sym → Option (List V3Sym)
+  | .start :: rest =>
+      match breakHd rest with
+      | some (pre, post) =>
+          if k + 1 ≤ post.length then
+            if startsCell (post.drop (k + 1)) then
+              some (.start :: (pre ++ (post.take (k + 1) ++
+                (.hd :: post.drop (k + 1)))))
+            else none
+          else none
+      | none => none
+  | _ => none
+
+/-! ### 9.1 块串的拆分（等宽所以 take/drop 干净） -/
+
+theorem cells_cell_split (k : ℕ) (vs : List ℕ) (x : ℕ) :
+    (cells k vs ++ cell k x).take ((cells k vs ++ cell k x).length - (k + 1)) = cells k vs ∧
+    (cells k vs ++ cell k x).drop ((cells k vs ++ cell k x).length - (k + 1)) = cell k x := by
+  have hlen : (cells k vs ++ cell k x).length = (cells k vs).length + (k + 1) := by
+    rw [List.length_append, cell_length]
+  constructor
+  · rw [hlen, Nat.add_sub_cancel]; exact List.take_left
+  · rw [hlen, Nat.add_sub_cancel]; exact List.drop_left
+
+theorem cell_take (k n : ℕ) (rest : List V3Sym) :
+    (cell k n ++ rest).take (k + 1) = cell k n := by
+  rw [← cell_length k n]; exact List.take_left
+
+theorem cell_drop (k n : ℕ) (rest : List V3Sym) :
+    (cell k n ++ rest).drop (k + 1) = rest := by
+  rw [← cell_length k n]; exact List.drop_left
+
+/-! ### 9.2 编码上的块换位（只动 `hd` 与相邻一格） -/
+
+theorem shiftLeftV3_cells_spec (k : ℕ) (vs : List ℕ) (post : List V3Sym)
+    (hlen : k + 1 ≤ (cells k vs).length) :
+    shiftLeftV3 k (.start :: (cells k vs ++ (.hd :: post)))
+      = some (.start :: ((cells k vs).take ((cells k vs).length - (k + 1)) ++
+          (.hd :: ((cells k vs).drop ((cells k vs).length - (k + 1)) ++ post)))) := by
+  simp [shiftLeftV3, breakHd_cells, hlen]
+
+theorem shiftRightV3_cells_spec (k : ℕ) (vs : List ℕ) (post : List V3Sym)
+    (hlen : k + 1 ≤ post.length) (hs : startsCell (post.drop (k + 1)) = true) :
+    shiftRightV3 k (.start :: (cells k vs ++ (.hd :: post)))
+      = some (.start :: (cells k vs ++ (post.take (k + 1) ++ (.hd :: post.drop (k + 1))))) := by
+  simp [shiftRightV3, breakHd_cells, hlen, hs]
+
+theorem shiftLeftV3_encode (k : ℕ) (A : List ℕ) (x h : ℕ) (R : List ℕ) (s : ℕ) :
+    shiftLeftV3 k (encodeV3 k ⟨x :: A, h, R, s⟩) =
+      some (encodeV3 k ⟨A, x, h :: R, s⟩) := by
+  have hsplit := cells_cell_split k A.reverse x
+  have hlen : k + 1 ≤ (cells k (A.reverse ++ [x])).length := by
+    rw [cells_append, cells_singleton, List.length_append, cells_length, cell_length]
+    omega
+  rw [encodeV3_mk, List.reverse_cons]
+  rw [shiftLeftV3_cells_spec k (A.reverse ++ [x]) _ hlen]
+  rw [cells_append, cells_singleton, hsplit.1, hsplit.2]
+  rw [encodeV3_mk, cells_cons]
+  simp [List.append_assoc]
+
+theorem shiftRightV3_encode (k : ℕ) (L : List ℕ) (h y : ℕ) (R : List ℕ) (s : ℕ) :
+    shiftRightV3 k (encodeV3 k ⟨L, h, y :: R, s⟩) =
+      some (encodeV3 k ⟨h :: L, y, R, s⟩) := by
+  have hlen : k + 1 ≤ (cell k h ++ (cells k (y :: R) ++
+      (V3Sym.endCfg :: (cell k s ++ [V3Sym.endSt])))).length := by
+    rw [List.length_append, cell_length]; omega
+  have hs : startsCell ((cell k h ++ (cells k (y :: R) ++
+      (V3Sym.endCfg :: (cell k s ++ [V3Sym.endSt])))).drop (k + 1)) = true := by
+    rw [cell_drop, cells_cons, List.append_assoc]
+    exact startsCell_cell k y _
+  rw [encodeV3_mk]
+  rw [shiftRightV3_cells_spec k L.reverse _ hlen hs]
+  rw [cell_take, cell_drop, encodeV3_mk, List.reverse_cons, cells_append, cells_singleton,
+    cells_cons]
+  simp [List.append_assoc]
+
+/-! ### 9.3 长度不变（块等宽，互换不改变总长） -/
+
+theorem shiftLeftV3_encode_length (k : ℕ) (A : List ℕ) (x h : ℕ) (R : List ℕ) (s : ℕ) :
+    ∀ l', shiftLeftV3 k (encodeV3 k ⟨x :: A, h, R, s⟩) = some l' →
+      l'.length = (encodeV3 k ⟨x :: A, h, R, s⟩).length := by
+  intro l' hl
+  rw [shiftLeftV3_encode] at hl
+  have he : encodeV3 k ⟨A, x, h :: R, s⟩ = l' := Option.some.inj hl
+  rw [← he, encodeV3_length, encodeV3_length]
+  simp only [List.length_cons]
+  ring
+
+theorem shiftRightV3_encode_length (k : ℕ) (L : List ℕ) (h y : ℕ) (R : List ℕ) (s : ℕ) :
+    ∀ l', shiftRightV3 k (encodeV3 k ⟨L, h, y :: R, s⟩) = some l' →
+      l'.length = (encodeV3 k ⟨L, h, y :: R, s⟩).length := by
+  intro l' hl
+  rw [shiftRightV3_encode] at hl
+  have he : encodeV3 k ⟨h :: L, y, R, s⟩ = l' := Option.some.inj hl
+  rw [← he, encodeV3_length, encodeV3_length]
+  simp only [List.length_cons]
+  ring
+
+
+/-! ### 9.4 小测（k = 2，`decide`） -/
+
+/-- k=2 小带子往返。 -/
+example : decodeV3 2 (encodeV3 2 ⟨[3], 1, [2], 0⟩) = some ⟨[3], 1, [2], 0⟩ := by decide
+
+/-- k=2 左移一格：`⟨[1],2,[3],0⟩ ↦ ⟨[],1,[2,3],0⟩`。 -/
+example : shiftLeftV3 2 (encodeV3 2 ⟨[1], 2, [3], 0⟩) =
+    some (encodeV3 2 ⟨[], 1, [2, 3], 0⟩) := by decide
+
+/-- k=2 右移一格：`⟨[],1,[3,2],0⟩ ↦ ⟨[1],3,[2],0⟩`。 -/
+example : shiftRightV3 2 (encodeV3 2 ⟨[], 1, [3, 2], 0⟩) =
+    some (encodeV3 2 ⟨[1], 3, [2], 0⟩) := by decide
+
+/-- 左带为空：左移失败（已在最左）。 -/
+example : shiftLeftV3 2 (encodeV3 2 ⟨[], 1, [], 0⟩) = none := by decide
+
+/-- 右带为空：右移失败。 -/
+example : shiftRightV3 2 (encodeV3 2 ⟨[1], 0, [], 0⟩) = none := by decide
+
+/-- 长度公式小测：`4 + (2 + 1 + 2) * 3 = 19`。 -/
+example : (encodeV3 2 ⟨[1, 2], 0, [3], 1⟩).length = 19 := by decide
+
 end TapeV3
 end PvsNP
+
+#print axioms PvsNP.TapeV3.decodeV3_encodeV3
+#print axioms PvsNP.TapeV3.encodeV3_injective
+#print axioms PvsNP.TapeV3.encodeV3_length
+#print axioms PvsNP.TapeV3.wfV3_encode
+#print axioms PvsNP.TapeV3.shiftLeftV3_encode
+#print axioms PvsNP.TapeV3.shiftRightV3_encode
+#print axioms PvsNP.TapeV3.shiftLeftV3_encode_length
+#print axioms PvsNP.TapeV3.shiftRightV3_encode_length
