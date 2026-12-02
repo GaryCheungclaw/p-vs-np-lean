@@ -150,5 +150,50 @@ theorem wfV3_iff_exists_false :
   obtain ⟨c, hc⟩ := (hiff k l).mp hdec
   exact hno c hc
 
+/-! ## 4. 修法：`decodeV3S` —— 先过干净闸门再解码 -/
+
+/-- 严格解码：带子必须先「干净」（所有位格载荷 ≤ 1），否则直接拒绝。
+这样 `.b 2` 这类非位符号再也进不了解码器，与编码像对齐。 -/
+def decodeV3S (k : ℕ) (l : List V3Sym) : Option XCfg :=
+  if allB l then decodeV3 k l else none
+
+/-- 严格版接受一切编码（编码像必干净）。 -/
+theorem decodeV3S_encodeV3 (k : ℕ) (c : XCfg)
+    (hb : ∀ v ∈ c.left ++ c.head :: c.right ++ [c.st], v < 2 ^ k) :
+    decodeV3S k (encodeV3 k c) = some c := by
+  unfold decodeV3S
+  rw [allB_encodeV3 k c, decodeV3_encodeV3 k c hb]
+  simp
+
+/-- 干净带子上，严格版与原版逐字一致。 -/
+theorem decodeV3S_eq_decodeV3 (k : ℕ) (l : List V3Sym) (h : allB l = true) :
+    decodeV3S k l = decodeV3 k l := by
+  unfold decodeV3S
+  rw [h]
+  simp
+
+/-- 修复生效：`badTape` 被严格版判死。 -/
+theorem decodeV3S_badTape : decodeV3S 1 badTape = none := by
+  have h : allB badTape = false := rfl
+  simp [decodeV3S, h]
+
+/-- 一般拒收：带 `.b x`（`x ≥ 2`）的带子一律拒绝。 -/
+theorem decodeV3S_rejects_nonbit (k x : ℕ) (l : List V3Sym)
+    (hx : ¬ x ≤ 1) (hmem : V3Sym.b x ∈ l) : decodeV3S k l = none := by
+  have h : allB l = false := allB_bad_mem x hx l hmem
+  simp [decodeV3S, h]
+
 end TapeV3
 end PvsNP
+
+/-! ## 5. 公理体检 -/
+
+#print axioms PvsNP.TapeV3.allB_bad_mem
+#print axioms PvsNP.TapeV3.allB_encodeV3
+#print axioms PvsNP.TapeV3.decodeV3_badTape
+#print axioms PvsNP.TapeV3.b_two_not_mem_encode
+#print axioms PvsNP.TapeV3.wfV3_not_iff_exists
+#print axioms PvsNP.TapeV3.wfV3_iff_exists_false
+#print axioms PvsNP.TapeV3.decodeV3S_encodeV3
+#print axioms PvsNP.TapeV3.decodeV3S_eq_decodeV3
+#print axioms PvsNP.TapeV3.decodeV3S_rejects_nonbit
