@@ -51,28 +51,28 @@ theorem pref_rev (k n : ℕ) (l0 : Γ) (L' : List Γ) :
   simp [PvsNP.Read3Fixed.pref, List.map_reverse, List.reverse_append,
     List.reverse_reverse, List.append_assoc]
 
-/-- 取前三格（右走 `3(k+1)` 步的落点前缀）。 -/
+/-- 取前三格（右走 `3(k+1)` 步的落点前缀；右结合口径）。 -/
 theorem take_three (k na nq' na' : ℕ) (t : List Γ) :
-    (cellm k na ++ cellm k nq' ++ cellm k na' ++ t).take (3 * (k + 1))
+    (cellm k na ++ (cellm k nq' ++ (cellm k na' ++ t))).take (3 * (k + 1))
       = cellm k na ++ cellm k nq' ++ cellm k na' := by
   have hA : (cellm k na ++ cellm k nq' ++ cellm k na').length = 3 * (k + 1) := by
     rw [List.length_append, List.length_append, cellm_length, cellm_length,
       cellm_length]
     omega
-  have h : cellm k na ++ cellm k nq' ++ cellm k na' ++ t
+  have h : cellm k na ++ (cellm k nq' ++ (cellm k na' ++ t))
       = (cellm k na ++ cellm k nq' ++ cellm k na') ++ t := by
     simp [List.append_assoc]
   rw [h, List.take_append_of_le_length (by omega), ← hA, List.take_length]
 
-/-- 丢前三格（右走 `3(k+1)` 步后的右带）。 -/
+/-- 丢前三格（右走 `3(k+1)` 步后的右带；右结合口径）。 -/
 theorem drop_three (k na nq' na' nd : ℕ) :
-    (cellm k na ++ cellm k nq' ++ cellm k na' ++ cellm k nd).drop (3 * (k + 1))
+    (cellm k na ++ (cellm k nq' ++ (cellm k na' ++ cellm k nd))).drop (3 * (k + 1))
       = cellm k nd := by
   have hA : (cellm k na ++ cellm k nq' ++ cellm k na').length = 3 * (k + 1) := by
     rw [List.length_append, List.length_append, cellm_length, cellm_length,
       cellm_length]
     omega
-  have h : cellm k na ++ cellm k nq' ++ cellm k na' ++ cellm k nd
+  have h : cellm k na ++ (cellm k nq' ++ (cellm k na' ++ cellm k nd))
       = (cellm k na ++ cellm k nq' ++ cellm k na') ++ cellm k nd := by
     simp [List.append_assoc]
   rw [h, List.drop_append_of_le_length (by omega), ← hA, List.drop_length,
@@ -117,6 +117,63 @@ theorem seg1_flat (k nq na nq' na' nd : ℕ) :
       = some V3Sym.start
         :: (cellm k na ++ cellm k nq' ++ cellm k na' ++ cellm k nd) := by
   simp [flat]
+
+/-! ## 2. 段 2：右走到项尾，写 `hd` -/
+
+/-- 段 1 出口（头 `start`、左空）。 -/
+def c1 (k nq na nq' na' nd : ℕ) : Cfg (PvsNP.Read3Fixed.QF k) Γ :=
+  ⟨(c0 k nq na nq' na' nd).state, [], some V3Sym.start,
+    cellm k na ++ cellm k nq' ++ cellm k na' ++ cellm k nd⟩
+
+/-- 右走 `3(k+1)` 步后的左带（头落到项尾 `sep`）。 -/
+def segLeft (k na nq' na' : ℕ) : List Γ :=
+  (cellm k na ++ cellm k nq' ++ (PvsNP.TapeV3.blk k na').map some).reverse
+    ++ [some V3Sym.start]
+
+/-- **段 2（走）**：右走 `3(k+1)` 步 ⇒ 头落第 4 个 `sep`（项尾），右带只剩 `cellm nd`。 -/
+theorem seg2_walk (k nq na nq' na' nd : ℕ) :
+    (E k).walkRight (3 * (k + 1)) (c1 k nq na nq' na' nd)
+      = ⟨(c0 k nq na nq' na' nd).state, segLeft k na nq' na',
+          some V3Sym.sep, cellm k nd⟩ := by
+  obtain ⟨hs, hright, hrest⟩ :=
+    (E k).walkRight_spec (3 * (k + 1)) (c1 k nq na nq' na' nd) (by
+      simp only [c1, List.length_append, cellm_length]
+      omega)
+  cases hw : (E k).walkRight (3 * (k + 1)) (c1 k nq na nq' na' nd) with
+  | mk q l g r =>
+    rw [hw] at hs hright hrest
+    simp only [c1, List.append_assoc] at hrest hright
+    subst hs
+    have hrest' : g :: l
+        = (cellm k na ++ cellm k nq' ++ cellm k na').reverse
+          ++ [some V3Sym.start] := by
+      rw [take_three] at hrest
+      simpa [c1] using hrest
+    have h1 : (cellm k na ++ cellm k nq' ++ cellm k na').reverse
+          ++ [some V3Sym.start]
+        = some V3Sym.sep :: segLeft k na nq' na' := by
+      simp [segLeft, cellm_eq_blk, List.reverse_append, List.append_assoc]
+    have hg : g :: l = some V3Sym.sep :: segLeft k na nq' na' :=
+      hrest'.trans h1
+    have hr : r = cellm k nd := by
+      rw [hright]
+      exact drop_three k na nq' na' nd
+    obtain ⟨hg1, hl1⟩ := List.cons.inj hg
+    rw [hg1, hl1, hr]
+    simp [c1]
+
+/-- 段 2 出口配置：在项尾右移一格写 `hd`（机器随后按状态重编 `cellm nd`）。 -/
+def c2 (k nq na nq' na' nd : ℕ) : Cfg (PvsNP.Read3Fixed.QF k) Γ :=
+  ⟨(c0 k nq na nq' na' nd).state, some V3Sym.sep :: segLeft k na nq' na',
+    some V3Sym.hd, cellm k nd⟩
+
+/-- **段 2（带面）**：`hd` 已插入在项尾 `sep` 之后、`cellm nd` 之前。 -/
+theorem seg2_flat (k nq na nq' na' nd : ℕ) :
+    flat (c2 k nq na nq' na' nd)
+      = some V3Sym.start
+        :: (cellm k na ++ cellm k nq' ++ cellm k na'
+          ++ (some V3Sym.hd :: cellm k nd)) := by
+  simp [flat, c2, segLeft, cellm_eq_blk, List.reverse_append, List.append_assoc]
 
 end Read3Emit
 end PvsNP
