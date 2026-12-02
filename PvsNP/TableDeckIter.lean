@@ -180,5 +180,68 @@ theorem mBlk_midTail_eq (m j : ℕ) (MD : List Γ) (i1 : ℕ) (R : List Γ) (hj 
 #print axioms backIter_j0
 #print axioms backIter_pos
 
+/-- 一次内层迭代的精确步数：`consume3` + `backIter` + `skipM`。 -/
+def iterCost (m j : ℕ) (MD : List Γ) (i1 : ℕ) (as : List ℕ) (t1 t2 t3 : ℕ) : ℕ :=
+  ((midTail m j MD i1).length + 2
+      + ((markG (encNatsG as)).length + 1 + (t1 + 1 + (t2 + 1 + (t3 + 1)))))
+  + ((backPrefix (as ++ [t1, t2, t3]) m j MD i1).length + j + 3)
+  + (j + 1)
+
+/-- 回程后「跳 `M` 阵 + 回到 `Icfg (j+1)`」：`j+1` 步。 -/
+theorem finishIter (m j : ℕ) (MD : List Γ) (i1 : ℕ) (as' bs' : List ℕ) (K : List Γ) :
+    tblTM.run (j + 1)
+      ⟨5, gz :: K, gM, List.replicate j gM ++ mBlk m (j + 1) ++ tailRegion MD i1 as' bs'⟩
+      = Icfg m (j + 1) MD i1 as' bs' K := by
+  have hne : mBlk m (j + 1) ++ tailRegion MD i1 as' bs' ≠ [] := by
+    intro h
+    have hlen : (mBlk m (j + 1) ++ tailRegion MD i1 as' bs').length = 0 := by rw [h]; rfl
+    have hpos : 0 < (mBlk m (j + 1) ++ tailRegion MD i1 as' bs').length :=
+      by rw [List.length_append]; unfold mBlk; simp only [List.length_append,
+        List.length_replicate, List.length_singleton]; omega
+    omega
+  obtain ⟨a0, rest, hsplit⟩ : ∃ a0 rest,
+      mBlk m (j + 1) ++ tailRegion MD i1 as' bs' = a0 :: rest := ⟨_, _, eq_headD_tail hne⟩
+  rw [show List.replicate j gM ++ mBlk m (j + 1) ++ tailRegion MD i1 as' bs'
+        = List.replicate j gM ++ (a0 :: rest) from by rw [List.append_assoc, hsplit],
+    skipM j (gz :: K) a0 rest]
+  unfold Icfg
+  rw [hsplit, cf_cons]
+
+/-- **一次内层迭代**：状态 5 → 消费三项（`consume3`）→ 回程（`backIter`）→ 跳 `M` 阵（`skipM`）
+回到下一个状态 5。步数精确 `iterCost`。要求 `bs' ≠ []`（回程右带有头）。 -/
+theorem oneIter (m j : ℕ) (MD : List Γ) (i1 : ℕ) (as : List ℕ)
+    (t1 t2 t3 : ℕ) (bs' : List ℕ) (K : List Γ) (hMD : ND MD) (hj : j < m) (hb : bs' ≠ []) :
+    tblTM.run (iterCost m j MD i1 as t1 t2 t3)
+      (Icfg m j MD i1 as (t1 :: t2 :: t3 :: bs') K)
+      = Icfg m (j + 1) MD i1 (as ++ [t1, t2, t3]) bs' K := by
+  have hbridge : Icfg m j MD i1 as (t1 :: t2 :: t3 :: bs') K
+      = cf 5 (List.replicate j gM ++ gz :: K)
+          (go :: (midTail m j MD i1 ++ gH ::
+            (markG (encNatsG as) ++ encNatsG (t1 :: t2 :: t3 :: bs')))) := by
+    unfold Icfg tailRegion
+    rw [mBlk_midTail_eq m j MD i1
+      (markG (encNatsG as) ++ encNatsG (t1 :: t2 :: t3 :: bs')) hj]
+  unfold iterCost
+  rw [show ((midTail m j MD i1).length + 2
+          + ((markG (encNatsG as)).length + 1 + (t1 + 1 + (t2 + 1 + (t3 + 1)))))
+        + ((backPrefix (as ++ [t1, t2, t3]) m j MD i1).length + j + 3) + (j + 1)
+      = ((midTail m j MD i1).length + 2
+          + ((markG (encNatsG as)).length + 1 + (t1 + 1 + (t2 + 1 + (t3 + 1)))))
+        + (((backPrefix (as ++ [t1, t2, t3]) m j MD i1).length + j + 3) + (j + 1))
+      from by omega, TM.run_add,
+    hbridge,
+    consume3 m j MD i1 hMD as t1 t2 t3 bs' (List.replicate j gM ++ gz :: K)]
+  rcases j with _ | j'
+  · rw [show List.replicate 0 gM ++ gz :: K = gz :: K from by rw [List.replicate_zero, List.nil_append]]
+    rw [show (backPrefix (as ++ [t1, t2, t3]) m 0 MD i1).length + 0 + 3 + (0 + 1)
+          = ((backPrefix (as ++ [t1, t2, t3]) m 0 MD i1).length + 3) + 1 from by omega, TM.run_add,
+        backIter_j0 (as ++ [t1, t2, t3]) m MD i1 K bs' hb hMD]
+    exact finishIter m 0 MD i1 (as ++ [t1, t2, t3]) bs' K
+  · rw [show (backPrefix (as ++ [t1, t2, t3]) m (j' + 1) MD i1).length + (j' + 1) + 3 + ((j' + 1) + 1)
+          = (((backPrefix (as ++ [t1, t2, t3]) m (j' + 1) MD i1).length + 2) + ((j' + 1) + 1))
+            + ((j' + 1) + 1) from by omega, TM.run_add,
+        backIter_pos (as ++ [t1, t2, t3]) m (j' + 1) MD i1 K bs' (by omega) hb hMD]
+    exact finishIter m (j' + 1) MD i1 (as ++ [t1, t2, t3]) bs' K
+
 end TableDeck
 end PvsNP
