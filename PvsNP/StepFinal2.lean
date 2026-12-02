@@ -177,5 +177,59 @@ def leg_rew2 (v s' : ℕ) (hv : v < 2) :
   exact leg_rew2_std v s' [] (some V3Sym.hd) [] (ReadHeadV3TM.seen 1 v [] s' [])
     (by simp) (by simp) (by simp)
 
+
+/-! ## 3. `readS` 段：回首页把读头带回 `start`，读状态机 11 步 -/
+
+theorem c4_eq (v s' : ℕ) (hv : v < 2) :
+    c4 v s' (R0 v s') 7 1 = ReadStateV3TM.initCfg 1 [] v [] s' [] := by
+  have hrun : RewindV3TM.rewindV3TM.run 2
+      (⟨RewindV3TM.St.go, [] ++ some V3Sym.start :: [], some V3Sym.hd,
+        ReadHeadV3TM.seen 1 v [] s' []⟩ : Cfg RewindV3TM.St (Option V3Sym))
+      = ⟨RewindV3TM.St.done, ([] : List (Option V3Sym)), some V3Sym.start,
+          some V3Sym.hd :: ReadHeadV3TM.seen 1 v [] s' []⟩ :=
+    RewindV3TM.rewindV3_run [] (some V3Sym.hd) [] (ReadHeadV3TM.seen 1 v [] s' [])
+      (by simp) (by simp) (by simp)
+  change (⟨ReadStateV3TM.scanS 1,
+      (RewindV3TM.rewindV3TM.run 2 (c3 v s' (R0 v s') 7)).left,
+      (RewindV3TM.rewindV3TM.run 2 (c3 v s' (R0 v s') 7)).head,
+      (RewindV3TM.rewindV3TM.run 2 (c3 v s' (R0 v s') 7)).right⟩ :
+      Cfg (ReadStateV3TM.Q 1) (Option V3Sym)) = ReadStateV3TM.initCfg 1 [] v [] s' []
+  rw [c3_eq v s' hv]
+  rw [show rewCfg [] (some V3Sym.hd) [] (ReadHeadV3TM.seen 1 v [] s' [])
+      = (⟨RewindV3TM.St.go, [] ++ some V3Sym.start :: [], some V3Sym.hd,
+          ReadHeadV3TM.seen 1 v [] s' []⟩ : Cfg RewindV3TM.St (Option V3Sym)) from rfl]
+  rw [hrun]
+  simp [ReadStateV3TM.initCfg, ReadStateV3TM.zc, ReadStateV3TM.headOpt, TapeV3.encodeV3,
+    TapeV3.cells, TapeV3.cell_eq, TapeV3.bits, ReadHeadV3TM.seen]
+
+def leg_readS (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
+    Leg (stepV2 v s') Ph.readS (c4 v s' (R0 v s') 7 1) := by
+  rw [c4_eq v s' hv]
+  refine { m := 10, hne := ?_, hacc := ?_ }
+  · intro i hi
+    have hlen : (ReadStateV3TM.preVal 1 [] v [] s').length = 7 := by
+      simp [ReadStateV3TM.preVal, ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits,
+        TapeV3.cell_length]
+    have h := ReadNotHalted.readStateV3_not_halted_before 1 [] v [] s' [] i
+      (by rw [hlen, TapeV3.cell_length]; omega)
+    change ((ReadStateV3TM.readStateV3TM 1).run i
+        (ReadStateV3TM.initCfg 1 [] v [] s' [])).state
+        ≠ (ReadStateV3TM.readStateV3TM 1).accept ∧
+      ((ReadStateV3TM.readStateV3TM 1).run i
+        (ReadStateV3TM.initCfg 1 [] v [] s' [])).state
+        ≠ (ReadStateV3TM.readStateV3TM 1).reject
+    exact ⟨fun hacc => h (Or.inl hacc), fun hrej => h (Or.inr hrej)⟩
+  · have hlen : (ReadStateV3TM.preVal 1 [] v [] s').length = 7 := by
+      simp [ReadStateV3TM.preVal, ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits,
+        TapeV3.cell_length]
+    have h := StepBridges.readStateV3_run_cfg 1 [] v [] s' [] hs
+    rw [show (ReadStateV3TM.preVal 1 [] v [] s').length + 1
+        + (TapeV3.cell 1 s').length + 1 = 11 from by
+      simp [hlen, TapeV3.cell_length]] at h
+    change ((ReadStateV3TM.readStateV3TM 1).run 11
+        (ReadStateV3TM.initCfg 1 [] v [] s' [])).state
+      = (ReadStateV3TM.readStateV3TM 1).accept
+    exact congrArg Cfg.state h
+
 end StepFinal2
 end PvsNP
