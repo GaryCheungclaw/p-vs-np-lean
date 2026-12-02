@@ -135,7 +135,44 @@ theorem backIter_pos (as : List ℕ) (m j : ℕ) (MD : List Γ) (i1 : ℕ) (K : 
   rw [rep_cons_succ, show (j - 1) + 1 = j from Nat.sub_add_cancel hj,
     backPrefix_rev as m j MD i1 a R bs hX, List.append_assoc]
 
-/-! ## 3. 公理检查 -/
+/-! ## 3. 内层迭代 ----
+
+内层状态（第 `j` 个未消费位置）：左带 `M^j gz K`，右带 `mBlk j ++ tailRegion`。 -/
+def Icfg (m j : ℕ) (MD : List Γ) (i1 : ℕ) (as bs : List ℕ) (K : List Γ) : Cfg ℕ Γ :=
+  cf 5 (List.replicate j gM ++ gz :: K) (mBlk m j ++ tailRegion MD i1 as bs)
+
+/-- 状态 5 跳过 `j+1` 个 `M` 记号，落回 `m` 段首格（`M` 阵进左带）。 -/
+theorem skipM (j : ℕ) (H : List Γ) (a : Γ) (rest : List Γ) :
+    tblTM.run (j + 1) ⟨5, H, gM, List.replicate j gM ++ a :: rest⟩
+      = ⟨5, List.replicate (j + 1) gM ++ H, a, rest⟩ := by
+  induction j generalizing H with
+  | zero =>
+    simp only [List.replicate_zero, List.nil_append, Nat.zero_add]
+    rw [step1 5 (by decide) (by decide) H gM (a :: rest) 5 gM Dir.right d5_M]
+    rfl
+  | succ k ih =>
+    rw [List.replicate_succ, List.cons_append,
+      show (k + 1) + 1 = 1 + (k + 1) from by omega, TM.run_add,
+      step1 5 (by decide) (by decide) H gM (gM :: (List.replicate k gM ++ a :: rest)) 5 gM
+        Dir.right d5_M,
+      show tblTM.move 5 H gM (gM :: (List.replicate k gM ++ a :: rest)) Dir.right
+        = ⟨5, gM :: H, gM, List.replicate k gM ++ a :: rest⟩ from rfl,
+      ih (gM :: H)]
+    rw [rep_cons_succ, show (k + 1) + 1 = 1 + (k + 1) from by omega]
+
+/-- `m` 块 + `MD` + `i1` 前缀与 `consume3` 输入右带一致（`j < m`）。 -/
+theorem mBlk_midTail_eq (m j : ℕ) (MD : List Γ) (i1 : ℕ) (R : List Γ) (hj : j < m) :
+    mBlk m j ++ (MD ++ List.replicate i1 go ++ gH :: R)
+      = go :: (midTail m j MD i1 ++ gH :: R) := by
+  have hrep : List.replicate (m - j) go = go :: List.replicate (m - j - 1) go := by
+    have h : m - j = (m - j - 1) + 1 := by omega
+    conv_lhs => rw [h]
+    rw [List.replicate_succ]
+  unfold mBlk midTail
+  rw [hrep]
+  simp only [List.append_assoc, List.cons_append, List.nil_append]
+
+/-! ## 4. 公理检查 -/
 
 #print axioms backList_eq_backPrefix
 #print axioms backPrefix_rev
