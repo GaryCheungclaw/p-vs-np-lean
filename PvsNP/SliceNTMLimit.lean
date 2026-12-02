@@ -106,6 +106,16 @@ def fullSlice (q : ℕ[X]) (n : ℕ) : SliceNTM q n where
 theorem fullSlice_dAccepts (q : ℕ[X]) (n : ℕ) (y : List Bool) :
     (fullSlice q n).dAccepts y ↔ y.length = q.eval n := Iff.rfl
 
+/-- **两部分合起来的界限**：一个 `SliceNTM` 的「判决」是恒真的长度函数，
+    而它真正的语义内容全部压在 `link` 上（`link` 又强制 `dAccepts` 非空）。 -/
+theorem sliceNTM_boundary_summary (q : ℕ[X]) (n : ℕ) (S : SliceNTM q n) :
+    (∀ x : List Bool, S.NAccepts x (q.eval n + 1)) ∧
+      (∀ x : List Bool, ∃ y : List Bool, y.length = q.eval n ∧ S.dAccepts y) ∧
+      (∀ x x' : List Bool, x.length = x'.length → ∀ t : ℕ, S.NAccepts x t ↔ S.NAccepts x' t) :=
+  ⟨sliceNTM_NAccepts_unconditional q n S,
+   link_of_any_accept q n S,
+   fun _ _ h t => sliceNTM_accepts_indep_of_content q n S _ _ h t⟩
+
 /-! ## §4 · 具体钉住 -/
 
 -- 同长不同内容：判决一致。
@@ -120,6 +130,20 @@ example (b b' : Bool) : (guessTM 3).NAccepts [b] 4 ↔ (guessTM 3).NAccepts [b']
 example (q : ℕ[X]) (n : ℕ) (S : SliceNTM q n) : S.NAccepts [true] (q.eval n + 1) :=
   sliceNTM_NAccepts_unconditional q n S _
 
+-- 但**不是**恒接受机：`N = 3` 时 3 步不够，换什么内容都一样。
+example (b b' : Bool) : ¬ (guessTM 3).NAccepts [b] 3 ∧ ¬ (guessTM 3).NAccepts [b', b'] 3 := by
+  constructor <;> intro h <;> have := (guessTM_accepts_iff (N := 3) _ 3).1 h <;> omega
+
+-- `fullSlice` 可居住，且 `dAccepts` 就是「长度对」。
+example : (fullSlice 3 2).dAccepts [true, false, true] := by
+  rw [fullSlice_dAccepts]; simp
+example : ¬ (fullSlice 3 2).dAccepts [true] := by
+  rw [fullSlice_dAccepts]; simp
+
+-- 全假 `dAccepts` ⇒ 不存在 `SliceNTM`（`link` 装不出来）。
+example (q : ℕ[X]) (n : ℕ) : ¬ ∃ S : SliceNTM q n, S.dAccepts = fun _ => False :=
+  no_sliceNTM_of_empty q n (fun _ => False) (fun _ _ h => h)
+
 /-! ## §5 · 公理自证 -/
 
 #print axioms guess_accepts_indep_of_content
@@ -130,5 +154,6 @@ example (q : ℕ[X]) (n : ℕ) (S : SliceNTM q n) : S.NAccepts [true] (q.eval n 
 #print axioms link_of_any_accept
 #print axioms link_inconsistent_of_empty
 #print axioms no_sliceNTM_of_empty
+#print axioms sliceNTM_boundary_summary
 
 end PvsNP
