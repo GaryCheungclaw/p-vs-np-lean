@@ -193,6 +193,63 @@ theorem seg3_flat (k nq na nq' na' nd s : ℕ) :
               :: (cellm k s ++ [some V3Sym.endSt]))))) := by
   simp [flat, c3, segLeft, cellm_eq_blk, List.reverse_append, List.append_assoc]
 
+/-! ## 4. 段 4：走回 `start`（`left` 清空） -/
+
+/-- 段 4 出口配置：`left = []`、头 `start`，右带 = 目标带面（除状态外即 `emitFrame`）。 -/
+def c4 (k nq na nq' na' nd s : ℕ) : Cfg (PvsNP.Read3Fixed.QF k) Γ :=
+  ⟨(c0 k nq na nq' na' nd).state, [], some V3Sym.start,
+    cellm k na ++ cellm k nq' ++ cellm k na'
+      ++ (some V3Sym.hd
+        :: (cellm k nd ++ (some V3Sym.endCfg
+          :: (cellm k s ++ [some V3Sym.endSt]))))⟩
+
+/-- **段 4（走）**：左走整段左带 ⇒ `left = []`、头落首格 `start`。 -/
+theorem seg4_walk (k nq na nq' na' nd s : ℕ) :
+    (E k).walkLeft ((c3 k nq na nq' na' nd s).left.length)
+        (c3 k nq na nq' na' nd s) = c4 k nq na nq' na' nd s := by
+  obtain ⟨hs, hleft, hrest⟩ :=
+    (E k).walkLeft_spec ((c3 k nq na nq' na' nd s).left.length)
+      (c3 k nq na nq' na' nd s) (Nat.le_refl _)
+  cases hw : (E k).walkLeft ((c3 k nq na nq' na' nd s).left.length)
+      (c3 k nq na nq' na' nd s) with
+  | mk q l g r =>
+    rw [hw] at hs hleft hrest
+    rw [List.take_length] at hrest
+    subst hs
+    have h1 : ((c3 k nq na nq' na' nd s).left).reverse
+          ++ (c3 k nq na nq' na' nd s).head :: (c3 k nq na nq' na' nd s).right
+        = some V3Sym.start
+          :: (cellm k na ++ cellm k nq' ++ cellm k na'
+            ++ (some V3Sym.hd
+              :: (cellm k nd ++ (some V3Sym.endCfg
+                :: (cellm k s ++ [some V3Sym.endSt]))))) := by
+      simp [c3, segLeft, cellm_eq_blk, List.reverse_append, List.append_assoc]
+    have hg : g :: r = some V3Sym.start
+          :: (cellm k na ++ cellm k nq' ++ cellm k na'
+            ++ (some V3Sym.hd
+              :: (cellm k nd ++ (some V3Sym.endCfg
+                :: (cellm k s ++ [some V3Sym.endSt]))))) :=
+      hrest.trans h1
+    obtain ⟨hg1, hr2⟩ := List.cons.inj hg
+    have hl : l = List.drop (c3 k nq na nq' na' nd s).left.length
+        (c3 k nq na nq' na' nd s).left := hleft
+    rw [hg1, hr2, hl]
+    simp [c4, List.drop_length, List.append_assoc, c3]
+
+/-- **段 4（汇）**：`c4` 的带面逐字等于写机入口帧 `emitFrame`（状态差一步 `accQf`）。 -/
+theorem seg4_flat_eq_emitFrame (k nq na nq' na' nd s : ℕ) :
+    flat (c4 k nq na nq' na' nd s)
+      = flat (emitFrame k [na', nq', na] nd [] s []) := by
+  rw [emitFrame_flat]
+  simp [flat, c4, cells3_map, posthd_nil, List.append_assoc]
+
+#print axioms seg1_walk
+#print axioms seg1_flat
+#print axioms seg2_walk
+#print axioms seg2_flat
+#print axioms seg3_flat
+#print axioms seg4_walk
+#print axioms seg4_flat_eq_emitFrame
 
 end Read3Emit
 end PvsNP
