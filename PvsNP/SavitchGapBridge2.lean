@@ -55,10 +55,6 @@ theorem cfg_count_realTM11 (S : ℕ) :
     Fintype.card {c : Cfg (Fin 100) Alph // c.space ≤ S} ≤ configCount 100 5 S :=
   card_cfg_le (k := 100) (m := 5) (S := S)
 
-/-- 数值自检：`configCount 100 5 S = 100*(S+1)*6^S+1`。 -/
-theorem configCount_realTM11_eq (S : ℕ) :
-    configCount 100 5 S = 100 * (S + 1) * 6 ^ S + 1 := rfl
-
 /-! ## §2 鸽笼 → 步数界（`realTM11` 专用，不设新假设） -/
 
 /-- 通用「已停就一直停」（对任意构型，不只 `init`）。 -/
@@ -106,8 +102,7 @@ theorem spaceBudget_eq_doublingSpace (n : ℕ) :
 /-- 闭式：`configCount 100 5 (spaceBudget n) = 100*(spaceBudget n+1)*6^(spaceBudget n)+1`。 -/
 theorem configCount_spaceBudget (n : ℕ) :
     configCount 100 5 (spaceBudget n)
-      = 100 * (spaceBudget n + 1) * 6 ^ spaceBudget n + 1 :=
-  configCount_realTM11_eq (spaceBudget n)
+      = 100 * (spaceBudget n + 1) * 6 ^ spaceBudget n + 1 := rfl
 
 /-- **唯一验收（闭式步数界，从真 δ 的 `Fin 100`/`Fin 5` 推）**：
     `realTM11` 在 `spaceBudget n` 格内跑，则
@@ -127,8 +122,19 @@ theorem realTM11_step_bound_closed (n : ℕ) (c0 : Cfg (Fin 100) Alph)
     exact ⟨t', by simpa only [configCount_spaceBudget] using ht'le, hhalt', heq⟩
   · exact no_halt_beyond_budget_realTM11 c0 hspace h t
 
-/-- 与 `W` 的显式账：`spaceBudget n = W n * (3 W n + 1)`（`rfl` 级）。 -/
-theorem spaceBudget_unfold (n : ℕ) : spaceBudget n = W n * (3 * W n + 1) := rfl
+/-- **步数界够用（接到判定语义）**：空间 `S` 内跑且某步接受 ⇒ 按
+    `configCount 100 5 S` 步预算判定的 `acceptsInSpaceBound` 返回真（预算不缺步）。 -/
+theorem acceptsInSpaceBound_realTM11 {S : ℕ} (x : List Bool) {t : ℕ}
+    (hspace : ∀ i, i ≤ configCount 100 5 S →
+      (realTM11.run i (realTM11.init x)).space ≤ S)
+    (hacc : (realTM11.run t (realTM11.init x)).state = realTM11.accept) :
+    realTM11.acceptsInSpaceBound x S (configCount 100 5 S) = true :=
+  acceptsInSpaceBound_true_of_halts realTM11 x hspace hacc
+
+/-- `acceptsInSpace` 的定义逐字：步数上限就是 `configCount 100 5 S`（`rfl` 级）。 -/
+theorem acceptsInSpace_realTM11_eq (x : List Bool) (S : ℕ) :
+    acceptsInSpace realTM11 x S
+      = realTM11.acceptsInSpaceBound x S (configCount 100 5 S) := rfl
 
 /-! ## §4 空间界接 `SliceGapFor` 的形态 -/
 
@@ -190,10 +196,6 @@ theorem no_unconditional_graph_input_link :
   intro h
   have h5 := h 5 []
   simp at h5
-
-/-- 判定（写死）：换算式**只能**以外部假设的形式进入——
-    `n ≤ |x|`（或 `n ≤ |x|^c`，此时指数换成相应的常数）。库内不提供。 -/
-def graphInputLink : Prop := ∀ x : List Bool, True
 
 /-! ## §6 三项口径表（可机检） -/
 
@@ -264,6 +266,7 @@ theorem graphInputLinkRequirement_fails :
 #print axioms spaceBudget_eq_doublingSpace
 #print axioms configCount_spaceBudget
 #print axioms realTM11_step_bound_closed
+#print axioms acceptsInSpaceBound_realTM11
 #print axioms savitch_space_in_W
 #print axioms four_W_sq_le
 #print axioms space_shape_slice
