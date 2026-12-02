@@ -231,5 +231,52 @@ def leg_readS (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
       = (ReadStateV3TM.readStateV3TM 1).accept
     exact congrArg Cfg.state h
 
+
+/-! ## 4. `rew3` 段：读状态机终局左带（`sep`、值位、`hd`）→ 回首页 -/
+
+theorem c5_eq (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
+    c5 v s' (R0 v s') 7 1 10
+      = rewCfg (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b))
+            ++ [some V3Sym.hd]))
+          (some V3Sym.endCfg) []
+          ((TapeV3.bits 1 s').map (fun b => some (V3Sym.b b)) ++
+            (some V3Sym.sep :: (some V3Sym.endSt :: []))) := by
+  have hrun := StepBridges.readStateV3_run_cfg 1 [] v [] s' [] hs
+  rw [show (ReadStateV3TM.preVal 1 [] v [] s').length + 1
+      + (TapeV3.cell 1 s').length + 1 = 11 from by
+    simp [ReadStateV3TM.preVal, ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits,
+      TapeV3.cell_length]] at hrun
+  change (⟨RewindV3TM.St.go,
+      ((ReadStateV3TM.readStateV3TM 1).run 11 (c4 v s' (R0 v s') 7 1)).left,
+      ((ReadStateV3TM.readStateV3TM 1).run 11 (c4 v s' (R0 v s') 7 1)).head,
+      ((ReadStateV3TM.readStateV3TM 1).run 11 (c4 v s' (R0 v s') 7 1)).right⟩ :
+      Cfg RewindV3TM.St (Option V3Sym))
+    = rewCfg (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b))
+            ++ [some V3Sym.hd]))
+        (some V3Sym.endCfg) []
+        ((TapeV3.bits 1 s').map (fun b => some (V3Sym.b b)) ++
+          (some V3Sym.sep :: (some V3Sym.endSt :: [])))
+  rw [c4_eq v s' hv]
+  rw [hrun]
+  simp [rewCfg, ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits]
+
+def leg_rew3 (v s' : ℕ) (hv : v < 2) (hs : s' < 2) :
+    Leg (stepV2 v s') Ph.rew3 (c5 v s' (R0 v s') 7 1 10) := by
+  rw [c5_eq v s' hv hs]
+  exact leg_rew3_std v s'
+    (some V3Sym.sep :: ((TapeV3.bits 1 v).map (fun b => some (V3Sym.b b)) ++ [some V3Sym.hd]))
+    (some V3Sym.endCfg) []
+    ((TapeV3.bits 1 s').map (fun b => some (V3Sym.b b)) ++
+      (some V3Sym.sep :: (some V3Sym.endSt :: [])))
+    (by
+      intro x hx
+      simp only [List.mem_cons, List.mem_append, List.mem_map] at hx
+      rcases hx with rfl | ⟨b, -, rfl⟩ | rfl | hnil
+      · exact ⟨(by intro hh; cases hh), (by simp)⟩
+      · exact ⟨(by intro hh; cases hh), (by simp)⟩
+      · exact ⟨(by intro hh; cases hh), (by simp)⟩
+      · simp at hnil)
+    (by intro hh; cases hh) (by simp)
+
 end StepFinal2
 end PvsNP
