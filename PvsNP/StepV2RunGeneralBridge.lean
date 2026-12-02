@@ -79,13 +79,103 @@ theorem c3g_eq (k : ℕ) (hk : 0 < k) (v s' : ℕ) (hv : v < 2 ^ k) :
     rw [c2g_eq k v s']
     exact congrArg Cfg.right h
 
-/-! ## 4. 公理表 -/
+
+/-! ## 4. `c4g_eq`：`rew2` 终局 = 读状态机 `initCfg` -/
+
+theorem seen_nil (k v s' : ℕ) :
+    some V3Sym.hd :: ReadHeadV3TM.seen k v [] s' [] = R0 k v s' := by
+  simp [ReadHeadV3TM.seen, R0, LegGeneral.R0, TapeV3.encodeV3, TapeV3.cells,
+    TapeV3.cell, TapeV3.blk, TapeV3.bits, List.map_append, List.append_assoc,
+    Function.comp_def]
+
+theorem c4g_eq (k : ℕ) (hk : 0 < k) (v s' : ℕ) (hv : v < 2 ^ k) :
+    c4g k v s' (2 * k + 5) 1
+      = ReadStateV3TM.initCfg k [] v [] s' [] := by
+  have hrun : RewindV3TM.rewindV3TM.run (1 + 1)
+      (⟨RewindV3TM.St.go, ([] : List (Option V3Sym)) ++ some V3Sym.start :: [],
+        some V3Sym.hd, ReadHeadV3TM.seen k v [] s' []⟩ :
+        Cfg RewindV3TM.St (Option V3Sym))
+      = ⟨RewindV3TM.St.done, [], some V3Sym.start,
+          some V3Sym.hd :: ReadHeadV3TM.seen k v [] s' []⟩ := by
+    have h := RewindV3TM.rewindV3_run [] (some V3Sym.hd) []
+      (ReadHeadV3TM.seen k v [] s' []) (by simp) (by simp) (by simp)
+    simpa using h
+  refine StepFinal2.cfg_ext rfl ?_ ?_ ?_
+  · unfold c4g nextCfg StepTMV2General.stepV2
+    dsimp only [StepTMV2General.Mph, Ph.next]
+    rw [c3g_eq k hk v s' hv]
+    rw [show StepFinal2.rewCfg [] (some V3Sym.hd) []
+          (ReadHeadV3TM.seen k v [] s' [])
+        = (⟨RewindV3TM.St.go, [] ++ some V3Sym.start :: [], some V3Sym.hd,
+            ReadHeadV3TM.seen k v [] s' []⟩ :
+            Cfg RewindV3TM.St (Option V3Sym)) from rfl]
+    exact (congrArg Cfg.left hrun).trans (LegGeneral.init_left k v s').symm
+  · unfold c4g nextCfg StepTMV2General.stepV2
+    dsimp only [StepTMV2General.Mph, Ph.next]
+    rw [c3g_eq k hk v s' hv]
+    rw [show StepFinal2.rewCfg [] (some V3Sym.hd) []
+          (ReadHeadV3TM.seen k v [] s' [])
+        = (⟨RewindV3TM.St.go, [] ++ some V3Sym.start :: [], some V3Sym.hd,
+            ReadHeadV3TM.seen k v [] s' []⟩ :
+            Cfg RewindV3TM.St (Option V3Sym)) from rfl]
+    exact (congrArg Cfg.head hrun).trans (LegGeneral.init_head k v s').symm
+  · unfold c4g nextCfg StepTMV2General.stepV2
+    dsimp only [StepTMV2General.Mph, Ph.next]
+    rw [c3g_eq k hk v s' hv]
+    rw [show StepFinal2.rewCfg [] (some V3Sym.hd) []
+          (ReadHeadV3TM.seen k v [] s' [])
+        = (⟨RewindV3TM.St.go, [] ++ some V3Sym.start :: [], some V3Sym.hd,
+            ReadHeadV3TM.seen k v [] s' []⟩ :
+            Cfg RewindV3TM.St (Option V3Sym)) from rfl]
+    exact ((congrArg Cfg.right hrun).trans (seen_nil k v s')).trans
+      (LegGeneral.init_right k v s').symm
+
+
+/-! ## 5. `c5g_eq`：`readS` 终局 = `rew3` 入口 -/
+
+theorem c5g_eq (k : ℕ) (hk : 0 < k) (v s' : ℕ) (hv : v < 2 ^ k)
+    (_hs : s' < 2 ^ k) :
+    c5g k v s' (2 * k + 5) 1 (3 * k + 7)
+      = StepFinal2.rewCfg (some V3Sym.sep ::
+            ((TapeV3.bits k v).reverse.map (fun b => some (V3Sym.b b))
+              ++ [some V3Sym.hd]))
+          (some V3Sym.endCfg) []
+          ((TapeV3.bits k s').map (fun b => some (V3Sym.b b)) ++
+            (some V3Sym.sep :: (some V3Sym.endSt :: []))) := by
+  have hs := _hs
+  have hrun := StepBridges.readStateV3_run_cfg k [] v [] s' [] hs
+  have hlen : (ReadStateV3TM.preVal k [] v [] s').length + 1
+      + (TapeV3.cell k s').length + 1 = 3 * k + 7 + 1 := by
+    simp [ReadStateV3TM.preVal, ReadStateV3TM.preList, TapeV3.cells,
+      TapeV3.bits, TapeV3.cell_length]
+    omega
+  rw [hlen] at hrun
+  refine StepFinal2.cfg_ext rfl ?_ ?_ ?_
+  · unfold c5g nextCfg StepTMV2General.stepV2
+    dsimp only [StepTMV2General.Mph, Ph.next]
+    rw [c4g_eq k hk v s' hv]
+    exact (congrArg Cfg.left hrun).trans (by
+      simp [ReadStateV3TM.preList, TapeV3.cells, TapeV3.bits,
+        List.append_assoc, StepFinal2.rewCfg])
+  · unfold c5g nextCfg StepTMV2General.stepV2
+    dsimp only [StepTMV2General.Mph, Ph.next]
+    rw [c4g_eq k hk v s' hv]
+    exact (congrArg Cfg.head hrun).trans (by simp [StepFinal2.rewCfg])
+  · unfold c5g nextCfg StepTMV2General.stepV2
+    dsimp only [StepTMV2General.Mph, Ph.next]
+    rw [c4g_eq k hk v s' hv]
+    exact (congrArg Cfg.right hrun).trans (by simp [StepFinal2.rewCfg])
+
+/-! ## 6. 公理表 -/
 
 #print axioms junk_length
 #print axioms seen_length
 #print axioms wsLeft_len
 #print axioms c2g_eq
 #print axioms c3g_eq
+#print axioms seen_nil
+#print axioms c4g_eq
+#print axioms c5g_eq
 
 end StepV2RunGeneralBridge
 end PvsNP
