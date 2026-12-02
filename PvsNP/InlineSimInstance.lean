@@ -5,10 +5,24 @@ import PvsNP.CollapseCodeQuerySim
 /-!
 # L2 · 机器链收口：`InlineSimSpec` 实例（新文件，不动已存在文件）
 
-本文件按 `CARD_L2_机器链收口.md` 推进：
+按 `CARD_L2_机器链收口.md` 推进。**已交**：
 
-* §1 `tabOK` / `WF` 的逐项界（把 `InlineCertCompiler.tabOK` 的 `Bool` 判定翻成 `Prop` 界）；
-* §2 `tblTM_spec`（`TableDeckTM.tblTM` 的接受 ⟺ 表恰 `3*k*m` 项）。
+* §1 `tabOK` / `WF` 逐项界：`chunk3_length`、`tabOK_true`、`tabOK_of_forall`、
+  `WF_chunk3_length`、`WF_chunk3_bounds`、`WF_tabAt_bounds`（把 `Bool` 判定翻成 `Prop` 界）；
+* §2 布局词表：`mid6`/`deckTape`/`startCfg`/`kBlk`/`mBlk`/`tailRegion`/`C3cfg`/`Scfg`
+  + `ND`/`AllNe` 工具；
+* §2.2 起始相 `start_phase`：起始配置 → 状态 3 干净布局（步数 `|V|+3`，精确）；
+* §2.3 **`consume3`**：状态 5 第 `j` 个未消费 `o` → 状态 11，**恰好**消费三项
+  `1^t1 0 1^t2 0 1^t3 0`，步数精确 `(|midTail|+2)+(|P|+1)+Σ(tᵢ+1)`，
+  左带只经 `gM :: L` 依赖输入左带 `L`（这是内层迭代的合成接缝）。
+
+**未交（诚实清单）**：`backIter`（11/12 回程 → 状态 5；注意 `j=0` 走 `12` 的
+`d12_x` 分支、`j≥1` 走 `walk12`，步数不同，故须两分支）、`innerRun`（对 `j` 归纳）、
+`outerRun`（每轮末 `13/14` 重装 `m` 段 + `walk3/walk4` 回外层）、`finish`（`15/16/17/18`
+还原）、`tblTM_spec` 两侧语义、步数界，以及 `InlineSimSpec` 实例本身。
+
+`InlineSimSpec` 实例本体仍被 `InlineCertCompiler.lean` §6-2 记录的真通用机缺口挡住
+（`TM (Fin k) (Fin m)` 的一致版 `stepHTM` 未形式化），本文件不冒充。
 
 判据：零 `sorry` / 零 `admit` / 零新 `axiom`；公理 ⊆ `{propext, Classical.choice, Quot.sound}`。
 -/
