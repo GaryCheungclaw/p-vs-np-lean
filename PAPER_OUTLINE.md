@@ -21,7 +21,7 @@
 - ❌「去掉了 `UpspaceSliceGap` / 消除了相对化屏障」——前提仍在；`RelativizationBarrier.collapse` 的箭头左边就是它。
 - ❌「自然证明屏障已证」——只对一个具体属性 `Fast` 证了「不够 large」，不是「不存在任何自然证明」。
 - ❌「代数化屏障已证」——是条件式，前提「存在代数坍缩世界」本库零结果。
-- ❌「任意配置的写回已证」——只有 `BandOK` + 圈末检查点版本（`suffices_any_c`）；纯带面读数版本已被反例否掉（`band_only_impossible`，`BandAnyC:271`）。
+- ❌「任意配置的写回已证」——只有 `BandOK` + 圈末检查点版本（`suffices_any_c`）；纯带面读数版本已被反例否掉（`band_only_impossible`，`BandAnyC:298`）。
 
 口径的机器对应物：`RelativizationPackage.main_scope`（`PvsNP/RelativizationPackage.lean:59`）。
 
@@ -98,7 +98,7 @@
 |---|---|---|
 | `algebrization_barrier_of_alg_collapse_world`（∃ 代数坍缩世界 ⇒ 不可代数化） | `PvsNP/AlgBarrierConditional.lean:160` | 带前提 |
 | `no_alg_collapse_of_algebrizing (hAlg : Algebrizing sepStatement)`（逆否） | `PvsNP/AlgBarrierConditional.lean:182` | 带前提 |
-| `barrier_algebrization` | `PvsNP/BarrierSummary.lean`（§5 段） | 带前提 |
+| `barrier_algebrization` | `PvsNP/BarrierSummary.lean:114` | 带前提 |
 
 ### §8 Savitch 机器链（工程层：块 / 圈 / 带面 / 位宽）
 | 引用 | 位置 | 状态 |
@@ -128,12 +128,12 @@
 | `band_ok_suffices (w) (18 ≤ w ≤ 22)` | `PvsNP/BandSuffices.lean:120` | 带前提 |
 | `causal_chain`（前提→回扫 11→相位→整圈） | `PvsNP/BandSuffices.lean:159` | 已证 |
 | `band_not_ok_breaks (c) (h : ¬ BandOK c)` | `PvsNP/BandSuffices.lean:172` | 带前提 |
-| **`bandOK_cfW_any (w) (h : 18 ≤ w)`**（L15t：带长 ≥18 任意长） | `PvsNP/BandAnyC.lean:184` | 带前提 |
-| **`suffices_any_c (c) (hok : BandOK c)`**（L15t：任意 `c` + 圈末检查点） | `PvsNP/BandAnyC.lean:200` | 带前提 `BandOK` |
-| `lap_end_proj` | `PvsNP/BandAnyC.lean:211` | 已证 |
-| **`suffices_any_c_false`**（L15t：朴素「任意 c」版本是假的） | `PvsNP/BandAnyC.lean:246` | 已证 |
-| **`band_only_impossible`**（L15t：只靠带面读数定相位不可能；`twin` 反例） | `PvsNP/BandAnyC.lean:271` | 已证 |
-| `R24b_iff_R24p`（二元投影 ⇔ 相位关系） | `PvsNP/BandAnyC.lean:113` | 已证 |
+| **`bandOK_cfW_any (w) (h : 18 ≤ w)`**（L15t：带长 ≥18 任意长） | `PvsNP/BandAnyC.lean:211` | 带前提 |
+| **`suffices_any_c (c) (hok : BandOK c)`**（L15t：任意 `c` + 圈末检查点） | `PvsNP/BandAnyC.lean:227` | 带前提 `BandOK` |
+| `lap_end_proj` | `PvsNP/BandAnyC.lean:238` | 已证 |
+| **`suffices_any_c_false`**（L15t：朴素「任意 c」版本是假的） | `PvsNP/BandAnyC.lean:273` | 已证 |
+| **`band_only_impossible`**（L15t：只靠带面读数定相位不可能；`twin` 反例） | `PvsNP/BandAnyC.lean:298` | 已证 |
+| `R24b_iff_R24p`（二元投影 ⇔ 相位关系） | `PvsNP/BandAnyC.lean:114` | 已证 |
 | **`savitch_capstone (w k) (hw) (h4 : w = 4) (hk : k+1 < 2^w - 1) (hband : BandOK (C k))`** | `PvsNP/SavitchCapstone.lean:123` | 带 3 前提 |
 | `no_overflow (w k) (hk : k < 2^w)` | `PvsNP/SavitchCapstone.lean:138` | 带前提 |
 | `prefixCost_le (w m) : prefixCost w m ≤ m * (2*w + 12)` | `PvsNP/SavitchCapstone.lean:143` | 已证 |
@@ -222,9 +222,9 @@
   ══════════════════ 工程层 / 语义层（支撑 §8 §9，非主链）══════════════════
   Savitch: reset_spec → total_general → savitch_capstone → capstone_k_le_14
            block_capacity → counts_iff_le_max → w_bits_limit → wrap_at_cap (BlockWrap:58)
-           band_ok_main → band_ok_implies_rewind11 → bandOK_cfW_any (BandAnyC:184)
+           band_ok_main → band_ok_implies_rewind11 → bandOK_cfW_any (BandAnyC:211)
                         → band_ok_lap_holds_param → band_ok_suffices
-           twin 反例 → band_only_impossible (BandAnyC:271)  ✗ 纯带面版不通
+           twin 反例 → band_only_impossible (BandAnyC:298)  ✗ 纯带面版不通
   DAG:     cellDagGen_value → nine_gates_only_one_rule → four_input_needs_more
            → anyRuleDag_ok → sizeBound_four=106 → fullDagGen_size → fullDagGen_wellformed
            → gen_row_general → size_poly/desc_poly/eval_poly → polySpaceTimeDag
@@ -247,10 +247,10 @@
 | P5 | `∃ 代数坍缩世界` | `PvsNP/AlgBarrierConditional.lean:160` 假设位 | 条件式主定理一端 | 本库零结果证明其存在；去掉后屏障三只剩逆否形状 |
 | P6 | `k + 1 < 15`（= `k < 2^4 - 1`） | `PvsNP/SavitchLedgerGeneral.lean:620` 等 | 4 位块最多表示 `0..15`；第 15 圈进位冲出第 4 位 | 去掉后 `total_general`/`savitch_capstone` 在 `k=15` 失效：块绕回 `0`，`C 16 = C 0`（`:103`） |
 | P7 | `BandOK c`（带面 ≥ 11 格非空白） | `PvsNP/BandPrecondition.lean:63` | 写回靠「回扫撞空白」停；11 格非空白才走满 11 步，时间才对齐 | 去掉后回扫只走 1 步（5 格玩具），相位错开，整圈不保持（`band_not_ok_breaks`） |
-| P8 | `18 ≤ w ≤ 22`（L15q）→ `18 ≤ w`（L15t） | `PvsNP/BandSuffices.lean:112` / `BandAnyC.lean:184` | 充分性 Originally 只在 5 个带长 `decide`；L15t 已推到任意 `w ≥ 18`（结构层+圈末投影） | 去掉下界 `18` 就退回「带面 < 11」的反例域 |
+| P8 | `18 ≤ w ≤ 22`（L15q）→ `18 ≤ w`（L15t） | `PvsNP/BandSuffices.lean:112` / `BandAnyC.lean:211` | 充分性 Originally 只在 5 个带长 `decide`；L15t 已推到任意 `w ≥ 18`（结构层+圈末投影） | 去掉下界 `18` 就退回「带面 < 11」的反例域 |
 | P9 | `w = 4` | `PvsNP/SavitchCapstone.lean:123` 的 `h4` | 整机运行定理只在 4 位块上建立 | 去掉后 `savitch_capstone` 对一般 `w` 无陈述；一般 `w` 只有算术层 `width_scales` |
 | P10 | `BitTM.δ_selector`（9 门只能算一个 δ） | `PvsNP/CellDagFamily.lean:61` + `GateCountBound:39` | 9 门表把 `δ` 钉死成 `if halt then c else if heq then ¬c else c` | 去掉后 9 门/格会被误读成一般结论；A39 已机检 `four_input_needs_more`（9 门覆盖 256/65536） |
-| P11 | 圈末检查点（`BandAnyC` 的 `suffices_any_c` 额外条件） | `PvsNP/BandAnyC.lean:200` | 任意 `c` 的写回只在「落在圈末检查点」时成立 | 去掉后就是 `suffices_any_c_false`（`:246`）：带同一带面的 `cBad` 跑完 34 步不在检查点 |
+| P11 | 圈末检查点（`BandAnyC` 的 `suffices_any_c` 额外条件） | `PvsNP/BandAnyC.lean:227` | 任意 `c` 的写回只在「落在圈末检查点」时成立 | 去掉后就是 `suffices_any_c_false`（`:272`）：带同一带面的 `cBad` 跑完 34 步不在检查点 |
 
 ---
 
@@ -258,11 +258,11 @@
 
 ### 缺口 1 · 任意配置 `c` 的写回 → **已二元化，弱版被证伪**
 - **已做（L15t，`PvsNP/BandAnyC.lean`）**：
-  - `suffices_any_c (c) (hok : BandOK c)`（`:200`）——任意 `c`、任意带长、偏移 10 之后任意内容，**只要落在圈末检查点**，写回就成立；
-  - `bandOK_cfW_any (w) (18 ≤ w)`（`:184`）——把带长从 L15q 的 `18..22` 推到**任意 `≥ 18`**；
+  - `suffices_any_c (c) (hok : BandOK c)`（`:226`）——任意 `c`、任意带长、偏移 10 之后任意内容，**只要落在圈末检查点**，写回就成立；
+  - `bandOK_cfW_any (w) (18 ≤ w)`（`:210`）——把带长从 L15q 的 `18..22` 推到**任意 `≥ 18`**；
   - `R24b_iff_R24p`（`:113`）——把相位关系降到二元投影，这是「任意 c」能做成的关键重述。
-- **已证伪**：`suffices_any_c_false`（`:246`）——朴素「任意 `c` 只要 `BandOK` 就写回」是**假**的；
-  `band_only_impossible`（`:271`）——**只靠带面读数决定相位不可能**，反例 `twin`（`twin_band:258` 与 `cLap` 带面逐字相同，但 `twin_phase:261` 相位 = `.scan`、code = 2003）。
+- **已证伪**：`suffices_any_c_false`（`:272`）——朴素「任意 `c` 只要 `BandOK` 就写回」是**假**的；
+  `band_only_impossible`（`:297`）——**只靠带面读数决定相位不可能**，反例 `twin`（`twin_band:285` 与 `cLap` 带面逐字相同，但 `twin_phase:288` 相位 = `.scan`、code = 2003）。
 - **结论口径**：论文写「任意带长 ≥ 18、圈末检查点版本已证；纯带面版本有反例」。**不能**写「任意配置已证」。
 
 ### 缺口 2 · 任意带长的「读集」上界
