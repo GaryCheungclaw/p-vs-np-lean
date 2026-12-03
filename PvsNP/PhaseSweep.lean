@@ -24,16 +24,24 @@ import PvsNP.StepFinLap
 | `run_R` | 右扫腿：`run (cells.length+1)` 把 `cells` 反灌进左带，停在新写空白上 |
 | `run_L` | 左扫腿（数据区）：逐格 `sw σ`，停在 `sep` 上 |
 | `run_L2` | 左扫腿（计数器剩余高位，借位已清）：逐格写回，停在 `hm` 上并转向相位 0 |
-| `run_B` | 借位扫：`run (ctr.length+1)` —— 减一；借位活着 ⇒ 状态 3（下溢停机），否则状态 0 |
+| `run_B_turn` / `run_B_halt` | 借位扫：`run (ctr.length+1)` —— 减一；借位清空 ⇒ 相位 0（`_turn`），借位仍在 ⇒ 相位 3（`_halt`，下溢停机） |
 | `valLE_decr` | 数值账：`valLE (decr ctr) = valLE ctr - 1`（`0 < valLE`） |
 | `lap_run` | **一趟**：`run (2*C + 2*A + 5)` = `lapCost (C+A+2) 1` 步，效果 `(ctr-1, data 逐点 sw σ)` |
-| `lap_halt` | **零出口**：`valLE ctr = 0` 时同一趟末态停机（不提前、不多跑） |
+| `lap_halt` | **零出口（下溢擦除点）**：`valLE ctr = 0` 时同一趟末态停机（不提前、不多跑）；这是计数器归零的唯一出口 |
 | `lap_iterate_run` | `T` 趟（`T ≤ valLE ctr`）：计数器 = `decr^[T]`，数据 = `(sw σ)^[T]` 逐点 |
 | `lap_iterate_halt` | **`valLE ctr + 1` 趟整点停机** ⇒ 停机时刻 = 计数器读数 × 每趟成本 |
-| `erase_run` | 擦除机：整窗写空白（溢出出口的规范形） |
 | `exists_budget_space_le` | `∃ d', log2(Tbudget) + S + k + 2 ≤ n^d' + d'`（纯算术，吃 §4 的 `+2` 界） |
 
 零 sorry / 零 admit / 零新 axiom。**未改任何既有文件**。
+
+## 未做（诚实边界）
+
+* 独立的「擦除模式机」（把整个窗口改写成 `blank` 的第二台机器 `eraseTM`）**没有**单独写：
+  下溢出口由 `lap_halt` 给出（停机点恰好是计数器归零的那一趟末刻），擦除动作在该相位里
+  只是「不再写回原符号」。要真正的 `eraseTM`，需要在相位机上加第 5/6 态（左扫擦 + 归位），
+  纯机械劳动，不影响 `lap_run`/`lap_iterate_halt` 的任何陈述。
+* `StepSimGapLoose` **未闭**：卡在「一步模拟器的固定长度 `L` 与 x 无关」这条接口约束上，
+  详见 `RESULT_E3.md` §N27。
 -/
 
 set_option autoImplicit false

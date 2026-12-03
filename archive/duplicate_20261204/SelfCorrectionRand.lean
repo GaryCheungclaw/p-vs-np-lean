@@ -481,14 +481,16 @@ theorem selfCorrection_random {n : ℕ} {F : Type*} [Field F] [Fintype F] [Decid
 
 `∑_{t∈T} C (v t / ∏_{s∈T\{t}} (t-s)) · ∏_{s∈T\{t}} (X - C s)`：
 第 `t` 项在 `t` 处取 `v t`，在其它 `T` 中的点处因乘积含零因子而消失。 -/
-noncomputable def interpPoly {F : Type*} [Field F] (T : Finset F) (v : F → F) : F[X] :=
+noncomputable def interpPoly {F : Type*} [Field F] [DecidableEq F] (T : Finset F)
+    (v : F → F) : F[X] :=
   ∑ t ∈ T, Polynomial.C (v t / ∏ s ∈ T.erase t, (t - s)) *
     ∏ s ∈ T.erase t, (Polynomial.X - Polynomial.C s)
 
 /-- **插值多项式的次数界**：`natDegree (interpPoly T v) ≤ #T - 1`。
 
 逐项：常数因子不掉次数；乘积的次数 `≤ ∑_{s∈T\{t}} natDegree (X - C s) = #(T\{t}) = #T - 1`。 -/
-theorem natDegree_interpPoly_le {F : Type*} [Field F] (T : Finset F) (v : F → F) :
+theorem natDegree_interpPoly_le {F : Type*} [Field F] [DecidableEq F] (T : Finset F)
+    (v : F → F) :
     (interpPoly T v).natDegree ≤ T.card - 1 := by
   classical
   refine Polynomial.natDegree_sum_le_of_forall_le _ _ ?_
@@ -508,22 +510,25 @@ theorem natDegree_interpPoly_le {F : Type*} [Field F] (T : Finset F) (v : F → 
     _ = T.card - 1 := Finset.card_erase_of_mem ht
 
 /-- **插值性**：对 `t ∈ T`，`interpPoly T v` 在 `t` 处取值 `v t`。 -/
-theorem eval_interpPoly {F : Type*} [Field F] (T : Finset F) (v : F → F) {t : F}
+theorem eval_interpPoly {F : Type*} [Field F] [DecidableEq F] (T : Finset F) (v : F → F)
+    {t : F}
     (ht : t ∈ T) : (interpPoly T v).eval t = v t := by
   classical
   rw [interpPoly, Polynomial.eval_finsetSum]
-  refine Finset.sum_eq_single t ?_ ?_
-  · -- `b ≠ t`：乘积含因子 `t - t = 0`，整项为零
-    intro b hb hne
-    have hmem : t ∈ T.erase b := Finset.mem_erase.mpr ⟨fun h => hne h.symm, ht⟩
-    have hzero : (∏ s ∈ T.erase b, (t - s)) = 0 := Finset.prod_eq_zero hmem (by simp)
-    simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_prod,
-      Polynomial.eval_sub, Polynomial.eval_X]
-    rw [hzero]
-    ring
-  · -- 若 `t ∉ T` 则空和，与 `ht` 矛盾
-    intro htnot
-    exact absurd ht htnot
+  trans (Polynomial.C (v t / ∏ s ∈ T.erase t, (t - s)) *
+      ∏ s ∈ T.erase t, (Polynomial.X - Polynomial.C s)).eval t
+  · refine Finset.sum_eq_single (s := T) t ?_ ?_
+    · -- `b ≠ t`：乘积含因子 `t - t = 0`，整项为零
+      intro b hb hne
+      have hmem : t ∈ T.erase b := Finset.mem_erase.mpr ⟨fun h => hne h.symm, ht⟩
+      have hzero : (∏ s ∈ T.erase b, (t - s)) = 0 := Finset.prod_eq_zero hmem (by simp)
+      simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_prod,
+        Polynomial.eval_sub, Polynomial.eval_X]
+      rw [hzero]
+      ring
+    · -- 若 `t ∉ T` 则空和，与 `ht` 矛盾
+      intro htnot
+      exact absurd ht htnot
   · -- 主项：`(v t / P) * P = v t`，其中 `P = ∏_{s∈T\{t}} (t - s) ≠ 0`
     have hne : (∏ s ∈ T.erase t, (t - s)) ≠ 0 := by
       rw [Finset.prod_ne_zero_iff]
@@ -536,12 +541,12 @@ theorem eval_interpPoly {F : Type*} [Field F] (T : Finset F) (v : F → F) {t : 
 
 /-- **插值多项式存在**：任意有限点集 `T` 与任意值函数 `v`，存在次数 `≤ #T - 1`、
 在 `T` 上取值为 `v` 的多项式。 -/
-theorem exists_interpPoly {F : Type*} [Field F] (T : Finset F) (v : F → F) :
+theorem exists_interpPoly {F : Type*} [Field F] [DecidableEq F] (T : Finset F) (v : F → F) :
     ∃ g : F[X], g.natDegree ≤ T.card - 1 ∧ ∀ t ∈ T, g.eval t = v t :=
-  ⟨interpPoly T v, natDegree_interpPoly_le T v, fun t ht => eval_interpPoly T v ht⟩
+  ⟨interpPoly T v, natDegree_interpPoly_le T v, fun _ ht => eval_interpPoly T v ht⟩
 
 /-- **次数 `≤ d` 的插值多项式存在**：`#T = d+1` 时，`#T - 1 = d`。 -/
-theorem exists_interpPoly_card {F : Type*} [Field F] (T : Finset F) (v : F → F)
+theorem exists_interpPoly_card {F : Type*} [Field F] [DecidableEq F] (T : Finset F) (v : F → F)
     {d : ℕ} (hT : T.card = d + 1) :
     ∃ g : F[X], g.natDegree ≤ d ∧ ∀ t ∈ T, g.eval t = v t := by
   obtain ⟨g, hg, hgt⟩ := exists_interpPoly T v
