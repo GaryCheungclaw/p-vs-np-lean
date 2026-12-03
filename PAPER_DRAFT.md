@@ -135,6 +135,8 @@ File `PvsNP/Verifier.lean`, line 75. A version with the wiring redone and no inh
 
 The formal content is the diagonalization bookkeeping: the enumeration, the stage construction, the growth of the witness length, and the proof that the constructed oracle really does defeat each machine in the enumeration. None of these steps is mathematically new. All of them are places where an informal proof says "for large enough n" and a kernel demands a specific n.
 
+One caveat belongs here rather than in Section 5. Our `OracleNP A` is defined as `OracleP A` together with a slice of verifiers that are insensitive to the length of the input string. That class is narrower than the textbook `NP^A`, which quantifies over verifiers that receive a certificate alongside the input. The repository marks the textbook pair based definition as a future strengthening. What the theorem establishes is therefore a separation for the narrower class, and calling it the Baker-Gill-Solovay theorem without qualification would overstate it.
+
 ### 3.5 C5: the test language is in NP relative to any oracle, by a machine
 
 ```lean
