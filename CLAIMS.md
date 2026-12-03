@@ -31,10 +31,12 @@
 - 条件式：`PvsNP.barrier_pair_of_sliceGap : SliceGapFor codeOracle2 → 一对见证`
 - 夹逼式：`PvsNP.barrier_pair_of_middle`，两条中间包含显式写进签名
 - 为什么做不到：`NP^{codeOracle2} ⊆ PSPACE` 需要 `SliceGapFor codeOracle2`，这是库里已记录的缺口（`SliceGapProbe.lean` §7、`BarrierSummary.lean` §1）。`PSPACE ⊆ P^{codeOracle2}` 才是无条件的那一头
-- 无条件的纯逻辑件：`PvsNP.barrier_pair_iff_slice_absorb`（一对见证 ⟺ 存在 oracle 的 NP 切片被 `P^A` 吞）
+- 无条件的纯逻辑件：`PvsNP.barrier_collapse_iff_slice_absorb`（坍缩见证 ⟺ 存在 oracle 的 NP 切片被 `P^A` 吞）。注意 `barrier_pair_iff_slice_absorb` 两侧还各带一个分离见证的合取项，不是同一条
 
-### C4. BGS 分离（无条件）
+### C4. 切片式 oracle NP 的分离（无条件，弱于教科书 BGS）
 `∃ B, PvsNP.OracleP B ≠ PvsNP.OracleNP B`
+
+⚠️ 这里的 `OracleNP A` 定义为 `OracleP A ∪ OracleNPSlice A`，只含「对输入串长度不敏感的切片式验证器」，比教科书的 `NP^A` 窄。所以证得的是**比 BGS 更弱的分离**，不能直接说成「BGS 定理」。教科书口径的 `NP^A`（配对验证器 `OracleNPPair`）仓库自己标为 future strengthening。
 
 - 定理：`PvsNP.bgs_separation`（`PvsNP/Verifier.lean:75`）
 - 重新接线的零假设版本：`PvsNP.bgs_separation_unconditional`（`PvsNP/BGSStage.lean`）
@@ -53,7 +55,7 @@
 文件：`PvsNP/SemanticLemmas.lean`
 
 ### C7. 自然证明屏障的计数内核
-若某个性质在每层至少占一半真值表（`Large`），且该性质排除所有小电路（`Useful`），则每个足够大的层上**至少一半真值表**不能由该规模的电路计算。
+若某个性质在某个 n₀ 之后的每一层都至少占一半真值表（`Large`），且该性质排除所有小电路（`Useful`），则每个 n ≥ n₀ 的层上**至少一半真值表**不能由该规模的电路计算。（逐层版不成立：`n < n₀` 的小层没有保证）
 
 - 定理：`PvsNP.RRCore.large_useful_half_not_small`（`PvsNP/NaturalProofsCore.lean`）
 - 接入：`Small` 直接用仓库的 `PvsNP.Natural.Circuit` 与 `HasCircuitOfSize`
@@ -108,7 +110,7 @@
 |---|---|---|
 | con-leche（独立 K 内核） | 5 个模块 | 397,993 / 390,142 / 389,429 / 396,396 / 389,845 条，RC=0 |
 | con-ron（第二个独立 K 内核） | 5 个模块 | 条数与 con-leche 逐字相等，RC=0 |
-| lean4lean（olean 级重放） | 5 个模块 | 本模块声明全过；**不是独立内核**，口径见 `VERIFY.md` |
+| lean4lean（olean 级重放） | 5 个模块 | 本模块声明全过，但**必须用按 v4.35.0 重编的二进制**（toolchain 自带的是 nightly 构建，头不兼容，`reproduce.sh` 会优先用重编版）；**不是独立内核** |
 | leanchecker | 主模块 | RC=0 |
 | nanoda | 仅小模块 | 全量导出需 17.7 GB，本机放弃 |
 
