@@ -76,6 +76,8 @@ Gary 02:07 下令：一直做，直到他叫停。09:45 汇报已删。这份是
 
 ⇒ `PSPACE ⊆ DSPACEStrict` 今晚没拿到，而且不是"再补几条引理"的问题：这套编码接口必须重做（独立 halt tag），或者换整个模拟方案。
 
+**后续（06:00-06:15）**：编码修好了（`HaltTag.lean` 三值 tag，`encH_step` 逐字，`pickDec_contrast` 证同一个判定器 `¬LapTMData ∧ StepData`），但 `StepData` 的字段只谈 `s.M` 自己的停机 ⇒ 对永不停机的判定器仍被证否（`not_forall_stepData`）。正路是给**新机器 N** 记停机账：计数器机器已全证（`CounterSim.lean`：`(n+1)(2B+3)` 步内必停，判定真/假两条 iff）。
+
 **四条障碍都是机器可检验的**：空真接口（`payloadStepGap_false`）、非单射（`lapTM_accept_eq_reject`）、每趟增长（`lap_space_succ`）、编码恒停（`not_forall_lapTMData`）。
 
 另外收编了三份外部产物：`ACC0Syntax.lean`（ACC⁰ 的可判定语法层，1008 行）、`ACC0ToWilliams3.lean`、`ProofSystemReal.lean`。
