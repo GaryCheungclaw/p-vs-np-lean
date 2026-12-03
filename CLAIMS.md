@@ -98,6 +98,13 @@
   - 所以 `pspace_subset_dspaceStrict_of_payloadGap` 是**真空条件式**，不能当进展引用
 - 现在的活缺口是 `BlockLapGap`：`pspace_subset_dspaceStrict_of_blockLapGap`，且已证它非空（`exDec_blockLapGap`），不是空话
 
+**已落地的真机器（2026-12-04 清晨）**：
+- `PvsNP/LapMachine.lean`：一台真单带 TM `N`（三相位：定位 → 6 格窗改写 → 归位），`δ` 逐条写死
+- `PvsNP.lap_run_closed`：`run (2*tape.length + 14) ⟨scan0, [], none, pre ++ [st q] ++ 窗 ++ post⟩ = ⟨home, [], none, pre ++ 窗' ++ post ++ [blank]⟩`，**逐字等式**
+- 紧性：`lap_run_pred` + `lap_not_halted` 证明 `2n+13` 步时尚未停机 ⇒ `2n+14` 是最小停机步数，不是上界
+- 实测：6 格带面 26 步、9 格 32 步，各比 `2n+14` 少一步都停不了
+- 还没接的：`tape.length = lapWidth x` 与「末态 = `encOf (s.M.step c)`」的布局翻译，之后才是 `hlap`
+
 **这一夜的硬发现（值得写进论文）**：
 1. 逐趟模拟的时钟层是能真做完的：`lapTM` 整点停机、空间 `C+A+3`、全程 `≤ 3C+3A+8`、`∃ d'` 算术全逐字证完（`PvsNP/VerdictClose.lean`）
 2. 但 `lapTM` 的判定层**结构上做不到**：状态只有 `Fin 4` 不携带符号，`l.map (sw σ)` 不是单射（`[dat,b1]` 与 `[b1,b1]` 像相同），所以任何单射编码都不可能"一趟=一步"（`lapTM_accept_eq_reject` 那条不可能性定理）
