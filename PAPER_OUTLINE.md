@@ -78,7 +78,7 @@
 | `cap_family_drops_pspace (D) (h : capSliceGap D)`（附录对照，不作等价声称） | `PvsNP/RelativizationPackage.lean:78` | 带前提 |
 | `upspace_not_in_image`（朴素呈现不可能） | `PvsNP/AlgImageUpspace.lean:166` | 已证 |
 | `bounded_not_free : ∀ D, ¬ BoundedPresentation D` | `PvsNP/OraclePresentation.lean:44` | 已证 |
-| `barrier_relativization` | `PvsNP/BarrierSummary.lean:45` | 带前提 |
+| `barrier_relativization : ∃ B, OracleP B ≠ OracleNP B`（文件注释自述「完整形式化（无条件）」） | `PvsNP/BarrierSummary.lean:45` | 已证 |
 | `barrier_collapse_not_relativizing`（「塌缩台词不相对化」的屏障语义） | `PvsNP/BarrierSummary.lean:127` | 已证 |
 
 ### §6 屏障二：自然证明（只针对属性 `Fast`）
