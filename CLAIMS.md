@@ -119,6 +119,14 @@
 - ⇒ `pspace_subset_dspaceStrict_of_lapTMData` 的前提 `(∀ s, Nonempty (LapTMData s))` 被证否，这条路拿不到无条件结论
 - ⇒ 要接这个门，只能改编码接口：用**独立的 halt tag 符号**，而不是复用 `accept`/`reject`；且指针布局 `2n+3` 与平坦块串 `W` 格不同宽不同形，翻译层要重建
 
+**第五条：编码修好了（`PvsNP/HaltTag.lean`）**
+- `encH M c = ⟨(tag, c.state), left, head, right⟩`，`tag : Fin 3` = run / halt-accept / halt-reject，带面原封不动
+- `encH_step : (simM M).step (encH M c) = encH M (M.step c)` 与 `encH_halted_iff : halted (encH c) ↔ M.halted c`（只要 `M.reject ≠ M.accept`）
+- **新接口 `StepData` 有非平凡实例**：`pickDec_stepData : Nonempty (StepData pickDec)`，`#eval` 实测 `[]` 上 tag 序列 `[0,1,1,1]`、`[true]` 上 `[0,2,2,2]`
+- **对照定理 `pickDec_contrast`：同一个判定器 `¬ Nonempty (LapTMData pickDec) ∧ Nonempty (StepData pickDec)`** —— 编码表达力就是那条坎，不是难度
+- `verdictSimulates_of_stepData : StepData s → VerdictSimulates s` 已证，接口本身不差东西
+- 剩下的只有全称前提 `∀ s, Nonempty (StepData s)`：一般机器的 `hlap`（扫描式 `L x = O(W)`）与 `hhalt`（计数停机）
+
 **这一夜的净结论（可以对外说的）**：`PSPACE ⊆ DSPACEStrict` 没有拿到，但我们把「为什么拿不到」压成了四条机器可检验的、互不相同的障碍（空真接口 / 非单射 / 每趟增长 / 编码恒停），每条都有具体的 Lean 定理名和反例。这本身是可发表的负面结果。
 
 **这一夜的硬发现（值得写进论文）**：
