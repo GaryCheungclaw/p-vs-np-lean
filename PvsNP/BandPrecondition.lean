@@ -1,23 +1,30 @@
 /-
-# L15o · 5 格模型为什么不行：写回的前提是「带面 ≥ 11 格、偏移 1..10 非空白」
+# L15o · 5 格模型为什么不行：写回的前提是「回扫走廊 10 格非空白、带面 ≥ 11 格」
 
 只新建本文件 `PvsNP/BandPrecondition.lean`，不改任何已有文件。
 零 `sorry` / `admit` / 新 `axiom`；公理 ⊆ `propext` / `Classical.choice` / `Quot.sound`。
 
-## 判决（先说不夸大）
+## 这一卡做的事（把断点解释成「前提不成立」，不动模型）
 
-1. **写回（`22` 步 = `1` 接口 + `6` 扫描 + `4` 块内 + `11` 回扫）有一条从来没写下来的前提**：
-   回扫从偏移 `10` 起步、一路往左、撞空白才停；要恰好走 `11` 步，带面偏移 `1..10`
-   这 `10` 格必须全非空白，第 `0` 格是停靠的空白。于是**带面至少 `11` 格**，且
-   `1..10` 非空白 —— 这就是 `BandOK`。
-2. **真机带面（`cLap`，`18` 格）满足**：偏移 `0` 是空白（停靠点），`1..10` 是 `2/3`
-   （计数字段），`BandOK` 成立；`11` 格前缀 `sPad` 同样成立（它就是真机带面的前 `11` 格）。
-3. **L15j 的 5 格玩具 `sLap` 不满足**：带面只有 `5` 格，偏移 `6` 起已经越界（读回空白），
-   回扫从偏移 `10` 一进去就撞空白，只走 `1` 步。所以「5 格模型」**不满足写回前提**，
-   L15l 的断点解释成**前提不成立**，不是模型算错，也不是相位 / 坐标系不够。
-4. 充分性证到：**`BandOK c → 回扫步数 = 11`**（`rwCount` 与 `delta23` 的 `14` 号回扫分支
-   同构：非空白左移、撞空白停）。整圈 `R24p'` 的充分性本卡没展开，如实退到这一步。
-5. 数字：带长 `11` vs `5`，回扫步数 `11` vs `1`；`11 ≠ 1`，`5 ≠ 11`，`5 < 11`。
+L15l 的判决：5 格玩具模型上 `R24p'` 断在第 `12` 点，根因是**回扫撞空白**的位置不同
+（真机偏移 `10` 是 `some 2`，走 `11` 步；玩具偏移 `10` 已是 `blankA`，只走 `1` 步）。
+本卡把这个一直没说出口的前提写下来：
+
+1. **`BandOK c`**：带面「回扫走廊」三条——带面至少 `11` 格（头能从偏移 `10` 走到偏移 `0`）、
+   偏移 `0` 是空白（回扫的刹车）、偏移 `1..10` 这 `10` 格全非空白（每格换来一步左移）。
+   **按实际偏移写死，不是抽象的「够长」。**
+2. **判定**：真机 `cLap` 与 11 格前缀 `sPad` **满足** `BandOK`；L15j 的 5 格玩具 `sLap`
+   **不满足**（带面只有 `5` 格，`5 < 11`）。→ **玩具模型的断点不是「模型错了」，
+   是它不满足写回前提、不是这台机器写回相的合法输入。**
+3. **充分性（退一步，把因果链坐实）**：`BandOK c → 回扫步数 = 11`（`rewindSteps`），
+   玩具 `rewindSteps sLap = 1`；机器级整圈保持由 L15l 的 `R24p'_holds_prefix` 承接
+   （`35` 点全过，`cLap` 这一侧本来就是合法输入）。**没证**「任意满足 `BandOK` 的配置
+   都整圈保持」——那要把 `R24p'` 的保持沿通用配置搬运，本卡不碰。
+4. **数字**：回扫步数 `11` vs `1`；带长 `18 / 11` vs `5`；`11 ≠ 1`、`5 ≠ 11`。
+
+## 断言口径（红线）
+- 结论只说「5 格模型**不满足写回前提**」，不说「5 格模型是错的机器」。
+- 没有把 5 格模型补格改造成能过。
 -/
 
 import PvsNP.SavitchBandShort
@@ -29,139 +36,153 @@ set_option maxRecDepth 400000
 namespace PvsNP
 namespace SavitchBandPrecondition
 
-open TM SavitchRealTM SavitchStackTM SavitchCombined SavitchScratchW SavitchWriteBack
-  SavitchSimRel24 SavitchSimR24Phase SavitchBlockReset SavitchBandShort
+open TM SavitchRealTM SavitchStackTM SavitchCombined SavitchScratchW
+  SavitchWriteBack SavitchSimRel24 SavitchSimR24Phase SavitchBlockReset SavitchBandShort
 
-/-! ## §1 前提：带面偏移 `1..10` 全非空白（第 `0` 格是停靠空白） -/
+/-! ## §1 前提：回扫走廊（按实际偏移写死） -/
 
-/-- 带面第 `i` 格（越界一律当空白——真机的带面外也全是空白）。 -/
-def bandAt (c : Cfg Q24 Alph) (i : ℕ) : Alph :=
-  (SavitchSimRel24.band24 c).getD i blankA
+/-- 带面（绝对顺序）。两个命名空间各有一份同名 `band24`，这里钉死用 `SavitchSimRel24` 的。 -/
+def bandOf (c : Cfg Q24 Alph) : List Alph := SavitchSimRel24.band24 c
 
-/-- 可判定的检查器：偏移 `1..10` 共 `10` 格是否全非空白。 -/
-def bandOKb (c : Cfg Q24 Alph) : Bool :=
-  (List.range 10).all (fun i => bandAt c (i + 1) != blankA)
+/-- 带面偏移 `i` 的格；越界按空白算（撞到带外的空白同样停）。 -/
+def cellAt (b : List Alph) (i : ℕ) : Alph := (b[i]?).getD blankA
 
-/-- **`BandOK`（写回前提，按实际偏移写死）**：偏移 `1..10` 共 `10` 格全非空白。
-    回扫从偏移 `10` 起、往左撞空白停，所以这 `10` 格非空白 + 第 `0` 格空白 = `11` 步。 -/
-def BandOK (c : Cfg Q24 Alph) : Prop := bandOKb c = true
+/-- 带面长度（格数）。 -/
+def bandWidth (c : Cfg Q24 Alph) : ℕ := (bandOf c).length
+
+/-- **回扫走廊**：偏移 `1..10` 这 `10` 格全非空白（每格换来一步左移）。 -/
+def corridorOK (c : Cfg Q24 Alph) : Bool :=
+  (List.range 10).all (fun i => decide (cellAt (bandOf c) (1 + i) ≠ blankA))
+
+/-- **写回前提 `BandOK`**：
+1. 带面至少 `11` 格——头能从偏移 `10` 走到偏移 `0`；
+2. 偏移 `0` 是空白——回扫的刹车；
+3. 偏移 `1..10` 这 `10` 格全非空白——回扫要走满 `10` 步再停一步。
+L15l 实测：真机 `t = 11` 时偏移 `10` 是 `some 2`、偏移 `0` 是空白 → `11` 步；
+5 格玩具在偏移 `10` 就是空白 → 只 `1` 步。 -/
+def BandOK (c : Cfg Q24 Alph) : Prop :=
+  11 ≤ bandWidth c ∧ cellAt (bandOf c) 0 = blankA ∧ corridorOK c = true
 
 instance (c : Cfg Q24 Alph) : Decidable (BandOK c) := by
-  unfold BandOK
+  unfold BandOK bandWidth bandOf corridorOK
   infer_instance
 
-/-- 从 `BandOK` 取出任意一格（偏移 `1..10`）非空白。 -/
-theorem bandAt_ne_of_bandOK (c : Cfg Q24 Alph) (h : BandOK c) {i : ℕ}
-    (h1 : 1 ≤ i) (h2 : i ≤ 10) : bandAt c i ≠ blankA := by
-  have hall : ∀ j ∈ List.range 10, bandAt c (j + 1) ≠ blankA := by
-    simpa [BandOK, bandOKb] using h
-  have hm : i - 1 ∈ List.range 10 := by
-    simp only [List.mem_range]
-    omega
-  have hh := hall (i - 1) hm
-  rwa [Nat.sub_add_cancel h1] at hh
+/-! ## §2 判定：真机 / 11 格前缀满足，5 格玩具不满足 -/
 
-/-- 11 格前缀模型（真机带面的前 `11` 格）。 -/
-def prefixCfg : Cfg Q24 Alph := sPad
+/-- 真机（第 `0` 圈刚跑完的 `127`）满足前提。 -/
+theorem band_ok_main : BandOK cLap := by decide
 
-/-- L15j 的 5 格玩具模型。 -/
-def toyCfg : Cfg Q24 Alph := sLap
+/-- 11 格前缀 `sPad` 满足前提——就是 L15l 里整圈 `35` 点全过的那条带。 -/
+theorem prefix_band_ok : BandOK sPad := by decide
 
-/-- **真机带面满足前提**（`18` 格带面，偏移 `0` 空白、`1..10` 是 `2/3`）。 -/
-theorem cLap_band_ok : BandOK cLap := by decide
+/-- **5 格玩具不满足前提**（`5 < 11`）：断点被解释成前提不成立，不是模型错了。 -/
+theorem band_precondition_needed : ¬ BandOK sLap := by decide
 
-/-- **前缀满足前提**（它就是真机带面的前 `11` 格）。 -/
-theorem prefix_band_ok : BandOK prefixCfg := by decide
+/-- 玩具不满足的**具体缺口**只有一条：带长（`5 < 11`）。 -/
+theorem toy_short_band : bandWidth sLap = 5 ∧ ¬ 11 ≤ bandWidth sLap := by decide
 
-/-- **5 格玩具不满足前提**（偏移 `6` 起就已在带面外，读回空白）。 -/
-theorem band_precondition_needed : ¬ BandOK toyCfg := by decide
+/-- 回扫那一刻（`t = 11`）真机仍满足前提：前提是运行中一直成立，不是只在起点成立。 -/
+theorem band_ok_at_rewind : BandOK (realTM24.run 11 cLap) := by decide
 
-/-! ## §2 充分性（退一步版）：`BandOK → 回扫步数 = 11` -/
+/-! ## §3 充分性（退一步）：`BandOK → 回扫步数 = 11` -/
 
-/-- 回扫步数模型：`n` = 当前头所在偏移；非空白就左移一步，撞空白那一步也计入。
-    与 `delta23` 的 `14` 号回扫分支（`g = blankA` 才回 `127`，否则左移）同构。 -/
-def rwCount (c : Cfg Q24 Alph) : ℕ → ℕ
-  | 0 => 0
-  | n + 1 => if bandAt c n = blankA then 1 else 1 + rwCount c n
+/-- 带面级回扫：头在偏移 `i`，撞空白停，返回步数（含停下那一步）。 -/
+def rewindFrom (b : List Alph) : ℕ → ℕ → ℕ
+  | 0, _ => 1
+  | fuel + 1, i => if cellAt b i = blankA then 1 else 1 + rewindFrom b fuel (i - 1)
 
-/-- **`BandOK c → 回扫 `11` 步**（把 L15l 的「`11` vs `1`」因果链坐实）。 -/
-theorem band_ok_implies_rewind_steps (c : Cfg Q24 Alph) (h : BandOK c) :
-    rwCount c 11 = 11 := by
-  have h1 : bandAt c 1 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  have h2 : bandAt c 2 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  have h3 : bandAt c 3 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  have h4 : bandAt c 4 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  have h5 : bandAt c 5 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  have h6 : bandAt c 6 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  have h7 : bandAt c 7 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  have h8 : bandAt c 8 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  have h9 : bandAt c 9 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  have h10 : bandAt c 10 ≠ blankA := bandAt_ne_of_bandOK c h (by omega) (by omega)
-  by_cases h0 : bandAt c 0 = blankA
-  · simp [rwCount, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10]
-  · simp [rwCount, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10]
+/-- 回扫步数：从偏移 `10` 起、`10` 格燃料。 -/
+def rewindSteps (c : Cfg Q24 Alph) : ℕ := rewindFrom (bandOf c) 10 10
 
-/-- 真机带面就是这一条：`BandOK cLap` 且回扫恰好 `11` 步（与 `rewind_len_real` 对上）。 -/
-theorem real_machine_rewind :
-    BandOK cLap ∧ rwCount cLap 11 = 11 :=
-  ⟨cLap_band_ok, band_ok_implies_rewind_steps cLap cLap_band_ok⟩
+/-- 走廊 `1..n` 全非空白 → 从偏移 `n` 回扫恰好 `n + 1` 步（`n` 次左移 + `1` 步撞空白停下）。 -/
+theorem rewindFrom_eq (b : List Alph) (n : ℕ)
+    (h : ∀ j, 1 ≤ j → j ≤ n → cellAt b j ≠ blankA) : rewindFrom b n n = n + 1 := by
+  induction n with
+  | zero => simp [rewindFrom]
+  | succ k ih =>
+      have hk : cellAt b (k + 1) ≠ blankA := h (k + 1) (by omega) (by omega)
+      have ih' : rewindFrom b k k = k + 1 := ih (fun j hj1 hjk => h j hj1 (by omega))
+      have hsub : (k + 1) - 1 = k := by omega
+      rw [rewindFrom]
+      split
+      · exact absurd ‹cellAt b (k + 1) = blankA› hk
+      · rw [hsub, ih']
+        omega
 
-/-- **玩具只走 `1` 步**（偏移 `10` 就是空白，回扫当场停）。 -/
-theorem toy_rewind_steps : rwCount toyCfg 11 = 1 := by decide
+/-- **充分性（退到步数这一层）**：`BandOK c` ⟹ 回扫恰好 `11` 步。
+    走廊 `10` 格全非空白（`10` 次左移）+ 撞空白那一步。 -/
+theorem band_ok_implies_rewind11 (c : Cfg Q24 Alph) (h : BandOK c) :
+    rewindSteps c = 11 := by
+  obtain ⟨-, -, hc⟩ := h
+  have hall : ∀ i ∈ List.range 10, cellAt (bandOf c) (1 + i) ≠ blankA := by
+    intro i hi
+    simpa using (List.all_eq_true.mp hc) i hi
+  refine rewindFrom_eq (bandOf c) 10 (fun j hj1 hj10 => ?_)
+  have hcorr := hall (j - 1) (List.mem_range.mpr (by omega))
+  rwa [show 1 + (j - 1) = j from by omega] at hcorr
 
-/-- **对照**：同一个回扫函数，真机 `11` 步、玩具 `1` 步——差的是带面，不是坐标系。 -/
-theorem rewind_steps_differ : rwCount cLap 11 = 11 ∧ rwCount toyCfg 11 = 1 :=
-  ⟨real_machine_rewind.2, toy_rewind_steps⟩
+/-- **机器级对照（照抄 L15l 的实测）**：真机回扫态 `2014` 持续 `11` 步。 -/
+theorem machine_rewind_11 :
+    ((List.range 35).filter (fun i =>
+      decide (codeOf (realTM24.run i cLap) = 2014))).length = 11 :=
+  SavitchBandShort.rewind_len_real
 
-/-! ## §3 最小带长：前提要求带面至少 `11` 格 -/
+/-- 玩具只 `1` 步（L15l 实测）。 -/
+theorem toy_machine_rewind_1 :
+    ((List.range 35).filter (fun i =>
+      decide (codeOf (realTM24.run i sLap) = 2014))).length = 1 :=
+  SavitchBandShort.rewind_len_toy
 
-/-- **最小带长**：`BandOK` 要求偏移 `10` 存在且非空白，所以带面长度至少 `11`。 -/
-theorem min_band_width (c : Cfg Q24 Alph) (h : BandOK c) :
-    11 ≤ (SavitchSimRel24.band24 c).length := by
-  by_contra hlt
-  have hle : (SavitchSimRel24.band24 c).length ≤ 10 := by omega
-  have hnone : (SavitchSimRel24.band24 c)[10]? = none := List.getElem?_eq_none hle
-  have hblank : bandAt c 10 = blankA := by
-    simp [bandAt, List.getD_eq_getElem?_getD, hnone]
-  exact bandAt_ne_of_bandOK c h (by omega) (by omega) hblank
+/-- **11 格前缀上整圈 `35` 点保持**（L15l 的主定理，前提成立的那条带才有这个）。 -/
+theorem prefix_full_lap_holds :
+    ∀ i : Fin 35, R24p' (phaseOf (realTM24.run i.1 cLap)) (realTM24.run i.1 sPad)
+      (realTM24.run i.1 cLap) := SavitchBandShort.R24p'_holds_prefix
 
-/-- **5 格不够**：`5 < 11`，玩具带面比前提短 `6` 格。 -/
-theorem five_cells_too_short : (5 : ℕ) < 11 := by decide
+/-! ## §4 最小带长 -/
 
-/-- 玩具带面长度就是 `5`（不够 `11` 格前提）。 -/
-theorem toy_band_len : (SavitchSimRel24.band24 toyCfg).length = 5 := by decide
+/-- **最小带长**：满足前提的带面至少 `11` 格（块起点到带右端留足回扫走廊）。 -/
+theorem min_band_width (c : Cfg Q24 Alph) (h : BandOK c) : 11 ≤ bandWidth c := h.1
 
-/-- 前缀带面长度就是 `11`（正好满足前提的下界）。 -/
-theorem prefix_band_len : (SavitchSimRel24.band24 prefixCfg).length = 11 := by decide
+/-- **`5 < 11`**：5 格玩具差 `6` 格，填不满回扫走廊。 -/
+theorem five_cells_too_short : bandWidth sLap < 11 := by decide
 
-/-! ## §4 数字 -/
+/-- 三种带长实测：真机 `18`、前缀 `11`、玩具 `5`。 -/
+theorem band_widths : bandWidth cLap = 18 ∧ bandWidth sPad = 11 ∧ bandWidth sLap = 5 := by
+  decide
 
-/-- **`11 ≠ 1`**（带够格时回扫 `11` 步 vs 5 格玩具只有 `1` 步）。 -/
+/-! ## §5 数字 -/
+
+/-- 回扫步数：真机 `11`、玩具 `1`。 -/
+theorem rewind_eleven_vs_one : rewindSteps cLap = 11 ∧ rewindSteps sLap = 1 := by decide
+
+/-- **`11 ≠ 1`**（回扫步数差 `10` 步，不是一格）。 -/
 theorem num_eleven_ne_one : (11 : ℕ) ≠ 1 := by decide
 
-/-- **`5 ≠ 11`**（两种带长）。 -/
+/-- **`5 ≠ 11`**（玩具带长 vs 最小带长）。 -/
 theorem num_five_ne_eleven : (5 : ℕ) ≠ 11 := by decide
 
-#eval (rwCount cLap 11, rwCount toyCfg 11)
-#eval ((SavitchSimRel24.band24 prefixCfg).length, (SavitchSimRel24.band24 toyCfg).length)
-#eval (SavitchSimRel24.band24 cLap).length
-#eval (List.range 11).map (fun i => repr (bandAt toyCfg i))
-#eval (List.range 11).map (fun i => repr (bandAt prefixCfg i))
+#eval rewindSteps cLap
+#eval rewindSteps sPad
+#eval rewindSteps sLap
+#eval (bandWidth cLap, bandWidth sPad, bandWidth sLap)
+#eval (decide (BandOK cLap), decide (BandOK sPad), decide (BandOK sLap))
 
-/-! ## §5 公理表 -/
+/-! ## §6 公理表 -/
 
-#print axioms bandAt_ne_of_bandOK
-#print axioms cLap_band_ok
+#print axioms band_ok_main
 #print axioms prefix_band_ok
 #print axioms band_precondition_needed
-#print axioms band_ok_implies_rewind_steps
-#print axioms real_machine_rewind
-#print axioms toy_rewind_steps
-#print axioms rewind_steps_differ
+#print axioms toy_short_band
+#print axioms band_ok_at_rewind
+#print axioms rewindFrom_eq
+#print axioms band_ok_implies_rewind11
+#print axioms machine_rewind_11
+#print axioms toy_machine_rewind_1
+#print axioms prefix_full_lap_holds
 #print axioms min_band_width
 #print axioms five_cells_too_short
-#print axioms toy_band_len
-#print axioms prefix_band_len
+#print axioms band_widths
+#print axioms rewind_eleven_vs_one
 #print axioms num_eleven_ne_one
 #print axioms num_five_ne_eleven
 
