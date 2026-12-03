@@ -52,6 +52,22 @@
 
 文件：`PvsNP/SemanticLemmas.lean`
 
+### C7. 自然证明屏障的计数内核
+若某个性质在每层至少占一半真值表（`Large`），且该性质排除所有小电路（`Useful`），则每个足够大的层上**至少一半真值表**不能由该规模的电路计算。
+
+- 定理：`PvsNP.RRCore.large_useful_half_not_small`（`PvsNP/NaturalProofsCore.lean`）
+- 接入：`Small` 直接用仓库的 `PvsNP.Natural.Circuit` 与 `HasCircuitOfSize`
+- ⚠️ 这不是完整的自然证明屏障：没有 PRF，没有敌手，没有区分优势
+- 附带一条更正：仓库 `Natural.Large`（参数化密度 `2^{-c·n}`）与内核 `Large`（固定一半）**不是同一个量**。内核推出仓库（c=1），反过来只在 `c=0` 成立，`c≥1` 时仓库密度严格低于一半（`PvsNP.RRBridge.repo_threshold_below_half`）
+
+### C8. 代数化屏障的两层代数工具
+多线性扩展存在且唯一，代数化 oracle 的第一层已接线。
+
+- `PvsNP.RRCore` 之外的 `PvsNP.MultilinearExtension.lean`：`extPoly` 显式构造，`extPoly_eval`（布尔点一致）、`extPoly_multilinear`（每变量次数 ≤ 1）、`extPoly_unique`
+- `PvsNP/AlgOracle.lean`：`algOracle A p`，在布尔点上等于原 oracle（`algOracle_cube`），次数 ≤ 1，一致 ⇒ 扩展相等（`algOracle_congr`）
+- 编码假设：只用长度恰为 n 的查询（`encPt = List.ofFn`），其它长度信息丢弃，写在文件头
+- ⚠️ 这不是 algebrization：低次测试、自校正、代数化归约都没有
+
 ---
 
 ## 二、条件式（链条已机器检验，缺口是显式假设）
@@ -90,9 +106,9 @@
 
 | 手段 | 覆盖 | 结果 |
 |---|---|---|
-| con-leche（独立 K 内核） | 3 个模块 | 397,993 / 390,142 / 389,429 条，RC=0 |
-| con-ron（第二个独立 K 内核） | 3 个模块 | 条数与 con-leche 逐字相等，RC=0 |
-| lean4lean（olean 级重放） | 3 个模块 | 本模块声明全过；**不是独立内核**，口径见 `VERIFY.md` |
+| con-leche（独立 K 内核） | 5 个模块 | 397,993 / 390,142 / 389,429 / 396,396 / 389,845 条，RC=0 |
+| con-ron（第二个独立 K 内核） | 5 个模块 | 条数与 con-leche 逐字相等，RC=0 |
+| lean4lean（olean 级重放） | 5 个模块 | 本模块声明全过；**不是独立内核**，口径见 `VERIFY.md` |
 | leanchecker | 主模块 | RC=0 |
 | nanoda | 仅小模块 | 全量导出需 17.7 GB，本机放弃 |
 
