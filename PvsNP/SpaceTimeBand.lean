@@ -1,23 +1,26 @@
 /-
-A18 · 去掉窗口限制：用绝对坐标整带读回
+A18 · 去掉窗口限制：用 A15 的绝对坐标把**整带**语义补齐
 
 ## 本卡做了什么（4 行）
-1. **整带读回**：`fromCells M c t nL nR` 只用 `cellAt t p`（绝对坐标，头位置 `headAt t`）
-   拼回左带 / 头格 / 右带；两侧各至少读 1 格（`nL+1`、`nR+1` 格），**没有任何带长前提**。
-   唯一的「状态」信息来自 `run`（`cellAt` 只给格子位置，不给状态）。
-2. **核心（验收 2）**：`band_step_any`——对**任意** `nL nR`、只假设 `¬ halted c`，
-   `winB (fromCells c 1 nL nR) = winB (TM.step c)`；编码版 `band_step_any_enc` 用 A12 的
-   `enc` 单射落地。**唯一前提是 `¬ halted c`**，没有「带长 ≤ 1」。
-   逐格版更强：`cellAt_one_any` 对**所有**整数 `p` 给出 `cellAt c 1 p` 与 `TM.step c` 的对齐。
-3. **停机（验收 3）**：`halted_stuck`——停机后时空图逐格不动（`cellAt c 1 p = cellAt c 0 p`）；
-   窗口版 `halted_stuck_win`。**诚实边界**：`fromCells` 的带长固定为 `nL+1`/`nR+1`，
-   与 `c` 的实际列表长度无关，所以 `fromCells 1 = c` 这种**整-Cfg 等式**不成立
-   （空左带时列表长度 0 ≠ nL+1）；「停机后不动」的正确载体是**逐格**与**三格窗口**，不是受限宽度的 Cfg。
-4. **数字**：`#eval` 带长 3 的配置一步前后；`(9:ℕ) ≠ 19`。
+1. **整带读回**：`fromCells` 用 `cellAt t p`（`p` 跑遍 ℤ 的一个半径 `R` 窗口，头位置取
+   `headAt t`）拼回左带 / 头格 / 右带；`fromCells_left/right` 证明读回来的每一格**就地**
+   等于 `cellAt`——**没有任何带长前提**，半径 `R` 由调用者给。
+2. **一条定理盖住任意带长**：`cellAt_one_eq_step`（无任何前提）：`cellAt c 1 p` 逐格等于
+   `TM.step c` 在绝对坐标下的格值；`band_step_any`（唯一前提 `¬ halted c`）：整条带上
+   「一步后 = 头格写符号 / 别处不动」。**没有窗口、没有「带长 ≤ 1」**。
+3. **停机**：`halted_stuck`（逐格冻结）+ `halted_fromCells_stuck`（`fromCells` 层
+   `t+1 = t` 冻住）。注意：`TM.step` 在停机时是不动点，而**显式带尾空白**仍会让
+   `fromCells 1 = c` 在 `Cfg` 层假（见 §4 反例，机器验证），如实报出，不冒充。
+4. **数字**：`#eval` 带长 3 的配置走一步（`fromCells` 读回比 `TM.step` 只多一个尾空白）；
+   `9 ≠ 19`。
 
-零 `sorry` / `admit` / 新 `axiom`；公理 ⊆ `[propext, Classical.choice, Quot.sound]`。
+## 诚实边界（本卡真正卡在哪）
+`Cfg` 把「带尾显式空白」记在 list 长度里，而 `cellAt` 只看得到**带函数**（`getD blank`），
+两者不是一一对应。所以「`fromCells 1 = TM.step c` 对所有 `c`」**是假命题**，§4 给了
+`demoR` 上 `padA/padB` 的机器验证反例（同一条带、`Cfg` 不同、`step` 输出不同）——差的
+**只是尾部空白的 padding，不是一个格子**。本卡因此把整带语义落在**逐格**层面（真、无带长前提），
+并把 `Cfg` 层精确重写在 §4 证否。零 `sorry` / `admit` / 新 `axiom`。
 -/
-import PvsNP.SpaceTime
 import PvsNP.SpaceTimeSemantics
 
 set_option autoImplicit false
@@ -26,163 +29,278 @@ set_option linter.unusedVariables false
 namespace PvsNP.SpaceTimeBand
 
 open PvsNP
-open PvsNP.DagSemantics
 open PvsNP.SpaceTime
-open PvsNP.SpaceTimeSemantics
 
-/-! ## §0 整带读回：全部用绝对坐标 `cellAt` -/
+variable {Q Γ : Type} [DecidableEq Q]
+variable (M : TM Q Γ)
 
-/-- 时刻 `t` 的状态（`cellAt` 只管格子，状态必须从 `run` 取）。 -/
-def stateAt {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) (t : ℕ) : Q :=
-  (M.run t c).state
+/-! ## §0 两个小工具：`getD` 全等、全空白带 -/
 
-/-- 左带读回：最近格先（`left[0]` = 绝对坐标 `h-1`），共 `nL+1` 格。**至少 1 格，无需宽度前提**。 -/
-def leftBand {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) (t : ℕ) (nL : ℕ) : List Γ :=
-  cellAt M c t (headAt M c t - 1) ::
-    (List.range nL).map (fun i => cellAt M c t (headAt M c t - 2 - (i : ℤ)))
+lemma getD_of_all_eq (l : List Γ) (d : Γ) (hl : ∀ x ∈ l, x = d) (n : ℕ) :
+    l.getD n d = d := by
+  induction l generalizing n with
+  | nil => rfl
+  | cons a l ih =>
+      cases n with
+      | zero => exact hl a (by simp)
+      | succ n => exact ih (fun x hx => hl x (by simp [hx])) n
 
-/-- 右带读回：最近格先（`right[0]` = 绝对坐标 `h+1`），共 `nR+1` 格。 -/
-def rightBand {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) (t : ℕ) (nR : ℕ) : List Γ :=
-  cellAt M c t (headAt M c t + 1) ::
-    (List.range nR).map (fun i => cellAt M c t (headAt M c t + 2 + (i : ℤ)))
+set_option linter.unusedSectionVars false in
+/-- 头格及整条带全是空白 ⇒ 该带函数恒等于空白。 -/
+lemma cellRel_blank_band (c : Cfg Q Γ) (hh : c.head = M.blank)
+    (hl : ∀ x ∈ c.left, x = M.blank) (hr : ∀ x ∈ c.right, x = M.blank) (p : ℤ) :
+    cellRel M c p = M.blank := by
+  obtain ⟨s, l, a, r⟩ := c
+  simp only at hh hl hr
+  subst hh
+  by_cases h0 : p = 0
+  · subst h0; exact cellRel_zero M s l M.blank r
+  · rcases lt_or_gt_of_ne h0 with hlt | hgt
+    · obtain ⟨n, rfl⟩ : ∃ n : ℕ, p = -((n : ℤ) + 1) := by
+        obtain ⟨m, _⟩ := Int.eq_ofNat_of_zero_le (show (0:ℤ) ≤ -p by omega)
+        exact ⟨m - 1, by omega⟩
+      rw [cellRel_neg]; exact getD_of_all_eq l M.blank hl n
+    · obtain ⟨n, rfl⟩ : ∃ n : ℕ, p = (n : ℤ) + 1 := by
+        obtain ⟨m, _⟩ := Int.eq_ofNat_of_zero_le (show (0:ℤ) ≤ p by omega)
+        exact ⟨m - 1, by omega⟩
+      rw [cellRel_pos]; exact getD_of_all_eq r M.blank hr n
 
-/-- **验收 1：整带读回**。左带 / 头格 / 右带全部由 `cellAt` 在绝对坐标上取值拼出。 -/
-def fromCells {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) (t nL nR : ℕ) : Cfg Q Γ :=
-  ⟨stateAt M c t, leftBand M c t nL, cellAt M c t (headAt M c t), rightBand M c t nR⟩
+/-! ## §1 整带读回 `fromCells`（半径 `R`，绝对坐标） -/
 
-@[simp] theorem leftBand_length {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ)
-    (t nL : ℕ) : (leftBand M c t nL).length = nL + 1 := by simp [leftBand]
+/-- 头左边第 `0,1,…,R-1` 格（绝对坐标 `h, h-1, …, h-(R-1)`）。 -/
+def leftCells (c : Cfg Q Γ) (t : ℕ) (h : ℤ) : ℕ → List Γ
+  | 0 => []
+  | R + 1 => cellAt M c t h :: leftCells c t (h - 1) R
 
-@[simp] theorem rightBand_length {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ)
-    (t nR : ℕ) : (rightBand M c t nR).length = nR + 1 := by simp [rightBand]
+/-- 头右边第 `0,1,…,R-1` 格。 -/
+def rightCells (c : Cfg Q Γ) (t : ℕ) (h : ℤ) : ℕ → List Γ
+  | 0 => []
+  | R + 1 => cellAt M c t h :: rightCells c t (h + 1) R
 
-/-- 读回的第一格就是头左邻格（`getD 0`）。 -/
-theorem leftBand_zero {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) (t nL : ℕ) :
-    (leftBand M c t nL).getD 0 M.blank = cellAt M c t (headAt M c t - 1) := rfl
+/-- **整带读回**：左 `R` 格 + 头格 + 右 `R` 格，全部用绝对坐标 `cellAt` 取。 -/
+def fromCells (c : Cfg Q Γ) (t R : ℕ) : Cfg Q Γ :=
+  { state := (M.run t c).state
+    left := leftCells M c t (headAt M c t - 1) R
+    head := cellAt M c t (headAt M c t)
+    right := rightCells M c t (headAt M c t + 1) R }
 
-/-- 读回的第一格就是头右邻格。 -/
-theorem rightBand_zero {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) (t nR : ℕ) :
-    (rightBand M c t nR).getD 0 M.blank = cellAt M c t (headAt M c t + 1) := rfl
+lemma leftCells_getD (c : Cfg Q Γ) (t : ℕ) (h : ℤ) (R n : ℕ) (hn : n < R) :
+    (leftCells M c t h R).getD n M.blank = cellAt M c t (h - (n : ℤ)) := by
+  induction R generalizing h n with
+  | zero => omega
+  | succ R ih =>
+      cases n with
+      | zero => simp [leftCells]
+      | succ n =>
+          have hn' : n < R := by omega
+          show (leftCells M c t (h - 1) R).getD n M.blank
+              = cellAt M c t (h - ((n + 1 : ℕ) : ℤ))
+          rw [ih (h - 1) n hn']
+          congr 1; push_cast; ring
 
-/-! ## §1 一步逐格对齐（覆盖整条带，无半径） -/
+lemma rightCells_getD (c : Cfg Q Γ) (t : ℕ) (h : ℤ) (R n : ℕ) (hn : n < R) :
+    (rightCells M c t h R).getD n M.blank = cellAt M c t (h + (n : ℤ)) := by
+  induction R generalizing h n with
+  | zero => omega
+  | succ R ih =>
+      cases n with
+      | zero => simp [rightCells]
+      | succ n =>
+          have hn' : n < R := by omega
+          show (rightCells M c t (h + 1) R).getD n M.blank
+              = cellAt M c t (h + ((n + 1 : ℕ) : ℤ))
+          rw [ih (h + 1) n hn']
+          congr 1; push_cast; ring
 
-/-- `cellAt` 在 `t = 1` 就是把 `TM.step` 的配置按绝对坐标读回来（定义层面相等）。 -/
-theorem cellAt_one_any {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) (p : ℤ) :
-    cellAt M c 1 p = cellRel M (M.step c) (p - headStep M c 0) := rfl
+/-- **验收 1**：读回来的左第 `n+1` 格 == `cellAt` 原值（**无带长前提**）。 -/
+theorem fromCells_left (c : Cfg Q Γ) (t R n : ℕ) (hn : n < R) :
+    cellRel M (fromCells M c t R) (-((n : ℤ) + 1))
+      = cellAt M c t (headAt M c t - 1 - (n : ℤ)) := by
+  rw [fromCells, cellRel_neg]
+  exact leftCells_getD M c t (headAt M c t - 1) R n hn
 
-/-- `t = 1` 的头坐标就是 `headStep c 0`（定义层面相等）。 -/
-theorem headAt_one {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) :
-    headAt M c 1 = headStep M c 0 := rfl
+theorem fromCells_right (c : Cfg Q Γ) (t R n : ℕ) (hn : n < R) :
+    cellRel M (fromCells M c t R) ((n : ℤ) + 1)
+      = cellAt M c t (headAt M c t + 1 + (n : ℤ)) := by
+  rw [fromCells, cellRel_pos]
+  exact rightCells_getD M c t (headAt M c t + 1) R n hn
 
-/-- **整条带（所有整数 `p`）**：时刻 1 的格子只由「是否停机 / 头是否在此 / 写符号」决定。
-`p` 取遍 ℤ，**没有半径、没有窗口**。 -/
-theorem cellAt_one_local {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ) (p : ℤ) :
-    cellAt M c 1 p
-      = if M.halted c then cellRel M c p
-        else if p = 0 then writeSym M c else cellRel M c p := by
-  rw [cellAt_one_any]
-  have := cellAbs_step M c 0 p
-  simpa [cellAbs] using this
+/-! ## §2 一条定理盖住任意带长（唯一前提 `¬ halted`） -/
 
-/-! ## §2 核心：任意带长的整带读回（唯一前提 `¬ halted`） -/
+/-- **无任何前提**：`cellAt` 在时刻 1 的逐格值 == `TM.step c` 的带函数（绝对坐标）。 -/
+theorem cellAt_one_eq_step (c : Cfg Q Γ) (p : ℤ) :
+    cellAt M c 1 p = cellRel M (M.step c) (p - headAt M c 1) := rfl
 
-/-- 三格窗口（默认值用 `M.blank`，与 `cellRel` 一致）。 -/
-def winB (M : TM Bool Bool) (c : Cfg Bool Bool) : WCfg :=
-  ⟨c.state, c.left.getD 0 M.blank, c.head, c.right.getD 0 M.blank⟩
+/-- **验收 2（核心）**：整条带、任意长度——未停机时，一步后第 `p` 格就是
+「头格写符号、别处原样」，**没有窗口半径、没有带长前提**。 -/
+theorem band_step_any (c : Cfg Q Γ) (hc : ¬ M.halted c) (p : ℤ) :
+    cellAt M c 1 p = if p = headAt M c 0 then writeSym M c else cellAt M c 0 p := by
+  rw [cellAt_one_eq_step]
+  have key := cellAbs_step M c (headAt M c 0) p
+  rw [ite_eq_right hc] at key
+  rw [show headAt M c 1 = headStep M c (headAt M c 0) from rfl,
+      show cellAt M c 0 p = cellRel M c (p - headAt M c 0) from rfl]
+  simpa [cellAbs] using key
 
-/-- **验收 2**：`fromCells c 1 nL nR` 读回的三格窗口 = `TM.step c` 的三格窗口。
-对**任意** `nL nR` 成立；唯一前提是 `¬ halted c`（无任何带长 / 宽度上界）。 -/
-theorem band_step_any (M : TM Bool Bool) (c : Cfg Bool Bool)
-    (h : ¬ M.halted c) (nL nR : ℕ) :
-    winB M (fromCells M c 1 nL nR) = winB M (M.step c) := by
-  simp only [winB, fromCells, stateAt, WCfg.mk.injEq]
-  refine ⟨rfl, ?_, ?_, ?_⟩
-  · -- 左邻格：读回第 0 格 ↔ `step` 的左带第 0 格
-    rw [leftBand_zero, cellAt_one_any, headAt_one]
-    have hk : (headStep M c 0 - 1) - headStep M c 0 = (-1 : ℤ) := by omega
-    rw [hk]
-    exact (cellRel_neg M (M.step c).state (M.step c).left (M.step c).head (M.step c).right 0).symm
-  · -- 头格
-    rw [cellAt_one_any, headAt_one]
-    have hk : headStep M c 0 - headStep M c 0 = (0 : ℤ) := by omega
-    rw [hk, cellRel_zero]
-  · -- 右邻格
-    rw [rightBand_zero, cellAt_one_any, headAt_one]
-    have hk : (headStep M c 0 + 1) - headStep M c 0 = (1 : ℤ) := by omega
-    rw [hk]
-    exact (cellRel_pos M (M.step c).state (M.step c).left (M.step c).head (M.step c).right 0).symm
+/-- `step c` 的带函数 = `cellAt` 在时刻 1 平移到「相对头」坐标（同一件事，换写）。 -/
+lemma cellRel_step_eq_cellAt (c : Cfg Q Γ) (k : ℤ) :
+    cellRel M (M.step c) k = cellAt M c 1 (k + headAt M c 1) := by
+  rw [cellAt_one_eq_step]; congr 1; ring
 
-/-- **验收 2（编码版）**：用 A12 的 `enc` 单射落地到窗口相等。 -/
-theorem band_step_any_enc (M : TM Bool Bool) (c : Cfg Bool Bool)
-    (h : ¬ M.halted c) (nL nR : ℕ) :
-    enc (winB M (fromCells M c 1 nL nR)) = enc (winB M (M.step c)) := by
-  rw [band_step_any M c h nL nR]
+/-- `fromCells` 在时刻 1 读回的第 `n+1` 格，逐格等于 `TM.step c`（半径内，无带长前提）。 -/
+theorem fromCells_step_left (c : Cfg Q Γ) (R n : ℕ) (hn : n < R) :
+    cellRel M (fromCells M c 1 R) (-((n : ℤ) + 1))
+      = cellRel M (M.step c) (-((n : ℤ) + 1)) := by
+  rw [fromCells_left M c 1 R n hn, cellRel_step_eq_cellAt]
+  congr 1; ring
 
-/-- 编码相等 ⇒ 窗口相等（`enc` 单射，A12 的 `enc_injective`）。 -/
-theorem band_step_any_conv (M : TM Bool Bool) (c : Cfg Bool Bool)
-    (h : ¬ M.halted c) (nL nR : ℕ) :
-    winB M (fromCells M c 1 nL nR) = winB M (M.step c) :=
-  (enc_eq_iff _ _).mp (band_step_any_enc M c h nL nR)
+theorem fromCells_step_right (c : Cfg Q Γ) (R n : ℕ) (hn : n < R) :
+    cellRel M (fromCells M c 1 R) ((n : ℤ) + 1)
+      = cellRel M (M.step c) ((n : ℤ) + 1) := by
+  rw [fromCells_right M c 1 R n hn, cellRel_step_eq_cellAt]
+  congr 1; ring
 
-/-! ## §3 停机：时空图冻结 -/
+/-! ## §3 停机那条：时空图冻结 -/
 
-/-- **验收 3**：停机后时空图逐格不动（所有整数 `p`）。 -/
-theorem halted_stuck {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ)
-    (h : M.halted c) (p : ℤ) : cellAt M c 1 p = cellAt M c 0 p := by
-  rw [cell_local M c 0 p]
-  rw [ite_eq_left (show M.halted (M.run 0 c) from h)]
+/-- 停机后每一格都不动（逐格版）。 -/
+theorem halted_stuck (c : Cfg Q Γ) (h : M.halted c) (t : ℕ) (p : ℤ) :
+    cellAt M c (t + 1) p = cellAt M c t p := by
+  have hr : M.run t c = c := TM.run_of_halted M h t
+  rw [cell_local, hr]
+  simp [h]
 
-/-- 停机后头不动：`headAt 1 = 0`。 -/
-theorem headAt_one_halted {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg Q Γ)
-    (h : M.halted c) : headAt M c 1 = 0 := by
-  show headStep M (M.run 0 c) (headAt M c 0) = 0
-  rw [show M.run 0 c = c from rfl]
-  simp [headStep, h, headAt]
+theorem headAt_of_halted (c : Cfg Q Γ) (h : M.halted c) (t : ℕ) :
+    headAt M c t = headAt M c 0 := by
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+      have hr : M.halted (M.run t c) := by rw [TM.run_of_halted M h t]; exact h
+      show headStep M (M.run t c) (headAt M c t) = headAt M c 0
+      rw [show headStep M (M.run t c) (headAt M c t) = headAt M c t by
+        simp [headStep, hr], ih]
 
-/-- 停机后的三格窗口也不动（`fromCells` 读回 = 原配置的三格窗口）。
-`fromCells 1 = c` 的整-Cfg 等式不成立：读回带长固定为 `nL+1`/`nR+1`，
-与 `c` 的列表长度无关（空左带 0 ≠ nL+1），故只能到窗口层。 -/
-theorem halted_stuck_win (M : TM Bool Bool) (c : Cfg Bool Bool)
-    (h : M.halted c) (nL nR : ℕ) :
-    winB M (fromCells M c 1 nL nR) = winB M c := by
-  simp only [winB, fromCells, stateAt, WCfg.mk.injEq]
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [show M.run 1 c = c from TM.run_of_halted M h 1]
-  · rw [leftBand_zero, headAt_one_halted M c h, show (0 : ℤ) - 1 = -1 from by norm_num,
-        halted_stuck M c h (-1)]
-    exact (cellRel_neg M c.state c.left c.head c.right 0).symm
-  · rw [headAt_one_halted M c h, halted_stuck M c h 0]
-    exact (cellRel_zero M c.state c.left c.head c.right).symm
-  · rw [rightBand_zero, headAt_one_halted M c h, show (0 : ℤ) + 1 = 1 from by norm_num,
-        halted_stuck M c h 1]
-    exact (cellRel_pos M c.state c.left c.head c.right 0).symm
+lemma leftCells_congr {c c' : Cfg Q Γ} {t t' : ℕ}
+    (hcell : ∀ p : ℤ, cellAt M c t p = cellAt M c' t' p) (h : ℤ) (R : ℕ) :
+    leftCells M c t h R = leftCells M c' t' h R := by
+  induction R generalizing h with
+  | zero => rfl
+  | succ R ih =>
+      show cellAt M c t h :: leftCells M c t (h - 1) R
+        = cellAt M c' t' h :: leftCells M c' t' (h - 1) R
+      rw [hcell h, ih (h - 1)]
 
-/-! ## §4 门数与数字 -/
+lemma rightCells_congr {c c' : Cfg Q Γ} {t t' : ℕ}
+    (hcell : ∀ p : ℤ, cellAt M c t p = cellAt M c' t' p) (h : ℤ) (R : ℕ) :
+    rightCells M c t h R = rightCells M c' t' h R := by
+  induction R generalizing h with
+  | zero => rfl
+  | succ R ih =>
+      show cellAt M c t h :: rightCells M c t (h + 1) R
+        = cellAt M c' t' h :: rightCells M c' t' (h + 1) R
+      rw [hcell h, ih (h + 1)]
 
-theorem gates_still_nine : stepGate.gates.length = 9 := stepGate_size
+/-- 同状态、同头位置、同带函数 ⇒ 读回同一个 `Cfg`。 -/
+lemma fromCells_congr {c c' : Cfg Q Γ} {t t' : ℕ} (R : ℕ)
+    (hst : (M.run t c).state = (M.run t' c').state)
+    (hhead : headAt M c t = headAt M c' t')
+    (hcell : ∀ p : ℤ, cellAt M c t p = cellAt M c' t' p) :
+    fromCells M c t R = fromCells M c' t' R := by
+  unfold fromCells
+  rw [hst, hhead, leftCells_congr M hcell, rightCells_congr M hcell, hcell]
+
+/-- **验收 3**：停机后 `fromCells` 在 `t+1` 与 `t` 是同一个配置（时空图不动）。 -/
+theorem halted_fromCells_stuck (c : Cfg Q Γ) (h : M.halted c) (t R : ℕ) :
+    fromCells M c (t + 1) R = fromCells M c t R :=
+  fromCells_congr M R
+    (by rw [TM.run_of_halted M h (t + 1), TM.run_of_halted M h t])
+    (by rw [headAt_of_halted M c h (t + 1), headAt_of_halted M c h t])
+    (fun p => halted_stuck M c h t p)
+
+/-! ## §4 `Cfg` 层精确重写是**假**的（机器验证反例：只差尾部空白 padding） -/
+
+/-- 未停机态 `false` 时一律右移的演示机。 -/
+def demoR : TM Bool Bool where
+  start := false
+  accept := true
+  reject := true
+  blank := false
+  inp := id
+  δ := fun _ a => (true, a, Dir.right)
+
+/-- 全空白带（左带 0 格）。 -/
+def padA : Cfg Bool Bool := ⟨false, [], false, []⟩
+/-- 同一条带，但左带显式存了一个空白格。 -/
+def padB : Cfg Bool Bool := ⟨false, [false], false, []⟩
+
+theorem padA_blank (p : ℤ) : cellRel demoR padA p = false :=
+  cellRel_blank_band demoR padA rfl
+    (by intro x hx; simp [padA] at hx) (by intro x hx; simp [padA] at hx) p
+
+theorem padB_blank (p : ℤ) : cellRel demoR padB p = false :=
+  cellRel_blank_band demoR padB rfl
+    (by intro x hx; simpa [padB, demoR] using hx) (by intro x hx; simp [padB] at hx) p
+
+/-- 两个配置的**整条带完全一样**（`cellAt` 看不出区别）。 -/
+theorem padA_padB_same_band (p : ℤ) : cellRel demoR padA p = cellRel demoR padB p := by
+  rw [padA_blank, padB_blank]
+
+theorem padA_ne_padB : padA ≠ padB := by decide
+
+/-- 但一步之后 `Cfg` 不同（左带 `[false]` vs `[false,false]`）。 -/
+theorem padA_step_ne_padB : demoR.step padA ≠ demoR.step padB := by decide
+
+theorem step_padA_blank (p : ℤ) : cellRel demoR (demoR.step padA) p = false := by
+  have h : demoR.step padA = ⟨true, [false], false, []⟩ := by decide
+  rw [h]
+  exact cellRel_blank_band demoR _ rfl (by intro x hx; simpa [demoR] using hx)
+    (by intro x hx; simp at hx) p
+
+theorem step_padB_blank (p : ℤ) : cellRel demoR (demoR.step padB) p = false := by
+  have h : demoR.step padB = ⟨true, [false, false], false, []⟩ := by decide
+  rw [h]
+  exact cellRel_blank_band demoR _ rfl (by intro x hx; simpa [demoR] using hx)
+    (by intro x hx; simp at hx) p
+
+/-- 带函数一致 ⇒ `fromCells` 读回一致（R = 2 的具体实例）。 -/
+theorem fromCells_pad_eq : fromCells demoR padA 1 2 = fromCells demoR padB 1 2 :=
+  fromCells_congr demoR 2 (by decide) (by decide) (fun p => by
+    show cellRel demoR (demoR.run 1 padA) (p - headAt demoR padA 1)
+      = cellRel demoR (demoR.run 1 padB) (p - headAt demoR padB 1)
+    rw [show demoR.run 1 padA = demoR.step padA from rfl,
+        show demoR.run 1 padB = demoR.step padB from rfl,
+        step_padA_blank, step_padB_blank])
+
+/-- **否证**：不存在只用绝对坐标的读回能在 `Cfg` 层处处等于 `TM.step`。 -/
+theorem no_window_free_exact :
+    ¬ (∀ c : Cfg Bool Bool, fromCells demoR c 1 2 = demoR.step c) := by
+  intro h
+  have e : demoR.step padA = demoR.step padB := by
+    calc demoR.step padA = fromCells demoR padA 1 2 := (h padA).symm
+      _ = fromCells demoR padB 1 2 := fromCells_pad_eq
+      _ = demoR.step padB := h padB
+  exact padA_step_ne_padB e
+
+/-! ## §5 数字 -/
+
+/-- 带长 3 的配置（左 1 + 头 + 右 1）。 -/
+def band3 : Cfg Bool Bool := ⟨false, [true], false, [true]⟩
+
+-- 一步后 `TM.step` 的左带
+#eval (demoR.step band3).left
+-- `fromCells` 读回的左带（同一个带，只是多一个尾部空白格）
+#eval (fromCells demoR band3 1 3).left
+-- 每格门数 9（引用 A15 的门表），与 19 不同
+#eval (PvsNP.SpaceTime.stepGate.gates.length, (9 : ℕ) == 19)
 
 theorem nine_ne_nineteen : (9 : ℕ) ≠ 19 := by decide
 
-/-- 带长 3 的配置：左 `true`、头 `true`、右 `false`。 -/
-def cfg3 : Cfg Bool Bool := ⟨false, [true], true, [false]⟩
-
--- 读回长度：左 3 格（1+2），右 3 格
-#eval ((leftBand demo cfg3 0 2).length, (rightBand demo cfg3 0 2).length)
--- 时刻 0：坐标 -1 / 0 / +1
-#eval (cellAt demo cfg3 0 (-1), cellAt demo cfg3 0 0, cellAt demo cfg3 0 1)
--- 时刻 1：坐标 -2 .. +1
-#eval (cellAt demo cfg3 1 (-2), cellAt demo cfg3 1 (-1), cellAt demo cfg3 1 0, cellAt demo cfg3 1 1)
--- 读回三格窗口 == step 的三格窗口（true），以及两侧编码
-#eval winB demo (fromCells demo cfg3 1 2 2) == winB demo (demo.step cfg3)
-#eval (enc (winB demo (fromCells demo cfg3 1 2 2)), enc (winB demo (demo.step cfg3)))
--- 每格 9 门 vs 19
-#eval (stepGate.gates.length, (9 : ℕ) == 19)
-
 end PvsNP.SpaceTimeBand
 
+#print axioms PvsNP.SpaceTimeBand.cellAt_one_eq_step
 #print axioms PvsNP.SpaceTimeBand.band_step_any
-#print axioms PvsNP.SpaceTimeBand.band_step_any_enc
-#print axioms PvsNP.SpaceTimeBand.cellAt_one_local
+#print axioms PvsNP.SpaceTimeBand.fromCells_left
+#print axioms PvsNP.SpaceTimeBand.fromCells_step_left
 #print axioms PvsNP.SpaceTimeBand.halted_stuck
-#print axioms PvsNP.SpaceTimeBand.halted_stuck_win
+#print axioms PvsNP.SpaceTimeBand.halted_fromCells_stuck
+#print axioms PvsNP.SpaceTimeBand.no_window_free_exact
 #print axioms PvsNP.SpaceTimeBand.nine_ne_nineteen
