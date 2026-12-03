@@ -122,6 +122,17 @@ theorem trace_20_ne_127 :
 /-- 两个出口的状态码不同：`135 ≠ 136`（满出口 vs 不满出口）。 -/
 theorem exit_states_differ : (z135 : Q18) ≠ z136 := by decide
 
+/-- **端点圈分岔出口没有回卷前提（机械核对，不是叙述）**：
+    第 12 步头格就是 `blankA`，而 `rewind_field_gen` 的前提是 `a ≠ blankA`；
+    所以公式尾段的回卷在这条轨迹上**前提不成立**——`t'+3` 这段没有对象可依。 -/
+theorem endpoint_rewind_premise_fails :
+    (realTM18b.run 12 (startKw 5 30)).head = blankA
+      ∧ ¬ ∃ a : Alph, a ≠ blankA ∧ (realTM18b.run 12 (startKw 5 30)).head = a := by
+  refine ⟨by rw [trace_12], ?_⟩
+  rintro ⟨a, ha, hh⟩
+  rw [show (realTM18b.run 12 (startKw 5 30)).head = blankA from by rw [trace_12]] at hh
+  exact ha hh.symm
+
 /-! ## §1 公式尾段 8 步：回卷段的实际内容（`t' = 5`） -/
 
 /-- **公式那 8 步回卷全貌**（`rewind_to_start`，`t = 5` → `t+3 = 8`）：
@@ -329,6 +340,7 @@ theorem both_ledgers_num :
 #print axioms trace_13
 #print axioms trace_first_13
 #print axioms trace_20_ne_127
+#print axioms endpoint_rewind_premise_fails
 #print axioms model_rewind8
 #print axioms model_rewind_tape_ne
 #print axioms segment_table
