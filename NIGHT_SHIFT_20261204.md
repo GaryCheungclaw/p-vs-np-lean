@@ -54,6 +54,21 @@ Gary 02:07 下令：一直做，直到他叫停。09:45 汇报已删。这份是
 
 → 已写进 AGENTS.md 第 5 条：**写进任务书的数学前提必须先代具体数字验一遍**。
 
-## 五、正在跑
+## 五、04:40 状态
 
-N33：把 `blkStep` 装成真 TM 的常数步一趟，攻 `BlockLapGap`。有结果会记在这里。
+`PSPACE ⊆ DSPACEStrict` 这条线今晚从"抽象接口"走到了**一台真机器**：
+
+- `PvsNP/ScannerBlock.lean`：单块 3 步、m 块 3m 步（闭式 + `#eval`）
+- `PvsNP/ScannerStep.lean`：任意 δ 驱动 5 格一步，`run 9`，8 步不停（紧）
+- `PvsNP/WindowBridge.lean`：块↔窗双向往返、6 格窗 `run 11`、定位机 `|pre|+1`
+- `PvsNP/LapMachine.lean`：三相位串联成真机器 `N`，**`lap_run_closed`：一趟 = `2n+14` 步，逐字等式，且 `2n+13` 未停机**
+- 实测：6 格 26 步、9 格 32 步，各少一步都停不了
+
+还差的最后一层是"布局翻译"（`encOf` 的带面 ↔ 机器的格子布局），正在做。
+
+另外收编了三份外部产物：`ACC0Syntax.lean`（ACC⁰ 的可判定语法层，1008 行）、`ACC0ToWilliams3.lean`、`ProofSystemReal.lean`。
+
+## 六、重复派卡问题
+
+今晚有 4 次两条线做了同一张卡（restriction_generic 两次、lap 两次、Williams 三次）。产物都放 `archive/duplicate_20261204/`。
+原因：我在收到车道报告前就重派。以后派卡前先 `ls PvsNP | grep -i 关键词`。
