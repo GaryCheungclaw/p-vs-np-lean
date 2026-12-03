@@ -306,7 +306,7 @@ Each difference has a known repair, and none of the repairs is in the artifact. 
 
 The statement `PSPACE ⊆ DSPACEStrict` is equivalent to `PSPACEHalting`, which asserts that the timed simulation can be replaced by a machine that halts everywhere. The reverse inclusion is proved. The forward one is not. Without it, the chain from the strict class to the weak class runs in one direction only, and the textbook statement cannot be reached.
 
-We want to be precise about what this costs. It does not cast doubt on the main theorem, which is about the weak class and is fully checked. It means the headline must be quoted at the weak or strict level, never at the textbook level.
+As of this writing the gap has been reduced to an explicit data record `LapTMData`, which supplies a scanning machine, its lap cost, and its halt and fit conditions. The record is inhabited by a concrete instance, so the reduction is not vacuous, but the scanning machine itself is not built. We want to be precise about what this costs. It does not cast doubt on the main theorem, which is about the weak class and is fully checked. It means the headline must be quoted at the weak or strict level, never at the textbook level.
 
 ### 5.3 The oracle model differs from the standard one
 
@@ -345,6 +345,18 @@ C7 is a counting implication. It assumes a large and useful property and conclud
 C8 is a layer of algebraic lemmas. It has the multilinear extension, agreement on the Boolean cube, a degree bound, three forms of Schwartz-Zippel, one existence of a distinguishing point, and one self-correction counting lemma. It has no low degree test protocol, no verifier with completeness and soundness, no self-correction algorithm, no algebraic oracle reduction and no query accounting. The algebrization barrier is a statement about oracle separations that survive algebraic extensions. That statement is not in the artifact either.
 
 Both sections should therefore be read as tooling. They are the parts a future formalization of the two barriers would need first. They are not the barriers, and no sentence in this report should be quoted as if they were.
+
+### 5.7 Vacuous interfaces we caught, and one we did not
+
+While pushing on `PSPACE ⊆ DSPACEStrict` we produced three conditional theorems whose hypotheses are either unsatisfiable or true for trivial reasons. We report them because the pattern is instructive and because a reader could otherwise mistake them for progress.
+
+The first interface, `StepTrace`, required a step function independent of the input and fixed lap cost. It is incompatible with the counter, because a constant step function on a periodic configuration sequence must halt earlier than the counter allows. The repaired interface, `StepTraceLoose`, is strictly weaker and the earlier one is proved to be its special case.
+
+The second interface, `PayloadStepGap`, required an injective encoding of configurations with a polynomial width bound. It is unsatisfiable: injectivity on all configurations contradicts a finite image under a width bound, which is proved as `payloadStepGap_false`. Any theorem taking it as a hypothesis is vacuously true, and we mark the corresponding conditional entry as vacuous in our claims file.
+
+The third interface, `LapTMData`, is satisfiable and has a concrete non trivial instance (`exDec_lapTMData`), so the conditional route through it is not vacuous. It is still only a conditional route.
+
+We also found an arithmetic error in our own task specification: the bound `log2(configCount) ≤ S·(log2(m+1)+1) + log2(S+1) + log2(k+1)` fails at `(k, m, S) = (13, 30, 2)`, where the left side is 15 and the right side is 14. The corrected bound carries an additive 2, and the corrected form is the one used downstream. This class of error is easy to make and cheap to check, and we now require numeric instantiation before a bound enters a specification.
 
 ## 6. Related work
 
