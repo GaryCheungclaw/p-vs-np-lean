@@ -91,7 +91,13 @@
 "教科书 PSPACE ⊆ P^A" 需要两条未形式化的桥：多带转单带的 `O(S)` 空间模拟，以及 `PSPACE ⊆ DSPACEStrict`（仓库里叫 `PSPACEHalting`）。
 
 - 文档：`SEMANTIC_BRIDGE.md` §2
-- 正在补：`PvsNP/PSPACEHalting.lean`（夜班第三轮）
+- 进展（2026-12-04 夜）：缺口已经从 `PSPACEHalting` 压到 `StepSimGapPoly`，见下方
+- 条件式：`PvsNP.pspace_subset_dspaceStrict_of_stepSimGapPoly : StepSimGapPoly → PSPACE ⊆ DSPACEStrict`
+
+**这一夜的硬发现（值得写进论文）**：
+1. 逐趟模拟的时钟层是能真做完的：`lapTM` 整点停机、空间 `C+A+3`、全程 `≤ 3C+3A+8`、`∃ d'` 算术全逐字证完（`PvsNP/VerdictClose.lean`）
+2. 但 `lapTM` 的判定层**结构上做不到**：状态只有 `Fin 4` 不携带符号，`l.map (sw σ)` 不是单射（`[dat,b1]` 与 `[b1,b1]` 像相同），所以任何单射编码都不可能"一趟=一步"（`lapTM_accept_eq_reject` 那条不可能性定理）
+3. 结论：需要一台 δ 携带值的步进机。这不是"再努力一点"能补的，是接口设计问题。这条正好呼应第一步"定义比定理重要"的主题
 
 ---
 
