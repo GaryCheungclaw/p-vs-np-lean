@@ -93,6 +93,10 @@
 - 文档：`SEMANTIC_BRIDGE.md` §2
 - 进展（2026-12-04 夜）：缺口已经从 `PSPACEHalting` 压到 `StepSimGapPoly`，见下方
 - 条件式：`PvsNP.pspace_subset_dspaceStrict_of_stepSimGapPoly : StepSimGapPoly → PSPACE ⊆ DSPACEStrict`
+- ⚠️ **两条中间接口已被证明是空真**（重要，防止误引）：
+  - `PvsNP.payloadStepGap_false : PayloadStepGap s → False`（要求全 `Cfg` 单射，但 `hinLap` 把像压进有限集）
+  - 所以 `pspace_subset_dspaceStrict_of_payloadGap` 是**真空条件式**，不能当进展引用
+- 现在的活缺口是 `BlockLapGap`：`pspace_subset_dspaceStrict_of_blockLapGap`，且已证它非空（`exDec_blockLapGap`），不是空话
 
 **这一夜的硬发现（值得写进论文）**：
 1. 逐趟模拟的时钟层是能真做完的：`lapTM` 整点停机、空间 `C+A+3`、全程 `≤ 3C+3A+8`、`∃ d'` 算术全逐字证完（`PvsNP/VerdictClose.lean`）
