@@ -6,3 +6,4 @@
 - 移出：`SelfCorrectionRand.lean`（同题另一解，586 行）
 
 两个文件都定义 `selfCorrection_random` 等同名定理，同时 import 会撞。保留一份即可。
+追加：RouteWilliams2.lean（同名 E1 另一解，未进 import 图）
