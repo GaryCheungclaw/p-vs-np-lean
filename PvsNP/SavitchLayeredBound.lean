@@ -135,11 +135,11 @@ theorem space_run_le_budget {Q Γ : Type} [DecidableEq Q] (M : TM Q Γ) (c : Cfg
 theorem isLayered_two_frames :
     IsLayered 2 13 (List.replicate 13 Move.right ++ List.replicate 13 Move.right) := by
   refine ⟨[List.replicate 13 Move.right, List.replicate 13 Move.right],
-    by simp, ?_, ?_⟩
+    by decide, ?_, ?_⟩
   · intro L hL
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hL
-    rcases hL with rfl | rfl <;> rw [rightMoves_replicate_right]
-  · simp [List.flatten_cons]
+    rcases hL with rfl | rfl <;> decide
+  · decide
 
 /-- **`layered_two_frames_le`**：真调用一次第 3 条（验收 1 非空转），得
 `rightMoves ≤ 2 * 13`。 -/
@@ -157,24 +157,22 @@ theorem rightMoves_two_frames :
 theorem bound_attained_two_frames :
     rightMoves (List.replicate 13 Move.right ++ List.replicate 13 Move.right) = 2 * 13
       ∧ 2 * 13 = 26 ∧ (26 : ℕ) ≠ 13 := by
-  refine ⟨?_, by norm_num, by norm_num⟩
-  rw [rightMoves_two_frames]
+  refine ⟨?_, ?_, ?_⟩ <;> decide
 
 /-- `d = 1` 的对照：单层 13 右移 ⇒ `rightMoves = 13`，`13 ≤ 1 * 13`（凑满一帧，仍不破界）。 -/
 theorem one_frame_le :
     rightMoves (List.replicate 13 Move.right) ≤ 1 * 13
       ∧ rightMoves (List.replicate 13 Move.right) = 13 := by
-  refine ⟨?_, by rw [rightMoves_replicate_right]⟩
-  decide
+  refine ⟨?_, ?_⟩ <;> decide
 
 /-- `d = 1` 也真调用一次第 3 条（`IsLayered 1 13` 的层表就是 `[[13 个 right]]`）。 -/
 theorem isLayered_one_frame : IsLayered 1 13 (List.replicate 13 Move.right) := by
-  refine ⟨[List.replicate 13 Move.right], by simp, ?_, ?_⟩
+  refine ⟨[List.replicate 13 Move.right], by decide, ?_, ?_⟩
   · intro L hL
     simp only [List.mem_singleton] at hL
     subst hL
-    rw [rightMoves_replicate_right]
-  · simp
+    decide
+  · decide
 
 /-! ## §8 公理自检 -/
 
