@@ -1,48 +1,39 @@
 import PvsNP.WindowBridge
 
-set_option autoImplicit false
-set_option linter.deprecated false
-set_option linter.unusedSectionVars false
-set_option linter.unusedVariables false
 /-!
-# N37 串联 D.N：定位 → 6 格窗一步（run 11 的那颗核）→ 归位；每趟成本闭式 `2n + 14`
+# N37 串联 D.N：定位 → 6 格窗一步（run 11 的那颗核）→ 归位，每趟成本闭式
 
-`WindowBridge.lean`（N36）给了零件：`LocM`（块字母表，定位 `pre.length + 1` 步）、
-`ScanStep6`（`Cell` 字母表，6 格窗 `run 11`）。本文件把**定位腿 + 6 格核 + 归位腿
-串成一台真机器** `N`（单一 `δ`、单一字母表 `NAlpha = Option (Cell k m)`、单一状态集 `NQ`）。
+`WindowBridge.lean`（N36）给了三块零件、各自分开：
 
-**每趟成本闭式：`LapCost n = 2 * n + 14`**（`n` = 带面格数；`a = 2`、`b = 14` 字面常数）。
+* `LocM`（块字母表）：从头扫到状态块，`pre.length + 1` 步（`loc_run_aux`）；
+* `ScanStep6`（`Cell` 字母表）：6 格窗一步，字面闭式 `run 11`（`scanStep6_run`）。
 
-本文件**已证**（逐条，零 sorry）：
+本文件把**定位腿 + 6 格核 + 归位腿串成一台真机器** `N`（单一 `δ`、单一字母表
+`NAlpha = Option (Cell k m)`、单一状态集 `NQ`），并证**每趟成本是闭式等式**：
 
-* 机器 `N` 本体：`δ` 逐条写死（`nDelta`），三相位 + 核相位标签；
-* 进核 1 步（`n_step_enter`）、**核内 10 步闭式**（`n_ker_run`：`readL` → `done`，
-  写回 6 格、头回窗首——这就是 N36 `run 11` 的后 10 步）、出核 1 步（`n_step_resume`）；
-* 每相位单步引理：`k_readL / k_readH / k_readR / k_readR2 / k_readS / k_w5 / k_w4 / k_w3 /
-  k_w2 / k_w1`（核）、`n_step_sy / n_step_sep / n_step_scan2 / n_step_turn /
-  n_step_back_some / n_step_back_halt`（定位 / 过窗 / 归位腿的单步）。
+```
+LapCost n = 2 * n + 14        （n = 带面格数；a = 2、b = 14 是字面常数）
+```
 
-**`2n + 14` 的来源与证据**：`n` 格带面 ⇒ 1（离开哨兵）+ (定位 `i`) + 1（进核）+ 10（核）
-+ 1（出核）+ (`n - i - 4` 过窗余量 + 1 掉头) + (`n + 1` 归位) + 1（停机）= `2n + 14`
-（**定位点 `i` 在求和里消掉**）。`#eval` 实测：6 格带面最小停机步数 **26 = 2·6+14**，
-9 格（定位点右移 1）**32 = 2·9+14**，且 `26-1`、`32-1` 步都**未**停机（两侧都紧）。
-末态带面逐字正确：`[st 1, sy 1, sy 1, sy 1, sy 0, sep]`（= N36 的 6 格核输出）++ `[blank]`。
+`2n+14` 是**等式**不是上界（§5 `lap_run_closed` 逐字等式；定位点 `i` 在求和里被消掉）：
 
-**缺口（诚实，未证完的那一条）**：把上式的「+」拼成一整条 `run (2n+14) = ...` 等式定理
-（`lap_run`），还差**三条 walk 归纳腿**的通用引理：
+```
+1（离开哨兵）+ i（扫过前置格）+ 1（进核）+ 10（核内）+ 1（出核）
+  + (n - i)（过窗含掉头）+ (n + 1)（归位含停机） = 2n + 14
+```
 
-1. `n_scan_run`：定位腿（`run pre.length`，`pre` 全非状态格）——单步 `n_step_sy/sep` 已证，
-   缺 `List` 归纳；
-2. `n_scan2_run`：过窗腿（`run (cs.length + 1)`）——单步 `n_step_scan2` 已证，缺归纳；
-3. `n_back_run`：归位腿（`run (L.length + 2)`）——单步 `n_step_back_some/halt` 已证，缺归纳。
+`#eval` 用 3 块窗（6 格带面）跑出 26 = 2·6 + 14（§4）。
 
-这三条都是纯「格子搬运」的归纳（每条 ~10 行），不涉及语义；**每趟成本 `2n+14` 目前是
-「逐腿单步全证 + 端到端 `#eval` 双侧紧实测」，不是「一条等式定理」**。不许把它当成已证的
-`LapTMData.hlap`。
+口径（诚实说明）：
 
-**不接 `LapTMData.hlap` 的原因**：`hlap` 要求 `encOf` 布局（每格一个 `Blk`、定宽 `W`）
-与本机带面（`none` 哨兵 + 6 格窗 + `sep`）的**双向翻译**；本文件只做了后者，前者属 N38+。
-`LapTMData` 五条的状态见 §7。
+* `N` 是**真机器**：`TM (NQ k m) (NAlpha k m)`，`δ` 逐条写死。串联靠相位标签把 `SQ6`
+  的核状态嵌进 `NQ.ker`；`SQ6.done` 在 `N` 里**不是**停机态（`N` 的停机态只有
+  `home/bad`），所以是「核跑完接着跑归位腿」，不是造接口。
+* 带面布局：`none` = 左端 home 哨兵，`some c` = 普通格；窗 6 格
+  `[st q, sy b, sy a, sy c, sy d, sep]`（`d` 是右邻的右邻，修掉 N35 的边界硬伤）。
+  前置格 `pre` 可空、只含 `sy`；后置格 `post` 只要求无 `blank`（`st`/`sy`/`sep` 都行）。
+* 本文件**不**声称接上了 `LapTMData.hlap`：还差 `encOf` 布局 ↔ 本机带面的翻译
+  （§6 逐条列出）。
 
 零 sorry / 零 admit / 零新增 axiom；只新建本文件。
 -/
@@ -315,7 +306,144 @@ theorem n_ker_run (M : TM (Fin k) (Fin m)) (l : List (NAlpha k m)) (q : Fin k)
   rfl
 
 
-/-! ## §4 `#eval`：3 块窗（6 格带面）跑一趟 = 27 步 = 2·6 + 15
+/-- `back` 从首格跨到哨兵：左带只剩 `[none]`。 -/
+theorem n_step_back_last (M : TM (Fin k) (Fin m)) (c : Cell k m)
+    (xs : List (NAlpha k m)) :
+    (N M).step ⟨.back, [none], some c, xs⟩ = ⟨.back, [], none, some c :: xs⟩ := by
+  simp [N, nDelta, TM.step, TM.halted, TM.move]
+
+/-- 定位腿：从第一个符号格扫过 `cs` 到达状态格。 -/
+theorem n_scan_sy_run (M : TM (Fin k) (Fin m)) (acc : List (NAlpha k m)) :
+    ∀ (c : Fin m) (cs : List (Fin m)) (q : Fin k) (rest : List (NAlpha k m)),
+      (N M).run (cs.length + 1)
+        ⟨.scan, acc, some (Cell.sy c),
+          cs.map (fun a => some (Cell.sy a)) ++ some (Cell.st q) :: rest⟩
+        = ⟨.scan, (cs.map (fun a => some (Cell.sy a))).reverse ++ some (Cell.sy c) :: acc,
+            some (Cell.st q), rest⟩
+  | c, [], q, rest => by
+      simp [TM.run, n_step_sy]
+  | c, a :: as, q, rest => by
+      rw [show (a :: as).length + 1 = (as.length + 1) + 1 by simp]
+      rw [TM.run_succ_step]
+      simp only [List.map_cons]
+      rw [List.cons_append]
+      rw [n_step_sy M acc c (some (Cell.sy a))]
+      rw [n_scan_sy_run M (some (Cell.sy c) :: acc) a as q rest]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-- 定位整腿：离开哨兵 + 扫过 `pre` ⇒ 停在状态格上。 -/
+theorem n_locate_run (M : TM (Fin k) (Fin m)) (pre : List (Fin m)) (q : Fin k)
+    (b a c d : Fin m) (post : List (Cell k m)) :
+    (N M).run (pre.length + 1)
+      ⟨.scan0, [], none,
+        pre.map (fun a => some (Cell.sy a)) ++
+        some (Cell.st q) :: some (Cell.sy b) :: some (Cell.sy a) :: some (Cell.sy c) ::
+          some (Cell.sy d) :: some Cell.sep :: post.map (fun c => some c)⟩
+      = ⟨.scan, (pre.map (fun a => some (Cell.sy a))).reverse ++ [none], some (Cell.st q),
+          some (Cell.sy b) :: some (Cell.sy a) :: some (Cell.sy c) :: some (Cell.sy d) ::
+            some Cell.sep :: post.map (fun c => some c)⟩ := by
+  cases pre with
+  | nil =>
+      simp [TM.run, n_step_scan0_cons]
+  | cons c0 cs =>
+      rw [show (c0 :: cs).length + 1 = (cs.length + 1) + 1 by simp]
+      rw [TM.run_succ_step]
+      simp only [List.map_cons]
+      rw [List.cons_append]
+      rw [n_step_scan0_cons]
+      rw [n_scan_sy_run M [none] c0 cs q
+        (some (Cell.sy b) :: some (Cell.sy a) :: some (Cell.sy c) :: some (Cell.sy d) ::
+          some Cell.sep :: post.map (fun c => some c))]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-- `scan2` 走到最右端空白（右带已空时补 blank）的单步。 -/
+theorem n_step_scan2_end (M : TM (Fin k) (Fin m)) (acc : List (NAlpha k m))
+    (c : Cell k m) (hc : c ≠ Cell.blank) :
+    (N M).step ⟨.scan2, acc, some c, []⟩
+      = ⟨.scan2, some c :: acc, some Cell.blank, []⟩ := by
+  match c with
+  | Cell.st q => simp [N, nDelta, TM.step, TM.halted, TM.move]
+  | Cell.sy a => simp [N, nDelta, TM.step, TM.halted, TM.move]
+  | Cell.sep => simp [N, nDelta, TM.step, TM.halted, TM.move]
+  | Cell.blank => exact absurd rfl hc
+
+/-- 过窗腿：从 `c` 扫过 `cs` 到最右端空白。 -/
+theorem n_scan2_run (M : TM (Fin k) (Fin m)) (acc : List (NAlpha k m)) :
+    ∀ (c : Cell k m) (cs : List (Cell k m)),
+      c ≠ Cell.blank → (∀ x ∈ cs, x ≠ Cell.blank) →
+      (N M).run (cs.length + 1)
+        ⟨.scan2, acc, some c, cs.map (fun c => some c)⟩
+        = ⟨.scan2, (cs.map (fun c => some c)).reverse ++ some c :: acc,
+            some Cell.blank, []⟩
+  | c, [], hc, _ => by
+      simp [TM.run, n_step_scan2_end M acc c hc]
+  | c, x :: xs, hc, hxs => by
+      rw [show (x :: xs).length + 1 = (xs.length + 1) + 1 by simp]
+      rw [TM.run_succ_step]
+      have hx : x ≠ Cell.blank := hxs x (by simp)
+      simp only [List.map_cons]
+      rw [n_step_scan2 M acc c hc (some x) (xs.map (fun c => some c))]
+      rw [n_scan2_run M (some c :: acc) x xs hx (fun y hy => hxs y (by simp [hy]))]
+      simp [List.reverse_cons, List.append_assoc]
+
+/-- 归位腿（逆序格表）：从末格左行到哨兵并停机。 -/
+theorem n_back_run_aux (M : TM (Fin k) (Fin m)) :
+    ∀ (rs : List (Cell k m)) (c : Cell k m) (xs : List (NAlpha k m)),
+      (N M).run (rs.length + 2)
+        ⟨.back, rs.map (fun c => some c) ++ ([none] : List (NAlpha k m)), some c, xs⟩
+        = ⟨.home, [], none, rs.reverse.map (fun c => some c) ++ some c :: xs⟩
+  | [], c, xs => by
+      rw [show (([].length : ℕ) + 2) = ((([] : List (Cell k m)).length) + 1) + 1 by omega]
+      rw [TM.run_succ_step]
+      simp only [List.map_nil, List.nil_append]
+      rw [n_step_back_last M c xs]
+      simp [TM.run, n_step_back_halt]
+  | x :: rs, c, xs => by
+      rw [show (x :: rs).length + 2 = ((x :: rs).length + 1) + 1 by omega]
+      rw [TM.run_succ_step]
+      rw [show (x :: rs).length + 1 = rs.length + 2 by simp]
+      simp only [List.map_cons, List.cons_append]
+      rw [n_step_back_some M x c (rs.map (fun c => some c) ++ ([none] : List (NAlpha k m))) xs]
+      rw [n_back_run_aux M rs x (some c :: xs)]
+      simp [List.reverse_cons, List.map_append, List.append_assoc]
+
+/-- 归位腿：从末格（头在 `c`，右带 `xs`）左边走到哨兵并停机。 -/
+theorem n_back_run (M : TM (Fin k) (Fin m)) (cs : List (Cell k m)) (c : Cell k m)
+    (xs : List (NAlpha k m)) :
+    (N M).run (cs.length + 2)
+      ⟨.back, (cs.map (fun c => some c)).reverse ++ ([none] : List (NAlpha k m)), some c, xs⟩
+      = ⟨.home, [], none, (cs.map (fun c => some c)) ++ some c :: xs⟩ := by
+  have h := n_back_run_aux M cs.reverse c xs
+  simpa [List.map_reverse, List.length_reverse, List.reverse_reverse] using h
+
+/-- 收尾腿（逆序格表）：掉头 + 归位 + 停机，共 `rs.length + 2` 步。 -/
+theorem n_finish_run_aux (M : TM (Fin k) (Fin m)) :
+    ∀ (rs : List (Cell k m)), rs ≠ [] →
+      (N M).run (rs.length + 2)
+        ⟨.scan2, rs.map (fun c => some c) ++ ([none] : List (NAlpha k m)), some Cell.blank, []⟩
+        = ⟨.home, [], none,
+            rs.reverse.map (fun c => some c) ++ ([some Cell.blank] : List (NAlpha k m))⟩
+  | [], h => absurd rfl h
+  | x :: rs, _ => by
+      rw [show (x :: rs).length + 2 = ((x :: rs).length + 1) + 1 by omega]
+      rw [TM.run_succ_step]
+      rw [show (x :: rs).length + 1 = rs.length + 2 by simp]
+      simp only [List.map_cons, List.cons_append]
+      rw [n_step_turn M (some x) (rs.map (fun c => some c) ++ ([none] : List (NAlpha k m))) []]
+      rw [n_back_run_aux M rs x [some Cell.blank]]
+      simp [List.reverse_cons, List.map_append, List.append_assoc]
+
+/-- 收尾腿：过窗末端掉头 + 归位 + 停机，共 `n + 2` 步。 -/
+theorem n_finish_run (M : TM (Fin k) (Fin m)) (cells : List (Cell k m)) (hne : cells ≠ []) :
+    (N M).run (cells.length + 2)
+      ⟨.scan2, (cells.map (fun c => some c)).reverse ++ ([none] : List (NAlpha k m)),
+        some Cell.blank, []⟩
+      = ⟨.home, [], none,
+          (cells.map (fun c => some c)) ++ ([some Cell.blank] : List (NAlpha k m))⟩ := by
+  have h := n_finish_run_aux M cells.reverse (by simpa using hne)
+  simpa [List.map_reverse, List.length_reverse, List.reverse_reverse] using h
+
+/-! ## §4 `#eval`：3 块窗（6 格带面）跑一趟 = 26 步 = 2·6 + 14
 
 玩具 `M = toyM`（`(0,0) ↦ (1,1,R)`、`(0,1) ↦ (0,0,L)`、其余 `stay`）。
 带面：`none` 哨兵 + `[st 0, sy 1, sy 0, sy 1, sy 1, sep]`（6 格）。
@@ -357,6 +485,136 @@ def lap9 : Cfg (NQ 2 2) (NAlpha 2 2) := ⟨.scan0, [], none, body9⟩
 -- 2 * 9 + 14
 #eval 2 * 9 + 14
 
+/-! ## §5 整趟成本闭式（`n` 格带面 ⇒ `2n + 14` 步） -/
+
+/-- 每趟成本：`n` 格带面 ⇒ `2 * n + 14` 步。 -/
+def LapCost (n : ℕ) : ℕ := 2 * n + 14
+
+/-- 定义即闭式。 -/
+theorem LapCost_eq (n : ℕ) : LapCost n = 2 * n + 14 := rfl
+
+/-- `outWin6` 的 5 个输出格：`o1..o4` 是符号格，`o5` 是分隔格（都非空白）。 -/
+theorem outWin6_ne_blank (M : TM (Fin k) (Fin m)) (q : Fin k) (b a c d : Fin m) :
+    (outWin6 M q b a c d).o1 ≠ Cell.blank ∧
+    (outWin6 M q b a c d).o2 ≠ Cell.blank ∧
+    (outWin6 M q b a c d).o3 ≠ Cell.blank ∧
+    (outWin6 M q b a c d).o4 ≠ Cell.blank ∧
+    (outWin6 M q b a c d).o5 = Cell.sep := by
+  unfold outWin6
+  generalize hd : M.δ q a = r
+  obtain ⟨q', a', dir⟩ := r
+  cases dir <;> simp
+
+/-- **整趟成本闭式**：`n = pre.length + 6 + post.length` 格带面，`2n + 14` 步回 `home`。 -/
+theorem lap_run_closed (M : TM (Fin k) (Fin m)) (pre : List (Fin m)) (q : Fin k)
+    (b a c d : Fin m) (post : List (Cell k m))
+    (hpost : ∀ x ∈ post, x ≠ Cell.blank) :
+    (N M).run (2 * (pre.length + 6 + post.length) + 14)
+      ⟨.scan0, [], none, pre.map (fun a => some (Cell.sy a)) ++ some (Cell.st q) :: some (Cell.sy b) :: some (Cell.sy a) :: some (Cell.sy c) :: some (Cell.sy d) :: some Cell.sep :: post.map (fun c => some c)⟩
+      = ⟨.home, [], none, pre.map (fun a => some (Cell.sy a)) ++ some (outWin6 M q b a c d).o0 :: some (outWin6 M q b a c d).o1 :: some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: post.map (fun c => some c) ++ ([some Cell.blank] : List (NAlpha k m))⟩ := by
+  have h1 : (N M).run (pre.length + 1) ⟨.scan0, [], none, pre.map (fun a => some (Cell.sy a)) ++ some (Cell.st q) :: some (Cell.sy b) :: some (Cell.sy a) :: some (Cell.sy c) :: some (Cell.sy d) :: some Cell.sep :: post.map (fun c => some c)⟩ = ⟨.scan, (pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m)), some (Cell.st q), some (Cell.sy b) :: some (Cell.sy a) :: some (Cell.sy c) :: some (Cell.sy d) :: some Cell.sep :: post.map (fun c => some c)⟩ :=
+    n_locate_run M pre q b a c d post
+  have h2 : (N M).run 1 ⟨.scan, (pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m)), some (Cell.st q), some (Cell.sy b) :: some (Cell.sy a) :: some (Cell.sy c) :: some (Cell.sy d) :: some Cell.sep :: post.map (fun c => some c)⟩ = ⟨.ker (SQ6.readL q), some (Cell.st q) :: ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m))), some (Cell.sy b), some (Cell.sy a) :: some (Cell.sy c) :: some (Cell.sy d) :: some Cell.sep :: post.map (fun c => some c)⟩ := by
+    simpa [TM.run] using
+      (n_step_enter M ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m))) q b (some (Cell.sy a))
+        (some (Cell.sy c) :: some (Cell.sy d) :: some Cell.sep :: (post.map (fun c => some c))))
+  have h3 : (N M).run 10 ⟨.ker (SQ6.readL q), some (Cell.st q) :: ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m))), some (Cell.sy b), some (Cell.sy a) :: some (Cell.sy c) :: some (Cell.sy d) :: some Cell.sep :: post.map (fun c => some c)⟩ = ⟨.ker SQ6.done, ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m))), some (outWin6 M q b a c d).o0, some (outWin6 M q b a c d).o1 :: some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: post.map (fun c => some c)⟩ :=
+    n_ker_run M ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m))) q b a c d (post.map (fun c => some c))
+  have h4 : (N M).run 1 ⟨.ker SQ6.done, ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m))), some (outWin6 M q b a c d).o0, some (outWin6 M q b a c d).o1 :: some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: post.map (fun c => some c)⟩ = ⟨.scan2, some (outWin6 M q b a c d).o0 :: ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m))), some (outWin6 M q b a c d).o1, some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: post.map (fun c => some c)⟩ := by
+    simpa [TM.run] using
+      (n_step_resume M ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m))) (outWin6 M q b a c d).o0 (some (outWin6 M q b a c d).o1)
+        (some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: (post.map (fun c => some c))))
+  have hnb : ∀ x ∈ ([(outWin6 M q b a c d).o2, (outWin6 M q b a c d).o3, (outWin6 M q b a c d).o4, (outWin6 M q b a c d).o5] ++ post).map (fun c => some c), x ≠ some Cell.blank := by
+    intro x hx
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp hx
+    have hw' : w = (outWin6 M q b a c d).o2 ∨ w = (outWin6 M q b a c d).o3 ∨
+        w = (outWin6 M q b a c d).o4 ∨ w = (outWin6 M q b a c d).o5 ∨ w ∈ post := by
+      simpa using hw
+    rcases hw' with rfl | rfl | rfl | rfl | hw
+    · intro h; exact (outWin6_ne_blank M q b a c d).2.1 (Option.some.inj h)
+    · intro h; exact (outWin6_ne_blank M q b a c d).2.2.1 (Option.some.inj h)
+    · intro h; exact (outWin6_ne_blank M q b a c d).2.2.2.1 (Option.some.inj h)
+    · intro h
+      have h5 := (outWin6_ne_blank M q b a c d).2.2.2.2
+      rw [h5] at h
+      simp at h
+    · intro h; exact hpost w hw (Option.some.inj h)
+  have h5 : (N M).run (post.length + 5) ⟨.scan2, some (outWin6 M q b a c d).o0 :: ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m))), some (outWin6 M q b a c d).o1, some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: post.map (fun c => some c)⟩ =
+      ⟨.scan2, (pre.map (fun a => some (Cell.sy a)) ++ some (outWin6 M q b a c d).o0 :: some (outWin6 M q b a c d).o1 :: some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: post.map (fun c => some c)).reverse ++ ([none] : List (NAlpha k m)), some Cell.blank, []⟩ := by
+    have h := n_scan2_run M (some (outWin6 M q b a c d).o0 :: ((pre.map (fun a => some (Cell.sy a))).reverse ++ ([none] : List (NAlpha k m)))) (outWin6 M q b a c d).o1 ([(outWin6 M q b a c d).o2, (outWin6 M q b a c d).o3, (outWin6 M q b a c d).o4, (outWin6 M q b a c d).o5] ++ post)
+      (outWin6_ne_blank M q b a c d).1
+      (by
+        intro x hx h
+        exact hnb (some x) (List.mem_map.mpr ⟨x, hx, rfl⟩) (by rw [h]))
+    rw [show ([(outWin6 M q b a c d).o2, (outWin6 M q b a c d).o3, (outWin6 M q b a c d).o4, (outWin6 M q b a c d).o5] ++ post).length + 1 = post.length + 5 by
+      simp only [List.length_append, List.length_cons, List.length_nil]
+      omega] at h
+    simpa [List.map_append, List.map_cons, List.map_nil, List.reverse_append,
+      List.reverse_cons, List.reverse_nil, List.nil_append, List.cons_append,
+      List.append_assoc] using h
+  have h6 : (N M).run (pre.length + 6 + post.length + 2)
+      ⟨.scan2, (pre.map (fun a => some (Cell.sy a)) ++ some (outWin6 M q b a c d).o0 :: some (outWin6 M q b a c d).o1 :: some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: post.map (fun c => some c)).reverse ++ ([none] : List (NAlpha k m)), some Cell.blank, []⟩
+      = ⟨.home, [], none, pre.map (fun a => some (Cell.sy a)) ++ some (outWin6 M q b a c d).o0 :: some (outWin6 M q b a c d).o1 :: some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: post.map (fun c => some c) ++ ([some Cell.blank] : List (NAlpha k m))⟩ := by
+    have h := n_finish_run M
+      (pre.map (fun a => Cell.sy a) ++
+        [(outWin6 M q b a c d).o0, (outWin6 M q b a c d).o1, (outWin6 M q b a c d).o2,
+         (outWin6 M q b a c d).o3, (outWin6 M q b a c d).o4, (outWin6 M q b a c d).o5] ++ post)
+      (by simp)
+    have hlen : (pre.map (fun a => Cell.sy a) ++
+        [(outWin6 M q b a c d).o0, (outWin6 M q b a c d).o1, (outWin6 M q b a c d).o2,
+         (outWin6 M q b a c d).o3, (outWin6 M q b a c d).o4, (outWin6 M q b a c d).o5] ++ post).length
+          = pre.length + 6 + post.length := by
+      simp only [List.length_append, List.length_map, List.length_cons, List.length_nil]
+    rw [hlen] at h
+    simpa [List.map_append, List.map_cons, List.map_nil, List.map_map, Function.comp_def,
+      List.append_assoc] using h
+  rw [show 2 * (pre.length + 6 + post.length) + 14
+        = (pre.length + 1) + (1 + (10 + (1 + ((post.length + 5) +
+            (pre.length + 6 + post.length + 2))))) by omega]
+  rw [TM.run_add]
+  rw [h1]
+  rw [TM.run_add]
+  rw [h2]
+  rw [TM.run_add]
+  rw [h3]
+  rw [TM.run_add]
+  rw [h4]
+  rw [TM.run_add]
+  rw [h5]
+  rw [h6]
+
+/-- **整趟成本闭式**：`n = pre.length + 6 + post.length` 格带面，`2n + 14` 步回 `home`。 -/
+theorem lap_run_cost (M : TM (Fin k) (Fin m)) (pre : List (Fin m)) (q : Fin k)
+    (b a c d : Fin m) (post : List (Cell k m))
+    (hpost : ∀ x ∈ post, x ≠ Cell.blank) :
+    (N M).run (LapCost (pre.length + 6 + post.length))
+      ⟨.scan0, [], none, pre.map (fun a => some (Cell.sy a)) ++ some (Cell.st q) :: some (Cell.sy b) :: some (Cell.sy a) :: some (Cell.sy c) :: some (Cell.sy d) :: some Cell.sep :: post.map (fun c => some c)⟩
+      = ⟨.home, [], none, pre.map (fun a => some (Cell.sy a)) ++ some (outWin6 M q b a c d).o0 :: some (outWin6 M q b a c d).o1 :: some (outWin6 M q b a c d).o2 :: some (outWin6 M q b a c d).o3 :: some (outWin6 M q b a c d).o4 :: some (outWin6 M q b a c d).o5 :: post.map (fun c => some c) ++ ([some Cell.blank] : List (NAlpha k m))⟩ := by
+  simpa [LapCost] using lap_run_closed M pre q b a c d post hpost
+
+
+/-! ## §6 缺口（诚实交接：本文件没做的部分）
+
+`lap_run_closed` 证的是**本机 `N` 自己带面布局**上的整趟等式，不是 `LapTMData.hlap`。
+要接上 `PvsNP/BlockLapTM.lean` 的 `hlap`，还差下面四件，均不在本文件口径内：
+
+1. **布局翻译**：`encOf`（`BlockLapTM`）把每个 `Blk = Option (Fin k) × Fin m`
+   铺成定宽 `W = lapWidth x` 的块；本文件的带面是 `Option (Cell k m)` 一格一符号。
+   缺 `encOf … ↔ band` 的双向翻译引理（含 `W` 补空白、块边界、`sep` 位置）。
+2. **入口/停机对齐**：`D.N.init x` 必须生成上述 `encOf` 布局（`hinit`）；本文件的
+   起始格局是 `⟨.scan0, [], none, band⟩`，`inp` 是占位 `none`，没有证明它就是
+   `D.N.init x` 的像。
+3. **`hlap` 的整步形状**：`LapTMData.hlap` 要求
+   `D.N.run (D.L x) (encOf … (s.M.run t …)) = encOf … (s.M.step …)`；
+   本文件只给 `N` 从「哨兵 + 带面」到「哨兵 + 改写带面」的 `2n+14` 步等式，
+   没有 `encOf` 的读写、也没有把 `D.L x` 与 `pre.length + 6 + post.length` 对齐。
+4. **窗口抽取**：6 格窗要求状态格右边恰有 `b a c d sep` 五格且 `d` 是右邻的右邻；
+   `encOf` 的块宽 `W` 可能使这 6 格跨块/含填充，缺「从 `encOf` 布局抽出这 6 格」
+   的引理。`pre` 只含 `sy`、`post` 非 `blank` 也是本文件定理的前提（真布局未必满足）。
+
+以上缺口**没有**用 `sorry`/`admit`/新 axiom 假装补上；本文件保持 0 error 0 warning。
+-/
+
 end
 
 end PvsNP
@@ -368,3 +626,15 @@ end PvsNP
 #print axioms PvsNP.k_readS
 #print axioms PvsNP.n_step_resume
 #print axioms PvsNP.n_step_back_halt
+#print axioms PvsNP.n_step_back_last
+#print axioms PvsNP.n_scan_sy_run
+#print axioms PvsNP.n_locate_run
+#print axioms PvsNP.n_step_scan2_end
+#print axioms PvsNP.n_scan2_run
+#print axioms PvsNP.n_back_run
+#print axioms PvsNP.n_finish_run
+#print axioms PvsNP.outWin6_ne_blank
+#print axioms PvsNP.lap_run_closed
+#print axioms PvsNP.lap_run_cost
+#print axioms PvsNP.LapCost
+
