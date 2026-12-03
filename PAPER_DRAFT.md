@@ -312,6 +312,12 @@ As of this writing the gap has been reduced to an explicit data record `LapTMDat
 
 The append-only query buffer is not the standard writable query tape. We argue, in prose, that the work tape supplies the missing scratch space, so no computational power is lost. We have not formalized that argument. A reader who wants to transport the result to a standard oracle machine model must supply a simulation, and until then the result should be quoted for our `OTM` and not for an arbitrary oracle machine.
 
+The timed simulation route was pushed further than the rest of the artifact, and it produced four machine-checked obstructions rather than a proof. Three are layout obstructions, each with a closed form cost and a counterexample. The in-place layout rewrites a window in `2n + 14` steps, tight on both sides, but the tape grows by one cell per lap, so a run of exponentially many laps exceeds any polynomial space bound. The sliding window layout runs in `17` steps with the tape length strictly preserved, but consumes one cell per lap, so it needs one cell of pre-padding per lap, which is again exponential. The pointer layout keeps a one-hot head marker interleaved with the data, costs `4n + 14` per step with tape length `2n + 3` independent of the lap count, and therefore solves the space question at the price of a linear factor per step.
+
+The fourth obstruction is not a layout problem. The encoding used by the interface tags the state as either accept or reject, and that tag is a fixed point of the step relation, so every encoded configuration is already halting. Taken literally, the lap hypothesis forces the encoded tape to be frozen, and the only deciders that satisfy the interface are those with a constant verdict. This is proved as `not_forall_lapTMData` with the two step decider as the counterexample. Repairing it requires a separate halt tag in the encoding, which the artifact does not have.
+
+The honest summary is that `PSPACE ⊆ DSPACEStrict` is not in this artifact and cannot be added by proving a few more lemmas. Either the encoding interface is redesigned, or the simulation argument is replaced. What the artifact does contain is four precise statements about why the obvious designs fail, each with a Lean name and a numeric witness.
+
 Relatedly, `codeOracle2` is a legal universal oracle but not a standard PSPACE complete set, so no claim of the form `P^A = PSPACE` follows from this artifact.
 
 ### 5.4 The E1 circularity
