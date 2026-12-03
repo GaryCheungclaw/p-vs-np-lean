@@ -22,11 +22,16 @@
 - 定理：`PvsNP.pspace_subset_OracleP_unconditional_final`（`PvsNP/CollapseExactD0Final.lean`）
 - ⚠️ 这里的 `PSPACE` 是"限时模拟 + 单带 + 输入计入空间 + 超时算拒绝"的类，不是教科书 DSPACE 的并集。详见 `SEMANTIC_BRIDGE.md` 与 `AUDIT_REVIEW.md` §1、§2。
 
-### C3. 相对化屏障的两个见证都实现了
-存在 oracle 使 `P^A = NP^A`，也存在 oracle 使 `P^B ≠ NP^B`。
+### C3. 相对化屏障的两个见证：一个无条件，一个有前提
 
-- 定理：`PvsNP.barrier_pair`（`PvsNP/BarrierWitness.lean`，待验收）
-- 不等号半边来自 `PvsNP.bgs_separation`（`PvsNP/Verifier.lean`），等号半边来自 C2
+**不等号半边无条件**：`∃ B, OracleP B ≠ OracleNP B`，见证是 `bgsOracle`。
+- 定理：`PvsNP.bgsOracle_separates` / `PvsNP.barrier_separation_uncond`（`PvsNP/BarrierWitness.lean`）
+
+**等号半边有条件**：`∃ A, OracleP A = OracleNP A` 目前**没有**无条件证明。
+- 条件式：`PvsNP.barrier_pair_of_sliceGap : SliceGapFor codeOracle2 → 一对见证`
+- 夹逼式：`PvsNP.barrier_pair_of_middle`，两条中间包含显式写进签名
+- 为什么做不到：`NP^{codeOracle2} ⊆ PSPACE` 需要 `SliceGapFor codeOracle2`，这是库里已记录的缺口（`SliceGapProbe.lean` §7、`BarrierSummary.lean` §1）。`PSPACE ⊆ P^{codeOracle2}` 才是无条件的那一头
+- 无条件的纯逻辑件：`PvsNP.barrier_pair_iff_slice_absorb`（一对见证 ⟺ 存在 oracle 的 NP 切片被 `P^A` 吞）
 
 ### C4. BGS 分离（无条件）
 `∃ B, PvsNP.OracleP B ≠ PvsNP.OracleNP B`
