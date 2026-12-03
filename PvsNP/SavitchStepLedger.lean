@@ -135,8 +135,9 @@ theorem fourteen_ne_thirteen : (14 : ℕ) ≠ 13 := by decide
 --    机器里跑的还是旧 decScan。故 depthDec 段没有「正确 −1」的 run 定理。
 -- 2) depthDec 在本层编码里不可达：`SavitchCounterAudit.no_entry_into_depthDec`
 --    （realTM7 的 δ 除自环外无入边）→ 无法用入口对齐验证，只能从 δ 单支反推。
--- 3) halt 无入边（L11y）**未证**：`SavitchHaltReach.lean` 只交了 5 条 `#eval` 探针，
---    没有 `halt_no_entry` / `run15_never_halt` 任何 theorem。接受语义在 δ 层是否
+-- 3) halt **有**入边（L11y, commit 2f05872）：唯一真入口 eval2→halt（z1 才进），但 eval1 无入边
+--    ⇒ 入口级不可达，`run15_never_halt` 已证（任意 x、任意 k 不进 halt）。接受面存在但是死器。
+--    （本文件写作时 L11y 尚未入库，旧结论已按实测更正。）接受语义在 δ 层是否
 --    存在仍是开口（本卡不替它下结论）。
 -- 4) test 无深度判据（L11o）：`SavitchTestDepthAudit.test_only_descend` 证 test 只有
 --    →descend 一条边，`test_never_base` / `test_never_halt` / `test_never_branch` 封死
