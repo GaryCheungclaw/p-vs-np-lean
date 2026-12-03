@@ -34,6 +34,29 @@ import PvsNP.DagModel
 
 namespace PvsNP.DagBridge
 
+/-- A11 的单步块：`and (var 0) (or (var 1) (var 2))`，规模 `1 + 3 + 1 = 5`。
+这是「块宽 5」的实体，不是窗口宽 3。 -/
+def stepBlock : PvsNP.DagModel.Dag :=
+  PvsNP.DagModel.Dag.and (PvsNP.DagModel.Dag.var 0)
+    (PvsNP.DagModel.Dag.or (PvsNP.DagModel.Dag.var 1) (PvsNP.DagModel.Dag.var 2))
+
+theorem stepBlock_size : PvsNP.DagModel.Dag.size stepBlock = 5 := by
+  simp [stepBlock, PvsNP.DagModel.Dag.size_and, PvsNP.DagModel.Dag.size_or,
+    PvsNP.DagModel.Dag.size_var]
+
+/-- `t` 步串联：`base` 后面接 `t` 份 `blk`（每份用 `f` 重定向变量）。 -/
+def chainFrom (base blk : PvsNP.DagModel.Dag) (f : ℕ → ℕ) : ℕ → PvsNP.DagModel.Dag
+  | 0 => base
+  | t + 1 => PvsNP.DagModel.Dag.compose (chainFrom base blk f t) f blk
+
+theorem size_chainFrom (base blk : PvsNP.DagModel.Dag) (f : ℕ → ℕ) (t : ℕ) :
+    PvsNP.DagModel.Dag.size (chainFrom base blk f t)
+      = PvsNP.DagModel.Dag.size base + t * PvsNP.DagModel.Dag.size blk := by
+  induction t with
+  | zero => simp [chainFrom]
+  | succ t ih =>
+      simp [chainFrom, ih, PvsNP.DagModel.Dag.size_compose, Nat.succ_mul, Nat.add_assoc]
+
 open Classical
 open PvsNP.Natural
 open PvsNP.DagModel

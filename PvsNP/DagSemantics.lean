@@ -24,6 +24,8 @@ A12 · 桥的语义半边：配置编码 + 窗口局部性 + 一步对齐（宽�
 
 零 `sorry` / `admit` / 新 `axiom`；公理 ⊆ `[propext, Classical.choice, Quot.sound]`。
 -/
+import PvsNP.DagModel
+import PvsNP.DagBridge
 import PvsNP.NaturalProofsBridge
 import PvsNP.TuringMachine
 
