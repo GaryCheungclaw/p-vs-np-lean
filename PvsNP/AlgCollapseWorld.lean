@@ -58,8 +58,7 @@ namespace PvsNP
 /-- 长度不对 ⇒ 解码失败。 -/
 theorem decQuery_eq_none_of_length_ne {p nbits m : ℕ} {w : List Bool}
     (h : w.length ≠ (m+1)*nbits) : decQuery p nbits m w = none := by
-  simp only [decQuery]
-  exact dif_neg h
+  simp [decQuery, h]
 
 /-- **像的长度刚性**：长度不是 `(m+1)*nbits`，答案钉死 `false`。 -/
 theorem algOracleBit_eq_false_of_length_ne {p nbits m : ℕ} [Fact p.Prime]
@@ -225,11 +224,14 @@ theorem alg_collapse_world_exists_iff_P_eq_NP_of_neutral
     exact ⟨emptyOracle, emptyOracle_is_witness,
       (neutral_collapse_iff_P_eq_NP (hneutral emptyOracle emptyOracle_is_witness)).2 hP⟩
 
-/-! ### 更弱一层的「单实例」条件
+/-! ### 单实例收敛：把 ∃ 钉成一个写明的 oracle
 
-不再要求「∃ 某个塌缩的代数世界」，只要**一个写明的 oracle**（空 oracle）塌缩。 -/
+`alg_collapse_world_exists` 是 ∃-形状（任意参数）。像里已经有写明的成员（空 oracle），
+所以整个 ∃ **蕴含于**下面这条单实例命题。注意方向：作为命题它**更强**（更容易被证否），
+它的价值是把目标从「在无穷多个参数里撞」收敛成一条可机检、可攻击的单点断言。
+真正「把假设降一层」的是下面 §4.3 的 `AlgebrizingOn`。 -/
 
-/-- 单实例条件（严格弱于 `alg_collapse_world_exists` 的 ∃ 形状：它只点一个 oracle）。 -/
+/-- 单实例条件：写明的空 oracle 塌缩。 -/
 def emptyOracleCollapse : Prop := OracleP emptyOracle = OracleNP emptyOracle
 
 /-- 单实例 ⇒ 原缺口（无条件）。 -/
@@ -242,7 +244,8 @@ theorem barrier_of_emptyOracleCollapse (h : emptyOracleCollapse) :
     ¬ Algebrizing sepStatement :=
   algebrization_barrier_of_collapse_world emptyOracle emptyOracle_is_witness h
 
-/-- 中立性下，∃-形状与原缺口**等价于**单实例条件：整条缺口塌成一句话。 -/
+/-- 中立性下，∃-形状与原缺口**等价于**单实例条件：整条缺口塌成一句话。
+    （等价性说明：中立性下「某个见证塌缩」⟺ `P = NP` ⟺ 空 oracle 塌缩。 -/
 theorem emptyOracleCollapse_iff_of_neutral
     (hneutral : ∀ A : List Bool → Bool, AlgCollapseWitness A → ImageOracleNeutral A) :
     alg_collapse_world_exists ↔ emptyOracleCollapse := by
@@ -259,6 +262,40 @@ theorem barrier_of_P_eq_NP (hneutral : ∀ A : List Bool → Bool, AlgCollapseWi
     ImageOracleNeutral A) (hP : P = NP) : ¬ Algebrizing sepStatement :=
   barrier_of_emptyOracleCollapse
     ((neutral_collapse_iff_P_eq_NP (hneutral emptyOracle emptyOracle_is_witness)).2 hP)
+
+/-! ### 4.3 真正的「条件降一层」：只要对**一个**代数 oracle 要求代数化
+
+`Algebrizing S` 要求把 `S` 搬到**任意**代数 oracle。这里给出弱版：只对落在子族 `F`
+里的代数 oracle 要求搬运。`F` 加在前提里 ⇒ 假设**更弱**（`Algebrizing S →
+AlgebrizingOn F S`，§2 那台逆否引擎照样转）。取 `F := {空 oracle}`，屏障仍然成立 ——
+这就是「第三道屏障不需要完整代数化，只要对空 oracle 这一点代数化」。 -/
+
+/-- **子族版代数化（弱于 `Algebrizing`：多了一个 `F` 前提）**。 -/
+def AlgebrizingOn (F : (List Bool → Bool) → Prop) (S : OracleStatement) : Prop :=
+  ∀ (A : List Bool → Bool) (p nbits m : ℕ) [Fact p.Prime] (f : (Fin m → Bool) → Bool),
+    F (algOracleBit p nbits m f) → S A → S (algOracleBit p nbits m f)
+
+/-- 完整的代数化 ⇒ 任意子族上的代数化（假设只变弱）。 -/
+theorem Algebrizing.algebrizingOn {S : OracleStatement} (h : Algebrizing S)
+    (F : (List Bool → Bool) → Prop) : AlgebrizingOn F S :=
+  fun A p nbits m _ f _ hS => h A p nbits m f hS
+
+/-- **条件降一层后的屏障**：只要「相对空 oracle 代数化」+「空 oracle 塌缩」就矛盾。
+    对比 `algebrization_barrier_of_one_alg_world`：那里假设完整 `Algebrizing`（∀ 代数
+    oracle）；这里只假设 `AlgebrizingOn {空 oracle}` —— **严格更弱的假设**，结论不变。 -/
+theorem barrier_of_algebrizingOn_emptyOracle
+    (hAlg : AlgebrizingOn (fun A => A = emptyOracle) sepStatement)
+    (hc : emptyOracleCollapse) : False := by
+  obtain ⟨B, hB⟩ := bgs_separation
+  have hS : sepStatement (algOracleBit 2 1 1 (fun _ : Fin 1 → Bool => false)) :=
+    hAlg B 2 1 1 (fun _ : Fin 1 → Bool => false) emptyOracle_eq_alg.symm hB
+  exact hS (emptyOracle_eq_alg ▸ hc)
+
+/-- 同一件事的「屏障形状」：弱代数化 + 空 oracle 塌缩 ⇒ 不存在完整代数化证明。 -/
+theorem not_algebrizing_of_algebrizingOn_emptyOracle
+    (hAlg : AlgebrizingOn (fun A => A = emptyOracle) sepStatement)
+    (hc : emptyOracleCollapse) : ¬ Algebrizing sepStatement :=
+  fun h => barrier_of_algebrizingOn_emptyOracle hAlg hc
 
 /-! ## §5 数字（`≠`）与诚实边界 -/
 
@@ -322,6 +359,9 @@ theorem gap_weighs_exactly_P_eq_NP (h : ImageNeutralityConjecture) :
 #print axioms barrier_of_emptyOracleCollapse
 #print axioms emptyOracleCollapse_iff_of_neutral
 #print axioms barrier_of_P_eq_NP
+#print axioms Algebrizing.algebrizingOn
+#print axioms barrier_of_algebrizingOn_emptyOracle
+#print axioms not_algebrizing_of_algebrizingOn_emptyOracle
 #print axioms trueOracle_true_at_query
 #print axioms image_members_differ
 #print axioms single_length_supports_differ
