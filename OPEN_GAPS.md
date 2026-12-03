@@ -185,3 +185,48 @@
 ### 5.5 口径更新
 - 上一节 §4「仍缺 3 组控制边（`popRd→base`、`depthInc→pushRd`、`merge*→depthDec`）」已被 L11c 的 `diffCount = 60/540` 细化：
   实际丢的 3 条是 **test / descend / postPush**；`popRd→base` 与 `merge*→depthDec` 在 L11b/L11c 的枚举里是**存在**的（以 decide 为准再核一次）。
+
+---
+
+## §6 · 2026-12-03 上午刷新（拉链编码 + 规格层 + 深度分支立项）
+
+### 6.1 §5.2 的四个 ❌ 已全部收口（拉链口径）
+| 项 | 结论 | 证据 |
+|---|---|---|
+| `pushRd`(空白)→`postPush` | ✅ 严格等式 | `SavitchLaneAlign.five_pushRd_blank_lane`（ffa5bc4）→ 拉链版 `SavitchZipTable`（f349431） |
+| `pushWr→pushRd` | ✅ 严格等式（曾差一格） | `SavitchZipper.pushWr_zip`（9d0b57c）；根因是「头格」未显式化，拉链 `Zip`(left/head/right) 修掉 |
+| `postPush→popTst` | ✅ 严格等式 | `SavitchZipTable.seven_postPush_zip` |
+| `readParent`(空白头)→`pushRd` | ✅ 严格等式 | `SavitchZipTable.twenty_readParent_blank_zip` |
+- 根因统一说法：`List SG` 容不下空白（`blank_not_symOf`）→ 车道 `Lane = List (Option SG)`（17c14c3）→ 拉链（9d0b57c）。机器状态数不变（108）。
+- 附注：`TM.move` 右移遇空右带会长新格，故「位移一格」不守恒（`pushWr_zip_total_len`）。
+
+### 6.2 规格层（对的判据，与机器解耦）
+- `SavitchSpecK1`（a4840a6）：`reach_zero`；`reach_one` 原卡面公式**假**（k=0 不认零长），已用 `decide` 钉反例；另立 `reachZ`（与 `evalDbl` 同口径）。
+- `SavitchSpecK2`（89517c1）：`reachZ 2 ⇔ 路径 ≤ 4`、`reach 2 ⇔ 恰 4 步`、`Path.trans`、`path_split`。
+- `SavitchSpecGeneral`（be2b363）：**`reachZ k ⇔ ∃ j ≤ 2^k, Path G u v j`，一般 k、双向真证**（规格层核心）。
+- `SavitchSpecBridge`（8a8f58b）：`evalDbl ⇔ reachZ 0`（需 adapter `evalDblFin`，`rfl` 等价）+ `evalDbl ⇔ 路径 ≤ 1`。
+- `SavitchSpecCost`（cb5b015）：`T(k)=1+2n·T(k-1)`，`calls ≤ (2n+1)^k`；3 值 1/7/43/259，`43 < 49`（界不紧）。
+- `SavitchSpecSpace`（4cdee11）：`(k+1)·3W ≤ spaceBudget`（前提 `k+1 ≤ W n` 不可去；n=4,k=4 反例 60 > 52）。
+- `SavitchGraphCode`（ca1638d）：`decode3∘encode3 = some`（**需 `Canon`**：12 位只装 4096 种，任意表 64000 种）；`codeLen n = n + n²`。
+
+### 6.3 深度语义：从「缺」到「有候选机」
+- `SavitchDepthZero`（43ec9d3）：`scanIsZero (cField w k) = true ↔ k = 0`（一般 w），帧级版 `scanIsZero_frame_iff`；状态账 108 → 116（未接 δ）。
+- `SavitchDepthBranch`（98f7b33）：**`realTM16`（116 = 29×4）立起**，旧 108 状态 δ 逐字复用；新增 `depthTst`(108..111) / `depthBr`(112..115)；`delta16g` 才有 `descend→depthTst`。
+- 仍未接：① `descend→depthTst` 只在 `delta16g`；② `depthBr` 的 k>0 → `pushRd` 只在 spec 层；③ `scanIsZero` 全称判据未进 δ（L12v/L12v2 正在补）。
+
+### 6.4 上升段入口（新死点 → 已补边，带面未修）
+- `SavitchLapRun`（395c1bd）：单圈 run 成立 `run (k+11)`；但 `bkJoin` 的像只有 `mergeAll/mergeAny`，`peekGo` 唯一入口 `backOpen` 唯一入口 `base` → **`bkJoin → base` 这条控制边不存在**（`bkJoin_next_ne_peek`）。
+- `SavitchAscendEntry`（7cabc4a）：`realTM15q` 把 `bkJoin` 出口改 `base`，一条边差异、旧边逐字不变（`delta15q_elsewhere` / `delta15q_only_one_edge`，差异状态恰 4 个）；可达链实测 **107 → 44 → 32 → 84**。
+- 带面仍差：`base` 支每步写 `symOf bl = 0` 并右移，三步后右带空、`md` 不在带上（`writeback_gap`：`0 ≠ 4`）→ L12x/L12x2 在修（回写 `md`）。
+
+### 6.5 回归基准（改机必跑）
+- `SavitchSegAudit`（b04e8aa）：三条段全挂 `realTM15`，代码 0 处挂 15p；**三条段在 15p 上逐字成立**（`*_15p`）；15 vs 15p 差 1 条相位臂（postPush stay→left），表项差 20。
+- `SavitchRegression`（c7508d3）：`|x|=1/2/3` → 8/10/12 步；15 落点 `(47,1)/(46,2)/(47,3)`，15p `(23,0)/(22,1)/(23,2)`；**首分歧在第 2|x|+5 步**（状态字同、左带差 1）。
+
+### 6.6 当前未证清单（更新）
+1. `descend` 读 k 进 δ（`delta16g` → `delta16` 的迁移未做）；
+2. `depthBr` 的 k>0 → `pushRd` 进 δ；
+3. `scanIsZero` 全称判据接到扫描机（L12v2 在修）；
+4. 上升入口带面（md 上带，L12x2 在修）；
+5. 整机 run 总线：单圈 + 上升已通但**未拼成一条整机定理**；
+6. 接受面：`halt` 仅 `eval2→halt` 可达，`eval1` 无入边 → 从入口永不可达（2f05872）。
