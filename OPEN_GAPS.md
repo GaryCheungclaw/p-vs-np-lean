@@ -152,3 +152,36 @@
    前者有图论核心、位数账、非确定语法层（`NondetTM.lean:64`）与一批真 δ 控制边
    （`SavitchRealControl.lean`），但仍缺 3 组控制边（`popRd→base`、`depthInc→pushRd`、`merge*→depthDec`）与
    逐格局空间账的装配——**不能说 Savitch 已机检**；后者只有平凡界 `1`。
+
+---
+
+## 5. 2026-12-03 L11 轮：驱动入口打通后的缺口台账（机检过，不是推测）
+
+> 全部条目都有对应 Lean 文件与 commit；`≠` 均为实测数字。
+
+### 5.1 入口（已通）
+- `realTM15p`（= realTM15 + postPush 左移）：`run (2|x|+6) (init x)` 非空 → `popRd`（左带 `reverse.tail`、头 = 栈顶、右带 `[blankA]`）；空 → `base`（6 步）。
+  证据：`SavitchEntryAligned.entry_popRd` / `entry_empty_base`（commit e5a1813）；入口空间 `space = |x|+1` 精确（`SavitchSpaceEntry15.space_entry15_exact`，2c215b7）。
+- 布局缺口已修：`postPush` 改 `Dir.left`，非空栈不再误判空（`SavitchPopAlignFix.popAlign_nonempty`，83b859b；差项 `44≠20`）。
+- back 边已修回 Ph13：`bkShift = 100+c` 而非 Ph10 的 `76+c`，差 24（`SavitchDriverBackFix.back_fix_gap`，2a0c737）。
+
+### 5.2 编码对齐表（`enc13` 逐相一步）
+| 边 | 结论 | 证据 |
+|---|---|---|
+| `base → backOpen` | ✅ 逐字 | `SavitchBaseAlign.base_align`（4b70218） |
+| `popRv → popMv` 等 5 条清栈/回边 | ✅ 逐字 | `SavitchClearStackAlign`（c08bc16） |
+| `backOpen → peekGo → readParent`（md 案） | ✅ 逐字 | `SavitchAscendAlign`（2b3d694） |
+| `readParent → pushRd`（头 = 空白） | ❌ 差 1 格 | 真机写回 `blankA`(4)，`enc13` 要 `symOf bl`(0)；`readParent_blank_gap` |
+| `pushRd → popTst` | ❌ 差一格 | L11d `layout_gap_witness`，已由 postPush 左移修补但 enc 口需同步改 `blankA :: scratch` |
+
+### 5.3 深度语义（结构性缺口，未修）
+- `test` 只有 `→ descend` 一条边，永不进 `base`/`halt`/`merge*`；且**设计侧 `stepK` 的 test 就是恒等** → 深度语义不在设计里（`SavitchTestDepthAudit`，06b4622）。
+- 待查：`descend` 是否读 k（L11r 在跑）。若也不读，则「k=0 → 基例」分支需单独加相/加寄存器，机器状态数要扩。
+
+### 5.4 死代码（已确认）
+- `realTM15` 从入口出发永不再进 `eval1/eval2`（`SavitchEvalDead`，f5a9fe2）；旧 `realTM13.init` 的 3 符号求值器被 1 步 init 彻底旁路。
+- 附带事实：旧 init 对 `|x|≤2` 一律 reject（空白不是 `andSG/orSG` 单位元，`SavitchInitAllLengths`，2b8e46f）。
+
+### 5.5 口径更新
+- 上一节 §4「仍缺 3 组控制边（`popRd→base`、`depthInc→pushRd`、`merge*→depthDec`）」已被 L11c 的 `diffCount = 60/540` 细化：
+  实际丢的 3 条是 **test / descend / postPush**；`popRd→base` 与 `merge*→depthDec` 在 L11b/L11c 的枚举里是**存在**的（以 decide 为准再核一次）。
