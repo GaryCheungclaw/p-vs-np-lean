@@ -4,7 +4,7 @@ Draft technical report. Target artifact: `p-vs-np-lean`, Lean 4, toolchain `lean
 
 ## Abstract
 
-We describe a Lean 4 artifact that machine-checks three groups of statements about space and oracle complexity. First, an unconditional inclusion of a strictly defined space class into a polynomial-time class relative to one fixed oracle. Second, an unconditional separation of oracle P from oracle NP for a constructed oracle, in the style of Baker, Gill and Solovay. Third, both witnesses that the relativization barrier requires, namely an oracle that collapses the two classes and an oracle that separates them. Every theorem is free of `sorry` and depends only on `propext`, `Classical.choice` and `Quot.sound`. The main inclusion is stated for a weak space class: single tape, input counted in the space bound, timeout treated as rejection. It is not textbook PSPACE, and Section 5 says exactly how far apart the two are. Verification used two independent Rust kernels, which accepted the same 397,993 declarations, plus olean level replay and an axiom audit. We do not prove P is not NP.
+We describe a Lean 4 artifact that machine-checks four groups of statements about space and oracle complexity. First, an unconditional inclusion of a strictly defined space class into a polynomial-time class relative to one fixed oracle. Second, an unconditional separation of oracle P from oracle NP for a constructed oracle, where oracle NP is the narrower slice class and not the textbook pair verifier class. Third, the two witnesses that the relativization barrier requires: a separating oracle, unconditional, and a collapsing oracle, conditional on one named slice obligation. Fourth, a counting lemma for the natural proofs side and a layer of algebraic lemmas for the algebrization side, both of which stop well short of the corresponding barrier. Every theorem is free of `sorry` and depends only on `propext`, `Classical.choice` and `Quot.sound`. The main inclusion is stated for a weak space class: single tape, input counted in the space bound, timeout treated as rejection. It is not textbook PSPACE, and Section 5 says exactly how far apart the two are. Verification used two independent Rust kernels, which accepted the same 397,993 declarations, plus olean level replay and an axiom audit. We do not prove P is not NP.
 
 ## 1. Introduction
 
@@ -12,13 +12,15 @@ Formalization of complexity theory is usually justified by the same argument as 
 
 This report describes an artifact that formalizes a small, connected body of such statements. The work started from a specific question: can a collapse result and the barrier that seems to forbid it be made to coexist inside one kernel-checked development, with the semantic gap between the textbook statement and the formal statement written down rather than papered over? The answer we can defend is yes for a restricted reading of the collapse, and the restriction is the interesting part.
 
-Three contributions are claimed.
+Four contributions are claimed.
 
 The first is an unconditional inclusion. A space class defined by timed simulation on a single tape is contained in the polynomial-time class relative to one concrete oracle, `codeOracle2`. The Lean name is `PvsNP.pspace_subset_OracleP_unconditional_final`, in `PvsNP/CollapseExactD0Final.lean`. There is no hypothesis in the statement. The class on the left, however, is our own weak definition of PSPACE, and Section 3 and Section 5 spell out what that definition does and does not capture.
 
 The second is an unconditional separation. There is an oracle `B` with `OracleP B ≠ OracleNP B`. The Lean name is `PvsNP.bgs_separation`, in `PvsNP/Verifier.lean`. A rewired version with no hypotheses is `PvsNP.bgs_separation_unconditional`, in `PvsNP/BGSStage.lean`. The separation is not a new mathematical result. It is the classical diagonalization argument, formalized, and its value is that the diagonal machine, the test language and the verifier clock are all concrete objects that a kernel has type checked.
 
 The third is that the separating witness demanded by the relativization barrier is unconditional, and the collapsing witness is reduced to a single named obligation. `PvsNP.barrier_separation_uncond` in `PvsNP/BarrierWitness.lean` gives an explicit oracle `B` with `OracleP B ≠ OracleNP B`. The other half, an oracle that makes the two classes equal, is not proved unconditionally. `PvsNP.barrier_pair_of_sliceGap` proves it from `SliceGapFor codeOracle2`, and `PvsNP.barrier_pair_of_middle` proves it from two explicit inclusions. Section 5 explains why the collapsing half cannot be read off from the collapse theorem alone: the missing step is `NP^{codeOracle2} ⊆ PSPACE`, which is exactly the slice gap obligation that the development already records as open. A barrier is normally stated as a meta-theorem about proof techniques. We formalize concrete witnesses, and Section 5 is explicit that the meta-theorem itself is not in the artifact.
+
+The fourth is tooling for the two later barriers. `PvsNP.RRCore.large_useful_half_not_small` turns a large and useful property into a counting statement about functions outside a circuit class. `PvsNP.MultilinearExtension` and `PvsNP.AlgOracle` supply the multilinear extension and the algebraic oracle. `PvsNP.LowDegreeTest` and `PvsNP.SelfCorrection` supply Schwartz-Zippel bounds and a self-correction counting lemma. Neither group is a barrier. Section 3.10 and Section 3.11 say exactly where each one stops.
 
 Two negative claims belong in the introduction rather than the conclusion, because a reader who skips to the theorems will otherwise draw the wrong inference. We do not prove that P is not NP. We do not prove the textbook statement that PSPACE is contained in P relative to an oracle. What we prove is the weak-space version of the latter, together with a strict subclass version that is closer to the textbook statement, and we prove that the two remaining bridges are exactly what is missing.
 
@@ -121,11 +123,11 @@ theorem barrier_pair_of_sliceGap :
     (∃ A, OracleP A = OracleNP A) ∧ (∃ B, OracleP B ≠ OracleNP B)
 ```
 
-File `PvsNP/BarrierWitness.lean`. The separating conjunct is unconditional and its witness is `bgsOracle`, the same oracle as C4; the named form is `bgsOracle_separates`. The collapsing conjunct is conditional. It does not follow from C2 alone, because C2 gives `PSPACE ⊆ P^{codeOracle2}` and the inclusion needed in the other direction is `NP^{codeOracle2} ⊆ PSPACE`. That inclusion requires the slice gap obligation for `codeOracle2`, which the development records as open in `PvsNP/SliceGapProbe.lean` and `PvsNP/BarrierSummary.lean`. The file therefore proves three wirings: from `SliceGapFor codeOracle2`, from two explicit middle inclusions, and from a bare hypothesis that a collapsing oracle exists. It also proves the unconditional equivalence `barrier_pair_iff_slice_absorb`, which states that a pair of witnesses exists exactly when some oracle has its NP slice absorbed into the corresponding polynomial time class.
+File `PvsNP/BarrierWitness.lean`. The separating conjunct is unconditional and its witness is `bgsOracle`, the same oracle as C4; the named form is `bgsOracle_separates`. The collapsing conjunct is conditional. It does not follow from C2 alone, because C2 gives `PSPACE ⊆ P^{codeOracle2}` and the inclusion needed in the other direction is `NP^{codeOracle2} ⊆ PSPACE`. That inclusion requires the slice gap obligation for `codeOracle2`, which the development records as open in `PvsNP/SliceGapProbe.lean` and `PvsNP/BarrierSummary.lean`. The file therefore proves three wirings: from `SliceGapFor codeOracle2`, from two explicit middle inclusions, and from a bare hypothesis that a collapsing oracle exists. It also proves two unconditional logical equivalences. `barrier_collapse_iff_slice_absorb` states that a collapsing oracle exists exactly when some oracle has its NP slice absorbed into the corresponding polynomial time class. `barrier_pair_iff_slice_absorb` states the same equivalence with the separating witness `∃ B, OracleP B ≠ OracleNP B` conjoined on both sides. The extra conjunct is what makes the second statement a statement about a pair of witnesses, and omitting it would misquote the theorem.
 
 We emphasize what these theorems are. They are concrete witnesses, one of them conditional. They are not the meta-theorem that says no relativizing proof technique can separate P from NP. That meta-theorem requires a formal theory of proof techniques, and the artifact has no such theory.
 
-### 3.4 C4: the BGS separation
+### 3.4 C4: the oracle separation, for the narrower NP class
 
 ```lean
 theorem bgs_separation : ∃ B, OracleP B ≠ OracleNP B
@@ -135,7 +137,7 @@ File `PvsNP/Verifier.lean`, line 75. A version with the wiring redone and no inh
 
 The formal content is the diagonalization bookkeeping: the enumeration, the stage construction, the growth of the witness length, and the proof that the constructed oracle really does defeat each machine in the enumeration. None of these steps is mathematically new. All of them are places where an informal proof says "for large enough n" and a kernel demands a specific n.
 
-One caveat belongs here rather than in Section 5. Our `OracleNP A` is defined as `OracleP A` together with a slice of verifiers that are insensitive to the length of the input string. That class is narrower than the textbook `NP^A`, which quantifies over verifiers that receive a certificate alongside the input. The repository marks the textbook pair based definition as a future strengthening. What the theorem establishes is therefore a separation for the narrower class, and calling it the Baker-Gill-Solovay theorem without qualification would overstate it.
+One caveat belongs here rather than in Section 5. Our `OracleNP A` is defined as `OracleP A` together with a slice of verifiers that are insensitive to the length of the input string. That class is narrower than the textbook `NP^A`, which quantifies over verifiers that receive a certificate alongside the input. The repository marks the textbook pair based definition as a future strengthening. What the theorem establishes is therefore a separation for the narrower oracle class. Calling it the classical Baker-Gill-Solovay result without qualification would overstate it.
 
 ### 3.5 C5: the test language is in NP relative to any oracle, by a machine
 
@@ -186,6 +188,64 @@ The second is the inclusion of `PSPACE` into `DSPACEStrict`, which is equivalent
 
 So the honest form of the textbook claim is conditional: if both bridges are supplied, then textbook PSPACE is contained in `OracleP codeOracle2`. The artifact proves the conditional's shape and neither of its hypotheses.
 
+### 3.10 C7: the counting core of a natural proof
+
+```lean
+def Large (P : ∀ n, Set (TruthTable n)) : Prop :=
+  ∃ n₀, ∀ n ≥ n₀, 2 * (Finset.univ.filter (· ∈ P n)).card ≥ 2 ^ (2 ^ n)
+
+def Useful (P : ∀ n, Set (TruthTable n)) (size : ℕ → ℕ) : Prop :=
+  ∀ n (t : TruthTable n), t ∈ P n → ¬ Small n (size n) t
+
+theorem large_useful_half_not_small {P} {size}
+    (hL : Large P) (hU : Useful P size) :
+    ∃ n₀, ∀ n ≥ n₀,
+      2 * (Finset.univ.filter (fun t : TruthTable n => ¬ Small n (size n) t)).card
+        ≥ 2 ^ (2 ^ n)
+```
+
+File `PvsNP/NaturalProofsCore.lean`. `TruthTable n` is the type of Boolean functions on `n` bits, so there are `2^(2^n)` of them. `Large P` says that from some `n₀` onward, at least half of all truth tables at level `n` lie in `P n`. It is not a statement about every level. Levels below `n₀` are unconstrained, and `P n` may be empty there. `Useful P size` says that every member of `P n` fails to be computed by a circuit of size `size n`. `Small` is defined through the repository's `PvsNP.Natural.HasCircuitOfSize`, a real circuit predicate, not a stub.
+
+The theorem then says that on the same tail, at least half of all truth tables at level `n` are not computable by circuits of size `size n`. The proof is inclusion plus counting. Usefulness puts `P n` inside the complement of the small circuits. Largeness gives `P n` half the space. Half of the space therefore sits in the complement.
+
+This is the counting kernel that a natural proofs argument uses. It is not the natural proofs barrier. There is no pseudorandom function, no distinguisher, no adversary, no advantage, and no hardness assumption. It does not say that no large and useful property exists. It says what follows if one does.
+
+One bookkeeping point matters for anyone who reads the two files together. The repository already has a predicate called `PvsNP.Natural.Large`, and it is not the same quantity. The repository version is parametric in a constant `c`.
+
+```lean
+def Natural.Large (C : Property) : Prop :=
+  ∃ c n₀ : ℕ, ∀ n ≥ n₀, 2 ^ (2 ^ n) ≤ (Finset.univ.filter (· ∈ C n)).card * 2 ^ (c * n)
+```
+
+That is a density of at least `2^(-c*n)`. The kernel `Large` is a fixed one half. The translation runs one way. `PvsNP.RRBridge.large_of_core_large` derives the repository predicate at `c = 1` from the kernel predicate. The converse does not hold for `c ≥ 1`. `PvsNP.RRBridge.repo_threshold_below_half` proves `2 * 2^(2^n - c*n) < 2^(2^n)` for `c ≥ 1` and `n ≥ 2`, so the repository threshold admits densities strictly below one half. Only the degenerate case `c = 0` recovers the kernel, and that case is a remark in the file header, not a separate theorem.
+
+### 3.11 C8: algebraic tools for the algebrization side
+
+Four layers sit in five files.
+
+The first is the multilinear extension, in `PvsNP/MultilinearExtension.lean`. `extPoly f` is written as an explicit sum over the Boolean cube, one term per input, each term a product of the literals that select it.
+
+```lean
+theorem extPoly_eval : eval (cubePt a) (extPoly f) = if f a then 1 else 0
+theorem extPoly_multilinear : Multilinear (extPoly f)
+theorem extPoly_unique (hP : Multilinear P)
+    (h : ∀ a, eval (cubePt a) P = if f a then 1 else 0) : P = extPoly f
+```
+
+The three lemmas are agreement on Boolean points, degree at most one in each variable, and uniqueness among multilinear polynomials with the same Boolean values. All three hold over a commutative ring. No field, no primality and no characteristic assumption is used.
+
+The second is the algebraic oracle, in `PvsNP/AlgOracle.lean`. `algOracle A p` evaluates `algOraclePoly A p` at a point of `(ZMod p)^n`, and `algOraclePoly` is `extPoly` applied to `A` restricted to length `n` queries. The agreement lemma is `algOracle_cube`. On a cube point it returns `1` when `A (encPt x)` is true and `0` otherwise. That is the zero-one value of `A`, not `A` itself, since the types differ. The degree bound is inherited from `extPoly_multilinear`: every variable has degree at most one, so the difference of two extensions has degree at most one in each variable. `algOracle_congr` says that two oracles that agree on all length `n` strings give the same extension. The `[Fact p.Prime]` argument is a parameter of the definition, not an extra hypothesis on the theorem. The encoding `encPt = List.ofFn` uses only queries of length exactly `n`. Queries of other lengths are discarded, and the file header says so.
+
+The third is Schwartz-Zippel and its consequences, in `PvsNP/LowDegreeTest.lean`. Mathlib supplies three forms: `schwartz_zippel_sup_sum`, `schwartz_zippel_sum_degreeOf` and `schwartz_zippel_totalDegree`. The file uses the second, the per-variable degree form, because it matches the degree bound we actually have. Three derived statements follow. `sz_agrees_prob_le` bounds the probability that two distinct polynomials agree at a random point of a product box by the sum of per-variable degrees divided by the box sizes. `sz_agrees_prob_uniform_le` specializes to the uniform distribution on `F^n` with per-variable degree at most `d`, giving `n*d/|F|`. `sz_agrees_card_le` is the cardinality form, `n*d*|F|^(n-1)`.
+
+Applied to two distinct Boolean oracles at `d = 1`, the bound is `n/p`. `algOracle_agree_prob_le` and `algOracle_agree_card_le` state these two forms. `algOracle_exists_diff_point` converts the count into an existence statement: when `n < p`, two distinct Boolean oracles must differ at some point of `(ZMod p)^n`, because the agreement set has at most `n*p^(n-1)` points and the whole space has `p^n`. This is the qualitative content of a low degree test. Distinct low degree extensions are separated somewhere.
+
+The fourth piece is self-correction, in `PvsNP/SelfCorrection.lean` and `PvsNP/SelfCorrectionRand.lean`. `selfCorrection` assumes a polynomial `P` of total degree at most `d`, a function `Ã` that equals `P` outside a bad set `B`, a target point `y`, and a set `T` of `d+1` nonzero field elements. It concludes that there is a set `Z` of bad directions with `#Z ≤ (d+1)*#B` such that for every `z` outside `Z`, any univariate polynomial `g` of degree at most `d` that matches `Ã` at the `d+1` points `y + t*z` for `t` in `T` satisfies `g(0) = P(y)`. So `d+1` trustworthy queries on a line determine the value at `y`.
+
+The fully random version is `badTuples_prob_le`, with the correctness wrapper `selfCorrection_random`. The set `T` is drawn uniformly from all `(d+1)`-subsets, and `z` uniformly from `F^n`, with `d+1 ≤ |F|`. The failure probability is at most `(d+1)/|F| + (d+1)*ε`, where `ε = #B/|F|^n`. The first term covers the chance that `0` lands in `T`. The second covers the chance that some query lands in `B`.
+
+What this layer is not. It is not a low degree test protocol. There is no verifier, no proximity parameter, no completeness and soundness game, and no query complexity statement. It is not a self-correction algorithm. The lemma asserts that a good direction exists and counts the bad ones; it does not give a procedure that finds one and does not reconstruct with a bounded number of queries. It is not an algebrization theorem. There is no algebraic oracle reduction, no simulation of an algebraic oracle machine, and no accounting of queries against a resource bound. What is checked is the arithmetic that any such protocol or reduction would rest on.
+
 ## 4. Verification methodology
 
 ### 4.1 What was run
@@ -202,17 +262,19 @@ Three checkers were run on that stream.
 
 `leanchecker`, the official kernel replayed as a separate executable, returned exit code 0 on the main module in 2 seconds with a peak of 332 MB. This is not a third party checker. It is the same kernel logic in a different executable, and its value is that it catches checks that a compiler might have skipped.
 
-`lean4lean`, a Lean implementation of a Lean kernel, was rebuilt from source at commit `b73a4e7` pinned to `v4.35.0` and checked the target module in 7 seconds with a peak of 308 MB, reporting 18 declarations checked.
+`lean4lean`, a Lean implementation of a Lean kernel, was rebuilt from source at commit `b73a4e7` pinned to `v4.35.0` and checked the target module in 7 seconds with a peak of 308 MB, reporting 18 declarations checked. The binary shipped with the toolchain is a nightly build whose olean header does not match the release toolchain, so it fails with a header error; the reproduction script prefers the rebuilt binary for this reason and prints a clear failure if only the stock binary is present.
 
-### 4.2 Coverage across three modules
+### 4.2 Coverage across five modules
 
-The same pipeline was run on two further modules.
+The same pipeline was run on four further modules.
 
 | Module | con-leche | con-ron | lean4lean, own declarations | times |
 |---|---|---|---|---|
 | `PvsNP.CollapseExactD0Final` | 397,993 | 397,993 | 18 | 161 s, 33 s, 7 s |
 | `PvsNP.AlgCollapseUncond` | 390,142 | 390,142 | 9 | 120 s, 35 s, 9 s |
 | `PvsNP.SavitchCore` | 389,429 | 389,429 | 78 | 115 s, 35 s, 5 s |
+| `PvsNP.ExactPrinter` | 396,396 | 396,396 | 18 | 120 s, 60 s, 9 s |
+| `PvsNP.SpaceSim` | 389,845 | 389,845 | 109 | 125 s, 66 s, 2 s |
 
 In every row the two independent kernels accept the same number of declarations. The numbers differ across rows because the dependency closures differ.
 
@@ -275,6 +337,14 @@ The `k = 0` and `m = 0` edge cases are excluded by the structure of `SpaceDecide
 The claim that the `d = 0` branch decides only inputs of length at most 1 follows directly from the definition of the initial configuration and the budget, and was not checked against the full construction.
 
 None of these is a known error. Each is a place where the artifact's guarantee is narrower than a casual reading would suggest, and the point of listing them is that the narrowness is documented rather than discovered later by someone else.
+
+### 5.6 Both barrier side results are kernel level, not protocol level
+
+C7 is a counting implication. It assumes a large and useful property and concludes a density statement about functions outside a circuit class. It contains no pseudorandom function, no adversary, no distinguishing experiment and no hardness assumption. The natural proofs barrier says that under standard cryptographic assumptions no such property can be proved. That statement is not in the artifact, and C7 does not approach it.
+
+C8 is a layer of algebraic lemmas. It has the multilinear extension, agreement on the Boolean cube, a degree bound, three forms of Schwartz-Zippel, one existence of a distinguishing point, and one self-correction counting lemma. It has no low degree test protocol, no verifier with completeness and soundness, no self-correction algorithm, no algebraic oracle reduction and no query accounting. The algebrization barrier is a statement about oracle separations that survive algebraic extensions. That statement is not in the artifact either.
+
+Both sections should therefore be read as tooling. They are the parts a future formalization of the two barriers would need first. They are not the barriers, and no sentence in this report should be quoted as if they were.
 
 ## 6. Related work
 
@@ -344,7 +414,7 @@ Build cost, measured separately from the kernel passes on the same machine. An i
 
 ## 8. Conclusion
 
-We have described a Lean 4 artifact that machine-checks an unconditional inclusion of a weak space class into a single-oracle polynomial time class, an unconditional oracle separation in the BGS style, and one unconditional plus one conditional witness for the relativization barrier. The theorems are free of `sorry`, depend on three standard axioms, and were accepted by two independent Rust kernels at 397,993 declarations each, with olean level replay and a separate audit of the axiom lists.
+We have described a Lean 4 artifact that machine-checks an unconditional inclusion of a weak space class into a single-oracle polynomial time class, an unconditional oracle separation for the narrower oracle class, and one unconditional plus one conditional witness for the relativization barrier. The theorems are free of `sorry`, depend on three standard axioms, and were accepted by two independent Rust kernels at 397,993 declarations each, with olean level replay and a separate audit of the axiom lists.
 
 The parts of the artifact that we consider most useful are the parts that constrain interpretation: the strict subclass theorem, the non-monotonicity counterexample, and the explicit statement that the weak class is not the textbook class. A formalization that only produced the headline would be easier to misquote.
 
