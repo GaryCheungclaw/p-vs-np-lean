@@ -127,6 +127,12 @@
 - `verdictSimulates_of_stepData : StepData s → VerdictSimulates s` 已证，接口本身不差东西
 - 剩下的只有全称前提 `∀ s, Nonempty (StepData s)`：一般机器的 `hlap`（扫描式 `L x = O(W)`）与 `hhalt`（计数停机）
 
+**第六条：初始化层的两条硬定律（`PvsNP/InitBuilt.lean`）**
+- `spread_read_write_conflict`：单带不能"边读边写"铺开数据（目标位置还在未读区时它的值要写到更远处）
+- `layCost_must_quadratic`：铺带面必须右→左处理，代价 `Θ(n²)`，接这台机要把趟价的次数从 `d` 升到 `max d 2`
+- `layout_needs_growth`：铺布局 ⇒ `L x ≥ |x| + 3`；`initLapData_f0_ne_layout`：第 0 格带长被 `hinit` 钉死为 `|x|`，`2|x|+3` 格布局不可能预存
+- 只在 `stallDec`（永不接受的退化机）上完整构造出 `InitLapData`，**不是全称**
+
 **这一夜的净结论（可以对外说的）**：`PSPACE ⊆ DSPACEStrict` 没有拿到，但我们把「为什么拿不到」压成了四条机器可检验的、互不相同的障碍（空真接口 / 非单射 / 每趟增长 / 编码恒停），每条都有具体的 Lean 定理名和反例。这本身是可发表的负面结果。
 
 **这一夜的硬发现（值得写进论文）**：
