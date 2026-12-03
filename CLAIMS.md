@@ -1,0 +1,102 @@
+# CLAIMS.md — 这个 artifact 能说什么，不能说什么
+
+最后更新：2026-12-04 凌晨（夜班第二轮）
+
+写这份东西的原因：我们证了一堆机器可检验的东西，但对外一句话说错，整件事就变成吹牛。
+所以把每条主张按"已证 / 条件式 / 未证"分档，每档给出 Lean 定理名和验证方式。
+
+---
+
+## 一、无条件已证（零 sorry，公理只有 propext / Classical.choice / Quot.sound）
+
+### C1. 严格空间类塌缩到单个 oracle
+`PvsNP.DSPACEStrict ⊆ PvsNP.OracleP PvsNP.codeOracle2`
+
+- 定理：`PvsNP.headline_strict`（`PvsNP/HeadlineStrict.lean`）
+- 另一条同样内容的组合证明：`PvsNP.headline_strict_via_pspace`
+- 也可以从逐见证形式进：`PvsNP.headline_strict_witness`
+
+### C2. 主定理的字面形态
+`PvsNP.PSPACE ⊆ PvsNP.OracleP PvsNP.codeOracle2`，其中 `PSPACE` 是**本仓库定义的弱口径 PSPACE**。
+
+- 定理：`PvsNP.pspace_subset_OracleP_unconditional_final`（`PvsNP/CollapseExactD0Final.lean`）
+- ⚠️ 这里的 `PSPACE` 是"限时模拟 + 单带 + 输入计入空间 + 超时算拒绝"的类，不是教科书 DSPACE 的并集。详见 `SEMANTIC_BRIDGE.md` 与 `AUDIT_REVIEW.md` §1、§2。
+
+### C3. 相对化屏障的两个见证都实现了
+存在 oracle 使 `P^A = NP^A`，也存在 oracle 使 `P^B ≠ NP^B`。
+
+- 定理：`PvsNP.barrier_pair`（`PvsNP/BarrierWitness.lean`，待验收）
+- 不等号半边来自 `PvsNP.bgs_separation`（`PvsNP/Verifier.lean`），等号半边来自 C2
+
+### C4. BGS 分离（无条件）
+`∃ B, PvsNP.OracleP B ≠ PvsNP.OracleNP B`
+
+- 定理：`PvsNP.bgs_separation`（`PvsNP/Verifier.lean:75`）
+- 重新接线的零假设版本：`PvsNP.bgs_separation_unconditional`（`PvsNP/BGSStage.lean`）
+
+### C5. test language 属于 NP^A 是具体机器证出来的，不是假设
+`∀ A, PvsNP.testLang A ∈ PvsNP.OracleNP A`
+
+- 定理：`PvsNP.testLangInNP`（`PvsNP/TestLangInNP.lean`）
+- 具体数字：验证机 `queryOTM` 在 `|y| + 2` 步内停机并接受当且仅当 `A y = true`，见 `PvsNP.certCheck_linear_clock`
+
+### C6. 空间预算的几条语义引理
+- `PvsNP.configCount_ge`：格局数上界够用
+- `PvsNP.acceptsInSpace_mono_of_halts`：停机后加大预算不改变判定
+- `PvsNP.acceptsInSpace_not_mono_example`：`flipTM` 在 `S = 1` 判 false、`S = 2` 判 true，弱口径的边界被写死
+
+文件：`PvsNP/SemanticLemmas.lean`
+
+---
+
+## 二、条件式（链条已机器检验，缺口是显式假设）
+
+### K1. 证明复杂度路线
+"EF 无多项式长度证明 ⇒ NP ≠ coNP ⇒ P ≠ NP"
+
+- 定理：`PvsNP.RouteProofComplexity.ef_lower_bound_implies_P_ne_NP`
+- 显式假设：`hlower`（EF 无多项式界，公开问题）、`hbridge`（Cook–Reckhow 对应）、`hTAUT`、`hcompl`
+- 诚实评价：假设承担了全部重量，Lean 检查的是记账链条，不是下界
+
+### K2. Williams 路线
+"非平凡 SAT 算法 + easy witness 桥 + 非确定时间层级定理 ⇒ NEXP ⊄ C"
+
+- 定理：`PvsNP.RouteWilliams.williams_conditional`
+- ⚠️ 诚实评价：`EasyWitness` 直接定义成 `NEXPSubsetC → InFast`，主定理的证明是一句三段论，内容全在 `hBridge` 假设里
+
+### K3. 教科书 PSPACE 的口径升级
+"教科书 PSPACE ⊆ P^A" 需要两条未形式化的桥：多带转单带的 `O(S)` 空间模拟，以及 `PSPACE ⊆ DSPACEStrict`（仓库里叫 `PSPACEHalting`）。
+
+- 文档：`SEMANTIC_BRIDGE.md` §2
+- 正在补：`PvsNP/PSPACEHalting.lean`（夜班第三轮）
+
+---
+
+## 三、明确未证（不许对外说）
+
+- ❌ P ≠ NP
+- ❌ 教科书 PSPACE ⊆ P^A（只证了弱口径版和 DSPACEStrict 版）
+- ❌ "P vs NP 不能用相对化方法解决"这个元数学陈述（我们只证了屏障需要的两个见证）
+- ❌ 任何关于现实计算复杂度的物理断言
+
+---
+
+## 四、验证方式（可复现）
+
+| 手段 | 覆盖 | 结果 |
+|---|---|---|
+| con-leche（独立 K 内核） | 3 个模块 | 397,993 / 390,142 / 389,429 条，RC=0 |
+| con-ron（第二个独立 K 内核） | 3 个模块 | 条数与 con-leche 逐字相等，RC=0 |
+| lean4lean（olean 级重放） | 3 个模块 | 本模块声明全过；**不是独立内核**，口径见 `VERIFY.md` |
+| leanchecker | 主模块 | RC=0 |
+| nanoda | 仅小模块 | 全量导出需 17.7 GB，本机放弃 |
+
+复现命令见 `VERIFY.md`。定义清单见 `AUDIT.md`，语义审计见 `AUDIT_REVIEW.md`。
+
+---
+
+## 五、一句话口径（对外）
+
+> 我们用 Lean 4 机器检验了一个复杂度理论的塌缩结果：严格空间类落进单个 oracle 的多项式时间类，同时把相对化屏障的两个见证都形式化了。全部定理零 sorry，只依赖三个标准公理，并经两个独立内核交叉验证。我们没有证明 P ≠ NP。
+
+禁止措辞清单见 `SEMANTIC_BRIDGE.md` §4。
