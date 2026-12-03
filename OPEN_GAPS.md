@@ -169,7 +169,7 @@
 | 边 | 结论 | 证据 |
 |---|---|---|
 | `base → backOpen` | ✅ 逐字 | `SavitchBaseAlign.base_align`（4b70218） |
-| `popRv → popMv` 等 5 条清栈/回边 | ✅ 逐字 | `SavitchClearStackAlign`（c08bc16） |
+| `popRd → popMv → back → bkShift → bkJoin` 等 5 条清栈/回边 | ✅ 逐字 | `SavitchClearStackAlign`（c08bc16） |
 | `backOpen → peekGo → readParent`（md 案） | ✅ 逐字 | `SavitchAscendAlign`（2b3d694） |
 | `readParent → pushRd`（头 = 空白） | ❌ 差 1 格 | 真机写回 `blankA`(4)，`enc13` 要 `symOf bl`(0)；`readParent_blank_gap` |
 | `pushRd → popTst` | ❌ 差一格 | L11d `layout_gap_witness`，已由 postPush 左移修补但 enc 口需同步改 `blankA :: scratch` |
