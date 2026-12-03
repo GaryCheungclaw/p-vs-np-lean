@@ -1,11 +1,11 @@
 # OPEN_GAPS.md — 「还差什么」的单一事实来源
 
-> 生成：S2-N124 · 2026-12-02
-> 仓库：`projects/frontier/p-vs-np-lean/` · HEAD `c62c77e`（初稿写于 `e764131`，已过时，勿再引用旧 HEAD）
-> （交接卡写的是 `4686c61`；实际 HEAD 已到 N116 的 `e764131`，本文件按实际 HEAD 写。）
+> 生成：S2-N124 · 2026-12-02 · L10j 刷新 **2026-12-03**
+> 仓库：`projects/frontier/p-vs-np-lean/` · HEAD **`ac7acac`**（初稿写于 `e764131`，勿再引用旧 HEAD）
 >
-> 机检方式：`~/.elan/bin/lake env lean PvsNP/OpenGaps.lean` → **EXIT=0，0 error，0 warning**。
-> 该文件 200 行，零 `sorry` / `admit` / 新 `axiom`；六块缺口全部只是 `def … : Prop`（**登记，不是断言**）。
+> 机检方式：`~/.elan/bin/lake env lean PvsNP/OpenGaps.lean` → **EXIT=0，0 error，0 warning**；
+> 名字对账：`~/.elan/bin/lake env lean PvsNP/OpenGapsRefresh.lean` → **EXIT=0，0 warning**（本文件引用的每个定理名都在那里 `#check` 过）。
+> `OpenGaps.lean` 200 行、`OpenGapsRefresh.lean` 只做 `#check`；两者零 `sorry` / `admit` / 新 `axiom`；六块缺口全部只是 `def … : Prop`（**登记，不是断言**）。
 
 ---
 
@@ -22,7 +22,7 @@
 | # | 缺口（代码里的名字） | 挡住什么（对外结论） | 现在到哪一步（已机检） | 估计工作量 | 需要新数学？ |
 |---|---|---|---|---|---|
 | ① | `SliceGapOpen` = `SliceGapFor codeOracle2` | `∃A, P^A = NP^A` 的**无条件化** | 已证 `SliceGapOpen ⇒ 坍缩`（`exists_collapse_of_sliceGap`）；`PSPACE ⊆ P^{codeOracle2}` 无条件；`SliceGapFor` 逐字 = 每格切片语言 ∈ PSPACE（`SliceGapProbe` §1 双向） | 取决于①-b/①-c 的机器化 | 不需要（Savitch 1970 已知） |
-| ①-b | `SavitchStackMachineOpen adj encode` | 把每格切片做成**真机器**（`NPSPACE ⊆ PSPACE` 的机器层） | 图论核心全机检：`reachable_iff_doubling`、`reachable_iff_doubling_log`、`doublingSpace_bound`、`stack_bits_le`、`savitch_graph_space` | 1.5k–2.5k 行 | 不需要，纯工程 |
+| ①-b | `SavitchStackMachineOpen adj encode` | 把每格切片做成**真机器**（`NPSPACE ⊆ PSPACE` 的机器层） | 图论核心全机检（`reachable_iff_doubling`/`savitch_graph_space`）；非确定语法层 `NondetTM.lean:64`（`da0ed8e`）；真 δ 控制边：**back→merge（`edge_back_merge`，`4b56c8d`）**、**backOpen→readParent（`edge_backOpen_readParent13`，`fefd656`）** 已闭合；**仍缺 3 组**：`popRd→base`、`depthInc→pushRd`、`merge*→depthDec`（`SavitchRealControl.lean:38-46`） | 1.5k–2.5k 行（余 3 组边 + 装配） | 不需要，纯工程 |
 | ①-c | `SavitchSpaceAccountingOpen spaceOf frameOf n` | Savitch「空间」那一半：`log²` 的**逐格局**落账 | 有 `Cfg.space` / `Cfg.content`（`SpaceAccount.lean`）与参数化三步账（`TM.acceptsInSpace_of_run`、`space_account_poly/pspace`） | 300–800 行 | 不需要 |
 | ③-1 | `AlgOracleEvaluatorOpen p nbits m f` | `algOracleBit ∈ PSPACE`（代数化缺口 ① 的机器层） | 数学心脏全机检：`foldSum_eq_cubeSum`、`foldSum_eq_eval`、`algOracleBit_eq_foldSum`、`enumSpace_poly_in_m`；时间账 `foldTerms = 2^m` 分开写 | 2.6k–3.8k 行 | 不需要，工作量大 |
 | ③-2 | `AlgQueryLowerBoundOpen g` | `¬ Algebrizing (P ≠ NP)` 里 AW 下界的实质（`2^m` 级 / `Ω(m)` 位） | 只有路径级必要性 + **平凡界** `1 ≤ 查询数 ≤ t`（`diff_queries_between_one_and_t`）；点级措辞已被反例否掉（`zero_nbits_misses_difference_at_point`） | 数千行 + 代数几何 | **需要** |
@@ -38,7 +38,7 @@
 所以缺的其实是 Savitch，不是 BGS。填上它，坍缩是现成的（一条转发定理）。
 
 **①-b Savitch 栈机器**：心脏（`log²` 位、二分可达、栈位数）已经在 Lean 里；
-非确定性语法层也有（`NondetTM.lean:64` 的 `structure NTM`，提交 `da0ed8e`）；「压栈/枚举中点/弹栈」真机已落地：计数器 `SavitchStack.lean:46`（`24deea8`）、显式栈 `SavitchStackTM.lean:134/159/200`（`24cfdbd`）、空间桥 `SavitchSpaceBridge.lean:67/118/130`（`ebea94b`）；控制图与真 δ 见 `SavitchControl.lean:155/176`（`9bed406`）、`SavitchRealControl.lean:271`（`c62c77e`）。现在只差 5 条单带一步做不到的控制边（`SavitchRealControl.lean:29-46`）。
+非确定性语法层也有（`NondetTM.lean:64` 的 `structure NTM`，提交 `da0ed8e`）；「压栈/枚举中点/弹栈」真机已落地：计数器 `SavitchStack.lean:46`（`24deea8`）、显式栈 `SavitchStackTM.lean:134/159/200`（`24cfdbd`）、空间桥 `SavitchSpaceBridge.lean:67/118/130`（`ebea94b`）；控制图与真 δ 见 `SavitchControl.lean:155/176`（`9bed406`）、`SavitchRealControl.lean:271`（`c62c77e`）。现在只剩 3 组单带一步做不到的控制边（`SavitchRealControl.lean:38-46`）：`popRd→base`、`depthInc→pushRd`、`merge*→depthDec`；`back→merge*`（`SavitchBackMerge.edge_back_merge`，`4b56c8d`）与 `backOpen→readParent`（`SavitchBackOpenReadParent.edge_backOpen_readParent13`，`fefd656`）已闭合。
 
 **①-c 空间账**：位数账有了；「位 → 带格」的桥已补（`SavitchSpaceBridge.lean:67 spaceOfStack`、`:73 spaceOfStack_eq`、`:130 savitch_space_bound`，`ebea94b`）；`OpenGaps.lean:69` 的 `def` 仍未改，但两侧已有逐字对齐定理。
 
@@ -82,6 +82,38 @@
 
 这张表就是「对外引用时该指哪里」的答案；表里没有的名字，不要凭记忆写。
 
+**2026-12-03 补的对账行**（全部在 `PvsNP/OpenGapsRefresh.lean` 里 `#check` 过）：
+
+| 事实 | 位置 | 用途 |
+|---|---|---|
+| `structure NTM` / `NStep` / `NRun` / `NAccepts` | `PvsNP/NondetTM.lean:64/87/93/104` | 反「没有非确定机器模型」的旧话 |
+| `det_as_ntm_accepts` | `PvsNP/NondetTM.lean:223` | 确定性机当 NTM 与 `TM.acceptsAt` 逐字一致 |
+| `edge_back_merge` | `PvsNP/SavitchBackMerge.lean:308` | 边 back→merge*（3 真步） |
+| `edge_backOpen_readParent13` | `PvsNP/SavitchBackOpenReadParent.lean:213` | 边 backOpen→readParent（2W+3 步） |
+| `space_le_of_depth` | `PvsNP/SavitchSpaceCount.lean:218` | 旧口径分层空间界（常数 0） |
+| `hspaceInp_of_layers` | `PvsNP/SavitchHSpaceInput.lean:254` | 修正口径 `HSpaceInp` 前缀空间界 |
+| `gapHSpaceReal_false_len1000` | `PvsNP/SavitchSpaceBudgetMono.lean:109` | 旧 `GapHSpaceReal` 在 `|x|=1000` 时假 |
+| `GapHSpaceReal.toInp` | `PvsNP/SavitchGapHSpaceInpReal.lean:78` | 旧 ⇒ 新（严格放宽，不是改名） |
+| `secondaryStepAppendixBHeadlineCount` / `d13Headlines_length` | `PvsNP/D13Ledger.lean:39/71` | 26 条头条计数机检 |
+| `large_secure_witness_false` | `PvsNP/SecureDagUnsat.lean` §5 | 26 条头条前提不可满足（真空真） |
+
+---
+
+## 2.6 2026-12-03 口径修正（重要，旧说法一律作废）
+
+1. **旧 `HSpace` 口径是假命题**。具体数：`|x| = 1000` 时 `spaceBudget 1000 = 374`，
+   而初始格局占 `max 1 1000 = 1000` 格，差 **1000 − 374 = 626**。所以不存在任何
+   `n ≤ 1000` 的输入能满足旧 `HSpace`——`gapHSpaceReal_false_len1000` 机检了这一点
+   （`¬ GapHSpaceReal x`）。
+2. **`HSpaceInp` 是唯一正确的记账口径**：上界改成 `|x| + spaceBudget n`
+   （`|x| = 1000` 时 = 1374），`hspaceInp_of_layers` 对它给出逐前缀空间界。
+   旧 ⇒ 新由 `HSpace.toInp` / `GapHSpaceReal.toInp` 机检（是**放宽**，不是改名）。
+3. **旧 `GapHSpaceReal` 是假项，不可引用**；修正项是 `GapHSpaceInpReal`。
+   提及旧缺口时只能引用 `gapHSpaceReal_false_len1000` 作为「它为什么假」的证据。
+
+> 一句话：以后所有 Savitch 空间账，**只许用 `HSpaceInp` / `GapHSpaceInpReal`**；
+> 看到 `HSpace` / `GapHSpaceReal` 就当它已被机检推翻。
+
 ---
 
 ## 3. 维护约定
@@ -102,6 +134,9 @@
    坍缩方向只剩一格 `SliceGapFor codeOracle2`，并且已机检「补上这一格 ⇒ `∃A, P^A = NP^A`」。
 2. **自然证明**：有一层数据 + 一层安全 ⇒ `False` 的最小版机检（`PvsNP.NaturalMinimal.natural_barrier_dag_minimal`）；
    前提是显式的两条，**不是**无条件屏障——这一点必须一起说。
+   **D13 补正**：`SECOND_STEP_STATUS.md` 附录 B 的 **26 条头条**前提在本库定义下
+   **不可满足**（`secondaryStepAppendixBHeadlineCount = 26`、`d13Headlines_length`、
+   `large_secure_witness_false`）→ 它们**真空真**，不能当 Razborov–Rudich 的真实例。
 3. **代数化**：条件式定理机检——某个代数世界坍缩 ⇒ `¬ Algebrizing sepStatement`
    （`algebrization_barrier_of_alg_collapse_world`）；查询侧机检了「输出不同 ⇒ 必问到差异点」
    与平凡界 `1 ≤ 不同查询数 ≤ t`。
@@ -114,5 +149,6 @@
    只有条件式；前提 `AlgCollapseWorldOpen`（存在代数坍缩世界）在本库**没有任何存在性结果**，
    且软版 `Algebrizing` 偏弱，屏障的前提形状本身还在讨论中。
 3. **不能说「Savitch 已机检」/「NP^PSPACE ⊆ PSPACE 已证」，也不能说「查询下界是 2^m 级」。**
-   前者只有图论核心与位数账，没有非确定语法层、递归栈机器、逐格局空间账；
-   后者只有平凡界 `1`。
+   前者有图论核心、位数账、非确定语法层（`NondetTM.lean:64`）与一批真 δ 控制边
+   （`SavitchRealControl.lean`），但仍缺 3 组控制边（`popRd→base`、`depthInc→pushRd`、`merge*→depthDec`）与
+   逐格局空间账的装配——**不能说 Savitch 已机检**；后者只有平凡界 `1`。
