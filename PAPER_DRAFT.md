@@ -338,6 +338,8 @@ Two flags must not be used for acceptance. `--trusted` disables the certificate 
 
 Exit codes for the two Rust checkers are 0 for accept, 1 for reject, 2 for declined and 3 for usage or input error. Acceptance means 0. Anything else is not a pass, and in particular a declined stream is not a rejection of the theorem, it is a refusal to check.
 
+Build cost, measured separately from the kernel passes on the same machine. An incremental `lake build PvsNP.CollapseExactD0Final`, with every artifact already present, returns in 1.5 s wall; deleting only that module's olean and rebuilding re-elaborates the 402-line file in 3.7 s with a 3.1 GB peak resident set, almost all of it the mathlib import closure being loaded. A `lake build` of the whole library, with the `.lake` cache populated by earlier work, reports 4,454 jobs and completes in 10 s. We did not measure a build from an empty `.lake`: that rebuilds mathlib and the 1,315 modules of this development and runs for hours, far beyond the 20-minute ceiling we allow any single step on this 16 GB machine. These figures are therefore cache-resident timings, and should be read as the cost of re-checking the artifact rather than the cost of building it from nothing.
+
 ## 8. Conclusion
 
 We have described a Lean 4 artifact that machine-checks an unconditional inclusion of a weak space class into a single-oracle polynomial time class, an unconditional oracle separation in the BGS style, and one unconditional plus one conditional witness for the relativization barrier. The theorems are free of `sorry`, depend on three standard axioms, and were accepted by two independent Rust kernels at 397,993 declarations each, with olean level replay and a separate audit of the axiom lists.
