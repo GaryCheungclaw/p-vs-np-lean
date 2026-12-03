@@ -281,3 +281,16 @@ lake build lean4lean          # 55 jobs，约 1 分钟
 - `lean4lean PvsNP.CollapseExactD0Final` → `checked 18 declarations`，RC=0，7 s，峰值 308 MB
 
 注意口径：lean4lean 只重检**该模块自己声明的 18 条**，依赖模块的 olean 视为可信；con-leche / con-ron 检查的是整份导出（397,993 条，含 Mathlib）。两者覆盖面不同，不能混着说。
+
+## 覆盖扩展（2026-12-04 02:45，两个模块）
+
+| 模块 | con-leche | con-ron | lean4lean（本模块声明） | 耗时 |
+|---|---|---|---|---|
+| PvsNP.CollapseExactD0Final | ✅ 397,993 | ✅ 397,993 | ✅ 18 条 | 161s / 33s / 7s |
+| PvsNP.AlgCollapseUncond | ✅ 390,142 | ✅ 390,142 | ✅ 9 条 | 120s / 35s / 9s |
+| PvsNP.SavitchCore | ✅ 389,429 | ✅ 389,429 | ✅ 78 条 | 115s / 35s / 5s |
+
+- 两内核（con-leche / con-ron）在每个模块上接受的声明条数**逐字相等**，这是交叉验证的核心证据。
+- ⚠️ 口径更正：**lean4lean 不是完全独立的内核**。它重放 Lean 自身的类型检查逻辑，只校验"本模块自己声明的"那几条（因为依赖代码被视为可信）。所以正确说法是"olean 级重放"，不能说"第四个独立内核"。
+- 真正独立的第三方检查器目前只有 con-leche 与 con-ron（两个独立 K 内核）。
+- 公理复查：`collapse_ext_uncond_of_sliceGap`、`upspace_collapse_iff`、`savitch_graph_space`、`reachable_iff_doubling_bdd` 全部只依赖 `[propext, Classical.choice, Quot.sound]`。
