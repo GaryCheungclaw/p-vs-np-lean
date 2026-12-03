@@ -64,7 +64,19 @@ Gary 02:07 下令：一直做，直到他叫停。09:45 汇报已删。这份是
 - `PvsNP/LapMachine.lean`：三相位串联成真机器 `N`，**`lap_run_closed`：一趟 = `2n+14` 步，逐字等式，且 `2n+13` 未停机**
 - 实测：6 格 26 步、9 格 32 步，各少一步都停不了
 
-还差的最后一层是"布局翻译"（`encOf` 的带面 ↔ 机器的格子布局），正在做。
+布局层试了三种，每种都被 Lean 证明了一个不同的障碍：
+
+| 布局 | 每趟成本 | 带长 | 死在谁手里 |
+|---|---|---|---|
+| 原地（LapMachine） | `2n+14` 等式、双侧紧 | 每趟 **+1** | `lap_space_succ` |
+| 滑窗（SlideWindow） | `17` 常数步 | **严格不变** | 每趟**吃 1 格**，T 趟要垫 T 格 |
+| 指针（PointerLayout） | `4n+14` | `2n+3` **严格不变** | 编码接口本身 |
+
+最后一击：`PtrData.lean` 证了 `not_forall_lapTMData` —— `encOf` 把状态编码成 accept/reject 标签，这标签在 `step` 下是不动点，于是编码格局**恒停**，`hlap` 逼出「磁带冻住」。反例 `flipDec`。
+
+⇒ `PSPACE ⊆ DSPACEStrict` 今晚没拿到，而且不是"再补几条引理"的问题：这套编码接口必须重做（独立 halt tag），或者换整个模拟方案。
+
+**四条障碍都是机器可检验的**：空真接口（`payloadStepGap_false`）、非单射（`lapTM_accept_eq_reject`）、每趟增长（`lap_space_succ`）、编码恒停（`not_forall_lapTMData`）。
 
 另外收编了三份外部产物：`ACC0Syntax.lean`（ACC⁰ 的可判定语法层，1008 行）、`ACC0ToWilliams3.lean`、`ProofSystemReal.lean`。
 
