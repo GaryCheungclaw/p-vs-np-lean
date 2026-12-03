@@ -2,15 +2,21 @@
 A19 · 无界带截断：`t` 步只可能影响头附近 `t` 格
 
 ## 本卡做了什么（4 行）
-1. **头位置界**：`head_bound`——`|headAt t - headAt 0| ≤ t`（每秒最多走一格；停机不动）。
-2. **可达半径（核心）**：`beyond_reach`——离初始头超过 `t` 的格子跑 `t` 步后**根本没被动过**
-   （`cellAt t p = cellAt 0 p`），对 `t` 归纳，用 `cell_local` + 头位置界。
-3. **有限截断**：`truncate_ok`——两个配置初始状态相同、且初始带上窗口
-   `|p - headAt 0| ≤ t` 内逐格相同，则跑 `t` 步后窗口内逐格仍相同；配合
-   `change_within_window`（变了的格子必在窗口内），无界带就能截成 `2t+1` 格的有限对象。
-4. **数字**：受影响格数 `2·t+1`（`t=3` 时 7）；`7 ≠ 3`、`9 ≠ 19`。
+1. **头位置界**（验收 3）：`headAt_natAbs_le`：`|headAt t| ≤ t`（每步位移 `∈ {-1,0,1}`）。
+2. **可达半径**（验收 1）：`beyond_reach`：`|p - headAt 0| > t ⇒ cellAt t p = cellAt 0 p`，
+   对 `t` 归纳——`t+1` 时用「头在 `t` 时刻到不了 `p`」（正是头位置界），故 `p` 格没被写。
+3. **因果锥 / 有限截断**（验收 2）：`truncate_ok`：初始带上**半径 `t` 窗口**的内容
+   （加状态、头符号）决定时刻 `t` **半径 `t` 窗口**内的全部 `cellAt`。窗口外的格子由
+   `beyond_reach` 说明「就是初始值、没被动过」，两半合起来 = 整条无界带被 `2t+1` 格截断。
+4. **数字**：`#eval`：`t = 3` 时受影响格数 `2·3+1 = 7`；证 `7 ≠ 3`、`9 ≠ 19`；
+   并在 `demoR` 上 `#eval` 验证距离 5 的格 3 步后没变。
 
-零 `sorry` / `admit` / 新 `axiom`；文末 `#print axioms ⊆ [propext, Classical.choice, Quot.sound]`。
+## 诚实边界
+`truncate_ok` 只谈**窗口内**的时刻 `t` 取值（`|p| ≤ t`）。窗口外是 `beyond_reach` 的
+「原封不动」，不是「被窗口决定」——这是真话：初始带窗口外可以是任意符号，它们在 `t` 步内
+根本没被读/写过。两句话拼起来才是完整的有限截断陈述。
+
+零 `sorry` / `admit` / 新 `axiom`；公理 ⊆ `[propext, Classical.choice, Quot.sound]`。
 -/
 import PvsNP.SpaceTimeBand
 
@@ -21,189 +27,200 @@ namespace PvsNP.SpaceTimeTruncate
 
 open PvsNP
 open PvsNP.SpaceTime
+open PvsNP.SpaceTimeBand
 
 variable {Q Γ : Type} [DecidableEq Q]
 variable (M : TM Q Γ)
 
-/-! ## §0 头每步只走 `-1/0/+1` -/
+/-! ## §0 位移不超过 1，进而头走不出 `t` -/
 
-/-- 一步后的头坐标只可能是原坐标、`+1` 或 `-1`（停机则原地）。 -/
-lemma headStep_cases (c : Cfg Q Γ) (h : ℤ) :
-    headStep M c h = h ∨ headStep M c h = h + 1 ∨ headStep M c h = h - 1 := by
-  unfold headStep
-  by_cases hh : M.halted c
-  · rw [ite_eq_left hh]; exact Or.inl rfl
-  · rw [ite_eq_right hh]
-    rcases hd : M.δ c.state c.head with ⟨s, a, d⟩
-    cases d with
-    | stay => exact Or.inl (by simp [shift])
-    | right => exact Or.inr (Or.inl (by simp [shift]))
-    | left => exact Or.inr (Or.inr (by simp [shift]; ring))
+/-- `x + shift d` 离原点不超过 `|x| + 1`。 -/
+lemma natAbs_shift_le (x : ℤ) (d : Dir) : (x + shift d).natAbs ≤ x.natAbs + 1 := by
+  cases d with
+  | left =>
+      show (x + (-1 : ℤ)).natAbs ≤ x.natAbs + 1
+      calc (x + (-1 : ℤ)).natAbs ≤ x.natAbs + (-1 : ℤ).natAbs := Int.natAbs_add_le _ _
+        _ = x.natAbs + 1 := by norm_num
+  | right =>
+      show (x + (1 : ℤ)).natAbs ≤ x.natAbs + 1
+      calc (x + (1 : ℤ)).natAbs ≤ x.natAbs + (1 : ℤ).natAbs := Int.natAbs_add_le _ _
+        _ = x.natAbs + 1 := by norm_num
+  | stay =>
+      show (x + (0 : ℤ)).natAbs ≤ x.natAbs + 1
+      simp
 
-/-- **验收 3 / 头位置界**：`t` 步后头离起点不超过 `t`。 -/
-theorem head_bound (c : Cfg Q Γ) (t : ℕ) :
-    (headAt M c t - headAt M c 0).natAbs ≤ t := by
-  have key : (headAt M c t).natAbs ≤ t := by
-    induction t with
-    | zero => simp [headAt]
-    | succ t ih =>
-        show (headStep M (M.run t c) (headAt M c t)).natAbs ≤ t + 1
-        rcases headStep_cases M (M.run t c) (headAt M c t) with h | h | h
-        · rw [h]; omega
-        · rw [h]
-          have := Int.natAbs_add_le (headAt M c t) (1 : ℤ)
-          simp only [Int.natAbs_one] at this
-          omega
-        · rw [h]
-          have := Int.natAbs_add_le (headAt M c t) (-1 : ℤ)
-          simp at this
-          omega
-  simpa [headAt] using key
-
-/-! ## §1 可达半径：半径外的格子 `t` 步内没被碰过 -/
-
-/-- **验收 1（核心）**：`|p - headAt 0| > t` ⇒ 跑 `t` 步，第 `p` 格还是初值。 -/
-theorem beyond_reach (c : Cfg Q Γ) (t : ℕ) (p : ℤ)
-    (h : (p - headAt M c 0).natAbs > t) : cellAt M c t p = cellAt M c 0 p := by
+/-- **验收 3**：`t` 步后头离出发点不超过 `t`（`headAt 0 = 0`）。 -/
+theorem headAt_natAbs_le (c : Cfg Q Γ) (t : ℕ) : (headAt M c t).natAbs ≤ t := by
   induction t with
   | zero => rfl
   | succ t ih =>
-      have hp : (p - headAt M c 0).natAbs > t := by omega
-      have hne : p ≠ headAt M c t := by
-        intro he
-        have hb := head_bound M c t
-        rw [he] at hp
+      rw [headAt_succ]
+      by_cases h : M.halted (M.run t c)
+      · simp only [headStep, h, ite_true]
+        omega
+      · simp only [headStep, h, ite_false]
+        have := natAbs_shift_le (headAt M c t) ((M.δ (M.run t c).state (M.run t c).head).2.2)
+        omega
+
+/-! ## §1 可达半径：超半径的格原封不动 -/
+
+/-- **验收 1（核心）**：`t` 步之内，离初始头位置超过 `t` 的格**没被碰过**。 -/
+theorem beyond_reach (c : Cfg Q Γ) (t : ℕ) (p : ℤ)
+    (h : t < (p - headAt M c 0).natAbs) : cellAt M c t p = cellAt M c 0 p := by
+  have h0 : headAt M c 0 = (0 : ℤ) := rfl
+  induction t generalizing p with
+  | zero => rfl
+  | succ t ih =>
+      rw [h0, sub_zero] at h
+      have hh : t < p.natAbs := by omega
+      -- 头在 `t` 时刻到不了 `p`
+      have hne : headAt M c t ≠ p := by
+        intro e
+        have hb := headAt_natAbs_le M c t
+        rw [e] at hb
         omega
       rw [cell_local M c t p]
-      by_cases hh : M.halted (M.run t c)
-      · rw [ite_eq_left hh]; exact ih hp
-      · rw [ite_eq_right hh]
-        have h2 : ¬ (headAt M c t = p) := fun h' => hne h'.symm
-        rw [ite_eq_right h2]; exact ih hp
+      by_cases hhalt : M.halted (M.run t c)
+      · rw [ite_eq_left hhalt]
+        exact ih p (by rw [h0, sub_zero]; exact hh)
+      · rw [ite_eq_right hhalt, ite_eq_right hne]
+        exact ih p (by rw [h0, sub_zero]; exact hh)
 
-/-- 与 `beyond_reach` 等价的「变了的格子必在窗口内」。 -/
-theorem change_within_window (c : Cfg Q Γ) (t : ℕ) (p : ℤ)
-    (hp : cellAt M c t p ≠ cellAt M c 0 p) :
-    (p - headAt M c 0).natAbs ≤ t := by
-  by_contra h
-  exact hp (beyond_reach M c t p (by omega))
+/-! ## §2 因果锥：窗口内容决定窗口内取值 -/
 
-/-! ## §2 有限截断：窗口内容决定窗口内的 `t` 步取值 -/
+omit [DecidableEq Q] in
+lemma halted_congr {c c' : Cfg Q Γ} (h : c.state = c'.state) :
+    (M.halted c ↔ M.halted c') := by
+  unfold TM.halted
+  rw [h]
 
-/-- `step` 之后的状态只由旧状态、停机性、`δ` 决定（显式式）。 -/
+omit [DecidableEq Q] in
+/-- `move` 不改状态。 -/
+lemma move_state (s : Q) (l : List Γ) (a : Γ) (r : List Γ) (d : Dir) :
+    (M.move s l a r d).state = s := by
+  cases d with
+  | stay => rfl
+  | left => cases l <;> rfl
+  | right => cases r <;> rfl
+
+/-- 一步之后的状态只由「旧状态 + 头符号 + 是否停机」决定。 -/
 lemma step_state (c : Cfg Q Γ) :
     (M.step c).state
       = if M.halted c then c.state else (M.δ c.state c.head).1 := by
-  unfold TM.step
-  by_cases hh : M.halted c
-  · rw [ite_eq_left hh, ite_eq_left hh]
-  · rw [ite_eq_right hh, ite_eq_right hh]
-    rcases hd : M.δ c.state c.head with ⟨s, a, d⟩
-    cases d with
-    | stay => rfl
-    | left => cases c.left <;> rfl
-    | right => cases c.right <;> rfl
+  by_cases h : M.halted c
+  · simp [TM.step, h]
+  · simp [TM.step, h, move_state M]
 
-/-- 头格处 `cellAt` 就是配置的头符号。 -/
-lemma cellAt_headAt (c : Cfg Q Γ) (s : ℕ) :
-    cellAt M c s (headAt M c s) = (M.run s c).head := by
-  simp [cellAt, cellRel]
-
-/-- **不变量**：初始状态相同 + 窗口内初始格相同 ⇒ `s ≤ t` 步后
-「状态相同 ∧ 头位置相同 ∧ 窗口内逐格相同」。 -/
-lemma window_agree (c c' : Cfg Q Γ) (t s : ℕ) (hs : s ≤ t)
-    (hstate : c.state = c'.state)
-    (hwin : ∀ p, (p - headAt M c 0).natAbs ≤ t → cellAt M c 0 p = cellAt M c' 0 p) :
-    (M.run s c).state = (M.run s c').state ∧
-    headAt M c s = headAt M c' s ∧
-    (∀ p, (p - headAt M c 0).natAbs ≤ t → cellAt M c s p = cellAt M c' s p) := by
+/-- **因果锥**：初始带 `|k| ≤ t` 的窗口（+ 状态 + 头符号）一致 ⇒ 每一时刻
+`s ≤ t`、窗口 `|p| ≤ t` 内的取值、状态、头位置全都一致。 -/
+theorem cone_agree (c c' : Cfg Q Γ) (t : ℕ)
+    (hst : c.state = c'.state) (hhd : c.head = c'.head)
+    (hwin : ∀ k : ℤ, k.natAbs ≤ t → cellRel M c k = cellRel M c' k) :
+    ∀ s : ℕ, s ≤ t →
+      (M.run s c).state = (M.run s c').state ∧
+      headAt M c s = headAt M c' s ∧
+      (∀ p : ℤ, p.natAbs ≤ t → cellAt M c s p = cellAt M c' s p) := by
+  intro s
   induction s with
   | zero =>
-      refine ⟨hstate, rfl, ?_⟩
+      intro _
+      refine ⟨hst, rfl, ?_⟩
       intro p hp
+      have h0 : cellAt M c 0 p = cellRel M c p := by
+        show cellRel M c (p - (0 : ℤ)) = cellRel M c p
+        rw [sub_zero]
+      have h1 : cellAt M c' 0 p = cellRel M c' p := by
+        show cellRel M c' (p - (0 : ℤ)) = cellRel M c' p
+        rw [sub_zero]
+      rw [h0, h1]
       exact hwin p hp
   | succ s ih =>
-      have hs' : s ≤ t := by omega
-      obtain ⟨hst, hhd, hcell⟩ := ih hs'
-      have hhiff : M.halted (M.run s c) = M.halted (M.run s c') := by
-        unfold TM.halted; rw [hst]
-      have hhead_in : (headAt M c s - headAt M c 0).natAbs ≤ t := by
-        have := head_bound M c s
-        omega
-      have hcellhead : (M.run s c).head = (M.run s c').head := by
-        have h1 : cellAt M c s (headAt M c s) = (M.run s c).head :=
-          cellAt_headAt M c s
-        have h2 : cellAt M c' s (headAt M c s) = (M.run s c').head := by
-          rw [hhd]; exact cellAt_headAt M c' s
-        rw [← h1, ← h2]
-        exact hcell (headAt M c s) hhead_in
-      have hstateStep : (M.step (M.run s c)).state = (M.step (M.run s c')).state := by
-        rw [step_state M (M.run s c), step_state M (M.run s c')]
-        by_cases hh : M.halted (M.run s c')
-        · have hh0 : M.halted (M.run s c) := by rw [hhiff]; exact hh
-          rw [ite_eq_left hh0, ite_eq_left hh, hst]
-        · have hh0 : ¬ M.halted (M.run s c) := by rw [hhiff]; exact hh
-          rw [ite_eq_right hh0, ite_eq_right hh, hst, hcellhead]
-      have hheadStep : headAt M c (s + 1) = headAt M c' (s + 1) := by
+      intro hs
+      obtain ⟨ihst, ihhead, ihcell⟩ := ih (by omega)
+      -- 头符号一致：头格 = `cellAt s (headAt s)`，且在窗口内
+      have hheadsym : (M.run s c).head = (M.run s c').head := by
+        have h1 : cellAt M c s (headAt M c s) = (M.run s c).head := by
+          simp only [cellAt]
+          obtain ⟨q, l, a, r⟩ := M.run s c
+          show cellRel M ⟨q, l, a, r⟩ (headAt M c s - headAt M c s) = a
+          rw [sub_self]
+          exact cellRel_zero M q l a r
+        have h2 : cellAt M c' s (headAt M c' s) = (M.run s c').head := by
+          simp only [cellAt]
+          obtain ⟨q, l, a, r⟩ := M.run s c'
+          show cellRel M ⟨q, l, a, r⟩ (headAt M c' s - headAt M c' s) = a
+          rw [sub_self]
+          exact cellRel_zero M q l a r
+        have hb : (headAt M c s).natAbs ≤ t := by
+          have := headAt_natAbs_le M c s
+          omega
+        calc (M.run s c).head = cellAt M c s (headAt M c s) := h1.symm
+          _ = cellAt M c' s (headAt M c s) := ihcell _ hb
+          _ = cellAt M c' s (headAt M c' s) := by rw [ihhead]
+          _ = (M.run s c').head := h2
+      have hδ : M.δ (M.run s c).state (M.run s c).head
+          = M.δ (M.run s c').state (M.run s c').head := by
+        rw [ihst, hheadsym]
+      have hhalt := halted_congr M ihst
+      refine ⟨?_, ?_, ?_⟩
+      · -- 状态一致
+        rw [run_succ, run_succ, step_state, step_state, ihst, hheadsym]
+        by_cases h : M.halted (M.run s c)
+        · rw [ite_eq_left h, ite_eq_left (hhalt.mp h)]
+        · rw [ite_eq_right h, ite_eq_right (fun hh => h (hhalt.mpr hh))]
+      · -- 头位置一致
+        rw [headAt_succ, headAt_succ]
         show headStep M (M.run s c) (headAt M c s)
-          = headStep M (M.run s c') (headAt M c' s)
-        unfold headStep
-        by_cases hh : M.halted (M.run s c')
-        · have hh0 : M.halted (M.run s c) := by rw [hhiff]; exact hh
-          rw [ite_eq_left hh0, ite_eq_left hh, hhd]
-        · have hh0 : ¬ M.halted (M.run s c) := by rw [hhiff]; exact hh
-          rw [ite_eq_right hh0, ite_eq_right hh, hhd, hst, hcellhead]
-      have hcellStep : ∀ p, (p - headAt M c 0).natAbs ≤ t →
-          cellAt M c (s + 1) p = cellAt M c' (s + 1) p := by
+            = headStep M (M.run s c') (headAt M c' s)
+        simp only [headStep]
+        by_cases h : M.halted (M.run s c)
+        · rw [ite_eq_left h, ite_eq_left (hhalt.mp h), ihhead]
+        · rw [ite_eq_right h, ite_eq_right (fun hh => h (hhalt.mpr hh)), ihhead, hδ]
+      · -- 格子一致（窗口内）
         intro p hp
         rw [cell_local M c s p, cell_local M c' s p]
-        by_cases hh : M.halted (M.run s c')
-        · have hh0 : M.halted (M.run s c) := by rw [hhiff]; exact hh
-          rw [ite_eq_left hh0, ite_eq_left hh]; exact hcell p hp
-        · have hh0 : ¬ M.halted (M.run s c) := by rw [hhiff]; exact hh
-          rw [ite_eq_right hh0, ite_eq_right hh]
-          by_cases hpq : headAt M c' s = p
-          · have hpqc : headAt M c s = p := by rw [hhd]; exact hpq
-            rw [ite_eq_left hpqc, ite_eq_left hpq]
-            unfold writeSym
-            rw [hst, hcellhead]
-          · have hpqc : ¬ (headAt M c s = p) := by rw [hhd]; exact hpq
-            rw [ite_eq_right hpqc, ite_eq_right hpq]
-            exact hcell p hp
-      refine ⟨?_, hheadStep, hcellStep⟩
-      show (M.run (s + 1) c).state = (M.run (s + 1) c').state
-      rw [run_succ M c s, run_succ M c' s]
-      exact hstateStep
+        by_cases h : M.halted (M.run s c)
+        · rw [ite_eq_left h, ite_eq_left (hhalt.mp h)]
+          exact ihcell p hp
+        · rw [ite_eq_right h, ite_eq_right (fun hh => h (hhalt.mpr hh))]
+          by_cases hhp : headAt M c s = p
+          · have hhp' : headAt M c' s = p := by rw [← ihhead]; exact hhp
+            rw [ite_eq_left hhp, ite_eq_left hhp']
+            show (M.δ (M.run s c).state (M.run s c).head).2.1
+                = (M.δ (M.run s c').state (M.run s c').head).2.1
+            rw [hδ]
+          · have hhp' : ¬ (headAt M c' s = p) := by
+              intro e
+              exact hhp (by rw [ihhead]; exact e)
+            rw [ite_eq_right hhp, ite_eq_right hhp']
+            exact ihcell p hp
 
-/-- **验收 2**：初始窗口（半径 `t`）内容 + 初始状态决定 `t` 步后窗口内全部取值。
-两个初始配置在窗口内一致（且状态相同）⇒ 跑 `t` 步后窗口内仍一致。 -/
+/-- **验收 2**：有限截断——初始带 `2t+1` 格窗口决定时刻 `t` 窗口内的全部取值。 -/
 theorem truncate_ok (c c' : Cfg Q Γ) (t : ℕ)
-    (hstate : c.state = c'.state)
-    (hwin : ∀ p, (p - headAt M c 0).natAbs ≤ t → cellAt M c 0 p = cellAt M c' 0 p) :
-    ∀ p, (p - headAt M c 0).natAbs ≤ t → cellAt M c t p = cellAt M c' t p :=
-  (window_agree M c c' t t le_rfl hstate hwin).2.2
+    (hst : c.state = c'.state) (hhd : c.head = c'.head)
+    (hwin : ∀ k : ℤ, k.natAbs ≤ t → cellRel M c k = cellRel M c' k)
+    (p : ℤ) (hp : p.natAbs ≤ t) :
+    cellAt M c t p = cellAt M c' t p :=
+  (cone_agree M c c' t hst hhd hwin t le_rfl).2.2 p hp
 
-/-! ## §3 数字：受影响格数 `2t+1` -/
+/-! ## §3 数字：`t = 3` 的窗口只有 `2·3+1 = 7` 格 -/
 
-/-- 半径 `t` 的窗口格数：`2t+1`。 -/
-def affectedCells (t : ℕ) : ℕ := 2 * t + 1
+/-- 窗口 `[-t, t]` 的格数。 -/
+def windowCount (t : ℕ) : ℕ := 2 * t + 1
 
-/-- `t = 3` 时受影响 `2·3+1 = 7` 格。 -/
-theorem affected_three : affectedCells 3 = 7 := rfl
+#eval windowCount 3
+-- 距离 5 的格，3 步后确实没动（`demoR` 上数值抽查，非证明）
+#eval (cellAt SpaceTimeBand.demoR SpaceTimeBand.padA 3 5
+        == cellAt SpaceTimeBand.demoR SpaceTimeBand.padA 0 5)
 
+theorem windowCount_three : windowCount 3 = 7 := by decide
 theorem seven_ne_three : (7 : ℕ) ≠ 3 := by decide
 theorem nine_ne_nineteen : (9 : ℕ) ≠ 19 := by decide
 
--- 受影响格数（t=3）应为 7，与 3 不同；每格门数 9 与 19 不同
-#eval affectedCells 3
-#eval ((7 : ℕ) == 3)
-#eval ((9 : ℕ) == 19)
-
 end PvsNP.SpaceTimeTruncate
 
-#print axioms PvsNP.SpaceTimeTruncate.head_bound
+#print axioms PvsNP.SpaceTimeTruncate.headAt_natAbs_le
 #print axioms PvsNP.SpaceTimeTruncate.beyond_reach
-#print axioms PvsNP.SpaceTimeTruncate.change_within_window
 #print axioms PvsNP.SpaceTimeTruncate.truncate_ok
+#print axioms PvsNP.SpaceTimeTruncate.windowCount_three
 #print axioms PvsNP.SpaceTimeTruncate.seven_ne_three
-#print axioms PvsNP.SpaceTimeTruncate.nine_ne_nineteen
