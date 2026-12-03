@@ -289,8 +289,12 @@ lake build lean4lean          # 55 jobs，约 1 分钟
 | PvsNP.CollapseExactD0Final | ✅ 397,993 | ✅ 397,993 | ✅ 18 条 | 161s / 33s / 7s |
 | PvsNP.AlgCollapseUncond | ✅ 390,142 | ✅ 390,142 | ✅ 9 条 | 120s / 35s / 9s |
 | PvsNP.SavitchCore | ✅ 389,429 | ✅ 389,429 | ✅ 78 条 | 115s / 35s / 5s |
+| PvsNP.ExactPrinter | ✅ 396,396 | ✅ 396,396 | ✅ 18 条 | 120s / 60s / 9s |
+| PvsNP.SpaceSim | ✅ 389,845 | ✅ 389,845 | ✅ 109 条 | 125s / 66s / 2s |
 
 - 两内核（con-leche / con-ron）在每个模块上接受的声明条数**逐字相等**，这是交叉验证的核心证据。
 - ⚠️ 口径更正：**lean4lean 不是完全独立的内核**。它重放 Lean 自身的类型检查逻辑，只校验"本模块自己声明的"那几条（因为依赖代码被视为可信）。所以正确说法是"olean 级重放"，不能说"第四个独立内核"。
 - 真正独立的第三方检查器目前只有 con-leche 与 con-ron（两个独立 K 内核）。
 - 公理复查：`collapse_ext_uncond_of_sliceGap`、`upspace_collapse_iff`、`savitch_graph_space`、`reachable_iff_doubling_bdd` 全部只依赖 `[propext, Classical.choice, Quot.sound]`。
+
+**2026-12-04 02:30 追加（ExactPrinter / SpaceSim）**：两模块按同一流程（导出 → `con-leche --jobs=2` → `con-ron --jobs=2`（无 `--no-pins`）→ `LEAN_PATH=... lean4lean`）全绿。`PvsNP.ExactPrinter`：导出 2.43 GB / 4,278.8 万行，con-leche 与 con-ron 各接受 **396,396** 条（120 s / 60 s），lean4lean 重检本模块 18 条；`PvsNP.SpaceSim`：导出 2.35 GB / 4,137.8 万行，两内核各接受 **389,845** 条（125 s / 66 s），lean4lean 重检本模块 109 条。四组 RC 全 0，条数逐字相等，无 decline、无超时、无降级（未动用 `PspaceOracle`/nanoda）。明细见 `/tmp/pnpverify/RESULT_V3.md`。
