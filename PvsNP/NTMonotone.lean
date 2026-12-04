@@ -419,4 +419,156 @@ theorem slowDown_accepts_iff {Q Γ : Type} [DecidableEq Q] [DecidableEq Γ]
   have := acceptsWithin_slowDown_back M extra x h
   rwa [Nat.add_sub_cancel] at this
 
+/-! ## §8 具体模型的时间类：`NTMonotone` 被证掉
+
+### 8.1 先说清语义（这一节是诚实账）
+
+`DecidesWithin M L f` 有两支：
+
+1. `L x → AcceptsWithin M x (f |x|)`：正确的接受是**及时**的；
+2. `AcceptsWithin M x n → L x`（对**任意** `n`）：接受的**任何**路径都意味着 `x ∈ L`。
+
+第二支不能省：它编码「机器不会更晚才接受」（停机后的正确性）。
+**单调性恰恰靠的就是第二支**：只写「`AcceptsWithin` 在 `f |x|` 处 ⟺ `x ∈ L`」时，
+单调性是**假**的：一个在 `f |x| + 1` 步才接受的全拒绝机器满足第一支，
+却在界变大后“忘了”拒绝。所以 `RouteWilliams3.NTMonotone` 这条假设的内容，
+一半是类定义选对了没有。 -/
+
+/-- `M` 在时间界 `f` 内**判定** `L`（及时接受 + 任何步数上的接受都可靠）。 -/
+def DecidesWithin {Q Γ : Type} [DecidableEq Q] [DecidableEq Γ]
+    (M : NondetTM Q Γ) (L : List Bool → Prop) (f : ℕ → ℕ) : Prop :=
+  (∀ x : List Bool, L x → AcceptsWithin M x (f x.length)) ∧
+  (∀ (x : List Bool) (n : ℕ), AcceptsWithin M x n → L x)
+
+/-- 界变大不会把「及时」变丢（`AcceptsWithin` 对界单调）。 -/
+theorem acceptsWithin_mono {Q Γ : Type} [DecidableEq Q] [DecidableEq Γ]
+    (M : NondetTM Q Γ) {x : List Bool} {n m : ℕ}
+    (hn : n ≤ m) (h : AcceptsWithin M x n) : AcceptsWithin M x m := by
+  obtain ⟨k, hk, c, hc, hst⟩ := h
+  exact ⟨k, le_trans hk hn, c, hc, hst⟩
+
+/-- **单调性（机器层）**：界只增不减，**同一个机器就够**。 -/
+theorem decidesWithin_mono {Q Γ : Type} [DecidableEq Q] [DecidableEq Γ]
+    {M : NondetTM Q Γ} {L : List Bool → Prop}
+    {f g : ℕ → ℕ} (hfg : ∀ n, f n ≤ g n) (hM : DecidesWithin M L f) :
+    DecidesWithin M L g :=
+  ⟨fun x hx => acceptsWithin_mono M (hfg x.length) (hM.1 x hx), hM.2⟩
+
+/-- 机器层、「存在一台机器」形态的单调性（`M' := M`）。 -/
+theorem ntMonotone_machine {Q Γ : Type} [DecidableEq Q] [DecidableEq Γ] {M : NondetTM Q Γ}
+    {L : List Bool → Prop} {f g : ℕ → ℕ} (hfg : ∀ n, f n ≤ g n)
+    (hM : DecidesWithin M L f) :
+    ∃ (Q' : Type) (_ : DecidableEq Q') (M' : NondetTM Q' Γ), DecidesWithin M' L g :=
+  ⟨Q, inferInstance, M, decidesWithin_mono hfg hM⟩
+
+/-- 具体模型的时间类 `NTIME(f)`（`BinLang = List Bool → Prop`）。 -/
+def NTIME (f : ℕ → ℕ) (L : List Bool → Prop) : Prop :=
+  ∃ (Q Γ : Type) (hQ : DecidableEq Q) (hΓ : DecidableEq Γ) (M : NondetTM Q Γ),
+    @DecidesWithin Q Γ hQ hΓ M L f
+
+/-- **`RouteWilliams3.NTMonotone` 的具体模型版，已证（不再是假设）**。 -/
+theorem NTMonotone_concrete : RouteWilliams3.NTMonotone NTIME := by
+  rintro f g hfg L ⟨Q, Γ, hQ, hΓ, M, hM⟩
+  exact ⟨Q, Γ, hQ, hΓ, M, @decidesWithin_mono Q Γ hQ hΓ M L f g hfg hM⟩
+
+/-! ### 8.2 常数间隙：慢化把界**恰好**平移（比单调性更强的两向陈述） -/
+
+/-- **`NTMonotoneForBoundedGap`**：`g = f + c`（常数间隙）时，
+具体的补零机 `slowDown M c` 把界从 `f` 平移到 `g`，**并且反向也成立**：
+「`M` 在 `f` 内判定」⟺「`slowDown M c` 在 `f + c` 内判定」。 -/
+theorem NTMonotoneForBoundedGap {Q Γ : Type} [DecidableEq Q] [DecidableEq Γ]
+    (M : NondetTM Q Γ) (c : ℕ) (L : List Bool → Prop) (f : ℕ → ℕ)
+    (hstart : M.start ≠ M.accept) (hstartR : M.start ≠ M.reject)
+    (hacc : ∀ a, M.δ M.accept a = ∅) (hrej : ∀ a, M.δ M.reject a = ∅) :
+    DecidesWithin M L f ↔ DecidesWithin (slowDown M c) L (fun n => f n + c) := by
+  constructor
+  · rintro ⟨hcomp, hsound⟩
+    exact ⟨fun x hx => acceptsWithin_slowDown_forward M c x hstart hstartR hacc hrej (hcomp x hx),
+      fun x N hN => hsound x (N - c) (acceptsWithin_slowDown_back M c x hN)⟩
+  · rintro ⟨hcomp, hsound⟩
+    refine ⟨fun x hx => ?_, fun x N hN =>
+      hsound x (N + c) (acceptsWithin_slowDown_forward M c x hstart hstartR hacc hrej hN)⟩
+    have h1 : AcceptsWithin (slowDown M c) x (f x.length + c) := hcomp x hx
+    have h2 := acceptsWithin_slowDown_back M c x h1
+    simpa using h2
+
+/-- **具名留白（本轮不证）**：把常数 `extra` 换成**输入相关**的补零。
+
+    `slowDown` 的计数器住在**状态集**里，状态集不随输入长度变，所以只能加常数。
+    无界间隙 `g - f` 需要「能跑到 `g |x|` 的计数器」，即需要 `g` 可时间构造
+    （time-constructible）或带二进计数器的机器——那才是这台机器能“数到” `g |x|` 的前提。
+    常数情形已由 `NTMonotoneForBoundedGap` 解决；这里只把差额写成具名 `Prop`。 -/
+def SlowDownToAnyBound (f g : ℕ → ℕ) : Prop :=
+  ∀ (Γ : Type) (hΓ : DecidableEq Γ) (Q : Type) (hQ : DecidableEq Q) (M : NondetTM Q Γ),
+    (∀ n, f n ≤ g n) →
+    ∃ (Q' : Type) (hQ' : DecidableEq Q'), ∃ M' : NondetTM Q' Γ,
+      ∀ x : List Bool,
+        @AcceptsWithin Q' Γ hQ' hΓ M' x (g x.length) ↔
+          @AcceptsWithin Q Γ hQ hΓ M x (f x.length)
+
+/-! ## §9 实例：一台玩具机 `toy2`（停机态无出边）—— 非空性 + `#eval` 实测 -/
+
+/-- 玩具机状态：`q0` 模拟步、`qA` 接受、`qR` 拒绝。 -/
+inductive Toy2Q where
+  | q0
+  | qA
+  | qR
+  deriving DecidableEq, Repr
+
+/-- `q0` 对**任何**符号都有两条出边：留在 `q0`，或者立即进 `qA`（一步接受）；
+    `qA` / `qR` 没有出边（标准停机假设）。 -/
+def toy2Delta : Toy2Q → Bool → Finset (Bool × Dir × Toy2Q)
+  | .q0, a => {(a, .stay, .qA), (a, .stay, .q0)}
+  | .qA, _ => ∅
+  | .qR, _ => ∅
+
+/-- 一台满足 `slowDown_accepts_iff` 全部前提的玩具机：对任何输入都在 1 步内接受。 -/
+def toy2 : NondetTM Toy2Q Bool where
+  start := .q0
+  accept := .qA
+  reject := .qR
+  blank := false
+  inp := id
+  δ := toy2Delta
+
+/-- 前提账：`toy2` 真的满足三条标准假设（非空真，不是摆设）。 -/
+theorem toy2_hypotheses :
+    toy2.start ≠ toy2.accept ∧ toy2.start ≠ toy2.reject ∧
+    (∀ a, toy2.δ toy2.accept a = ∅) ∧ (∀ a, toy2.δ toy2.reject a = ∅) :=
+  ⟨by simp [toy2], by simp [toy2], fun _ => rfl, fun _ => rfl⟩
+
+/-- `toy2` 对任意输入 1 步内接受。 -/
+theorem toy2_accepts (x : List Bool) : AcceptsWithin toy2 x 1 := by
+  refine ⟨1, le_rfl, ⟨Toy2Q.qA, (toy2.init x).left, (toy2.init x).head, (toy2.init x).right⟩,
+    ?_, rfl⟩
+  refine NondetTM.mem_reach_succ _ (NondetTM.mem_reach_zero _ _) ?_
+  refine NondetTM.mem_stepN _ (t := ((toy2.init x).head, Dir.stay, Toy2Q.qA)) ?_ ?_
+  · cases x <;> simp [toy2, toy2Delta, NondetTM.init]
+  · cases x <;> simp [NondetTM.fire, NondetTM.moveN, toy2, NondetTM.init]
+
+/-- **非空真**：`NTIME` 至少含一个非平凡实例（全语言，`1` 步）。
+    这确认 `DecidesWithin`/`NTIME` 不是空接口。 -/
+theorem NTIME_nonvacuous : NTIME (fun _ => 1) (fun _ => True) :=
+  ⟨Toy2Q, Bool, inferInstance, inferInstance, toy2,
+    ⟨fun x _ => toy2_accepts x, fun _ _ _ => trivial⟩⟩
+
+/-! `#eval` 实测（`extra = 3`）：答案不变、步数恰加 3。 -/
+-- info: 1
+#eval (toy2.acceptsAt [] 1).card
+
+-- info: 0
+#eval ((slowDown toy2 3).acceptsAt [] 3).card
+
+-- info: 1
+#eval ((slowDown toy2 3).acceptsAt [] 4).card
+
+/-- 定死版本（`decide`，非 native）：`toy2` 1 步后 1 条接受路径。 -/
+theorem toy2_one_accept : (toy2.acceptsAt [] 1).card = 1 := by decide
+
+/-- 定死版本：`slowDown toy2 3` 在 3 步处**没有**接受路径（不会早接受）。 -/
+theorem slowDown_toy2_no_early : ((slowDown toy2 3).acceptsAt [] 3).card = 0 := by decide
+
+/-- 定死版本：`slowDown toy2 3` 在 4 = 1 + 3 步处恰有 1 条接受路径（答案不变、步数 +3）。 -/
+theorem slowDown_toy2_three : ((slowDown toy2 3).acceptsAt [] 4).card = 1 := by decide
+
 end PvsNP
