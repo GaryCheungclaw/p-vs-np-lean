@@ -326,3 +326,19 @@ timeout 900 bash verify_all.sh
 （本条替换 2026-12-04 早前「30/30、74 秒」的记录；§5b.2 的三个支撑模块已正式纳入固定清单。）
 
 脚本行为：任一文件失败立即停止并打印前 3 条错误行与完整日志路径，末尾汇总 `N passed, M failed`，退出码非 0。可重复执行，不依赖清单顺序以外的任何状态。
+
+## 11. 论文 PDF 的生成（p1–p9，全部已有成品）
+
+9 篇正文全部有 PDF，落在 `paper/out/pN.pdf`，生成链是 **pandoc（Markdown → standalone LaTeX）→ tectonic（LaTeX → PDF）**，单篇两行：
+
+```bash
+pandoc p1_collapse.md -s -o out/p1.tex && tectonic out/p1.tex
+```
+
+批量模板（在 `paper/` 下执行；源文件名按前缀匹配）：
+
+```bash
+for i in 1 2 3 4 5 6 7 8 9; do src=$(ls p${i}_*.md) && pandoc "$src" -s -o out/p${i}.tex && tectonic out/p${i}.tex; done
+```
+
+当前页数（`pdfinfo`，2026-12-04 深夜）：p1=6、p2=7、p3=7、p4=6、p5=4、p6=8、p7=7、p8=6、p9=11。p1–p4 为当夜新出，p5 为重出；p6–p9 沿用同日重出版本。PDF 只由 Markdown 生成，不参与 Lean 机检，也不在 `verify_all.sh` 的 33 条清单内。
