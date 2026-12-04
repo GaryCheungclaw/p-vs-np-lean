@@ -249,9 +249,9 @@ lake env lean PvsNP/CoverageWitness.lean
 
 诚实条款：`parity3Gen` 属于 `Covered`（即 `widthOK (normA ·)` 那一类），但**不属于** `NatWidth2Bridge.CoveredNat`（`NatWidth2 ∧ Alt`）：`blk n ≥ 3`（n ≥ 6）时根 ∨ 的门扇入 = 奇重子集数 > 2，`#eval` 见证 n=6 为 4 项。两类不可互相包含（`tree4` / `wideRoot` 已各自给出反例）。
 
-### 5b.2 深度 3 结构 / 容量支撑模块（3 个，不在 verify_all.sh 的 30 条内）
+### 5b.2 深度 3 结构 / 容量支撑模块（3 个，已纳入 verify_all.sh，清单现为 33 条）
 
-以下三个模块是 2026-12-04 后段产物（`SubcubeHalf` commit `310325e`，`NatWidth2Structural` / `Width3Capacity` 同批），**晚于「30 条清单」与 §5b 的冻结时点**，所以此前只散见于 `LADDER.md` 甚至未登记，`verify_all.sh` 的固定清单没有收录它们。它们均已单文件 `lake env lean` RC=0、0 sorry、无新公理，但**尚未进入一键脚本**（本次纪律禁止改 `.lean` 与跑 build，把脚本清单从 30 扩到 33 留待主控）。
+以下三个模块是 2026-12-04 后段产物（`SubcubeHalf` commit `310325e`，`NatWidth2Structural` / `Width3Capacity` 同批），**晚于「30 条清单」与 §5b 的冻结时点**，所以早期只散见于 `LADDER.md`，`verify_all.sh` 的固定清单曾未收录。2026-12-04 21:5x 已把脚本清单从 30 扩到 33，三条均实跑 PASS。
 
 | 文件 | 命令 | 机检内容 |
 |---|---|---|
@@ -306,23 +306,23 @@ lake env lean PvsNP/ApproxTable.lean
 
 ## 10. 最近一次一键复现结果
 
-**2026-12-04（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录，130 行）逐条串行检查第 3、4、5、5b、6 节列出的全部 30 个模块：
+**2026-12-04 21:5x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、6 节列出的全部 33 个模块：
 
 ```bash
-timeout 1200 bash verify_all.sh
+timeout 900 bash verify_all.sh
 ```
 
 | 项 | 值 |
 |---|---|
-| 通过 | **30 / 30** |
+| 通过 | **33 / 33** |
 | 失败 | **0** |
-| 总耗时 | **74 秒**（含进程启动；`time` 报 1:13.7） |
+| 总耗时 | **78 秒**（脚本自计；`time` 报 1:18.2） |
 | 命令形式 | 每条 `timeout 300 lake env lean PvsNP/<文件>.lean`，一条一条跑 |
 | 是否跑全库 `lake build` | **否**（纪律要求，未跑） |
 
-清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + LADDER 2 条 = 30 条。
+清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + LADDER 2 条 = 33 条。
 排除项不变：`PvsNP/ReadsWithinTheorem.lean`（单文件约 9.9GB 内存，见第 7 节），脚本头部注释已写明。
 
-补登（2026-12-04 收尾）：§5b.2 的三个支撑模块（`NatWidth2Structural`、`SubcubeHalf`、`Width3Capacity`）目前**不在上述 30 条内**；它们已单文件机检 RC=0，但需把 `verify_all.sh` 清单从 30 扩到 33 条才能纳入一键复现（本次未改脚本）。
+（本条替换 2026-12-04 早前「30/30、74 秒」的记录；§5b.2 的三个支撑模块已正式纳入固定清单。）
 
 脚本行为：任一文件失败立即停止并打印前 3 条错误行与完整日志路径，末尾汇总 `N passed, M failed`，退出码非 0。可重复执行，不依赖清单顺序以外的任何状态。

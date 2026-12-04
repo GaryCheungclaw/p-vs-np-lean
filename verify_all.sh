@@ -65,6 +65,10 @@ FILES=(
   Depth3AllGates
   NatWidth2Bridge
   CoverageWitness
+  # p9 支撑模块（§5b.2，3 个；2026-12-04 补入，清单 30→33）
+  NatWidth2Structural
+  SubcubeHalf
+  Width3Capacity
   # LADDER（§6，2 个）
   Parity6Search
   ApproxTable
