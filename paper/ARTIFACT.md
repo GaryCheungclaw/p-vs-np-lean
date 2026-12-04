@@ -219,6 +219,36 @@ EOF
 lake env lean /tmp/pnp_p8_ax.lean
 ```
 
+## 5b. p9 依赖文件与定理复现（2026-12-04 补）
+
+`paper/p9_two_rungs.md` 建立在深度 3 的机检栈上，另加两个桥接文件。五个模块都可用同一形式单独检查：
+
+| 文件 | 命令 | 机检内容 |
+|---|---|---|
+| `PvsNP/Boundary.lean` | `lake env lean PvsNP/Boundary.lean` | n=0/1 边界：`boundary_numbers`、`one_lower`/`one_upper`、`depth3_bound_false_at_zero`（说明 `2 ≤ n` 前提必要） |
+| `PvsNP/Depth3LowerCNF.lean` | `lake env lean PvsNP/Depth3LowerCNF.lean` | 深度 3 的 CNF 半边下界（一般 n） |
+| `PvsNP/Depth3AllGates.lean` | `lake env lean PvsNP/Depth3AllGates.lean` | 主定理 `depth3_all_gates_uncond`（前提 `widthOK (normA c)`） |
+| `PvsNP/NatWidth2Bridge.lean` | `lake env lean PvsNP/NatWidth2Bridge.lean` | `NatWidth2 ∧ Alt ⇒ widthOK (normA c)`（`nat_alt_hw`）；`tree4` 反例 `nat_implies_hw_false`；覆盖类 `CoveredNat` 与 `coverage_bridge` |
+| `PvsNP/CoverageWitness.lean` | `lake env lean PvsNP/CoverageWitness.lean` | `Covered` 类定义；n=4 非空成员 `dnfEnc4`；p9 §7 的两个反例；`parity3Gen_covered`（一般 n） |
+
+### 5b.1 p9 §7 的两个反例与 `Covered` 成员（`PvsNP/CoverageWitness.lean`）
+
+| 定理/定义 | 内容 | `#eval` 见证 |
+|---|---|---|
+| `canonDnf4` + `canonDnf4_depth` / `_size` / `_parity` / `_hw` | n=4 规范 PARITY DNF：8 项 × 4 文字，深度 2、size 32、逐点算 PARITY、`¬ widthOK (normA ·)` | `(false, 2, 32)` |
+| `canonDnf4_and_true` + 同族四条 | 与恒真门 `∧[]` 合取：深度 3、size 32、仍 `¬ widthOK` | `(false, 3, 32)` |
+| `dnfEnc4` + `coverage_nonempty` | n=4 的 `Covered` 非空成员（宽 2 clause 编码 4-文字项）：深度 3、`widthOK` 真、size 96 | `(true, 3, 96)` |
+| `theorem_fires` | 主定理在 `dnfEnc4` 上真的发射：`2^(4-1-4/2) = 2 ≤ 96` | `(2, 96)` |
+| `parity3Gen_covered` | 一般 n：`dnfToC (parity3Gen n) ∈ Covered n`（clause 宽 1..2，门型严格交替） | 项数 `n=4 → 2`、`n=6 → 4` |
+
+```bash
+lake env lean PvsNP/CoverageWitness.lean
+```
+
+期望：五条 `#eval` 输出（与上表一致）+ 三条 `#print axioms`，均只列 `[propext, Classical.choice, Quot.sound]`，没有 `sorryAx`，没有用户公理。
+
+诚实条款：`parity3Gen` 属于 `Covered`（即 `widthOK (normA ·)` 那一类），但**不属于** `NatWidth2Bridge.CoveredNat`（`NatWidth2 ∧ Alt`）：`blk n ≥ 3`（n ≥ 6）时根 ∨ 的门扇入 = 奇重子集数 > 2，`#eval` 见证 n=6 为 4 项。两类不可互相包含（`tree4` / `wideRoot` 已各自给出反例）。
+
 ## 6. 今日新增模块
 
 2026-12-04 新增的 24 个模块中，22 个已列入上面的 p6 / p7 / p8 清单，2 个只登记在 LADDER。24 个模块为：

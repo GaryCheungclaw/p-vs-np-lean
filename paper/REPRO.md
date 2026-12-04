@@ -1,6 +1,6 @@
-# REPRO: five steps to check the artifact
+# REPRO: six steps to check the artifact
 
-This repository contains the Lean 4 artifact for papers p6, p7 and p8. Everything runs from the repository root.
+This repository contains the Lean 4 artifact for papers p6, p7, p8 and p9. Everything runs from the repository root.
 
 ## Step 1. Install the pinned toolchain
 
@@ -65,6 +65,42 @@ lake env lean /tmp/pnp_axioms.lean
 ```
 
 Expected: four lines, each ending in `[propext, Classical.choice, Quot.sound]`. There must be no `sorryAx` and no user-declared axiom.
+
+## Step 6. Recheck the p9 modules
+
+p9 (`paper/p9_two_rungs.md`) reuses the depth-three stack and adds two bridge files. After Step 1, run:
+
+```bash
+for f in Boundary Depth3LowerCNF Depth3AllGates NatWidth2Bridge CoverageWitness; do
+  echo "== $f"; lake env lean "PvsNP/$f.lean" || exit 1
+done
+```
+
+`CoverageWitness` prints five `#eval` lines, exactly the p9 Section 7 witnesses and the covered member:
+
+```text
+(false, 2, 32)   -- canonical n=4 PARITY DNF: fails widthOK, depth 2, size 32
+(false, 3, 32)   -- conjoined with a trivially true gate: depth 3, still fails
+(true, 3, 96)    -- n=4 Covered member: widthOK true, depth 3, size 96
+(2, 96)          -- the main theorem fires on it: 2^1 = 2 <= 96
+(2, 4)           -- parity3Gen term counts at n=4 and n=6 (root fan-in)
+```
+
+Axiom footprint of the three headline facts:
+
+```bash
+cat > /tmp/pnp_p9_ax.lean <<'EOF'
+import PvsNP.CoverageWitness
+#print axioms PvsNP.CoverageWitness.coverage_nonempty
+#print axioms PvsNP.CoverageWitness.theorem_fires
+#print axioms PvsNP.CoverageWitness.parity3Gen_covered
+EOF
+lake env lean /tmp/pnp_p9_ax.lean
+```
+
+Expected: three lines, each `[propext, Classical.choice, Quot.sound]`; no `sorryAx`, no user-declared axiom.
+
+Scope note: `parity3Gen` lies in `Covered` (the `widthOK (normA c)` class) but not in `CoveredNat` (natural width two plus alternation), whose root fan-in is the number of odd-weight subsets of the block index set (> 2 once n >= 6).
 
 ## Exclusion notice
 
