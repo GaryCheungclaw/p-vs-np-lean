@@ -94,10 +94,9 @@ from NP, and we claim no new lower bound.
 
 Barrier theorems are the standard tools of complexity theory. A barrier
 says that a family of proof techniques cannot establish a target
-separation. The natural proofs barrier of Razborov and Rudich (version
-information unverified) is the canonical example: it explains why
-combinatorial lower-bound techniques cannot, without extra ideas,
-separate general circuits.
+separation. The natural proofs barrier of Razborov and Rudich is the
+canonical example: it explains why combinatorial lower-bound techniques
+cannot, without extra ideas, separate general circuits.
 
 A barrier is itself a theorem, and can be formalized. The informal
 statement hides quantifier alternations and several notions, largeness,
@@ -117,17 +116,18 @@ hypothesis.
 
 All objects live on a fixed layer. For a natural number n,
 \texttt{Fn\ n} is the type of Boolean functions on n bits,
-\texttt{(Fin\ n\ →\ Bool)\ →\ Bool}, with \texttt{2\^{}(2\^{}n)}
-elements, recorded by \texttt{natCard\_Fn}. Fixing n turns every
-statement into finite combinatorics and keeps the development short.
+\texttt{(Fin\ n\ →\ Bool)\ →\ Bool}, with \(2^{2^n}\) elements, recorded
+by \texttt{natCard\_Fn}. Fixing n turns every statement into finite
+combinatorics and keeps the development short.
 
 A property at layer n is a predicate on \texttt{Fn\ n}. Largeness is
 exact counting: \texttt{Large\ P\ ε} means that at least an ε fraction
 of all n-bit functions satisfy P. The definition uses \texttt{Nat.card}
 and composes with the counting lemmas. \texttt{SmallAt\ s\ n\ f} says
 that f has a circuit of size at most \texttt{s\ n}, reusing the
-repository's circuit predicate. \texttt{UsefulAt\ s\ n\ P} says that no
-member of P has such a circuit.
+repository's circuit predicate. Here size counts literals, following the
+repository's \texttt{sizeC}; this note uses no term-count measure.
+\texttt{UsefulAt\ s\ n\ P} says that no member of P has such a circuit.
 
 Constructivity is the weak point, and the source marks it as such.
 \texttt{Constructive\ P} only asserts that some Boolean-valued decider
@@ -142,19 +142,19 @@ fails}\label{why-the-straightforward-cardinality-statement-fails}
 
 The counting core is \texttt{proto\_barrier}: if P is large with
 parameter ε, if a finite set G lies entirely outside P, and if the
-cardinality of G exceeds \texttt{(1\ -\ ε)\ *\ 2\^{}(2\^{}n)}, then
-False. The proof uses two facts: members plus non-members exhaust the
-space, \texttt{natCard\_add\_compl}, and a set inside the complement has
+cardinality of G exceeds \((1-\varepsilon)\cdot 2^{2^n}\), then False.
+The proof uses two facts: members plus non-members exhaust the space,
+\texttt{natCard\_add\_compl}, and a set inside the complement has
 cardinality at most the complement, \texttt{card\_le\_compl}. Each
 hypothesis is used and individually satisfiable.
 
 As a barrier the lemma is unusable, and the formalization proves this. A
 pseudorandom family is a sequence of sets G\_n.~At layer n it contains
 one function, or polynomially many. \texttt{where\_is\_the\_gap} shows
-that whenever \texttt{G.card\ ≤\ 2\^{}n} and n is at least 2, the
+that whenever \texttt{G.card} ≤ \(2^n\) and n is at least 2, the
 cardinality premise is false. The proof compares
-\texttt{2\ *\ 2\^{}n\ =\ 2\^{}(n+1)} with \texttt{2\^{}(2\^{}n)} and
-uses \texttt{succ\_lt\_two\_pow}.
+\(2\cdot 2^n = 2^{n+1}\) with \(2^{2^n}\) and uses
+\texttt{succ\_lt\_two\_pow}.
 
 At n = 2 the space has 16 elements and the premise asks for more than 8
 functions in G; a real family has one. The gap grows doubly
@@ -223,8 +223,8 @@ exact assertion separating the skeleton from the real theorem.
 
 The next step removes the abstract efficiency predicate.
 \texttt{DecidedByCircuitSize\ s\ P} says that there exists a circuit D
-on \texttt{2\^{}n} inputs, of size at most s, such that evaluating D on
-the truth table of f returns true exactly when P holds of
+on \(2^n\) inputs, of size at most s, such that evaluating D on the
+truth table of f returns true exactly when P holds of
 f.~\texttt{decidedByCircuit\_out0} checks that the property ``the value
 at the all-zero input is true'' is decided by a size-one circuit.
 
@@ -354,18 +354,17 @@ skeleton's force depends on \texttt{OutsideFamily} holding at the same
 time and on G being a genuine small family.
 
 A sparsity condition is now formalized, but as a size proxy rather than
-a complexity class. \texttt{Sparse\ G} requires
-\texttt{card\ (G\ n)\ ≤\ 2\^{}n} at every layer: at most exponentially
-many functions, not polynomially many, and it constrains neither
-computability nor uniformity. This is weaker than true polynomial-time
-sparsity, and the paper does not claim otherwise.
-\texttt{PRFExistsSparse} conjoins \texttt{Sparse\ G} with the layerwise
-\texttt{VersionC}, and \texttt{barrier\_sparse} proves the skeleton
-still goes through, since \texttt{PRFExistsSparse} implies
-\texttt{PRFExists}. So the barrier does not depend on the degenerate
-full-space family. That route is blocked at the definition: the full
-function space is not sparse, because at n = 1 it has 4 functions while
-\texttt{Sparse} allows only \texttt{2\^{}1\ =\ 2}
+a complexity class. \texttt{Sparse\ G} requires \texttt{card\ (G\ n)} ≤
+\(2^n\) at every layer: at most exponentially many functions, not
+polynomially many, and it constrains neither computability nor
+uniformity. This is weaker than true polynomial-time sparsity, and the
+paper does not claim otherwise. \texttt{PRFExistsSparse} conjoins
+\texttt{Sparse\ G} with the layerwise \texttt{VersionC}, and
+\texttt{barrier\_sparse} proves the skeleton still goes through, since
+\texttt{PRFExistsSparse} implies \texttt{PRFExists}. So the barrier does
+not depend on the degenerate full-space family. That route is blocked at
+the definition: the full function space is not sparse, because at n = 1
+it has 4 functions while \texttt{Sparse} allows only \(2^1 = 2\)
 (\texttt{sparse\_exists\_fails\_fullset}).
 
 The threshold δ = 1/2 is exact, not a free parameter.
