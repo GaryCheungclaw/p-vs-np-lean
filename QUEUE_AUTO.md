@@ -33,15 +33,17 @@
 
 ## 排队（Williams 优先）
 
-- [ ] **M2a · ACC⁰∘THR 的 SAT 算法骨架**：先把"SYM∘ 电路"的语法做出来（对称门 + AND/OR），再做块状蛮力的时间账（`2^n / (n+2)^k` 的具体 k）。这是 M2 的入口，不做算法本身，只做它存在的形态与代价
-- [ ] **M2b · 参数断点扫描**：把 Williams 定理的 k/Sew/类大小写成参数，`#eval` 扫一圈，标出哪组参数下证明必断。**断点就是新数学的入口**
-- [ ] **M2c · Easy witness 的 IKW 陈述精确化**：`hEW'` 已归到 IKW，写成可检查的 Prop 并给非空真实例
-- [ ] **P3 · A(π) 提取算法**：从短反驳提取赋值（有限语法上的可计算函数 + poly 界）
-- [ ] **P4 · 有界宽度下界**：Ben-Sasson–Wigderson 的 size ≥ 2^width 的一个小实例
+ - [x] **M2a · ACC⁰∘THR 的 SAT 算法骨架**：先把"SYM∘ 电路"的语法做出来（对称门 + AND/OR），再做块状蛮力的时间账（`2^n / (n+2)^k` 的具体 k）。这是 M2 的入口，不做算法本身，只做它存在的形态与代价
+ - [x] **M2b · 参数断点扫描**：把 Williams 定理的 k/Sew/类大小写成参数，`#eval` 扫一圈，标出哪组参数下证明必断。**断点就是新数学的入口**
+ - [x] **M2c · Easy witness 的 IKW 陈述精确化**：`hEW'` 已归到 IKW，写成可检查的 Prop 并给非空真实例
+ - [x] **P3 · A(π) 提取算法**：从短反驳提取赋值（有限语法上的可计算函数 + poly 界）
+ - [x] **P4 · 有界宽度下界**：Ben-Sasson–Wigderson 的 size ≥ 2^width 的一个小实例
 - [ ] **E1d · 通用 DTIME 层级**（WIP：`archive/quarantine/TimeHierarchyGeneral_WIP_1304.lean` 已修完第一档）
 - [ ] **R7 · 单调测度 anti-concentration**：`μ(k,c) ≥ 1/C(n,k)` 那一类正下界
 
 ## 已完成（今日）
+
+- [x] M2a `3d43252` · M2b `d30127a` · M2c `c56e6f8` · P3 `92fd897` · P4 `16b10a4`（15:44 补记：卡片已完成但未勾）
 
 - [x] Q3c `layM_run` 全称（`c30fd50`）
 - [x] B1 相对化内核（`94a0842`）`∀O` 无条件
