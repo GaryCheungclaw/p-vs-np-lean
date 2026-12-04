@@ -265,7 +265,7 @@ lake env lean PvsNP/SubcubeHalf.lean
 lake env lean PvsNP/Width3Capacity.lean
 ```
 
-诚实条款：这三个模块**不含 n ≥ 5 的宽 3 容量定理**；`paper/WIDTH_ASSESSMENT.md` 里 n=6/7 的 16 / 24..40 是 Python 数值，**仅数值，未机检**，不在本 artifact 的机检范围。n=5 的容量 8 已于 2026-12-04 深夜机检，见 §5b.3。
+诚实条款：这三个模块**不含 n ≥ 5 的宽 3 容量定理**；本节初写时 `paper/WIDTH_ASSESSMENT.md` 里 n=6 的 16、n=7 的区间还只是 Python 数值（仅数值，未机检）。**2026-12-05 更新**：n=6 的 16（`maxCapacity3_6_eq`）、n=7 的 `[24,26]`（`maxCapacity3_7_ge` / `maxCapacity3_7_le_26`）、n=8 的 `[36,48]`（`maxCapacity3_8_ge` / `cap8_le_48`）现均已机检，见 §5b.3、§5b.4 与 `paper/LADDER.md` 十四·补二至十四·补五。
 
 ### 5b.3 n=5 宽 3 容量收口与 MOD₃ 次数（4 个，2026-12-04 深夜补入，清单 33→37）
 
@@ -284,6 +284,22 @@ lake env lean PvsNP/ModThreeDegreeComp.lean
 ```
 
 `maxCapacity3_5_eq` 的 `#print axioms` 只见 `[propext, Classical.choice, Quot.sound]`，无 `sorryAx`，无用户公理。
+
+### 5b.4 n=8 宽 3 容量两端（2 个，2026-12-05 补入，清单 48→50）
+
+n=8 的宽 3 容量区间 $36 \le \mathrm{cap}(8) \le 48$，**两端都是机检定理**（这是第一次两端全机检的 n=8 区间，也是目前最大 n 的完整机检区间）。
+
+| 文件 | 行数 | 机检内容 |
+|---|---|---|
+| `PvsNP/Width3Capacity8Face.lean` | 269 | 面拆分上界：`EH00_card`/`EH01_card`（偶点按 bit 0 分半各 64）、`sum_half0`（$7a+b$）、`sum_half1`（$7b+a$）、**`cap8_le_48`**（$|A| \le 48$）、`face_system_max`、**`face_system_sharp`**（$(a,b)=(24,24)$ 同时取等）、**`face_split_no_strict`**（面拆分推不出 $<48$，路线证到头） |
+| `PvsNP/Width3Capacity8Witness.lean` | 119 | 显式下界：`witness8`（16 条宽 $\le 3$ clause）、`witness8_models`、`A8_card`/`witness8_card`（模型恰 36 点）、`witness8_odd`、**`maxCapacity3_8_ge`**（存在模型恰 36 个且全奇重量的宽 3 term ⇒ 容量 $\ge 36$，`decide` 约 3.4s） |
+
+```bash
+lake env lean PvsNP/Width3Capacity8Face.lean
+lake env lean PvsNP/Width3Capacity8Witness.lean
+```
+
+**诚实条款**：$36$ 这个数最初来自 SAT 求解器/局部搜索找到的构造（16 面块族，最小化奇数点并集），但 **$36$ 这个数字本身已经机检**（`maxCapacity3_8_ge`：16 条 clause 的模型集经 `decide` 验为 36 点全奇重量）；$48$ 是机检上界（`cap8_le_48`，面拆分 $7a+b \le 192$、$a+7b \le 192$ ⇒ $8(a+b) \le 384$）；**区间内的真值未知**，$[36,48]$ 里除两端外一个候选值都没排除。`face_split_no_strict` 只说明「面拆分 + 每点 $nb \le 3$」这条路线在 n=8 已到头（$384$ 被 $8$ 整除、$(24,24)$ 取等），不是说明 $\mathrm{cap}(8) < 48$ 不可能。
 
 ## 5c. AC⁰ 地基（第 3 级起步，2026-12-05 补）
 
@@ -344,7 +360,7 @@ lake env lean PvsNP/ApproxTable.lean
 
 ## 10. 最近一次一键复现结果
 
-**2026-12-05 00:5x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、5b.3、5c、6 节列出的全部 48 个模块：
+**2026-12-05 01:1x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、5b.3、5b.4、5c、6 节列出的全部 50 个模块：
 
 ```bash
 bash verify_all.sh
@@ -352,16 +368,17 @@ bash verify_all.sh
 
 | 项 | 值 |
 |---|---|
-| 通过 | **48 / 48** |
+| 通过 | **50 / 50** |
 | 失败 | **0** |
-| 总耗时 | **170 秒**（脚本自计；`time` 报 2:49.69） |
+| 总耗时 | **204 秒**（脚本自计） |
 | 命令形式 | 每条 `timeout 300 lake env lean PvsNP/<文件>.lean`，一条一条跑 |
 | 是否跑全库 `lake build` | **否**（纪律要求，未跑） |
 
-清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + n=6 容量 2 条 + n=7 容量 3 条 + EvenCovered 1 条 + PigeonholeN 1 条 + AC⁰ 地基 4 条 + LADDER 2 条 = 48 条。本轮新增 4 条为 `RestrictionBase`、`SwitchingStatement`、`TreeToDnfCnf`、`BarrierEscape`（§5c，2026-12-05 AC⁰ 地基），全部 PASS（每条 ≤ 4s），无失败项。
-排除项不变：`PvsNP/ReadsWithinTheorem.lean`（单文件约 9.9GB 内存，见第 7 节），脚本头部注释已写明。
+清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + n=6 容量 2 条 + n=7 容量 3 条 + EvenCovered 1 条 + PigeonholeN 1 条 + AC⁰ 地基 4 条 + n=8 容量 2 条 + LADDER 2 条 = 50 条。本轮新增 2 条为 `Width3Capacity8Face`、`Width3Capacity8Witness`（§5b.4，2026-12-05 n=8 两端机检），PASS 分别 7s / 5s，无失败项。
 
-（本条替换 2026-12-04 23:5x「37/37、90 秒」、2026-12-04 21:5x「33/33、78 秒」与早前「30/30、74 秒」的记录；§5b.2 的三个支撑模块、n=5 容量收口的四个模块、n=7 容量面与 AC⁰ 地基四件均已正式纳入固定清单。）
+（本条替换 2026-12-05 00:5x「48/48、170 秒」、2026-12-04 23:5x「37/37、90 秒」、2026-12-04 21:5x「33/33、78 秒」与早前「30/30、74 秒」的记录。）
+
+排除项不变：`PvsNP/ReadsWithinTheorem.lean`（单文件约 9.9GB 内存，见第 7 节），脚本头部注释已写明。
 
 脚本行为：任一文件失败立即停止并打印前 3 条错误行与完整日志路径，末尾汇总 `N passed, M failed`，退出码非 0。可重复执行，不依赖清单顺序以外的任何状态。
 
@@ -380,4 +397,4 @@ pandoc p1_collapse.md -s -o out/p1.tex && tectonic out/p1.tex
 for i in 1 2 3 4 5 6 7 8 9; do src=$(ls p${i}_*.md) && pandoc $src -s -o out/p${i}.tex && tectonic out/p${i}.tex; done
 ```
 
-当前页数（`pdfinfo`，2026-12-04 深夜）：p1=6、p2=7、p3=7、p4=6、p5=4、p6=8、p7=7、p8=6、p9=11。p1–p4 为当夜新出，p5 为重出；p6–p9 沿用同日重出版本。PDF 只由 Markdown 生成，不参与 Lean 机检，也不在 `verify_all.sh` 的 37 条清单内。
+当前页数（`pdfinfo`，2026-12-04 深夜）：p1=6、p2=7、p3=7、p4=6、p5=4、p6=8、p7=7、p8=6、p9=11。p1–p4 为当夜新出，p5 为重出；p6–p9 沿用同日重出版本。PDF 只由 Markdown 生成，不参与 Lean 机检，也不在 `verify_all.sh` 的 50 条清单内。

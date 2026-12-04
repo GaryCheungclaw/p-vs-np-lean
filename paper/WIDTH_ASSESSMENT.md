@@ -1,6 +1,6 @@
-# 宽度 3 会怎样：容量评估（n=4 容量 6、n=5 容量 8、n=6 容量 16，均已机检）
+# 宽度 3 会怎样：容量评估（n=4 容量 6、n=5 容量 8、n=6 容量 16，均已机检；n=7 区间 [24,26]、n=8 区间 [36,48]，两端均机检）
 
-结论：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）与 n=5 的宽 3 容量 $8$（`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`）都已在 Lean 里机检，两侧都是等式，收口步骤已完成机检。n=5 的上界由两级矩加两次 Cauchy–Schwarz 给出，矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 里逐条机检。n=6 的宽 3 容量 $16$ 也已机检（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`），上界走纯鸽笼，见 3.6 节。这一值已达奇点总数一半，宽 2 的计数引擎失效。n=7 的容量落在 $[24,26]$，两端都已机检：上界 $26$ 由面拆分收紧鸽笼的 $27$（3.7 节，`maxCapacity3_7_le_26`，`PvsNP/Width3Capacity7Face.lean:220`），下界 $24$ 是显式 $12$ 条 clause 的见证（`maxCapacity3_7_ge`，`PvsNP/Width3Capacity7Witness.lean:48`，模型恰为 $24$ 个奇点），打包为 `maxCapacity3_7_bounds_26`（同文件 :229）。SAT 求解器的旁证说 $k=25$ 已不可满足，故真值应为 $24$，但这只是旁证，未在 Lean 内复现。旧 Python 记录『$\le 24$ 不可行』与 `maxCapacity3_7_ge` 直接矛盾，已作废；教训是数值旁证必须先对鸽笼上限做一致性检查。n=7 仍未定到单点，未机检的还剩 $25$ 这一个候选值。
+结论：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）与 n=5 的宽 3 容量 $8$（`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`）都已在 Lean 里机检，两侧都是等式，收口步骤已完成机检。n=5 的上界由两级矩加两次 Cauchy–Schwarz 给出，矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 里逐条机检。n=6 的宽 3 容量 $16$ 也已机检（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`），上界走纯鸽笼，见 3.6 节。这一值已达奇点总数一半，宽 2 的计数引擎失效。n=7 的容量落在 $[24,26]$，两端都已机检：上界 $26$ 由面拆分收紧鸽笼的 $27$（3.7 节，`maxCapacity3_7_le_26`，`PvsNP/Width3Capacity7Face.lean:220`），下界 $24$ 是显式 $12$ 条 clause 的见证（`maxCapacity3_7_ge`，`PvsNP/Width3Capacity7Witness.lean:48`，模型恰为 $24$ 个奇点），打包为 `maxCapacity3_7_bounds_26`（同文件 :229）。SAT 求解器的旁证说 $k=25$ 已不可满足，故真值应为 $24$，但这只是旁证，未在 Lean 内复现。旧 Python 记录『$\le 24$ 不可行』与 `maxCapacity3_7_ge` 直接矛盾，已作废；教训是数值旁证必须先对鸽笼上限做一致性检查。n=7 仍未定到单点，未机检的还剩 $25$ 这一个候选值。n=8 的两个端点 2026-12-05 也已机检：$36 \le \mathrm{cap}(8) \le 48$（下界 `maxCapacity3_8_ge`，上界 `cap8_le_48`），面拆分在 n=8 恰好在 $48$ 处取等、压不动（3.8 节）。
 
 ## 1 宽 3 的容量
 
@@ -12,6 +12,7 @@
 | 5 | 4 | 8 | 机检，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`（下界 `maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界 `maxCapacity3_5_le`，`PvsNP/Width3Capacity5Eq.lean:147`） |
 | 6 | 8 | 16 | 机检，`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`（上界 `maxCapacity3_6_le`，`PvsNP/Width3Capacity6.lean:206`；下界 `maxCapacity3_6_ge`，`PvsNP/Width3Capacity6Witness.lean:35`） |
 | 7 | 8 | 落在 $[24,26]$ | 两端机检：下界 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，$12$ 条 clause、$24$ 个奇点模型）；上界 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`，面拆分，鸽笼 $27$ 收紧到 $26$）。精确值未定，只剩 $25$ |
+| 8 | 16 | 落在 $[36,48]$ | 两端机检：下界 `maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`，$16$ 条 clause、$36$ 个奇点模型）；上界 `cap8_le_48`（`PvsNP/Width3Capacity8Face.lean:195`，面拆分，$7a+b \le 192$、$a+7b \le 192$ ⇒ $8(a+b) \le 384$）。区间内真值未知 |
 
 宽 $\le 2$ 列等于 $2^{\lfloor n/2 \rfloor}$，与 `depth3_lower_sharp` 吻合，可作对照。
 
@@ -132,15 +133,43 @@ $$24 \le \mathrm{cap}(7) \le 26,$$
 
 两端都是机检：下界 $24$ 是 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`）给的显式见证，上界 $26$ 是 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`）的面拆分。打包为 `maxCapacity3_7_bounds_26`（同文件 `:229`）。先前鸽笼给的 $27$（`maxCapacity3_7_le`，`PvsNP/Width3Capacity7.lean:215`）仍成立，但已被 $26$ 取代。旧记的区间 $[24,40]$ 与鸽笼上限直接矛盾，整条记录作废；其中『$\le 24$ 不可行』一半更被 $24$ 点见证直接证伪。教训：数值旁证必须先对鸽笼上限做一致性检查，再拿来当界。n=7 现在只差排除 $25$ 这一个候选值（$7 \times 25 = 175 \le 192$，鸽笼与面拆分都不排除 $25$），精确值仍未定。
 
-统一公式：3.6 与本节的两条算术是同一条一般界的代入，即 `card_le_of_definableN`（`PvsNP/PigeonholeN.lean:269`）及其除法形式 `card_le_div_of_definableN`（同文件 :291）：
+统一公式：3.6、3.7 与 3.8 的算术都是同一条一般界的代入，即 `card_le_of_definableN`（`PvsNP/PigeonholeN.lean:269`）及其除法形式 `card_le_div_of_definableN`（同文件 :291）：
 
 $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 
-代入对照：n=4 给 $24/4 = 6$（真值 6），n=5 给 $48/5 \to 9$（真值 8，松 1），n=6 给 $96/6 = 16$（真值 16，取等），n=7 给 $192/7 \to 27$（比面拆分上界 $26$ 松 1，真值仍在 $[24,26]$）。因此 3.6 与 3.7 不是并列的特例技巧，而是同一条定理的两个代入点；n=5 需要二阶矩、n=7 需要面拆分，恰好说明一般界在 $n=5$ 与 $n=7$ 都不紧。
+代入对照：n=4 给 $24/4 = 6$（真值 6），n=5 给 $48/5 \to 9$（真值 8，松 1），n=6 给 $96/6 = 16$（真值 16，取等），n=7 给 $192/7 \to 27$（比面拆分上界 $26$ 松 1，真值仍在 $[24,26]$），n=8 给 $384/8 = 48$（与机检上界 48 一致，但真值只知在 $[36,48]$）。因此 3.6 与 3.7 不是并列的特例技巧，而是同一条定理的两个代入点；n=5 需要二阶矩、n=7 需要面拆分，恰好说明一般界在 $n=5$ 与 $n=7$ 都不紧。
 
-**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致，对 n=7 给 $27$，比机检上界 $26$ 松 1（真值未定，只知 $24 \le \mathrm{cap}(7) \le 26$），对 n=5 松 1（公式 9，真值 8），n $\ge$ 8 的松紧未知。它给出的是上界，不是容量精确值。
+**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致，对 n=7 给 $27$，比机检上界 $26$ 松 1（真值未定，只知 $24 \le \mathrm{cap}(7) \le 26$），对 n=5 松 1（公式 9，真值 8），n=8 公式给 48 且与机检上界一致（真值未知，只知 $36 \le \mathrm{cap}(8) \le 48$）；n $\ge$ 9 的松紧未知。它给出的是上界，不是容量精确值。
 
 **关于 $\mathrm{cap}(7) = 24$ 的诚实条款**：目前 $24$ 这个精确值是 SAT 求解器的结论（两套独立编码 × 四个求解器：$k = 25$ UNSAT、$k = 24$ SAT），**不是机检定理**。Lean 里的机检结果只到 $24 \le \mathrm{cap}(7) \le 26$（`maxCapacity3_7_bounds_26`）。要把 $25$、$26$ 彻底排除、把 $24$ 升为机检结论，需要新的论证，不能直接引用求解器结果充数。
+
+### 3.8 n=8：面拆分取到头，区间 $[36,48]$ 两端机检
+
+把 3.7 的算术换成 $n=8$：$\mathrm{Even}_8$ 有 $2^{7} = 128$ 个点，逐点界仍是 $nb \le 3$，求和仍是 $\sum nb = 8|A|$，于是
+
+$$8\,|A| \le 3 \cdot 128 = 384 \quad\Longrightarrow\quad |A| \le 48 .$$
+
+这一次 $384$ 被 $8$ 整除（$384 = 8 \cdot 48$），鸽笼没有取整损失，直接给上界 $48$，而且恰好等于一般公式 $\lfloor 3 \cdot 2^{7} / 8 \rfloor$。
+
+**面拆分在 n=8 压不动（已机检）**。按坐标 $0$ 把 $128$ 个偶点分半，$|\mathrm{EH}\,0\,c| = 64$（`EH00_card`、`EH01_card`，`PvsNP/Width3Capacity8Face.lean:63`、`:64`）。翻位双射给两个半边矩恒等式（`sum_half0`、`sum_half1`，同文件 `:144`、`:169`）：
+
+$$\sum_{u \in \mathrm{EH}\,0\,0} nb\,A\,u = 7a + b,\qquad \sum_{u \in \mathrm{EH}\,0\,1} nb\,A\,u = 7b + a ,$$
+
+其中 $a$、$b$ 是 $A$ 中 bit $0$ 为 $0$ / 为 $1$ 的点数，$|A| = a+b$。理由与 n=7 相同：翻第 $0$ 位把 $\mathrm{EH}\,0\,0$ 双射到「奇且 bit $0 = 1$」（贡献 $b$），翻第 $j$ 位（$j = 1,\dots,7$）双射到「奇且 bit $0 = 0$」（贡献 $a$，共 $7$ 项）。配逐点界 $nb \le 3$：
+
+$$7a + b \le 192,\qquad a + 7b \le 192 .$$
+
+两式相加得 $8(a+b) \le 384$，即 $|A| \le 48$——**与鸽笼完全一样**（`cap8_le_48`，同文件 `:195`）。n=7 靠相减挤出 $a=b$ 才多收紧 1，而这里相减只给 $6(a-b) \le 0$ 与 $6(b-a) \le 0$，即 $a=b$，代回得 $8a \le 192 \Rightarrow a \le 24$、$|A| = 2a \le 48$，一步也没多出来。原因是 $(a,b) = (24,24)$ 让两条不等式同时取等（`face_system_sharp`，同文件 `:251`），所以「面拆分 + 每点 $nb \le 3$」这条路线在 n=8 **已证到头**，推不出 $< 48$（`face_split_no_strict`，同文件 `:255`）。这与 n=7（27 → 26）是本质不同的：那里 $192$ 不被 $7$ 整除，余数给了面拆分可乘之机；$n=8$ 整除后没有余数可挤。
+
+**下界 36（已机检）**：`maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`）给出 $16$ 条宽 $\le 3$ clause，模型集经 `decide` 验为恰好 $36$ 点且全为奇重量（`witness8_models`、`A8_card`、`witness8_card`，同文件 `:73`、`:80`、`:84`）。16 个面覆盖全部 $220$ 个非模型点（$128$ 个偶点全被覆盖），$256 - 220 = 36$。
+
+于是
+
+$$36 \le \mathrm{cap}(8) \le 48,$$
+
+两端都是机检（这是第一次两端全机检的 n=8 区间），打包前的两个定理分别是 `maxCapacity3_8_ge` 与 `cap8_le_48`。中间的真值未知，$[36,48]$ 里除两端外一个候选值都没排除。
+
+**诚实条款**：$36$ 这个数最初来自 SAT/局部搜索找到的构造（$16$ 面块族，目标为最小化奇数点并集），但 **$36$ 本身已经机检**（`maxCapacity3_8_ge` 的显式见证 + `decide` 的模型表），不是旁证；$48$ 是机检上界（`cap8_le_48`）；区间内的真值未知。另外，`face_split_no_strict` 只否掉「面拆分这条路」，不是否掉 $\mathrm{cap}(8) < 48$ 的可能：要用更强的手段（如二阶矩、层拆分、或直接对 $m$ 个 3-CNF 之并做结构论证）才能继续压。
 
 ## 4 差空间全迷向那招能不能推广
 
@@ -153,7 +182,8 @@ $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 ## 6 仍未机检的部分
 
 - n=7 容量：两端已机检，区间 $24 \le \mathrm{cap}(7) \le 26$（下界 `maxCapacity3_7_ge`，`PvsNP/Width3Capacity7Witness.lean:48`；上界 `maxCapacity3_7_le_26`，`PvsNP/Width3Capacity7Face.lean:220`）。未定的只是精确值：$25$ 这一个候选值还没排除。“$\mathrm{cap}(7) = 24$” 目前是 SAT 求解器旁证，不是机检。
-- $n \ge 8$：无数据。
+- $n = 8$：两端已机检，区间 $36 \le \mathrm{cap}(8) \le 48$（下界 `maxCapacity3_8_ge`，`PvsNP/Width3Capacity8Witness.lean:106`；上界 `cap8_le_48`，`PvsNP/Width3Capacity8Face.lean:195`）；中间真值未知，面拆分已证到头（`face_split_no_strict`）。
+- $n \ge 9$：无数据。
 - NU4 封闭是否恰好刻画 3-CNF 可定义性：只做了单向的 Python 检查（未机检）。
 - 「代价 $\ge 2^{n-2}$」对一般 $n$ 是否成立：无证明。
 - 是否有已知文献处理「用 $\mathrm{codim} \le k$ 子立方覆盖一个奇偶类的最小代价」：未查。
@@ -162,7 +192,7 @@ n=4 的 $6$、n=5 的 $8$ 与 n=6 的 $16$ 不在本清单里：分别是 `maxCa
 
 ## 7 如果做，第一步是什么
 
-1. 先把 n=7 容量卡死：以 $24 \le \mathrm{cap}(7) \le 26$ 为初始区间（两端机检，见 3.7），只剩 $25$ 一个候选值要排除（$7 \times 25 = 175 \le 192$，鸽笼与面拆分都不排除 $25$）；可用求解器旁证导航，但要把题写进 Lean 才算数。n=8 先加对称约化（偶重量平移与坐标置换），否则跑不动。
+1. 先把 n=7 容量卡死：以 $24 \le \mathrm{cap}(7) \le 26$ 为初始区间（两端机检，见 3.7），只剩 $25$ 一个候选值要排除（$7 \times 25 = 175 \le 192$，鸽笼与面拆分都不排除 $25$）；可用求解器旁证导航，但要把题写进 Lean 才算数。n=8 的区间 $[36,48]$ 也已知（3.8），面拆分已证到头，下一步要么补二阶矩/层拆分，要么直接对「$m$ 个 3-CNF 之并」做结构论证。
 2. 同时试证 代价 $\ge 2^{n-2}$，等价于 容量 $\le$ 奇点总数一半。n=4 是例外（$6>4$），故至少要 $n \ge 5$。
 3. 纸面定理没拿到前不写 Lean。
 
