@@ -188,7 +188,7 @@
 | 4 | 4 | **6**（已机检 `maxCapacity3_4_eq`） |
 | 5 | 4 | **8**（已机检 `maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`） |
 | 6 | 8 | **16**（已机检 `maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`；= 奇点总数一半 = `2^(n-2)`） |
-| 7 | 8 | 落在 [24, 40]（仅数值，未机检） |
+| 7 | 8 | 落在 $[25,27]$（仅数值，未机检；上界 27 鸽笼、下界 25 Python『$\le 24$ 不可行』） |
 
 ### 十四·补、n=5 宽 3 容量 = 8（已机检）
 
@@ -218,7 +218,7 @@
 | `maxCapacity3_6_eq` | PvsNP/Width3Capacity6Witness.lean:46 | 已证（**容量 = 16**，上下界打包；点计数（容量）） |
 | `degenerate_n6` | PvsNP/Width3Capacity6.lean:216 | 已证（`OddSet6.card = 32`、`32/16 = 2`；计数下界恰为 2 项） |
 
-说明：n=6 的上界不需要两级矩与 Cauchy–Schwarz，只要「每个偶点 `nb ≤ 3`」这一步：`6·|A| = ∑ nb ≤ 3·32 = 96 ⇒ |A| ≤ 16`。`#print axioms` 只见 `propext, Classical.choice, Quot.sound`。
+说明：n=6 的上界不需要两级矩与 Cauchy–Schwarz，只要「每个偶点 `nb ≤ 3`」这一步：`6·|A| = ∑ nb ≤ 3·32 = 96 ⇒ |A| ≤ 16`。两个模块已入 `verify_all.sh`（清单 37→39；2026-12-04 实跑 39 passed / 0 failed，单文件 `lake env lean`）。`#print axioms` 对 `maxCapacity3_6_le`、`maxCapacity3_6_ge`、`maxCapacity3_6_eq`、`witness_models6`、`cap6_le` 五个常数均只见 `propext, Classical.choice, Quot.sound`（日志 `/tmp/pnp3/AxN6_LLL1.log`）。
 
 ### 十四·补三、MOD₃ 路线的复合次数（已机检）
 
@@ -246,5 +246,5 @@
   CNF 形一般 n 也已机检（`cnf3_lower_uncond`，见「今天没拿到的东西」第 1 条），不再列为纸面。
 - n=3、n=4、n=5、n=6 的具体数只说明这些 n，不是一般结论。
 - 「条件性」一律指：结论依赖一个未证假设，假设已在对应文件里具名。
-- 宽度 >2 的 n=7 容量数值（[24,40]）**仅数值，未机检**：它们来自 `paper/WIDTH_ASSESSMENT.md` 的 Python 分支限界，不在本台账的机检范围内；n=4 的 6（`maxCapacity3_4_eq`）、n=5 的 8（`maxCapacity3_5_eq`）与 n=6 的 16（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`）才是 Lean 定理。
+- 宽度 >2 的 n=7 容量数值（$[25,27]$）**仅数值，未机检**：上界 27 由鸽笼，下界 25 来自 `paper/WIDTH_ASSESSMENT.md` 的 Python 分支限界（记录『$\le 24$ 不可行』；旧记的 40 与鸽笼上界 27 矛盾，不采信），不在本台账的机检范围内；n=4 的 6（`maxCapacity3_4_eq`）、n=5 的 8（`maxCapacity3_5_eq`）与 n=6 的 16（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`）才是 Lean 定理。
 - 子立方体结构（`carrier_card` / `subcube_parity_half` / `odd_cover_bound` / `accOdd_eq_half_of_carrier`）是点计数引理，服务但不等于规模下界；`accOdd_card_le` 只给出 `sizeC ≥ 2`，不给出指数下界。
