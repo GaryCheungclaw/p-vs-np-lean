@@ -1,6 +1,6 @@
 # 宽度 3 会怎样：容量评估（n=4 容量 6、n=5 容量 8、n=6 容量 16，均已机检）
 
-结论：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）与 n=5 的宽 3 容量 $8$（`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`）都已在 Lean 里机检，两侧都是等式，收口步骤已完成机检。n=5 的上界由两级矩加两次 Cauchy–Schwarz 给出，矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 里逐条机检。n=6 的宽 3 容量 $16$ 也已机检（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`），上界走纯鸽笼，见 3.6 节。这一值已达奇点总数一半，宽 2 的计数引擎失效。n=7 的容量落在 $[24,27]$，两端都已机检：上界 $27$ 由鸽笼（3.7 节，`maxCapacity3_7_le`，`PvsNP/Width3Capacity7.lean:215`），下界 $24$ 是显式 $12$ 条 clause 的见证（`maxCapacity3_7_ge`，`PvsNP/Width3Capacity7Witness.lean:48`，模型恰为 $24$ 个奇点）。旧 Python 记录『$\le 24$ 不可行』与 `maxCapacity3_7_ge` 直接矛盾，已作废；教训是数值旁证必须先对鸽笼上限做一致性检查。n=7 只是没定到单点，仍未机检的只剩 $n \ge 8$ 的容量。
+结论：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）与 n=5 的宽 3 容量 $8$（`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`）都已在 Lean 里机检，两侧都是等式，收口步骤已完成机检。n=5 的上界由两级矩加两次 Cauchy–Schwarz 给出，矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 里逐条机检。n=6 的宽 3 容量 $16$ 也已机检（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`），上界走纯鸽笼，见 3.6 节。这一值已达奇点总数一半，宽 2 的计数引擎失效。n=7 的容量落在 $[24,26]$，两端都已机检：上界 $26$ 由面拆分收紧鸽笼的 $27$（3.7 节，`maxCapacity3_7_le_26`，`PvsNP/Width3Capacity7Face.lean:220`），下界 $24$ 是显式 $12$ 条 clause 的见证（`maxCapacity3_7_ge`，`PvsNP/Width3Capacity7Witness.lean:48`，模型恰为 $24$ 个奇点），打包为 `maxCapacity3_7_bounds_26`（同文件 :229）。SAT 求解器的旁证说 $k=25$ 已不可满足，故真值应为 $24$，但这只是旁证，未在 Lean 内复现。旧 Python 记录『$\le 24$ 不可行』与 `maxCapacity3_7_ge` 直接矛盾，已作废；教训是数值旁证必须先对鸽笼上限做一致性检查。n=7 仍未定到单点，未机检的还剩 $25$ 这一个候选值。
 
 ## 1 宽 3 的容量
 
@@ -11,7 +11,7 @@
 | 4 | 4 | 6 | 机检，`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258` |
 | 5 | 4 | 8 | 机检，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`（下界 `maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界 `maxCapacity3_5_le`，`PvsNP/Width3Capacity5Eq.lean:147`） |
 | 6 | 8 | 16 | 机检，`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`（上界 `maxCapacity3_6_le`，`PvsNP/Width3Capacity6.lean:206`；下界 `maxCapacity3_6_ge`，`PvsNP/Width3Capacity6Witness.lean:35`） |
-| 7 | 8 | 落在 $[24,27]$ | 两端机检：下界 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，$12$ 条 clause、$24$ 个奇点模型）；上界 `maxCapacity3_7_le`（`PvsNP/Width3Capacity7.lean:215`，鸽笼 $27$）。精确值未定 |
+| 7 | 8 | 落在 $[24,26]$ | 两端机检：下界 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，$12$ 条 clause、$24$ 个奇点模型）；上界 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`，面拆分，鸽笼 $27$ 收紧到 $26$）。精确值未定，只剩 $25$ |
 
 宽 $\le 2$ 列等于 $2^{\lfloor n/2 \rfloor}$，与 `depth3_lower_sharp` 吻合，可作对照。
 
@@ -106,21 +106,41 @@ $$7\,|A| \le 3 \cdot 64 = 192 \quad\Longrightarrow\quad |A| \le 27.$$
 
 这条只给上界 $27$，定不出 n=7 的容量：$192$ 不被 $7$ 整除（$192 = 7 \cdot 27 + 3$），鸽笼不能取等，只能得 $\le 27$。n=5 同理（$48/5$ 非整，鸽笼只得 $\le 9$，要补二阶矩才压到 $8$），每一条都要单独算，没有一条按整除性自动取等的通则。
 
+**面拆分把 $27$ 再收紧 1 到 $26$（已机检）**。这一步不再用全部 $64$ 个偶点的大和，而是按坐标 $0$ 把偶点分成两半：
+
+$$\mathrm{EH}\,0\,c = \{\,u \in \mathrm{Even}_7 : \text{bit}(u,0) = c\,\},\qquad |\mathrm{EH}\,0\,c| = 32 .$$
+
+记 $a = |\{x \in A : \text{bit}(x,0) = 0\}|$、$b = |\{x \in A : \text{bit}(x,0) = 1\}|$，则 $|A| = a + b$。翻位双射给两个半边矩恒等式（`sum_half0`、`sum_half1`，同文件 `:129`、`:154`）：
+
+$$\sum_{u \in \mathrm{EH}\,0\,0} nb\,A\,u = 6a + b,\qquad \sum_{u \in \mathrm{EH}\,0\,1} nb\,A\,u = 6b + a .$$
+
+理由：$u \mapsto \mathrm{flip}\,u\,0$ 把 $\mathrm{EH}\,0\,0$ 双射到「奇点且 bit $0 = 1$」（贡献 $b$），而 $u \mapsto \mathrm{flip}\,u\,j$（$j = 1,\dots,6$）把 $\mathrm{EH}\,0\,0$ 双射到「奇点且 bit $0 = 0$」（贡献 $a$，共 $6$ 项）。两边再用逐点界 $nb \le 3$ 与 $|\mathrm{EH}\,0\,c| = 32$，得
+
+$$6a + b \le 96,\qquad 6b + a \le 96 .$$
+
+两式相加得 $7(a+b) \le 192$（这条与鸽笼等价，只能给 $27$）；但两式**相减**得 $5(a - b) \le 0$ 与 $5(b - a) \le 0$，合起来就是 $a = b$（`cap7_le_26`，同文件 `:180` 的 `omega` 步）。代回得 $7a \le 96$，故 $a \le 13$，于是
+
+$$|A| = a + b = 2a \le 26 .$$
+
+这一步之所以比鸽笼强，是因为它用上了「两半的点数相等」，而鸽笼只用了总和。对应的 CNF 层定理是 `maxCapacity3_7_le_26`（同文件 `:220`）。
+
 下界是机检的显式见证：`maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`）给出 $12$ 条宽 $3$ clause，模型恰为 $24$ 个奇点 $\{1,2,13,14,21,22,25,26,35,47,55,59,64,76,84,88,97,98,109,110,117,118,121,122\}$（`witness_models7` 与 `witness_odd7`，同文件 `:36`、`:42`）。这 $12$ 条 clause 的坐标三元组分落两组：$4$ 条只动 $\{2,3,4\}$，另外 $8$ 条只动 $\{0,1,5,6\}$；构造由机器搜索得到，不是手算。对这份 $A$，判据要求覆盖的补集是 $128-24=104$ 个点，即 $64$ 个偶点加 $40$ 个奇点。
 
 于是 n=7 的容量落在
 
-$$24 \le \mathrm{cap}(7) \le 27,$$
+$$24 \le \mathrm{cap}(7) \le 26,$$
 
-两端都是机检：下界 `maxCapacity3_7_ge`（`:48`），上界 `maxCapacity3_7_le`（`PvsNP/Width3Capacity7.lean:215`），打包为 `maxCapacity3_7_bounds`（`:60`）。旧记的区间 $[24,40]$ 与鸽笼上限 $27$ 直接矛盾，整条记录作废；其中『$\le 24$ 不可行』一半更被 $24$ 点见证直接证伪。教训：数值旁证必须先对鸽笼上限做一致性检查，再拿来当界。n=7 现在只差逐个排除 $25$、$26$、$27$ 三个候选值（$7 \times 27 = 189 \le 192$，鸽笼并不排除 $27$），精确值仍未定。
+两端都是机检：下界 $24$ 是 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`）给的显式见证，上界 $26$ 是 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`）的面拆分。打包为 `maxCapacity3_7_bounds_26`（同文件 `:229`）。先前鸽笼给的 $27$（`maxCapacity3_7_le`，`PvsNP/Width3Capacity7.lean:215`）仍成立，但已被 $26$ 取代。旧记的区间 $[24,40]$ 与鸽笼上限直接矛盾，整条记录作废；其中『$\le 24$ 不可行』一半更被 $24$ 点见证直接证伪。教训：数值旁证必须先对鸽笼上限做一致性检查，再拿来当界。n=7 现在只差排除 $25$ 这一个候选值（$7 \times 25 = 175 \le 192$，鸽笼与面拆分都不排除 $25$），精确值仍未定。
 
 统一公式：3.6 与本节的两条算术是同一条一般界的代入，即 `card_le_of_definableN`（`PvsNP/PigeonholeN.lean:269`）及其除法形式 `card_le_div_of_definableN`（同文件 :291）：
 
 $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 
-代入对照：n=4 给 $24/4 = 6$（真值 6），n=5 给 $48/5 \to 9$（真值 8，松 1），n=6 给 $96/6 = 16$（真值 16，取等），n=7 给 $192/7 \to 27$（与上界一致，真值仍在 $[24,27]$）。因此 3.6 与 3.7 不是并列的特例技巧，而是同一条定理的两个代入点；n=5 需要二阶矩，恰好说明一般界在 $n=5$ 不紧。
+代入对照：n=4 给 $24/4 = 6$（真值 6），n=5 给 $48/5 \to 9$（真值 8，松 1），n=6 给 $96/6 = 16$（真值 16，取等），n=7 给 $192/7 \to 27$（比面拆分上界 $26$ 松 1，真值仍在 $[24,26]$）。因此 3.6 与 3.7 不是并列的特例技巧，而是同一条定理的两个代入点；n=5 需要二阶矩、n=7 需要面拆分，恰好说明一般界在 $n=5$ 与 $n=7$ 都不紧。
 
-**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致，对 n=7 与已机检上界 27 一致（真值未定，只知 $24 \le \mathrm{cap}(7) \le 27$），对 n=5 松 1（公式 9，真值 8），n $\ge$ 8 的松紧未知。
+**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致，对 n=7 给 $27$，比机检上界 $26$ 松 1（真值未定，只知 $24 \le \mathrm{cap}(7) \le 26$），对 n=5 松 1（公式 9，真值 8），n $\ge$ 8 的松紧未知。它给出的是上界，不是容量精确值。
+
+**关于 $\mathrm{cap}(7) = 24$ 的诚实条款**：目前 $24$ 这个精确值是 SAT 求解器的结论（两套独立编码 × 四个求解器：$k = 25$ UNSAT、$k = 24$ SAT），**不是机检定理**。Lean 里的机检结果只到 $24 \le \mathrm{cap}(7) \le 26$（`maxCapacity3_7_bounds_26`）。要把 $25$、$26$ 彻底排除、把 $24$ 升为机检结论，需要新的论证，不能直接引用求解器结果充数。
 
 ## 4 差空间全迷向那招能不能推广
 
@@ -132,7 +152,7 @@ $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 
 ## 6 仍未机检的部分
 
-- n=7 容量：两端已机检，区间 $24 \le \mathrm{cap}(7) \le 27$（下界 `maxCapacity3_7_ge`，`PvsNP/Width3Capacity7Witness.lean:48`；上界 `maxCapacity3_7_le`，`PvsNP/Width3Capacity7.lean:215`）。未定的只是精确值：$25$、$26$、$27$ 三个候选值还没排除。
+- n=7 容量：两端已机检，区间 $24 \le \mathrm{cap}(7) \le 26$（下界 `maxCapacity3_7_ge`，`PvsNP/Width3Capacity7Witness.lean:48`；上界 `maxCapacity3_7_le_26`，`PvsNP/Width3Capacity7Face.lean:220`）。未定的只是精确值：$25$ 这一个候选值还没排除。“$\mathrm{cap}(7) = 24$” 目前是 SAT 求解器旁证，不是机检。
 - $n \ge 8$：无数据。
 - NU4 封闭是否恰好刻画 3-CNF 可定义性：只做了单向的 Python 检查（未机检）。
 - 「代价 $\ge 2^{n-2}$」对一般 $n$ 是否成立：无证明。
@@ -142,7 +162,7 @@ n=4 的 $6$、n=5 的 $8$ 与 n=6 的 $16$ 不在本清单里：分别是 `maxCa
 
 ## 7 如果做，第一步是什么
 
-1. 先把 n=7 容量卡死：以 $24 \le \mathrm{cap}(7) \le 27$ 为初始区间（两端机检，见 3.7），只剩 $25$、$26$、$27$ 三个候选值要逐个排除（$7 \times 27 = 189 \le 192$，鸽笼并不排除 $27$），用完全分支限界收紧；n=8 先加对称约化（偶重量平移与坐标置换），否则跑不动。
+1. 先把 n=7 容量卡死：以 $24 \le \mathrm{cap}(7) \le 26$ 为初始区间（两端机检，见 3.7），只剩 $25$ 一个候选值要排除（$7 \times 25 = 175 \le 192$，鸽笼与面拆分都不排除 $25$）；可用求解器旁证导航，但要把题写进 Lean 才算数。n=8 先加对称约化（偶重量平移与坐标置换），否则跑不动。
 2. 同时试证 代价 $\ge 2^{n-2}$，等价于 容量 $\le$ 奇点总数一半。n=4 是例外（$6>4$），故至少要 $n \ge 5$。
 3. 纸面定理没拿到前不写 Lean。
 
