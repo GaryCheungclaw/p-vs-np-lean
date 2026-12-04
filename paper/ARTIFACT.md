@@ -285,6 +285,26 @@ lake env lean PvsNP/ModThreeDegreeComp.lean
 
 `maxCapacity3_5_eq` 的 `#print axioms` 只见 `[propext, Classical.choice, Quot.sound]`，无 `sorryAx`，无用户公理。
 
+## 5c. AC⁰ 地基（第 3 级起步，2026-12-05 补）
+
+第 3 级从零搭起 AC⁰ 的**地基**：限制的集合表示、开关引理陈述、决策树→DNF/CNF 翻译、RR 屏障绕行地图。四件都机检通过，但**都不是开关引理本体**，更不是 AC⁰ 下界。
+
+| 文件 | 行数 | 机检内容 |
+|---|---|---|
+| `PvsNP/RestrictionBase.lean` | 320 | 限制 `Restriction n := Finset (ℕ × Bool)`、`applyDNF` 改写语义；**`applyDNF_correct`**（相容赋值下改写前后求值相等）、**`term_survives_count`**（宽度 k、变量互异项被杀的精确有理数计数 `1 - (1 - p/2)^k`，并附题面 `1 - ((1-p)/2)^w` 的勘误） |
+| `PvsNP/SwitchingStatement.lean` | 180 | 开关引理（Håstad 形式）的**精确陈述**，全部写成 `def ... : Prop`：`SwitchingLemmaClaim`、`Corollary_DNF_to_depth`、`Corollary_iterated`、`Corollary_parity`；**只立靶子，不证明**，零 sorry、零新公理 |
+| `PvsNP/TreeToDnfCnf.lean` | 251 | 深度 ≤ t 的决策树 ⇒ 宽度 ≤ t 的 DNF **且** CNF：`tree_to_dnf`、`tree_to_cnf`，外加函数版 `hasDepthTree_to_dnf` / `hasDepthTree_to_cnf`；纯结构归纳，`#print axioms` 只见 `[propext, Quot.sound]`（无 `Classical.choice`） |
+| `PvsNP/BarrierEscape.lean` | 172 | Razborov–Rudich 三条件（`Constructive` / `Large` / `UsefulAgainst` / `Natural`）与四条绕行路线（稀疏、非构造、算法方法、放松区分器）写成 `def ... : Prop`；真证的只有 `sparse_not_large`、`large_or_sparse` 两条小引理 |
+
+```bash
+lake env lean PvsNP/RestrictionBase.lean
+lake env lean PvsNP/SwitchingStatement.lean
+lake env lean PvsNP/TreeToDnfCnf.lean
+lake env lean PvsNP/BarrierEscape.lean
+```
+
+**诚实条款**：这四件是 AC⁰ 方向的**地基**（符号与语义、靶子陈述、一条真做的翻译引理、屏障地图），**不是 switching lemma 本体**：`SwitchingLemmaClaim` 只有陈述没有证明；`TreeToDnfCnf` 是开关引理的标准**推论侧**（树→小宽度公式），不含随机限制下的收缩论证。第 4 步（用开关引理推 PARITY 的 AC⁰ 下界）**未动**：本轮既没有机检 PARITY 的 AC⁰ 下界，也没有机检任何新下界。`BarrierEscape` 同理只给形状，不证 RR 定理与 Williams 定理。
+
 ## 6. 今日新增模块
 
 2026-12-04 新增的 24 个模块中，22 个已列入上面的 p6 / p7 / p8 清单，2 个只登记在 LADDER。24 个模块为：
@@ -324,24 +344,24 @@ lake env lean PvsNP/ApproxTable.lean
 
 ## 10. 最近一次一键复现结果
 
-**2026-12-04 23:5x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、6 节列出的全部 37 个模块：
+**2026-12-05 00:5x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、5b.3、5c、6 节列出的全部 48 个模块：
 
 ```bash
-timeout 900 bash verify_all.sh
+bash verify_all.sh
 ```
 
 | 项 | 值 |
 |---|---|
-| 通过 | **37 / 37** |
+| 通过 | **48 / 48** |
 | 失败 | **0** |
-| 总耗时 | **90 秒**（脚本自计；`time` 报 1:30.85） |
+| 总耗时 | **170 秒**（脚本自计；`time` 报 2:49.69） |
 | 命令形式 | 每条 `timeout 300 lake env lean PvsNP/<文件>.lean`，一条一条跑 |
 | 是否跑全库 `lake build` | **否**（纪律要求，未跑） |
 
-清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + LADDER 2 条 = 37 条。新增 4 条为 `Width3Capacity5Upper`、`Width3Capacity5Moments`、`Width3Capacity5Eq`、`ModThreeDegreeComp`，均 PASS（每条 3s 内）。
+清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + n=6 容量 2 条 + n=7 容量 3 条 + EvenCovered 1 条 + PigeonholeN 1 条 + AC⁰ 地基 4 条 + LADDER 2 条 = 48 条。本轮新增 4 条为 `RestrictionBase`、`SwitchingStatement`、`TreeToDnfCnf`、`BarrierEscape`（§5c，2026-12-05 AC⁰ 地基），全部 PASS（每条 ≤ 4s），无失败项。
 排除项不变：`PvsNP/ReadsWithinTheorem.lean`（单文件约 9.9GB 内存，见第 7 节），脚本头部注释已写明。
 
-（本条替换 2026-12-04 21:5x「33/33、78 秒」与早前「30/30、74 秒」的记录；§5b.2 的三个支撑模块与 n=5 容量收口的四个模块均已正式纳入固定清单。）
+（本条替换 2026-12-04 23:5x「37/37、90 秒」、2026-12-04 21:5x「33/33、78 秒」与早前「30/30、74 秒」的记录；§5b.2 的三个支撑模块、n=5 容量收口的四个模块、n=7 容量面与 AC⁰ 地基四件均已正式纳入固定清单。）
 
 脚本行为：任一文件失败立即停止并打印前 3 条错误行与完整日志路径，末尾汇总 `N passed, M failed`，退出码非 0。可重复执行，不依赖清单顺序以外的任何状态。
 
