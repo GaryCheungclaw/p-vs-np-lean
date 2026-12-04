@@ -77,3 +77,9 @@ The three relevant files are `PvsNP/Dnf.lean`, `PvsNP/ParityDnf.lean`, and `PvsN
 ## 7. Limitations
 
 Three limitations matter. The bound is not tight, and the factor is exactly n, not a constant. The enumeration uses only full minterms, so it is a check inside a restricted family, even though the theorem covers all DNFs. And the restriction lemma is a single probability computation, not a switching lemma: it says what happens to one AND under one random restriction, and does not compose restrictions across levels, which is what an AC^0 argument would need.
+
+## References
+
+[dM21] de Moura, Leonardo; Ullrich, Sebastian. The Lean 4 theorem prover and programming language. Lecture Notes in Computer Science (CADE-28), 625-635, 2021. DOI: 10.1007/978-3-030-79876-5_37
+
+[Mathlib20] The mathlib Community. The Lean mathematical library. Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), 367-381, 2020. DOI: 10.1145/3372885.3373824

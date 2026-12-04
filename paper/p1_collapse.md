@@ -159,3 +159,15 @@ The second limitation is that the oracle difference and the collapse are at diff
 The third limitation is engineering. The printers are large machines with many phases, and their correctness proofs are long. The step counts are sufficient but not optimized. The decoder uses a five-symbol alphabet because a four-symbol alphabet provably cannot distinguish data from terminator in the scan phase, and that representational choice propagates through the printer construction.
 
 Within those limits, the chain is a checked map of a relativized collapse argument: the unconditional parts are unconditional, the conditional part names its hypothesis, and the witness oracle is fixed rather than existentially hidden.
+
+## References
+
+[AW08] Aaronson, Scott; Wigderson, Avi. Algebrization: a new barrier in complexity theory. Proceedings of the 40th Annual ACM Symposium on Theory of Computing (STOC 2008), 731-740, 2008. DOI: 10.1145/1374376.1374481
+
+[AW09] Aaronson, Scott; Wigderson, Avi. Algebrization: a new barrier in complexity theory. ACM Transactions on Computation Theory 1(1), 1-54, 2009. DOI: 10.1145/1490270.1490272
+
+[BGS75] Baker, Theodore; Gill, John; Solovay, Robert. Relativizations of the P =? NP question. SIAM Journal on Computing 4(4), 431-442, 1975. DOI: 10.1137/0204037
+
+[dM21] de Moura, Leonardo; Ullrich, Sebastian. The Lean 4 theorem prover and programming language. Lecture Notes in Computer Science (CADE-28), 625-635, 2021. DOI: 10.1007/978-3-030-79876-5_37
+
+[Mathlib20] The mathlib Community. The Lean mathematical library. Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), 367-381, 2020. DOI: 10.1145/3372885.3373824

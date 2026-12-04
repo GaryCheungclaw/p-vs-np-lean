@@ -153,3 +153,23 @@ The third limitation is the algebrization layer. The conditional witness constru
 The fourth limitation is the comparison with parallel work. The parallel formalization is identified but not verified in this paper's bibliography. The comparison is therefore a statement about scope, not a claim about relative quality.
 
 Within those limits, the development provides something that a statement-only formalization does not: a checked account of which barrier hypotheses have models, which have countermodels, and which remain conditional.
+
+## References
+
+[ABM23] Atserias, Albert; Buss, Sam; Müller, Moritz. On the consistency of circuit lower bounds for non-deterministic time. Proceedings of the 55th Annual ACM Symposium on Theory of Computing (STOC 2023), 1257-1270, 2023. DOI: 10.1145/3564246.3585253
+
+[AW08] Aaronson, Scott; Wigderson, Avi. Algebrization: a new barrier in complexity theory. Proceedings of the 40th Annual ACM Symposium on Theory of Computing (STOC 2008), 731-740, 2008. DOI: 10.1145/1374376.1374481
+
+[AW09] Aaronson, Scott; Wigderson, Avi. Algebrization: a new barrier in complexity theory. ACM Transactions on Computation Theory 1(1), 1-54, 2009. DOI: 10.1145/1490270.1490272
+
+[BGS75] Baker, Theodore; Gill, John; Solovay, Robert. Relativizations of the P =? NP question. SIAM Journal on Computing 4(4), 431-442, 1975. DOI: 10.1137/0204037
+
+[dM21] de Moura, Leonardo; Ullrich, Sebastian. The Lean 4 theorem prover and programming language. Lecture Notes in Computer Science (CADE-28), 625-635, 2021. DOI: 10.1007/978-3-030-79876-5_37
+
+[Mathlib20] The mathlib Community. The Lean mathematical library. Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), 367-381, 2020. DOI: 10.1145/3372885.3373824
+
+[RR97] Razborov, Alexander A.; Rudich, Steven. Natural proofs. Journal of Computer and System Sciences 55(1), 24-35, 1997. DOI: 10.1006/jcss.1997.1494
+
+[Wi11] Williams, Ryan. Non-uniform ACC circuit lower bounds. 2011 IEEE 26th Annual Conference on Computational Complexity (CCC 2011), 115-125, 2011. DOI: 10.1109/ccc.2011.36
+
+[Wi14] Williams, Ryan. Nonuniform ACC circuit lower bounds. Journal of the ACM 61(1), 1-32, 2014. DOI: 10.1145/2559903

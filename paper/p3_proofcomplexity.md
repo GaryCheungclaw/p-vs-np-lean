@@ -135,3 +135,21 @@ The second limitation is quantitative. The width bound is constant, the circuit 
 The third limitation is architectural. The resolution proof format is one of many possible formats. The pruning lemma and the extraction lemma are proved for this format, and their statements should not be transported to other proof systems without checking the corresponding validity conditions.
 
 Within those limits, the library provides something that is often missing in formalization projects: a checked map of the boundary. Each lemma states its hypothesis, each file states its axiom footprint, and each layer states what it does not show.
+
+## References
+
+[ABM23] Atserias, Albert; Buss, Sam; Müller, Moritz. On the consistency of circuit lower bounds for non-deterministic time. Proceedings of the 55th Annual ACM Symposium on Theory of Computing (STOC 2023), 1257-1270, 2023. DOI: 10.1145/3564246.3585253
+
+[BW01] Ben-Sasson, Eli; Wigderson, Avi. Short proofs are narrow, resolution made simple. Journal of the ACM 48(2), 149-169, 2001. DOI: 10.1145/375827.375835
+
+[Co71] Cook, Stephen A. The complexity of theorem-proving procedures. Proceedings of the 3rd Annual ACM Symposium on Theory of Computing (STOC 1971), 151-158, 1971. DOI: 10.1145/800157.805047
+
+[Ha85] Haken, Armin. The intractability of resolution. Theoretical Computer Science 39, 297-308, 1985. DOI: 10.1016/0304-3975(85)90144-6
+
+[IKW02] Impagliazzo, Russell; Kabanets, Valentine; Wigderson, Avi. In search of an easy witness: exponential time vs. probabilistic polynomial time. Journal of Computer and System Sciences 65(4), 672-694, 2002. DOI: 10.1016/s0022-0000(02)00024-7
+
+[dM21] de Moura, Leonardo; Ullrich, Sebastian. The Lean 4 theorem prover and programming language. Lecture Notes in Computer Science (CADE-28), 625-635, 2021. DOI: 10.1007/978-3-030-79876-5_37
+
+[Mathlib20] The mathlib Community. The Lean mathematical library. Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), 367-381, 2020. DOI: 10.1145/3372885.3373824
+
+[Ts70] Tseitin, G. S. On the complexity of derivation in propositional calculus. Studies in Constructive Mathematics and Mathematical Logic, Part 2, 115-125, 1970. DOI: 10.1007/978-1-4899-5327-8_25
