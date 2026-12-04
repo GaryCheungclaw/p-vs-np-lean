@@ -55,3 +55,11 @@
 
 - **`PvsNP/ReadsWithinTheorem.lean`**：单文件编译 lean 吃到 **9.9GB**，交换区打到 8.5GB（满），必须强制要求重启。**任何构建/审计都要跳过它**，或包 `timeout 120`。
 - 规矩：所有 `lake env lean` 必须包 `timeout 120`（超时会连带杀子进程）；同时最多 2 个编译进程。
+
+## 🔴 量具坏了：`lake build` 不能当全库健康指标（2026-12-04 14:20 审计实证）
+
+- 实测：`lake build PvsNP` 返回 RC=1，但 "Some required targets logged failures" 只列**一行**（`PvsNP.EmitOTM`）。
+- 真相：**1423 文件 / 1051 通过 / 371 失败 / 1 超时**，其中 **369 个是被 `EmitOTM.lean` 一个文件当依赖失败静默跳过的**，Lake 根本不报它们的名字。
+- 结论：**一个 hub 文件就能遮住几百个不可编译文件**。此前"全库 lake build EXIT=0"的说法是在测一个坏量具。
+- 正确做法：逐文件 `lake env lean <file>` 审计（`A1` 的脚本），或修完 hub 后再跑 `lake build` 看失败数变化。
+- 报告：`/tmp/pnp3/AUDIT_BROKEN.md`（含 A/B/C 三类归因）。
