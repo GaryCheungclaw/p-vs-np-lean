@@ -14,7 +14,7 @@
 | A3 | `lookup_correct_counterexample` | `PvsNP/LookupCorrect.lean` | `7c59245` | 全称版查表正确性**在 n=1 时假**（`andChain` 对单元素返回空，末门退化成 `notG 0`） | ✅ 主控亲跑 |
 | A4 | `naive_general_lemma_false` | `PvsNP/WidthGeneral.lean` | `e783dcc` | 「宽≥2 且无互补单元句 ⇒ 无宽 1 反驳」**是假的**；3 步反例 | ✅ 主控亲跑 |
 | A5 | `old_refute_insufficient_false` | 见 `RESULT_E3.md` 检索 | — | 旧 refute 接口不足以刻画 | ✅ 主控亲跑（文件列有误，实为 `RefuteHardened.lean`） |
-| A6 | `w_hGuess` | `PvsNP/GuessSolveNTM.lean` | — | 猜测步接口在 0 步处有反例 | ❌ 台账记错名（实为 `guessAndSolve_NTIME_false`） |
+| A6 | `w_hGuess` | `PvsNP/WilliamsHardened.lean:395` | — | 猜测步接口可被退化实例满足（接口过弱） | ✅ 主控亲跑（RC=0）；核验线误报"不存在"，实存于 WilliamsHardened.lean |
 
 ## B. 参数分界与量化结果
 
@@ -45,7 +45,7 @@
 | D1 | `deriv_of_legal` / `unsat_split` | `PvsNP/ResolutionComplete.lean` | `16c029d` | 完备性骨架（带无空子句前提） | ✅ 主控亲跑 |
 | D2 | `extract_correct` | `PvsNP/WitnessExtraction.lean` | `92fd897` | 从反驳提取赋值 | ✅ 主控亲跑 |
 | D3 | `extract_php2_none` | `PvsNP/ExtractInstance.lean` | `741d092` | `php 2` 有反驳 ⇒ 提取返回 `none`（具体见证） | ✅ 主控亲跑 |
-| D4 | `propagateCost = 2|φ|²+3|φ|+2` | `PvsNP/ExtractCost.lean` | `da3f574` | `propagateCost (php 2) = 191` | ❌ 无定理（191 仅 #eval 亲测） |
+| D4 | `propagateCost_php2` | `PvsNP/ExtractInstance.lean:91` | `741d092` | `propagateCost (php 2) = 191`（定理，非 #eval） | ✅ 主控亲跑（RC=0）；核验线按 ExtractCost.lean 找错了文件 |
 | D5 | `php_needs_width_general` | `PvsNP/WidthGeneral.lean` | `e783dcc` | 对所有 `n ≥ 2`，`proofWidth ≥ 2` | ✅ 主控亲跑 |
 | D6 | `derivationCode_injective` | `PvsNP/ProofEncoding.lean` | `9d71006` | 反驳编码单射 + 短反驳有限 | ✅ 主控亲跑 |
 | D7 | `prune_isRefutation` | `PvsNP/Normalize.lean` | `38b433f` | 去重后仍是反驳，规模不增 | ✅ 主控亲跑 |
