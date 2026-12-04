@@ -364,6 +364,59 @@ def tapeOf {KU mU : ℕ} (c : Cfg (Fin KU) (Fin mU)) : List Bool :=
 def TapeContains {KU mU : ℕ} (c : Cfg (Fin KU) (Fin mU)) (w : List Bool) : Prop :=
   ∃ l r : List Bool, tapeOf c = l ++ w ++ r
 
+/-! ## §7.1 模拟代价下界：带子码长 ≤ 输入长度 + 1 + 步数 -/
+
+/-- 一串符号的码长 ≤ 格数 × 字母表大小（每格至多 `mU` 位，因为 `s.val < mU`）。 -/
+theorem length_flatten_le {mU : ℕ} : ∀ (l : List (Fin mU)),
+    ((l.map (fun s => unary s.val)).flatten).length ≤ mU * l.length
+  | [] => by simp
+  | s :: l => by
+    rw [List.map_cons, List.flatten_cons, List.length_append, List.length_cons, Nat.mul_succ]
+    have ih := length_flatten_le l
+    have hs : (unary s.val).length ≤ mU := by rw [length_unary]; omega
+    omega
+
+/-- 带子上读出的位数 ≤ 字母表大小 × 带子格数。 -/
+theorem tapeOf_length_le {KU mU : ℕ} (h : 0 < mU) (c : Cfg (Fin KU) (Fin mU)) :
+    (tapeOf c).length ≤ mU * zLen c := by
+  have hleft := length_flatten_le c.left.reverse (mU := mU)
+  rw [List.length_reverse] at hleft
+  have hright := length_flatten_le c.right (mU := mU)
+  have hhead : (unary c.head.val).length ≤ mU := by rw [length_unary]; omega
+  have hlen : (tapeOf c).length
+      = (c.left.reverse.map (fun s => unary s.val)).flatten.length + (unary c.head.val).length
+        + (c.right.map (fun s => unary s.val)).flatten.length := by
+    simp [tapeOf, List.length_append, Nat.add_assoc]
+  rw [hlen, show zLen c = c.left.length + 1 + c.right.length from rfl]
+  calc (c.left.reverse.map (fun s => unary s.val)).flatten.length + (unary c.head.val).length
+        + (c.right.map (fun s => unary s.val)).flatten.length
+      ≤ mU * c.left.length + mU + mU * c.right.length :=
+        Nat.add_le_add (Nat.add_le_add hleft hhead) hright
+    _ = mU * (c.left.length + 1 + c.right.length) := by
+        rw [Nat.mul_add, Nat.mul_add, Nat.mul_one]
+
+/-- 带子上出现 `w` ⇒ `|w|` 不超过带子位数。 -/
+theorem tapeContains_length_le {KU mU : ℕ} {c : Cfg (Fin KU) (Fin mU)} {w : List Bool}
+    (h : TapeContains c w) : w.length ≤ (tapeOf c).length := by
+  obtain ⟨l, r, hr⟩ := h
+  rw [hr]
+  simp only [List.length_append]
+  omega
+
+/-- **通用代价下界**：字母表 `mU` 的机器跑 `t` 步，带子上出现的码块长度 ≤ `mU*(|x|+1+t)`。
+即「想在带上摆出 `|w|` 位的码，至少得跑 `|w|/mU - 1 - |x|` 步」——
+任何候选通用机都要付这笔账。 -/
+theorem steps_lower_bound {KU mU : ℕ} (hU : 0 < mU) (U : TM (Fin KU) (Fin mU))
+    (x : List Bool) (t : ℕ) {w : List Bool}
+    (h : TapeContains (U.run t (U.init x)) w) :
+    w.length ≤ mU * (x.length + 1 + t) := by
+  have h1 := tapeContains_length_le h
+  have h2 := tapeOf_length_le hU (U.run t (U.init x))
+  have h3 := zLen_run_le U x t
+  have h4 : mU * zLen (U.run t (U.init x)) ≤ mU * (x.length + 1 + t) :=
+    Nat.mul_le_mul_left mU h3
+  omega
+
 /-- 格局编码：状态 ++ 左带（远→近）++ 头下 ++ 右带（近→远）。 -/
 def encodeCfg {k m : ℕ} (c : Cfg (Fin k) (Fin m)) : List Bool :=
   unary c.state.val ++ (c.left.reverse.map (fun s => unary s.val)).flatten
@@ -389,6 +442,24 @@ theorem universalSimulation_spec (h : UniversalSimulation) :
       ∀ (k m : ℕ) (hkm : 0 < m) (M : TM (Fin k) (Fin m)) (x : List Bool) (t : ℕ),
         TapeContains (U.run (cst * (t + 1) * (t + 1)) (U.init (encodeTM hkm M ++ x)))
           (encodeCfg (M.run t (M.init x))) := h
+
+/-- **`UniversalSimulation` 的必要条件**（数值硬账）：模拟 `t` 步后带上的码位不超过
+`mU * (|encodeTM M| + |x| + 1 + c*(t+1)^2)`。这是任何候选通用机都必须满足的不等式。 -/
+theorem universalSimulation_necessary (h : UniversalSimulation) :
+    ∃ (KU mU : ℕ) (_ : 0 < mU) (U : TM (Fin KU) (Fin mU)) (cst : ℕ),
+      ∀ (k m : ℕ) (hkm : 0 < m) (M : TM (Fin k) (Fin m)) (x : List Bool) (t : ℕ),
+        (encodeCfg (M.run t (M.init x))).length
+          ≤ mU * ((encodeTM hkm M).length + x.length + 1 + cst * (t + 1) * (t + 1)) := by
+  obtain ⟨KU, mU, hm, U, cst, H⟩ := h
+  refine ⟨KU, mU, hm, U, cst, ?_⟩
+  intro k m hkm M x t
+  have h1 := steps_lower_bound hm U (encodeTM hkm M ++ x) (cst * (t + 1) * (t + 1))
+    (H k m hkm M x t)
+  have h2 : (encodeTM hkm M ++ x).length + 1 + cst * (t + 1) * (t + 1)
+      = (encodeTM hkm M).length + x.length + 1 + cst * (t + 1) * (t + 1) := by
+    simp [List.length_append]
+  rw [h2] at h1
+  exact h1
 
 /-- **【任务书允许的降级口径】只追上状态**：带子上出现 `M` 当前状态的编码。
 比 `UniversalSimulation` 弱（不要求带子内容逐字一致）。 -/
@@ -462,6 +533,13 @@ def scan4 : TM (Fin 4) (Fin 3) where
 -- 5 步后停在接受态 `1`（与直接跑一致）
 #eval (scan4.run 5 (scan4.init [true, false, true])).state
 
+-- 代价账实例：5 步后带子码位数 ≤ 3 × 格数（`tapeOf_length_le` 的具体数值）
+#eval ((tapeOf (scan4.run 5 (scan4.init [true, false, true]))).length)
+#eval (zLen (scan4.run 5 (scan4.init [true, false, true])))
+
+-- 步数下界实例：码位数 ≤ 3 * (|x| + 1 + 5)
+#eval ((tapeOf (scan4.run 5 (scan4.init [true, false, true]))).length ≤ 3 * (3 + 1 + 5))
+
 /-! ## §10 公理检查 -/
 
 #print axioms parseNat_unary
@@ -473,6 +551,9 @@ def scan4 : TM (Fin 4) (Fin 3) where
 #print axioms stepData_ofTM
 #print axioms runData_ofTM
 #print axioms zLen_run_le
+#print axioms tapeOf_length_le
+#print axioms steps_lower_bound
+#print axioms universalSimulation_necessary
 #print axioms universalSimulation_implies_stateOnly
 
 end UnivTM
