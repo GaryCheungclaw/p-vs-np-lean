@@ -8,6 +8,8 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
+# 清单：37 条（p6 10 + p7 7 + p8 6 + p9 5 + §5b.2 支撑 3 + n=5 容量/MOD₃ 4 + LADDER 2）
+#
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
 #   是全库 4654/4655 中唯一失败的构建目标。见 paper/ARTIFACT.md §7.1。
@@ -69,6 +71,11 @@ FILES=(
   NatWidth2Structural
   SubcubeHalf
   Width3Capacity
+  # n=5 宽 3 容量收口 + MOD₃ 复合次数（4 个；2026-12-04 深夜补入，清单 33→37）
+  Width3Capacity5Upper
+  Width3Capacity5Moments
+  Width3Capacity5Eq
+  ModThreeDegreeComp
   # LADDER（§6，2 个）
   Parity6Search
   ApproxTable

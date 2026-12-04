@@ -151,7 +151,7 @@
 | `accOdd_card_le`（`lemma`） | PvsNP/NatWidth2Structural.lean:172 | 已证（`2 ≤ n`，任意 De Morgan 电路 `¬ TrueConst ⇒ #接受奇点 ≤ sizeC · 2^(n-2)`；常数在单文字处取等、无法整体改进，仅推出 `sizeC ≥ 2`（`parity_size_ge_two`），不推出指数下界；**单位：literals**） |
 | `carrier_card` | PvsNP/SubcubeHalf.lean | 已证（子立方体点数 `= 2^dim`；点计数，非规模单位） |
 | `subcube_parity_half` | PvsNP/SubcubeHalf.lean:191 | 已证（`dim ≥ 1` ⇒ 奇点数 = 偶点数 = `2^(dim-1)`；点计数） |
-| `odd_cover_bound` | PvsNP/SubcubeHalf.lean:222 | 已证（一族 `dim ≥ 1` 立方体覆盖全部奇点 ⇒ `#奇点 ≤ Σ 2^(dᵢ-1)`；点计数）——**但该路线已证否**：`live_dim_zero`（DnfCubeBridge）说明算 PARITY 的项 `dim = 0`，故「`dim ≥ 1` 的 carrier 覆盖全部奇点」这一前提为假，定理成立却对该问题**空转**，不是可用路线 |
+| `odd_cover_bound` | PvsNP/SubcubeHalf.lean:222 | 已证（一族 `dim ≥ 1` 立方体覆盖全部奇点 ⇒ `#奇点 ≤ Σ 2^(dᵢ-1)`；点计数）；**但该路线已证否**：`live_dim_zero`（DnfCubeBridge）说明算 PARITY 的项 `dim = 0`，故「`dim ≥ 1` 的 carrier 覆盖全部奇点」这一前提为假，定理成立却对该问题**空转**，不是可用路线 |
 | `accOdd_eq_half_of_carrier` | PvsNP/SubcubeHalf.lean | 已证（电路接受集恰为某 `dim ≥ 1` 立方体 ⇒ `accOdd = 2^(dim-1)`；点计数） |
 
 说明：n=4 的 `x₀∧x₁` 项 accOdd = 2，旧估计 `sizeC · 2^(n-2) = 8`，紧 4 倍（`#eval` 交叉核对）。诚实：只覆盖「项 = ∧ of literals」这一子类；一般深度 3 DNF 形电路的接受集是若干立方体之并，缺一条「DNF 形电路 = 子立方体之并」的语法桥（本批未形式化），故 n ≥ 5 的目标界未推进。
@@ -171,7 +171,7 @@
 
 ## 十四、宽度 >2：容量与计数退化（n=4、n=5 已机检；n=6、7 仅数值）
 
-宽 3 的单个 term 是 clause 宽 ≤3 的合取（3-CNF），解集只含奇重量点。相关机检结论（`PvsNP/Width3Capacity.lean`、`PvsNP/Width3Capacity5.lean`、`PvsNP/Width3Capacity5Upper.lean`）：
+宽 3 的单个 term 是 clause 宽 ≤3 的合取（3-CNF），解集只含奇重量点。相关机检结论（`PvsNP/Width3Capacity.lean`、`PvsNP/Width3Capacity5.lean`、`PvsNP/Width3Capacity5Upper.lean`、`PvsNP/Width3Capacity5Moments.lean`、`PvsNP/Width3Capacity5Eq.lean`）：
 
 | 定理 | 状态与单位 |
 |---|---|
@@ -186,19 +186,35 @@
 | n | 宽 ≤2（已机检路线） | 宽 ≤3 |
 |---|---|---|
 | 4 | 4 | **6**（已机检 `maxCapacity3_4_eq`） |
-| 5 | 4 | **8**（下界 `maxCapacity3_5_ge`、上界核心 `n5_upper_le`（M ≥ 22）均已机检；收口定理 `maxCapacity3_5_le` 与等号 `maxCapacity3_5_eq` 尚未落地，见下小节） |
+| 5 | 4 | **8**（已机检 `maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`） |
 | 6 | 8 | 16（仅数值，未机检；= 奇点总数一半 = `2^(n-2)`） |
 | 7 | 8 | 落在 [24, 40]（仅数值，未机检） |
 
-### 十四·补、n=5 宽 3 容量（部分机检）
+### 十四·补、n=5 宽 3 容量 = 8（已机检）
 
 | 定理 | 文件 | 状态与单位 |
 |---|---|---|
 | `maxCapacity3_5_ge` | PvsNP/Width3Capacity5.lean:195 | 已证（显式 13 条宽 ≤3 clause 的 term，模型恰为 8 个且全奇重量 ⇒ 容量 **≥ 8**；点计数（容量）） |
-| `n5_upper_le` | PvsNP/Width3Capacity5Upper.lean:178 | 已证（每个 9 奇点子集距离 2 点对数 `M ≥ 22`，纯计数 + Cauchy–Schwarz；这是「容量 ≤ 8」的**核心上界引理**，非最终容量结论） |
-| `maxCapacity3_5_le` / `maxCapacity3_5_eq` | — | **未落地**：把 `n5_upper_le` 收口成「容量 ≤ 8」的主定理、以及等号 `= 8` 尚未写成 Lean 定理（`grep` 无此名） |
+| `sum_nb` | PvsNP/Width3Capacity5Moments.lean:79 | 已证（一阶矩 `∑_{u∈EvenSet5} nb(A,u) = 5·|A|`；翻位双射，ℤ 版） |
+| `sq_nb` | PvsNP/Width3Capacity5Moments.lean:156 | 已证（二阶矩 `∑ nb² = 5·|A| + 4·M`，`M = d2pairs A`；展开后按 `(i,j)` 计数） |
+| `pair_count` | PvsNP/Width3Capacity5Moments.lean:100 | 已证（16×16 `decide` 小表：`(i,j)` 使 `a⊕2^i⊕2^j=b` 的数目 = `a=b` 时 5、`d2 a b` 时 2、否则 0） |
+| `n5_upper_le` | PvsNP/Width3Capacity5Upper.lean:178 | 已证（每个 9 奇点子集距离 2 点对数 `M ≥ 22`；纯计数 + 两级 Cauchy–Schwarz） |
+| `capacity_le_eight` | PvsNP/Width3Capacity5Eq.lean:29 | 已证（`A ⊆ OddSet5` 且 3-CNF 可定义 ⇒ `|A| ≤ 8`。`|A| ≥ 10` 用鸽笼 `∑ nb = 5|A| > 48 = 16·3`；`|A| = 9` 时 `∑ nb² = 45+4M` 夹在 `[133,135]` 逼出 `M = 22`，再由 `∑ nb(3−nb) = 2` 得唯一 `p` 的 `nb(p) ∈ {1,2}`、其余 `nb ∈ {0,3}`，而 `∑ nb = 45` 不可能 `≡ 1,2 (mod 3)`） |
+| `maxCapacity3_5_le` | PvsNP/Width3Capacity5Eq.lean:147 | 已证（任意宽 ≤3、变量 <5、只收奇点的 clause 集，模型数 ≤ 8） |
+| `maxCapacity3_5_eq` | PvsNP/Width3Capacity5Eq.lean:157 | 已证（**容量 = 8**，上界与下界打包；点计数（容量）） |
+| `degenerate_n5_sharp` | PvsNP/Width3Capacity5Eq.lean:167 | 已证（`OddSet5.card = 16`、`16/8 = 2`，且可定义集 ≤ 8；计数下界恰为 2 项） |
 
-说明：n=5 的「8」现在是「下界已机检 + 上界核心已机检」，但还不等于「容量 = 8」已机检；对外只能说「下界 8 与上界核心 M ≥ 22 已证，收口定理待焊」。
+说明：n=5 的「8」现在是完整等式（`maxCapacity3_5_eq`），`#print axioms` 只见 `propext, Classical.choice, Quot.sound`。上界不再依赖任何未证前提。
+
+### 十四·补二、MOD₃ 路线的复合次数（已机检）
+
+| 定理 | 文件 | 状态与单位 |
+|---|---|---|
+| `totalDegree_bind₁_le` | PvsNP/ModThreeDegreeComp.lean:18 | 已证（代入后总次数 ≤ `∑ support 系数 · e`；MvPolynomial 结构引理） |
+| `degree_comp` | PvsNP/ModThreeDegreeComp.lean:51 | 已证（`deg p ≤ d`、每个代入式 `deg ≤ e` ⇒ `deg (bind₁ f p) ≤ d·e`；**次数单位**，非规模） |
+| `degree_comp_two` | PvsNP/ModThreeDegreeComp.lean:59 | 已证（二次复合二次 ⇒ 次数 ≤ 4） |
+
+说明：这三条服务于 MOD₃ 代数化路线（F₃ 上多项式表示的门计数），不直接产出电路下界。`degree_comp_two` 同时证否了一条诱人的捷径：`band(band x y, band x y)` 的次数是 4（`(xy)²`），所以「每门都是二次多项式 ⇒ 深度 2 的电路次数 ≤ 2」不成立；门的次数按层数相乘，不能把「门二次」当成「深度二次」。
 
 ## 今天没拿到的东西
 
@@ -216,5 +232,5 @@
   CNF 形一般 n 也已机检（`cnf3_lower_uncond`，见「今天没拿到的东西」第 1 条），不再列为纸面。
 - n=3、n=4、n=5、n=6 的具体数只说明这些 n，不是一般结论。
 - 「条件性」一律指：结论依赖一个未证假设，假设已在对应文件里具名。
-- 宽度 >2 的 n=6、7 容量数值（16、[24,40]）**仅数值，未机检**：它们来自 `paper/WIDTH_ASSESSMENT.md` 的 Python 穷举 / 分支限界，不在本台账的机检范围内；n=4 的 6（`maxCapacity3_4_eq`）与 n=5 的下界 8（`maxCapacity3_5_ge`）才是 Lean 定理，n=5 的上界核心 `n5_upper_le`（M ≥ 22）已机检，但「容量 = 8」的收口定理仍未落地。
+- 宽度 >2 的 n=6、7 容量数值（16、[24,40]）**仅数值，未机检**：它们来自 `paper/WIDTH_ASSESSMENT.md` 的 Python 穷举 / 分支限界，不在本台账的机检范围内；n=4 的 6（`maxCapacity3_4_eq`）与 n=5 的 8（`maxCapacity3_5_eq`）才是 Lean 定理。
 - 子立方体结构（`carrier_card` / `subcube_parity_half` / `odd_cover_bound` / `accOdd_eq_half_of_carrier`）是点计数引理，服务但不等于规模下界；`accOdd_card_le` 只给出 `sizeC ≥ 2`，不给出指数下界。

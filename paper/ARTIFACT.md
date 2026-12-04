@@ -249,7 +249,7 @@ lake env lean PvsNP/CoverageWitness.lean
 
 诚实条款：`parity3Gen` 属于 `Covered`（即 `widthOK (normA ·)` 那一类），但**不属于** `NatWidth2Bridge.CoveredNat`（`NatWidth2 ∧ Alt`）：`blk n ≥ 3`（n ≥ 6）时根 ∨ 的门扇入 = 奇重子集数 > 2，`#eval` 见证 n=6 为 4 项。两类不可互相包含（`tree4` / `wideRoot` 已各自给出反例）。
 
-### 5b.2 深度 3 结构 / 容量支撑模块（3 个，已纳入 verify_all.sh，清单现为 33 条）
+### 5b.2 深度 3 结构 / 容量支撑模块（3 个；2026-12-04 深夜清单已由 33 扩至 37）
 
 以下三个模块是 2026-12-04 后段产物（`SubcubeHalf` commit `310325e`，`NatWidth2Structural` / `Width3Capacity` 同批），**晚于「30 条清单」与 §5b 的冻结时点**，所以早期只散见于 `LADDER.md`，`verify_all.sh` 的固定清单曾未收录。2026-12-04 21:5x 已把脚本清单从 30 扩到 33，三条均实跑 PASS。
 
@@ -265,7 +265,25 @@ lake env lean PvsNP/SubcubeHalf.lean
 lake env lean PvsNP/Width3Capacity.lean
 ```
 
-诚实条款：这三个模块**不含 n ≥ 5 的宽 3 容量定理**；`paper/WIDTH_ASSESSMENT.md` 里 n=5/6/7 的 8 / 16 / [24,40] 是 Python 数值，**仅数值，未机检**，不在本 artifact 的机检范围。
+诚实条款：这三个模块**不含 n ≥ 5 的宽 3 容量定理**；`paper/WIDTH_ASSESSMENT.md` 里 n=6/7 的 16 / 24..40 是 Python 数值，**仅数值，未机检**，不在本 artifact 的机检范围。n=5 的容量 8 已于 2026-12-04 深夜机检，见 §5b.3。
+
+### 5b.3 n=5 宽 3 容量收口与 MOD₃ 次数（4 个，2026-12-04 深夜补入，清单 33→37）
+
+| 文件 | 行数 | 机检内容 |
+|---|---|---|
+| `PvsNP/Width3Capacity5Upper.lean` | 232 | `n5_upper_le`（每个 9 点子集距离 2 点对数 `M ≥ 22`，`by decide` 小表 + Cauchy–Schwarz 计数）、`degV`、`sq_ident`、`hA2M` |
+| `PvsNP/Width3Capacity5Moments.lean` | 241 | `sum_nb`（一阶矩 `∑ nb = 5|A|`）、`sq_nb`（二阶矩 `∑ nb² = 5|A| + 4M`）、`pair_count`（16×16 `decide`）、`inner_eq`、`pair_weight` |
+| `PvsNP/Width3Capacity5Eq.lean` | 172 | `capacity_le_eight`（可定义 ⇒ `|A| ≤ 8`）、`maxCapacity3_5_le`、`maxCapacity3_5_eq`（容量恰为 8）、`degenerate_n5_sharp` |
+| `PvsNP/ModThreeDegreeComp.lean` | 66 | `degree_comp`（复合总次数 ≤ `deg p · e`）、`degree_comp_two`、`totalDegree_bind₁_le` |
+
+```bash
+lake env lean PvsNP/Width3Capacity5Upper.lean
+lake env lean PvsNP/Width3Capacity5Moments.lean
+lake env lean PvsNP/Width3Capacity5Eq.lean
+lake env lean PvsNP/ModThreeDegreeComp.lean
+```
+
+`maxCapacity3_5_eq` 的 `#print axioms` 只见 `[propext, Classical.choice, Quot.sound]`，无 `sorryAx`，无用户公理。
 
 ## 6. 今日新增模块
 
@@ -306,7 +324,7 @@ lake env lean PvsNP/ApproxTable.lean
 
 ## 10. 最近一次一键复现结果
 
-**2026-12-04 21:5x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、6 节列出的全部 33 个模块：
+**2026-12-04 23:5x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、6 节列出的全部 37 个模块：
 
 ```bash
 timeout 900 bash verify_all.sh
@@ -314,16 +332,16 @@ timeout 900 bash verify_all.sh
 
 | 项 | 值 |
 |---|---|
-| 通过 | **33 / 33** |
+| 通过 | **37 / 37** |
 | 失败 | **0** |
-| 总耗时 | **78 秒**（脚本自计；`time` 报 1:18.2） |
+| 总耗时 | **90 秒**（脚本自计；`time` 报 1:30.85） |
 | 命令形式 | 每条 `timeout 300 lake env lean PvsNP/<文件>.lean`，一条一条跑 |
 | 是否跑全库 `lake build` | **否**（纪律要求，未跑） |
 
-清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + LADDER 2 条 = 33 条。
+清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + LADDER 2 条 = 37 条。新增 4 条为 `Width3Capacity5Upper`、`Width3Capacity5Moments`、`Width3Capacity5Eq`、`ModThreeDegreeComp`，均 PASS（每条 3s 内）。
 排除项不变：`PvsNP/ReadsWithinTheorem.lean`（单文件约 9.9GB 内存，见第 7 节），脚本头部注释已写明。
 
-（本条替换 2026-12-04 早前「30/30、74 秒」的记录；§5b.2 的三个支撑模块已正式纳入固定清单。）
+（本条替换 2026-12-04 21:5x「33/33、78 秒」与早前「30/30、74 秒」的记录；§5b.2 的三个支撑模块与 n=5 容量收口的四个模块均已正式纳入固定清单。）
 
 脚本行为：任一文件失败立即停止并打印前 3 条错误行与完整日志路径，末尾汇总 `N passed, M failed`，退出码非 0。可重复执行，不依赖清单顺序以外的任何状态。
 
@@ -338,7 +356,8 @@ pandoc p1_collapse.md -s -o out/p1.tex && tectonic out/p1.tex
 批量模板（在 `paper/` 下执行；源文件名按前缀匹配）：
 
 ```bash
-for i in 1 2 3 4 5 6 7 8 9; do src=$(ls p${i}_*.md) && pandoc "$src" -s -o out/p${i}.tex && tectonic out/p${i}.tex; done
+# shell 变量前缀是 $ 符号，与本文件其余处的数学定界符无关
+for i in 1 2 3 4 5 6 7 8 9; do src=$(ls p${i}_*.md) && pandoc $src -s -o out/p${i}.tex && tectonic out/p${i}.tex; done
 ```
 
-当前页数（`pdfinfo`，2026-12-04 深夜）：p1=6、p2=7、p3=7、p4=6、p5=4、p6=8、p7=7、p8=6、p9=11。p1–p4 为当夜新出，p5 为重出；p6–p9 沿用同日重出版本。PDF 只由 Markdown 生成，不参与 Lean 机检，也不在 `verify_all.sh` 的 33 条清单内。
+当前页数（`pdfinfo`，2026-12-04 深夜）：p1=6、p2=7、p3=7、p4=6、p5=4、p6=8、p7=7、p8=6、p9=11。p1–p4 为当夜新出，p5 为重出；p6–p9 沿用同日重出版本。PDF 只由 Markdown 生成，不参与 Lean 机检，也不在 `verify_all.sh` 的 37 条清单内。

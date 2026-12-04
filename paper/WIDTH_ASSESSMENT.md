@@ -1,6 +1,6 @@
-# 宽度 3 会怎样：容量评估（n=4 已机检；n=5 的上下界核心已机检，等号待焊）
+# 宽度 3 会怎样：容量评估（n=4 容量 6、n=5 容量 8，均已机检）
 
-结论：n=4 的宽 3 容量 $6$ 与 n=5 的下界 $8$ 都已在 Lean 里机检，n=5 的上界核心 $M \ge 22$ 也已机检；但「容量 $=8$」的焊接代码尚未编译通过，见第 6 节。据 Python 估计 n=6 的容量为 $16$（未机检），已达奇点总数一半，宽 2 的计数引擎失效。
+结论：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）与 n=5 的宽 3 容量 $8$（`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`）都已在 Lean 里机检，两侧都是等式，收口步骤已完成机检。n=5 的上界由两级矩加两次 Cauchy–Schwarz 给出，矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 里逐条机检。据 Python 估计 n=6 的容量为 $16$（未机检），已达奇点总数一半，宽 2 的计数引擎失效。
 
 ## 1 宽 3 的容量
 
@@ -9,7 +9,7 @@
 | n | 宽 $\le 2$ | 宽 $\le 3$ | 状态 |
 |---|---|---|---|
 | 4 | 4 | 6 | 机检，`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258` |
-| 5 | 4 | 8 | 下界机检，`maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界核心 `n5_upper_le` 机检，`PvsNP/Width3Capacity5Upper.lean:178`；等号焊接代码已写但未编译通过，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:364` |
+| 5 | 4 | 8 | 机检，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`（下界 `maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界 `maxCapacity3_5_le`，`PvsNP/Width3Capacity5Eq.lean:147`） |
 | 6 | 8 | 16 | Python 完全分支限界，未机检 |
 | 7 | 8 | 落在 $[24,40]$ | Python，未机检 |
 
@@ -17,7 +17,7 @@
 
 n=4 的数字：$16$ 个点里 $8$ 个奇点，容量 $6$；`maxCapacity3_4_eq` 同时给出 $\le 6$ 与 $=6$ 两侧。
 
-n=5 的下界是显式的：$13$ 条宽 $3$ clause，模型恰为 $\{4,7,8,11,14,16,19,21\}$，$8$ 个点全为奇重量。见证由 `witness_models5` 与 `witness_odd5` 用 `decide` 验，再经 `maxCapacity3_5_ge` 打包。
+n=5 的下界是显式的：$13$ 条宽 $3$ clause，模型恰为 $\{4,7,8,11,14,16,19,21\}$，$8$ 个点全为奇重量。见证由 `witness_models5` 与 `witness_odd5` 用 `decide` 验，再经 `maxCapacity3_5_ge`（`PvsNP/Width3Capacity5.lean:195`）打包。
 
 n=6 的极值构造：坐标分 $3+3$ 两块，取 $U=\{$第一块重量偶$\} \cup \{$第二块重量奇$\}$，$8$ 个 $\mathrm{codim}\,3$ 子立方盖住全部 $32$ 个偶点，只吃掉 $16$ 个奇点。该构造要求每块 $\le 3$ 坐标，$n \ge 7$ 不能照搬。
 
@@ -25,35 +25,62 @@ n=6 的极值构造：坐标分 $3+3$ 两块，取 $U=\{$第一块重量偶$\} \
 
 不能。反例（n=4，clause $x_0 \vee x_1 \vee x_2$）：$1000$、$0100$、$0010$ 都满足，逐坐标多数是 $0000$，不满足（`majority_fails_width3`，`PvsNP/Width3Capacity.lean:277`）。宽 2 的伪解集是一个点，压不进去；宽 3 是一个 $2$ 点对，三个满足点各占一边，多数正好落到被禁的角。
 
-## 3 n=5 上界：为什么是 $M \ge 22$，而不是枚举 $11440$ 个子集
+## 3 n=5 上界：从矩到 $M \ge 22$，再到 $|A| \le 8$
 
-要证容量 $\le 8$，等价于证任意 $A \subseteq \mathrm{Odd}_5$ 若 3-CNF 可定义则 $|A| \le 8$。反证，设 $|A|=9$。
+要证容量 $\le 8$，等价于证任意 $A \subseteq \mathrm{Odd}_5$ 若 3-CNF 可定义则 $|A| \le 8$。反证，设 $|A| \ge 9$；核心定理 `capacity_le_eight`（`PvsNP/Width3Capacity5Eq.lean:29`）把 $|A| \ge 10$ 与 $|A| = 9$ 两种情形分别处理。下面按代码的实际分工拆开写。
 
-直接枚举走不通。$\mathrm{Odd}_5$ 有 $16$ 个点，9 子集共 $\binom{16}{9}=11440$ 个，kernel 的 `decide` 跑 $145$ 秒没跑完，是性能墙；而且枚举只把有限情形算一遍，说不清为什么成立。
+### 3.1 一阶矩：`sum_nb`
 
-换计数。对偶点 $u$ 记 $c(u)=|\{i<5 : u \oplus 2^i \in A\}|$，即 $u$ 的 $A$ 邻居数。
+对偶点 $u$ 记 $c(u)=|\{i<5 : u \oplus 2^i \in A\}|$，即 $u$ 的 $A$ 邻居数（代码里叫 `nb A u`）。翻第 $i$ 位是偶点集到奇点集的双射（`image_flip_Even`，`PvsNP/Width3Capacity5Moments.lean:31`），所以对每个 $i$ 求和的指示函数都数到 $|A|$ 个点。把 $u$ 的求和与 $i$ 的求和交换，得到
 
-一阶矩：每个 $x \in A$ 在奇数图中的度为 $10$（`degV`），故 $\sum_{y \in \mathrm{Odd}_5} c(y)=9 \cdot 10=90$。记 $a=\sum_{y \in A} c(y)$，$b=\sum_{y \notin A} c(y)$，则 $a+b=90$。
+$$\sum_{u \in \mathrm{Even}_5} c(u) = 5\,|A|.$$
 
-二阶矩：$\sum_{y \in \mathrm{Odd}_5} c(y)^2 = 6|A|^2+4|A| = 6 \cdot 81+36 = 522$（`sq_ident`；对角项 $10$，非对角项 $6$，纯计数）。
+这就是 `sum_nb`（`PvsNP/Width3Capacity5Moments.lean:79`，$\mathbb{Z}$ 版）。$|A| \ge 10$ 时右边 $\ge 50$，而每个偶点的 $c(u) \le 3$（`nb_le_of_definable`，`PvsNP/Width3Capacity5.lean:111`；16 个偶点合计至多 $48$），直接矛盾。所以 $|A| \ge 10$ 的鸽笼分支只用这一步，$48 = 16 \times 3$ 和 $50 = 5 \times 10$ 的算术都在 `capacity_le_eight` 的证明里。
 
-桥：$a=2M$，其中 $M$ 为 $A$ 内距离 $2$ 的点对数（`hA2M`）。
+### 3.2 二阶矩：`sq_nb`、`pair_count`、`inner_eq`、`pair_weight`
 
-两次 Cauchy-Schwarz。$A$ 侧有 $9$ 个点，补侧 $16-9=7$ 个点：
+记 $M$ 为 $A$ 内距离 $2$ 的点对数（`d2pairs A`，`PvsNP/Width3Capacity5Upper.lean:55`）。二阶矩是
+
+$$\sum_{u \in \mathrm{Even}_5} c(u)^2 = 5\,|A| + 4M,$$
+
+即 `sq_nb`（`PvsNP/Width3Capacity5Moments.lean:156`）。它的证明正好分四步，每步一个具名引理：
+
+1. 把 $c(u)^2$ 写成 $\sum_{i,j}$ 的双重指示和，平方展开后交换求和，内层变成「同时翻 $i$ 和 $j$ 后仍落在 $A$ 里」的计数。
+2. `inner_eq`（`PvsNP/Width3Capacity5Moments.lean:108`）把「对偶点 $u$ 求和」换成「对 $a \in A$ 求和」：由翻位双射与异或消去 $u \oplus 2^i \oplus 2^i = u$，内层和等于 $\sum_{a \in A} [a \oplus 2^i \oplus 2^j \in A]$。
+3. `pair_count`（`PvsNP/Width3Capacity5Moments.lean:100`）是 $16 \times 16$ 的 `decide` 小表：给定 $a,b \in \mathrm{Odd}_5$，满足 $a \oplus 2^i \oplus 2^j = b$ 的 $(i,j)$ 数目等于 $a=b$ 时的 $5$、$d_2(a,b)$ 时的 $2$、其余 $0$。这一步吃掉了所有 $i,j$ 的组合，剩下的只是 $a,b$ 的关系。
+4. `pair_weight`（`PvsNP/Width3Capacity5Moments.lean:143`）把上一步的「$5$ / $2$ / $0$」写成 $5[a=b] + 2\,\mathrm{adz}(a,b)$，其中 `adz` 是距离 $2$ 的指示（`PvsNP/Width3Capacity5Upper.lean:42`）。对 $a,b \in A$ 求和，对角给 $5|A|$，非对角给 $2$ 倍的 $A$ 内距离 $2$ 点对数，即 $4M$（每条无向边被 $(a,b)$ 与 $(b,a)$ 各数一次）。
+
+同一模块里还有一条**独立的**二阶矩恒等式：对 16 个奇点求和，$\sum_{y \in \mathrm{Odd}_5} c(y)^2 = 6|A|^2 + 4|A|$，即 `sq_ident`（`PvsNP/Width3Capacity5Upper.lean:88`），取 $|A|=9$ 得 $522$。两条恒等式不是同一个和：`sq_nb` 只加偶点，`sq_ident` 加全部奇点；第 3.4 节用后者，第 3.5 节用前者。`sq_ident` 走的是 `sum_prod_adz`（同文件 `:111`）与 `degV`（`:60`）、`diagV`（`:61`）、`commV`（`:62`）三张 `decide` 小表。
+
+### 3.3 桥：$a = 2M$
+
+记 $a=\sum_{y \in A} c(y)$，$b=\sum_{y \notin A} c(y)$，则 $a+b=90$：全体奇点的 $c$ 之和等于 $A$ 中点的度数和，即 $9 \times 10 = 90$（度为 $10$ 见 `degV`，`PvsNP/Width3Capacity5Upper.lean:60`；这一步在 `n5_upper_le` 内由 `hsumV` 完成）。$A$ 内部的每条距离 $2$ 边对 $a$ 贡献 $2$，故 $a=2M$，即 `hA2M`（`PvsNP/Width3Capacity5Upper.lean:166`）。
+
+### 3.4 两次 Cauchy–Schwarz
+
+$A$ 侧有 $9$ 个点，补侧 $16-9=7$ 个点：
 
 $$a^2 \le 9 \sum_{y \in A} c(y)^2, \qquad b^2 \le 7 \sum_{y \notin A} c(y)^2.$$
 
-交叉相乘，把两个平方和并成 $522$：
+交叉相乘，把两个平方和并成全部 16 个奇点的 $522$（$|A|=9$ 时 `sq_ident` 给 $6 \cdot 81 + 4 \cdot 9 = 522$）：
 
 $$7a^2+9b^2 \le 63 \cdot 522 = 32886.$$
 
-关键数字。若 $M \le 21$，则 $a=2M \le 42$，$b=90-a$。令 $f(a)=7a^2+9(90-a)^2$，其导数为 $32a-1620$，在 $[0,42]$ 上恒负（$32 \cdot 42 < 1620$），故 $f$ 在 $[0,42]$ 上单调递减；于是 $a \le 42$ 给出
+若 $M \le 21$，则 $a=2M \le 42$，$b=90-a$。令 $f(a)=7a^2+9(90-a)^2$，其导数为 $32a-1620$，在 $[0,42]$ 上恒负（$32 \cdot 42 < 1620$），故 $f$ 单调递减；于是 $a \le 42$ 给出
 
 $$7a^2+9b^2 = f(a) \ge f(42) = 7 \cdot 42^2 + 9 \cdot 48^2 = 12348+20736 = 33084 > 32886,$$
 
-与上界矛盾，故 $M \ge 22$（`n5_upper_le`）。$21$ 时左边 $33084$ 越过上界 $32886$，$22$ 时翻回界内，所以 $22$ 是这条不等式的临界值。不过 $M \ge 22$ 只是 `capacity_le_eight`（`PvsNP/Width3Capacity5Eq.lean:29`）的一个关键输入：此外还要 `nb_le_of_definable`（偶点的 $A$-邻居数 $\le 3$）与 $|A|=9$ 时 $\sum nb=45$ 的模 $3$ 收口，几项合起来才推出 $|A| \le 8$；「容量 $8$」与「每个 $9$ 点配置都 $M \ge 22$」是否等价，未证。
+与上界矛盾，故 $M \ge 22$。这就是 `n5_upper_le`（`PvsNP/Width3Capacity5Upper.lean:178`）。$21$ 时左边 $33084$ 越过上界 $32886$，$22$ 时翻回界内，所以 $22$ 是这条不等式的临界值；这几个常数（$32886$、$33084$、$12348$、$20736$）都是 `n5_upper_le` 证明正文里的算术，不是外部数值。
 
-这条路线只用 $16$ 个点的两级矩，没有大枚举。推广到更大的 $n$ 时，同样的矩算要重做，但 $11440$ 那种指数级枚举不必做。
+### 3.5 收口：$|A| = 9$ 时的模 $3$ 矛盾
+
+$M \ge 22$ 只是上界的一半。`capacity_le_eight`（`PvsNP/Width3Capacity5Eq.lean:29`）在 $|A|=9$ 时把两侧夹住：一方面 `sq_nb` 给 $\sum c^2 = 45+4M \ge 133$；另一方面 $c(u) \le 3$ 给 $c^2 \le 3c$，求和得 $\sum c^2 \le 3 \cdot 45 = 135$。夹逼加上 $M \ge 22$ 立刻逼出 $M = 22$ 且 $\sum c^2 = 133$。
+
+接着看 $\sum_u c(u)(3-c(u)) = 3 \cdot 45 - 133 = 2$。每项在 $c \in \{0,1,2,3\}$ 下只能取 $0$ 或 $2$，总和为 $2$ 说明恰有一个偶点 $p$ 的 $c(p) \in \{1,2\}$，其余偶点的 $c$ 只能是 $0$ 或 $3$。但其余 $15$ 个偶点的 $c$ 之和是 $3$ 的倍数，于是 $45 - c(p) \equiv 0 \pmod 3$，即 $c(p) \equiv 0 \pmod 3$，与 $c(p) \in \{1,2\}$ 矛盾。这个模 $3$ 收口是 `capacity_le_eight` 的最后一段（`PvsNP/Width3Capacity5Eq.lean:29` 至 `:145`）；$133$、$135$、$45$、$2$ 都在该证明里，不是单独的公理或数值假设。
+
+把上下界打包即得 `maxCapacity3_5_eq`（`PvsNP/Width3Capacity5Eq.lean:157`）：容量恰为 $8$。配套的 `degenerate_n5_sharp`（同文件 `:167`）给出计数推论 $16/8 = 2$，即 $m$ 个宽 $\le 3$ term 覆盖全部奇点只能推出 $m \ge 2$。
+
+这条路线只用 $16$ 个点的两级矩与一张 $16 \times 16$ 的 `decide` 小表，没有大枚举。直接枚举 $\binom{16}{9}=11440$ 个子集在本机 kernel 里跑 $145$ 秒仍未完成（本机实测，非机检结论），所以走矩路线不只是更短，也是唯一可行的路。推广到更大的 $n$ 时，同样的矩算要重做。
 
 ## 4 差空间全迷向那招能不能推广
 
@@ -61,17 +88,18 @@ $$7a^2+9b^2 = f(a) \ge f(42) = 7 \cdot 42^2 + 9 \cdot 48^2 = 12348+20736 = 33084
 
 ## 5 值不值得做
 
-不建议按现有引擎做。计数下界是项数 $\ge 2^{n-1}/\text{容量}$；宽 3 在 n=6 的容量为 $16=2^{n-2}$（Python，未机检），代入只得 $\ge 2$ 项（$32/16=2$），等于没有信息，即使容量定理完美也无用。n=4 的退化表述已在 Lean 里：`count_bound_degenerates`（`PvsNP/Width3Capacity.lean:284`）证明 $m$ 个宽 $\le 3$ term 覆盖全部奇点只能推出 $2 \le m$。反过来，容量从 $2^{n/2}$ 跳到 $2^{n-2}$ 本身就是断层：宽 2 的精确结果不能靠加宽参数自然延续。宽 3 若要指数下界得换方法（如直接对「$m$ 个 3-CNF 之并覆盖奇点类」做结构或秩论证）。
+不建议按现有引擎做。计数下界是项数 $\ge 2^{n-1}/\text{容量}$；宽 3 在 n=6 的容量为 $16=2^{n-2}$（Python，未机检），代入只得 $\ge 2$ 项（$32/16=2$），等于没有信息，即使容量定理完美也无用。n=4 的退化表述已在 Lean 里：`count_bound_degenerates`（`PvsNP/Width3Capacity.lean:284`）证明 $m$ 个宽 $\le 3$ term 覆盖全部奇点只能推出 $2 \le m$；n=5 的同型结论是 `degenerate_n5_sharp`（`PvsNP/Width3Capacity5Eq.lean:167`）。反过来，容量从 $2^{n/2}$ 跳到 $2^{n-2}$ 本身就是断层：宽 2 的精确结果不能靠加宽参数自然延续。宽 3 若要指数下界得换方法（如直接对「$m$ 个 3-CNF 之并覆盖奇点类」做结构或秩论证）。
 
 ## 6 仍未机检的部分
 
 - n=6 容量 $16$：Python 完全分支限界（代价 $15$ 不可行、$16$ 可行），未机检。
 - n=7 容量在 $[24,40]$：Python（代价 $\le 24$ 不可行、$40$ 有构造），未机检。
 - $n \ge 8$：无数据。
-- n=5 的等号：下界 $8$（`maxCapacity3_5_ge`）与上界核心 $M \ge 22$（`n5_upper_le`）已机检；`maxCapacity3_5_le` 与 `maxCapacity3_5_eq`（`PvsNP/Width3Capacity5Eq.lean:354`、`:364`）的代码已写出且无 `sorry`，但该模块没有编译产物（无 `.olean`），最近一次构建报错，故「容量 $=8$」本身仍按未机检记，等号待焊通。
 - NU4 封闭是否恰好刻画 3-CNF 可定义性：只做了单向的 Python 检查（未机检）。
 - 「代价 $\ge 2^{n-2}$」对一般 $n$ 是否成立：无证明。
 - 是否有已知文献处理「用 $\mathrm{codim} \le k$ 子立方覆盖一个奇偶类的最小代价」：未查。
+
+n=4 的 $6$ 与 n=5 的 $8$ 不在本清单里：前者是 `maxCapacity3_4_eq`（`PvsNP/Width3Capacity.lean:258`），后者是 `maxCapacity3_5_eq`（`PvsNP/Width3Capacity5Eq.lean:157`），均已机检。
 
 ## 7 如果做，第一步是什么
 
@@ -79,4 +107,4 @@ $$7a^2+9b^2 = f(a) \ge f(42) = 7 \cdot 42^2 + 9 \cdot 48^2 = 12348+20736 = 33084
 2. 同时试证 代价 $\ge 2^{n-2}$，等价于 容量 $\le$ 奇点总数一半。n=4 是例外（$6>4$），故至少要 $n \ge 5$。
 3. 纸面定理没拿到前不写 Lean。
 
-第 3 节那条矩加 Cauchy-Schwarz 的路线，是 n=5 之外还可以试的第一候选：它把「$M \ge 22$」变成一个纯数值不等式，推广时只需重算 $n$ 点奇数图的度与二阶矩。
+第 3 节那条矩加 Cauchy–Schwarz 的路线，在 n=5 已经走通到等式（`maxCapacity3_5_eq`）。推广时只需重算 $n$ 点奇数图的度与二阶矩：`degree_comp`（`PvsNP/ModThreeDegreeComp.lean:51`）是 MOD₃ 代数化路线的次数记账工具，与本节的纯计数路线互相独立。
