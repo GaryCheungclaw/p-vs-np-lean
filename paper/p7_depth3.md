@@ -140,6 +140,6 @@ It makes no claim of novelty. The construction pairs variables and enumerates od
 
 ## References
 
-[dM21] L. de Moura and S. Ullrich. The Lean 4 theorem prover and programming language. CADE-28, LNCS, 2021.
+[dM21] de Moura, Leonardo; Ullrich, Sebastian. The Lean 4 theorem prover and programming language. Lecture Notes in Computer Science (CADE-28), 625-635, 2021. DOI: 10.1007/978-3-030-79876-5_37
 
-[Mathlib20] The mathlib Community. The Lean mathematical library. CPP 2020.
+[Mathlib20] The mathlib Community. The Lean mathematical library. Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), 367-381, 2020. DOI: 10.1145/3372885.3373824
