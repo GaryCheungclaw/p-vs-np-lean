@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# verify_all.sh — 一键复现 paper/ARTIFACT.md 列出的 Lean 文件清单
+#
+# 规则：
+#   * 只逐条串行执行 `lake env lean PvsNP/<文件>.lean`，绝不跑 `lake build` 全库
+#   * 每条都套 `timeout 300`
+#   * 通过打 PASS，失败打 FAIL 并立刻打印前 3 条错误行后退出
+#   * 末尾汇总 "N passed, M failed"
+#   * 可重复跑；除固定清单顺序外不依赖任何状态
+#
+# 排除项：PvsNP/ReadsWithinTheorem.lean
+#   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
+#   是全库 4654/4655 中唯一失败的构建目标。见 paper/ARTIFACT.md §7.1。
+#
+# 用法：bash verify_all.sh   （或 ./verify_all.sh）
+
+set -u
+
+cd "$(dirname "$0")" || exit 1
+
+export PATH="$HOME/.elan/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+# 选一个可用的 timeout 实现
+if command -v timeout >/dev/null 2>&1; then
+  TO="timeout"
+elif command -v gtimeout >/dev/null 2>&1; then
+  TO="gtimeout"
+else
+  echo "FATAL: 找不到 timeout / gtimeout" >&2
+  exit 2
+fi
+LIMIT=300
+
+# ---- 文件清单（顺序固定，来源：paper/ARTIFACT.md §3.1 §4.1 §5.1 §5b §6）----
+FILES=(
+  # p6（§3.1，10 个）
+  ParityDnf
+  Target
+  CnfParity
+  DnfSharp3
+  Duality
+  DecisionTree
+  DegreeVsSize
+  Gf3Parity
+  AndDegree
+  CoverTradeoff
+  # p7（§4.1，7 个）
+  Parity3Construct
+  Depth3Normalize
+  Cnf3Parity
+  TermCapacity
+  Depth3LowerGeneral
+  MajorityParity
+  MajorityParityExample
+  # p8（§5.1，6 个）
+  NaturalProofsMechanism
+  AdvantageBarrier
+  AdvantageBarrierCircuit
+  AdvantageBarrierEscapes
+  PRFStrength
+  PRFSparse
+  # p9（§5b，5 个）
+  Boundary
+  Depth3LowerCNF
+  Depth3AllGates
+  NatWidth2Bridge
+  CoverageWitness
+  # LADDER（§6，2 个）
+  Parity6Search
+  ApproxTable
+  # 不在此列：ReadsWithinTheorem（9.9GB 内存，见文件头注释）
+)
+
+passed=0
+failed=0
+declare -a failed_names=()
+start_all=$(date +%s)
+
+log_dir="$(mktemp -d /tmp/pnp_verify_all.XXXXXX)"
+
+for name in "${FILES[@]}"; do
+  src="PvsNP/${name}.lean"
+  if [ ! -f "$src" ]; then
+    echo "FAIL  ${name}  (源文件不存在: $src)"
+    failed=$((failed + 1)); failed_names+=("$name")
+    break
+  fi
+  log="$log_dir/${name}.log"
+  t0=$(date +%s)
+  "$TO" "$LIMIT" lake env lean "$src" >"$log" 2>&1
+  rc=$?
+  t1=$(date +%s)
+  dt=$((t1 - t0))
+
+  if [ $rc -eq 0 ]; then
+    echo "PASS  ${name}  (${dt}s)"
+    passed=$((passed + 1))
+  else
+    if [ $rc -eq 124 ]; then
+      echo "FAIL  ${name}  (超时 ${LIMIT}s)"
+    else
+      echo "FAIL  ${name}  (rc=${rc}, ${dt}s)"
+    fi
+    # 打印前 3 条错误行
+    errs=$(grep -n -i -m 3 -E 'error|错误' "$log" || true)
+    if [ -z "$errs" ]; then
+      errs=$(head -n 3 "$log")
+    fi
+    echo "----- 前 3 行错误 -----"
+    printf '%s\n' "$errs"
+    echo "----- 完整日志: $log -----"
+    failed=$((failed + 1)); failed_names+=("$name")
+    break
+  fi
+done
+
+end_all=$(date +%s)
+total=$((end_all - start_all))
+
+echo
+echo "================================"
+echo "${passed} passed, ${failed} failed"
+echo "总耗时 ${total}s（清单 ${#FILES[@]} 条）"
+if [ $failed -ne 0 ]; then
+  echo "失败项: ${failed_names[*]}"
+fi
+echo "日志目录: $log_dir"
+echo "================================"
+
+[ $failed -eq 0 ] || exit 1
