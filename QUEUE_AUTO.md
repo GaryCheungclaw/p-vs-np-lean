@@ -39,7 +39,7 @@
  - [x] **P3 · A(π) 提取算法**：从短反驳提取赋值（有限语法上的可计算函数 + poly 界）
  - [x] **P4 · 有界宽度下界**：Ben-Sasson–Wigderson 的 size ≥ 2^width 的一个小实例
 - [x] **E1d · 低预算 DTIME 层级** `5163924`（`DTIME f ⊊ DTIME(f+n+2)`，`f n ≤ n-1`）（WIP：`archive/quarantine/TimeHierarchyGeneral_WIP_1304.lean` 已修完第一档）
-- [running R7-anticoncentration] **R7 · 单调测度 anti-concentration**：`μ(k,c) ≥ 1/C(n,k)` 那一类正下界
+- [x] **R7 · 反集中组合核** `0e5e5cb`（`satCount_eq` 精确等式 + ℚ 比值界）：`μ(k,c) ≥ 1/C(n,k)` 那一类正下界
 
 ## 已完成（今日）
 
