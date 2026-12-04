@@ -1,0 +1,257 @@
+# ARTIFACT：p6 / p7 / p8 的 Lean 4 机检说明与复现指引
+
+本文件说明三篇短文（`p6_depth2_complete.md`、`p7_depth3.md`、`p8_barrier_skeleton.md`）对应的 Lean 4 artifact：用了什么工具链、每个关键定理怎么复现、依赖哪些源文件、哪些文件被排除、当前验证到什么程度。
+
+所有命令都在仓库根目录 `p-vs-np-lean/` 下执行。
+
+## 1. 工具链与依赖
+
+| 项目 | 值 |
+|---|---|
+| Lean 版本 | `leanprover/lean4:v4.35.0`（`lean-toolchain` 原文） |
+| Mathlib | rev `56a005855ea17e0b0958f73ec801ae140b0a1679`（`lake-manifest.json`） |
+| 构建系统 | Lake，仓库名 `pvsnp` |
+| 库范围 | `lakefile.toml` 中 `globs = ["PvsNP.+"]`，覆盖 `PvsNP/` 下全部 `.lean` |
+| 源文件数 | `PvsNP/*.lean` 共 1530 个 |
+| 验证机器 | macOS arm64（2026-12-04 记录） |
+
+`lake` 不在默认 PATH 时，先执行：
+
+```bash
+export PATH="$HOME/.elan/bin:$PATH"
+```
+
+## 2. 复现命令的形式
+
+### 2.1 单文件类型检查
+
+对任意源文件：
+
+```bash
+lake env lean PvsNP/<文件名>.lean
+```
+
+退出码 0 表示该文件在当前依赖下通过。若依赖的 `.olean` 尚未生成，先构建对应模块：
+
+```bash
+lake build PvsNP.<模块名>
+```
+
+### 2.2 公理检查
+
+`#print axioms` 需要一个临时 Lean 文件。模板如下（示例同时检查 p6、p7、p8 各一条主定理）：
+
+```bash
+cat > /tmp/pnp_axioms.lean <<'EOF'
+import PvsNP.CnfParity
+import PvsNP.MajorityParity
+import PvsNP.PRFSparse
+#print axioms PvsNP.CnfParity.no_small_depth2_full
+#print axioms PvsNP.MajorityParity.depth3_lower_sharp
+#print axioms PvsNP.Advantage.sparse_nonvacuous
+EOF
+lake env lean /tmp/pnp_axioms.lean
+```
+
+期望输出三行，每行形如：
+
+```text
+'PvsNP.CnfParity.no_small_depth2_full' depends on axioms: [propext, Classical.choice, Quot.sound]
+```
+
+2026-12-04 实测：上述三条均为 `[propext, Classical.choice, Quot.sound]`，没有 `sorryAx`，没有用户自定义公理。
+
+## 3. p6 依赖文件与定理复现
+
+### 3.1 文件清单（10 个）
+
+| 文件 | 行数 | 作用 |
+|---|---:|---|
+| `PvsNP/ParityDnf.lean` | 300 | DNF 一侧下界，一般 n |
+| `PvsNP/Target.lean` | 314 | `Circuit` 类型、深度、求值、DNF 形状 |
+| `PvsNP/CnfParity.lean` | 320 | CNF 一侧下界，深度 2 全形状定理，n=3 定值 |
+| `PvsNP/DnfSharp3.lean` | 276 | n=3 的 DNF 定值 12 |
+| `PvsNP/Duality.lean` | 271 | De Morgan 对偶，CNF 半边第二证明 |
+| `PvsNP/DecisionTree.lean` | 320 | 决策树路线 |
+| `PvsNP/DegreeVsSize.lean` | 294 | GF(3) 次数与文字数权衡 |
+| `PvsNP/Gf3Parity.lean` | 279 | PARITY 在 GF(3) 上的次数为 n |
+| `PvsNP/AndDegree.lean` | 319 | AND 与 OR 的次数恰为 k |
+| `PvsNP/CoverTradeoff.lean` | 197 | 深度 3 反例与覆盖权衡 |
+
+### 3.2 定理与命令
+
+| 定理 | 复现命令 |
+|---|---|
+| `parity_dnf_lower_bound` | `lake env lean PvsNP/ParityDnf.lean` |
+| `parity_cnf_lower_bound` | `lake env lean PvsNP/CnfParity.lean` |
+| `no_small_depth2_full` | `lake env lean PvsNP/CnfParity.lean` |
+| `cnf_bound_sharp_n3` | `lake env lean PvsNP/CnfParity.lean` |
+| `dnf_sharp3_lower` | `lake env lean PvsNP/DnfSharp3.lean` |
+| `minDnfSize3_eq_12` | `lake env lean PvsNP/DnfSharp3.lean` |
+| `isDNF_of_depth_or` | `lake env lean PvsNP/Target.lean` |
+| `cnfWitness` | `lake env lean PvsNP/Target.lean` |
+| `depth2_not_iff_dnf` | `lake env lean PvsNP/Target.lean` |
+| `demorgan_eval` | `lake env lean PvsNP/Duality.lean` |
+| `dnf_negDNF_eval` | `lake env lean PvsNP/Duality.lean` |
+| `size_negDNF` | `lake env lean PvsNP/Duality.lean` |
+| `even_odd_symmetric` | `lake env lean PvsNP/Duality.lean` |
+| `dnf_even_bound` | `lake env lean PvsNP/Duality.lean` |
+| `cnf_lower_from_dnf` | `lake env lean PvsNP/Duality.lean` |
+| `parity_dt_depth` | `lake env lean PvsNP/DecisionTree.lean` |
+| `parity_dt_leaves` | `lake env lean PvsNP/DecisionTree.lean` |
+| `dt_to_dnf` | `lake env lean PvsNP/DecisionTree.lean` |
+| `dnf_degree_le` | `lake env lean PvsNP/DegreeVsSize.lean` |
+| `degree_size_tradeoff` | `lake env lean PvsNP/DegreeVsSize.lean` |
+| `why_weak` | `lake env lean PvsNP/DegreeVsSize.lean` |
+| `parity_gf3_degree` | `lake env lean PvsNP/Gf3Parity.lean` |
+| `gf3_vs_f2` | `lake env lean PvsNP/Gf3Parity.lean` |
+| `and_degree` | `lake env lean PvsNP/AndDegree.lean` |
+| `or_degree` | `lake env lean PvsNP/AndDegree.lean` |
+| `parity4two_computes` | `lake env lean PvsNP/CoverTradeoff.lean` |
+| `parity_needs_terms_false` | `lake env lean PvsNP/CoverTradeoff.lean` |
+
+## 4. p7 依赖文件与定理复现
+
+### 4.1 文件清单（7 个）
+
+| 文件 | 行数 | 作用 |
+|---|---:|---|
+| `PvsNP/Parity3Construct.lean` | 299 | 宽度 2 的显式深度 3 构造 |
+| `PvsNP/Depth3Normalize.lean` | 318 | 深度 3 归一化与形状定理 |
+| `PvsNP/Cnf3Parity.lean` | 320 | CNF3 对偶，n=4 下界 |
+| `PvsNP/TermCapacity.lean` | 237 | 单 term 容量上界 |
+| `PvsNP/Depth3LowerGeneral.lean` | 218 | 奇输入计数与一般下界 |
+| `PvsNP/MajorityParity.lean` | 320 | 多数封闭集合、各向同性、锋利下界 |
+| `PvsNP/MajorityParityExample.lean` | 40 | n=2 达到等号 |
+
+### 4.2 定理与命令
+
+| 定理 | 复现命令 |
+|---|---|
+| `parity3Gen_computes` | `lake env lean PvsNP/Parity3Construct.lean` |
+| `parity3Gen_terms` | `lake env lean PvsNP/Parity3Construct.lean` |
+| `evalC_norm` | `lake env lean PvsNP/Depth3Normalize.lean` |
+| `sizeC_norm` | `lake env lean PvsNP/Depth3Normalize.lean` |
+| `normal_form3` | `lake env lean PvsNP/Depth3Normalize.lean` |
+| `depth3_all_shapes` | `lake env lean PvsNP/Depth3Normalize.lean` |
+| `demorgan3` | `lake env lean PvsNP/Cnf3Parity.lean` |
+| `demorgan3_dnf` | `lake env lean PvsNP/Cnf3Parity.lean` |
+| `cnf3_parity_lower4` | `lake env lean PvsNP/Cnf3Parity.lean` |
+| `oddCount` | `lake env lean PvsNP/Depth3LowerGeneral.lean` |
+| `count_lower_bound` | `lake env lean PvsNP/Depth3LowerGeneral.lean` |
+| `maj_coord_id` | `lake env lean PvsNP/MajorityParity.lean` |
+| `inner_eq_parity_sum` | `lake env lean PvsNP/MajorityParity.lean` |
+| `span_isotropic` | `lake env lean PvsNP/MajorityParity.lean` |
+| `dim_le_half` | `lake env lean PvsNP/MajorityParity.lean` |
+| `card_le` | `lake env lean PvsNP/MajorityParity.lean` |
+| `capacity_le_uncond` | `lake env lean PvsNP/MajorityParity.lean` |
+| `depth3_lower_sharp` | `lake env lean PvsNP/MajorityParity.lean` |
+| `depth3_lower_uncond` | `lake env lean PvsNP/MajorityParity.lean` |
+| `n2_attained` | `lake env lean PvsNP/MajorityParityExample.lean` |
+
+公理检查示例：
+
+```bash
+cat > /tmp/pnp_p7_ax.lean <<'EOF'
+import PvsNP.MajorityParity
+#print axioms PvsNP.MajorityParity.depth3_lower_sharp
+#print axioms PvsNP.MajorityParity.card_le
+EOF
+lake env lean /tmp/pnp_p7_ax.lean
+```
+
+## 5. p8 依赖文件与定理复现
+
+### 5.1 文件清单（6 个）
+
+| 文件 | 行数 | 作用 |
+|---|---:|---|
+| `PvsNP/NaturalProofsMechanism.lean` | 320 | `Large`、`Constructive`、屏障骨架 |
+| `PvsNP/AdvantageBarrier.lean` | 253 | 优势版屏障，n=2 非空实例 |
+| `PvsNP/AdvantageBarrierCircuit.lean` | 187 | 电路版最小缺口与非空性 |
+| `PvsNP/AdvantageBarrierEscapes.lean` | 302 | 三种逃逸路线 |
+| `PvsNP/PRFStrength.lean` | 308 | PRF 强度三版本 |
+| `PvsNP/PRFSparse.lean` | 163 | 稀疏 PRF 与非空性 |
+
+### 5.2 定理与命令
+
+| 定理 | 复现命令 |
+|---|---|
+| `PvsNP.NatMech.constructive_trivial` | `lake env lean PvsNP/NaturalProofsMechanism.lean` |
+| `PvsNP.NatMech.proto_barrier` | `lake env lean PvsNP/NaturalProofsMechanism.lean` |
+| `PvsNP.NatMech.where_is_the_gap` | `lake env lean PvsNP/NaturalProofsMechanism.lean` |
+| `PvsNP.NatMech.parity_large_not_useful` | `lake env lean PvsNP/NaturalProofsMechanism.lean` |
+| `PvsNP.Advantage.large_gives_advantage` | `lake env lean PvsNP/AdvantageBarrier.lean` |
+| `PvsNP.Advantage.prf_kills_advantage` | `lake env lean PvsNP/AdvantageBarrier.lean` |
+| `PvsNP.Advantage.barrier_advantage` | `lake env lean PvsNP/AdvantageBarrier.lean` |
+| `PvsNP.Advantage.advantage_beats_cardinality` | `lake env lean PvsNP/AdvantageBarrier.lean` |
+| `PvsNP.Advantage.barrier_not_vacuous` | `lake env lean PvsNP/AdvantageBarrier.lean` |
+| `PvsNP.Advantage.barrier_minimal_gap` | `lake env lean PvsNP/AdvantageBarrierCircuit.lean` |
+| `PvsNP.Advantage.barrier_minimal_gap_nonvacuous` | `lake env lean PvsNP/AdvantageBarrierCircuit.lean` |
+| `PvsNP.Advantage.prfExists_one` | `lake env lean PvsNP/AdvantageBarrierCircuit.lean` |
+| `PvsNP.Advantage.not_prfExists_out0` | `lake env lean PvsNP/AdvantageBarrierCircuit.lean` |
+| `PvsNP.Advantage.no_free_lunch` | `lake env lean PvsNP/AdvantageBarrierCircuit.lean` |
+| `PvsNP.Advantage.small_escape` | `lake env lean PvsNP/AdvantageBarrierEscapes.lean` |
+| `PvsNP.Advantage.nonconstructive_escape` | `lake env lean PvsNP/AdvantageBarrierEscapes.lean` |
+| `PvsNP.Advantage.useless_escape` | `lake env lean PvsNP/AdvantageBarrierEscapes.lean` |
+| `PvsNP.Advantage.three_escapes` | `lake env lean PvsNP/AdvantageBarrierEscapes.lean` |
+| `PvsNP.Advantage.escape_is_a_disjunction` | `lake env lean PvsNP/AdvantageBarrierEscapes.lean` |
+| `PvsNP.Advantage.which_escape_is_real` | `lake env lean PvsNP/AdvantageBarrierEscapes.lean` |
+| `PvsNP.Advantage.versionB_iff_versionA` | `lake env lean PvsNP/PRFStrength.lean` |
+| `PvsNP.Advantage.versionB_to_versionC` | `lake env lean PvsNP/PRFStrength.lean` |
+| `PvsNP.Advantage.versionC_univ` | `lake env lean PvsNP/PRFStrength.lean` |
+| `PvsNP.Advantage.prf_strength_table` | `lake env lean PvsNP/PRFStrength.lean` |
+| `PvsNP.Advantage.PRFExists_iff_forall_versionC` | `lake env lean PvsNP/PRFStrength.lean` |
+| `PvsNP.Advantage.sparse_nonvacuous` | `lake env lean PvsNP/PRFSparse.lean` |
+| `PvsNP.Advantage.sparse_singleton_needs_half` | `lake env lean PvsNP/PRFSparse.lean` |
+| `PvsNP.Advantage.sparse_exists_fails_fullset` | `lake env lean PvsNP/PRFSparse.lean` |
+| `PvsNP.Advantage.barrier_sparse` | `lake env lean PvsNP/PRFSparse.lean` |
+| `PvsNP.Advantage.gap_after_sparse` | `lake env lean PvsNP/PRFSparse.lean` |
+
+公理检查示例：
+
+```bash
+cat > /tmp/pnp_p8_ax.lean <<'EOF'
+import PvsNP.PRFSparse
+#print axioms PvsNP.Advantage.sparse_nonvacuous
+#print axioms PvsNP.Advantage.barrier_sparse
+EOF
+lake env lean /tmp/pnp_p8_ax.lean
+```
+
+## 6. 今日新增模块
+
+2026-12-04 新增的 24 个模块中，22 个已列入上面的 p6 / p7 / p8 清单，2 个只登记在 LADDER。24 个模块为：
+
+`ParityDnf` `CnfParity` `Target` `Duality` `DecisionTree` `DegreeVsSize` `Gf3Parity` `AndDegree` `CoverTradeoff` `DnfSharp3` `Parity3Construct` `TermCapacity` `Depth3LowerGeneral` `Depth3Normalize` `MajorityParity` `MajorityParityExample` `Parity6Search` `NaturalProofsMechanism` `AdvantageBarrier` `AdvantageBarrierCircuit` `AdvantageBarrierEscapes` `PRFStrength` `PRFSparse` `ApproxTable`
+
+其中 `Parity6Search.lean`（113 行）与 `ApproxTable.lean`（300 行）今天新增，但只登记在 `paper/LADDER.md`，不是 p6 / p7 / p8 正文的直接依赖。其余 22 个的复现命令见第 3 到第 5 节。两个 LADDER 模块的单独复现命令：
+
+```bash
+lake env lean PvsNP/Parity6Search.lean
+lake env lean PvsNP/ApproxTable.lean
+```
+
+## 7. 排除项与原因
+
+1. **`PvsNP.ReadsWithinTheorem`**：本 artifact 明确不含该文件。该文件因单文件内存占用约 9.9GB 被排除，全库构建会失败在此（交换区打到 8GB，无法在普通机器上完成）。全库 4654/4655 的唯一失败项就是它。
+2. **`PvsNP/PaperAudit.lean`**：论文审计草稿，不属于 p6 / p7 / p8 的依赖，也不在本次逐文件复现清单内。
+3. **`PvsNP/Audit.lean`**：同类审计草稿，不参与论文结论。
+4. **`_wip/`、`archive/`、`quarantine/`、`scratch/`、`draft/`**：在库 glob 之外，不属于本 artifact 的可复现范围。
+5. **纸面但未机检的部分**：p7 的 CNF 半边一般 n 只到对偶论证，Lean 只机检到 n=4；p8 是屏障骨架，不声称机检了 Razborov 与 Rudich 定理的一般形式。这两点在论文正文中已明确写出。
+
+## 8. 验证状态
+
+- **全库**：2026-12-04 主控记录为 4654/4655 个构建目标通过。唯一失败项是 `PvsNP.ReadsWithinTheorem`，原因见第 7 节。
+- **今日新增 11 个模块串行编译**：2026-12-04 §S7.1 记录，`Parity6Search`、`TermCapacity`、`Depth3LowerGeneral`、`Parity3Construct`、`DnfSharp3`、`CoverTradeoff`、`Depth3Normalize`、`NaturalProofsMechanism`、`AdvantageBarrier`、`AdvantageBarrierCircuit`、`ApproxTable` 逐个 `lake build`，全部 RC=0。
+- **p7 核心模块**：`MajorityParity` 与 `MajorityParityExample` 单文件编译 RC=0（2026-12-04，commit `e8cf1b6`）。
+- **本次抽查**：`lake env lean PvsNP/CnfParity.lean` 与 `lake env lean PvsNP/DnfSharp3.lean` 无错误；`lake build PvsNP.PRFSparse PvsNP.MajorityParityExample` RC=0；`#print axioms` 对 `no_small_depth2_full`、`depth3_lower_sharp`、`card_le`、`sparse_nonvacuous` 均只报 `propext`、`Classical.choice`、`Quot.sound`。
+- **源文件卫生**：p6 / p7 / p8 依赖的 23 个文件中没有 `sorry`，没有 `admit`，没有用户自定义公理。部分 n=3 / n=4 的定值与有限实例用 `native_decide`，上述主定理的 `#print axioms` 仍只报三条标准公理。
+
+## 9. 不声称的东西
+
+- 没有证明 P 不等于 NP。
+- 没有新的数学定理。p6 是已知深度 2 下界的机检重做，p7 是宽度 2 深度 3 的定量下界，p8 是屏障骨架。
+- p6 的 12 与 4 不矛盾：一般定理给 4 的下界，n=3 的枚举定值给 12，后者更强但只在一个 n 上成立。
+- p7 的下界是精确计算，不是近似，也不涉及“多数输入上近似计算 PARITY”。
+- p8 的 `Gap_PolyTimeDecider` 明确留作未证缺口，仓库没有多项式时间图灵机的 API。
