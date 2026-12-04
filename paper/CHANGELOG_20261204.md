@@ -28,6 +28,18 @@
 4. 很难：完整的宽 2 深度 3 下界缺一座桥，要把宽门改写成规模不增的合规电路。
 5. 很远：ACC⁰ 第四级只有评估文档，没写 Lean；壁垒要补到 A 级强度才有意义。
 
+## 23:40 之后的收尾（2026-12-05 00:10 补记）
+
+1. n=5 宽 3 容量收口为 8：`maxCapacity3_5_eq`（`PvsNP/Width3Capacity5Eq.lean:157`）。上界 `maxCapacity3_5_le`（同文件 `:147`）用两级矩加两次 Cauchy-Schwarz，矩引理 `sq_nb`（`PvsNP/Width3Capacity5Moments.lean:156`）与 `pair_count`（同文件 `:100`）逐条机检。
+2. n=6 宽 3 容量收口为 16：`maxCapacity3_6_eq`（`PvsNP/Width3Capacity6Witness.lean:46`）。证明是纯鸽笼，可定义推出每个偶点 $nb \le 3$，而 $6 \cdot 17 = 102 > 3 \cdot 32 = 96$，故 $|A| \le 16$，不需要 Cauchy-Schwarz。
+3. n=7 上界 27：`maxCapacity3_7_le`（`PvsNP/Width3Capacity7.lean:215`）。一般鸽笼式是 $|A| \le \lfloor 3 \cdot 2^{n-1}/n \rfloor$：n=4 给 6、n=6 给 16，都与真值一致；n=5 给 9 而真值 8，松 1，二阶矩正好补这一格。
+4. n=7 下界 24：`maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`）与 `maxCapacity3_7_bounds`（同文件 `:60`）。12 条宽 3 clause，模型恰为 24 个奇点，区间 $[24,27]$ 两端机检；旧记「$\le 24$ 不可行」被证伪，精确值仍未知。
+5. MOD₃ 次数路线判死：`mod3Fn_eq_degree_two`（`PvsNP/ModThreeDegreeClose.lean:269`）给出在 $\mathbb{F}_3$ 上 $\mathrm{MOD}_3 = 1-(\sum_i x_i)^2$，次数恒为 2；`degree_lower_bound_route_dead`（同文件 `:310`）封死次数型下界。UU1 的 n=4 零命中是扇入限制，不是次数。判决书在 `paper/MOD3_ROUTE_VERDICT.md`。
+6. 任意深度 d 的次数界：`deg_le_two_pow_depth`（`PvsNP/CircDegreeDepth.lean:160`），任意 n、任意 d、二元门，存在总次数 $\le 2^d$ 的多项式逐点相等；`mod3_not_depth_zero`（同文件 `:177`）说明 d=0 时界不空。
+7. 复现清单现为 40 项（新加 `Width3Capacity7`），最近一次全跑是 39 项、107 秒、全过；`Width3Capacity7Witness` 与 `CircDegreeDepth` 尚未入清单。
+
+以上都不是 P≠NP，只是有限 n 的精确小计数、鸽笼上界和一条被判死的路线。
+
 ## 今天算什么水平
 
 不是证明了 P 不等于 NP。两件核心：一是把已知的深度 3 PARITY 上下界（2^(n/2) 那一族）从条件版做成无条件版并机检，二是 n=5 的一个精确小计数。前者是已知结果重做，后者是真新算出来的小事实，但只值一个 n=5。加上 p1 到 p9 的清理，今天是把一座已知的山重新凿实，再在旁边挖出一块新石头，离主峰还隔着几座山。
