@@ -492,3 +492,7 @@ import PvsNP.TailForms
 import PvsNP.WalkTail
 import PvsNP.ZoneControl
 import PvsNP.ZoneControl2
+
+import PvsNP.SavitchLapCapstone
+import PvsNP.BlockReadBridge
+import PvsNP.BlockReadAlt
