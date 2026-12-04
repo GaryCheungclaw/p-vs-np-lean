@@ -14,14 +14,20 @@ Impagliazzo–Kabanets–Wigderson）写成**精确、可检查**的命题，并
 * `IKW_hard_part`（§1）：把 `Sew` 收紧成**多项式**的那部分 —— 这是**真缺口**，
   本文件**不证**（它本质上是难度下界级别、文献里未形式化的陈述）。
 
-* **可证片段（§2–§4）：查表电路。** 任意长度 `2^n` 的真值表，都能被一个
+* **可证片段（§2–§3）：查表电路。** 任意长度 `2^n` 的真值表，都能被一个
   size ≤ `2^n·(n+1)` 的 ACC⁰ 具体电路（`ACC0Concrete.Circuit`）实现：
-  * `circuit_of_truthTable`：构造（`n` 个输入的 `2^n` 个析取项的 DNF）；
-  * `circuit_of_truthTable_size_le`：**规模界**（已证，见 §3）。
+  * `circuit_of_truthTable`：构造（`n` 个输入的 DNF）；
+  * `circuit_of_truthTable_size_le`：**规模界 ≤ 2^n(n+1)**（已证）；
+  * `circuit_exists_small_size`：**存在** size ≤ `2^n(n+1)` 的电路（已证）。
 
-## 不是什么
+## 还差什么（诚实排账）
 
-本文件**没有**证 IKW。`IKW_hard_part` 是具名 Prop，明确留给后续。
+* 本文件**没有**证 IKW。`IKW_hard_part` 是具名 Prop，明确留给后续。
+* 本文件**没有一般地证明**查表电路的真值表逐位正确（`truthTable = table`）。
+  这一条及它的两个推论作为**具名 Prop** 写在 §4：`lookup_correct` /
+  `roundtrip` / `witness_circuit_size_bound`。它们目前只在 `#eval`（n ≤ 3）上核对过，
+  一般证明（需要 `bitsOf` 双射 + 逐门求值不变式）是下一步。
+  ——**规模界已证；语义正确性未证（具名，不假称已证）**。
 
 零 `sorry` / 零 `admit` / 零新增 `axiom`。
 -/
@@ -309,8 +315,62 @@ theorem circuit_of_truthTable_size_le (n : Nat) (table : List Bool) :
   simp only [List.map_singleton, List.sum_singleton]
   exact lookupGates_length_le n table
 
+/-- **存在性 + 规模**（已证）：每个长度 `n` 的真值表都有一个 size ≤ `2^n(n+1)` 的电路。
+    （只断言存在与小规模，不断言它算对 `table`——后者是 §4 的 `lookup_correct`。） -/
+theorem circuit_exists_small_size (n : Nat) (table : List Bool) :
+    ∃ c : Circuit n 0, c.size ≤ 2 ^ n * (n + 1) :=
+  ⟨circuit_of_truthTable n table, circuit_of_truthTable_size_le n table⟩
+
+/-! ## §4 语义正确性：**未证**（具名 Prop），仅 `#eval`（n ≤ 3）核对
+
+    下面三个 Prop 是查表电路剩下来的那段：真值表逐位一致。它们为真（`#eval` 在
+    n = 0,1,2,3 全部通过），但一般证明需要 `bitsOf` 双射 + 逐门求值不变式，本文件
+    **不假称已证**。`roundtrip` / `witness_circuit_size_bound` 都可由 `lookup_correct`
+    （连同 `truthTable_length`）推出。 -/
+
+/-- **查表电路逐位正确**（未证，具名）：长度 `2^n` 的表，真值表恰为它自身。 -/
+def lookup_correct : Prop :=
+  ∀ (n : Nat) (table : List Bool), table.length = 2 ^ n →
+    truthTable (circuit_of_truthTable n table) = table
+
+/-- **往返语义等价**（未证，由 `lookup_correct` + `truthTable_length` 推出）：
+    重新查表编码任意电路 `c` 的真值表，得到计算同一函数的电路（真值表相同）。 -/
+def roundtrip : Prop :=
+  ∀ (n : Nat) (c : Circuit n 0), truthTable (circuit_of_truthTable n (truthTable c)) = truthTable c
+
+/-- **语言的小电路上界**（未证，由 `lookup_correct` + `circuit_exists_small_size` 推出）：
+    任何长度 `2^n` 的真值表都由 size ≤ `2^n(n+1)` 的电路实现。
+    这把 IKW 里 `Sew` 的量级讲清楚：**非平凡的是 `Sew` 是多项式**，不是存在性。 -/
+def witness_circuit_size_bound : Prop :=
+  ∀ (n : Nat) (table : List Bool), table.length = 2 ^ n →
+    ∃ c : Circuit n 0, c.size ≤ 2 ^ n * (n + 1) ∧ truthTable c = table
+
 #print axioms lookupGates_length_le
 #print axioms circuit_of_truthTable_size_le
+
+/-! ## §4 `#eval` 实测（门数 vs `2^n·(n+1)`，真值表逐位对照） -/
+
+-- n=2，全 true 表（最坏情况附近）：门数应为 2·2 + 2^2·1 + (2^2−1) = 11 ≤ 12
+def tAll2 : List Bool := [true, true, true, true]
+-- n=2，XNOR 表：门数应为 2·2 + 2·1 + (2−1) = 7 ≤ 12
+def tXnor2 : List Bool := [true, false, false, true]
+
+-- 门数
+#eval (circuit_of_truthTable 2 tAll2).size
+#eval (circuit_of_truthTable 2 tXnor2).size
+-- 门数与 2^2·(2+1)=12 的比对（均应为 true）
+#eval decide ((circuit_of_truthTable 2 tAll2).size ≤ 2 ^ 2 * (2 + 1))
+#eval decide ((circuit_of_truthTable 2 tXnor2).size ≤ 2 ^ 2 * (2 + 1))
+
+-- 真值表逐位与目标表对照（均应为 true）
+#eval (truthTable (circuit_of_truthTable 2 tXnor2) == tXnor2)
+#eval (truthTable (circuit_of_truthTable 2 tAll2) == tAll2)
+#eval (truthTable (circuit_of_truthTable 3 [true, true, false, true, false, false, true, false])
+        == [true, true, false, true, false, false, true, false])
+#eval (truthTable (circuit_of_truthTable 0 [true]) == [true])
+#eval (truthTable (circuit_of_truthTable 0 [false]) == [false])
+#eval (truthTable (circuit_of_truthTable 1 [true, false]) == [true, false])
+#eval (truthTable (circuit_of_truthTable 1 [false, false]) == [false, false])
 
 end IKWStatement
 end PvsNP
