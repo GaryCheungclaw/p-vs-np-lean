@@ -15,7 +15,9 @@ run (laySteps n) (init x)
   = ⟨done, [], st st0, layoutWord zero one d x⟩
 ```
 
-四项相加逐字等于 `laySteps n`（`laySteps_split`）。零 sorry / 零 admit / 零新增 axiom。
+五段相加恰好等于 `laySteps n`（`laySteps_split`；注意垫步是 `(n-8)(n-9)+2`，而
+`laySteps` 里的常数是 `+1`，差额被 `3n²+17n+15` 的 `+15` 吸收）。
+零 sorry / 零 admit / 零新增 axiom（`#print axioms` 只有 propext / Classical.choice / Quot.sound）。
 -/
 
 set_option autoImplicit false
@@ -508,3 +510,144 @@ lemma layM_round (n : ℕ) (st0 : Fin k) (zero one : Fin m) (d : Bool → Fin m)
   rw [show 2 * n + 2 * j + 8
       = (2 * j + 2) + (1 + (1 + ((bs.length + 1) + (1 + ((n + j + 2) + 1))))) by omega]
   rw [TM.run_add, h1, TM.run_add, h2, TM.run_add, h3, hwr, TM.run_add, h4, TM.run_add, h5, h6]
+
+/-! ## §7 n 轮摊格：`n * (3n+7)` 步 -/
+
+/-- 从第 `j` 轮起把 `xs` 摊完：每轮 `2n+2j+8` 步，合计 `|xs| * (2n+2j+7+|xs|)` 步。 -/
+lemma layM_rounds_aux (n : ℕ) (st0 : Fin k) (zero one : Fin m) (d : Bool → Fin m) :
+    ∀ (j : ℕ) (S : List (Cell k m)) (xs : List Bool),
+      j + xs.length = n → S.length = 2 * j →
+      (layM n st0 zero one d).run (xs.length * (2 * n + 2 * j + 7 + xs.length))
+        (Tg Cell.blank (belt st0 S xs d) 0 (LayQ.go (2 * j + 2) j n)) =
+      Tg Cell.blank (belt st0 (S ++ spreadFrom zero one d j xs) [] d) 0
+        (LayQ.go (2 * n + 2) n n) := by
+  intro j S xs
+  induction xs generalizing j S with
+  | nil =>
+    intro hj hS
+    have hjn : j = n := by simpa using hj
+    subst hjn
+    simp [spreadFrom, TM.run]
+  | cons b bs ih =>
+    intro hj hS
+    have hcons : (b :: bs).length = bs.length + 1 := rfl
+    have hj' : j + 1 + bs.length = n := by omega
+    have hS' : (S ++ [layMark zero one j, Cell.sy (d b)]).length = 2 * (j + 1) := by
+      simp only [List.length_append, List.length_cons, List.length_nil]; omega
+    rw [show (b :: bs).length * (2 * n + 2 * j + 7 + (b :: bs).length)
+        = (2 * n + 2 * j + 8)
+          + bs.length * (2 * n + 2 * (j + 1) + 7 + bs.length) by
+      simp only [List.length_cons]; ring]
+    rw [TM.run_add, layM_round n st0 zero one d S j b bs hj hS]
+    rw [show 2 * j + 4 = 2 * (j + 1) + 2 by ring]
+    rw [ih (j + 1) (S ++ [layMark zero one j, Cell.sy (d b)]) hj' hS']
+    simp [spreadFrom, List.append_assoc]
+
+/-- `n` 轮摊格：`3n²+7n` 步，把 `belt st0 [] xs d` 变成摊完的 `belt st0 (spread) [] d`。 -/
+lemma layM_rounds (n : ℕ) (st0 : Fin k) (zero one : Fin m) (d : Bool → Fin m)
+    (xs : List Bool) (hx : xs.length = n) :
+    (layM n st0 zero one d).run (n * (3 * n + 7))
+        (Tg Cell.blank (belt st0 [] xs d) 0 (LayQ.go 2 0 n)) =
+      Tg Cell.blank (belt st0 (spreadFrom zero one d 0 xs) [] d) 0
+        (LayQ.go (2 * n + 2) n n) := by
+  have h := layM_rounds_aux n st0 zero one d 0 [] xs (by simpa using hx) (by simp)
+  have hc : n * (3 * n + 7) = xs.length * (2 * n + 2 * 0 + 7 + xs.length) := by
+    rw [hx]; ring
+  rw [hc]
+  simpa using h
+
+/-! ## §8 收尾：`4n+5` 步回格 0 并停机 -/
+
+/-- 收尾：走到最右的 `sep`、`back` 回格 0、进 `done`。带子不变。 -/
+lemma layM_finish (n : ℕ) (st0 : Fin k) (zero one : Fin m) (d : Bool → Fin m)
+    (S : List (Cell k m)) (hS : S.length = 2 * n) :
+    (layM n st0 zero one d).run (4 * n + 5)
+        (Tg Cell.blank (belt st0 S [] d) 0 (LayQ.go (2 * n + 2) n n)) =
+      Tg Cell.blank (belt st0 S [] d) 0 LayQ.done := by
+  have hT : belt st0 S [] d = Cell.st st0 :: Cell.sep :: (S ++ [Cell.sep]) := by
+    simp [belt]
+  have hlen : (belt st0 S [] d).length = 3 + S.length := by
+    rw [hT]; simp only [List.length_cons, List.length_append, List.length_nil]; omega
+  have h1 : (layM n st0 zero one d).run (2 * n + 2)
+      (Tg Cell.blank (belt st0 S [] d) 0 (LayQ.go (2 * n + 2) n n)) =
+      Tg Cell.blank (belt st0 S [] d) (2 * n + 2) (LayQ.go 0 n n) := by
+    simpa using LM_go_run n st0 zero one d (2 * n + 2) n n (belt st0 S [] d) (p := 0)
+      (by rw [hlen]; omega)
+  have hcell : (belt st0 S [] d)[2 * n + 2]'(by rw [hlen]; omega) = Cell.sep := by
+    refine layCell_of_getD (belt st0 S [] d) (2 * n + 2) (by rw [hlen]; omega) Cell.sep ?_
+    rw [hT, layGetD_cons_cons, show 2 * n = S.length from by omega]
+    exact layGetD_append_self S Cell.sep Cell.blank []
+  have h2 : (layM n st0 zero one d).run 1
+      (Tg Cell.blank (belt st0 S [] d) (2 * n + 2) (LayQ.go 0 n n)) =
+      Tg Cell.blank (belt st0 S [] d) (2 * n + 2 - 1) (LayQ.back (2 * n + 1) LayQ.done) := by
+    rw [layRun_one]
+    exact LM_step_go0_sep n st0 zero one d n n (belt st0 S [] d) (by omega)
+      (by rw [hlen]; omega) hcell
+  have h3 : (layM n st0 zero one d).run ((2 * n + 1) + 1)
+      (Tg Cell.blank (belt st0 S [] d) (2 * n + 2 - 1) (LayQ.back (2 * n + 1) LayQ.done)) =
+      Tg Cell.blank (belt st0 S [] d) 0 LayQ.done := by
+    have h := LM_back_run n st0 zero one d (2 * n + 1) LayQ.done (belt st0 S [] d)
+      (p := 2 * n + 2 - 1) (by omega) (by rw [hlen]; omega)
+    have hpos : (2 * n + 2 - 1) - (2 * n + 1) = 0 := by omega
+    simpa [hpos] using h
+  rw [show 4 * n + 5 = (2 * n + 2) + (1 + ((2 * n + 1) + 1)) by omega]
+  rw [TM.run_add, h1, TM.run_add, h2, h3]
+
+/-- 终态转写：`Tg` 的脊式 ↔ `Cfg` 的四元组。 -/
+lemma layM_tg_done (n : ℕ) (st0 : Fin k) (zero one : Fin m) (d : Bool → Fin m)
+    (b : Bool) (bs : List Bool) :
+    Tg (Cell.blank : Cell k m) (belt st0 (spreadFrom zero one d 0 (b :: bs)) [] d) 0
+        (LayQ.done : LayQ k m) =
+      ⟨LayQ.done, [], Cell.st st0, layoutWord zero one d (b :: bs)⟩ := by
+  have hsp : spreadFrom (k := k) zero one d 0 (b :: bs)
+      = (Cell.sy (k := k) one :: Cell.sy (k := k) (d b) ::
+          bs.flatMap (fun b' => [Cell.sy (k := k) zero, Cell.sy (k := k) (d b')])) :=
+    spreadFrom_zero_eq zero one d b bs
+  have hbelt : belt st0 (spreadFrom zero one d 0 (b :: bs)) [] d
+      = Cell.st st0 :: layoutWord zero one d (b :: bs) := by
+    rw [hsp]
+    simp [belt, layoutWord, List.append_assoc]
+  rw [hbelt]
+  rfl
+
+/-! ## §9 步数拆分与主定理 -/
+
+/-- 五个相位相加逐字等于 `laySteps`。 -/
+theorem laySteps_split (n : ℕ) :
+    laySteps n = ((n - 8) * (n - 9) + 2) + (4 * n + 4) + (2 * n + 5)
+      + n * (3 * n + 7) + (4 * n + 5) := by
+  by_cases h8 : n ≤ 8
+  · have h1 : n - 8 = 0 := by omega
+    have h2 : n - 9 = 0 := by omega
+    unfold laySteps; rw [h1, h2]; ring
+  · obtain ⟨m, rfl⟩ : ∃ m, n = m + 9 := ⟨n - 9, by omega⟩
+    have h1 : m + 9 - 8 = m + 1 := by omega
+    have h2 : m + 9 - 9 = m := by omega
+    unfold laySteps; rw [h1, h2]; ring
+
+variable (st0 : Fin k) (zero one : Fin m) (d : Bool → Fin m)
+
+/-- **`layM` 的全称 `run` 等式**：`laySteps n` 步后停机，带子恰是 `st q₀ :: layoutWord`。 -/
+theorem layM_run (n : ℕ) (hn : 2 ≤ n) (x : List Bool) (hx : x.length = n) :
+    (layM n st0 zero one d).run (laySteps n) ((layM n st0 zero one d).init x)
+      = ⟨LayQ.done, [], Cell.st st0, layoutWord zero one d x⟩ := by
+  obtain ⟨b, bs, rfl⟩ : ∃ b bs, x = b :: bs := by
+    cases x with
+    | nil => simp at hx; omega
+    | cons b bs => exact ⟨b, bs, rfl⟩
+  rw [layM_init_eq n st0 zero one d b bs]
+  have hp : ((n - 8) * (n - 9) + 2) = ((n - 8) * (n - 9) + 1) + 1 := by ring
+  rw [laySteps_split]
+  rw [show ((n - 8) * (n - 9) + 2) + (4 * n + 4) + (2 * n + 5) + n * (3 * n + 7) + (4 * n + 5)
+      = ((n - 8) * (n - 9) + 2)
+        + ((4 * n + 4) + ((2 * n + 5) + (n * (3 * n + 7) + (4 * n + 5)))) by ring]
+  rw [TM.run_add, TM.run_add, TM.run_add, TM.run_add]
+  rw [hp, layM_pad n st0 zero one d (b :: bs) (by simp)]
+  rw [layM_install n hn st0 zero one d b bs hx]
+  rw [layM_sep n hn st0 zero one d b bs hx]
+  rw [layM_rounds n st0 zero one d (b :: bs) hx]
+  rw [layM_finish n st0 zero one d (spreadFrom zero one d 0 (b :: bs))
+    (by rw [spreadFrom_length]; omega)]
+  exact layM_tg_done n st0 zero one d b bs
+
+end PvsNP
