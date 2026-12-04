@@ -48,7 +48,19 @@ The audit procedure is described in Section 6 and Appendix A. It is deliberately
 
 ## 3. Five Interface Assumptions That Fail
 
-Each subsection states an assumption as the route uses it, gives the counterexample, explains why the failure matters downstream, and describes the repair.
+Each subsection states an assumption as the route uses it, gives the counterexample, explains why the failure matters downstream, and describes the repair. Table 1 summarises the five.
+
+**Table 1.** The five interface assumptions, their counterexamples, and whether the repair preserves the route.
+
+| # | Assumption as used | Counterexample | Repair | Route survives? |
+|---|---|---|---|---|
+| 1 | Configuration encodings are decodable | No decoder exists for any encoding of that format | Replace the format with a length-prefixed one | No; the route needs the old format |
+| 2 | Truth-table lookup works for all input lengths | Fails already at n = 1 | Add the missing base case | Yes, locally |
+| 3 | A syntactic width lemma gives the width bound | Three-step counterexample | Use the pigeonhole structure directly | Yes, but the bound is constant |
+| 4 | A cost field makes a refutation interface complex | Constant-zero cost satisfies the bound, so the hardening is vacuous | Attach operational semantics | No; the interface must be rebuilt |
+| 5 | Guess-and-solve excludes trivial classes | A degenerate class satisfies it | Instantiate on a concrete machine | Yes, if the instance is checked |
+
+Two of the five, entries 1 and 4, cannot be repaired without changing the shape of the argument. The other three are local repairs, and in two of those the repaired statement is weaker than what the route needs.
 
 ### 3.1 The configuration encoding has no decoder
 
@@ -162,13 +174,13 @@ Sixth, several ingredients of the Williams route remain assumptions: the easy-wi
 
 Seventh, some files exceed the development's size target, and one file is skipped in the audit because it exhausts memory. These engineering limits are recorded in the repository rather than hidden.
 
-## 7.5 Open Problems
+## 8. Open Problems
 
 1. `StepSimulatorExists` is open: the single 42-state, 2-symbol machine that reads the simulated machine's δ table by two-level addressing is stated as a `Prop`, and neither it nor its negation has been proved here.
 2. The n-1 lower bound for general fan-in 2 monotone DAGs is not machine-checked; the AND_n bound in Section 5 is proved for the layered, tree-shaped syntax only.
 3. Whether the depth blindness of the counting argument means that no counting-type argument can reach polynomial size is not settled here; the development proves the blindness and stops at that point.
 
-## 8. Related Work
+## 9. Related Work
 
 The counting argument is the pigeonhole argument for circuit size and goes back to Shannon [Sh49]; we use it in that form and claim no novelty. The width-size trade-off for resolution is due to Ben-Sasson and Wigderson [BW01], and the exponential lower bound for the pigeonhole formula is due to Haken [Ha85].
 
@@ -180,7 +192,7 @@ Formalization of barrier results is an active area, and work by other authors on
 
 The contribution is the audit of a route rather than the formalization of a single theorem. The closest analogue is the common practice in verified mathematics of stating assumptions as explicit structures and testing whether they have nondegenerate instances; this paper applies that practice to a complexity-theoretic route.
 
-## 9. Conclusion
+## 10. Conclusion
 
 The Williams route is a long composition, and a formalization of it is a map of the composition rather than a proof of its conclusion. The map is useful even when the conclusion is not reached, because it shows which edges are load-bearing. Here five such edges turned out to be false: the configuration encoding cannot be decoded, the truth-table lookup fails at n = 1, the uniform width lemma has a three-step counterexample, the refutation-cost hardening is vacuous, and the guess-and-solve interface admits a degenerate class. Each failure is small, machine-checked, and repairable, and each repair changes the shape of the argument.
 
