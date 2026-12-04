@@ -169,9 +169,9 @@
 
 说明：桥接不能只靠 `NatWidth2`，必须叠加 `Alt`（严格交替）；否则 `normA` 会把原生 ≤2 扇入摊平成 >2 宽字面门。`hw` 与 `NatWidth2` 两族互不包含（`tree4` / `wideRoot` 各自给反例）。**「`NatWidth2 ⇒ hw`」这条简化桥已证否**（`tree4_norm_fails`）；可用桥只有 `coverage_bridge`（需 `CoveredNat = 深度 ≤3 ∧ NatWidth2 ∧ Alt ∧ 逐点算 PARITY`）。
 
-## 十四、宽度 >2：容量与计数退化（n=4、n=5、n=6 已机检；n=7 仅数值）
+## 十四、宽度 >2：容量与计数退化（n=4、n=5、n=6 已机检；n=7 区间 $[24,27]$ 两端均已机检）
 
-宽 3 的单个 term 是 clause 宽 ≤3 的合取（3-CNF），解集只含奇重量点。相关机检结论（`PvsNP/Width3Capacity.lean`、`PvsNP/Width3Capacity5.lean`、`PvsNP/Width3Capacity5Upper.lean`、`PvsNP/Width3Capacity5Moments.lean`、`PvsNP/Width3Capacity5Eq.lean`、`PvsNP/Width3Capacity6.lean`、`PvsNP/Width3Capacity6Witness.lean`）：
+宽 3 的单个 term 是 clause 宽 ≤3 的合取（3-CNF），解集只含奇重量点。相关机检结论（`PvsNP/Width3Capacity.lean`、`PvsNP/Width3Capacity5.lean`、`PvsNP/Width3Capacity5Upper.lean`、`PvsNP/Width3Capacity5Moments.lean`、`PvsNP/Width3Capacity5Eq.lean`、`PvsNP/Width3Capacity6.lean`、`PvsNP/Width3Capacity6Witness.lean`、`PvsNP/Width3Capacity7.lean`、`PvsNP/Width3Capacity7Witness.lean`）：
 
 | 定理 | 状态与单位 |
 |---|---|
@@ -181,14 +181,14 @@
 
 要点：宽 3 的计数下界退化成 `项数 ≥ 2`（因为 8 / 6 < 2），即使容量定理完美也无信息。**若要指数下界必须换方法**（直接对「m 个 3-CNF 之并覆盖奇点类」做结构或秩论证），不能靠加宽参数把宽 2 的计数引擎自然延续。
 
-容量数值表（n=4、n=5、n=6 已入 Lean 机检；n=7 **仅数值，未机检**，来源 `paper/WIDTH_ASSESSMENT.md`，不得引用为定理）：
+容量数值表（n=4、n=5、n=6 已入 Lean 机检；n=7 区间 $[24,27]$ 两端均已机检：上界 27 = `maxCapacity3_7_le`，下界 24 = `maxCapacity3_7_ge`）：
 
 | n | 宽 ≤2（已机检路线） | 宽 ≤3 |
 |---|---|---|
 | 4 | 4 | **6**（已机检 `maxCapacity3_4_eq`） |
 | 5 | 4 | **8**（已机检 `maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`） |
 | 6 | 8 | **16**（已机检 `maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`；= 奇点总数一半 = `2^(n-2)`） |
-| 7 | 8 | 落在 $[25,27]$（仅数值，未机检；上界 27 鸽笼、下界 25 Python『$\le 24$ 不可行』） |
+| 7 | 8 | 落在 $[24,27]$（**两端均已机检**：下界 24 = `maxCapacity3_7_ge`，上界 27 = `maxCapacity3_7_le`；24 与 27 之间尚未收口） |
 
 ### 十四·补、n=5 宽 3 容量 = 8（已机检）
 
@@ -230,6 +230,31 @@
 
 说明：这三条服务于 MOD₃ 代数化路线（F₃ 上多项式表示的门计数），不直接产出电路下界。`degree_comp_two` 同时证否了一条诱人的捷径：`band(band x y, band x y)` 的次数是 4（`(xy)²`），所以「每门都是二次多项式 ⇒ 深度 2 的电路次数 ≤ 2」不成立；门的次数按层数相乘，不能把「门二次」当成「深度二次」。
 
+### 十四·补四、n=7 宽 3 容量区间 $[24,27]$（两端已机检）
+
+| 定理 | 文件 | 状态与单位 |
+|---|---|---|
+| `OddSet7_card` | PvsNP/Width3Capacity7.lean:40 | 已证（`OddSet7.card = 64`；128 点中奇重量恰一半，`decide`） |
+| `mem_Subcubes7` | PvsNP/Width3Capacity7.lean:71 | 已证（`S ∈ Subcubes7 ↔ S ⊆ range 7 ∧ S.card ≤ 3`；codim ≤3 子立方判据） |
+| `nb_le_of_definable` | PvsNP/Width3Capacity7.lean:83 | 已证（可定义 ⇒ 每个偶点 `nb ≤ 3`；与 n 无关的结构引理） |
+| `sum_nb7` | PvsNP/Width3Capacity7.lean:140 | 已证（一阶矩 `∑_{偶点} nb(A,u) = 7·|A|`；翻位双射，ℤ 版） |
+| `cap7_le` | PvsNP/Width3Capacity7.lean:156 | 已证（`A ⊆ OddSet7` 且 3-CNF 可定义 ⇒ `|A| ≤ 27`；`7·|A| ≤ 3·64 = 192`，纯鸽笼） |
+| `definable_of_term` | PvsNP/Width3Capacity7.lean:189 | 已证（宽 ≤3 term 的模型集 3-CNF 可定义，桥到 `cap7_le`） |
+| `maxCapacity3_7_le` | PvsNP/Width3Capacity7.lean:215 | 已证（宽 ≤3 term、变量 <7、模型全奇重量 ⇒ 至多 **27** 个模型；点计数（容量）。`#print axioms` 只见 `propext, Classical.choice, Quot.sound`） |
+| `degenerate_n7` | PvsNP/Width3Capacity7.lean:222 | 已证（`OddSet7.card = 64`、`192/7 = 27`；计数下界退化为 64/27 < 3 项） |
+| `witness_models7` | PvsNP/Width3Capacity7Witness.lean:36 | 已证（12 条宽 3 clause 的模型集 `decide` 恰为 24 点 `{1,2,13,14,21,22,25,26,35,47,55,59,64,76,84,88,97,98,109,110,117,118,121,122}`） |
+| `witness_odd7` | PvsNP/Width3Capacity7Witness.lean:42 | 已证（这 24 点全为奇重量；`decide`） |
+| `maxCapacity3_7_ge` | PvsNP/Width3Capacity7Witness.lean:48 | 已证（存在宽 ≤3 term，恰 24 个模型且全奇重量 ⇒ 容量 **≥ 24**；点计数（容量）。`#print axioms` 只见 `propext, Classical.choice, Quot.sound`） |
+| `maxCapacity3_7_bounds` | PvsNP/Width3Capacity7Witness.lean:60 | 已证（打包 $24 \le$ 容量 $\le 27$：上界取 `maxCapacity3_7_le`，下界取显式 witness） |
+
+一般公式：每个偶点 `nb ≤ 3`、偶点共 $2^{n-1}$ 个，一阶矩 $∑ nb = n|A|$ 给
+
+$$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
+
+代真值：n=4 给 $24/4 = 6$（`maxCapacity3_4_eq` 为 6，紧）；n=6 给 $96/6 = 16$（`maxCapacity3_6_eq` 为 16，紧）；n=7 给 $192/7 = 27.43$，故上界 27（`maxCapacity3_7_le`）。**n=5 时公式给 $48/5 \to 9$，而真值 8（`maxCapacity3_5_eq`），松 1**：鸽笼在 n=5 不够紧，正是 `PvsNP/Width3Capacity5Moments.lean` 的二阶矩加 Cauchy–Schwarz 才能收紧到 8 的位置。n=7 是否也松 1 未知。
+
+区间读法：下界 **24** 来自显式机检见证 `maxCapacity3_7_ge`（12 条宽 3 clause，模型集经 `decide` 验为 24 点）；上界 **27** 是机检定理 `maxCapacity3_7_le`。区间 $[24,27]$ 宽度 3，未闭合。旧记的「Python 分支限界：$\le 24$ 不可行」**已被 `maxCapacity3_7_ge` 证伪**（该纪录无源，不采信）。
+
 ## 今天没拿到的东西
 
 1. 一般 n 的无条件深度 3 下界（Lean 层面）：已拿到。`depth3_lower_sharp_pos` 对 DNF 形一般 n≥1 无条件（`1 ≤ n`；n=0 的反例见三·补）；
@@ -246,5 +271,7 @@
   CNF 形一般 n 也已机检（`cnf3_lower_uncond`，见「今天没拿到的东西」第 1 条），不再列为纸面。
 - n=3、n=4、n=5、n=6 的具体数只说明这些 n，不是一般结论。
 - 「条件性」一律指：结论依赖一个未证假设，假设已在对应文件里具名。
-- 宽度 >2 的 n=7 容量数值（$[25,27]$）**仅数值，未机检**：上界 27 由鸽笼，下界 25 来自 `paper/WIDTH_ASSESSMENT.md` 的 Python 分支限界（记录『$\le 24$ 不可行』；旧记的 40 与鸽笼上界 27 矛盾，不采信），不在本台账的机检范围内；n=4 的 6（`maxCapacity3_4_eq`）、n=5 的 8（`maxCapacity3_5_eq`）与 n=6 的 16（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`）才是 Lean 定理。
+- 宽度 >2 的 n=7 容量区间（$[24,27]$）**两端均已机检**：下界 24 是 Lean 定理 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，12 条宽 3 clause 的显式见证，`witness_models7` 的 `decide` 表），上界 27 是 Lean 定理 `maxCapacity3_7_le`（`PvsNP/Width3Capacity7.lean:215`，鸽笼 `7|A| ≤ 3·64 = 192`），打包为 `maxCapacity3_7_bounds`；两条的 `#print axioms` 均只见 `propext, Classical.choice, Quot.sound`。n=4 的 6（`maxCapacity3_4_eq`）、n=5 的 8（`maxCapacity3_5_eq`）、n=6 的 16（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`）则是完整等式。
+- **已作废的旧说法**：`paper/WIDTH_ASSESSMENT.md` 的「Python 分支限界：$\le 24$ 不可行」无源且已被 `maxCapacity3_7_ge` 证伪，一律不再引用；n=7 的下界 24 是机检见证，不是 Python 数值。
+- 诚实提示（commit 消息不一致）：`Width3Capacity7.lean` 的 commit `207fcf9` 消息与 `maxCapacity3_7_le` 的 docstring 写的是 `[24,27]`，当时下界 24 被当作 Python 数值；现在区间串一致但下界 24 的根据已换成机检的 `maxCapacity3_7_ge`，**以本台账为准**（两个 `Width3Capacity7*` 模块均已入 `verify_all.sh`）。
 - 子立方体结构（`carrier_card` / `subcube_parity_half` / `odd_cover_bound` / `accOdd_eq_half_of_carrier`）是点计数引理，服务但不等于规模下界；`accOdd_card_le` 只给出 `sizeC ≥ 2`，不给出指数下界。
