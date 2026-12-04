@@ -82,9 +82,13 @@ We record the downgrade for two reasons. Quietly renaming the section would misr
 
 The development does not prove that pseudorandom function families exist. `PRFExists` is assumed, parameterized by circuit size and advantage, and the claim is only that the rest of the barrier follows from it.
 
-There is no separation, no lower bound, and no statement about P versus NP. The asymptotic theorem of Razborov and Rudich is not formalized in full generality: `Large` is exact counting at one layer, and pseudorandomness is stated for non-uniform circuits rather than all efficient adversaries. The Lean statement is a skeleton, not the textbook theorem.
+There is no separation, no lower bound, and no statement about P versus NP. The sparsity predicate formalized here is only a size proxy; it does not express computability, and it is not a complexity-class statement. The asymptotic theorem of Razborov and Rudich is not formalized in full generality: `Large` is exact counting at one layer, and pseudorandomness is stated for non-uniform circuits rather than all efficient adversaries. The Lean statement is a skeleton, not the textbook theorem.
 
-The hypothesis is caliber C, which degenerates without a sparsity condition. `versionC_univ` shows that with G the whole function space the advantage is identically zero, so C holds trivially for any nonnegative δ even though A is false at n = 2, s = 1, δ = 1/4. The skeleton's force depends on `OutsideFamily` holding at the same time and on G being a genuine small family. We do not claim that a sparse version of C has been formalized.
+The hypothesis is caliber C, which degenerates without a sparsity condition. `versionC_univ` shows that with G the whole function space the advantage is identically zero, so C holds trivially for any nonnegative δ even though A is false at n = 2, s = 1, δ = 1/4. The skeleton's force depends on `OutsideFamily` holding at the same time and on G being a genuine small family.
+
+A sparsity condition is now formalized, but as a size proxy rather than a complexity class. `Sparse G` requires `card (G n) ≤ 2^n` at every layer: at most exponentially many functions, not polynomially many, and it constrains neither computability nor uniformity. This is weaker than true polynomial-time sparsity, and the paper does not claim otherwise. `PRFExistsSparse` conjoins `Sparse G` with the layerwise `VersionC`, and `barrier_sparse` proves the skeleton still goes through, since `PRFExistsSparse` implies `PRFExists`. So the barrier does not depend on the degenerate full-space family. That route is blocked at the definition: the full function space is not sparse, because at n = 1 it has 4 functions while `Sparse` allows only `2^1 = 2` (`sparse_exists_fails_fullset`).
+
+The threshold δ = 1/2 is exact, not a free parameter. `sparse_nonvacuous` exhibits the singleton family `{constFalse n}` at s = 1 and δ = 1/2; `sparse_singleton_needs_half` shows that every δ below 1/2 fails for the same family, because the variable circuit has advantage exactly 1/2 (`prfAdvAt_var`). For a singleton family at size one, one half is the precise boundary.
 
 The axiom footprint does not add strength. The files use only `propext`, `Classical.choice`, and `Quot.sound`, with no `sorry`, `admit`, or user axiom. That certifies the proofs, not the hypotheses: it says nothing about whether `PRFExists` is true, and by `prfExists_one` nothing about whether the predicate is nontrivial.
 
@@ -101,6 +105,7 @@ The development is written in Lean 4 [dM21] against Mathlib [Mathlib20]. The rel
 | `PvsNP/AdvantageBarrierCircuit.lean` | 187 | `DecidedByCircuitSize`, `PRFExists`, `barrier_minimal_gap`, `barrier_minimal_gap_nonvacuous`, `prfExists_one`, `not_prfExists_out0`, `no_free_lunch` |
 | `PvsNP/AdvantageBarrierEscapes.lean` | 302 | `small_escape`, `nonconstructive_escape`, `useless_escape`, `three_escapes`, `escape_is_a_disjunction`, `which_escape_is_real` |
 | `PvsNP/PRFStrength.lean` | 308 | `VersionA`, `VersionB`, `VersionC`, `versionB_iff_versionA`, `versionB_to_versionC`, `versionC_univ`, `prf_strength_table`, `PRFExists_iff_forall_versionC` |
+| `PvsNP/PRFSparse.lean` | 163 | `Sparse`, `PRFExistsSparse`, `sparse_nonvacuous`, `sparse_singleton_needs_half`, `sparse_exists_fails_fullset`, `barrier_sparse`, `gap_after_sparse` |
 
 Each file reports zero `sorry`, zero `admit`, and the standard three axioms. The proof effort is dominated by the finite enumeration in `not_decidedByCircuitSize_one_xor`, which inspects the six size-one circuits. No `native_decide` is used.
 
