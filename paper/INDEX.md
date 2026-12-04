@@ -1,10 +1,11 @@
-# paper 目录：p1 到 p8
+# paper 目录：p1 到 p9
 
-本目录共 8 篇，只登记 Lean 里机检过的结论。状态标签只用三种：
+本目录共 9 篇，只登记 Lean 里机检过的结论。状态标签只用四种：
 
 - **已机检**：正文主定理全部在 Lean 中编译通过，公理只有 `propext`、`Classical.choice`、`Quot.sound`。
 - **部分条件**：主定理依赖一个具名未证假设，其余部分均已机检，假设在文件里可 `grep` 到。
 - **评估文档**：以审计、评估、负结果为主，不主张新定理。
+- **投稿候选**：内容已成形、可对外投递，但尚未经历同行评审，且正文明确标出未覆盖的边界（如 p9 的宽 >2、非交替门型）。
 
 | 编号 | 文件 | 标题 | 一句话定位 | 状态 | 归类 |
 |---|---|---|---|---|---|
@@ -16,6 +17,7 @@
 | p6 | `p6_depth2_complete.md` | Depth Two, Both Halves | 深度 2 全部门形状的 PARITY 下界 `2^(n-1)`，两半都证 | 已机检 | 已知结果重做加新 artifact（反例、双证明、n=3 锐值） |
 | p7 | `p7_depth3.md` | Depth Three, Width Two | 深度 3 宽 2 的构造与精确项数 `2^(⌈n/2⌉-1)` | 已机检（DNF 半边一般 n；CNF 半边一般 n 为纸面对偶，n=4 机检） | 新的 artifact（精确计数） |
 | p8 | `p8_barrier_skeleton.md` | A Machine-Checked Skeleton of the Natural Proofs Barrier | 自然证明屏障的逻辑骨架，唯一未证假设 `PRFExists` | 部分条件（`PRFExists`） | 新的 artifact（含错路记录） |
+| p9 | `p9_two_rungs.md` | Two Rungs of a Ladder: Machine-Checked PARITY Lower Bounds at Depth Two and Depth Three | 深度 2 与深度 3 两级 PARITY 下界的机检重做，加深度 3 的精确项数 | 投稿候选（深度 3 宽 3 / 非交替门型未覆盖） | 已知结果重做加新 artifact（深度 3 精确计数） |
 
 ## 口径说明
 

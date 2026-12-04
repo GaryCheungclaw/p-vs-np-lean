@@ -249,6 +249,24 @@ lake env lean PvsNP/CoverageWitness.lean
 
 诚实条款：`parity3Gen` 属于 `Covered`（即 `widthOK (normA ·)` 那一类），但**不属于** `NatWidth2Bridge.CoveredNat`（`NatWidth2 ∧ Alt`）：`blk n ≥ 3`（n ≥ 6）时根 ∨ 的门扇入 = 奇重子集数 > 2，`#eval` 见证 n=6 为 4 项。两类不可互相包含（`tree4` / `wideRoot` 已各自给出反例）。
 
+### 5b.2 深度 3 结构 / 容量支撑模块（3 个，不在 verify_all.sh 的 30 条内）
+
+以下三个模块是 2026-12-04 后段产物（`SubcubeHalf` commit `310325e`，`NatWidth2Structural` / `Width3Capacity` 同批），**晚于「30 条清单」与 §5b 的冻结时点**，所以此前只散见于 `LADDER.md` 甚至未登记，`verify_all.sh` 的固定清单没有收录它们。它们均已单文件 `lake env lean` RC=0、0 sorry、无新公理，但**尚未进入一键脚本**（本次纪律禁止改 `.lean` 与跑 build，把脚本清单从 30 扩到 33 留待主控）。
+
+| 文件 | 命令 | 机检内容 |
+|---|---|---|
+| `PvsNP/NatWidth2Structural.lean` | `lake env lean PvsNP/NatWidth2Structural.lean` | `accOdd_card_le`（任意电路 `#接受奇点 ≤ sizeC·2^(n-2)`，只推出 `sizeC ≥ 2`）；`parity_size_ge_two`；`nat_width2_lower_upto4` |
+| `PvsNP/SubcubeHalf.lean` | `lake env lean PvsNP/SubcubeHalf.lean` | `carrier_card`、`subcube_parity_half`、`odd_cover_bound`、`accOdd_eq_half_of_carrier`（子立方体点数与奇偶各半的计数） |
+| `PvsNP/Width3Capacity.lean` | `lake env lean PvsNP/Width3Capacity.lean` | `maxCapacity3_4_eq`（n=4 宽 3 容量 = 6）、`majority_fails_width3`、`count_bound_degenerates`（计数退化到 `项数 ≥ 2`） |
+
+```bash
+lake env lean PvsNP/NatWidth2Structural.lean
+lake env lean PvsNP/SubcubeHalf.lean
+lake env lean PvsNP/Width3Capacity.lean
+```
+
+诚实条款：这三个模块**不含 n ≥ 5 的宽 3 容量定理**；`paper/WIDTH_ASSESSMENT.md` 里 n=5/6/7 的 8 / 16 / [24,40] 是 Python 数值，**仅数值，未机检**，不在本 artifact 的机检范围。
+
 ## 6. 今日新增模块
 
 2026-12-04 新增的 24 个模块中，22 个已列入上面的 p6 / p7 / p8 清单，2 个只登记在 LADDER。24 个模块为：
@@ -304,5 +322,7 @@ timeout 1200 bash verify_all.sh
 
 清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + LADDER 2 条 = 30 条。
 排除项不变：`PvsNP/ReadsWithinTheorem.lean`（单文件约 9.9GB 内存，见第 7 节），脚本头部注释已写明。
+
+补登（2026-12-04 收尾）：§5b.2 的三个支撑模块（`NatWidth2Structural`、`SubcubeHalf`、`Width3Capacity`）目前**不在上述 30 条内**；它们已单文件机检 RC=0，但需把 `verify_all.sh` 清单从 30 扩到 33 条才能纳入一键复现（本次未改脚本）。
 
 脚本行为：任一文件失败立即停止并打印前 3 条错误行与完整日志路径，末尾汇总 `N passed, M failed`，退出码非 0。可重复执行，不依赖清单顺序以外的任何状态。

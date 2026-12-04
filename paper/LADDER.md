@@ -14,6 +14,7 @@
 | `cnf_bound_sharp_n3` | PvsNP/CnfParity.lean | 已证（n=3，`minCnfSize3 = 12`，`by decide`） |
 | `dnf_sharp3_lower` | PvsNP/DnfSharp3.lean | 已证（n=3，任意 DNF 算 PARITY 需字面量 ≥ 12） |
 | `minDnfSize3_eq_12` | PvsNP/DnfSharp3.lean | 已证（n=3，`minDnfSize3 = 12`，`by decide`） |
+| `depth2_bound_false_at_zero` | PvsNP/Boundary.lean | 已证（n=0，深度 1 的空 `∨[]` 逐点等于 PARITY₀，故 `2^(0-1) ≤ sizeC` 为假 ⇒ 前提 `0 < n` 必要、不是保守；**单位：literals**） |
 
 边界：`2^(n-1)` 在 n=0 为假，`depth2_bound_false_at_zero`（PvsNP/Boundary.lean）给出 `.or []`：深度 1、规模 0、逐点等于 PARITY₀，
 故前提 `0 < n` 必要；n=1 由 `depth2_n1_sharp` 取等 `2^(1-1) = 1`。
@@ -111,6 +112,70 @@
 | `terms_ge_two` | PvsNP/TermCapacity.lean | 已证（n=4，项数 ≥ 2，配合构造是最优） |
 | `maxCapacity4_eq` | PvsNP/TermCapacity.lean | 已证（n=4 容量恰为 4） |
 
+## 十、p9 覆盖见证（`PvsNP/CoverageWitness.lean`，已机检）
+
+| 定理/定义 | 状态与单位 |
+|---|---|
+| `dnfEnc4`（含 `_depth`/`_size`/`_hw`/`_parity`、`coverage_nonempty`） | 已证（n=4：深度 3、`widthOK (normA ·)` 真、逐点算 PARITY₄；`sizeC = 96`；**单位：literals**；`#eval` 见证 `(true,3,96)`） |
+| `canonDnf4`（含 `_depth`/`_size`/`_parity`/`_hw`） | 已证（n=4 反例：深度 2、逐点算 PARITY、`¬ widthOK`；`sizeC = 32`；**单位：literals**；`#eval` 见证 `(false,2,32)`） |
+| `canonDnf4_and_true`（含同族四条） | 已证（n=4 反例：与恒真门 `∧[]` 合取后深度 3、仍 `¬ widthOK`；`sizeC = 32`；**单位：literals**；`#eval` 见证 `(false,3,32)`） |
+| `parity3Gen_covered` | 已证（一般 n：`dnfToC (parity3Gen n) ∈ Covered n`，clause 宽 1..2、门型严格交替；**单位：terms**，项数 `2^(blk n)/2`） |
+| `theorem_fires` | 已证（n=4：`2^(4-1-4/2) = 2 ≤ sizeC dnfEnc4 = 96`，主定理在该成员上真的发射；**单位：literals**） |
+
+## 十一、深度 3 CNF 半边与全门形状（已机检，一般 n ≥ 2）
+
+| 定理 | 文件 | 状态与单位 |
+|---|---|---|
+| `cnf3_lower_uncond` | PvsNP/Depth3LowerCNF.lean | 已证（`2 ≤ n`，任意宽 ≤2 CNF3 逐点算 PARITY ⇒ `2^(n-1-⌊n/2⌋) ≤ C.length`；**单位：clauses**） |
+| `tight_depth3` | PvsNP/Depth3LowerCNF.lean | 已证（`2 ≤ n`，构造 `parity3Gen n` 的项数恰为 `2^(n-1-⌊n/2⌋)`，与 DNF 下界同常数咬合；**单位：terms**） |
+| `depth3_all_gates_uncond` | PvsNP/Depth3AllGates.lean | 已证（`2 ≤ n`，深度 ≤3、`widthOK (normA c)`、逐点算 PARITY ⇒ `2^(n-1-⌊n/2⌋) ≤ sizeC c`；**单位：literals**） |
+
+说明：本组把 DNF 半边（`depth3_lower_sharp`）、CNF 半边（`cnf3_lower_uncond`）与全门形状（`depth3_all_gates_uncond`）统一到同一常数 `2^(n-1-⌊n/2⌋)`，前提均为 `2 ≤ n`。
+
+## 十二、覆盖 / 子立方体结构（已机检，一般 n）
+
+| 定理 | 文件 | 状态与单位 |
+|---|---|---|
+| `accOdd_card_le` | PvsNP/NatWidth2Structural.lean | 已证（`2 ≤ n`，任意 De Morgan 电路 `¬ TrueConst ⇒ #接受奇点 ≤ sizeC · 2^(n-2)`；常数在单文字处取等、无法整体改进，仅推出 `sizeC ≥ 2`（`parity_size_ge_two`），不推出指数下界；**单位：literals**） |
+| `carrier_card` | PvsNP/SubcubeHalf.lean | 已证（子立方体点数 `= 2^dim`；点计数，非规模单位） |
+| `subcube_parity_half` | PvsNP/SubcubeHalf.lean | 已证（`dim ≥ 1` ⇒ 奇点数 = 偶点数 = `2^(dim-1)`；点计数） |
+| `odd_cover_bound` | PvsNP/SubcubeHalf.lean | 已证（一族 `dim ≥ 1` 立方体覆盖全部奇点 ⇒ `#奇点 ≤ Σ 2^(dᵢ-1)`；点计数） |
+| `accOdd_eq_half_of_carrier` | PvsNP/SubcubeHalf.lean | 已证（电路接受集恰为某 `dim ≥ 1` 立方体 ⇒ `accOdd = 2^(dim-1)`；点计数） |
+
+说明：n=4 的 `x₀∧x₁` 项 accOdd = 2，旧估计 `sizeC · 2^(n-2) = 8`，紧 4 倍（`#eval` 交叉核对）。诚实：只覆盖「项 = ∧ of literals」这一子类；一般深度 3 DNF 形电路的接受集是若干立方体之并，缺一条「DNF 形电路 = 子立方体之并」的语法桥（本批未形式化），故 n ≥ 5 的目标界未推进。
+
+## 十三、自然宽度桥（`PvsNP/NatWidth2Bridge.lean`，已机检，n ≥ 2）
+
+| 定理 | 状态与单位 |
+|---|---|
+| `coverage_bridge` | 已证（`2 ≤ n`，`CoveredNat n c`（深度 ≤3 ∧ `NatWidth2` ∧ `Alt` ∧ 逐点算 PARITY）⇒ `2^(n-1-⌊n/2⌋) ≤ sizeC c`；**单位：literals**） |
+| `alt_normA` | 已证（门型严格交替 ⇒ `normA c = c`；结构引理，无规模单位） |
+| `tree4_norm_fails` | 已证（反例：每门 ≤2 孩子，但 `¬ widthOK (normA tree4)`；结构，无规模单位） |
+| `nat_implies_hw_false` | 已证（`∃ c, NatWidth2 c ∧ ¬ widthOK (normA c)`，即 `NatWidth2` 不蕴含 `hw`；结构，无规模单位） |
+
+说明：桥接不能只靠 `NatWidth2`，必须叠加 `Alt`（严格交替）；否则 `normA` 会把原生 ≤2 扇入摊平成 >2 宽字面门。`hw` 与 `NatWidth2` 两族互不包含（`tree4` / `wideRoot` 各自给反例）。
+
+## 十四、宽度 >2：容量与计数退化（n=4 已机检；n ≥ 5 仅数值）
+
+宽 3 的单个 term 是 clause 宽 ≤3 的合取（3-CNF），解集只含奇重量点。相关机检结论（`PvsNP/Width3Capacity.lean`）：
+
+| 定理 | 状态与单位 |
+|---|---|
+| `maxCapacity3_4_eq` | 已证（n=4，宽 ≤3 且模型全为奇点的 term 最多装 6 个奇点，且有恰为 6 的显式构造；`#eval capMax = 6`；点计数（容量），非规模单位） |
+| `majority_fails_width3` | 已证（n=4 反例：`x0∨x1∨x2` 的三个满足点 1/2/4 逐坐标多数 = 0，而 0 不满足；故宽 2 赖以工作的多数封闭在宽 3 失效；结构反例，无规模单位） |
+| `count_bound_degenerates` | 已证（容量 6、奇点 8 ⇒ 覆盖下界只剩 `2 ≤ m`，即「计数路线在宽 3 无信息」；**单位：terms**） |
+
+要点：宽 3 的计数下界退化成 `项数 ≥ 2`（因为 8 / 6 < 2），即使容量定理完美也无信息。**若要指数下界必须换方法**（直接对「m 个 3-CNF 之并覆盖奇点类」做结构或秩论证），不能靠加宽参数把宽 2 的计数引擎自然延续。
+
+容量数值表（**仅数值，未机检**，只作评估，未进 Lean，不得引用为定理；来源 `paper/WIDTH_ASSESSMENT.md`）：
+
+| n | 宽 ≤2（已机检路线） | 宽 ≤3（**仅数值，未机检**） |
+|---|---|---|
+| 4 | 4 | **6**（已机检 `maxCapacity3_4_eq`） |
+| 5 | 4 | 8（仅数值，未机检） |
+| 6 | 8 | 16（仅数值，未机检；= 奇点总数一半 = `2^(n-2)`） |
+| 7 | 8 | 落在 [24, 40]（仅数值，未机检） |
+
 ## 今天没拿到的东西
 
 1. 一般 n 的无条件深度 3 下界（Lean 层面）：已拿到。`depth3_lower_sharp_pos` 对 DNF 形一般 n≥1 无条件（`1 ≤ n`；n=0 的反例见三·补）；
@@ -126,3 +191,5 @@
   仍属纸面的只有 CNF 形一般 n 的对偶归约（见「今天没拿到的东西」第 1 条），引用时必须如此标注。
 - n=3、n=4、n=6 的具体数只说明这些 n，不是一般结论。
 - 「条件性」一律指：结论依赖一个未证假设，假设已在对应文件里具名。
+- 宽度 >2 的 n=5、6、7 容量数值（8、16、[24,40]）**仅数值，未机检**：它们来自 `paper/WIDTH_ASSESSMENT.md` 的 Python 穷举 / 分支限界，不在本台账的机检范围内；n=4 的 6 才是 Lean 定理（`maxCapacity3_4_eq`）。
+- 子立方体结构（`carrier_card` / `subcube_parity_half` / `odd_cover_bound` / `accOdd_eq_half_of_carrier`）是点计数引理，服务但不等于规模下界；`accOdd_card_le` 只给出 `sizeC ≥ 2`，不给出指数下界。
