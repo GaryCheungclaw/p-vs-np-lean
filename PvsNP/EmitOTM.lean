@@ -1,4 +1,5 @@
 import PvsNP.PadTM
+import PvsNP.DupTM2
 
 /-!
 # pad 输出机（brick 8a）：把带子上的一元块写进查询缓冲
