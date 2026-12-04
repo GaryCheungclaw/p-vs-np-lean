@@ -38,7 +38,7 @@
  - [x] **M2c · Easy witness 的 IKW 陈述精确化**：`hEW'` 已归到 IKW，写成可检查的 Prop 并给非空真实例
  - [x] **P3 · A(π) 提取算法**：从短反驳提取赋值（有限语法上的可计算函数 + poly 界）
  - [x] **P4 · 有界宽度下界**：Ben-Sasson–Wigderson 的 size ≥ 2^width 的一个小实例
-- [ ] **E1d · 通用 DTIME 层级**（WIP：`archive/quarantine/TimeHierarchyGeneral_WIP_1304.lean` 已修完第一档）
+- [ ] **E1d · 通用 DTIME 层级**（16:24 一次尝试 19 分钟无产出，退回队列）（WIP：`archive/quarantine/TimeHierarchyGeneral_WIP_1304.lean` 已修完第一档）
 - [ ] **R7 · 单调测度 anti-concentration**：`μ(k,c) ≥ 1/C(n,k)` 那一类正下界
 
 ## 已完成（今日）
