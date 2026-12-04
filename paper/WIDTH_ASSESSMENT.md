@@ -1,6 +1,6 @@
-# 宽度 3 会怎样：容量评估（n=4 容量 6、n=5 容量 8，均已机检）
+# 宽度 3 会怎样：容量评估（n=4 容量 6、n=5 容量 8、n=6 容量 16，均已机检）
 
-结论：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）与 n=5 的宽 3 容量 $8$（`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`）都已在 Lean 里机检，两侧都是等式，收口步骤已完成机检。n=5 的上界由两级矩加两次 Cauchy–Schwarz 给出，矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 里逐条机检。据 Python 估计 n=6 的容量为 $16$（未机检），已达奇点总数一半，宽 2 的计数引擎失效。
+结论：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）与 n=5 的宽 3 容量 $8$（`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`）都已在 Lean 里机检，两侧都是等式，收口步骤已完成机检。n=5 的上界由两级矩加两次 Cauchy–Schwarz 给出，矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 里逐条机检。n=6 的宽 3 容量 $16$ 也已机检（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`），上界走纯鸽笼，见 3.6 节。这一值已达奇点总数一半，宽 2 的计数引擎失效。
 
 ## 1 宽 3 的容量
 
@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 4 | 4 | 6 | 机检，`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258` |
 | 5 | 4 | 8 | 机检，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`（下界 `maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界 `maxCapacity3_5_le`，`PvsNP/Width3Capacity5Eq.lean:147`） |
-| 6 | 8 | 16 | Python 完全分支限界，未机检 |
+| 6 | 8 | 16 | 机检，`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`（上界 `maxCapacity3_6_le`，`PvsNP/Width3Capacity6.lean:206`；下界 `maxCapacity3_6_ge`，`PvsNP/Width3Capacity6Witness.lean:35`） |
 | 7 | 8 | 落在 $[24,40]$ | Python，未机检 |
 
 宽 $\le 2$ 列等于 $2^{\lfloor n/2 \rfloor}$，与 `depth3_lower_sharp` 吻合，可作对照。
@@ -19,7 +19,7 @@ n=4 的数字：$16$ 个点里 $8$ 个奇点，容量 $6$；`maxCapacity3_4_eq` 
 
 n=5 的下界是显式的：$13$ 条宽 $3$ clause，模型恰为 $\{4,7,8,11,14,16,19,21\}$，$8$ 个点全为奇重量。见证由 `witness_models5` 与 `witness_odd5` 用 `decide` 验，再经 `maxCapacity3_5_ge`（`PvsNP/Width3Capacity5.lean:195`）打包。
 
-n=6 的极值构造：坐标分 $3+3$ 两块，取 $U=\{$第一块重量偶$\} \cup \{$第二块重量奇$\}$，$8$ 个 $\mathrm{codim}\,3$ 子立方盖住全部 $32$ 个偶点，只吃掉 $16$ 个奇点。该构造要求每块 $\le 3$ 坐标，$n \ge 7$ 不能照搬。
+n=6 的极值构造：坐标分 $3+3$ 两块，取 $U=\{$第一块重量偶$\} \cup \{$第二块重量奇$\}$，$8$ 个 $\mathrm{codim}\,3$ 子立方盖住全部 $32$ 个偶点，只吃掉 $16$ 个奇点。见证为 $8$ 条宽 $3$ clause，模型恰为 $\{8,11,13,14,16,19,21,22,32,35,37,38,56,59,61,62\}$（`witness_models6` 与 `witness_odd6`，`PvsNP/Width3Capacity6Witness.lean:24`、`:29`）。该构造要求每块 $\le 3$ 坐标，$n \ge 7$ 不能照搬。
 
 ## 2 多数封闭还能用吗
 
@@ -82,28 +82,49 @@ $M \ge 22$ 只是上界的一半。`capacity_le_eight`（`PvsNP/Width3Capacity5E
 
 这条路线只用 $16$ 个点的两级矩与一张 $16 \times 16$ 的 `decide` 小表，没有大枚举。直接枚举 $\binom{16}{9}=11440$ 个子集在本机 kernel 里跑 $145$ 秒仍未完成（本机实测，非机检结论），所以走矩路线不只是更短，也是唯一可行的路。推广到更大的 $n$ 时，同样的矩算要重做。
 
+### 3.6 n=6 为什么更简单：纯鸽笼，不需要矩
+
+n=6 的上界一步就够，不需要 n=5 那样的一阶矩加二阶矩，也不需要 Cauchy–Schwarz。核心只有一条：可定义（宽 $\le 3$）推出每个偶点的 $A$ 邻居数至多 $3$，即 `nb_le_of_definable`（`PvsNP/Width3Capacity6.lean:75`）。理由是判据本身：每个偶点 $e$ 都有一条 $\mathrm{codim} \le 3$ 的子立方含 $e$ 且不含 $A$；子立方最多锁死 $3$ 个坐标，$e$ 的 $6$ 个邻居 $e \oplus 2^i$ 里，凡坐标 $i$ 仍自由的都落在这块子立方里（因此不在 $A$），至多剩下 $3$ 个（$i$ 被锁死的那些）还能在 $A$。
+
+一侧求和是机检恒等式 `sum_nb6`（`PvsNP/Width3Capacity6.lean:132`）：
+
+$$\sum_{u \in \mathrm{Even}_6} nb(A,u) = 6\,|A|.$$
+
+另一侧用逐点界 $nb \le 3$，$\mathrm{Even}_6$ 有 $32$ 个点（`EvenSet6_card`，同文件 `:33`），合计至多 $3 \cdot 32 = 96$。于是
+
+$$6\,|A| \le 96 \quad\Longrightarrow\quad |A| \le 16.$$
+
+把这个算术写成反证就是 `cap6_le`（`PvsNP/Width3Capacity6.lean:148`）：若 $|A| \ge 17$，左边 $6 \cdot 17 = 102 > 96 = 3 \cdot 32$，与上界矛盾，故 $|A| \le 16$。再与 `maxCapacity3_6_ge` 的 $16$ 点见证合并即 `maxCapacity3_6_eq`：容量恰为 $16$，配 `degenerate_n6`（`PvsNP/Width3Capacity6.lean:216`）得 $32/16 = 2$。
+
+### 3.7 同一算术对 n=7 够不够
+
+把 $6$ 换成 $7$：$\mathrm{Even}_7$ 有 $2^{6} = 64$ 个点，逐点界仍是 $nb \le 3$，求和仍是 $\sum nb = 7|A|$，于是
+
+$$7\,|A| \le 3 \cdot 64 = 192 \quad\Longrightarrow\quad |A| \le 27.$$
+
+这条只给上界 $27$，定不出 n=7 的容量：$192$ 不被 $7$ 整除（$192/7 = 27$ 余 $3$），鸽笼在此不取等。松紧的分界是整除性：$n \mid 3 \cdot 2^{n-1}$ 时鸽笼恰取等，n=3（$12/3=4$）、n=4（$24/4=6$）、n=6（$96/6=16$）都成立；n=5（$48/5$ 非整，鸽笼只得 $\le 9$，要补二阶矩才压到 $8$）与 n=7（$192/7$ 非整，只得 $\le 27$）都不整除。所以 n=7 仍需别的办法。若 Python 记的区间 $[24,40]$ 指容量，则鸽笼的 $27$ 已把上端收得更紧；该 Python 数值未核实，本节不改它的标注，仍按未机检处理。
+
 ## 4 差空间全迷向那招能不能推广
 
 宽 2 的链条：clause 解集对 $3$ 元多数封闭，配合全为奇重量，得 $(a-e)\cdot(b-e)=0$，故差空间全迷向，维数 $\le n/2$。宽 3 的对应封闭性是 $4$ 元近一致（NU4）：若 $4$ 个解点在每个坐标上至少 $3$ 个取同值，则逐坐标取该值的点仍是解；这是鸽笼论证；`n=4,5` 对全部宽 $\le 3$ clause 用 Python 检查未发现违例（未机检，代码库里没有对应定理）。但 NU4 没有唯一中位点，写不出双线性恒等式：$n=4$ 最优 $A$ 的平移差集上，Python 探索发现存在点积为 $1$ 的点对（未机检），全迷向直接不成立。要推广需换高阶条件（$4$ 阶张量、四次型或 $\mathbb{F}_2$ 上 $2$-rank），我没有可证候选，记未核实。
 
 ## 5 值不值得做
 
-不建议按现有引擎做。计数下界是项数 $\ge 2^{n-1}/\text{容量}$；宽 3 在 n=6 的容量为 $16=2^{n-2}$（Python，未机检），代入只得 $\ge 2$ 项（$32/16=2$），等于没有信息，即使容量定理完美也无用。n=4 的退化表述已在 Lean 里：`count_bound_degenerates`（`PvsNP/Width3Capacity.lean:284`）证明 $m$ 个宽 $\le 3$ term 覆盖全部奇点只能推出 $2 \le m$；n=5 的同型结论是 `degenerate_n5_sharp`（`PvsNP/Width3Capacity5Eq.lean:167`）。反过来，容量从 $2^{n/2}$ 跳到 $2^{n-2}$ 本身就是断层：宽 2 的精确结果不能靠加宽参数自然延续。宽 3 若要指数下界得换方法（如直接对「$m$ 个 3-CNF 之并覆盖奇点类」做结构或秩论证）。
+不建议按现有引擎做。计数下界是项数 $\ge 2^{n-1}/\text{容量}$；宽 3 在 n=6 的容量为 $16=2^{n-2}$（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`），代入只得 $\ge 2$ 项（$32/16=2$），等于没有信息，即使容量定理完美也无用。n=4 的退化表述已在 Lean 里：`count_bound_degenerates`（`PvsNP/Width3Capacity.lean:284`）证明 $m$ 个宽 $\le 3$ term 覆盖全部奇点只能推出 $2 \le m$；n=5 的同型结论是 `degenerate_n5_sharp`（`PvsNP/Width3Capacity5Eq.lean:167`）。反过来，容量从 $2^{n/2}$ 跳到 $2^{n-2}$ 本身就是断层：宽 2 的精确结果不能靠加宽参数自然延续。宽 3 若要指数下界得换方法（如直接对「$m$ 个 3-CNF 之并覆盖奇点类」做结构或秩论证）。
 
 ## 6 仍未机检的部分
 
-- n=6 容量 $16$：Python 完全分支限界（代价 $15$ 不可行、$16$ 可行），未机检。
-- n=7 容量在 $[24,40]$：Python（代价 $\le 24$ 不可行、$40$ 有构造），未机检。
+- n=7 容量：Python 完全分支限界给出区间 $[24,40]$（代价 $\le 24$ 不可行、$40$ 有构造），未机检；鸽笼只给上界 $27$（见 3.7）。
 - $n \ge 8$：无数据。
 - NU4 封闭是否恰好刻画 3-CNF 可定义性：只做了单向的 Python 检查（未机检）。
 - 「代价 $\ge 2^{n-2}$」对一般 $n$ 是否成立：无证明。
 - 是否有已知文献处理「用 $\mathrm{codim} \le k$ 子立方覆盖一个奇偶类的最小代价」：未查。
 
-n=4 的 $6$ 与 n=5 的 $8$ 不在本清单里：前者是 `maxCapacity3_4_eq`（`PvsNP/Width3Capacity.lean:258`），后者是 `maxCapacity3_5_eq`（`PvsNP/Width3Capacity5Eq.lean:157`），均已机检。
+n=4 的 $6$、n=5 的 $8$ 与 n=6 的 $16$ 不在本清单里：分别是 `maxCapacity3_4_eq`（`PvsNP/Width3Capacity.lean:258`）、`maxCapacity3_5_eq`（`PvsNP/Width3Capacity5Eq.lean:157`）与 `maxCapacity3_6_eq`（`PvsNP/Width3Capacity6Witness.lean:46`），均已机检。
 
 ## 7 如果做，第一步是什么
 
-1. 先把 n=7 容量卡死：在 $24$ 到 $40$ 间二分，每步用完全分支限界判可行性；n=8 先加对称约化（偶重量平移与坐标置换），否则跑不动。
+1. 先把 n=7 容量卡死：以鸽笼上界 $27$（见 3.7）与 Python 下界 $24$ 为初始区间，再用完全分支限界逐步收紧；n=8 先加对称约化（偶重量平移与坐标置换），否则跑不动。
 2. 同时试证 代价 $\ge 2^{n-2}$，等价于 容量 $\le$ 奇点总数一半。n=4 是例外（$6>4$），故至少要 $n \ge 5$。
 3. 纸面定理没拿到前不写 Lean。
 
