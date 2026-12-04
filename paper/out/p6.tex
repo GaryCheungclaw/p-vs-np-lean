@@ -1,0 +1,404 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\PassOptionsToPackage{dvipsnames,svgnames,x11names}{xcolor}
+\documentclass[
+  11pt,
+]{article}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+  \setmainfont[]{Arial Unicode MS}
+  \setmonofont[]{Menlo}
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{longtable,booktabs,array}
+\usepackage{caption}
+\captionsetup[table]{skip=6pt}
+\newcounter{none} % for unnumbered tables
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+% fallback for those not using the hyperref driver hyperxmp:
+\makeatletter
+\@ifundefined{xmpquote}{\newcommand{\xmpquote}[1]{#1}}{}
+\makeatother
+\hypersetup{
+  colorlinks=true,
+  linkcolor={Maroon},
+  filecolor={Maroon},
+  citecolor={Blue},
+  urlcolor={Blue},
+  pdfcreator={LaTeX via pandoc}}
+
+\author{}
+\date{}
+
+\begin{document}
+
+\section{Depth Two, Both Halves: A Machine-Checked PARITY Lower Bound
+for All Gate
+Shapes}\label{depth-two-both-halves-a-machine-checked-parity-lower-bound-for-all-gate-shapes}
+
+\subsection{Abstract}\label{abstract}
+
+We describe a machine-checked proof, in Lean 4, that every De Morgan
+circuit of depth at most two that computes PARITY on all n inputs has at
+least 2\^{}(n-1) literals, for every n \textgreater{} 0 and every gate
+shape at that depth. The development covers both halves: disjunction at
+the root and conjunction at the root, the second proved both directly
+and by De Morgan reduction to the former. At n = 3 both minimum values
+are checked theorems with value 12, n times the bound stated here; the
+gap is stated. This is a verification result about a known bound. It is
+not a separation result and not new mathematics.
+
+\subsection{1. Introduction}\label{introduction}
+
+Circuit lower bounds are hard to audit. A typical proof is a page of
+estimates with a restriction step, a case analysis over gate types, and
+a final calculation; each can hide a gap. Formal verification offers
+different assurance: the statement is a type, the proof is a term, and a
+kernel checks every step. This note reports one such checked statement,
+deliberately small.
+
+The subject is PARITY, true exactly when an odd number of input bits are
+true. The model is a De Morgan circuit with unbounded fan-in, depth at
+most two, literals counted individually. The claim is that no such
+circuit computes PARITY with fewer than 2\^{}(n-1) literals, for every n
+\textgreater{} 0. This is a classical counting bound, and the paper
+claims no new mathematics. What is new is the artifact: a Lean 4
+development proving the statement for general n and every gate shape at
+that depth, with no axioms beyond the three Lean and Mathlib use by
+default.
+
+Three reasons. The statement boundary is exact: quantification is over
+the inductive circuit type, not a compiler's normal form, so there is no
+gap between the object proved about and the object a complexity theorist
+means. The proof has two halves that are often conflated, and the
+development contains a counterexample showing that depth two is not the
+same as being DNF shaped, so the second half is not optional. And the
+counting skeleton recurs in stronger restriction arguments, so checking
+it once at small scale makes it reusable.
+
+The paper is a companion to a shorter note covering only the disjunctive
+half. Here both halves are present, the sharpness numbers are stated
+with their gap, and three weaker routes are recorded with the factor by
+which they lose.
+
+\subsection{2. The theorem}\label{the-theorem}
+
+Syntax. \texttt{Circuit\ n} has three constructors: \texttt{lit\ i\ b}
+for a literal, \texttt{and\ cs} for a conjunction of a list of circuits,
+and \texttt{or\ cs} for a disjunction. Depth is defined so that a
+literal has depth 0 and a gate adds one to the maximum depth of its
+children. Size counts literals: the size of a literal is 1, and a gate
+sums the sizes of its children.
+
+Parity. \texttt{parityFn\ n\ x} is the Boolean parity of the input,
+defined arithmetically through a sum in ZMod 2, so that the value is
+true exactly when the number of true coordinates is odd.
+
+Theorem (\texttt{CnfParity.no\_small\_depth2\_full}):
+
+\begin{verbatim}
+theorem no_small_depth2_full {n : ℕ} (hn : 0 < n) (C : Circuit n)
+    (hd : depthC C ≤ 2) (hev : evalC C = parityFn n) : 2 ^ (n - 1) ≤ sizeC C
+\end{verbatim}
+
+Read: for every positive n, every circuit of depth at most two that
+agrees with parity on every input has at least 2\^{}(n-1) literals. The
+hypothesis is function equality, so the circuit must be correct on all
+2\^{}n inputs, including those it rejects. There is no normal-form
+promise, no fixed gate alphabet, and no fan-in restriction. The bound
+counts literal occurrences, not gates.
+
+The statement was a \texttt{def\ :\ Prop} named \texttt{NoSmallDepth2}
+in Target.lean, left unproved. CnfParity.lean closes it:
+\texttt{NoSmallDepth2\_holds} has that type, so the definition is
+inhabited by a proof rather than an assumption.
+
+\subsection{3. Why both halves are
+needed}\label{why-both-halves-are-needed}
+
+A depth-two circuit with an OR root and literal children is a DNF; with
+an AND root, a CNF. The families differ, and neither contains the other.
+\texttt{Target.cnfWitness} is the circuit
+\texttt{.and\ {[}.or\ {[}.lit\ 0\ true,\ .lit\ 1\ false{]}{]}}, a single
+clause with two literals. Its depth is 2 and \texttt{isDNF} evaluates to
+false. The theorem \texttt{depth2\_not\_iff\_dnf} turns this into a
+negative statement: it is not the case that for all n and all C, depth
+at most two is equivalent to being DNF shaped.
+
+So a development that proves the lower bound only for OR-rooted circuits
+proves it for a proper subclass of the depth-two circuits. The
+AND-rooted half is not a corollary of the OR-rooted half by inspection;
+it needs its own counting. In the repository the two halves live in
+different files, ParityDnf.lean and CnfParity.lean, and the final
+theorem dispatches on the root constructor into three cases: literal,
+conjunction, disjunction. The literal case is discharged by a lemma
+about circuits of depth at most one, which can compute parity only when
+n = 1.
+
+A structural bridge, \texttt{isDNF\_of\_depth\_or}, states that an
+OR-rooted circuit of depth at most two satisfies the decidable predicate
+\texttt{isDNF}, which lets the DNF development be reused. It also
+explains why the counterexample matters: the analogous statement for
+AND-rooted circuits is false, so no single predicate and no single
+counting argument covers both halves.
+
+\subsection{4. Proof sketch}\label{proof-sketch}
+
+\subsubsection{The DNF half}\label{the-dnf-half}
+
+Suppose D computes parity and term T accepts x. If T omits coordinate i,
+it also accepts x with i flipped, since term evaluation reads only the
+literals present. Then both inputs are accepted by D and both have odd
+weight, but flipping one coordinate changes the weight by one.
+Contradiction. Hence every accepting term mentions all n variables.
+
+A term that mentions all n variables accepts exactly one input, since
+every coordinate is fixed by one of its literals. Every odd input must
+be accepted by some term, and distinct inputs require distinct terms, so
+the number of terms is at least the number of odd inputs, which is
+2\^{}(n-1). Each term is nonempty, because an empty term would make D
+constantly true, so the literal count is at least the term count. This
+is \texttt{parity\_dnf\_lower\_bound}; the Boolean variant
+\texttt{parity\_dnf\_lower\_bound\_bool} follows by rewriting with
+\texttt{beq\_iff\_eq}.
+
+\subsubsection{The CNF half}\label{the-cnf-half}
+
+Dually, let C be a CNF computing parity. A clause falsified by x must
+mention every variable: if it omitted i, flipping i would keep the
+clause false while changing parity, so the CNF would disagree with
+parity on one of the two inputs. A clause mentioning all n variables is
+falsified by exactly one assignment. Every even input must be falsified
+by some clause, and distinct even inputs need distinct clauses, so there
+are at least 2\^{}(n-1) clauses. Each clause is nonempty, so the literal
+count is at least 2\^{}(n-1). This is
+\texttt{parity\_cnf\_lower\_bound}.
+
+\subsubsection{De Morgan as a second proof of the same
+half}\label{de-morgan-as-a-second-proof-of-the-same-half}
+
+The second proof negates every literal, keeps the list structure, and
+reads the result as a DNF; \texttt{negDNF} is that operation.
+\texttt{dnf\_negDNF\_eval} states that this DNF evaluates to the
+negation of the original CNF, and \texttt{size\_negDNF} states that the
+literal count is unchanged. \texttt{demorgan\_eval} records the same
+identity in the other direction.
+
+A CNF computing parity becomes a DNF computing even parity.
+\texttt{dnf\_even\_bound} proves the even-parity DNF bound by flipping
+one coordinate via \texttt{even\_odd\_symmetric}, and transports it back
+along the size equality. The result is \texttt{cnf\_lower\_from\_dnf}.
+The proofs are independent: one counts falsified assignments, the other
+counts accepted assignments of a negated formula. Keeping both checks
+the counting.
+
+\subsection{5. Sharpness, and the factor that is
+lost}\label{sharpness-and-the-factor-that-is-lost}
+
+At n = 3 the bound reads 2\^{}2 = 4. The minimum literal count of a CNF
+computing PARITY on three variables is 12, and this is a theorem:
+\texttt{cnf\_bound\_sharp\_n3} states \texttt{minCnfSize3\ =\ 12}. The
+definition minimizes over all 256 sublists of the eight full maxterms,
+evaluating each candidate on all eight inputs. On the DNF side the
+corresponding statement is also a theorem now:
+\texttt{dnf\_sharp3\_lower} proves every DNF computing PARITY on three
+variables has at least 12 literals, by the analytic argument that each
+accepting term must mention all three variables and therefore accepts a
+single input, so four odd inputs need four terms. Combined with the
+explicit 12 literal DNF this gives \texttt{minDnfSize3\_eq\_12}. Both
+sides therefore equal n * 2\^{}(n-1) = 12, at n = 3 only.
+
+The factor is exactly n, and it is not an artifact. The proof counts
+terms and then lower-bounds literals by terms. Every accepting term has
+n literals, so the sharper bound n * 2\^{}(n-1) is visible inside the
+argument, but the statement records only 2\^{}(n-1), and we do not claim
+the sharper statement as checked. The gap is stated rather than hidden.
+
+The number 12 is therefore not a counterexample: the theorem asserts 4 ≤
+12, which is true and weak. The sharp constant appears only in the
+enumerated checks.
+
+\subsection{6. Three independent weak
+routes}\label{three-independent-weak-routes}
+
+Three other developments reach the same function differently. Each, read
+as a statement about literal count, produces a linear constraint rather
+than an exponential one, and the exact loss is worth recording.
+
+\begin{enumerate}
+\def\labelenumi{(\alph{enumi})}
+\item
+  Polynomial degree over GF(3). \texttt{parity\_gf3\_degree} states that
+  parity over ZMod 3 has total degree exactly n, while
+  \texttt{gf3\_vs\_f2} records that over ZMod 2 it is linear, with a
+  representative of degree at most 1. \texttt{dnf\_degree\_le} bounds
+  the degree of a DNF with m terms of width at most w by m * w, and
+  \texttt{degree\_size\_tradeoff} concludes n ≤ m * w. The constraint is
+  on the product of term count and width, not on the literal count.
+\item
+  Decision trees. \texttt{parity\_dt\_depth} states that any decision
+  tree computing parity has depth at least n, and
+  \texttt{parity\_dt\_leaves} states that it has at least 2\^{}(n-1)
+  leaves. The leaf bound is as strong as the counting bound, but it is a
+  statement about leaves of a tree, and the translation to literals goes
+  the wrong way: \texttt{dt\_to\_dnf} proves that the DNF obtained by
+  unfolding a tree has at most leaves * depth literals, which is an
+  upper bound. An upper bound on size and a lower bound on leaves
+  compose to nothing about literal count. The file says so explicitly: a
+  decision tree is not a circuit, and converting depth into size is a
+  switching lemma, not formalized here.
+\item
+  Tree-shaped depth two. \texttt{dt\_to\_dnf\_depth2} specializes the
+  unfolding to trees of depth at most two, where the DNF has at most 2 *
+  leaves literals. Again an upper bound, so this route also stops at a
+  product constraint.
+\end{enumerate}
+
+The comparison is machine checked: \texttt{why\_weak} proves 4
+\textless{} 2\^{}3, 8 \textless{} 2\^{}7, 16 \textless{} 2\^{}15, so at
+n = 4, 8, 16 the linear floor is strictly below 2\^{}(n-1). At n = 16
+the numbers are 16 and 32768, a factor of 2048. The point is not to
+criticize routes that suit other models, but to show how far apart the
+numbers are on the same function.
+
+\subsection{7. What this does not show}\label{what-this-does-not-show}
+
+This section is part of the claim, not a disclaimer appended to it.
+
+It does not prove a depth-three bound. The counting does not extend
+naively: \texttt{parity4two\_computes} exhibits a depth-three object
+with two terms, each of width two, computing PARITY on four variables,
+and \texttt{parity\_needs\_terms\_false} proves that the natural
+generalization, that every width-two depth-three formula needs
+2\^{}(n-1) terms, is false, since this one uses 2 terms and 2
+\textless{} 8. Hence depth two is a natural stopping point. Conditional
+depth-three statements do exist in the development
+(\texttt{vertex\_cover\_lower} derives a bound from an explicit vertex
+cover of the width-two clauses), but they carry an assumption on the
+circuit and are not depth-three lower bounds.
+
+It does not place PARITY outside AC0, does not prove any separation, and
+says nothing about P versus NP, polynomial-size families, or a dag-based
+polynomial-size class.
+
+It does not claim the sharp constant in general. The only sharp number
+is the enumerated value at n = 3.
+
+It claims no novelty, and no exhaustiveness of the literature: the only
+references are the Lean 4 and Mathlib papers.
+
+Finally, the statement concerns the circuit type of Target.lean, with
+unbounded fan-in and literals as leaves. It does not automatically
+transfer to other encodings, to formulas whose size counts gates, or to
+arithmetic circuits.
+
+\subsection{8. Implementation notes}\label{implementation-notes}
+
+The development uses Lean 4 {[}dM21{]} and Mathlib {[}Mathlib20{]}.
+There is no \texttt{sorry}, no \texttt{admit}, and no user-declared
+axiom in the files cited. \texttt{\#print\ axioms} on the main theorems
+reports only \texttt{propext}, \texttt{Classical.choice}, and
+\texttt{Quot.sound}. Every theorem quoted above compiles with exit code
+zero in the repository.
+
+The exponent uses truncated subtraction, which is why the statement
+carries \texttt{0\ \textless{}\ n}: without it, 2\^{}(n-1) is 0 at n = 0
+and the inequality is trivial.
+
+The correspondence between files and theorems is as follows.
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Theorem
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Content
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{parity\_dnf\_lower\_bound} & ParityDnf.lean & DNF lower bound,
+general n \\
+\texttt{parity\_cnf\_lower\_bound} & CnfParity.lean & CNF lower bound,
+general n \\
+\texttt{no\_small\_depth2\_full} & CnfParity.lean & all circuits of
+depth at most two \\
+\texttt{cnf\_bound\_sharp\_n3} & CnfParity.lean &
+\texttt{minCnfSize3\ =\ 12} \\
+\texttt{isDNF\_of\_depth\_or} & Target.lean & OR root implies DNF
+shape \\
+\texttt{cnfWitness}, \texttt{depth2\_not\_iff\_dnf} & Target.lean &
+depth two is not DNF only \\
+\texttt{demorgan\_eval}, \texttt{dnf\_negDNF\_eval},
+\texttt{size\_negDNF}, \texttt{even\_odd\_symmetric},
+\texttt{dnf\_even\_bound}, \texttt{cnf\_lower\_from\_dnf} & Duality.lean
+& De Morgan and the second proof of the CNF half \\
+\texttt{parity\_dt\_depth}, \texttt{parity\_dt\_leaves},
+\texttt{dt\_to\_dnf} & DecisionTree.lean & tree route \\
+\texttt{dnf\_degree\_le}, \texttt{degree\_size\_tradeoff},
+\texttt{why\_weak} & DegreeVsSize.lean & GF(3) route \\
+\texttt{parity\_gf3\_degree}, \texttt{gf3\_vs\_f2} & Gf3Parity.lean &
+degree n over GF(3), degree 1 over F2 \\
+\texttt{and\_degree}, \texttt{or\_degree} & AndDegree.lean & AND and OR
+have degree exactly k \\
+\texttt{parity4two\_computes}, \texttt{parity\_needs\_terms\_false} &
+CoverTradeoff.lean & depth-three counterexample \\
+\end{longtable}
+}
+
+The development is small enough to be read in one sitting, which is the
+point. Its value is not the theorem, which is classical, but that the
+theorem, its two proofs, its counterexample, and its sharpness numbers
+live in one machine-checked object: a reader who doubts any of them can
+ask the kernel instead of the author.
+
+\end{document}

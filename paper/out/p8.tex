@@ -1,0 +1,456 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\PassOptionsToPackage{dvipsnames,svgnames,x11names}{xcolor}
+\documentclass[
+  11pt,
+]{article}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+  \setmainfont[]{Arial Unicode MS}
+  \setmonofont[]{Menlo}
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{longtable,booktabs,array}
+\usepackage{caption}
+\captionsetup[table]{skip=6pt}
+\newcounter{none} % for unnumbered tables
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+% fallback for those not using the hyperref driver hyperxmp:
+\makeatletter
+\@ifundefined{xmpquote}{\newcommand{\xmpquote}[1]{#1}}{}
+\makeatother
+\hypersetup{
+  colorlinks=true,
+  linkcolor={Maroon},
+  filecolor={Maroon},
+  citecolor={Blue},
+  urlcolor={Blue},
+  pdfcreator={LaTeX via pandoc}}
+
+\author{}
+\date{}
+
+\begin{document}
+
+\section{A Machine-Checked Skeleton of the Natural Proofs
+Barrier}\label{a-machine-checked-skeleton-of-the-natural-proofs-barrier}
+
+\subsection{Abstract}\label{abstract}
+
+We formalize in Lean 4 the logical skeleton of the natural proofs
+barrier. Every step is machine-checked except one hypothesis: the
+existence of a pseudorandom function family with the stated circuit-size
+and advantage parameters. The development isolates that hypothesis in a
+single named predicate and proves that the remaining premises are
+jointly satisfiable at n = 2, so the implication is not vacuous. It also
+records a machine-checked refutation of an earlier cardinality
+formulation whose third premise is false for every realistic
+pseudorandom family. We do not break the barrier, we do not separate P
+from NP, and we claim no new lower bound.
+
+\subsection{1. Introduction}\label{introduction}
+
+Barrier theorems are the standard tools of complexity theory. A barrier
+says that a family of proof techniques cannot establish a target
+separation. The natural proofs barrier of Razborov and Rudich (version
+information unverified) is the canonical example: it explains why
+combinatorial lower-bound techniques cannot, without extra ideas,
+separate general circuits.
+
+A barrier is itself a theorem, and can be formalized. The informal
+statement hides quantifier alternations and several notions, largeness,
+constructivity, and pseudorandomness, that behave differently once
+written down. Some turn out weaker than expected, and one natural
+formulation turns out unusable for a reason invisible on paper.
+
+This paper reports a Lean 4 {[}dM21{]} development that formalizes the
+barrier at a fixed input length, checks the counting arguments, isolates
+the single unproven hypothesis, and documents one wrong turn. The
+subject is the shape of the statement: which premises are needed, which
+are false on the intended instances, and what remains open. The result
+is a complete implication with every link checked except one named
+hypothesis.
+
+\subsection{2. The finite setting}\label{the-finite-setting}
+
+All objects live on a fixed layer. For a natural number n,
+\texttt{Fn\ n} is the type of Boolean functions on n bits,
+\texttt{(Fin\ n\ →\ Bool)\ →\ Bool}, with \texttt{2\^{}(2\^{}n)}
+elements, recorded by \texttt{natCard\_Fn}. Fixing n turns every
+statement into finite combinatorics and keeps the development short.
+
+A property at layer n is a predicate on \texttt{Fn\ n}. Largeness is
+exact counting: \texttt{Large\ P\ ε} means that at least an ε fraction
+of all n-bit functions satisfy P. The definition uses \texttt{Nat.card}
+and composes with the counting lemmas. \texttt{SmallAt\ s\ n\ f} says
+that f has a circuit of size at most \texttt{s\ n}, reusing the
+repository's circuit predicate. \texttt{UsefulAt\ s\ n\ P} says that no
+member of P has such a circuit.
+
+Constructivity is the weak point, and the source marks it as such.
+\texttt{Constructive\ P} only asserts that some Boolean-valued decider
+agrees with P everywhere; it does not model running time.
+\texttt{constructive\_trivial} proves that this predicate holds for
+every property in classical logic. This is a fact about the definition,
+recorded so that no later argument can treat it as an efficiency
+condition.
+
+\subsection{3. Why the straightforward cardinality statement
+fails}\label{why-the-straightforward-cardinality-statement-fails}
+
+The counting core is \texttt{proto\_barrier}: if P is large with
+parameter ε, if a finite set G lies entirely outside P, and if the
+cardinality of G exceeds \texttt{(1\ -\ ε)\ *\ 2\^{}(2\^{}n)}, then
+False. The proof uses two facts: members plus non-members exhaust the
+space, \texttt{natCard\_add\_compl}, and a set inside the complement has
+cardinality at most the complement, \texttt{card\_le\_compl}. Each
+hypothesis is used and individually satisfiable.
+
+As a barrier the lemma is unusable, and the formalization proves this. A
+pseudorandom family is a sequence of sets G\_n.~At layer n it contains
+one function, or polynomially many. \texttt{where\_is\_the\_gap} shows
+that whenever \texttt{G.card\ ≤\ 2\^{}n} and n is at least 2, the
+cardinality premise is false. The proof compares
+\texttt{2\ *\ 2\^{}n\ =\ 2\^{}(n+1)} with \texttt{2\^{}(2\^{}n)} and
+uses \texttt{succ\_lt\_two\_pow}.
+
+At n = 2 the space has 16 elements and the premise asks for more than 8
+functions in G; a real family has one. The gap grows doubly
+exponentially. The statement measures the wrong quantity.
+
+This section is the most useful part of the artifact. It is easy to
+present a barrier with a cardinality hypothesis, prove it, and move on.
+Formalization forces the question of whether the hypothesis can hold on
+the objects the barrier is about. Here it cannot, and the refutation is
+a short theorem with a concrete numerical instance. A checked negative
+result about a plausible formulation is worth more than a positive
+result about one that never applies.
+
+A second diagnostic points the same way.
+\texttt{parity\_large\_not\_useful} takes the property excluding the
+two-bit parity function and shows that it is large, with density 15/16
+(the development checks the weaker largeness statement at 1/2, the exact
+density is recorded only as a remark), but not useful: the constant-true
+function belongs to it and has a circuit of size one.
+\texttt{large\_not\_useful\_of\_ne} generalizes this to ``different from
+a fixed g''. Largeness alone does not imply usefulness, and weak
+constructivity supplies nothing. The naive triple of largeness,
+usefulness, and constructivity is not realized by the obvious
+candidates.
+
+\subsection{4. The advantage version}\label{the-advantage-version}
+
+The repair replaces cardinality of G with a distinguishing advantage.
+\texttt{density\ P} is the fraction of all n-bit functions satisfying P,
+\texttt{fracIn\ P\ G} is the fraction of members of G satisfying P, and
+\texttt{advAgainst\ P\ G} is the absolute difference. A decider for P is
+exactly a distinguisher between the uniform distribution and the uniform
+distribution on G.
+
+\texttt{large\_gives\_advantage} says that if P is large with parameter
+ε and G lies entirely outside P, then ε is at most the advantage against
+G. Largeness gives density at least ε, membership outside gives the
+fraction inside G equal to zero, and the absolute difference is at least
+the difference. There is no hypothesis on the size of G. A single
+function suffices.
+
+The comparison is machine-checked in
+\texttt{advantage\_beats\_cardinality}. Take P as ``the all-zero value
+is true'' and G as the singleton \{constFalse\}. The cardinality premise
+of \texttt{proto\_barrier} is false by \texttt{where\_is\_the\_gap}; the
+advantage lower bound of one half is true by
+\texttt{large\_gives\_advantage}; the exact value is one half by
+\texttt{adv\_out0\_constFalse\_n2}. Same property, same G, one
+formulation fails and the other succeeds.
+
+\texttt{barrier\_advantage}: if δ is below ε, a PolyTime decider decides
+P, P is large, G lies outside P, and every PolyTime decider has
+advantage at most δ against G, then False. The last hypothesis is
+pseudorandomness. \texttt{barrier\_not\_vacuous} shows that at n = 2, δ
+= 1/4, ε = 1/2 every premise except pseudorandomness holds, and the
+computed advantage is exactly 1/2. The only failing premise is the
+intended one.
+
+One hole remains. PolyTime is abstract because the repository has no API
+for polynomial-time Turing machines, so the formalization cannot state
+efficiency; it can only assume it. The gap is named
+\texttt{Gap\_PolyTimeDecider} and is not proved, so a reader sees the
+exact assertion separating the skeleton from the real theorem.
+
+\subsection{5. The minimal gap}\label{the-minimal-gap}
+
+The next step removes the abstract efficiency predicate.
+\texttt{DecidedByCircuitSize\ s\ P} says that there exists a circuit D
+on \texttt{2\^{}n} inputs, of size at most s, such that evaluating D on
+the truth table of f returns true exactly when P holds of
+f.~\texttt{decidedByCircuit\_out0} checks that the property ``the value
+at the all-zero input is true'' is decided by a size-one circuit.
+
+Pseudorandomness becomes \texttt{PRFExists\ s\ G\ δ}: every circuit of
+size at most \texttt{s\ n} has advantage at most δ against G. The
+elimination lemma \texttt{prf\_kills\_advantage\_circuit} says that if P
+is decided by a circuit of size at most \texttt{s\ n} and
+\texttt{PRFExists} holds, then the advantage of P against G is at most
+δ.
+
+The barrier is now \texttt{barrier\_minimal\_gap}: \texttt{PRFExists},
+together with δ below ε, largeness of P, G outside P, and a size-s
+circuit deciding P, implies False. Exactly one hypothesis is unproven,
+namely pseudorandomness. Everything else is a definition or a checked
+lemma.
+
+That hypothesis has a definite strength.
+\texttt{PRFExists\_iff\_forall\_versionC} shows by reflexivity that
+\texttt{PRFExists} is the layerwise form of \texttt{VersionC}, the
+indistinguishability caliber: no small circuit separates the uniform
+distribution on functions from the uniform distribution on G. It is not
+the single-function caliber A and not the family caliber B.
+\texttt{versionB\_iff\_versionA} makes B and A equivalent, so B adds
+nothing, and \texttt{versionB\_to\_versionC} derives C from B by
+convexity. C does not imply A: \texttt{versionC\_univ} shows that with G
+the whole function space the advantage is identically zero, so C holds
+for every nonnegative δ, while A is false at n = 2, s = 1, δ = 1/4.
+\texttt{prf\_strength\_table} records n = 2 and n = 3 at s = 1: for δ =
+1/2, A, B and C on the full space all hold; for δ = 1/4, A and B fail
+while C on the full space holds.
+
+\texttt{barrier\_minimal\_gap\_nonvacuous} instantiates n = 2, ε = 1/2,
+s = 1 and exhibits a property and a set for which largeness, the outside
+condition, and size-one decidability all hold simultaneously.
+\texttt{prfExists\_one} proves that \texttt{PRFExists} holds with δ = 1
+for every family, so the hypothesis is not a disguised False.
+\texttt{not\_prfExists\_out0} shows that for the constant family
+\texttt{PRFExists} fails whenever δ is below one half, with the failure
+pinned to pseudorandomness. \texttt{no\_free\_lunch} states the
+contrapositive shape: the three structural premises imply the negation
+of \texttt{PRFExists}.
+
+\subsection{6. Three escapes}\label{three-escapes}
+
+If the barrier applies, any separation attempt must give up something.
+\texttt{BarrierTriple} conjoins largeness, the outside condition, and
+size-bounded decidability. At n = 2 each conjunct can be dropped while
+the other two survive.
+
+The SmallEscape route, \texttt{small\_escape}, takes the singleton
+property \{constFalse\}. Its density is 1/16, so it is not large at ε =
+1/2, while \{constTrue\} still lies outside it.
+\texttt{small\_escape\_breaks} confirms that \texttt{BarrierTriple}
+fails for every size bound.
+
+The NonConstructiveEscape route, \texttt{nonconstructive\_escape}, takes
+\texttt{Pxor} on two-bit inputs, which holds when truth-table entries
+zero and one differ. Half of the 16 functions satisfy it, so it is large
+at ε = 1/2, and \{constTrue\} lies outside it. No size-one circuit
+decides it: \texttt{not\_decidedByCircuitSize\_one\_xor} enumerates the
+two constants and four projections and refutes each. The triple fails
+for s = 1.
+
+The UselessEscape route, \texttt{useless\_escape}, takes ``the all-zero
+value is true''. It is large and size-one decidable, but \{constTrue\}
+satisfies it, so the outside condition fails. The property stops
+distinguishing, and the advantage argument has nothing to grip.
+
+\texttt{three\_escapes} packages all three existentially at n = 2.
+\texttt{escape\_is\_a\_disjunction} records the logical form: failure of
+\texttt{BarrierTriple} is the disjunction of the three negations.
+\texttt{which\_escape\_is\_real} notes that only the third route keeps
+largeness and size-bounded decidability, conceding only the outside
+condition. That matches the algorithmic method in the literature, where
+a property holds of the target function and fails on small circuits; the
+formalization checks the shape at n = 2 and claims nothing further.
+
+\subsection{7. An honest downgrade}\label{an-honest-downgrade}
+
+The NonConstructiveEscape route was originally meant to model a property
+that is not decidable at all: large, with the family outside it, but
+decided by no algorithm, so constructivity fails strongly.
+
+That plan does not survive the finite setting.
+\texttt{constructive\_trivial} proves that every property on a fixed
+layer has a Boolean decider in classical logic: the function space is
+finite, so a decider can be built by cases. There is no undecidable
+property at a fixed layer. Undecidability is asymptotic, and the
+development avoids asymptotics, so the strong version cannot be stated.
+
+The response was to change the escape rather than the story. The
+NonConstructiveEscape route now means ``not decidable within the
+circuit-size budget'', formalized as the negation of
+\texttt{DecidedByCircuitSize\ s\ P} with s = 1. That is a real,
+checkable condition, and the XOR property witnesses it. But it is weaker
+than undecidability, and the paper says so.
+
+We record the downgrade for two reasons. Quietly renaming the section
+would misrepresent what was proved. And the downgrade is itself a
+finding: a finite-layer development can express resource bounds but not
+the absence of an algorithm, so non-constructivity must be phrased as a
+budget claim. The same caveat applies to \texttt{Constructive}, which
+\texttt{constructive\_trivial} shows vacuous. Neither weakness is
+repaired; both are named.
+
+\subsection{8. What this does not show}\label{what-this-does-not-show}
+
+The development does not prove that pseudorandom function families
+exist. \texttt{PRFExists} is assumed, parameterized by circuit size and
+advantage, and the claim is only that the rest of the barrier follows
+from it.
+
+There is no separation, no lower bound, and no statement about P versus
+NP. The sparsity predicate formalized here is only a size proxy; it does
+not express computability, and it is not a complexity-class statement.
+The asymptotic theorem of Razborov and Rudich is not formalized in full
+generality: \texttt{Large} is exact counting at one layer, and
+pseudorandomness is stated for non-uniform circuits rather than all
+efficient adversaries. The Lean statement is a skeleton, not the
+textbook theorem.
+
+The hypothesis is caliber C, which degenerates without a sparsity
+condition. \texttt{versionC\_univ} shows that with G the whole function
+space the advantage is identically zero, so C holds trivially for any
+nonnegative δ even though A is false at n = 2, s = 1, δ = 1/4. The
+skeleton's force depends on \texttt{OutsideFamily} holding at the same
+time and on G being a genuine small family.
+
+A sparsity condition is now formalized, but as a size proxy rather than
+a complexity class. \texttt{Sparse\ G} requires
+\texttt{card\ (G\ n)\ ≤\ 2\^{}n} at every layer: at most exponentially
+many functions, not polynomially many, and it constrains neither
+computability nor uniformity. This is weaker than true polynomial-time
+sparsity, and the paper does not claim otherwise.
+\texttt{PRFExistsSparse} conjoins \texttt{Sparse\ G} with the layerwise
+\texttt{VersionC}, and \texttt{barrier\_sparse} proves the skeleton
+still goes through, since \texttt{PRFExistsSparse} implies
+\texttt{PRFExists}. So the barrier does not depend on the degenerate
+full-space family. That route is blocked at the definition: the full
+function space is not sparse, because at n = 1 it has 4 functions while
+\texttt{Sparse} allows only \texttt{2\^{}1\ =\ 2}
+(\texttt{sparse\_exists\_fails\_fullset}).
+
+The threshold δ = 1/2 is exact, not a free parameter.
+\texttt{sparse\_nonvacuous} exhibits the singleton family
+\texttt{\{constFalse\ n\}} at s = 1 and δ = 1/2;
+\texttt{sparse\_singleton\_needs\_half} shows that every δ below 1/2
+fails for the same family, because the variable circuit has advantage
+exactly 1/2 (\texttt{prfAdvAt\_var}). For a singleton family at size
+one, one half is the precise boundary.
+
+The axiom footprint does not add strength. The files use only
+\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound},
+with no \texttt{sorry}, \texttt{admit}, or user axiom. That certifies
+the proofs, not the hypotheses: it says nothing about whether
+\texttt{PRFExists} is true, and by \texttt{prfExists\_one} nothing about
+whether the predicate is nontrivial.
+
+We make no claim of novelty. We have not surveyed the literature on
+formalized barrier theorems, and nothing here should be read as a
+statement about what has or has not been done elsewhere. The
+contribution is the artifact and the record of its wrong turns.
+
+\subsection{9. Implementation}\label{implementation}
+
+The development is written in Lean 4 {[}dM21{]} against Mathlib
+{[}Mathlib20{]}. The relevant files are:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Lines
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Main results
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{PvsNP/NaturalProofsMechanism.lean} & 320 & \texttt{Large},
+\texttt{SmallAt}, \texttt{Constructive}, \texttt{constructive\_trivial},
+\texttt{proto\_barrier}, \texttt{where\_is\_the\_gap},
+\texttt{parity\_large\_not\_useful} \\
+\texttt{PvsNP/AdvantageBarrier.lean} & 253 &
+\texttt{large\_gives\_advantage}, \texttt{prf\_kills\_advantage},
+\texttt{barrier\_advantage}, \texttt{advantage\_beats\_cardinality},
+\texttt{barrier\_not\_vacuous} \\
+\texttt{PvsNP/AdvantageBarrierCircuit.lean} & 187 &
+\texttt{DecidedByCircuitSize}, \texttt{PRFExists},
+\texttt{barrier\_minimal\_gap},
+\texttt{barrier\_minimal\_gap\_nonvacuous}, \texttt{prfExists\_one},
+\texttt{not\_prfExists\_out0}, \texttt{no\_free\_lunch} \\
+\texttt{PvsNP/AdvantageBarrierEscapes.lean} & 302 &
+\texttt{small\_escape}, \texttt{nonconstructive\_escape},
+\texttt{useless\_escape}, \texttt{three\_escapes},
+\texttt{escape\_is\_a\_disjunction}, \texttt{which\_escape\_is\_real} \\
+\texttt{PvsNP/PRFStrength.lean} & 308 & \texttt{VersionA},
+\texttt{VersionB}, \texttt{VersionC}, \texttt{versionB\_iff\_versionA},
+\texttt{versionB\_to\_versionC}, \texttt{versionC\_univ},
+\texttt{prf\_strength\_table},
+\texttt{PRFExists\_iff\_forall\_versionC} \\
+\texttt{PvsNP/PRFSparse.lean} & 163 & \texttt{Sparse},
+\texttt{PRFExistsSparse}, \texttt{sparse\_nonvacuous},
+\texttt{sparse\_singleton\_needs\_half},
+\texttt{sparse\_exists\_fails\_fullset}, \texttt{barrier\_sparse},
+\texttt{gap\_after\_sparse} \\
+\end{longtable}
+}
+
+Each file reports zero \texttt{sorry}, zero \texttt{admit}, and the
+standard three axioms. The proof effort is dominated by the finite
+enumeration in \texttt{not\_decidedByCircuitSize\_one\_xor}, which
+inspects the six size-one circuits. No \texttt{native\_decide} is used.
+
+\subsection{References}\label{references}
+
+{[}dM21{]} de Moura, Leonardo; Ullrich, Sebastian. 2021. The Lean 4
+theorem prover and programming language. CADE-28, LNCS, 625-635.
+
+{[}Mathlib20{]} The mathlib Community. 2020. The Lean mathematical
+library. CPP 2020, 367-381.
+
+\end{document}

@@ -1,0 +1,418 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\PassOptionsToPackage{dvipsnames,svgnames,x11names}{xcolor}
+\documentclass[
+  11pt,
+]{article}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+  \setmainfont[]{Arial Unicode MS}
+  \setmonofont[]{Menlo}
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\usepackage{longtable,booktabs,array}
+\usepackage{caption}
+\captionsetup[table]{skip=6pt}
+\newcounter{none} % for unnumbered tables
+\usepackage{calc} % for calculating minipage widths
+% Correct order of tables after \paragraph or \subparagraph
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd\longtable{\par}{\if@noskipsec\mbox{}\fi\par}{}{}
+\makeatother
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+% fallback for those not using the hyperref driver hyperxmp:
+\makeatletter
+\@ifundefined{xmpquote}{\newcommand{\xmpquote}[1]{#1}}{}
+\makeatother
+\hypersetup{
+  colorlinks=true,
+  linkcolor={Maroon},
+  filecolor={Maroon},
+  citecolor={Blue},
+  urlcolor={Blue},
+  pdfcreator={LaTeX via pandoc}}
+
+\author{}
+\date{}
+
+\begin{document}
+
+\section{Depth Three, Width Two: A Machine-Checked PARITY Construction
+and an Exact Term
+Count}\label{depth-three-width-two-a-machine-checked-parity-construction-and-an-exact-term-count}
+
+\subsection{Abstract}\label{abstract}
+
+We report a Lean 4 development about depth-three De Morgan circuits of
+width at most two that compute PARITY. For every n at least one we give
+an explicit formula with 2\^{}(⌈n/2⌉-1) terms, proved correct on all
+inputs, and a CNF-shaped dual of the same size (at n = 0 the development
+returns the empty formula, the only case where the closed form and the
+computed count differ). Every depth-three circuit also rewrites, without
+increasing its literal count, into one of three shapes: depth at most
+two, DNF-shaped, or CNF-shaped. The matching lower bound is
+unconditional: every width-two DNF-shaped depth-three formula computing
+parity needs at least 2\^{}(n-1-⌊n/2⌋) terms, for every n at least 2.
+Since n-1-⌊n/2⌋ = ⌈n/2⌉-1 for every n, the bounds coincide, so the
+construction is exactly optimal in term count, at even and odd n alike.
+The proof runs through a capacity bound: a width-two term accepting only
+one parity accepts at most 2\^{}(⌊n/2⌋) points, because its differences
+span a totally isotropic space of dimension at most half. All statements
+are machine-checked, with no sorry and only the three default axioms.
+
+\subsection{1. Introduction}\label{introduction}
+
+The companion note closes depth two completely: every De Morgan circuit
+of depth at most two computing PARITY has at least 2\^{}(n-1) literals,
+for every n and shape at that depth. The next rung is depth three with
+width two, each clause at most two literals. How few terms does such a
+formula need, and can optimality be proved?
+
+This note answers both questions for all n.~A term count for an explicit
+construction is a theorem about one object; a lower bound quantifies
+over all of them. The lower bound here holds for every width-two
+DNF-shaped formula computing parity exactly, with no hypothesis beyond
+width and correctness. Earlier drafts carried a capacity assumption
+about single terms; Section 5 proves it, so no assumption remains.
+
+Depth three is not cosmetic. At depth two a circuit is a DNF or a CNF,
+and the earlier note exhibits a depth-two circuit that is neither, so
+both halves needed separate proofs. At depth three the gate patterns
+multiply, and Section 3 shows all of them reduce to three canonical
+shapes without size increase, a reduction that is machine-checked rather
+than stipulated.
+
+A term is a conjunction of clauses, a clause a disjunction of literals,
+and width the maximum clause length. A DNF-shaped circuit is an OR of
+ANDs of ORs, written ∨∧∨; its dual, ∧∨∧, is CNF-shaped.
+
+\subsection{2. The construction}\label{the-construction}
+
+Pair the variables: x\_0 with x\_1 in block 0, x\_2 with x\_3 in block
+1, and so on, with the singleton x\_\{n-1\} if n is odd. The number of
+blocks is blk n = ⌈n/2⌉.
+
+Each block carries one bit: for a pair block i the inequality x\_\{2i\}
+≠ x\_\{2i+1\}, for a singleton the variable itself. The input's parity
+equals the parity of the number of blocks with bit one, since a pair
+adds one exactly when its entries differ. That is the bridge lemma of
+the correctness proof.
+
+A term is fixed by a set S of blocks required to have bit one, the rest
+bit zero. For a pair block, (x\_\{2i\} ∨ x\_\{2i+1\}) and (¬x\_\{2i\} ∨
+¬x\_\{2i+1\}) express bit one; the two mixed clauses express bit zero. A
+singleton costs one literal; every term has width at most two.
+
+The formula is the disjunction of the terms indexed by odd subsets S of
+the block set; it is true exactly when the set of blocks with bit one is
+odd, hence on odd-parity inputs, which is \texttt{parity3Gen\_computes}
+for every n.~Its term count is the number of odd subsets of a set of
+size ⌈n/2⌉, namely 2\^{}(⌈n/2⌉-1) for n at least one, which is
+\texttt{parity3Gen\_terms}, stated as
+\texttt{(parity3Gen\ n).length\ =\ 2\ \^{}\ (blk\ n)\ /\ 2}. The two
+expressions agree at every n at least one; at n = 0 the computed count
+is 0 while the closed form would read 1, and the development uses the
+computed count. For n = 2 through 8 this gives 1, 2, 2, 4, 4, 8, 8.
+
+At n = 4 there are two blocks and the odd subsets are \{0\} and \{1\},
+so two terms. The term for S = \{0\} is
+
+\begin{verbatim}
+(x0 ∨ x1) ∧ (¬x0 ∨ ¬x1) ∧ (x2 ∨ ¬x3) ∧ (¬x2 ∨ x3)
+\end{verbatim}
+
+and S = \{1\} swaps the blocks. At n = 6 there are three pair blocks,
+four odd subsets, six clauses per term.
+
+Since 2\^{}(⌈n/2⌉-1) is exponentially smaller than 2\^{}(n-1) for n at
+least 6, the construction refutes any claim of a 2\^{}(n-1) term
+requirement; Section 6 shows the count is also a minimum.
+
+\subsection{3. All gate shapes reduce to
+three}\label{all-gate-shapes-reduce-to-three}
+
+A depth-three circuit may nest gates without strict alternation, for
+instance an OR whose child is an OR whose child is an AND. Associativity
+makes that shallower than its syntax suggests, and normalization merges
+a gate with a child of the same type.
+
+\texttt{evalC\_norm} states that the normalized circuit agrees on every
+input, and \texttt{sizeC\_norm} that the literal count is unchanged, an
+equality rather than an inequality. The shape theorem is
+\texttt{normal\_form3}: for every circuit c with depthC c ≤ 3, the
+normalized circuit has depth at most two, or is DNF-shaped (∨∧∨), or is
+CNF-shaped (∧∨∧). The proof splits on the root: an OR root gives the DNF
+case, an AND root the CNF case.
+
+The corollary \texttt{depth3\_all\_shapes} states existence: for every c
+of depth at most three there is d with the same input-output behaviour,
+no more literals, and one of the three shapes; same behaviour is
+function equality by extensionality, and the size clause is
+\texttt{sizeC\ d\ ≤\ sizeC\ c}.
+
+Consequently, bounding the three shapes bounds every depth-three,
+width-two formula: any circuit is replaced by a no-larger
+representative. The strictly alternating shapes are the only genuinely
+depth-three patterns. One caveat: normalization is a theorem about
+circuits, while the counting is about the triple-list representation, so
+the counting theorems take a shape representative, not an arbitrary
+list.
+
+\subsection{4. The CNF half}\label{the-cnf-half}
+
+A CNF-shaped depth-three circuit is an AND of ORs of ANDs. Its data are
+the same as a DNF3 object, a list of lists of lists of literals, read
+with dualized connectives: outer list a conjunction, middle a
+disjunction, inner a conjunction. One type represents both halves,
+distinguished by evaluation function.
+
+De Morgan duality is a rewrite. \texttt{demorgan3} states that
+evaluating the literal-wise negation of a DNF3 object under the CNF
+reading gives the negation of its DNF evaluation.
+\texttt{demorgan3\_dnf} gives the converse direction, used for
+reductions. Literal-wise negation preserves clause width.
+
+The numeric check covers n = 2 through 6: at each n the term count and
+the clause count of the dual agree, with values 1, 2, 2, 4, 4. The
+agreement is not arranged by hand: the dual is the same list with
+negated literals, equal in length at every level. The evaluation also
+checks each side equals parity on all inputs at these sizes.
+
+The CNF half matters because a DNF-only lower bound would leave open a
+cheaper AND-rooted shape. At depth two the companion note shows this is
+real; at depth three the shape theorem reduces the question to the two
+alternating shapes.
+
+\subsection{5. The capacity of a single
+term}\label{the-capacity-of-a-single-term}
+
+A width-two term is a conjunction of clauses of at most two literals, so
+its accepting set is the solution set of a 2-CNF. Such a set is majority
+closed: a width-two clause fails at exactly one assignment of its two
+coordinates, and three satisfying assignments cannot have that
+assignment as their majority, since two would already falsify it.
+
+The counting theorem is \texttt{card\_le}. Let A be a finite
+majority-closed set of field vectors, all of odd weight, and let e be in
+A. For a and b in A, \texttt{maj\_coord\_id} reads (a\_i - e\_i)(b\_i -
+e\_i) = e\_i - m\_i, where m is the coordinatewise majority of a, b and
+e. Summing over coordinates (\texttt{inner\_eq\_parity\_sum}) gives the
+inner product of a - e and b - e as the difference of the weights of e
+and m. Both are odd, the second because m lies in A, so the difference
+is zero. Translation by e is injective, so the translated set has the
+same cardinality and every two of its points are orthogonal.
+
+Bilinearity extends this to the span: the span is totally isotropic
+(\texttt{span\_isotropic}). A totally isotropic subspace W of the
+standard form satisfies W contained in its orthogonal complement, and
+dim W + dim W\^{}perp = n by nondegeneracy. \texttt{dim\_le\_half} gives
+dim W ≤ n/2, hence at most ⌊n/2⌋. Since A injects into a space of at
+most 2\^{}(⌊n/2⌋) points, \textbar A\textbar{} ≤ 2\^{}(n/2).
+
+The Boolean statement is \texttt{capacity\_le\_uncond}: a width-two term
+accepting only odd inputs accepts at most 2\^{}(n/2) of them, with n/2
+read as integer division. The passage to field vectors preserves
+majority closure and weight parity, the two hypotheses of
+\texttt{card\_le}. No hypothesis on n remains. The bound is attained at
+n = 2 by (x0 ∨ x1) ∧ (¬x0 ∨ ¬x1), which accepts the two odd points and 2
+= 2\^{}(2/2); this is \texttt{n2\_attained}, and a \texttt{\#eval}
+prints 2.
+
+Two remarks. The argument uses only that the points share one parity,
+not which: for even points the two weights are both even and the
+difference is zero. The dimension step holds at every n at once.
+
+\subsection{6. The count is exact}\label{the-count-is-exact}
+
+The construction has 2\^{}(⌈n/2⌉-1) terms. \texttt{depth3\_lower\_sharp}
+states the matching bound: for n at least 2, every DNF3 object D of
+width at most two whose terms accept only odd inputs and cover every odd
+input has at least 2\^{}(n-1-⌊n/2⌋) terms. No hypothesis is left over.
+\texttt{oddCount} gives exactly 2\^{}(n-1) odd inputs;
+\texttt{count\_lower\_bound} says that if every term accepts at most C
+inputs and the odd inputs are covered, then 2\^{}(n-1) ≤
+\textbar D\textbar{} times C. Section 5 supplies C = 2\^{}(⌊n/2⌋), so
+\textbar D\textbar{} ≥ 2\^{}(n-1-⌊n/2⌋).
+
+The two exponents agree. For every n, n - 1 - ⌊n/2⌋ = ⌈n/2⌉ - 1: at even
+n both sides are n/2 - 1, at odd n both are (n-1)/2. Hence the lower
+bound equals the construction's count, and there is no gap, at even n or
+at odd n.~For n = 2 to 8, (n, lower, upper) is
+
+\begin{verbatim}
+(2,1,1) (3,2,2) (4,2,2) (5,4,4) (6,4,4) (7,8,8) (8,8,8)
+\end{verbatim}
+
+The odd-n entries are where the earlier version lost its factor of two:
+at n = 5 it concluded 2, the truth is 4. The values agree with the
+earlier note's search table, now a corollary.
+
+The weaker corollary \texttt{depth3\_lower\_uncond}, with 2\^{}(⌊n/2⌋-1)
+terms, follows from the sharp form and is strictly weaker for odd n at
+least 3.
+
+Scope. The statement is about the DNF-shaped half. The CNF-shaped half
+is its dual. Negating literals turns a CNF3 object into a DNF3 object of
+the same lengths with complementary evaluation
+(\texttt{demorgan3\_dnf}), and flipping one coordinate turns the
+complement of parity back into parity, preserving width and top-level
+count. At n = 4 the CNF half is checked directly by
+\texttt{cnf3\_parity\_lower4}. For general n the same argument applies
+to the negated object, whose accepting sets are even, and the Section 5
+identity gives the same bound with both weights even. So both
+alternating shapes carry 2\^{}(⌈n/2⌉-1); the DNF half is machine-checked
+at every n, the CNF half in Lean at n = 4.
+
+The upper side is attained at every n, so the count is not merely
+asymptotic. At n = 2 the lower side is too: one term, (x0 ∨ x1) ∧ (¬x0 ∨
+¬x1). At n = 3 the count is 2, matching the construction.
+
+\subsection{7. Implementation}\label{implementation}
+
+The development is Lean 4 {[}dM21{]} with Mathlib {[}Mathlib20{]}, with
+no \texttt{sorry} and no \texttt{admit}. The sharp bound and the
+capacity theorem depend only on the three default axioms: propositional
+extensionality, classical choice, quotient soundness. Neither new module
+uses \texttt{native\_decide}. Results used above:
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Result
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Statement
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{parity3Gen\_computes} & \texttt{PvsNP/Parity3Construct.lean} &
+equals parity on every input, every n \\
+\texttt{parity3Gen\_terms} & \texttt{PvsNP/Parity3Construct.lean} & term
+count is 2\^{}(blk n)/2, blk n = ⌈n/2⌉ \\
+\texttt{evalC\_norm}, \texttt{sizeC\_norm} &
+\texttt{PvsNP/Depth3Normalize.lean} & normalization keeps evaluation
+pointwise and literal count exact \\
+\texttt{normal\_form3} & \texttt{PvsNP/Depth3Normalize.lean} & depth ≤ 3
+normalizes to depth ≤ 2, DNF3, or CNF3 \\
+\texttt{depth3\_all\_shapes} & \texttt{PvsNP/Depth3Normalize.lean} & a
+shape representative exists, no size increase \\
+\texttt{demorgan3}, \texttt{demorgan3\_dnf} &
+\texttt{PvsNP/Cnf3Parity.lean} & negation rewrites DNF3 and CNF3
+evaluation \\
+\texttt{cnf3\_parity\_lower4} & \texttt{PvsNP/Cnf3Parity.lean} & n = 4,
+CNF3 width-two formula needs at least two clauses \\
+\texttt{oddCount} & \texttt{PvsNP/Depth3LowerGeneral.lean} & exactly
+2\^{}(n-1) inputs have odd parity \\
+\texttt{count\_lower\_bound} & \texttt{PvsNP/Depth3LowerGeneral.lean} &
+coverage plus per-term capacity bound the term count \\
+\texttt{maj\_coord\_id}, \texttt{inner\_eq\_parity\_sum} &
+\texttt{PvsNP/MajorityParity.lean} & coordinate identity; inner product
+as a weight difference \\
+\texttt{span\_isotropic} & \texttt{PvsNP/MajorityParity.lean} &
+translated accepting set spans a totally isotropic space \\
+\texttt{dim\_le\_half} & \texttt{PvsNP/MajorityParity.lean} & a totally
+isotropic subspace has dimension at most n/2 \\
+\texttt{card\_le} & \texttt{PvsNP/MajorityParity.lean} & majority-closed
+and one parity gives \\
+\texttt{capacity\_le\_uncond} & \texttt{PvsNP/MajorityParity.lean} &
+width-two odd-only term accepts at most 2\^{}(n/2) \\
+\texttt{depth3\_lower\_sharp} & \texttt{PvsNP/MajorityParity.lean} &
+2\^{}(n-1-⌊n/2⌋) ≤ D.length, unconditional \\
+\texttt{depth3\_lower\_uncond} & \texttt{PvsNP/MajorityParity.lean} &
+the weaker corollary 2\^{}(⌊n/2⌋-1) ≤ D.length \\
+\texttt{n2\_attained} & \texttt{PvsNP/MajorityParityExample.lean} & n =
+2 attains 2 = 2\^{}(2/2) \\
+\end{longtable}
+}
+
+\texttt{MajorityParity.lean} is 320 lines. Both new modules compile with
+\texttt{lake\ env\ lean} at exit code zero, and \texttt{\#print\ axioms}
+on the main theorems lists only propext, Classical.choice and
+Quot.sound.
+
+The tables in Sections 2, 4 and 6 are produced by \texttt{\#eval}, so
+the numbers are reproducible, not transcribed by hand.
+
+The earlier statement \texttt{depth3\_lower\_general} and the n = 4
+instance \texttt{n4\_instance} remain in the tree, superseded by
+\texttt{depth3\_lower\_sharp}, which derives the capacity bound
+internally. No result here depends on a remaining hypothesis.
+
+\subsection{8. What this does not show}\label{what-this-does-not-show}
+
+This note does not give an AC\^{}0 lower bound for PARITY. That requires
+an approximation or restriction argument bounding how well a small
+depth-three formula can agree with parity on most inputs, and nothing
+here addresses agreement on most inputs; the theorems are about exact
+computation on all inputs.
+
+It does not separate complexity classes. No statement mentions
+polynomial time, circuit size as a function of input length, or any
+class inclusion or exclusion. A term-count bound for one function at one
+depth is far from a separation, and the paper makes no such claim.
+
+It does not extend beyond width two or beyond depth three. Depth four,
+clauses of width three, unbounded fan-in, and formulas that compute
+parity only on most inputs are outside the statement; the capacity
+argument does not apply to width three, whose accepting sets need not be
+majority closed.
+
+It makes no claim of novelty. The construction pairs variables and
+enumerates odd subsets; the capacity argument is a standard
+majority-closure computation. The contribution is the artifact:
+kernel-checked statements with no leftover hypotheses, and an exact
+count where earlier versions had a factor of two open.
+
+\subsection{References}\label{references}
+
+{[}dM21{]} L. de Moura and S. Ullrich. The Lean 4 theorem prover and
+programming language. CADE-28, LNCS, 2021.
+
+{[}Mathlib20{]} The mathlib Community. The Lean mathematical library.
+CPP 2020.
+
+\end{document}

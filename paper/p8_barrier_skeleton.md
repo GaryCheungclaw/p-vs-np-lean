@@ -30,7 +30,7 @@ At n = 2 the space has 16 elements and the premise asks for more than 8 function
 
 This section is the most useful part of the artifact. It is easy to present a barrier with a cardinality hypothesis, prove it, and move on. Formalization forces the question of whether the hypothesis can hold on the objects the barrier is about. Here it cannot, and the refutation is a short theorem with a concrete numerical instance. A checked negative result about a plausible formulation is worth more than a positive result about one that never applies.
 
-A second diagnostic points the same way. `parity_large_not_useful` takes the property excluding the two-bit parity function and shows that it is large, with density 15/16, but not useful: the constant-true function belongs to it and has a circuit of size one. `large_not_useful_of_ne` generalizes this to "different from a fixed g". Largeness alone does not imply usefulness, and weak constructivity supplies nothing. The naive triple of largeness, usefulness, and constructivity is not realized by the obvious candidates.
+A second diagnostic points the same way. `parity_large_not_useful` takes the property excluding the two-bit parity function and shows that it is large, with density 15/16 (the development checks the weaker largeness statement at 1/2, the exact density is recorded only as a remark), but not useful: the constant-true function belongs to it and has a circuit of size one. `large_not_useful_of_ne` generalizes this to "different from a fixed g". Largeness alone does not imply usefulness, and weak constructivity supplies nothing. The naive triple of largeness, usefulness, and constructivity is not realized by the obvious candidates.
 
 ## 4. The advantage version
 

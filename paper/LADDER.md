@@ -30,7 +30,7 @@
 |---|---|---|
 | `depth3_lower_sharp` | PvsNP/MajorityParity.lean | 已证（一般 n≥2，项数 ≥ `2^(n-1-⌊n/2⌋)` = `2^(⌈n/2⌉-1)`，与上界咬合） |
 | `depth3_lower_uncond` | PvsNP/MajorityParity.lean | 已证（弱形式，项数 ≥ `2^(⌊n/2⌋-1)`，由 sharp 版直接推出） |
-| `depth3_lower_general` | PvsNP/Depth3LowerGeneral.lean | 已被 `depth3_lower_sharp` 取代，无条件（旧接口，仅历史保留；`hcap` 现由 `capacity_le_uncond` 内部提供） |
+| `depth3_lower_general` | PvsNP/Depth3LowerGeneral.lean | 已被 `depth3_lower_sharp` 取代，无条件（旧接口，仅历史保留；旧定理**仍显式接收** `hcap`，新定理不接收任何前提） |
 
 说明：`hcap` 的数学内容即容量界，现已在 `PvsNP/MajorityParity.lean` 无条件机检（`capacity_le_uncond`），
 所以下界不再带任何未证前提；`depth3_lower_general` 仅作为历史接口保留，下游不应再引用旧形式。
