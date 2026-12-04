@@ -6,6 +6,7 @@ import PvsNP.ChainJoin
 import PvsNP.StepBFree
 import PvsNP.BranchMirror
 import PvsNP.EnumLoop
+import PvsNP.SeqLift
 
 /-!
 # 步数合成：从「每段是一个多项式」到「整趟是一个多项式」
