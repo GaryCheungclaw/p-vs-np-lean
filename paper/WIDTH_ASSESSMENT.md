@@ -84,6 +84,8 @@ $M \ge 22$ 只是上界的一半。`capacity_le_eight`（`PvsNP/Width3Capacity5E
 
 ### 3.6 n=6 为什么更简单：纯鸽笼，不需要矩
 
+先给统一读法：本节与 3.7 的算术都是同一条一般定理的特例，即 `card_le_of_definableN`（`PvsNP/PigeonholeN.lean:269`）：`n ≥ 1`、`A ⊆ OddSetN n`、`Definable3N n A` ⇒ `n·|A| ≤ 3·2^(n-1)`，除法形式为 `|A| ≤ ⌊3·2^(n-1)/n⌋`（`card_le_div_of_definableN`，同文件 :291）。两个部件是逐点界 `nbN_le_three`（:165，`nbN` 是距离 1 的 A-邻居数，**不是**覆盖子立方数）与双计数恒等式 `n_mul_card_eq_sum`（:260）。下面 n=6 的 `sum_nb6`、`nb_le_of_definable`、`cap6_le` 就是这条定理在 n=6 的代入，不是一套独立算术。
+
 n=6 的上界一步就够，不需要 n=5 那样的一阶矩加二阶矩，也不需要 Cauchy–Schwarz。核心只有一条：可定义（宽 $\le 3$）推出每个偶点的 $A$ 邻居数至多 $3$，即 `nb_le_of_definable`（`PvsNP/Width3Capacity6.lean:75`）。理由是判据本身：每个偶点 $e$ 都有一条 $\mathrm{codim} \le 3$ 的子立方含 $e$ 且不含 $A$；子立方最多锁死 $3$ 个坐标，$e$ 的 $6$ 个邻居 $e \oplus 2^i$ 里，凡坐标 $i$ 仍自由的都落在这块子立方里（因此不在 $A$），至多剩下 $3$ 个（$i$ 被锁死的那些）还能在 $A$。
 
 一侧求和是机检恒等式 `sum_nb6`（`PvsNP/Width3Capacity6.lean:132`）：
@@ -111,6 +113,14 @@ $$7\,|A| \le 3 \cdot 64 = 192 \quad\Longrightarrow\quad |A| \le 27.$$
 $$24 \le \mathrm{cap}(7) \le 27,$$
 
 两端都是机检：下界 `maxCapacity3_7_ge`（`:48`），上界 `maxCapacity3_7_le`（`PvsNP/Width3Capacity7.lean:215`），打包为 `maxCapacity3_7_bounds`（`:60`）。旧记的区间 $[24,40]$ 与鸽笼上限 $27$ 直接矛盾，整条记录作废；其中『$\le 24$ 不可行』一半更被 $24$ 点见证直接证伪。教训：数值旁证必须先对鸽笼上限做一致性检查，再拿来当界。n=7 现在只差逐个排除 $25$、$26$、$27$ 三个候选值（$7 \times 27 = 189 \le 192$，鸽笼并不排除 $27$），精确值仍未定。
+
+统一公式：3.6 与本节的两条算术是同一条一般界的代入，即 `card_le_of_definableN`（`PvsNP/PigeonholeN.lean:269`）及其除法形式 `card_le_div_of_definableN`（同文件 :291）：
+
+$$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
+
+代入对照：n=4 给 $24/4 = 6$（真值 6），n=5 给 $48/5 \to 9$（真值 8，松 1），n=6 给 $96/6 = 16$（真值 16，取等），n=7 给 $192/7 \to 27$（与上界一致，真值仍在 $[24,27]$）。因此 3.6 与 3.7 不是并列的特例技巧，而是同一条定理的两个代入点；n=5 需要二阶矩，恰好说明一般界在 $n=5$ 不紧。
+
+**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致，对 n=7 与已机检上界 27 一致（真值未定，只知 $24 \le \mathrm{cap}(7) \le 27$），对 n=5 松 1（公式 9，真值 8），n $\ge$ 8 的松紧未知。
 
 ## 4 差空间全迷向那招能不能推广
 

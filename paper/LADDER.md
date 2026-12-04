@@ -255,6 +255,33 @@ $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 
 区间读法：下界 **24** 来自显式机检见证 `maxCapacity3_7_ge`（12 条宽 3 clause，模型集经 `decide` 验为 24 点）；上界 **27** 是机检定理 `maxCapacity3_7_le`。区间 $[24,27]$ 宽度 3，未闭合。旧记的「Python 分支限界：$\le 24$ 不可行」**已被 `maxCapacity3_7_ge` 证伪**（该纪录无源，不采信）。
 
+## 十五、一般 n 的宽度 3 容量上界（已机检，`n ≥ 1`）
+
+这一节把前面 n=4、5、6、7 各节里重复出现的鸽笼算术收成一条一般定理。文件 `PvsNP/PigeonholeN.lean`（320 行，`lake env lean` RC=0，commit `c4cb7d2`），`#print axioms` 只见 `propext, Classical.choice, Quot.sound`。
+
+| 定理 / 定义 | 文件:行 | 状态与单位 |
+|---|---|---|
+| `nbN`（定义） | PvsNP/PigeonholeN.lean:159 | `nbN n A u = #{i < n : flipN u i ∈ A}`，即 `u` 在 `A` 里的 **Hamming 距离 1 邻居数**。**不是**覆盖 `u` 的子立方个数：后者是 `1 + n + C(n,2) + C(n,3)`，随 n 增长，根本没有 ≤3 之界。这一区分是整条路线成立的前提 |
+| `nbN_le_three` | PvsNP/PigeonholeN.lean:165 | 已证（任意 `n`：`u < 2^n` 且 `u ∉ A` ⇒ `nbN n A u ≤ 3`。`Definable3N` 给出一条过 `u`、不碰 `A` 的 codim ≤3 子立方 `T`；任何 `flipN u i ∈ A` 必须 `i ∈ T`，否则翻第 i 位不改 `T` 上坐标，与该点不在 `A` 矛盾。故 `A`-邻居至多 `|T| ≤ 3` 个。这对所有 `n` 成立，不是 n=5/6/7 的巧合） |
+| `n_mul_card_eq_sum` | PvsNP/PigeonholeN.lean:260 | 已证（`1 ≤ n`、`A ⊆ OddSetN n` ⇒ `∑_{u ∈ EvenSetN n} nbN n A u = n * A.card`。双计数恒等式，两个方向都是单射，机检） |
+| `card_le_of_definableN` | PvsNP/PigeonholeN.lean:269 | 已证（`1 ≤ n`、`A ⊆ OddSetN n`、`Definable3N n A` ⇒ `n * A.card ≤ 3 * 2^(n-1)`。乘法形式，避开除法截断） |
+| `card_le_div_of_definableN` | PvsNP/PigeonholeN.lean:291 | 已证（同前提 ⇒ `A.card ≤ 3 * 2^(n-1) / n`，即 `|A| ≤ ⌊3·2^(n-1)/n⌋`） |
+| `bound_at_four` | PvsNP/PigeonholeN.lean:300 | 已证（`norm_num`：`3·2^3/4 = 6`） |
+| `bound_at_five` | PvsNP/PigeonholeN.lean:301 | 已证（`norm_num`：`3·2^4/5 = 9`） |
+| `bound_at_six` | PvsNP/PigeonholeN.lean:302 | 已证（`norm_num`：`3·2^5/6 = 16`） |
+| `bound_at_seven` | PvsNP/PigeonholeN.lean:303 | 已证（`norm_num`：`3·2^6/7 = 27`） |
+| `witness_n4_bound` | PvsNP/PigeonholeN.lean:311 | 已证（非空实例：n=4 的 6 点 witness 走一遍主定理，`6 ≤ ⌊3·8/4⌋ = 6`，与 `maxCapacity3_4_eq` 咬合。定理不是空真条件式） |
+
+一般公式：对任意 `n ≥ 1`，若 `A` 是全部奇重量点的一个 3-CNF 可定义子集，则
+
+$$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
+
+证明只有两个部件：逐点界 `nbN_le_three`（偶点不在 `A`，每个偶点至多 3 个 `A`-邻居）与双计数恒等式 `n_mul_card_eq_sum`（偶侧邻居总数恰为 `n·|A|`）；再用 `#EvenSetN n = 2^(n-1)`（`evenSetN_card`，PvsNP/PigeonholeN.lean:148）夹出 `n·|A| ≤ 3·2^(n-1)`。n=4、5、6、7 各节里的 `sum_nb`、`sum_nb6`、`sum_nb7` 与各自的 `cap*_le` 都是这条一般定理在具体 `n` 的代入，不再是彼此独立的算术。
+
+松紧对照：n=4 代入得 6，真值 6（`maxCapacity3_4_eq`）；n=6 代入得 16，真值 16（`maxCapacity3_6_eq`）；n=7 代入得 `192/7`，向下取整 27，与已机检上界 `maxCapacity3_7_le` 相同，真值只知落在 [24,27]；n=5 代入得 9，而真值 8（`maxCapacity3_5_eq`），**松 1**，这正是 n=5 必须补二阶矩与 Cauchy-Schwarz 才能压到 8 的原因，一般界本身在 n=5 不够紧。n ≥ 8 的松紧没有任何数据。
+
+**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致；对 n=7 与已机检上界 27 一致，但真值未定（只知 24 ≤ cap(7) ≤ 27），不能把 27 称作已证真值；对 n=5 松 1（公式 9，真值 8）；n ≥ 8 的松紧未知。它给出的是上界，不是容量精确值。
+
 ## 今天没拿到的东西
 
 1. 一般 n 的无条件深度 3 下界（Lean 层面）：已拿到。`depth3_lower_sharp_pos` 对 DNF 形一般 n≥1 无条件（`1 ≤ n`；n=0 的反例见三·补）；
