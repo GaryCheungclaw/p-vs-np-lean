@@ -6,17 +6,20 @@
 
 ## 2 机检了什么
 
-三条定理，全在 `PvsNP/ModThreeDegreeClose.lean`（commit `eacc689`，319 行；`#print axioms` 只余 propext / Classical.choice / Quot.sound）：
+四条定理。前三条在 `PvsNP/ModThreeDegreeClose.lean`（commit `eacc689`，319 行），第四条在 `PvsNP/CircDegreeDepth.lean`（commit `d062a40`，182 行）；两处的 `#print axioms` 都只余 propext / Classical.choice / Quot.sound。
 
 - `deg_le_of_circ2`：任意 $n$、任意深度 2 的两门电路，都存在一个总次数 $\le 4$ 的多项式，在 $\mathbb{F}_3$ 上逐点等于它。
 - `mod3Fn_eq_degree_two`：对任意 $n$，MOD₃ 恰等于 $1-(\sum_i x_i)^2$；配套的 `mod3_witness_totalDegree_le` 给出该多项式总次数 $\le 2$。
 - `degree_lower_bound_route_dead`：因此「每个次数 $\le 2$ 的多项式都算错 MOD₃」为假，即次数型下界对 MOD₃ 必然失效。
+- `deg_le_two_pow_depth`（`PvsNP/CircDegreeDepth.lean:160`）：把第一条从「深度 2、写死两个门」推广到任意输入数 $n$、任意深度 $d$。它说任何二元门电路都存在总次数 $\le 2^d$ 的多项式，在 $\mathbb{F}_3$ 上逐点等于它；$d = 2$ 时正是次数 $\le 4$，与第一条对上，所以它严格强于 `deg_le_of_circ2`。配套的 `mod3_not_depth_zero` 说明 $d = 0$ 时界不空：投影算不出 MOD₃，给出具体失配而不是空真。
 
 ## 3 为什么 UU1 的 n=4 穷举 0 命中不是矛盾
 
 这是本文件最要紧的一段。既然 MOD₃ 有次数 2 的表示，为什么 `mod3_binary_depth2_fails'` 还能机检通过（$n=4$、两个二元门、无一算对）？因为挡住它的不是次数，是扇入。
 
 $1-(\sum_i x_i)^2$ 是一个二次型，但它必须把全部 $n$ 个输入一次聚合进同一个平方。而 `Circ2` 只有两个门：gate1 读两个输入，gate2 再从「输入 ∪ {gate1}」里取两个源，所以整条电路最多触到 3 个不同输入（结构体字段 `a`、`b` 加 gate2 的一个源）。$n=4$ 时，那个没进电路的输入依然影响 MOD₃ 的取值，必然算错。这个 $0$ 命中是宽度 / 扇入的算术，不是次数不够。
+
+要把两件事分开：一般深度 $d$ 的二元门电路能触到的输入随 $d$ 增长（最多 $2^d$ 个叶子），所以次数界 $2^d$ 也跟着深度变松；这跟「`Circ2` 只有两个门、碰不到全部输入」的扇入限制是两回事，不要混为一谈。
 
 反过来看也自洽：$n \le 3$ 时电路能碰全所有输入，`deg_le_of_circ2` 保证它有次数 $\le 4$ 的表示，而 MOD₃ 的次数是 2，两者不冲突。要让次数论证产生矛盾，得先让次数成为真正的瓶颈，而这在 $\mathbb{F}_3$ 上不可能发生。
 
@@ -26,7 +29,7 @@ Smolensky 的论证必须在特征 $p \ne 3$ 的域上做，这不是技术偏�
 
 ## 5 还差什么（诚实条款）
 
-- 只机检了深度 2、两个门的电路。「深度 $d$、门二元，则次数 $\le 2^d$」是同一论证的推广，**未形式化**。
+- 深度界已机检到任意 $d$：`deg_le_two_pow_depth`（`PvsNP/CircDegreeDepth.lean:160`）对任意 $n$、任意 $d$、任意二元门电路，给出总次数 $\le 2^d$ 的多项式表示。**诚实边界**：本定理只对二元门成立；扇入无界的 AND/OR 不适用（$x_1 \cdots x_n$ 是深度 1 的 AND，总次数 $n$，而 $2^1 = 2$）。而且这是「低次表示」，不是下界，不证 P $\ne$ NP。
 - 「$n=2$ 到 $11$ 的最小总次数全为 2」是我用 Python 在 $\mathbb{F}_3$ 上做线性代数得到的旁证，**未机检**。它与 `mod3Fn_eq_degree_two` 一致，但不构成独立证明。
 
 ## 6 一句话判定
