@@ -1,4 +1,5 @@
 import PvsNP.Chain3
+import PvsNP.LogTMd
 
 set_option synthInstance.maxSize 1024
 set_option maxHeartbeats 1600000
