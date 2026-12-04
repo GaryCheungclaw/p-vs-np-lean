@@ -2,6 +2,7 @@
 
 规则：只登记机检过的结论。凡未进 Lean 的，一律标注「纸面未机检」，不得冒充「已证」。
 本台账对应的 11 个模块今日全部 `lake build` 通过（RC=0，见 `/tmp/pnp3/RESULT_AC.md` §S7）。
+`MajorityParity.lean` 与 `MajorityParityExample.lean` 另经 `lake env lean` 单文件验证（RC=0，commit `b89af68`），未跑全库。
 
 ## 一、深度 2 无条件闭合（已证，一般 n）
 
@@ -23,24 +24,29 @@
 | `parity6four_computes` | PvsNP/Parity6Search.lean | 已证（n=6，4 个 term 算 PARITY₆，`decide` 64 输入） |
 | `parity6_four_terms` | PvsNP/Parity6Search.lean | 已证（n=6 只用 4 项，宽度 ≤2） |
 
-## 三、深度 3 下界（条件性）
+## 三、深度 3 下界（已证，无条件，一般 n）
 
 | 定理名 | 文件 | 状态 |
 |---|---|---|
-| `depth3_lower_general` | PvsNP/Depth3LowerGeneral.lean | 条件性（前提 `hcap`：单 term 真值集 ≤ `2^⌈n/2⌉`；结论项数 ≥ `2^(n/2-1)`） |
+| `depth3_lower_sharp` | PvsNP/MajorityParity.lean | 已证（一般 n≥2，项数 ≥ `2^(n-1-⌊n/2⌋)` = `2^(⌈n/2⌉-1)`，与上界咬合） |
+| `depth3_lower_uncond` | PvsNP/MajorityParity.lean | 已证（弱形式，项数 ≥ `2^(⌊n/2⌋-1)`，由 sharp 版直接推出） |
+| `depth3_lower_general` | PvsNP/Depth3LowerGeneral.lean | 已被 `depth3_lower_sharp` 取代，无条件（旧接口，仅历史保留；`hcap` 现由 `capacity_le_uncond` 内部提供） |
 
-说明：`hcap` 就是容量界 `capacity_le`。它在数学上有一般 n 的证明（见下节 T2），但尚未形式化，
-所以此行的状态只能是「条件性」，不能写「已证」。
+说明：`hcap` 的数学内容即容量界，现已在 `PvsNP/MajorityParity.lean` 无条件机检（`capacity_le_uncond`），
+所以下界不再带任何未证前提；`depth3_lower_general` 仅作为历史接口保留，下游不应再引用旧形式。
 
-## 四、深度 3 容量（纸面证明已成，Lean 未形式化）
+## 四、深度 3 容量（已机检，一般 n 无条件）
 
 | 定理名 | 文件 | 状态 |
 |---|---|---|
-| 定理 T2（容量界，一般 n 无条件，真界 `2^⌊n/2⌋`） | `/tmp/pnp3/RESULT_AC.md` §T2.2 | 纸面未机检 |
+| `card_le` | PvsNP/MajorityParity.lean | 已证（`A` 对逐坐标多数封闭、所有点同奇偶 ⇒ `|A| ≤ 2^(n/2)`） |
+| `capacity_le_uncond` | PvsNP/MajorityParity.lean | 已证（宽 ≤2、只接受奇点的 term 真值集 ≤ `2^(n/2)`） |
+| `n2_attained` | PvsNP/MajorityParityExample.lean | 已证（n=2 取等，`#eval` 打印 2） |
 
-说明：T2 用「差空间全迷向」得到维数减半，推出宽度 ≤2 的 term 真值集 ≤ `2^⌊n/2⌋`，
-从而给出 `depth3_lower_general` 所需的 `hcap`。机检只做到 n ≤ 7 的独立重新枚举（无枚举反例），
-这不是证明的形式化。故严格标注「纸面未机检」。
+说明：T2 的证明路线为「差空间全迷向（`span_isotropic`）→ 维数 ≤ n/2（`dim_le_half`）→ 容量界」，
+关键恒等式是逐坐标的 `maj_coord_id`：`(aᵢ-cᵢ)(bᵢ-cᵢ) = cᵢ - majᵢ`。
+`PvsNP/MajorityParity.lean` 320 行，`lake env lean` RC=0（commit `b89af68`），0 sorry，
+`#print axioms` 只有 propext / Classical.choice / Quot.sound。
 
 ## 五、门形状规范化（已证）
 
@@ -88,8 +94,8 @@
 
 ## 今天没拿到的东西
 
-1. 一般 n 的无条件深度 3 下界（Lean 层面）：没有。`depth3_lower_general` 仍挂着 `hcap`；
-   补上它需要把 T2 形式化，本台账不声称已完成。
+1. 一般 n 的无条件深度 3 下界（Lean 层面）：已拿到。`depth3_lower_sharp` 对 DNF 形一般 n 无条件；
+   CNF 形的一般 n 仍只有对偶论证（纸面），机检只在 n=4（`cnf3_parity_lower4`）。
 2. 深度 3 之外的一切：没有。深度 4 及以上、非宽 2 的 term、混合形状的规模下界，全部空白。
 3. 屏障的正面突破：没有。`barrier_minimal_gap` 只是把 RR 机制整理成「唯一假设 PRFExists」的骨架，
    `PRFExists` 本身在 Lean 里不可能证明，也没有绕开它的正面结果。
@@ -97,6 +103,7 @@
 ## 诚实条款
 
 - 本台账只登记 Lean 里机检通过的声明，文件与定理名可逐一 `grep` 到。
-- 纸面结论（T2 容量界）必须带「纸面未机检」，不得被下游引用为已证前提。
+- T2 容量界已机检（`capacity_le_uncond`，`card_le`），不再是纸面结论，下游可直接引用。
+  仍属纸面的只有 CNF 形一般 n 的对偶归约（见「今天没拿到的东西」第 1 条），引用时必须如此标注。
 - n=3、n=4、n=6 的具体数只说明这些 n，不是一般结论。
 - 「条件性」一律指：结论依赖一个未证假设，假设已在对应文件里具名。
