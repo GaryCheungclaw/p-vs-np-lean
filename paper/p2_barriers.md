@@ -58,8 +58,8 @@ The natural-proofs layer is where the non-vacuity problem is sharpest. The libra
 
 The quantitative theorem is:
 
-- `BarrierSummary.lean:barrier_natural`: under a largeness hypothesis `hL`, a small-DAG test hypothesis `hsize`, the indistinguishability hypothesis `hI`, a lower bound on `m`, and a non-emptiness hypothesis `hne`, the density of the property at level `m` is at least `2^(-c*m)` and its complement is at most `(1/2) * 2^(-c*m)`.
-- `BarrierSummary.lean:barrier_natural_codensity`: the same content in complement form, stating that the complement of the property has at most an `epsilon` fraction of all functions, with `epsilon = (1/2) * 2^(-c*m)`.
+- `BarrierSummary.lean:barrier_natural`: under a largeness hypothesis `hL`, a small-DAG test hypothesis `hsize`, the indistinguishability hypothesis `hI`, a lower bound on `m`, and a non-emptiness hypothesis `hne`, the density of the property at level `m` is at least $2^{-cm}$ and its complement is at most $(1/2)\cdot 2^{-cm}$.
+- `BarrierSummary.lean:barrier_natural_codensity`: the same content in complement form, stating that the complement of the property has at most an `epsilon` fraction of all functions, with $\mathrm{epsilon} = (1/2)\cdot 2^{-cm}$.
 
 The conclusion is not `False`. It is a pair of inequalities about the uniform distribution. The hypotheses are the formal analogues of largeness, constructivity, and usefulness. The theorem says that if a property is large, has a small DAG test, and is indistinguishable from random by small DAGs, then it cannot be extremely sparse. This is a quantitative statement about a model, not the full Razborov-Rudich meta-theorem.
 

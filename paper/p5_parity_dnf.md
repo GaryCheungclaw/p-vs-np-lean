@@ -2,7 +2,7 @@
 
 ## Abstract
 
-We describe a machine-checked proof, in Lean 4, that any DNF which computes PARITY on all n inputs has at least 2^(n-1) literals, for every n > 0. The proof is short: flipping one bit flips the sum, so any term that accepts an input must mention every variable, and such a term accepts at most one input. The theorem states 2^(n-1) and no more. At n = 3 exhaustive enumeration over the 256 subsets of full minterms gives 12 literals, which is n times larger than the checked bound, and this gap is stated here rather than hidden. Nothing in the paper is a separation result.
+We describe a machine-checked proof, in Lean 4, that any DNF which computes PARITY on all n inputs has at least $2^{n-1}$ literals, for every n > 0. The proof is short: flipping one bit flips the sum, so any term that accepts an input must mention every variable, and such a term accepts at most one input. The theorem states $2^{n-1}$ and no more. At n = 3 exhaustive enumeration over the 256 subsets of full minterms gives 12 literals, which is n times larger than the checked bound, and this gap is stated here rather than hidden. Nothing in the paper is a separation result.
 
 ## 1. Introduction
 
@@ -40,17 +40,17 @@ The second move is that a term which accepts an input must mention every variabl
 
 The third move is that such a term accepts at most one input. This is `term_unique`: if T mentions every variable, and T accepts both x and y, then for each i there is a literal `(i, b)` in T, and `List.all_eq_true` forces `x i = b` and `y i = b`, hence `x = y`. Read together with the previous lemma, every term that accepts anything accepts exactly one input, and it costs at least one literal per variable.
 
-The counting is then mechanical. Every odd input is accepted by some term, because the DNF computes parity there; so the map from odd inputs to their accepting terms hits at least 2^(n-1) distinct terms. The file builds this as an injection into the set of term witnesses (`termWitness_eq_some` shows the witness of an accepting term is the input itself), chains cardinalities through `Finset.card_image_le` and `List.toFinset_card_le`, and bounds the term count by the total size using the fact that no term is empty. Emptiness is excluded separately: an empty term is true everywhere, so a DNF containing one would accept the all-false input, whose sum is zero. Finally an explicit injection `Fin m -> Bool` into the odd inputs of `Fin (m+1)`, built by prepending a bit chosen with `psum_cons_special`, gives the count 2^(n-1) without a binomial identity.
+The counting is then mechanical. Every odd input is accepted by some term, because the DNF computes parity there; so the map from odd inputs to their accepting terms hits at least $2^{n-1}$ distinct terms. The file builds this as an injection into the set of term witnesses (`termWitness_eq_some` shows the witness of an accepting term is the input itself), chains cardinalities through `Finset.card_image_le` and `List.toFinset_card_le`, and bounds the term count by the total size using the fact that no term is empty. Emptiness is excluded separately: an empty term is true everywhere, so a DNF containing one would accept the all-false input, whose sum is zero. Finally an explicit injection `Fin m -> Bool` into the odd inputs of `Fin (m+1)`, built by prepending a bit chosen with `psum_cons_special`, gives the count $2^{n-1}$ without a binomial identity.
 
 ## 3. Sharpness at n = 3
 
-The theorem claims 2^(n-1). At n = 3 that is 4; the true minimum is 12, and the file makes the difference visible.
+The theorem claims $2^{n-1}$. At n = 3 that is 4; the true minimum is 12, and the file makes the difference visible.
 
 The standard construction is written down as `parityDNF3`: one full minterm for each of the four odd inputs, each minterm containing all three literals, for 12 in total. Three `#eval` commands report its term count, its size, and that it agrees with parity on all eight inputs.
 
-Then the file enumerates. `allMinterms3` is the list of all eight full minterms, and `(allMinterms3.sublists.filter computesParity3).map size` evaluates the literal count of every one of the 256 sublists that passes the eight-point check. The source comment records the outcome as a unique minimum of 12, that is, n * 2^(n-1) with n = 3. So at n = 3 the true optimum is three times the number the theorem states.
+Then the file enumerates. `allMinterms3` is the list of all eight full minterms, and `(allMinterms3.sublists.filter computesParity3).map size` evaluates the literal count of every one of the 256 sublists that passes the eight-point check. The source comment records the outcome as a unique minimum of 12, that is, n * $2^{n-1}$ with n = 3. So at n = 3 the true optimum is three times the number the theorem states.
 
-It is worth being clear about what the enumeration covers. It ranges over subsets of the full minterms only, so by itself it establishes optimality inside a restricted family. The general statement is not restricted: `term_mentions_all` says any accepting term must mention every variable, so it has at least n literals, and `term_unique` says each accepting term covers one input. Combining those lemmas with the count of odd inputs yields size at least n * 2^(n-1) for every DNF computing parity, which is exactly what the enumeration exhibits. That sharper chain is not the statement the file proves; the checked theorem deliberately stops at 2^(n-1).
+It is worth being clear about what the enumeration covers. It ranges over subsets of the full minterms only, so by itself it establishes optimality inside a restricted family. The general statement is not restricted: `term_mentions_all` says any accepting term must mention every variable, so it has at least n literals, and `term_unique` says each accepting term covers one input. Combining those lemmas with the count of odd inputs yields size at least n * $2^{n-1}$ for every DNF computing parity, which is exactly what the enumeration exhibits. That sharper chain is not the statement the file proves; the checked theorem deliberately stops at $2^{n-1}$.
 
 ## 4. What this does not show
 
@@ -64,9 +64,9 @@ The result is also not a claim about the literature. We do not know whether the 
 
 ## 5. Relation to the classical bound
 
-The classical analysis of parity in DNF is exact. Every term of a DNF that computes parity must be a full minterm, because a term missing a variable covers a pair of inputs of opposite parity; so the DNF has exactly one term per odd input, giving 2^(n-1) terms and n * 2^(n-1) literals, and the construction attains it. Both halves are present in the development, as `term_mentions_all` and the minterm construction, but the checked theorem records only the weaker number.
+The classical analysis of parity in DNF is exact. Every term of a DNF that computes parity must be a full minterm, because a term missing a variable covers a pair of inputs of opposite parity; so the DNF has exactly one term per odd input, giving $2^{n-1}$ terms and n * $2^{n-1}$ literals, and the construction attains it. Both halves are present in the development, as `term_mentions_all` and the minterm construction, but the checked theorem records only the weaker number.
 
-The gap is a gap in bookkeeping, not in mathematics. The tighter bound would need each accepting term to have length at least n, which follows from `term_mentions_all` by counting the distinct coordinates mentioned, and would then need the sum over accepting terms bounded below term by term. The present file takes the cheaper route: length at least one per term, times at least 2^(n-1) terms. That avoids any argument about distinctness of literals inside a term, at the price of a bound that is off by n.
+The gap is a gap in bookkeeping, not in mathematics. The tighter bound would need each accepting term to have length at least n, which follows from `term_mentions_all` by counting the distinct coordinates mentioned, and would then need the sum over accepting terms bounded below term by term. The present file takes the cheaper route: length at least one per term, times at least $2^{n-1}$ terms. That avoids any argument about distinctness of literals inside a term, at the price of a bound that is off by n.
 
 Relative to the general theory of circuit lower bounds, this is a toy instance of the restriction method: a base case with a fully checked statement boundary, useful as a template for the counting pattern (accepting term, unique witness, cardinality chain).
 
