@@ -1,6 +1,7 @@
 import PvsNP.PadTM
 import PvsNP.PadQueryOTM
 import PvsNP.Chain2
+import PvsNP.PadChain
 
 /-!
 # pad 段的**形状**版 + padQuery 的「读头在第一格左边空白」入口

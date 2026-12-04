@@ -4,6 +4,7 @@ import PvsNP.CountedRen
 import PvsNP.CountedPow
 import PvsNP.PadTM
 import PvsNP.SeqLift
+import PvsNP.PadChain
 
 set_option synthInstance.maxSize 4096
 set_option maxHeartbeats 1600000
