@@ -125,7 +125,7 @@ It does not settle the relationship between the three barriers. The ledger shows
 
 The relativization barrier is the Baker-Gill-Solovay theorem [BGS75]. The natural-proofs barrier is the Razborov-Rudich framework [RR97]. The algebrization barrier is the Aaronson-Wigderson theorem [AW08, AW09]. The circuit lower-bound side of the story, including the non-uniform ACC bounds of Williams, is context for why these barriers matter [Wi11, Wi14]. The consistency question for circuit lower bounds in nondeterministic time is treated by Atserias, Buss, and Muller [ABM23].
 
-A separate 43-page formalization of four barrier statements, dated 2026-12-03 and identified here as `mcmorrod` [unverified], is the closest parallel effort known to us. That item is not part of the verified bibliography of this paper; it is mentioned because the comparison is relevant. The difference is one of scope. The parallel effort formalizes the barrier statements. This development formalizes the statements and also supplies non-vacuity evidence: an explicit oracle witness for relativization, a satisfiable model for the natural-proofs hypotheses, a machine-checked refutation of an earlier vacuous formulation, and a DAG-closure no-go theorem. We do not claim priority for any of these results. The formal statements themselves are classical, and the additional witnesses are engineering artifacts whose value is that they can be checked.
+A separate formalization of four barrier statements, identified here as `mcmorrod` [unverified], is the closest parallel effort known to us. That item is not part of the verified bibliography of this paper; it is mentioned because the comparison is relevant. The difference is one of scope. The parallel effort formalizes the barrier statements. This development formalizes the statements and also supplies non-vacuity evidence: an explicit oracle witness for relativization, a satisfiable model for the natural-proofs hypotheses, a machine-checked refutation of an earlier vacuous formulation, and a DAG-closure no-go theorem. We do not claim priority for any of these results. The formal statements themselves are classical, and the additional witnesses are engineering artifacts whose value is that they can be checked.
 
 ## 6. Reproduction
 
@@ -150,6 +150,6 @@ The second limitation is the natural-proofs model. The DAG model is a formal ana
 
 The third limitation is the algebrization layer. The conditional witness construction depends on three hypotheses that are not discharged. The cost-gap theorem shows that the capped family is different, but difference is not existence.
 
-The fourth limitation is the comparison with parallel work. The 43-page formalization is identified but not verified in this paper's bibliography. The comparison is therefore a statement about scope, not a claim about relative quality.
+The fourth limitation is the comparison with parallel work. The parallel formalization is identified but not verified in this paper's bibliography. The comparison is therefore a statement about scope, not a claim about relative quality.
 
 Within those limits, the development provides something that a statement-only formalization does not: a checked account of which barrier hypotheses have models, which have countermodels, and which remain conditional.

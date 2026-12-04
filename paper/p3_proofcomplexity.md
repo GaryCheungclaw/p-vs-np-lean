@@ -2,7 +2,7 @@
 
 ## Abstract
 
-We describe a small, reusable library of machine-checked lemmas in Lean 4 about propositional proof complexity. The library covers four layers: an abstract Cook-Krajicek equivalence between a polysize proof system and a collapse of the abstract NP and coNP predicates, a width lower bound for the pigeonhole formulas that is uniform in the number of pigeons but constant, a tight gate count for monotone AND trees, a concrete failure witness for witness extraction from refutations, and a pruning operation that preserves refutation status. None of these results is a new lower bound. The contribution is a checked statement boundary: each lemma says exactly what it consumes and where the real mathematical content would have to enter.
+We describe a small, reusable library of machine-checked lemmas in Lean 4 about propositional proof complexity. The library covers four layers: an abstract bridge between a polysize proof system and a collapse of the abstract NP and coNP predicates, a width lower bound for the pigeonhole formulas that is uniform in the number of pigeons but constant, a tight gate count for monotone AND trees, a concrete failure witness for witness extraction from refutations, and a pruning operation that preserves refutation status. None of these results is a new lower bound. The contribution is a checked statement boundary: each lemma says exactly what it consumes and where the real mathematical content would have to enter.
 
 ## 1. Introduction
 
@@ -12,7 +12,7 @@ The setting is a Lean 4 development, referred to below as the library, that form
 
 The paper has two goals. The first is to present the lemma set as a coherent block that another formalization can import. The second is to be precise about the gap between a checked lemma and a lower bound. Proof complexity is a field where it is easy to formalize the definition of a proof system and then mistake the definition for a theorem. We try to avoid that mistake by attaching a "does not show" clause to every layer.
 
-The results are modest by design. The Cook-Krajicek equivalence is stated in an abstract model where the NP predicate is deliberately too large, and the file itself proves that the polysize proof system side holds unconditionally in that model. The pigeonhole width bound is a constant two for every number of pigeons. The monotone AND bound is tight but lives in a restricted tree model. The extraction result is a negative witness on an eleven step refutation. The pruning result is a structural preservation lemma. Read together, they form a checked skeleton, not a new lower bound.
+The results are modest by design. The equivalence is stated in an abstract model where the NP predicate is deliberately too large, and the file itself proves that the polysize proof system side holds unconditionally in that model. The pigeonhole width bound is a constant two for every number of pigeons. The monotone AND bound is tight but lives in a restricted tree model. The extraction result is a negative witness on an eleven step refutation. The pruning result is a structural preservation lemma. Read together, they form a checked skeleton, not a new lower bound.
 
 ## 2. What is machine-checked
 
@@ -33,7 +33,7 @@ The library's honesty convention is to put the axiom footprint at the end of eac
 
 ### 3.1 The equivalence layer and its deliberate defect
 
-The first layer is a machine-checked version of the Cook-Krajicek bridge between a polysize proof system and a collapse of NP and coNP. The bridge is split into two directions, both unconditional:
+The first layer is a machine-checked version of the standard bridge between a polysize proof system and a collapse of NP and coNP. The bridge is split into two directions, both unconditional:
 
 - `ProofComplexityEquiv.lean:NP_eq_coNP_implies_polysize` states that if the abstract predicates NP and coNP coincide, then there exists a proof system whose every tautology has a short accepted proof, in the precise sense of `PolyBounded`.
 - `ProofComplexityEquiv.lean:NP_TAUT_of_polysize` states the converse direction: a polysize proof system puts TAUT into the abstract NP predicate, because a short proof is a short certificate checked by the system's checker.
@@ -47,7 +47,7 @@ The defect is made explicit rather than hidden. The abstract NP predicate in thi
 - `ProofComplexityEquiv.lean:polysize_unconditional` exhibits `enumSystem`, a proof system that accepts a proof when the proof enumerates a truth table correctly, and proves that it is `PolyBounded`.
 - `ProofComplexityEquiv.lean:NP_TAUT_unconditional` derives `NP TAUT` from that witness without any hypothesis.
 
-This pair is not a bug to be patched by wishful thinking. It is a machine-checked diagnosis: the missing ingredient in the abstraction is polynomial-time checkability of the checker. The file records the consequence as a theorem, `ProofComplexityEquiv.lean:NP_eq_coNP_of_CookLevin_unconditional`, which says that assuming `CookLevinTAUT` yields `NP = coNP` on top of the unconditional `NP TAUT`. Since `NP = coNP` is not known, the theorem is a proof that `CookLevinTAUT` is not derivable in this abstract layer. The gap is exactly the step that a real Cook-Krajicek formalization must supply.
+This pair is not a bug to be patched by wishful thinking. It is a machine-checked diagnosis: the missing ingredient in the abstraction is polynomial-time checkability of the checker. The file records the consequence as a theorem, `ProofComplexityEquiv.lean:NP_eq_coNP_of_CookLevin_unconditional`, which says that assuming `CookLevinTAUT` yields `NP = coNP` on top of the unconditional `NP TAUT`. Since `NP = coNP` is not known, the theorem is a proof that `CookLevinTAUT` is not derivable in this abstract layer. The gap is exactly the step that a formalization of the standard correspondence must supply.
 
 This is the main reusable asset of the layer: a checked reduction of the equivalence to a single named hypothesis, plus a checked demonstration that the hypothesis cannot be removed without adding time.
 
@@ -97,7 +97,7 @@ The proof has two parts. `Normalize.lean:pruneAux_valid` shows that every retain
 
 This paper does not prove any new lower bound. It does not prove that NP is not equal to coNP, and it does not prove that no polysize proof system exists. The equivalence layer is an abstract model in which the polysize side is unconditionally true, and the file proves that fact rather than hiding it.
 
-It does not prove the Cook-Krajicek theorem for polynomial-time checkable proof systems. The missing ingredient is a formalization of polynomial-time computation for the checker. The file isolates that ingredient as `CookLevinTAUT` and proves that it cannot be discharged inside the abstraction.
+It does not prove the standard correspondence for polynomial-time checkable proof systems. The missing ingredient is a formalization of polynomial-time computation for the checker. The file isolates that ingredient as `CookLevinTAUT` and proves that it cannot be discharged inside the abstraction.
 
 It does not prove a linear width bound for pigeonhole formulas. The width bound is exactly two, and the file explains why two is not enough to recover Haken's exponential size bound through the Ben-Sasson and Wigderson tradeoff. The linear width theorem remains outside the library.
 
@@ -107,7 +107,7 @@ It does not prove that witness extraction is hard. It proves that extraction fai
 
 ## 5. Related work
 
-The abstract equivalence follows Cook's original connection between proof systems and the NP versus coNP question [Co71]. The pigeonhole formulas and the resolution proof system go back to Tseitin's work on the complexity of derivations [Ts70]. Haken proved an exponential resolution lower bound for the pigeonhole principle [Ha85]. Ben-Sasson and Wigderson introduced the width-size tradeoff that explains why a constant width bound carries no size information [BW01]. The broader program of connecting proof complexity to circuit lower bounds and to easy witnesses is represented by Impagliazzo, Kabanets, and Wigderson [IKW02]. Recent work on the consistency of circuit lower bounds for nondeterministic time by Atserias, Buss, and Muller provides a contemporary reference point for the kind of metamathematical statement that a formal library can and cannot settle [ABM23].
+The abstract equivalence follows Cook's original connection between proof systems and the NP versus coNP question [Co71]. The pigeonhole formulas are the standard family for resolution lower bounds. Tseitin's work on the complexity of derivations [Ts70] introduced the Tseitin formulas together with exponential lower bounds for regular resolution. Haken proved an exponential resolution lower bound for the pigeonhole principle [Ha85]. Ben-Sasson and Wigderson introduced the width-size tradeoff that explains why a constant width bound carries no size information [BW01]. The broader program of connecting proof complexity to circuit lower bounds and to easy witnesses is represented by Impagliazzo, Kabanets, and Wigderson [IKW02]. Recent work on the consistency of circuit lower bounds for nondeterministic time by Atserias, Buss, and Muller provides a contemporary reference point for the kind of metamathematical statement that a formal library can and cannot settle [ABM23].
 
 The formal infrastructure is Lean 4 [dM21] with Mathlib [Mathlib20]. The library does not depend on any external proof-complexity formalization.
 
@@ -128,7 +128,7 @@ Each file ends with `#print axioms` commands. The expected footprint is `propext
 
 ## 7. Limitations
 
-The largest limitation is semantic. The abstract NP predicate used in the equivalence layer is not the real NP predicate, because the layer does not formalize polynomial time. The file is explicit about this and proves the resulting degeneracy. A reader who wants a formal Cook-Krajicek theorem must supply a time-bounded checker and a reduction closure property; neither is in this library.
+The largest limitation is semantic. The abstract NP predicate used in the equivalence layer is not the real NP predicate, because the layer does not formalize polynomial time. The file is explicit about this and proves the resulting degeneracy. A reader who wants a formal version of the standard correspondence must supply a time-bounded checker and a reduction closure property; neither is in this library.
 
 The second limitation is quantitative. The width bound is constant, the circuit bound is restricted to trees, and the extraction result is a single concrete refutation. These are useful calibration lemmas, but they are far from the frontier of proof complexity.
 
