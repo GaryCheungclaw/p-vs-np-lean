@@ -2,13 +2,13 @@
 
 ## Abstract
 
-We report a Lean 4 development about depth-three De Morgan circuits of width at most two that compute PARITY. For every n at least one we give an explicit formula with 2^(⌈n/2⌉-1) terms, proved correct on all inputs, and a CNF-shaped dual of the same size (at n = 0 the development returns the empty formula, the only case where the closed form and the computed count differ). Every depth-three circuit also rewrites, without increasing its literal count, into one of three shapes: depth at most two, DNF-shaped, or CNF-shaped. The matching lower bound is unconditional: every width-two DNF-shaped depth-three formula computing parity needs at least 2^(n-1-⌊n/2⌋) terms, for every n at least 2. Since n-1-⌊n/2⌋ = ⌈n/2⌉-1 for every n, the bounds coincide, so the construction is exactly optimal in term count, at even and odd n alike. The proof runs through a capacity bound: a width-two term accepting only one parity accepts at most 2^(⌊n/2⌋) points, because its differences span a totally isotropic space of dimension at most half. All statements are machine-checked, with no sorry and only the three default axioms.
+We report a Lean 4 development about depth-three De Morgan circuits of width at most two that compute PARITY. For every n at least one we give an explicit formula with 2^(⌈n/2⌉-1) terms, proved correct on all inputs, and a CNF-shaped dual of the same size; at n = 0 the same construction is the empty formula, which has zero terms and is exactly optimal there. Every depth-three circuit also rewrites, without increasing its literal count, into one of three shapes: depth at most two, DNF-shaped, or CNF-shaped. The matching lower bound is unconditional: every width-two DNF-shaped depth-three formula computing parity needs at least 2^(n-1-⌊n/2⌋) terms, for every n at least one. The Lean statement carries the hypothesis 1 ≤ n, and at n = 1 the minimum is one term, exactly 2^(1-1-1/2) = 1, so the hypothesis covers a case that is attained rather than merely permitted. For every n at least one, n-1-⌊n/2⌋ = ⌈n/2⌉-1, so the bounds coincide and the construction is exactly optimal in term count, at even and odd n alike. The hypothesis is not slack: at n = 0 the empty DNF satisfies every premise of the lower bound while the bound would claim one term, so the statement is false at the boundary and the exclusion belongs to the theorem. The proof runs through a capacity bound: a width-two term accepting only one parity accepts at most 2^(⌊n/2⌋) points, because its differences span a totally isotropic space of dimension at most half. All statements are machine-checked, with no sorry and only the three default axioms.
 
 ## 1. Introduction
 
-The companion note closes depth two completely: every De Morgan circuit of depth at most two computing PARITY has at least 2^(n-1) literals, for every n and shape at that depth. The next rung is depth three with width two, each clause at most two literals. How few terms does such a formula need, and can optimality be proved?
+The companion note closes depth two completely: every De Morgan circuit of depth at most two computing PARITY has at least 2^(n-1) literals, for every n at least one and every shape at that depth. The hypothesis is forced there as well: at n = 0 the empty OR has depth one, zero literals, and computes parity, which is `depth2_bound_false_at_zero`. The next rung is depth three with width two, each clause at most two literals. How few terms does such a formula need, and can optimality be proved?
 
-This note answers both questions for all n. A term count for an explicit construction is a theorem about one object; a lower bound quantifies over all of them. The lower bound here holds for every width-two DNF-shaped formula computing parity exactly, with no hypothesis beyond width and correctness. Earlier drafts carried a capacity assumption about single terms; Section 5 proves it, so no assumption remains.
+This note answers both questions for every n: at n = 0 the minimum is zero terms, attained by the empty formula, and for n at least one the sharp count is 2^(⌈n/2⌉-1). A term count for an explicit construction is a theorem about one object; a lower bound quantifies over all of them. The lower bound here holds for every n at least one, for every width-two DNF-shaped formula computing parity exactly, with no hypothesis beyond width, correctness, and the nonempty input range. Earlier drafts carried a capacity assumption about single terms; Section 5 proves it, so no assumption remains.
 
 Depth three is not cosmetic. At depth two a circuit is a DNF or a CNF, and the earlier note exhibits a depth-two circuit that is neither, so both halves needed separate proofs. At depth three the gate patterns multiply, and Section 3 shows all of them reduce to three canonical shapes without size increase, a reduction that is machine-checked rather than stipulated.
 
@@ -22,7 +22,7 @@ Each block carries one bit: for a pair block i the inequality x_{2i} ≠ x_{2i+1
 
 A term is fixed by a set S of blocks required to have bit one, the rest bit zero. For a pair block, (x_{2i} ∨ x_{2i+1}) and (¬x_{2i} ∨ ¬x_{2i+1}) express bit one; the two mixed clauses express bit zero. A singleton costs one literal; every term has width at most two.
 
-The formula is the disjunction of the terms indexed by odd subsets S of the block set; it is true exactly when the set of blocks with bit one is odd, hence on odd-parity inputs, which is `parity3Gen_computes` for every n. Its term count is the number of odd subsets of a set of size ⌈n/2⌉, namely 2^(⌈n/2⌉-1) for n at least one, which is `parity3Gen_terms`, stated as `(parity3Gen n).length = 2 ^ (blk n) / 2`. The two expressions agree at every n at least one; at n = 0 the computed count is 0 while the closed form would read 1, and the development uses the computed count. For n = 2 through 8 this gives 1, 2, 2, 4, 4, 8, 8.
+The formula is the disjunction of the terms indexed by odd subsets S of the block set; it is true exactly when the set of blocks with bit one is odd, hence on odd-parity inputs, which is `parity3Gen_computes` for every n. Its term count is the number of odd subsets of a set of size ⌈n/2⌉, namely 2^(⌈n/2⌉-1) for n at least one, which is `parity3Gen_terms`, stated as `(parity3Gen n).length = 2 ^ (blk n) / 2`. The two expressions agree at every n at least one. At n = 0 the computed count is 0, which is the true minimum, while the exponent formula of Section 6 reads 1; `boundary_numbers` records the divergence and the development uses the computed count. For n = 1 through 8 this gives 1, 1, 2, 2, 4, 4, 8, 8.
 
 At n = 4 there are two blocks and the odd subsets are {0} and {1}, so two terms. The term for S = {0} is
 
@@ -68,9 +68,9 @@ Two remarks. The argument uses only that the points share one parity, not which:
 
 ## 6. The count is exact
 
-The construction has 2^(⌈n/2⌉-1) terms. `depth3_lower_sharp` states the matching bound: for n at least 2, every DNF3 object D of width at most two whose terms accept only odd inputs and cover every odd input has at least 2^(n-1-⌊n/2⌋) terms. No hypothesis is left over. `oddCount` gives exactly 2^(n-1) odd inputs; `count_lower_bound` says that if every term accepts at most C inputs and the odd inputs are covered, then 2^(n-1) ≤ |D| times C. Section 5 supplies C = 2^(⌊n/2⌋), so |D| ≥ 2^(n-1-⌊n/2⌋).
+The construction has 2^(⌈n/2⌉-1) terms for n at least one. `depth3_lower_sharp_pos` states the matching bound: for n at least one, every DNF3 object D of width at most two whose terms accept only odd inputs and cover every odd input has at least 2^(n-1-⌊n/2⌋) terms. Its Lean hypothesis is `1 ≤ n`; the earlier `depth3_lower_sharp` carries `2 ≤ n` with the same proof, so the stronger form costs nothing. No extra hypothesis beyond width and coverage is left over. `oddCount` gives exactly 2^(n-1) odd inputs; `count_lower_bound` says that if every term accepts at most C inputs and the odd inputs are covered, then 2^(n-1) ≤ |D| times C. Section 5 supplies C = 2^(⌊n/2⌋), so |D| ≥ 2^(n-1-⌊n/2⌋).
 
-The two exponents agree. For every n, n - 1 - ⌊n/2⌋ = ⌈n/2⌉ - 1: at even n both sides are n/2 - 1, at odd n both are (n-1)/2. Hence the lower bound equals the construction's count, and there is no gap, at even n or at odd n. For n = 2 to 8, (n, lower, upper) is
+The two exponents agree. For every n at least one, n - 1 - ⌊n/2⌋ = ⌈n/2⌉ - 1: at even n both sides are n/2 - 1, at odd n both are (n-1)/2. Hence the lower bound equals the construction's count, and there is no gap, at even n or at odd n. For n = 2 to 8, (n, lower, upper) is
 
 ```
 (2,1,1) (3,2,2) (4,2,2) (5,4,4) (6,4,4) (7,8,8) (8,8,8)
@@ -80,13 +80,23 @@ The odd-n entries are where the earlier version lost its factor of two: at n = 5
 
 The weaker corollary `depth3_lower_uncond`, with 2^(⌊n/2⌋-1) terms, follows from the sharp form and is strictly weaker for odd n at least 3.
 
-Scope. The statement is about the DNF-shaped half. The CNF-shaped half is its dual. Negating literals turns a CNF3 object into a DNF3 object of the same lengths with complementary evaluation (`demorgan3_dnf`), and flipping one coordinate turns the complement of parity back into parity, preserving width and top-level count. At n = 4 the CNF half is checked directly by `cnf3_parity_lower4`. For general n the same argument applies to the negated object, whose accepting sets are even, and the Section 5 identity gives the same bound with both weights even. So both alternating shapes carry 2^(⌈n/2⌉-1); the DNF half is machine-checked at every n, the CNF half in Lean at n = 4.
+Scope. The statement is about the DNF-shaped half. The CNF-shaped half is its dual. Negating literals turns a CNF3 object into a DNF3 object of the same lengths with complementary evaluation (`demorgan3_dnf`), and flipping one coordinate turns the complement of parity back into parity, preserving width and top-level count. At n = 4 the CNF half is checked directly by `cnf3_parity_lower4`. For general n the same argument applies to the negated object, whose accepting sets are even, and the Section 5 identity gives the same bound with both weights even. So both alternating shapes carry 2^(⌈n/2⌉-1) for n at least one; the DNF half is machine-checked at every n at least one, the CNF half in Lean at n = 4.
 
-The upper side is attained at every n, so the count is not merely asymptotic. At n = 2 the lower side is too: one term, (x0 ∨ x1) ∧ (¬x0 ∨ ¬x1). At n = 3 the count is 2, matching the construction.
+The construction attains its count at every n, including n = 0, where the count is zero, so the result is not merely asymptotic. At n = 1 it has one term and the lower bound is one term as well (`one_upper`, `one_lower`). At n = 2 the lower side is attained by the single term (x0 ∨ x1) ∧ (¬x0 ∨ ¬x1). At n = 3 the count is 2, matching the construction.
+
+### The boundary at n = 0
+
+At n = 0 there is one input, the empty assignment, and parity is false on it. The minimum term count is zero, and the empty DNF attains it: it evaluates to false on the only input (`empty_dnf_parity_at_zero`), so it computes parity, and zero is the least possible length. The exponent bound read in ℕ gives 2^(0-1-0/2) = 2^0 = 1, one more than the truth.
+
+The failure at n = 0 is a counterexample, not an inconvenience. `depth3_bound_false_at_zero` takes D to be the empty list: every clause has length at most two, since there are no terms; every accepted input is odd, since there are no terms; every odd input is covered, since no input is odd at n = 0 (`odd_zero`); and the conclusion reads 1 ≤ 0. So the hypothesis of `depth3_lower_sharp_pos` is necessary in the strict sense: dropping it admits a formula that meets every premise and violates the conclusion.
+
+The two counting expressions separate exactly here. `boundary_numbers` records blk 0 = 0, 2^(blk 0)/2 = 0, 2^(0-1-0/2) = 1, and 2^(1-1-1/2) = 1. The computed form 2^(blk n)/2 returns the true minimum at n = 0, the exponent form does not, and this is why Section 2 states the count as 2^(blk n)/2 and why the lower bound carries 1 ≤ n. At n = 1 both forms read 1, the exact minimum, with matching upper and lower bounds (`one_upper`, `one_lower`). The range 1 ≤ n is the exact range of the theorem, with both endpoints tight.
+
+The same boundary appears one level down. `depth2_bound_false_at_zero` exhibits the empty OR: depth one, zero literals, equal to parity at n = 0, so the depth-two bound also holds only for n at least one, and `depth2_n1_sharp` shows that n = 1 attains 2^(1-1) = 1 exactly.
 
 ## 7. Implementation
 
-The development is Lean 4 [dM21] with Mathlib [Mathlib20], with no `sorry` and no `admit`. The sharp bound and the capacity theorem depend only on the three default axioms: propositional extensionality, classical choice, quotient soundness. Neither new module uses `native_decide`. Results used above:
+The development is Lean 4 [dM21] with Mathlib [Mathlib20], with no `sorry` and no `admit`. The sharp bound, the capacity theorem and the boundary statements depend only on the three default axioms: propositional extensionality, classical choice, quotient soundness. Neither `MajorityParity.lean` nor `Boundary.lean` uses `native_decide`. Results used above:
 
 | Result | File | Statement |
 |---|---|---|
@@ -104,15 +114,19 @@ The development is Lean 4 [dM21] with Mathlib [Mathlib20], with no `sorry` and n
 | `dim_le_half` | `PvsNP/MajorityParity.lean` | a totally isotropic subspace has dimension at most n/2 |
 | `card_le` | `PvsNP/MajorityParity.lean` | majority-closed and one parity gives |A| ≤ 2^(n/2) |
 | `capacity_le_uncond` | `PvsNP/MajorityParity.lean` | width-two odd-only term accepts at most 2^(n/2) |
-| `depth3_lower_sharp` | `PvsNP/MajorityParity.lean` | 2^(n-1-⌊n/2⌋) ≤ D.length, unconditional |
+| `depth3_lower_sharp` | `PvsNP/MajorityParity.lean` | 2^(n-1-⌊n/2⌋) ≤ D.length, unconditional, hypothesis `2 ≤ n` |
+| `depth3_lower_sharp_pos` | `PvsNP/Boundary.lean` | the same bound with hypothesis `1 ≤ n` |
+| `one_lower`, `one_upper` | `PvsNP/Boundary.lean` | n = 1, minimum term count is exactly 1 |
+| `depth3_bound_false_at_zero` | `PvsNP/Boundary.lean` | at n = 0 the empty DNF meets every premise and has 0 < 1 terms |
+| `boundary_numbers` | `PvsNP/Boundary.lean` | blk 0 = 0, 2^(blk 0)/2 = 0, 2^(0-1-0/2) = 1, 2^(1-1-1/2) = 1 |
 | `depth3_lower_uncond` | `PvsNP/MajorityParity.lean` | the weaker corollary 2^(⌊n/2⌋-1) ≤ D.length |
 | `n2_attained` | `PvsNP/MajorityParityExample.lean` | n = 2 attains 2 = 2^(2/2) |
 
-`MajorityParity.lean` is 320 lines. Both new modules compile with `lake env lean` at exit code zero, and `#print axioms` on the main theorems lists only propext, Classical.choice and Quot.sound.
+`MajorityParity.lean` is 320 lines and `Boundary.lean` is 300. `MajorityParity.lean` and `Boundary.lean` compile with `lake env lean` at exit code zero, and `#print axioms` on the main theorems lists only propext, Classical.choice and Quot.sound.
 
 The tables in Sections 2, 4 and 6 are produced by `#eval`, so the numbers are reproducible, not transcribed by hand.
 
-The earlier statement `depth3_lower_general` and the n = 4 instance `n4_instance` remain in the tree, superseded by `depth3_lower_sharp`, which derives the capacity bound internally. No result here depends on a remaining hypothesis.
+The earlier statement `depth3_lower_general` and the n = 4 instance `n4_instance` remain in the tree, superseded by `depth3_lower_sharp`, which derives the capacity bound internally. No result here depends on a capacity or counting hypothesis; the only side conditions are the ranges stated in each theorem.
 
 ## 8. What this does not show
 
@@ -122,7 +136,7 @@ It does not separate complexity classes. No statement mentions polynomial time, 
 
 It does not extend beyond width two or beyond depth three. Depth four, clauses of width three, unbounded fan-in, and formulas that compute parity only on most inputs are outside the statement; the capacity argument does not apply to width three, whose accepting sets need not be majority closed.
 
-It makes no claim of novelty. The construction pairs variables and enumerates odd subsets; the capacity argument is a standard majority-closure computation. The contribution is the artifact: kernel-checked statements with no leftover hypotheses, and an exact count where earlier versions had a factor of two open.
+It makes no claim of novelty. The construction pairs variables and enumerates odd subsets; the capacity argument is a standard majority-closure computation. The contribution is the artifact: kernel-checked statements with no leftover capacity hypotheses, an exact count where earlier versions had a factor of two open, and a settled boundary at n = 0 and n = 1.
 
 ## References
 

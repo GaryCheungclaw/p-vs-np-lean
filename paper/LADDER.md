@@ -4,16 +4,19 @@
 本台账对应的 11 个模块今日全部 `lake build` 通过（RC=0，见 `/tmp/pnp3/RESULT_AC.md` §S7）。
 `MajorityParity.lean` 与 `MajorityParityExample.lean` 另经 `lake env lean` 单文件验证（RC=0，commit `b89af68`），未跑全库。
 
-## 一、深度 2 无条件闭合（已证，一般 n）
+## 一、深度 2 无条件闭合（已证，一般 n ≥ 1）
 
 | 定理名 | 文件 | 状态 |
 |---|---|---|
-| `no_small_depth2_full` | PvsNP/CnfParity.lean | 已证（深度 ≤2 任意电路算 PARITY，字面量数 ≥ 2^(n-1)） |
-| `parity_dnf_lower_bound` | PvsNP/ParityDnf.lean | 已证（DNF 半边，一般 n） |
-| `parity_cnf_lower_bound` | PvsNP/CnfParity.lean | 已证（CNF 半边，一般 n） |
+| `no_small_depth2_full` | PvsNP/CnfParity.lean | 已证（深度 ≤2 任意电路算 PARITY，字面量数 ≥ 2^(n-1)，前提 `0 < n`） |
+| `parity_dnf_lower_bound` | PvsNP/ParityDnf.lean | 已证（DNF 半边，一般 n ≥ 1） |
+| `parity_cnf_lower_bound` | PvsNP/CnfParity.lean | 已证（CNF 半边，一般 n ≥ 1） |
 | `cnf_bound_sharp_n3` | PvsNP/CnfParity.lean | 已证（n=3，`minCnfSize3 = 12`，`by decide`） |
 | `dnf_sharp3_lower` | PvsNP/DnfSharp3.lean | 已证（n=3，任意 DNF 算 PARITY 需字面量 ≥ 12） |
 | `minDnfSize3_eq_12` | PvsNP/DnfSharp3.lean | 已证（n=3，`minDnfSize3 = 12`，`by decide`） |
+
+边界：`2^(n-1)` 在 n=0 为假，`depth2_bound_false_at_zero`（PvsNP/Boundary.lean）给出 `.or []`：深度 1、规模 0、逐点等于 PARITY₀，
+故前提 `0 < n` 必要；n=1 由 `depth2_n1_sharp` 取等 `2^(1-1) = 1`。
 
 ## 二、深度 3 上界（已证，一般 n）
 
@@ -24,16 +27,32 @@
 | `parity6four_computes` | PvsNP/Parity6Search.lean | 已证（n=6，4 个 term 算 PARITY₆，`decide` 64 输入） |
 | `parity6_four_terms` | PvsNP/Parity6Search.lean | 已证（n=6 只用 4 项，宽度 ≤2） |
 
-## 三、深度 3 下界（已证，无条件，一般 n）
+## 三、深度 3 下界（已证，无条件，一般 n ≥ 1）
 
 | 定理名 | 文件 | 状态 |
 |---|---|---|
-| `depth3_lower_sharp` | PvsNP/MajorityParity.lean | 已证（一般 n≥2，项数 ≥ `2^(n-1-⌊n/2⌋)` = `2^(⌈n/2⌉-1)`，与上界咬合） |
+| `depth3_lower_sharp_pos` | PvsNP/Boundary.lean | 已证（一般 n≥1，前提 `1 ≤ n`，项数 ≥ `2^(n-1-⌊n/2⌋)` = `2^(⌈n/2⌉-1)`，与上界咬合；与 `depth3_lower_sharp` 同一证明） |
+| `depth3_lower_sharp` | PvsNP/MajorityParity.lean | 已证（前提 `2 ≤ n`，比 pos 版多一格保守；保留为旧接口） |
 | `depth3_lower_uncond` | PvsNP/MajorityParity.lean | 已证（弱形式，项数 ≥ `2^(⌊n/2⌋-1)`，由 sharp 版直接推出） |
 | `depth3_lower_general` | PvsNP/Depth3LowerGeneral.lean | 已被 `depth3_lower_sharp` 取代，无条件（旧接口，仅历史保留；旧定理**仍显式接收** `hcap`，新定理不接收任何前提） |
 
 说明：`hcap` 的数学内容即容量界，现已在 `PvsNP/MajorityParity.lean` 无条件机检（`capacity_le_uncond`），
 所以下界不再带任何未证前提；`depth3_lower_general` 仅作为历史接口保留，下游不应再引用旧形式。
+
+下界的 n 范围是 `1 ≤ n`：`2 ≤ n` 只是保守，但 n=0 必须排除（见三·补）。
+
+## 三·补、n=0 / n=1 边界（已机检，commit `c5ca572`）
+
+| 定理名 | 文件 | 状态 |
+|---|---|---|
+| `one_lower` | PvsNP/Boundary.lean | 已证（n=1，任何合法宽≤2 DNF3 至少 1 项） |
+| `one_upper` | PvsNP/Boundary.lean | 已证（n=1，构造恰 1 项、宽≤2、逐点等于 PARITY） |
+| `depth3_bound_false_at_zero` | PvsNP/Boundary.lean | 已证（n=0，空 DNF 满足宽度/只收奇点/覆盖全部奇点三条前提，而结论 `2^(0-1-0/2) ≤ 0` 即 `1 ≤ 0` 为假 ⇒ `1 ≤ n` 必要，不是保守） |
+| `boundary_numbers` | PvsNP/Boundary.lean | 已证（`blk 0 = 0`，`2^(blk 0)/2 = 0`，`2^(0-1-0/2) = 1`，`2^(1-1-1/2) = 1`） |
+
+说明：n=0 的正确答案是 0 项，空 DNF 取到（`empty_dnf_parity_at_zero`，同文件）；`2^(blk n)/2` 在 n=0 返回 0，与真值一致，
+而指数式 `2^(n-1-⌊n/2⌋)` 在 ℕ 截断下读到 1，所以下界必须写 `1 ≤ n`。n=1 的上界与下界都恰好是 1。
+`PvsNP/Boundary.lean` 300 行，`lake env lean` RC=0，0 sorry，`#print axioms` 只有 propext / Classical.choice / Quot.sound。
 
 ## 四、深度 3 容量（已机检，一般 n 无条件）
 
@@ -94,7 +113,7 @@
 
 ## 今天没拿到的东西
 
-1. 一般 n 的无条件深度 3 下界（Lean 层面）：已拿到。`depth3_lower_sharp` 对 DNF 形一般 n 无条件；
+1. 一般 n 的无条件深度 3 下界（Lean 层面）：已拿到。`depth3_lower_sharp_pos` 对 DNF 形一般 n≥1 无条件（`1 ≤ n`；n=0 的反例见三·补）；
    CNF 形的一般 n 仍只有对偶论证（纸面），机检只在 n=4（`cnf3_parity_lower4`）。
 2. 深度 3 之外的一切：没有。深度 4 及以上、非宽 2 的 term、混合形状的规模下界，全部空白。
 3. 屏障的正面突破：没有。`barrier_minimal_gap` 只是把 RR 机制整理成「唯一假设 PRFExists」的骨架，
