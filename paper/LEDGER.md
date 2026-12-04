@@ -1,0 +1,417 @@
+# 定理台账（§SSSS1）
+
+仓库：`projects/frontier/p-vs-np-lean`，commit 基线 `06d3f75`（本文件只新增台账，不改任何 `.lean`）。
+范围：今晚批次的 19 个文件（`PvsNP/` 下）。**每一条的「文件:行号」都由 `grep -n '^theorem\|^lemma'` 实际产出，并由脚本逐条回读该行确认名字匹配**（校验脚本见 §核对方法）。
+
+**「性质」列取值定义**
+
+- `机检上界`：Lean 机检得到的容量/计数**上界**（"≤ 某数"）。
+- `机检下界`：Lean 机检得到的**具体构造**，给出达到某数量的下界（"存在 F，模型数 = k"）。
+- `机检引理`：为上面两类服务的机检辅助事实（语义正确性、求和恒等式、终止性等），本身不是容量界。
+- `陈述（未证）`：只有 `def ... : Prop` 的形式陈述，仓库内**没有**对应定理。
+- `外部证据（SAT）`：仓库内没有机检证明，只有仓库外的求解器/枚举旁证。
+
+**「公理」列**：每个文件挑 1–2 个代表定理跑 `#print axioms`（临时文件写在 `/tmp/ax_<file>.lean`，未入仓库）。所有代表定理都只依赖 Lean 三条标准公理 `propext, Classical.choice, Quot.sound`（无 `sorryAx`、无自造 axiom），故记「干净」；同文件其余定理记「同文件」。
+
+---
+
+## PvsNP/RestrictionBase.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `compatible_extend` | `RestrictionBase.lean:48` | 部分赋值与全赋值相容，当且仅当全赋值在每个已定变量上取值一致 | 同文件 | 机检引理 |
+| `litEval_eq_true_iff` | `RestrictionBase.lean:64` | 文字求值为真 ⇔ 变量取值等于该文字要求的极性 | 同文件 | 机检引理 |
+| `litEval_eq_false_iff` | `RestrictionBase.lean:68` | 文字求值为假 ⇔ 变量取值等于相反极性 | 同文件 | 机检引理 |
+| `killsLit_iff` | `RestrictionBase.lean:79` | `killsLit` 为真 ⇔ 该文字的**反向**赋值已在限制里 | 同文件 | 机检引理 |
+| `satLit_iff` | `RestrictionBase.lean:82` | `satLit` 为真 ⇔ 该文字的**正向**赋值已在限制里 | 同文件 | 机检引理 |
+| `termEval_applyTermR` | `RestrictionBase.lean:104` | 相容赋值下，项求值 = 施加限制后再求值 | 干净 | 机检引理 |
+| `applyDNF_correct` | `RestrictionBase.lean:170` | 相容赋值下，DNF 求值 = 施加限制后再求值（限制语义正确） | 干净 | 机检引理 |
+| `sum_wtp` | `RestrictionBase.lean:239` | 单变量三值权重（未定/0/1）之和 = 1 | 同文件 | 机检引理 |
+| `sum_wtp_ite_some` | `RestrictionBase.lean:244` | 排除某一取值的权重和 = 1 − p/2 | 同文件 | 机检引理 |
+| `prod_ite_badp` | `RestrictionBase.lean:251` | 「每个坐标都避开指定值」的乘积恒等式 | 同文件 | 机检引理 |
+| `total_weight_p` | `RestrictionBase.lean:262` | 部分赋值全空间的总权重 = 1 | 同文件 | 机检引理 |
+| `prob_survive_p` | `RestrictionBase.lean:270` | 一个 k 文字项存活的概率 = (1 − p/2)^k | 同文件 | 机检引理 |
+| `term_survives_count` | `RestrictionBase.lean:291` | 至少一个文字被杀的权重 = 1 − (1 − p/2)^k | 同文件 | 机检引理 |
+
+## PvsNP/SwitchingStatement.lean
+
+**本文件 0 条 theorem / lemma。** 全部是 `def ... : Prop` 形式陈述，即「switching lemma 本体」在这里只是**写下来的命题**，没有任何证明。
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `SwitchingLemmaClaim` | `SwitchingStatement.lean:84` | switching lemma 的命题形式（宽度 s、深度 t 的坏事件权重界）——只有定义 | 无定理可查 | 陈述（未证） |
+| `Corollary_DNF_to_depth` | `SwitchingStatement.lean:93` | 由 switching 得到的「DNF → 深度树」推论陈述——只有定义 | 无定理可查 | 陈述（未证） |
+| `Corollary_iterated` | `SwitchingStatement.lean:121` | 迭代版推论陈述——只有定义 | 无定理可查 | 陈述（未证） |
+| `Corollary_parity` | `SwitchingStatement.lean:139` | 奇偶函数深度下界推论陈述——只有定义 | 无定理可查 | 陈述（未证） |
+
+## PvsNP/TreeToDnfCnf.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `lift_apply` | `TreeToDnfCnf.lean:50` | `lift` 在 `Fin n` 上就是原函数 | 同文件 | 机检引理 |
+| `litEval_lift_pos` | `TreeToDnfCnf.lean:53` | 正文字在 `lift` 下求值 = 原变量取值 | 同文件 | 机检引理 |
+| `litEval_lift_neg` | `TreeToDnfCnf.lean:57` | 负文字在 `lift` 下求值 = 原变量取值的否定 | 同文件 | 机检引理 |
+| `any_map_cons` | `TreeToDnfCnf.lean:74` | DNF 单项前置文字的「任一」分解恒等式 | 同文件 | 机检引理 |
+| `toDNF_eval` | `TreeToDnfCnf.lean:83` | 决策树转 DNF 保语义（逐点相等） | 同文件 | 机检引理 |
+| `path_term` | `TreeToDnfCnf.lean:98` | 每条根到叶路径产生的项，长度 ≤ 树深度 | 同文件 | 机检引理 |
+| `toDNF_width` | `TreeToDnfCnf.lean:113` | 转出的 DNF 宽度 ≤ 树深度 | 同文件 | 机检引理 |
+| `tree_to_dnf` | `TreeToDnfCnf.lean:118` | 深度 ≤ t 的树 ⇒ 存在宽度 ≤ t 的等价 DNF | 干净 | 机检引理 |
+| `all_map_cons` | `TreeToDnfCnf.lean:150` | CNF 单子句前置的合取分解恒等式 | 同文件 | 机检引理 |
+| `toCNF_eval` | `TreeToDnfCnf.lean:159` | 决策树转 CNF 保语义 | 同文件 | 机检引理 |
+| `path_clause` | `TreeToDnfCnf.lean:174` | 每条路径产生的子句，长度 ≤ 树深度 | 同文件 | 机检引理 |
+| `toCNF_width` | `TreeToDnfCnf.lean:189` | 转出的 CNF 宽度 ≤ 树深度 | 同文件 | 机检引理 |
+| `tree_to_cnf` | `TreeToDnfCnf.lean:193` | 深度 ≤ t 的树 ⇒ 存在宽度 ≤ t 的等价 CNF | 干净 | 机检引理 |
+| `tree_to_dnf_function` | `TreeToDnfCnf.lean:202` | 函数若有深度 ≤ t 的树表示 ⇒ 有宽度 ≤ t 的 DNF | 同文件 | 机检引理 |
+| `tree_to_cnf_function` | `TreeToDnfCnf.lean:210` | 函数若有深度 ≤ t 的树表示 ⇒ 有宽度 ≤ t 的 CNF | 同文件 | 机检引理 |
+| `hasDepthTree_to_dnf` | `TreeToDnfCnf.lean:219` | `HasDepthTree` 前提 ⇒ 存在宽度 ≤ t 的等价 DNF | 同文件 | 机检引理 |
+| `hasDepthTree_to_cnf` | `TreeToDnfCnf.lean:226` | `HasDepthTree` 前提 ⇒ 存在宽度 ≤ t 的等价 CNF | 同文件 | 机检引理 |
+
+## PvsNP/CanonicalTreeBase.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `findMin_mem` | `CanonicalTreeBase.lean:40` | `findMin` 返回的项确实来自输入列表 | 同文件 | 机检引理 |
+| `chosen_mem` | `CanonicalTreeBase.lean:55` | `chosen d` 属于 `d`（非空时） | 同文件 | 机检引理 |
+| `length_filter_lt` | `CanonicalTreeBase.lean:93` | 过滤掉至少一个元素 ⇒ 长度严格减小 | 同文件 | 机检引理 |
+| `dropVar_length_le` | `CanonicalTreeBase.lean:111` | 删一个变量后项长度不增 | 同文件 | 机检引理 |
+| `dropVar_length_lt` | `CanonicalTreeBase.lean:114` | 项里确实含该变量 ⇒ 删后长度严格减小 | 同文件 | 机检引理 |
+| `restrictTerm_some` | `CanonicalTreeBase.lean:119` | `restrictTerm` 成功时结果等于 `dropVar` | 同文件 | 机检引理 |
+| `size_cons` | `CanonicalTreeBase.lean:126` | DNF `size` 的 cons 递推式 | 同文件 | 机检引理 |
+| `size_append` | `CanonicalTreeBase.lean:129` | `size` 对列表拼接可加 | 同文件 | 机检引理 |
+| `keepTerm_size_le` | `CanonicalTreeBase.lean:136` | 保留项操作不增大 size | 同文件 | 机检引理 |
+| `keepTerm_size_lt` | `CanonicalTreeBase.lean:143` | 项含该变量 ⇒ 操作后 size 严格减小 | 同文件 | 机检引理 |
+| `restrictDNF_size_le` | `CanonicalTreeBase.lean:154` | 对 DNF 做限制，size 不增（递归终止性的核心） | 同文件 | 机检引理 |
+| `restrictDNF_size_lt` | `CanonicalTreeBase.lean:164` | DNF 里确实含该变量 ⇒ size 严格减小 | 同文件 | 机检引理 |
+| `length_le_size` | `CanonicalTreeBase.lean:183` | 任一单项长度 ≤ 整个 DNF 的 size | 同文件 | 机检引理 |
+| `dnfEval_append` | `CanonicalTreeBase.lean:192` | DNF 求值对拼接是「或」 | 同文件 | 机检引理 |
+| `litEval_of_need` | `CanonicalTreeBase.lean:197` | 变量取值与文字极性一致 ⇒ 文字为真 | 同文件 | 机检引理 |
+| `litEval_of_conflict` | `CanonicalTreeBase.lean:202` | 变量取值与文字极性相反 ⇒ 文字为假 | 同文件 | 机检引理 |
+| `all_filter_var` | `CanonicalTreeBase.lean:210` | 删掉已定变量不改变项的合取求值 | 同文件 | 机检引理 |
+| `restrictTerm_correct` | `CanonicalTreeBase.lean:228` | 限制单个项的语义正确性 | 同文件 | 机检引理 |
+| `keepTerm_eval` | `CanonicalTreeBase.lean:251` | 保留项后的 DNF 求值 = 原项求值 | 同文件 | 机检引理 |
+| `restrictDNF_correct` | `CanonicalTreeBase.lean:266` | 限制整个 DNF 的语义正确性 | 干净 | 机检引理 |
+
+## PvsNP/CanonicalTree.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `dnfEval_of_any_isEmpty` | `CanonicalTree.lean:29` | DNF 含空项 ⇒ 恒真 | 同文件 | 机检引理 |
+| `size_eq_zero_nil` | `CanonicalTree.lean:37` | size = 0 且无空项 ⇒ DNF 为空 | 同文件 | 机检引理 |
+| `mem_restrictDNF` | `CanonicalTree.lean:49` | 限制后的子句必来自原 DNF 的某个子句 | 同文件 | 机检引理 |
+| `lift_apply'` | `CanonicalTree.lean:81` | `lift` 在 `Fin (n+1)` 上就是原函数 | 同文件 | 机检引理 |
+| `canonTreeAux_correct` | `CanonicalTree.lean:87` | 规范树（辅助递归）与 DNF 逐点同值 | 同文件 | 机检引理 |
+| `canonTreeAux_depth` | `CanonicalTree.lean:157` | 辅助规范树深度 ≤ DNF 的 size | 同文件 | 机检引理 |
+| `size_le_width_mul` | `CanonicalTree.lean:208` | 宽度 ≤ w 的 DNF：size ≤ 项数 × w | 同文件 | 机检引理 |
+| `defaultFin_val` | `CanonicalTree.lean:227` | `defaultFin` 在变量合法时取原变量号 | 同文件 | 机检引理 |
+| `canonTree_correct` | `CanonicalTree.lean:236` | 规范树与 DNF 逐点同值（任意 DNF 都可树化） | 干净 | 机检引理 |
+| `canonTree_depth_le` | `CanonicalTree.lean:243` | 规范树深度 ≤ w × 项数（关键定量界） | 干净 | 机检引理 |
+
+## PvsNP/SurvivalUnionBound.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `weight_sum_one` | `SurvivalUnionBound.lean:38` | 部分赋值的权重归一（和 = 1） | 同文件 | 机检引理 |
+| `survivesB_iff` | `SurvivalUnionBound.lean:61` | 项存活 ⇔ 其支撑上每个坐标都没被赋成反极性 | 同文件 | 机检引理 |
+| `survWeight_eq_pow` | `SurvivalUnionBound.lean:72` | 项的存活权重 = (1 − p/2)^宽度 | 同文件 | 机检引理 |
+| `mem_badTerms` | `SurvivalUnionBound.lean:141` | 「坏项」= 宽度 > t 的项 | 同文件 | 机检引理 |
+| `badEventB_iff` | `SurvivalUnionBound.lean:149` | 坏事件 ⇔ 存在宽度 > t 的存活项 | 同文件 | 机检引理 |
+| `wtp_nonneg` | `SurvivalUnionBound.lean:166` | 0 ≤ p ≤ 1 时单点权重非负 | 同文件 | 机检引理 |
+| `weight_nonneg` | `SurvivalUnionBound.lean:171` | 0 ≤ p ≤ 1 时任意部分赋值权重非负 | 同文件 | 机检引理 |
+| `sum_map_nonneg` | `SurvivalUnionBound.lean:181` | 逐项非负 ⇒ 求和非负 | 同文件 | 机检引理 |
+| `le_sum_map` | `SurvivalUnionBound.lean:191` | 非负项 ≤ 总和 | 同文件 | 机检引理 |
+| `sum_map_le` | `SurvivalUnionBound.lean:205` | 逐项 ≤ ⇒ 求和 ≤ | 同文件 | 机检引理 |
+| `sum_map_const` | `SurvivalUnionBound.lean:215` | 常数求和 = 长度 × 常数 | 同文件 | 机检引理 |
+| `sum_comm_list` | `SurvivalUnionBound.lean:225` | 对赋值与对项的两个求和可交换 | 同文件 | 机检引理 |
+| `badWeight_le_sum` | `SurvivalUnionBound.lean:238` | 坏事件权重 ≤ 各宽项存活权重之和（union bound 本体） | 同文件 | 机检引理 |
+| `survWeight_le_pow_of_lt` | `SurvivalUnionBound.lean:265` | 宽度 > t 的项存活权重 ≤ (1 − p/2)^t | 同文件 | 机检引理 |
+| `survival_prob_le` | `SurvivalUnionBound.lean:279` | 坏事件权重 ≤ |d| · (1 − p/2)^t（最终并集界） | 干净 | 机检引理 |
+
+## PvsNP/RestrictionComp.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `compose_spec` | `RestrictionComp.lean:27` | 复合成功 ⇒ 两个限制相容且复合 = 并 | 同文件 | 机检引理 |
+| `compose_none_of_not_agree` | `RestrictionComp.lean:35` | 不相容 ⇒ 复合失败 | 同文件 | 机检引理 |
+| `killsLit_union` | `RestrictionComp.lean:41` | 并限制杀文字 ⇔ 任一限制杀它 | 同文件 | 机检引理 |
+| `satLit_union` | `RestrictionComp.lean:46` | 并限制满足文字 ⇔ 任一限制满足它 | 同文件 | 机检引理 |
+| `killsLit_eq_false_of_agree_of_sat` | `RestrictionComp.lean:52` | 若 σ 已满足该文字且 ρ 与 σ 相容，则 ρ 不杀它 | 同文件 | 机检引理 |
+| `applyTermR_cons_none` | `RestrictionComp.lean:67` | 尾部已被杀 ⇒ 前置文字后仍被杀 | 同文件 | 机检引理 |
+| `applyTermR_cons_some` | `RestrictionComp.lean:74` | 前置一个文字后 `applyTermR` 的三分支展开公式 | 同文件 | 机检引理 |
+| `applyTermR_union` | `RestrictionComp.lean:86` | 先 σ 后 ρ 作用 = 直接用 ρ∪σ 作用（相容时） | 干净 | 机检引理 |
+| `applyDNF_cons_kill` | `RestrictionComp.lean:160` | 首项被杀 ⇒ 直接丢弃继续处理其余 | 同文件 | 机检引理 |
+| `applyDNF_cons_true` | `RestrictionComp.lean:168` | 首项被满足成空项 ⇒ 整个 DNF 变 `none`（恒真） | 同文件 | 机检引理 |
+| `applyDNF_cons_pos` | `RestrictionComp.lean:177` | 首项变成非空项 ⇒ 挂回去继续 | 同文件 | 机检引理 |
+| `applyDNF_union` | `RestrictionComp.lean:191` | DNF 版本的并限制分解 | 干净 | 机检引理 |
+| `applyTermR_comp` | `RestrictionComp.lean:267` | 复合限制 = 依次施加两次 | 同文件 | 机检引理 |
+| `applyDNF_comp` | `RestrictionComp.lean:273` | DNF 版本：复合限制 = 依次施加两次 | 同文件 | 机检引理 |
+| `applyDNF_iter` | `RestrictionComp.lean:280` | 迭代限制 = 一次复合限制（方向为 ρ₂∘ρ₁） | 同文件 | 机检引理 |
+
+## PvsNP/BarrierEscape.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `exists_linear_lt_two_pow` | `BarrierEscape.lean:126` | 对任意常数 c，存在 n 使 c·n < 2^n（存在性，不是对所有 n） | 同文件 | 机检引理 |
+| `sparse_not_large` | `BarrierEscape.lean:148` | 只含单个函数的族不满足 `Large`（稀疏 ⇒ 不 Large） | 干净 | 机检引理 |
+| `large_or_sparse` | `BarrierEscape.lean:169` | `Large P ∨ ¬ Large P`（纯排中，无信息量） | 同文件 | 机检引理 |
+
+## PvsNP/BruteForceNonConstructive.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `scan_decides` | `BruteForceNonConstructive.lean:57` | 扫表判定器正确判定「全真」性质 | 同文件 | 机检引理 |
+| `scan_runsInExp` | `BruteForceNonConstructive.lean:65` | 扫表判定器代价 2^n，确实在 `2^(O n)` 内 | 同文件 | 机检引理 |
+| `brute_decides_true` | `BruteForceNonConstructive.lean:84` | 枚举全部真值表的判定器正确判定平凡性质 | 同文件 | 机检引理 |
+| `brute_not_exp` | `BruteForceNonConstructive.lean:92` | 枚举 2^(2^n) 张表**不在** `2^(O n)` 内 | 干净 | 机检引理 |
+| `scan_lt_brute` | `BruteForceNonConstructive.lean:110` | 每个 n 上扫表代价严格小于枚举代价 | 同文件 | 机检引理 |
+| `constructive_trivial` | `BruteForceNonConstructive.lean:118` | 有限层上任何性质都存在判定器（构造性恒真） | 同文件 | 机检引理 |
+| `nonconstructive_iff_relaxingDetector` | `BruteForceNonConstructive.lean:125` | 「非构造」⇔ `EscapeByRelaxingDetector` | 同文件 | 机检引理 |
+| `nonconstructive_is_time_only` | `BruteForceNonConstructive.lean:138` | 判定器总存在；非构造性恰好等价于「所有判定器都超 2^(O n)」 | 干净 | 机检引理 |
+
+## PvsNP/Width3Capacity5Eq.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `capacity_le_eight` | `Width3Capacity5Eq.lean:29` | n=5：含于奇数集且 3-可定义 ⇒ \|A\| ≤ 8 | 干净 | 机检上界 |
+| `maxCapacity3_5_le` | `Width3Capacity5Eq.lean:147` | n=5：宽度 3 CNF 解集为奇数集子集 ⇒ 模型数 ≤ 8 | 同文件 | 机检上界 |
+| `maxCapacity3_5_eq` | `Width3Capacity5Eq.lean:157` | n=5：上界 ≤ 8 且存在达到 8 的例子（上下界合一） | 干净 | 机检上界（含下界） |
+| `degenerate_n5_sharp` | `Width3Capacity5Eq.lean:167` | n=5 退化情形：奇数集 16 个、16/8 = 2 | 同文件 | 机检引理 |
+
+## PvsNP/Width3Capacity6.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `mem_OddSet6` | `Width3Capacity6.lean:28` | 属于奇数集 ⇔ 编号 < 64 且重数为奇 | 同文件 | 机检引理 |
+| `mem_EvenSet6` | `Width3Capacity6.lean:30` | 属于偶数集 ⇔ 编号 < 64 且重数为偶 | 同文件 | 机检引理 |
+| `OddSet6_card` | `Width3Capacity6.lean:32` | 6 位奇数集恰有 32 个元素 | 同文件 | 机检引理 |
+| `EvenSet6_card` | `Width3Capacity6.lean:33` | 6 位偶数集恰有 32 个元素 | 同文件 | 机检引理 |
+| `xor_cancel` | `Width3Capacity6.lean:40` | 同一位置翻转两次回到原值 | 同文件 | 机检引理 |
+| `bit_flip_ne` | `Width3Capacity6.lean:43` | 翻转第 i 位不影响第 j 位（j ≠ i） | 同文件 | 机检引理 |
+| `mem_Subcubes6` | `Width3Capacity6.lean:63` | 子立方体集合 = 6 位中取 ≤ 3 个坐标 | 同文件 | 机检引理 |
+| `nb_le_of_definable` | `Width3Capacity6.lean:75` | 可定义 ⇒ 每个偶数点被 ≤ 3 个子立方体「避开式」覆盖 | 同文件 | 机检引理 |
+| `image_flip_Even` | `Width3Capacity6.lean:101` | 翻转任一位把偶数集映满奇数集 | 同文件 | 机检引理 |
+| `nb_eq_sum_ite` | `Width3Capacity6.lean:104` | 邻域计数 = 各位翻转后落入 A 的指示和 | 同文件 | 机检引理 |
+| `sum_indicator` | `Width3Capacity6.lean:110` | 对偶数点求和，翻转第 i 位后落 A 的个数 = \|A\| | 同文件 | 机检引理 |
+| `sum_nb6` | `Width3Capacity6.lean:132` | 偶数点上邻域计数总和 = 6·\|A\| | 同文件 | 机检引理 |
+| `cap6_le` | `Width3Capacity6.lean:148` | n=6：3-可定义 ⇒ \|A\| ≤ 16 | 干净 | 机检上界 |
+| `definable_of_term` | `Width3Capacity6.lean:181` | 宽度 ≤ 3 的 CNF 的解集是 3-可定义的 | 同文件 | 机检引理 |
+| `maxCapacity3_6_le` | `Width3Capacity6.lean:206` | n=6：宽度 3 CNF 的奇数模型数 ≤ 16 | 同文件 | 机检上界 |
+| `degenerate_n6` | `Width3Capacity6.lean:216` | n=6 退化情形：奇数集 32 个、32/16 = 2 | 同文件 | 机检引理 |
+
+## PvsNP/Width3Capacity7Face.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `mem_EH` | `Width3Capacity7Face.lean:45` | 偶数半区成员判定 | 同文件 | 机检引理 |
+| `mem_OH` | `Width3Capacity7Face.lean:48` | 奇数半区成员判定 | 同文件 | 机检引理 |
+| `bit_lt_two` | `Width3Capacity7Face.lean:51` | 任一位取值只能是 0 或 1 | 同文件 | 机检引理 |
+| `EH00_card` | `Width3Capacity7Face.lean:56` | 第 0 位为 0 的偶数点恰 32 个 | 同文件 | 机检引理 |
+| `EH01_card` | `Width3Capacity7Face.lean:57` | 第 0 位为 1 的偶数点恰 32 个 | 同文件 | 机检引理 |
+| `img_EH00_flip_self` | `Width3Capacity7Face.lean:60` | 翻第 0 位把 EH00 映到 OH01（暴力 `decide`） | 同文件 | 机检引理 |
+| `img_EH00_flip_other` | `Width3Capacity7Face.lean:63` | 翻其他位把 EH00 映到 OH00 | 同文件 | 机检引理 |
+| `img_EH01_flip_self` | `Width3Capacity7Face.lean:68` | 翻第 0 位把 EH01 映到 OH00 | 同文件 | 机检引理 |
+| `img_EH01_flip_other` | `Width3Capacity7Face.lean:71` | 翻其他位把 EH01 映到 OH01 | 同文件 | 机检引理 |
+| `oh_sum` | `Width3Capacity7Face.lean:78` | 半区上 A 的指示和 = 相应过滤后的基数 | 同文件 | 机检引理 |
+| `inner_sum0` | `Width3Capacity7Face.lean:93` | EH00 上按位翻转求和的两分支公式 | 同文件 | 机检引理 |
+| `inner_sum1` | `Width3Capacity7Face.lean:110` | EH01 上按位翻转求和的两分支公式 | 同文件 | 机检引理 |
+| `sum_half0` | `Width3Capacity7Face.lean:129` | EH00 上邻域计数和 = 6a₀ + a₁ | 同文件 | 机检引理 |
+| `sum_half1` | `Width3Capacity7Face.lean:154` | EH01 上邻域计数和 = 6a₁ + a₀ | 同文件 | 机检引理 |
+| `cap7_le_26` | `Width3Capacity7Face.lean:180` | n=7：3-可定义 ⇒ \|A\| ≤ 26 | 干净 | 机检上界 |
+| `maxCapacity3_7_le_26` | `Width3Capacity7Face.lean:220` | n=7：宽度 3 CNF 的奇数模型数 ≤ 26 | 同文件 | 机检上界 |
+| `maxCapacity3_7_bounds_26` | `Width3Capacity7Face.lean:229` | n=7：≤ 26，且存在 24 个模型的例子（上下界合一） | 同文件 | 机检上界（含下界） |
+
+## PvsNP/Width3Capacity7Witness.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `witness_models7` | `Width3Capacity7Witness.lean:36` | 显式 24 条子句的模型集恰为列出的 24 个点 | 同文件 | 机检下界 |
+| `witness_odd7` | `Width3Capacity7Witness.lean:42` | 这 24 个点全部是奇数重数 | 同文件 | 机检引理 |
+| `maxCapacity3_7_ge` | `Width3Capacity7Witness.lean:48` | 存在宽度 3、变量 < 7 的 CNF，恰有 24 个奇数模型 | 干净 | 机检下界 |
+| `maxCapacity3_7_bounds` | `Width3Capacity7Witness.lean:60` | 旧版弱界：≤ 27，且 24 可达（注意上界是 27 不是 26） | 同文件 | 机检上界（含下界） |
+
+## PvsNP/Width3Capacity8Face.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `mem_EH` | `Width3Capacity8Face.lean:54` | 偶数半区成员判定 | 同文件 | 机检引理 |
+| `mem_OH` | `Width3Capacity8Face.lean:57` | 奇数半区成员判定 | 同文件 | 机检引理 |
+| `EH00_card` | `Width3Capacity8Face.lean:63` | 第 0 位为 0 的偶数点恰 64 个 | 同文件 | 机检引理 |
+| `EH01_card` | `Width3Capacity8Face.lean:64` | 第 0 位为 1 的偶数点恰 64 个 | 同文件 | 机检引理 |
+| `img_EH00_flip_self` | `Width3Capacity8Face.lean:67` | 翻第 0 位把 EH00 映到 OH01 | 同文件 | 机检引理 |
+| `img_EH00_flip_other` | `Width3Capacity8Face.lean:70` | 翻其他位把 EH00 映到 OH00 | 同文件 | 机检引理 |
+| `img_EH01_flip_self` | `Width3Capacity8Face.lean:75` | 翻第 0 位把 EH01 映到 OH00 | 同文件 | 机检引理 |
+| `img_EH01_flip_other` | `Width3Capacity8Face.lean:78` | 翻其他位把 EH01 映到 OH01 | 同文件 | 机检引理 |
+| `oh_sum` | `Width3Capacity8Face.lean:85` | 半区上 A 的指示和 = 过滤后基数 | 同文件 | 机检引理 |
+| `flipN_inj_on` | `Width3Capacity8Face.lean:100` | 固定一位翻转在集合上是单射 | 同文件 | 机检引理 |
+| `inner_sum0` | `Width3Capacity8Face.lean:108` | EH00 上按位翻转求和的两分支公式 | 同文件 | 机检引理 |
+| `inner_sum1` | `Width3Capacity8Face.lean:122` | EH01 上按位翻转求和的两分支公式 | 同文件 | 机检引理 |
+| `nbN_eq_sum_ite` | `Width3Capacity8Face.lean:138` | 邻域计数 = 各位翻转后落 A 的指示和 | 同文件 | 机检引理 |
+| `sum_half0` | `Width3Capacity8Face.lean:144` | EH00 上邻域计数和 = 7a₀ + a₁ | 同文件 | 机检引理 |
+| `sum_half1` | `Width3Capacity8Face.lean:169` | EH01 上邻域计数和 = 7a₁ + a₀ | 同文件 | 机检引理 |
+| `cap8_le_48` | `Width3Capacity8Face.lean:195` | n=8：3-可定义 ⇒ \|A\| ≤ 48 | 干净 | 机检上界 |
+| `face_system_max` | `Width3Capacity8Face.lean:247` | 线性系统 7a+b ≤ 192、a+7b ≤ 192 ⇒ a+b ≤ 48（`omega`） | 同文件 | 机检引理 |
+| `face_system_sharp` | `Width3Capacity8Face.lean:251` | 该线性系统的界 48 是紧的（存在 a+b = 48） | 同文件 | 机检引理 |
+| `face_split_no_strict` | `Width3Capacity8Face.lean:255` | 证伪「所有解都 ≤ 47」，即 48 不可再改进 | 同文件 | 机检引理 |
+
+## PvsNP/Width3Capacity8Witness.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `witness8_models` | `Width3Capacity8Witness.lean:73` | 显式 CNF 的模型集恰为 `A8` | 同文件 | 机检下界 |
+| `A8_odd` | `Width3Capacity8Witness.lean:77` | `A8` 每点都是奇数重数 | 同文件 | 机检引理 |
+| `A8_card` | `Width3Capacity8Witness.lean:80` | `A8` 有 36 个元素 | 同文件 | 机检下界 |
+| `witness8_card` | `Width3Capacity8Witness.lean:84` | 该 CNF 恰有 36 个模型 | 同文件 | 机检下界 |
+| `witness8_odd` | `Width3Capacity8Witness.lean:88` | 该 CNF 的模型（< 256）全为奇数重数 | 同文件 | 机检引理 |
+| `witness8_width` | `Width3Capacity8Witness.lean:97` | 每条子句宽度 ≤ 3 | 同文件 | 机检引理 |
+| `witness8_var` | `Width3Capacity8Witness.lean:100` | 所有文字变量 < 8 | 同文件 | 机检引理 |
+| `maxCapacity3_8_ge` | `Width3Capacity8Witness.lean:106` | 存在宽度 3、变量 < 8 的 CNF，恰有 36 个奇数模型 | 干净 | 机检下界 |
+
+## PvsNP/Width3Capacity9Face.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `mem_EH` | `Width3Capacity9Face.lean:54` | 偶数半区成员判定 | 同文件 | 机检引理 |
+| `mem_OH` | `Width3Capacity9Face.lean:58` | 奇数半区成员判定 | 同文件 | 机检引理 |
+| `EH00_card` | `Width3Capacity9Face.lean:64` | 第 0 位为 0 的偶数点恰 128 个 | 同文件 | 机检引理 |
+| `EH01_card` | `Width3Capacity9Face.lean:65` | 第 0 位为 1 的偶数点恰 128 个 | 同文件 | 机检引理 |
+| `img_EH00_flip_self` | `Width3Capacity9Face.lean:68` | 翻第 0 位把 EH00 映到 OH01 | 同文件 | 机检引理 |
+| `img_EH00_flip_other` | `Width3Capacity9Face.lean:71` | 翻其他位把 EH00 映到 OH00 | 同文件 | 机检引理 |
+| `img_EH01_flip_self` | `Width3Capacity9Face.lean:76` | 翻第 0 位把 EH01 映到 OH00 | 同文件 | 机检引理 |
+| `img_EH01_flip_other` | `Width3Capacity9Face.lean:79` | 翻其他位把 EH01 映到 OH01 | 同文件 | 机检引理 |
+| `oh_sum` | `Width3Capacity9Face.lean:86` | 半区上 A 的指示和 = 过滤后基数 | 同文件 | 机检引理 |
+| `flipN_inj_on` | `Width3Capacity9Face.lean:101` | 固定一位翻转在集合上是单射 | 同文件 | 机检引理 |
+| `inner_sum0` | `Width3Capacity9Face.lean:109` | EH00 上按位翻转求和的两分支公式 | 同文件 | 机检引理 |
+| `inner_sum1` | `Width3Capacity9Face.lean:123` | EH01 上按位翻转求和的两分支公式 | 同文件 | 机检引理 |
+| `nbN_eq_sum_ite` | `Width3Capacity9Face.lean:139` | 邻域计数 = 各位翻转后落 A 的指示和 | 同文件 | 机检引理 |
+| `sum_half0` | `Width3Capacity9Face.lean:145` | EH00 上邻域计数和 = 8a₀ + a₁ | 同文件 | 机检引理 |
+| `sum_half1` | `Width3Capacity9Face.lean:170` | EH01 上邻域计数和 = 8a₁ + a₀ | 同文件 | 机检引理 |
+| `cap9_le_84` | `Width3Capacity9Face.lean:196` | n=9：3-可定义 ⇒ \|A\| ≤ 84 | 干净 | 机检上界 |
+| `pigeonhole9` | `Width3Capacity9Face.lean:248` | n=9：鸽笼直接给出 9·\|A\| ≤ 768，即 \|A\| ≤ 85 | 同文件 | 机检上界 |
+| `face_beats_pigeonhole` | `Width3Capacity9Face.lean:254` | 84 < 85：面方法确实比鸽笼强 1 | 同文件 | 机检引理 |
+| `face_system_max` | `Width3Capacity9Face.lean:257` | 线性系统 8a+b ≤ 384、a+8b ≤ 384 ⇒ a+b ≤ 84 | 同文件 | 机检引理 |
+| `face_system_sharp` | `Width3Capacity9Face.lean:261` | 界 84 是紧的 | 同文件 | 机检引理 |
+| `face_split_no_83` | `Width3Capacity9Face.lean:266` | 证伪「所有解都 ≤ 83」 | 同文件 | 机检引理 |
+| `face_system_excludes_85` | `Width3Capacity9Face.lean:273` | 该线性系统解不出 a+b = 85 | 同文件 | 机检引理 |
+
+## PvsNP/Width3Capacity9Witness.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `witness9_models` | `Width3Capacity9Witness.lean:75` | 显式 CNF 的模型集恰为 `A9` | 同文件 | 机检下界 |
+| `A9_card` | `Width3Capacity9Witness.lean:78` | `A9` 有 64 个元素 | 同文件 | 机检下界 |
+| `A9_odd` | `Width3Capacity9Witness.lean:82` | `A9` 每点重数为奇 | 同文件 | 机检引理 |
+| `witness9_card` | `Width3Capacity9Witness.lean:86` | 该 CNF 恰有 64 个模型 | 同文件 | 机检下界 |
+| `witness9_odd` | `Width3Capacity9Witness.lean:90` | 该 CNF 的模型（< 512）全为奇数重数 | 同文件 | 机检引理 |
+| `A9_subset_OddSetN` | `Width3Capacity9Witness.lean:100` | `A9` 含于 9 位奇数集 | 同文件 | 机检引理 |
+| `OddSetN_9_card` | `Width3Capacity9Witness.lean:103` | 9 位奇数集恰有 256 个元素 | 同文件 | 机检引理 |
+| `witness9_width` | `Width3Capacity9Witness.lean:108` | 每条子句宽度 ≤ 3 | 同文件 | 机检引理 |
+| `witness9_var` | `Width3Capacity9Witness.lean:111` | 所有文字变量 < 9 | 同文件 | 机检引理 |
+| `maxCapacity3_9_ge` | `Width3Capacity9Witness.lean:117` | 存在宽度 3、变量 < 9 的 CNF，恰有 64 个奇数模型 | 干净 | 机检下界 |
+
+## PvsNP/EvenCovered.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `even_covered_of_definable` | `EvenCovered.lean:39` | n=4：可定义 ⇒ 所有偶数点被覆盖 | 同文件 | 机检引理 |
+| `even_covered_of_definable_n5` | `EvenCovered.lean:53` | n=5 版本 | 同文件 | 机检引理 |
+| `even_covered_of_definable_n6` | `EvenCovered.lean:67` | n=6 版本 | 同文件 | 机检引理 |
+| `even_covered_of_definable_n7` | `EvenCovered.lean:81` | n=7 版本 | 同文件 | 机检引理 |
+| `mem_OddSetN` | `EvenCovered.lean:106` | 属于 n 位奇数集 ⇔ 编号 < 2^n 且重数为奇 | 同文件 | 机检引理 |
+| `even_covered_of_definableN` | `EvenCovered.lean:134` | 任意 n 的版本（可定义 ⇒ 偶数点全覆盖） | 干净 | 机检引理 |
+| `subcubesN_four` | `EvenCovered.lean:146` | n=4 的子立方体定义与旧文件定义相同 | 同文件 | 机检引理 |
+| `coveredN_four` | `EvenCovered.lean:148` | n=4 覆盖谓词与旧定义等价 | 同文件 | 机检引理 |
+| `definable3N_four` | `EvenCovered.lean:151` | n=4 可定义谓词与旧定义等价 | 同文件 | 机检引理 |
+| `witness_n5` | `EvenCovered.lean:157` | 8 点显式集合含于奇数集且 3-可定义 | 同文件 | 机检下界 |
+| `witness_n5_even_covered` | `EvenCovered.lean:163` | 该集合覆盖全部偶数点 | 同文件 | 机检引理 |
+| `witness_n5_even_card` | `EvenCovered.lean:169` | n=5 偶数点共 16 个 | 同文件 | 机检引理 |
+
+## PvsNP/PigeonholeN.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `flipN_flipN` | `PigeonholeN.lean:29` | 同一位翻转两次还原 | 同文件 | 机检引理 |
+| `bitN_flip_ne` | `PigeonholeN.lean:34` | 翻第 i 位不影响第 j 位 | 同文件 | 机检引理 |
+| `bitN_flip_same` | `PigeonholeN.lean:49` | 翻第 i 位使该位取反 | 同文件 | 机检引理 |
+| `bitN_le_one` | `PigeonholeN.lean:61` | 单一位 ≤ 1 | 同文件 | 机检引理 |
+| `weightN_flip_add` | `PigeonholeN.lean:67` | 翻一位后重数变化公式（+1−2b） | 同文件 | 机检引理 |
+| `weightN_flip_parity` | `PigeonholeN.lean:85` | 翻一位使奇偶性翻转 | 同文件 | 机检引理 |
+| `flipN_lt_pow` | `PigeonholeN.lean:93` | 翻转保持编号 < 2^n | 同文件 | 机检引理 |
+| `mem_EvenSetN` | `PigeonholeN.lean:104` | 偶数集成员判定 | 同文件 | 机检引理 |
+| `evenSetN_add_oddSetN` | `PigeonholeN.lean:109` | 偶数集与奇数集基数之和 = 2^n | 同文件 | 机检引理 |
+| `evenSetN_card_eq_oddSetN` | `PigeonholeN.lean:131` | n ≥ 1 时两集等大（翻一位给出双射） | 同文件 | 机检引理 |
+| `evenSetN_card` | `PigeonholeN.lean:148` | n ≥ 1 时偶数集基数 = 2^(n−1) | 同文件 | 机检引理 |
+| `nbN_le_three` | `PigeonholeN.lean:165` | 覆盖 ⇒ 每个非 A 点邻域计数 ≤ 3 | 同文件 | 机检引理 |
+| `sum_nbN` | `PigeonholeN.lean:193` | 邻域计数和 = 翻转对落入 A 的个数 | 同文件 | 机检引理 |
+| `n_mul_card_le_sum` | `PigeonholeN.lean:214` | n·\|A\| ≤ 邻域计数和（单射上界） | 同文件 | 机检引理 |
+| `sum_le_n_mul_card` | `PigeonholeN.lean:239` | 邻域计数和 ≤ n·\|A\| | 同文件 | 机检引理 |
+| `n_mul_card_eq_sum` | `PigeonholeN.lean:260` | 两者相等：和恰好 = n·\|A\| | 同文件 | 机检引理 |
+| `card_le_of_definableN` | `PigeonholeN.lean:269` | 可定义 ⇒ n·\|A\| ≤ 3·2^(n−1) | 同文件 | 机检上界 |
+| `card_le_div_of_definableN` | `PigeonholeN.lean:291` | 可定义 ⇒ \|A\| ≤ 3·2^(n−1)/n（鸽笼最终式） | 干净 | 机检上界 |
+| `bound_at_four` | `PigeonholeN.lean:300` | 该式在 n=4 取 6 | 同文件 | 机检引理 |
+| `bound_at_five` | `PigeonholeN.lean:301` | 该式在 n=5 取 9 | 同文件 | 机检引理 |
+| `bound_at_six` | `PigeonholeN.lean:302` | 该式在 n=6 取 16 | 同文件 | 机检引理 |
+| `bound_at_seven` | `PigeonholeN.lean:303` | 该式在 n=7 取 27 | 同文件 | 机检引理 |
+| `oddSetN_four` | `PigeonholeN.lean:307` | n=4 奇数集与旧定义相同 | 同文件 | 机检引理 |
+| `witness_n4_bound` | `PigeonholeN.lean:311` | n=4 具体见证满足鸽笼界 | 同文件 | 机检引理 |
+
+---
+
+## §统计
+
+| 文件 | 定理/引理数 | 其中 theorem | 其中 lemma |
+|---|---|---|---|
+| RestrictionBase.lean | 13 | 3 | 10 |
+| SwitchingStatement.lean | 0 | 0 | 0 |
+| TreeToDnfCnf.lean | 17 | 10 | 7 |
+| CanonicalTreeBase.lean | 20 | 2 | 18 |
+| CanonicalTree.lean | 10 | 5 | 5 |
+| SurvivalUnionBound.lean | 15 | 5 | 10 |
+| RestrictionComp.lean | 15 | 7 | 8 |
+| BarrierEscape.lean | 3 | 3 | 0 |
+| BruteForceNonConstructive.lean | 8 | 8 | 0 |
+| Width3Capacity5Eq.lean | 4 | 4 | 0 |
+| Width3Capacity6.lean | 16 | 16 | 0 |
+| Width3Capacity7Face.lean | 17 | 17 | 0 |
+| Width3Capacity7Witness.lean | 4 | 4 | 0 |
+| Width3Capacity8Face.lean | 19 | 19 | 0 |
+| Width3Capacity8Witness.lean | 8 | 8 | 0 |
+| Width3Capacity9Face.lean | 22 | 22 | 0 |
+| Width3Capacity9Witness.lean | 10 | 10 | 0 |
+| EvenCovered.lean | 12 | 12 | 0 |
+| PigeonholeN.lean | 24 | 24 | 0 |
+| **合计** | **237** | **179** | **58** |
+
+- 文件数：19 个（全部存在，无缺失文件）
+- 定理/引理总数：**237** 条
+- `机检上界` 条数：**13**
+  （capacity_le_eight、maxCapacity3_5_le、maxCapacity3_5_eq、cap6_le、maxCapacity3_6_le、cap7_le_26、maxCapacity3_7_le_26、maxCapacity3_7_bounds_26、cap8_le_48、cap9_le_84、pigeonhole9、card_le_of_definableN、card_le_div_of_definableN）
+- `机检下界` 条数：**8**（按行计）
+  （witness_models7、maxCapacity3_7_ge、A8_card、witness8_card、maxCapacity3_8_ge、A9_card、witness9_card、maxCapacity3_9_ge —— 其中纯 `∃F` 陈述 3 条，见下「口径说明」）
+- `陈述（未证）` 条数：**4**（SwitchingStatement 的四个 `def ... : Prop`）
+- `外部证据（SAT）` 条数：**0**（本批文件内没有任何 SAT 旁证形式的定理；SAT 材料在仓库外/脚本里）
+
+> 口径说明：若把「具体构造的基数等式」（`witness_models7`、`A8_card`、`witness8_card`、`A9_card`、`witness9_card`）单列，则纯 `∃F, models.card = k` 形式的**容量下界**是 **3** 条（`maxCapacity3_7_ge`、`maxCapacity3_8_ge`、`maxCapacity3_9_ge`），加上 5 条基数计算共 8 行标为 `机检下界`；本表按「行」计为 8，按「独立下界陈述」计为 3。
+
+## §没有的东西
+
+1. **`cap3(7) = 24` 没有机检证明。** 机检只到夹逼 `24 ≤ cap3(7) ≤ 26`：
+   - 下界 24：`Width3Capacity7Witness.lean:48`（`maxCapacity3_7_ge`，真机检构造）；
+   - 上界 26：`Width3Capacity7Face.lean:220`（`maxCapacity3_7_le_26`）；
+   - 84 行的 `Width3Capacity7Witness.lean:60`（`maxCapacity3_7_bounds`）写的是 ≤ **27**，是更旧的弱版本，别引用成 26。
+   - 「= 24」这一步（把上界从 26 砍到 24）目前**只有仓库外的 SAT/枚举旁证**，Lean 里没有。
+2. **n = 8 的 48「是否存在」未知。** 机检只有 `36 ≤ cap3(8) ≤ 48`：
+   - 下界 36：`Width3Capacity8Witness.lean:106`（`maxCapacity3_8_ge`）；
+   - 上界 48：`Width3Capacity8Face.lean:195`（`cap8_le_48`）。
+   仓库里**没有**任何定理说 48 可达或不可达；`face_system_sharp`（`Width3Capacity8Face.lean:251`）只是说**线性松弛**的界 48 是紧的，不是说容量 48 可达——这两件事别混。
+3. **switching lemma 本体未证。** `PvsNP/SwitchingStatement.lean` 里 `SwitchingLemmaClaim`（84 行）等四个命题**全是 `def ... : Prop`，文件内 0 条 theorem/lemma**。仓库里实际机检到位的是它的**弱化替身**：`SurvivalUnionBound.lean:279` 的 `survival_prob_le`（单个宽项存活概率的并集界，不含「限制后存在小决策树」这一核心结论）。
+4. **没有「P ≠ NP」或任何无条件分离。** 本批 19 个文件的 237 条定理里没有一条是关于复杂性类分离的；`BarrierEscape.lean` 只给屏障的**定义**与一个纯排中（`large_or_sparse`，169 行，无信息量）。
+5. **`BruteForceNonConstructive` 的 `brute_not_exp`（92 行）不是下界定理**，它只说明「枚举全函数空间」这个特定判定器的代价函数不在 `2^(O n)`；不构成对任何问题的电路/图灵机下界。
+6. **`Definable3N` / `CoveredN` 只对「有限 n 的奇数集」说话**，没有对一般布尔函数或 P/poly 的陈述；n ≥ 10 的 Face 文件（`Width3Capacity10Face.lean`、`11Face`）不在本批台账范围内（未审计）。
+
+---
+
+## §核对方法
+
+1. 行号来源：`grep -n -E '^(theorem|lemma) ' PvsNP/<file>.lean`，逐文件列出后再由 `/tmp/pnp3/extract.py` 回读该行及签名，人工对照。
+2. 写完后逐条回验：对台账每一行取 `文件:行号`，`sed -n '<行号>p'` 必须是以 `theorem`/`lemma` 开头且包含该定理名；任何一条不匹配即整份作废重做。
+3. 计数：`grep -c '^theorem '` 与 `grep -c '^lemma '` 分别统计，合计 237，与逐行枚举数一致。
+4. 公理：每个文件 1–2 个代表定理，临时文件 `/tmp/ax_<file>.lean`（`import PvsNP.<file>` + `#print axioms`），在 `lake env lean` 下运行；全部输出仅 `[propext, Classical.choice, Quot.sound]`。
