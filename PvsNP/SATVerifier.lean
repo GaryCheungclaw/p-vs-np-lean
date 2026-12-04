@@ -178,12 +178,16 @@ def modFin {N : ℕ} (hN : 0 < N) (a : Fin N) (d : ℕ) : Fin N :=
 theorem modFin_val {N : ℕ} (hN : 0 < N) (a : Fin N) (d : ℕ) :
     (modFin hN a d).val = (a.val + d) % N := rfl
 
+/-- 写一位之后的状态（把证明项作为参数，后续证明里能句法对齐）。 -/
+def wStep {n : ℕ} (k : Fin (n + 1)) (acc : Fin (2 ^ n)) (b : Bool) (hk : k.val < n) : SatQ n :=
+  SatQ.write ⟨k.val + 1, Nat.succ_lt_succ hk⟩
+    (modFin (two_pow_pos n) acc (if b then 2 ^ k.val else 0))
+
 /-- 转移函数。阶段一每步两路分支；阶段二（`k = n`）一步定生死。 -/
 def satDelta (n : ℕ) (φ : SatFormula n) : SatQ n → Bool → Finset (Bool × Dir × SatQ n)
   | .write k acc, _ =>
     if h : k.val < n then
-      { (false, .right, .write ⟨k.val + 1, by omega⟩ (modFin (two_pow_pos n) acc 0)),
-        (true, .right, .write ⟨k.val + 1, by omega⟩ (modFin (two_pow_pos n) acc (2 ^ k.val))) }
+      { (false, .right, wStep k acc false h), (true, .right, wStep k acc true h) }
     else
       { (false, .stay, if satB n φ acc.val then .accQ else .rejQ) }
   | .accQ, _ => ∅
@@ -398,5 +402,153 @@ theorem sat_sound (n : ℕ) (φ : SatFormula n) :
   · -- 拒绝态不可能处于接受态
     rw [hst'] at hst
     exact absurd hst (by simp [satMachine])
+
+/-! ## §8 `#eval` 实测（`n = 2`，总步数 `n+1 = 3`） -/
+
+/-- `(x0 ∨ ¬x1) ∧ (x1)`，两个变量。 -/
+def φ₁ : SatFormula 2 := [[(true, 0), (false, 1)], [(true, 1)]]
+
+/-- `(x0) ∧ (¬x0)`，两个变量（不可满足）。 -/
+def φ₂ : SatFormula 2 := [[(true, 0)], [(false, 0)]]
+
+/-- 路径条数 = `2^2 = 4`。 -/
+def φ₁_reach : Finset (Cfg (SatQ 2) Bool) :=
+  (satMachine 2 φ₁).reach 3 ((satMachine 2 φ₁).init (encode 2 φ₁))
+
+/-- 接受路径条数（满足赋值数）。 -/
+def φ₁_acc : Finset (Cfg (SatQ 2) Bool) :=
+  (satMachine 2 φ₁).acceptsAt (encode 2 φ₁) 3
+
+def φ₂_reach : Finset (Cfg (SatQ 2) Bool) :=
+  (satMachine 2 φ₂).reach 3 ((satMachine 2 φ₂).init (encode 2 φ₂))
+
+def φ₂_acc : Finset (Cfg (SatQ 2) Bool) :=
+  (satMachine 2 φ₂).acceptsAt (encode 2 φ₂) 3
+
+-- info: 4
+#eval φ₁_reach.card
+
+-- info: 1
+#eval φ₁_acc.card
+
+-- info: 4
+#eval φ₂_reach.card
+
+-- info: 0
+#eval φ₂_acc.card
+
+/-- `(x0 ∨ ¬x1) ∧ (x1)`：4 条路径、恰好 1 条接受。 -/
+theorem φ₁_paths : φ₁_reach.card = 4 := by decide
+
+theorem φ₁_accepts : φ₁_acc.card = 1 := by decide
+
+/-- `(x0) ∧ (¬x0)`：4 条路径、0 条接受。 -/
+theorem φ₂_paths : φ₂_reach.card = 4 := by decide
+
+theorem φ₂_accepts : φ₂_acc.card = 0 := by decide
+
+/-! ## §9 完备性：可满足 ⇒ 存在接受路径 -/
+
+/-- `fire` 只改带子，不改状态。 -/
+theorem NondetTM.fire_state {Q Γ : Type} [DecidableEq Q] [DecidableEq Γ]
+    (M : NondetTM Q Γ) (c : Cfg Q Γ) (t : Γ × Dir × Q) :
+    (M.fire c t).state = t.2.2 := by
+  rcases t with ⟨a, d, s⟩
+  obtain ⟨st, l, hd, r⟩ := c
+  cases d <;> cases l <;> cases r <;> simp [NondetTM.fire, NondetTM.moveN]
+
+/-- `take (k+1)` 就是在 `take k` 后接第 `k` 项（下标没越界时）。 -/
+theorem take_succ_append (a : List Bool) {k : ℕ} (hk : k < a.length) :
+    a.take (k + 1) = a.take k ++ [a.getD k false] := by
+  induction k generalizing a with
+  | zero =>
+    cases a with
+    | nil => simp at hk
+    | cons x xs => simp
+  | succ k ih =>
+    cases a with
+    | nil => simp at hk
+    | cons x xs =>
+      have hk' : k < xs.length := by simpa using hk
+      simp only [List.take_succ_cons, List.getD_cons_succ, List.cons_append,
+        List.singleton_append]
+      rw [ih xs hk']
+
+/-- **跑 `k` 步**：写完 `a` 的前 `k` 位，状态里攒着 `satVal (a.take k)`。 -/
+theorem runs_write {n : ℕ} (φ : SatFormula n) (a : List Bool) (hlen : a.length = n) :
+    ∀ (k : ℕ), k ≤ n →
+      ∃ (c : Cfg (SatQ n) Bool) (kk : Fin (n + 1)) (acc : Fin (2 ^ n)),
+        c ∈ (satMachine n φ).reach k ((satMachine n φ).init (encode n φ)) ∧
+        kk.val = k ∧ acc.val = satVal (a.take k) ∧ c.state = SatQ.write kk acc := by
+  intro k
+  induction k with
+  | zero =>
+    intro hk
+    refine ⟨(satMachine n φ).init (encode n φ), ⟨0, Nat.succ_pos n⟩, ⟨0, two_pow_pos n⟩,
+      NondetTM.mem_reach_zero _ _, rfl, ?_, ?_⟩
+    · simp [satVal]
+    · rw [init_encode]
+  | succ k ih =>
+    intro hk
+    obtain ⟨c, kk, acc, hc, hkval, hacc, hstate⟩ := ih (by omega)
+    have hklt : kk.val < n := by omega
+    have hacc_pow : satVal (a.take k) < 2 ^ k := by
+      have h := satVal_lt_pow (a.take k)
+      rwa [List.length_take, Nat.min_eq_left (by omega)] at h
+    have hlt : satVal (a.take k) + (if a.getD k false then 2 ^ kk.val else 0) < 2 ^ n := by
+      have hp : satVal (a.take k) < 2 ^ kk.val := by rw [hkval]; exact hacc_pow
+      cases hb : a.getD k false
+      · simp only [Bool.false_eq_true, if_false, Nat.add_zero]; omega
+      · simp only [if_true]
+        have hstep : 2 ^ kk.val + 2 ^ kk.val = 2 ^ (kk.val + 1) := by rw [pow_succ']; ring
+        have h2 : 2 ^ (kk.val + 1) ≤ 2 ^ n :=
+          Nat.pow_le_pow_right (show 0 < 2 by norm_num) (by omega)
+        omega
+    have htake : satVal (a.take (k + 1)) =
+        satVal (a.take k) + (if a.getD k false then 1 else 0) * 2 ^ k := by
+      have hklen : k < a.length := by omega
+      rw [take_succ_append a hklen, satVal_snoc, List.length_take,
+        Nat.min_eq_left (by omega)]
+    refine ⟨(satMachine n φ).fire c (a.getD k false, .right,
+        wStep kk acc (a.getD k false) hklt),
+      ⟨kk.val + 1, Nat.succ_lt_succ hklt⟩,
+      modFin (two_pow_pos n) acc (if a.getD k false then 2 ^ kk.val else 0),
+      ?_, ?_, ?_, ?_⟩
+    · -- 一步可达
+      refine NondetTM.mem_reach_succ (satMachine n φ) hc ?_
+      refine NondetTM.mem_stepN _ _ ?_ rfl
+      rw [hstate]
+      cases hb : a.getD k false
+      · simp [satMachine, satDelta, dif_pos hklt, hb, wStep]
+      · simp [satMachine, satDelta, dif_pos hklt, hb, wStep]
+    · -- 新下标
+      simp [hkval]
+    · -- 新累积值
+      show (modFin (two_pow_pos n) acc (if a.getD k false then 2 ^ kk.val else 0)).val =
+        satVal (a.take (k + 1))
+      rw [modFin_val, hacc, Nat.mod_eq_of_lt hlt, htake, hkval]
+      cases a.getD k false <;> simp
+    · -- 新状态
+      rw [NondetTM.fire_state]
+      rfl
+
+/-- **`sat_complete`**：公式可满足 ⇒ 存在长度恰为 `n+1` 的接受路径。 -/
+theorem sat_complete (n : ℕ) (φ : SatFormula n) (h : Sat n φ) :
+    (satMachine n φ).AcceptsWithin (encode n φ) (n + 1) := by
+  obtain ⟨a, hlen, hok⟩ := h
+  have hsat : satB n φ (satVal a) = true := satB_of_sat (allBits_mem hlen) hok
+  obtain ⟨c, kk, acc, hc, hkval, hacc, hstate⟩ := runs_write (φ := φ) a hlen n (le_refl n)
+  have htake : a.take n = a := List.take_of_length_le (le_of_eq hlen)
+  have hsb : satB n φ acc.val = true := by rw [hacc, htake]; exact hsat
+  have hnk : ¬ kk.val < n := by omega
+  refine ⟨n + 1, le_refl _,
+    (satMachine n φ).fire c (false, .stay, if satB n φ acc.val then SatQ.accQ else SatQ.rejQ),
+    ?_, ?_⟩
+  · refine NondetTM.mem_reach_succ (satMachine n φ) hc ?_
+    refine NondetTM.mem_stepN _ _ ?_ rfl
+    rw [hstate]
+    simp [satMachine, satDelta, dif_neg hnk]
+  · rw [NondetTM.fire_state, if_pos hsb]
+    rfl
 
 end PvsNP
