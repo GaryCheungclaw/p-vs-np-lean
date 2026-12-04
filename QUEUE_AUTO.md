@@ -1,16 +1,31 @@
-# QUEUE_AUTO.md · 自动补位队列（2026-12-04 12:25 立）
+# QUEUE_AUTO.md · 自动补位队列（2026-12-04 12:25 立，13:05 重写）
 
-> 规则：主会话每 20 分钟检查一次（cron 自动触发）。`subagents list` 的 active < 5 且有 `[ ]` 未启动卡 → 按顺序取第一张 spawn，把 `[ ]` 改成 `[running <label>]`。交卷后标 `[x]`。
-> 每张卡 spawn 时：只新建文件、零 sorry/admit/新 axiom、抢 `heavy.lock.d`、单命令 15 分钟内、不 build 全库、超 4 小时写交接。
+> 规则：**并发上限 3 条**（Gary 2026-12-04 13:04 定，省钱）。active < 3 且队列有 `[ ]` → 取第一张 spawn。跑着 3 条时不许再补。
+> 每张卡：只新建文件（或只改卡指定的 WIP）、零 sorry/admit/新 axiom、抢 `heavy.lock.d`（owner 已死的锁改名 `.stale.<label>-<pid>`，不许直接删）、单命令 15 分钟内、不 build 全库。
+>
+> 🔴 **绿了就提交**：子会话会被网关 1006 拦腰切断（今天连死六条），每编译绿一次立刻 commit。卡的范围切小，一张卡只做一个零件。
 
-## 队列
+## 跑着（3 条）
 
-- [ ] **Q1 · magnification 弱档**：把 R4 的 `MagnificationTarget` 往前推一步 —— 补 MCSP → NP 的归约（先把 `MCSP∈NP` 编通，R2 的 MCSP.lean 目前含 sorry），再写清「弱下界 ⇒ NP ⊄ PPolyDag」所需的全部量化档位。目标不是把它变成定理，而是把每一步的指数账算死。
-- [ ] **Q2 · Williams succinct refutation**：`hRed` 那条。输入是 succinct 描述（m 位描述 2^m 门），要证「短描述可枚举」的精确不可能性已有（`enumeration_obstruction`），本轮改攻 guess-and-check 那侧：给 `SuccCirc` 造一台猜描述的 NEXP 机，证它接受 ⟺ 可满足。
-- [ ] **Q3 · PSPACE 三机复合的全称 run**：N52 剩下的一半 —— 四条搬运引理 + 相位拼接，把 `layM ⨾ spM` 的 `run` 等式从 n=3/4 推到全称。
-- [ ] **Q4 · monotone k 阶测度**：R3 的深水区，若 R3 只做到 k-近似定义就继续；重点是随机 k-子集的分布层 + 误差界。
-- [ ] **Q5 · 论文收口**：`PAPER_DRAFT.md` 按 `PPolyDag` 口径重述所有 P/poly 结论（现在写的是公式口径 NC¹），并加一节「单调模型：唯一已证成立的 P vs NP 型分离」。
+- [running R5c-sat-verifier] **R5c · SAT 验证机**：在 `NondetTMReal` 上造猜赋值 + 逐子句核，主定理双向。
+- [running R6-bitsOfN] **R6 · 位重建双射**：`Fin (2^m) ≃ (Fin m → Bool)` + 两条往返，补 `SuccSATCorrect`。
+- [running E1e-pad-unpad] **E1e · unpad 与往返**：`x ++ 1^c → x`，先 pad 再 unpad 回原样。
+
+## 排队
+
+- [ ] **R2b · MCSP 归约骨架**：`Inst → SATInst` 朴素归约 + 尺寸账，做不到保尺寸就**证否**它。
+- [ ] **Q3c · layM 全称 run**：WIP 在 `archive/quarantine/LayRunMain_WIP_1304.lean`（8 error）；`LayRunClosed.lean` 70 条引理已在 main，只差相位拼接。
+- [ ] **E1d · 通用 DTIME 层级**：WIP 在 `archive/quarantine/TimeHierarchyGeneral_WIP_1304.lean`（4 error）；第一档 `DTIME(0) ⊊ DTIME(n)`。
+- [ ] **R7 · monotone k 阶测度**：在 `measure_step_two_var` 之上补 anti-concentration（`μ(k,c) ≥ 1/C(n,k)` 那一类正下界）。
 
 ## 已完成
 
-（交卷后追加到这里）
+- [x] Q2 succinct refutation：`SuccinctRefute.lean`，`refute_time_lt_gates`
+- [x] Q5 论文增补：`PAPER_ADDENDUM_20261204.md`（45 条定理名，9 处 not formalized）
+- [x] Q1c 放大规模账：`MagnificationAccount.lean`，17 条定理（提交 030aed8）
+- [x] Q4b 测度：`RazborovDeep.lean` 修 9 错 + `measure_step_general_false` 证否 + `measure_step_two_var`（提交 867da8d）
+- [x] Q2b 引擎接线：`EngineWiring.lean`（提交 52c349f），差 `SuccSATCorrect`
+- [x] R5b 非确定 TM + 玩具机：`NondetTMReal.lean`（提交 b52701f）
+- [x] E1b4 padTM 修好：9 处 rw 失败根因是隐式参数含依赖类型（提交见 git log）
+- [x] R2 MCSP：`MCSP.lean` 859 行零 sorry
+- [x] R1c easy witness DAG、R1a2 Williams 引擎、E2 证明复杂度、E1b/E1c、N52/N53
