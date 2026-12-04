@@ -1,31 +1,52 @@
-# QUEUE_AUTO.md · 自动补位队列（2026-12-04 12:25 立，13:05 重写）
+# QUEUE_AUTO.md · 自动补位队列（2026-12-04 13:50 重写·战略版）
 
-> 规则：**并发上限 3 条**（Gary 2026-12-04 13:04 定，省钱）。active < 3 且队列有 `[ ]` → 取第一张 spawn。跑着 3 条时不许再补。
-> 每张卡：只新建文件（或只改卡指定的 WIP）、零 sorry/admit/新 axiom、抢 `heavy.lock.d`（owner 已死的锁改名 `.stale.<label>-<pid>`，不许直接删）、单命令 15 分钟内、不 build 全库。
->
-> 🔴 **绿了就提交**：子会话会被网关 1006 拦腰切断（今天连死六条），每编译绿一次立刻 commit。卡的范围切小，一张卡只做一个零件。
+> 并发上限 5。Gary 13:49 定：**按 60/30/10 分配**。
+> 🔴 绝不 subagents kill 强杀在跑的线（13:05 实测会引发网关崩溃）。
+> 🔴 绿了就 commit。卡里必须写明「缺口在哪一条」，做不动写失败报告，不许硬撑。
 
-## 跑着（3 条）
+## 资金分配（Gary 13:49 认可）
 
-- [running R5c-sat-verifier] **R5c · SAT 验证机**：在 `NondetTMReal` 上造猜赋值 + 逐子句核，主定理双向。
-- [running R6-bitsOfN] **R6 · 位重建双射**：`Fin (2^m) ≃ (Fin m → Bool)` + 两条往返，补 `SuccSATCorrect`。
-- [running E1e-pad-unpad] **E1e · unpad 与往返**：`x ++ 1^c → x`，先 pad 再 unpad 回原样。
+| 占比 | 方向 | 目标 |
+|---|---|---|
+| 60% | Williams 算法方法延伸 | ACC⁰∘THR 的 SAT 算法 → 试 TC⁰；出真新下界 |
+| 30% | 证明复杂度 / 证明分析 | Resolution 骨架已绿；PHP 下界；A(π) 提取 |
+| 10% | 元复杂性蕴含链 | 只做整理，不做突破 |
 
-## 排队
+## 跑着
 
-- [ ] **R2b · MCSP 归约骨架**：`Inst → SATInst` 朴素归约 + 尺寸账，做不到保尺寸就**证否**它。
-- [ ] **Q3c · layM 全称 run**：WIP 在 `archive/quarantine/LayRunMain_WIP_1304.lean`（8 error）；`LayRunClosed.lean` 70 条引理已在 main，只差相位拼接。
-- [ ] **E1d · 通用 DTIME 层级**：WIP 在 `archive/quarantine/TimeHierarchyGeneral_WIP_1304.lean`（4 error）；第一档 `DTIME(0) ⊊ DTIME(n)`。
-- [ ] **R7 · monotone k 阶测度**：在 `measure_step_two_var` 之上补 anti-concentration（`μ(k,c) ≥ 1/C(n,k)` 那一类正下界）。
+- [running M1b-hGuess-ntm] `hGuess`：猜+判定 ⇒ NTIME
+- [running A1-integrity-audit] 全库审计：哪些 .lean 编不过
+- [running U1-universal-machine] 机器编码 + 通用模拟（对角线地基）
+- [running M1f-repair-vacuity] 主定理去空真（`HFitsPure`）
+- [running P2-php-lower-bound] 鸽子洞 + Resolution 下界
 
-## 已完成
+## 排队（Williams 优先）
 
-- [x] Q2 succinct refutation：`SuccinctRefute.lean`，`refute_time_lt_gates`
-- [x] Q5 论文增补：`PAPER_ADDENDUM_20261204.md`（45 条定理名，9 处 not formalized）
-- [x] Q1c 放大规模账：`MagnificationAccount.lean`，17 条定理（提交 030aed8）
-- [x] Q4b 测度：`RazborovDeep.lean` 修 9 错 + `measure_step_general_false` 证否 + `measure_step_two_var`（提交 867da8d）
-- [x] Q2b 引擎接线：`EngineWiring.lean`（提交 52c349f），差 `SuccSATCorrect`
-- [x] R5b 非确定 TM + 玩具机：`NondetTMReal.lean`（提交 b52701f）
-- [x] E1b4 padTM 修好：9 处 rw 失败根因是隐式参数含依赖类型（提交见 git log）
-- [x] R2 MCSP：`MCSP.lean` 859 行零 sorry
-- [x] R1c easy witness DAG、R1a2 Williams 引擎、E2 证明复杂度、E1b/E1c、N52/N53
+- [ ] **M2a · ACC⁰∘THR 的 SAT 算法骨架**：先把"SYM∘ 电路"的语法做出来（对称门 + AND/OR），再做块状蛮力的时间账（`2^n / (n+2)^k` 的具体 k）。这是 M2 的入口，不做算法本身，只做它存在的形态与代价
+- [ ] **M2b · 参数断点扫描**：把 Williams 定理的 k/Sew/类大小写成参数，`#eval` 扫一圈，标出哪组参数下证明必断。**断点就是新数学的入口**
+- [ ] **M2c · Easy witness 的 IKW 陈述精确化**：`hEW'` 已归到 IKW，写成可检查的 Prop 并给非空真实例
+- [ ] **P3 · A(π) 提取算法**：从短反驳提取赋值（有限语法上的可计算函数 + poly 界）
+- [ ] **P4 · 有界宽度下界**：Ben-Sasson–Wigderson 的 size ≥ 2^width 的一个小实例
+- [ ] **E1d · 通用 DTIME 层级**（WIP：`archive/quarantine/TimeHierarchyGeneral_WIP_1304.lean` 已修完第一档）
+- [ ] **R7 · 单调测度 anti-concentration**：`μ(k,c) ≥ 1/C(n,k)` 那一类正下界
+
+## 已完成（今日）
+
+- [x] Q3c `layM_run` 全称（`c30fd50`）
+- [x] B1 相对化内核（`94a0842`）`∀O` 无条件
+- [x] R2b 朴素 MCSP 归约**证否**（`8bcbe55`）
+- [x] E1d2 `DTIME(0) ⊊ DTIME(n+1)`（`2819706`）
+- [x] E1e2 pad/unpad 往返（`0d7aecd`）
+- [x] R5c2 SAT ∈ NP 双向定理（`8367623`）
+- [x] R6 位重建双射（`3f8149d`）
+- [x] Q2b 引擎接线（`52c349f`）
+- [x] W1 ACC⁰ 具体语法（`956c2ee`）
+- [x] W2 THR 前沿缺口（`3894d9d`）
+- [x] W3 抽象骨架接真电路（`cf3ea7d`）
+- [x] W4 NTIME 单调性（`50f84fa`，暴露 `hNTmono` 近乎空真）
+- [x] M1a `hRed` 收口（`27cea85`，暴露接口太弱）
+- [x] M1c `hW` 矛盾→修好（`f693007`）
+- [x] M1d `hTier` 第一档（`785c49d`，暴露缺通用模拟）
+- [x] M1e 算术 + **主定理空真**（`195042f`）
+- [x] P1 证明分析骨架（`3838cb8`）
+- [x] L1 前沿扫描（`/tmp/pnp3/FRONTIER_2026.md`）
