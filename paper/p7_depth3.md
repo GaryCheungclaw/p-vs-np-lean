@@ -2,7 +2,7 @@
 
 ## Abstract
 
-We report a Lean 4 development about depth-three De Morgan circuits of width at most two that compute PARITY. For every n at least one we give an explicit formula with $2^{\lceil n/2\rceil-1}$ terms, proved correct on all inputs, and a CNF-shaped dual of the same term count; at n = 0 the same construction is the empty formula, which has zero terms and is exactly optimal there. Every depth-three circuit also rewrites, without increasing its literal count, into one of three shapes: depth at most two, DNF-shaped, or CNF-shaped. The matching lower bound is unconditional: every width-two DNF-shaped depth-three formula computing parity needs at least $2^{n-1-\lfloor n/2\rfloor}$ terms, for every n at least one. The Lean statement carries the hypothesis 1 ≤ n, and at n = 1 the minimum is one term, exactly $2^{1-1-1/2}$ = 1, so the hypothesis covers a case that is attained rather than merely permitted. For every n at least one, n-1-$\lfloor n/2\rfloor$ = $\lceil n/2\rceil$-1, so the bounds coincide and the construction is exactly optimal in term count, at even and odd n alike. The hypothesis is not slack: at n = 0 the empty DNF satisfies every premise of the lower bound while the bound would claim one term, so the statement is false at the boundary and the exclusion belongs to the theorem. The proof runs through a capacity bound: a width-two term accepting only one parity accepts at most $2^{\lfloor n/2\rfloor}$ points, because its differences span a totally isotropic space of dimension at most half. All statements are machine-checked, with no sorry and only the three default axioms.
+We report a Lean 4 development about depth-three De Morgan circuits of width at most two that compute PARITY. For every n at least one we give an explicit formula with $2^{\lceil n/2\rceil-1}$ terms, proved correct on all inputs, and a CNF-shaped dual of the same term count; at n = 0 the same construction is the empty formula, which has zero terms and is exactly optimal there. Every depth-three circuit also rewrites, without increasing its literal count, into one of three shapes: depth at most two, DNF-shaped, or CNF-shaped. The matching lower bound is unconditional: every width-two DNF-shaped depth-three formula computing parity needs at least $2^{n-1-\lfloor n/2\rfloor}$ terms, for every n at least one. The Lean statement carries the hypothesis 1 ≤ n, and at n = 1 the minimum is one term, exactly $2^{1-1-1/2}=1$ with the exponent read in the natural numbers, where subtraction truncates and $1/2=0$, so the hypothesis covers a case that is attained rather than merely permitted. For every n at least one, $n-1-\lfloor n/2\rfloor=\lceil n/2\rceil-1$, so the bounds coincide and the construction is exactly optimal in term count, at even and odd n alike. The hypothesis is not slack: at n = 0 the empty DNF satisfies every premise of the lower bound while the bound would claim one term, so the statement is false at the boundary and the exclusion belongs to the theorem. The proof runs through a capacity bound: a width-two term accepting only one parity accepts at most $2^{\lfloor n/2\rfloor}$ points, because its differences span a totally isotropic space of dimension at most half. All statements are machine-checked, with no sorry and only the three default axioms.
 
 ## 1. Introduction
 
@@ -16,7 +16,7 @@ A term is a conjunction of clauses, a clause a disjunction of literals, and widt
 
 ## 2. The construction
 
-Pair the variables: x_0 with x_1 in block 0, x_2 with x_3 in block 1, and so on, with the singleton x_{n-1} if n is odd. The number of blocks is blk n = $\lceil n/2\rceil$.
+Pair the variables: x_0 with x_1 in block 0, x_2 with x_3 in block 1, and so on, with the singleton x_{n-1} if n is odd. The number of blocks is $\mathrm{blk}\,n=\lceil n/2\rceil$.
 
 Each block carries one bit: for a pair block i the inequality x_{2i} ≠ x_{2i+1}, for a singleton the variable itself. The input's parity equals the parity of the number of blocks with bit one, since a pair adds one exactly when its entries differ. That is the bridge lemma of the correctness proof.
 
@@ -60,7 +60,7 @@ A width-two term is a conjunction of clauses of at most two literals, so its acc
 
 The counting theorem is `card_le`. Let A be a finite majority-closed set of field vectors, all of odd weight, and let e be in A. For a and b in A, `maj_coord_id` reads (a_i - e_i)(b_i - e_i) = e_i - m_i, where m is the coordinatewise majority of a, b and e. Summing over coordinates (`inner_eq_parity_sum`) gives the inner product of a - e and b - e as the difference of the weights of e and m. Both are odd, the second because m lies in A, so the difference is zero. Translation by e is injective, so the translated set has the same cardinality and every two of its points are orthogonal.
 
-Bilinearity extends this to the span: the span is totally isotropic (`span_isotropic`). A totally isotropic subspace W of the standard form satisfies W contained in its orthogonal complement, and dim W + dim $W^\perp$ = n by nondegeneracy. `dim_le_half` gives dim W ≤ n/2, hence at most $\lfloor n/2\rfloor$. Since A injects into a space of at most $2^{\lfloor n/2\rfloor}$ points, |A| ≤ $2^{n/2}$.
+Bilinearity extends this to the span: the span is totally isotropic (`span_isotropic`). A totally isotropic subspace W of the standard form satisfies W contained in its orthogonal complement, and $\dim W+\dim W^{\perp}=n$ by nondegeneracy. `dim_le_half` gives $\dim W\le n/2$, hence at most $\lfloor n/2\rfloor$. Since A injects into a space of at most $2^{\lfloor n/2\rfloor}$ points, $|A|\le 2^{n/2}$.
 
 The Boolean statement is `capacity_le_uncond`: a width-two term accepting only odd inputs accepts at most $2^{n/2}$ of them, with n/2 read as integer division. The passage to field vectors preserves majority closure and weight parity, the two hypotheses of `card_le`. No hypothesis on n remains. The bound is attained at n = 2 by (x0 ∨ x1) ∧ (¬x0 ∨ ¬x1), which accepts the two odd points and $2 = 2^{2/2}$; this is `n2_attained`, and a `#eval` prints 2.
 
@@ -90,7 +90,7 @@ At n = 0 there is one input, the empty assignment, and parity is false on it. Th
 
 The failure at n = 0 is a counterexample, not an inconvenience. `depth3_bound_false_at_zero` takes D to be the empty list: every clause has length at most two, since there are no terms; every accepted input is odd, since there are no terms; every odd input is covered, since no input is odd at n = 0 (`odd_zero`); and the conclusion reads 1 ≤ 0. So the hypothesis of `depth3_lower_sharp_pos` is necessary in the strict sense: dropping it admits a formula that meets every premise and violates the conclusion.
 
-The two counting expressions separate exactly here. `boundary_numbers` records blk 0 = 0, $2^{\mathrm{blk}\,0}/2 = 0$, $2^{0-1-0/2} = 1$, and $2^{1-1-1/2} = 1$. The computed form $2^{\mathrm{blk}\,n}/2$ returns the true minimum at n = 0, the exponent form does not, and this is why Section 2 states the count as $2^{\mathrm{blk}\,n}/2$ and why the lower bound carries 1 ≤ n. At n = 1 both forms read 1, the exact minimum, with matching upper and lower bounds (`one_upper`, `one_lower`). The range 1 ≤ n is the exact range of the theorem, with both endpoints tight.
+The two counting expressions separate exactly here. `boundary_numbers` records blk 0 = 0, $2^{\mathrm{blk}\,0}/2 = 0$, $2^{0-1-0/2} = 1$, and $2^{1-1-1/2} = 1$, every exponent evaluated in the natural numbers, so $0-1=0$ and $1/2=0$. The computed form $2^{\mathrm{blk}\,n}/2$ returns the true minimum at n = 0, the exponent form does not, and this is why Section 2 states the count as $2^{\mathrm{blk}\,n}/2$ and why the lower bound carries 1 ≤ n. At n = 1 both forms read 1, the exact minimum, with matching upper and lower bounds (`one_upper`, `one_lower`). The range 1 ≤ n is the exact range of the theorem, with both endpoints tight.
 
 The same boundary appears one level down. `depth2_bound_false_at_zero` exhibits the empty OR: depth one, zero literals, equal to parity at n = 0, so the depth-two bound also holds only for n at least one, and `depth2_n1_sharp` shows that n = 1 attains $2^{1-1} = 1$ exactly.
 
@@ -101,7 +101,7 @@ The development is Lean 4 [dM21] with Mathlib [Mathlib20], with no `sorry` and n
 | Result | File | Statement |
 |---|---|---|
 | `parity3Gen_computes` | `PvsNP/Parity3Construct.lean` | equals parity on every input, every n |
-| `parity3Gen_terms` | `PvsNP/Parity3Construct.lean` | term count is $2^{\mathrm{blk}\,n}/2$, blk n = $\lceil n/2\rceil$ |
+| `parity3Gen_terms` | `PvsNP/Parity3Construct.lean` | term count is $2^{\mathrm{blk}\,n}/2$, $\mathrm{blk}\,n=\lceil n/2\rceil$ |
 | `evalC_norm`, `sizeC_norm` | `PvsNP/Depth3Normalize.lean` | normalization keeps evaluation pointwise and literal count exact |
 | `normal_form3` | `PvsNP/Depth3Normalize.lean` | depth ≤ 3 normalizes to depth ≤ 2, DNF3, or CNF3 |
 | `depth3_all_shapes` | `PvsNP/Depth3Normalize.lean` | a shape representative exists, no size increase |
@@ -112,7 +112,7 @@ The development is Lean 4 [dM21] with Mathlib [Mathlib20], with no `sorry` and n
 | `maj_coord_id`, `inner_eq_parity_sum` | `PvsNP/MajorityParity.lean` | coordinate identity; inner product as a weight difference |
 | `span_isotropic` | `PvsNP/MajorityParity.lean` | translated accepting set spans a totally isotropic space |
 | `dim_le_half` | `PvsNP/MajorityParity.lean` | a totally isotropic subspace has dimension at most n/2 |
-| `card_le` | `PvsNP/MajorityParity.lean` | majority-closed and one parity gives |A| ≤ $2^{n/2}$ |
+| `card_le` | `PvsNP/MajorityParity.lean` | majority-closed and one parity gives $|A|\le 2^{n/2}$ |
 | `capacity_le_uncond` | `PvsNP/MajorityParity.lean` | width-two odd-only term accepts at most $2^{n/2}$ |
 | `depth3_lower_sharp` | `PvsNP/MajorityParity.lean` | $2^{n-1-\lfloor n/2\rfloor}$ terms ≤ D.length, unconditional, hypothesis `2 ≤ n` |
 | `depth3_lower_sharp_pos` | `PvsNP/Boundary.lean` | the same bound with hypothesis `1 ≤ n` |
@@ -130,7 +130,7 @@ The earlier statement `depth3_lower_general` and the n = 4 instance `n4_instance
 
 ## 8. What this does not show
 
-This note does not give an AC^0 lower bound for PARITY. That requires an approximation or restriction argument bounding how well a small depth-three formula can agree with parity on most inputs, and nothing here addresses agreement on most inputs; the theorems are about exact computation on all inputs.
+This note does not give an $\mathsf{AC}^0$ lower bound for PARITY. That requires an approximation or restriction argument bounding how well a small depth-three formula can agree with parity on most inputs, and nothing here addresses agreement on most inputs; the theorems are about exact computation on all inputs.
 
 It does not separate complexity classes. No statement mentions polynomial time, circuit size as a function of input length, or any class inclusion or exclusion. A term-count bound for one function at one depth is far from a separation, and the paper makes no such claim.
 
