@@ -1,36 +1,14 @@
 /-
 # M2g — 查表电路（`circuit_of_truthTable`）的语义正确性
 
-`IKWStatement.lean`（M2e）证了查表电路的**规模界**，把**语义正确性**留成具名 Prop
-`lookup_correct`。本文件把它证掉（并诚实报告一个反例）。
+`lookup_correct` 的**全称**版本（`∀ n table`）是**假的**：`n = 1`、`table = [false, true]` 时
+`truthTable (circuit_of_truthTable 1 table) = [true, false]`（`andChain` / `orChain` 对单元素返回 `[]`，
+末门退化成 base 里的 `notG 0`，输出成了 `!x0`）。`#eval` 已核对（§7）。
 
-## 结论先说
-
-* `lookup_correct` 作为**全称**命题（`∀ n table`）是**假的**：`n = 1`、
-  `table = [false, true]` 时 `truthTable (circuit_of_truthTable 1 table) = [true, false]`。
-  原因：`n = 1` 时每行的合取链、以及只有一行时的析取链都**不产生门**
-  （`andChain` / `orChain` 对单元素返回 `[]`），于是电路的「最后一个门」退化成 base 里
-  的 `notG 0`，输出成了 `!x0`。`#eval` 已核对（见 §7）。
-* 正确版本（本文件**已证**）：
-  `n ≠ 1 → table.length = 2^n → truthTable (circuit_of_truthTable n table) = table`
-  即 `lookup_correct_ne_one`，涵盖 `n = 0` 与全部 `n ≥ 2`。
-
-## 证明骨架
-
-1. `layerVals`：把「单层电路逐门折出值表」写成显式 `foldl`；`Circuit.eval` 一层时
-   恰好是它的 `getLastD`。
-2. `chainFrom`：把 `andChain` / `orChain` 的 `foldl` 构造重写成结构递归形式并证明
-   两者**定义相等**（`foldl_chainFrom`）；于是合取/析取链的**逐门取值**可以按
-   `foldl` 归纳（`chainFrom_vals`）——第 k 个门 = 「前面全为真 且/或 第 k+1 个字面量」。
-3. base（`2n` 个输入/否定门）取值：第 `j` 个输入位是 `x j`，第 `n+j` 个是否定。
-   于是 `litIdx n i j` 处取值 = `x j == (bitsOf n i) j`。
-4. `buildRows`：第 k 行的**最后一个** minterm 门取值 = 第 k 行真值表项的 `all`。
-5. 或链取值 = 各 minterm 的 `any`；结合 `bitsOf` 单射（`i < 2^n` 时）得
-   `any = table.getD n0 false`。
-
-零 `sorry` / 零 `admit` / 零新增 `axiom`。
+正确版本（本文件已证，零 sorry）：
+`n ≠ 1 → table.length = 2^n → truthTable (circuit_of_truthTable n table) = table`（`lookup_correct_ne_one`），
+涵盖 `n = 0` 与全部 `n ≥ 2`；`n = 1` 的反例是 `lookup_correct_counterexample`。
 -/
-
 import PvsNP.IKWStatement
 
 set_option linter.unusedVariables false
@@ -531,32 +509,6 @@ theorem layer_allfalse_tail (n : Nat) (x : List Bool) :
     getD_append_right]
   rfl
 
-theorem layer_allfalse (n : Nat) (x : List Bool) :
-    (layerVals x [] ((inputGates n 0 ++ negGates n 0)
-      ++ [(Gate.modG 2 (by decide) ([] : List Nat) : Gate n 0), (Gate.notG (2 * n) : Gate n 0)])).getLastD false
-      = false := by
-  have hv := baseVals_length x n
-  have h1 : Gate.eval x (baseVals x n) (Gate.modG 2 (by decide) ([] : List Nat) : Gate n 0) = true := by
-    simp [Gate.eval, Gate.bit]
-  have hgd : (baseVals x n ++ [true]).getD (2 * n) false = true := by
-    rw [show (baseVals x n ++ [true]).getD (2 * n) false = [true].getD 0 false from by
-      rw [← hv]; exact getD_append_right _ _ 0]
-    rfl
-  have h2 : Gate.eval x (baseVals x n ++ [true]) (Gate.notG (2 * n) : Gate n 0) = false := by
-    simp only [Gate.eval, Gate.bit, hgd]
-    rfl
-  rw [layerVals_append, show layerVals x [] (inputGates n 0 ++ negGates n 0) = baseVals x n from rfl]
-  have hstep : layerVals x (baseVals x n)
-      [(Gate.modG 2 (by decide) ([] : List Nat) : Gate n 0), (Gate.notG (2 * n) : Gate n 0)]
-      = baseVals x n ++ [true, false] := by
-    simp only [layerVals, List.foldl_cons, List.foldl_nil]
-    rw [h1, h2]
-    simp
-  rw [hstep, getLastD_eq_getD,
-    show (baseVals x n ++ [true, false]).length - 1 = (baseVals x n).length + 1 from by simp,
-    getD_append_right]
-  rfl
-
 theorem idx_lt_len {start k len n : Nat} (hk : k < len) (hn : 2 ≤ n) :
     start + k * (n - 1) + (n - 2) < start + len * (n - 1) := by
   have h1 : k ≤ len - 1 := by omega
@@ -612,11 +564,6 @@ theorem orChain_last {n : Nat} (x v1 : List Bool) (outs : List Nat) (nf start : 
             = (o0 :: o1 :: rest2) from by
           rw [show (o0 :: o1 :: rest2).length - 1 - 1 + 2 = (o0 :: o1 :: rest2).length from by
             omega, List.take_length]]
-
-
-theorem range_map_getD (f : Nat → Bool) {n j : Nat} (hj : j < n) :
-    ((List.range n).map f).getD j false = f j := by
-  rw [getD_eq_getElem _ (by simpa using hj), List.getElem_map, List.getElem_range]
 
 /-- minterm 为真 ⟺ 输入就是第 `k` 个赋值。 -/
 theorem minterm_iff {n : Nat} {x : List Bool} (hx : x.length = n) {k : Nat} :
@@ -696,7 +643,6 @@ theorem eval_layer (n : Nat) (hn : 2 ≤ n) (x : List Bool) (table : List Bool) 
     rw [if_neg hne, layerVals_append, layerVals_append,
       show layerVals x [] (inputGates n 0 ++ negGates n 0) = baseVals x n from rfl, ← hv1,
       orChain_last x v1 outs nf (2 * n) hv1len.symm hstartlen hne hidx hn, hmap]
-
 
 /-- `any minterm` = `table[i]`（输入正是第 `i` 个赋值时）。 -/
 theorem any_minterm {n : Nat} {x : List Bool} (hx : x.length = n)
