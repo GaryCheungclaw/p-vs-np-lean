@@ -42,7 +42,7 @@ Honest boundary:
 -/
 
 import PvsNP.NaturalProofs
-import PvsNP.NondetTMReal
+import PvsNP.NondetTMFresh
 import Mathlib.Tactic
 
 set_option autoImplicit false

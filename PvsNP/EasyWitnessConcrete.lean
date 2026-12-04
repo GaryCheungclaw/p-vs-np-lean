@@ -46,7 +46,7 @@
 -/
 
 import PvsNP.WilliamsConcrete
-import PvsNP.NondetTMReal
+import PvsNP.NondetTMFresh
 
 set_option autoImplicit false
 set_option linter.unusedVariables false
