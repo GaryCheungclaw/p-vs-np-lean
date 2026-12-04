@@ -239,8 +239,8 @@ The proofs are independent: one counts falsified assignments, the other
 counts accepted assignments of a negated formula. Keeping both checks
 the counting.
 
-\subsection{5. Sharpness, and the factor that is
-lost}\label{sharpness-and-the-factor-that-is-lost}
+\subsection{5. Sharpness: where the factor n comes
+from}\label{sharpness-where-the-factor-n-comes-from}
 
 At n = 3 the bound reads \(2^2 = 4\). The minimum literal count of a CNF
 computing PARITY on three variables is 12, and this is a theorem:
@@ -252,10 +252,10 @@ corresponding statement is also a theorem now:
 variables has at least 12 literals, by the analytic argument that each
 accepting term must mention all three variables and therefore accepts a
 single input, so four odd inputs need four terms. Combined with the
-explicit 12 literal DNF this gives \texttt{minDnfSize3\_eq\_12}. Both
-sides therefore equal \(n \cdot 2^{n-1} = 12\) at n = 3, in agreement
-with \texttt{minDnfSize3\_eq\_12}; the value is also attained at n = 1
-and n = 2.
+explicit 12 literal DNF this gives \texttt{minDnfSize3\_eq\_12}. The
+minimum is therefore 12 on both sides at n = 3, matching
+\(n \cdot 2^{n-1} = 12\); and 12 does not contradict the weak bound,
+which asserts \(4 \leq 12\).
 
 The factor n is not left inside the argument, but no general equality is
 claimed. \texttt{live\_dim\_zero} states that for every DNF \texttt{D}
@@ -279,9 +279,9 @@ single step that every live term is full width; an equality with the
 minimum is not proved in general, and the only machine-checked
 equalities are at n = 1, 2, and 3. The earlier \(2^{n-1}\) is its
 corollary, being weaker; for n at least 2 the intermediate form
-\(2^n \leq \mathrm{size}\,D\) also follows. At n = 3 the bound is
-attained by the explicit twelve-literal DNF, \(12 = 3 \cdot 2^{2}\).
-This sharpened statement is machine checked, not read off the argument.
+\(2^n \leq \mathrm{size}\,D\) also follows. The sharp form is a separate
+Lean lemma (\texttt{dnf\_size\_lower\_sharp}), not merely the prose
+argument above.
 
 The conjunctive side is the dual, with one qualification that belongs in
 the statement. \texttt{live\_dim\_zero\_cnf} records that in a CNF
@@ -302,16 +302,13 @@ clause, not a gap in the counting, and the general equality with the
 minimum is still unproved on this side; 12 is attained at n = 3 by
 \texttt{sharp\_cnf\_n3}.
 
-The number 12 is therefore not a counterexample: the weak theorem
-asserts \(4 \leq 12\), which is true, and the sharp theorem asserts
-\(12 \leq \mathrm{size}\,D\), met with equality by the explicit DNF.
-
 \subsection{6. Three independent weak
 routes}\label{three-independent-weak-routes}
 
-Three other developments reach the same function differently. Each, read
-as a statement about literal count, produces a linear constraint rather
-than an exponential one, and the exact loss is worth recording.
+Three other developments reach the same function differently. Read as
+statements about literal count, they yield at most a product constraint,
+and one of the three yields nothing at all about literal count; the
+exact loss is worth recording.
 
 \begin{enumerate}
 \def\labelenumi{(\alph{enumi})}
@@ -376,9 +373,7 @@ general theorem for all gate shapes records \(2^{n-1}\); the sharp form
 bridge, yields \(2^n \leq \mathrm{sizeC}\) for n at least 2. On the
 conjunctive side \texttt{cnf\_size\_lower\_sharp} gives the same sharp
 form, and \texttt{both\_sides\_sharp} states the two together for every
-n \textgreater{} 0; there the clause-level hypothesis \texttt{cl.Nodup}
-is what turns the lower bound on lengths into an exact count of n
-literals per live clause.
+n \textgreater{} 0, carrying the same clause-level hypothesis as §5.
 
 The paper claims no novelty in the mathematics and no exhaustiveness of
 the literature: the only references are the Lean 4 and Mathlib papers.
@@ -430,9 +425,12 @@ DnfCubeBridge.lean & live terms are zero-dimensional;
 \(n \cdot 2^{n-1} \leq \mathrm{size}\,D\);
 \(2^n \leq \mathrm{sizeC}\) \\
 \texttt{live\_dim\_zero\_cnf}, \texttt{cnf\_size\_lower\_sharp},
-\texttt{both\_sides\_sharp} & CnfSharp.lean & live clauses are full
-width; \(n \cdot 2^{n-1} \leq \mathrm{cnfSize}\,C\); both sides
-together \\
+\texttt{both\_sides\_sharp}, \texttt{sharp\_cnf\_n3} & CnfSharp.lean &
+live clauses are full width;
+\(n \cdot 2^{n-1} \leq \mathrm{cnfSize}\,C\); both sides together; n = 3
+attains 12 \\
+\texttt{dnf\_sharp3\_lower}, \texttt{minDnfSize3\_eq\_12} &
+DnfSharp3.lean & n = 3 DNF minimum is 12 \\
 \texttt{no\_small\_depth2\_full} & CnfParity.lean & all circuits of
 depth at most two \\
 \texttt{cnf\_bound\_sharp\_n3} & CnfParity.lean &

@@ -87,11 +87,11 @@ attained exactly when size is counted as terms, where
 \texttt{tight\_depth3} gives the equality; in literal count the
 construction is larger than the bound (4, 10, 16, 36, 48, 104, 128
 against 1, 2, 2, 4, 4, 8, 8 for n = 2 to 8), so the literal-count bound
-is not claimed to be tight. Wider gates and non-alternating gate
-patterns are not covered. Both rungs are checked with no sorry and only
-the three default axioms. The depth-two bound is a known result redone;
-the exact depth-three count is a machine-checked artifact. Neither is a
-separation result.
+is not claimed to be tight. Wider gates and non-alternating binary trees
+of natural width two are not covered. Both rungs are checked with no
+sorry and only the three default axioms. The depth-two bound is a known
+result redone; the exact depth-three count is a machine-checked
+artifact. Neither is a separation result.
 
 \subsection{1. Introduction}\label{introduction}
 
@@ -161,16 +161,11 @@ theorem no_small_depth2_full {n : ℕ} (hn : 0 < n) (C : Circuit n)
 \end{verbatim}
 
 Read: for every positive n, every circuit of depth at most two agreeing
-with parity on every input has at least \(2^{n-1}\) literals. For the
-disjunctive half a sharpened form,
-\(n \cdot 2^{n-1} \leq \mathrm{size}\,D\), is also machine checked
-(\texttt{dnf\_size\_lower\_sharp}) and is attained at n = 3; the
-conjunctive half has the same form, \texttt{cnf\_size\_lower\_sharp},
-and \texttt{both\_sides\_sharp} records the two together. Correctness is
-function equality, so it must be right on all \(2^n\) inputs, including
-those it rejects; there is no normal-form promise, fixed gate alphabet,
-or fan-in restriction. The theorem was an unproved proposition in the
-target file, now inhabited by a proof.
+with parity on every input has at least \(2^{n-1}\) literals.
+Correctness is function equality, so it must be right on all \(2^n\)
+inputs, including those it rejects; there is no normal-form promise,
+fixed gate alphabet, or fan-in restriction. The theorem was an unproved
+proposition in the target file, now inhabited by a proof.
 
 The proof splits on the root. The literal case goes through a lemma on
 circuits of depth at most one. The disjunctive case is
@@ -221,7 +216,9 @@ conjunctive side is now covered by the same general statement,
 \texttt{cnf\_size\_lower\_sharp}
 (\(n \cdot 2^{n-1} \leq \mathrm{cnfSize}\,C\) for every n \textgreater{}
 0 and every CNF computing parity), with \texttt{both\_sides\_sharp}
-placing the two side by side.
+placing the two side by side; the bound itself is unconditional, though
+reading a live clause as exactly n literals needs the clause-level
+hypothesis \texttt{cl.Nodup}.
 
 Three auxiliary results locate the bound among neighbours.
 \texttt{parity\_dt\_depth} shows any decision tree computing parity has
@@ -484,11 +481,10 @@ natural width two but not \texttt{widthOK\ (normA\ c)}, while
 width two. Since \texttt{normA} only merges a gate with a same-type
 child and never splits one, it can turn a width-satisfying circuit into
 a failing one, so this is a real technical premise, not formal
-decoration. We repeat the qualification in the abstract, here, and in
-the implementation section. The capacity theorem has
-\(2^{\lfloor n/2\rfloor}\) on the right because a two-CNF constrains
-each pair of coordinates; a wide clause constrains less, so the same
-argument does not apply.
+decoration. We repeat the qualification in the abstract and here. The
+capacity theorem has \(2^{\lfloor n/2\rfloor}\) on the right because a
+two-CNF constrains each pair of coordinates; a wide clause constrains
+less, so the same argument does not apply.
 
 The note gives no AC0 bound at arbitrary depth: no reproof for
 constant-depth unbounded-fan-in circuits, no switching lemma, no
@@ -624,13 +620,33 @@ bound. A reader who doubts any of these can ask the kernel.
 
 \subsection{References}\label{references}
 
-{[}dM21{]} de Moura, Leonardo; Ullrich, Sebastian. The Lean 4 theorem
-prover and programming language. Lecture Notes in Computer Science
-(CADE-28), 625-635, 2021. DOI: 10.1007/978-3-030-79876-5\_37
+{[}dM21{]} de Moura, Leonardo; Ullrich, Sebastian. 2021. The Lean 4
+theorem prover and programming language. Lecture Notes in Computer
+Science (CADE-28), 625-635. DOI: 10.1007/978-3-030-79876-5\_37
 
-{[}Mathlib20{]} The mathlib Community. The Lean mathematical library.
-Proceedings of the 9th ACM SIGPLAN International Conference on Certified
-Programs and Proofs (CPP 2020), 367-381, 2020. DOI:
+{[}Mathlib20{]} The mathlib Community. 2020. The Lean mathematical
+library. Proceedings of the 9th ACM SIGPLAN International Conference on
+Certified Programs and Proofs (CPP 2020), 367-381. DOI:
 10.1145/3372885.3373824
+
+{[}Sh49{]} Shannon, Claude E. 1949. The synthesis of two-terminal
+switching circuits. Bell System Technical Journal 28(1), 59-98. DOI:
+10.1002/j.1538-7305.1949.tb03624.x
+
+{[}Ts70{]} Tseitin, G. S. 1970. On the complexity of derivation in
+propositional calculus. Studies in Constructive Mathematics and
+Mathematical Logic, Part 2, 115-125. DOI: 10.1007/978-1-4899-5327-8\_25
+
+{[}Ha85{]} Haken, Armin. 1985. The intractability of resolution.
+Theoretical Computer Science 39, 297-308. DOI:
+10.1016/0304-3975(85)90144-6
+
+{[}BW01{]} Ben-Sasson, Eli; Wigderson, Avi. 2001. Short proofs are
+narrow, resolution made simple. Journal of the ACM 48(2), 149-169. DOI:
+10.1145/375827.375835
+
+{[}Co71{]} Cook, Stephen A. 1971. The complexity of theorem-proving
+procedures. Proceedings of the 3rd Annual ACM Symposium on Theory of
+Computing (STOC 1971), 151-158. DOI: 10.1145/800157.805047
 
 \end{document}
