@@ -1,6 +1,27 @@
-# 宽度 3 会怎样：容量评估（n=4 容量 6、n=5 容量 8、n=6 容量 16，均已机检；n=7 区间 [24,26]、n=8 区间 [36,48]，两端均机检）
+# 宽度 3 会怎样：容量评估（n=4–n=11，n=4/5/6 为完整等式，n=7–11 为两端机检的区间）
 
-结论：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）与 n=5 的宽 3 容量 $8$（`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`）都已在 Lean 里机检，两侧都是等式，收口步骤已完成机检。n=5 的上界由两级矩加两次 Cauchy–Schwarz 给出，矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 里逐条机检。n=6 的宽 3 容量 $16$ 也已机检（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`），上界走纯鸽笼，见 3.6 节。这一值已达奇点总数一半，宽 2 的计数引擎失效。n=7 的容量落在 $[24,26]$，两端都已机检：上界 $26$ 由面拆分收紧鸽笼的 $27$（3.7 节，`maxCapacity3_7_le_26`，`PvsNP/Width3Capacity7Face.lean:220`），下界 $24$ 是显式 $12$ 条 clause 的见证（`maxCapacity3_7_ge`，`PvsNP/Width3Capacity7Witness.lean:48`，模型恰为 $24$ 个奇点），打包为 `maxCapacity3_7_bounds_26`（同文件 :229）。SAT 求解器的旁证说 $k=25$ 已不可满足，故真值应为 $24$，但这只是旁证，未在 Lean 内复现。旧 Python 记录『$\le 24$ 不可行』与 `maxCapacity3_7_ge` 直接矛盾，已作废；教训是数值旁证必须先对鸽笼上限做一致性检查。n=7 仍未定到单点，未机检的还剩 $25$ 这一个候选值。n=8 的两个端点 2026-12-05 也已机检：$36 \le \mathrm{cap}(8) \le 48$（下界 `maxCapacity3_8_ge`，上界 `cap8_le_48`），面拆分在 n=8 恰好在 $48$ 处取等、压不动（3.8 节）。
+## 0 总表（n=5–n=11）
+
+“下界/上界”的每一格都对应一条 Lean 定理（文件:行号见“来源”列）；最后一列说明**两端是否真的机检**，以及区间内是否还有 SAT 旁证（旁证不算机检）。
+
+| n | 下界（机检） | 上界（机检） | 来源（下界文件 / 上界文件） | 机检状态与旁证 |
+|---|---:|---:|---|---|
+| 5 | **8** | **8** | `Width3Capacity5.lean:195` / `Width3Capacity5Eq.lean:157` | 等式，两端机检（上界走二阶矩 + Cauchy–Schwarz） |
+| 6 | **16** | **16** | `Width3Capacity6Witness.lean:35` / `Width3Capacity6.lean:206` | 等式，两端机检（纯鸽笼，取等） |
+| 7 | **24** | **26** | `Width3Capacity7Witness.lean:48` / `Width3Capacity7Face.lean:220` | 两端机检，区间 $[24,26]$，只剩 $25$ 未排除；**SAT 旁证说 $\mathrm{cap}(7)=24$，未机检** |
+| 8 | **36** | **48** | `Width3Capacity8Witness.lean:106` / `Width3Capacity8Face.lean:195` | 两端机检，区间 $[36,48]$；**上界 48 机检，47 只有 SAT 旁证（说 48 不可达），正在复核** |
+| 9 | **64** | **84** | `Width3Capacity9Witness.lean:117` / `Width3Capacity9Face.lean:196` | 两端机检，区间 $[64,84]$（面拆分把鸽笼的 $85$ 压到 $84$） |
+| 10 | **96** | **152** | `Width3Capacity10Witness.lean:123` / `Width3Capacity10Face.lean:230` | 两端机检，区间 $[96,152]$（面拆分把鸽笼的 $153$ 压到 $152$） |
+| 11 | **136** | **278** | `Width3Capacity11Witness.lean:130` / `Width3Capacity11Face.lean:230` | 两端机检，区间 $[136,278]$（面拆分把鸽笼的 $279$ 压到 $278$） |
+
+读表须知（诚实条款）：
+
+- **n=8 的上界**：$48$ 是机检定理 `cap8_le_48`；另有 SAT 旁证声称 $48$ 不可达（即 $\mathrm{cap}(8) \le 47$），**该说法尚未机检、正在被独立复核，本表不把它当结论**。上界一栏仍写 $48$。
+- **n=7**：区间只剩 $25$ 一个候选值；`cap(7)=24` 也只是 SAT 旁证（四求解器 × 两套编码），Lean 内没有复现。
+- **下界全是“显式见证 + `decide`”**：n=7/8/9/10/11 的下界都来自机器搜索找到的 clause 集（分别 12/16/12/16/16 条宽 3 clause），Lean 只证明“模型恰为这么多点且全奇重量”，**不证明最优性**；最优性由上界那一侧负责。
+- **n=9/10/11 的上界**是同一招（按 bit 0 分半）逐 n 机检的实例，没有一般 n 的面拆分定理；每个 n 各自一个文件。
+
+其它已机检的定值：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）；n=5 的上界由两级矩加两次 Cauchy–Schwarz 得出（矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 逐条机检）。n=6 的 $16$ 已达奇点总数一半，宽 2 的计数引擎失效。n=7 靠面拆分把鸽笼的 $27$ 收紧到 $26$；n=8 面拆分恰在 $48$ 取等、压不动（3.8 节）；n=9/10/11 又各压得动 $1$（3.9 节）。
 
 ## 1 宽 3 的容量
 
@@ -12,7 +33,10 @@
 | 5 | 4 | 8 | 机检，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`（下界 `maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界 `maxCapacity3_5_le`，`PvsNP/Width3Capacity5Eq.lean:147`） |
 | 6 | 8 | 16 | 机检，`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`（上界 `maxCapacity3_6_le`，`PvsNP/Width3Capacity6.lean:206`；下界 `maxCapacity3_6_ge`，`PvsNP/Width3Capacity6Witness.lean:35`） |
 | 7 | 8 | 落在 $[24,26]$ | 两端机检：下界 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，$12$ 条 clause、$24$ 个奇点模型）；上界 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`，面拆分，鸽笼 $27$ 收紧到 $26$）。精确值未定，只剩 $25$ |
-| 8 | 16 | 落在 $[36,48]$ | 两端机检：下界 `maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`，$16$ 条 clause、$36$ 个奇点模型）；上界 `cap8_le_48`（`PvsNP/Width3Capacity8Face.lean:195`，面拆分，$7a+b \le 192$、$a+7b \le 192$ ⇒ $8(a+b) \le 384$）。区间内真值未知 |
+| 8 | 16 | 落在 $[36,48]$ | 两端机检：下界 `maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`，$16$ 条 clause、$36$ 个奇点模型）；上界 `cap8_le_48`（`PvsNP/Width3Capacity8Face.lean:195`，面拆分，$7a+b \le 192$、$a+7b \le 192$ ⇒ $8(a+b) \le 384$）。区间内真值未知；SAT 旁证称 $48$ 不可达，复核中，未机检 |
+| 9 | 16 | 落在 $[64,84]$ | 两端机检：下界 `maxCapacity3_9_ge`（`PvsNP/Width3Capacity9Witness.lean:117`，$12$ 条 clause、$64$ 个奇点模型）；上界 `cap9_le_84`（`PvsNP/Width3Capacity9Face.lean:196`，面拆分，$8a+b \le 384$、$a+8b \le 384$ ⇒ $a=b$ ⇒ $9a \le 384$） |
+| 10 | 32 | 落在 $[96,152]$ | 两端机检：下界 `maxCapacity3_10_ge`（`PvsNP/Width3Capacity10Witness.lean:123`，$16$ 条 clause、$96$ 个奇点模型）；上界 `cap10_le_152`（`PvsNP/Width3Capacity10Face.lean:230`，面拆分 ⇒ $10a \le 768$） |
+| 11 | 32 | 落在 $[136,278]$ | 两端机检：下界 `maxCapacity3_11_ge`（`PvsNP/Width3Capacity11Witness.lean:130`，$16$ 条 clause、$136$ 个奇点模型）；上界 `cap11_le_278`（`PvsNP/Width3Capacity11Face.lean:230`，面拆分 ⇒ $11a \le 1536$） |
 
 宽 $\le 2$ 列等于 $2^{\lfloor n/2 \rfloor}$，与 `depth3_lower_sharp` 吻合，可作对照。
 
@@ -171,6 +195,30 @@ $$36 \le \mathrm{cap}(8) \le 48,$$
 
 **诚实条款**：$36$ 这个数最初来自 SAT/局部搜索找到的构造（$16$ 面块族，目标为最小化奇数点并集），但 **$36$ 本身已经机检**（`maxCapacity3_8_ge` 的显式见证 + `decide` 的模型表），不是旁证；$48$ 是机检上界（`cap8_le_48`）；区间内的真值未知。另外，`face_split_no_strict` 只否掉「面拆分这条路」，不是否掉 $\mathrm{cap}(8) < 48$ 的可能：要用更强的手段（如二阶矩、层拆分、或直接对 $m$ 个 3-CNF 之并做结构论证）才能继续压。
 
+### 3.9 n=9/10/11：同一招面拆分又各压得动 1
+
+把 3.8 的算术推广一层：设偶点按 bit 0 分成两半，每半 $2^{n-2}$ 个点，逐点界仍是 $nb \le 3$，半边矩恒等式为
+
+$$\sum_{u \in \mathrm{EH}\,0\,0} nb\,A\,u = (n-1)a + b,\qquad \sum_{u \in \mathrm{EH}\,0\,1} nb\,A\,u = (n-1)b + a .$$
+
+于是 $(n-1)a + b \le 3\cdot 2^{n-2}$、$(n-1)b + a \le 3\cdot 2^{n-2}$，相减得 $a = b$，代回得 $n\,a \le 3\cdot 2^{n-2}$，故
+
+$$|A| = 2a \le 2\left\lfloor \frac{3\cdot 2^{n-2}}{n} \right\rfloor .$$
+
+代入三个新机检的 n：
+
+| n | 鸽笼 $\lfloor 3\cdot 2^{n-1}/n \rfloor$ | 面拆分 $2\lfloor 3\cdot 2^{n-2}/n \rfloor$ | 机检定理 |
+|---|---:|---:|---|
+| 9 | 85 | **84**（$3\cdot128/9 = 42.67 \to 42$） | `cap9_le_84`，`PvsNP/Width3Capacity9Face.lean:196` |
+| 10 | 153 | **152**（$3\cdot256/10 = 76.8 \to 76$） | `cap10_le_152`，`PvsNP/Width3Capacity10Face.lean:230` |
+| 11 | 279 | **278**（$3\cdot512/11 = 139.64 \to 139$） | `cap11_le_278`，`PvsNP/Width3Capacity11Face.lean:230` |
+
+三个 n 各压 $1$，理由是同一个整性事实：$a+b$ 若为奇数则 $a \ne b$，而 $a=b$ 要求 $|A|$ 为偶数，恰好把鸽笼的奇数上界挤掉 $1$（`face_beats_pigeonhole`、`face_system_sharp`、`face_split_no_*` 在每个文件里各自机检）。
+
+下界一侧：`maxCapacity3_9_ge`（`PvsNP/Width3Capacity9Witness.lean:117`，$12$ 条 clause、$64$ 个模型）、`maxCapacity3_10_ge`（`PvsNP/Width3Capacity10Witness.lean:123`，$16$ 条 clause、$96$ 个模型）、`maxCapacity3_11_ge`（`PvsNP/Width3Capacity11Witness.lean:130`，$16$ 条 clause、$136$ 个模型），三者的模型集都用 `decide` 逐点验为全奇重量（点空间分别 $512/1024/2048$，单文件实测约 $11$ 秒 / $20$ 秒 / $27$ 秒，含编译依赖）。
+
+**诚实条款**：这三个 $n$ 只有区间，没有精确值；面拆分只把鸽笼压 $1$，并不说明真值就在上界附近。下界是机器搜索构造 + `decide`，只证“$\ge$ 这么多”，不证最优。另外，上面那条 $2\lfloor 3\cdot 2^{n-2}/n \rfloor$ 只是逐 n 算术的归纳读法，**Lean 里没有一般 n 的面拆分定理**；n=9/10/11 是三个独立机检文件，不能当成一条一般定理的三个实例引用。
+
 ## 4 差空间全迷向那招能不能推广
 
 宽 2 的链条：clause 解集对 $3$ 元多数封闭，配合全为奇重量，得 $(a-e)\cdot(b-e)=0$，故差空间全迷向，维数 $\le n/2$。宽 3 的对应封闭性是 $4$ 元近一致（NU4）：若 $4$ 个解点在每个坐标上至少 $3$ 个取同值，则逐坐标取该值的点仍是解；这是鸽笼论证；`n=4,5` 对全部宽 $\le 3$ clause 用 Python 检查未发现违例（未机检，代码库里没有对应定理）。但 NU4 没有唯一中位点，写不出双线性恒等式：$n=4$ 最优 $A$ 的平移差集上，Python 探索发现存在点积为 $1$ 的点对（未机检），全迷向直接不成立。要推广需换高阶条件（$4$ 阶张量、四次型或 $\mathbb{F}_2$ 上 $2$-rank），我没有可证候选，记未核实。
@@ -183,7 +231,8 @@ $$36 \le \mathrm{cap}(8) \le 48,$$
 
 - n=7 容量：两端已机检，区间 $24 \le \mathrm{cap}(7) \le 26$（下界 `maxCapacity3_7_ge`，`PvsNP/Width3Capacity7Witness.lean:48`；上界 `maxCapacity3_7_le_26`，`PvsNP/Width3Capacity7Face.lean:220`）。未定的只是精确值：$25$ 这一个候选值还没排除。“$\mathrm{cap}(7) = 24$” 目前是 SAT 求解器旁证，不是机检。
 - $n = 8$：两端已机检，区间 $36 \le \mathrm{cap}(8) \le 48$（下界 `maxCapacity3_8_ge`，`PvsNP/Width3Capacity8Witness.lean:106`；上界 `cap8_le_48`，`PvsNP/Width3Capacity8Face.lean:195`）；中间真值未知，面拆分已证到头（`face_split_no_strict`）。
-- $n \ge 9$：无数据。
+- $n \ge 9$：n=9 区间 $[64,84]$、n=10 的 $[96,152]$、n=11 的 $[136,278]$，两端均已机检（见 3.9 与总表）；精确值全部未知，面拆分在每个 n 只压得动 1。
+- **n=8 的 $47$**：SAT 旁证称 $48$ 不可达（即 $\mathrm{cap}(8) \le 47$），**正在独立复核，未机检**；本文件上界一律写机检的 $48$，不写 $47$。
 - NU4 封闭是否恰好刻画 3-CNF 可定义性：只做了单向的 Python 检查（未机检）。
 - 「代价 $\ge 2^{n-2}$」对一般 $n$ 是否成立：无证明。
 - 是否有已知文献处理「用 $\mathrm{codim} \le k$ 子立方覆盖一个奇偶类的最小代价」：未查。
@@ -192,7 +241,7 @@ n=4 的 $6$、n=5 的 $8$ 与 n=6 的 $16$ 不在本清单里：分别是 `maxCa
 
 ## 7 如果做，第一步是什么
 
-1. 先把 n=7 容量卡死：以 $24 \le \mathrm{cap}(7) \le 26$ 为初始区间（两端机检，见 3.7），只剩 $25$ 一个候选值要排除（$7 \times 25 = 175 \le 192$，鸽笼与面拆分都不排除 $25$）；可用求解器旁证导航，但要把题写进 Lean 才算数。n=8 的区间 $[36,48]$ 也已知（3.8），面拆分已证到头，下一步要么补二阶矩/层拆分，要么直接对「$m$ 个 3-CNF 之并」做结构论证。
+1. 先把 n=7 容量卡死：以 $24 \le \mathrm{cap}(7) \le 26$ 为初始区间（两端机检，见 3.7），只剩 $25$ 一个候选值要排除（$7 \times 25 = 175 \le 192$，鸽笼与面拆分都不排除 $25$）；可用求解器旁证导航，但要把题写进 Lean 才算数。n=8 的区间 $[36,48]$ 也已知（3.8），面拆分已证到头，下一步要么补二阶矩/层拆分，要么直接对「$m$ 个 3-CNF 之并」做结构论证。n=9/10/11 的区间见 3.9，面拆分在每个 n 只压得动 1，与 n=8 一样需要比「面拆分 + 逐点 $nb \le 3$」更强的手段才能继续压。
 2. 同时试证 代价 $\ge 2^{n-2}$，等价于 容量 $\le$ 奇点总数一半。n=4 是例外（$6>4$），故至少要 $n \ge 5$。
 3. 纸面定理没拿到前不写 Lean。
 

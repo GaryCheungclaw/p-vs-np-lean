@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：50 条（p6 10 + p7 7 + p8 6 + p9 5 + §5b.2 支撑 3 + n=5 容量/MOD₃ 4 + n=6 容量 2 + n=7 容量 3 + EvenCovered 1 + PigeonholeN 1 + AC⁰ 地基 4 + n=8 容量 2 + LADDER 2）
+# 清单：56 条（p6 10 + p7 7 + p8 6 + p9 5 + §5b.2 支撑 3 + n=5 容量/MOD₃ 4 + n=6 容量 2 + n=7 容量 3 + EvenCovered 1 + PigeonholeN 1 + AC⁰ 地基 4 + n=8 容量 2 + n=9/10/11 容量 6 + LADDER 2）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -98,6 +98,15 @@ FILES=(
   # Face 依赖 PigeonholeN（上面的清单里已先跑过），Witness 只依赖 Mathlib
   Width3Capacity8Face
   Width3Capacity8Witness
+  # n=9/10/11 宽 3 容量两端（6 个；2026-12-05 补入，清单 50→56）
+  # Face 复用 PigeonholeN/EvenCovered（上面已跑过），Witness import EvenCovered；Face 在前、Witness 在后
+  # 注意：n=10 的 1024 点 decide 约 10s，n=11 的 2048 点 decide 约 22s，均为单文件重活
+  Width3Capacity9Face
+  Width3Capacity9Witness
+  Width3Capacity10Face
+  Width3Capacity10Witness
+  Width3Capacity11Face
+  Width3Capacity11Witness
   # LADDER（§6，2 个）
   Parity6Search
   ApproxTable

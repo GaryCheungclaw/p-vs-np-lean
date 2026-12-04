@@ -12,7 +12,7 @@
 | Mathlib | rev `56a005855ea17e0b0958f73ec801ae140b0a1679`（`lake-manifest.json`） |
 | 构建系统 | Lake，仓库名 `pvsnp` |
 | 库范围 | `lakefile.toml` 中 `globs = ["PvsNP.+"]`，覆盖 `PvsNP/` 下全部 `.lean` |
-| 源文件数 | `PvsNP/*.lean` 共 1530 个 |
+| 源文件数 | `PvsNP/*.lean` 共 1574 个（2026-12-05 实际 `ls` 计数；2026-12-04 记为 1530） |
 | 验证机器 | macOS arm64（2026-12-04 记录） |
 
 `lake` 不在默认 PATH 时，先执行：
@@ -265,7 +265,7 @@ lake env lean PvsNP/SubcubeHalf.lean
 lake env lean PvsNP/Width3Capacity.lean
 ```
 
-诚实条款：这三个模块**不含 n ≥ 5 的宽 3 容量定理**；本节初写时 `paper/WIDTH_ASSESSMENT.md` 里 n=6 的 16、n=7 的区间还只是 Python 数值（仅数值，未机检）。**2026-12-05 更新**：n=6 的 16（`maxCapacity3_6_eq`）、n=7 的 `[24,26]`（`maxCapacity3_7_ge` / `maxCapacity3_7_le_26`）、n=8 的 `[36,48]`（`maxCapacity3_8_ge` / `cap8_le_48`）现均已机检，见 §5b.3、§5b.4 与 `paper/LADDER.md` 十四·补二至十四·补五。
+诚实条款：这三个模块**不含 n ≥ 5 的宽 3 容量定理**；本节初写时 `paper/WIDTH_ASSESSMENT.md` 里 n=6 的 16、n=7 的区间还只是 Python 数值（仅数值，未机检）。**2026-12-05 更新**：n=6 的 16（`maxCapacity3_6_eq`）、n=7 的 `[24,26]`（`maxCapacity3_7_ge` / `maxCapacity3_7_le_26`）、n=8 的 `[36,48]`（`maxCapacity3_8_ge` / `cap8_le_48`）、n=9/10/11 的 `[64,84]`/`[96,152]`/`[136,278]`（§5b.5）现均已机检，见 §5b.3、§5b.4、§5b.5 与 `paper/LADDER.md` 十四·补二至十四·补六。
 
 ### 5b.3 n=5 宽 3 容量收口与 MOD₃ 次数（4 个，2026-12-04 深夜补入，清单 33→37）
 
@@ -300,6 +300,30 @@ lake env lean PvsNP/Width3Capacity8Witness.lean
 ```
 
 **诚实条款**：$36$ 这个数最初来自 SAT 求解器/局部搜索找到的构造（16 面块族，最小化奇数点并集），但 **$36$ 这个数字本身已经机检**（`maxCapacity3_8_ge`：16 条 clause 的模型集经 `decide` 验为 36 点全奇重量）；$48$ 是机检上界（`cap8_le_48`，面拆分 $7a+b \le 192$、$a+7b \le 192$ ⇒ $8(a+b) \le 384$）；**区间内的真值未知**，$[36,48]$ 里除两端外一个候选值都没排除。`face_split_no_strict` 只说明「面拆分 + 每点 $nb \le 3$」这条路线在 n=8 已到头（$384$ 被 $8$ 整除、$(24,24)$ 取等），不是说明 $\mathrm{cap}(8) < 48$ 不可能。
+
+## 5b.5 n=9/10/11 宽 3 容量两端（6 个，2026-12-05 补入，清单 50→56）
+
+三个区间 $64 \le \mathrm{cap}(9) \le 84$、$96 \le \mathrm{cap}(10) \le 152$、$136 \le \mathrm{cap}(11) \le 278$，**两端都是机检定理**。同一招（按 bit 0 分半）在每个 n 只压得动 1：鸽笼 85/153/279 → 84/152/278。
+
+| 文件 | 行数 | 机检内容 |
+|---|---:|---|
+| `PvsNP/Width3Capacity9Face.lean` | 285 | `EH00_card`/`EH01_card`（各 128）、`sum_half0`（$8a+b$）、`sum_half1`（$8b+a$）、**`cap9_le_84`**、`face_beats_pigeonhole`、`face_system_sharp`（$84$ 取等）、`face_split_no_83` |
+| `PvsNP/Width3Capacity9Witness.lean` | 130 | `witness9`（12 条宽 3 clause）、`witness9_models`/`A9_card`（模型恰 64 点）、`witness9_odd`、**`maxCapacity3_9_ge`**（容量 $\ge 64$） |
+| `PvsNP/Width3Capacity10Face.lean` | 319 | `EH00_card`/`EH01_card`（各 256）、`sum_half0`（$9a+b$）、`sum_half1`（$9b+a$）、**`cap10_le_152`**、`face_system_sharp`（$152$ 取等）、`face_split_no_151` |
+| `PvsNP/Width3Capacity10Witness.lean` | 136 | `witness10`（16 条 clause）、`witness10_models`/`A10_card`（模型恰 96 点）、`witness10_odd`、**`maxCapacity3_10_ge`**（容量 $\ge 96$，1024 点 `decide` 约 10s） |
+| `PvsNP/Width3Capacity11Face.lean` | 319 | `EH00_card`/`EH01_card`（各 512）、`sum_half0`（$10a+b$）、`sum_half1`（$10b+a$）、**`cap11_le_278`**、`face_system_sharp`（$278$ 取等）、`face_split_no_277` |
+| `PvsNP/Width3Capacity11Witness.lean` | 143 | `witness11`（16 条 clause）、`witness11_models`/`witness11_card`（模型恰 136 点）、`witness11_odd`、**`maxCapacity3_11_ge`**（容量 $\ge 136$，2048 点 `decide` 约 22s） |
+
+```bash
+lake env lean PvsNP/Width3Capacity9Face.lean
+lake env lean PvsNP/Width3Capacity9Witness.lean
+lake env lean PvsNP/Width3Capacity10Face.lean
+lake env lean PvsNP/Width3Capacity10Witness.lean
+lake env lean PvsNP/Width3Capacity11Face.lean
+lake env lean PvsNP/Width3Capacity11Witness.lean
+```
+
+**诚实条款**：这三个 $n$ 只有区间，没有精确值。下界（64/96/136）来自机器搜索构造 + `decide`，**只证 $\ge$，不证最优**；上界一侧由面拆分提供（每个 n 只压 1）。Lean 里**没有**一般 n 的面拆分定理：n=7/9/10/11 各自一个文件，n=8 面拆分取等、压不动（`face_split_no_strict`）。另外，n=8 的 $47$ 是 SAT 旁证（说 48 不可达），**正在独立复核，未机检**，本 artifact 的 n=8 上界仍写机检的 $48$。
 
 ## 5c. AC⁰ 地基（第 3 级起步，2026-12-05 补）
 
@@ -360,7 +384,7 @@ lake env lean PvsNP/ApproxTable.lean
 
 ## 10. 最近一次一键复现结果
 
-**2026-12-05 01:1x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、5b.3、5b.4、5c、6 节列出的全部 50 个模块：
+**2026-12-05 01:3x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、5b.3、5b.4、5b.5、5c、6 节列出的全部 56 个模块：
 
 ```bash
 bash verify_all.sh
@@ -368,15 +392,15 @@ bash verify_all.sh
 
 | 项 | 值 |
 |---|---|
-| 通过 | **50 / 50** |
+| 通过 | **56 / 56** |
 | 失败 | **0** |
-| 总耗时 | **204 秒**（脚本自计） |
+| 总耗时 | **280 秒**（脚本自计；`time` 墙钟 4:40.61） |
 | 命令形式 | 每条 `timeout 300 lake env lean PvsNP/<文件>.lean`，一条一条跑 |
 | 是否跑全库 `lake build` | **否**（纪律要求，未跑） |
 
-清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + n=6 容量 2 条 + n=7 容量 3 条 + EvenCovered 1 条 + PigeonholeN 1 条 + AC⁰ 地基 4 条 + n=8 容量 2 条 + LADDER 2 条 = 50 条。本轮新增 2 条为 `Width3Capacity8Face`、`Width3Capacity8Witness`（§5b.4，2026-12-05 n=8 两端机检），PASS 分别 7s / 5s，无失败项。
+清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + n=6 容量 2 条 + n=7 容量 3 条 + EvenCovered 1 条 + PigeonholeN 1 条 + AC⁰ 地基 4 条 + n=8 容量 2 条 + n=9/10/11 容量 6 条 + LADDER 2 条 = 56 条。本轮新增 6 条为 §5b.5 的 `Width3Capacity9/10/11` × (Face, Witness)，PASS 分别 24s/11s、13s/20s、9s/27s，无失败项。（n=11 的 2048 点 `decide` 与 n=10 的 1024 点 `decide` 是新清单里最重的两项。）
 
-（本条替换 2026-12-05 00:5x「48/48、170 秒」、2026-12-04 23:5x「37/37、90 秒」、2026-12-04 21:5x「33/33、78 秒」与早前「30/30、74 秒」的记录。）
+（本条替换 2026-12-05 01:1x「50/50、204 秒」、2026-12-05 00:5x「48/48、170 秒」、2026-12-04 23:5x「37/37、90 秒」、2026-12-04 21:5x「33/33、78 秒」与早前「30/30、74 秒」的记录。）
 
 排除项不变：`PvsNP/ReadsWithinTheorem.lean`（单文件约 9.9GB 内存，见第 7 节），脚本头部注释已写明。
 
@@ -397,4 +421,4 @@ pandoc p1_collapse.md -s -o out/p1.tex && tectonic out/p1.tex
 for i in 1 2 3 4 5 6 7 8 9; do src=$(ls p${i}_*.md) && pandoc $src -s -o out/p${i}.tex && tectonic out/p${i}.tex; done
 ```
 
-当前页数（`pdfinfo`，2026-12-04 深夜）：p1=6、p2=7、p3=7、p4=6、p5=4、p6=8、p7=7、p8=6、p9=11。p1–p4 为当夜新出，p5 为重出；p6–p9 沿用同日重出版本。PDF 只由 Markdown 生成，不参与 Lean 机检，也不在 `verify_all.sh` 的 50 条清单内。
+当前页数（`pdfinfo`，2026-12-04 深夜）：p1=6、p2=7、p3=7、p4=6、p5=4、p6=8、p7=7、p8=6、p9=11。p1–p4 为当夜新出，p5 为重出；p6–p9 沿用同日重出版本。PDF 只由 Markdown 生成，不参与 Lean 机检，也不在 `verify_all.sh` 的 56 条清单内。
