@@ -6,7 +6,7 @@ We formalize in Lean 4 the logical skeleton of the natural proofs barrier. Every
 
 ## 1. Introduction
 
-Barrier theorems are the standard tools of complexity theory. A barrier says that a family of proof techniques cannot establish a target separation. The natural proofs barrier of Razborov and Rudich (version information unverified) is the canonical example: it explains why combinatorial lower-bound techniques cannot, without extra ideas, separate general circuits.
+Barrier theorems are the standard tools of complexity theory. A barrier says that a family of proof techniques cannot establish a target separation. The natural proofs barrier of Razborov and Rudich is the canonical example: it explains why combinatorial lower-bound techniques cannot, without extra ideas, separate general circuits.
 
 A barrier is itself a theorem, and can be formalized. The informal statement hides quantifier alternations and several notions, largeness, constructivity, and pseudorandomness, that behave differently once written down. Some turn out weaker than expected, and one natural formulation turns out unusable for a reason invisible on paper.
 
@@ -14,17 +14,17 @@ This paper reports a Lean 4 [dM21] development that formalizes the barrier at a 
 
 ## 2. The finite setting
 
-All objects live on a fixed layer. For a natural number n, `Fn n` is the type of Boolean functions on n bits, `(Fin n → Bool) → Bool`, with `2^(2^n)` elements, recorded by `natCard_Fn`. Fixing n turns every statement into finite combinatorics and keeps the development short.
+All objects live on a fixed layer. For a natural number n, `Fn n` is the type of Boolean functions on n bits, `(Fin n → Bool) → Bool`, with $2^{2^n}$ elements, recorded by `natCard_Fn`. Fixing n turns every statement into finite combinatorics and keeps the development short.
 
-A property at layer n is a predicate on `Fn n`. Largeness is exact counting: `Large P ε` means that at least an ε fraction of all n-bit functions satisfy P. The definition uses `Nat.card` and composes with the counting lemmas. `SmallAt s n f` says that f has a circuit of size at most `s n`, reusing the repository's circuit predicate. `UsefulAt s n P` says that no member of P has such a circuit.
+A property at layer n is a predicate on `Fn n`. Largeness is exact counting: `Large P ε` means that at least an ε fraction of all n-bit functions satisfy P. The definition uses `Nat.card` and composes with the counting lemmas. `SmallAt s n f` says that f has a circuit of size at most `s n`, reusing the repository's circuit predicate. Here size counts literals, following the repository's `sizeC`; this note uses no term-count measure. `UsefulAt s n P` says that no member of P has such a circuit.
 
 Constructivity is the weak point, and the source marks it as such. `Constructive P` only asserts that some Boolean-valued decider agrees with P everywhere; it does not model running time. `constructive_trivial` proves that this predicate holds for every property in classical logic. This is a fact about the definition, recorded so that no later argument can treat it as an efficiency condition.
 
 ## 3. Why the straightforward cardinality statement fails
 
-The counting core is `proto_barrier`: if P is large with parameter ε, if a finite set G lies entirely outside P, and if the cardinality of G exceeds `(1 - ε) * 2^(2^n)`, then False. The proof uses two facts: members plus non-members exhaust the space, `natCard_add_compl`, and a set inside the complement has cardinality at most the complement, `card_le_compl`. Each hypothesis is used and individually satisfiable.
+The counting core is `proto_barrier`: if P is large with parameter ε, if a finite set G lies entirely outside P, and if the cardinality of G exceeds $(1-\varepsilon)\cdot 2^{2^n}$, then False. The proof uses two facts: members plus non-members exhaust the space, `natCard_add_compl`, and a set inside the complement has cardinality at most the complement, `card_le_compl`. Each hypothesis is used and individually satisfiable.
 
-As a barrier the lemma is unusable, and the formalization proves this. A pseudorandom family is a sequence of sets G_n. At layer n it contains one function, or polynomially many. `where_is_the_gap` shows that whenever `G.card ≤ 2^n` and n is at least 2, the cardinality premise is false. The proof compares `2 * 2^n = 2^(n+1)` with `2^(2^n)` and uses `succ_lt_two_pow`.
+As a barrier the lemma is unusable, and the formalization proves this. A pseudorandom family is a sequence of sets G_n. At layer n it contains one function, or polynomially many. `where_is_the_gap` shows that whenever `G.card` ≤ $2^n$ and n is at least 2, the cardinality premise is false. The proof compares $2\cdot 2^n = 2^{n+1}$ with $2^{2^n}$ and uses `succ_lt_two_pow`.
 
 At n = 2 the space has 16 elements and the premise asks for more than 8 functions in G; a real family has one. The gap grows doubly exponentially. The statement measures the wrong quantity.
 
@@ -46,7 +46,7 @@ One hole remains. PolyTime is abstract because the repository has no API for pol
 
 ## 5. The minimal gap
 
-The next step removes the abstract efficiency predicate. `DecidedByCircuitSize s P` says that there exists a circuit D on `2^n` inputs, of size at most s, such that evaluating D on the truth table of f returns true exactly when P holds of f. `decidedByCircuit_out0` checks that the property "the value at the all-zero input is true" is decided by a size-one circuit.
+The next step removes the abstract efficiency predicate. `DecidedByCircuitSize s P` says that there exists a circuit D on $2^n$ inputs, of size at most s, such that evaluating D on the truth table of f returns true exactly when P holds of f. `decidedByCircuit_out0` checks that the property "the value at the all-zero input is true" is decided by a size-one circuit.
 
 Pseudorandomness becomes `PRFExists s G δ`: every circuit of size at most `s n` has advantage at most δ against G. The elimination lemma `prf_kills_advantage_circuit` says that if P is decided by a circuit of size at most `s n` and `PRFExists` holds, then the advantage of P against G is at most δ.
 
@@ -86,7 +86,7 @@ There is no separation, no lower bound, and no statement about P versus NP. The 
 
 The hypothesis is caliber C, which degenerates without a sparsity condition. `versionC_univ` shows that with G the whole function space the advantage is identically zero, so C holds trivially for any nonnegative δ even though A is false at n = 2, s = 1, δ = 1/4. The skeleton's force depends on `OutsideFamily` holding at the same time and on G being a genuine small family.
 
-A sparsity condition is now formalized, but as a size proxy rather than a complexity class. `Sparse G` requires `card (G n) ≤ 2^n` at every layer: at most exponentially many functions, not polynomially many, and it constrains neither computability nor uniformity. This is weaker than true polynomial-time sparsity, and the paper does not claim otherwise. `PRFExistsSparse` conjoins `Sparse G` with the layerwise `VersionC`, and `barrier_sparse` proves the skeleton still goes through, since `PRFExistsSparse` implies `PRFExists`. So the barrier does not depend on the degenerate full-space family. That route is blocked at the definition: the full function space is not sparse, because at n = 1 it has 4 functions while `Sparse` allows only `2^1 = 2` (`sparse_exists_fails_fullset`).
+A sparsity condition is now formalized, but as a size proxy rather than a complexity class. `Sparse G` requires `card (G n)` ≤ $2^n$ at every layer: at most exponentially many functions, not polynomially many, and it constrains neither computability nor uniformity. This is weaker than true polynomial-time sparsity, and the paper does not claim otherwise. `PRFExistsSparse` conjoins `Sparse G` with the layerwise `VersionC`, and `barrier_sparse` proves the skeleton still goes through, since `PRFExistsSparse` implies `PRFExists`. So the barrier does not depend on the degenerate full-space family. That route is blocked at the definition: the full function space is not sparse, because at n = 1 it has 4 functions while `Sparse` allows only $2^1 = 2$ (`sparse_exists_fails_fullset`).
 
 The threshold δ = 1/2 is exact, not a free parameter. `sparse_nonvacuous` exhibits the singleton family `{constFalse n}` at s = 1 and δ = 1/2; `sparse_singleton_needs_half` shows that every δ below 1/2 fails for the same family, because the variable circuit has advantage exactly 1/2 (`prfAdvAt_var`). For a singleton family at size one, one half is the precise boundary.
 
