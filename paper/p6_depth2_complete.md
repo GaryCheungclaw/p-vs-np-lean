@@ -2,7 +2,7 @@
 
 ## Abstract
 
-We describe a machine-checked proof, in Lean 4, that every De Morgan circuit of depth at most two that computes PARITY on all n inputs has at least 2^(n-1) literals, for every n > 0 and every gate shape at that depth. The development covers both halves: disjunction at the root and conjunction at the root, the second proved both directly and by De Morgan reduction to the former. At n = 3 enumeration gives minimum size 12 on both sides, n times the checked bound; the gap is stated. This is a verification result about a known bound. It is not a separation result and not new mathematics.
+We describe a machine-checked proof, in Lean 4, that every De Morgan circuit of depth at most two that computes PARITY on all n inputs has at least 2^(n-1) literals, for every n > 0 and every gate shape at that depth. The development covers both halves: disjunction at the root and conjunction at the root, the second proved both directly and by De Morgan reduction to the former. At n = 3 the CNF minimum is a checked theorem with value 12, while the DNF search gives the same value by evaluation; both are n times the checked bound, and the gap is stated. This is a verification result about a known bound. It is not a separation result and not new mathematics.
 
 ## 1. Introduction
 
@@ -59,7 +59,7 @@ A CNF computing parity becomes a DNF computing even parity. `dnf_even_bound` pro
 
 ## 5. Sharpness, and the factor that is lost
 
-At n = 3 the bound reads 2^2 = 4. The minimum literal count of a CNF computing PARITY on three variables is 12, and this is a theorem: `cnf_bound_sharp_n3` states `minCnfSize3 = 12`. The definition minimizes over all 256 sublists of the eight full maxterms, evaluating each candidate on all eight inputs. The DNF minimum, from the corresponding search over minterms, is the same. Both equal n * 2^(n-1) = 12.
+At n = 3 the bound reads 2^2 = 4. The minimum literal count of a CNF computing PARITY on three variables is 12, and this is a theorem: `cnf_bound_sharp_n3` states `minCnfSize3 = 12`. The definition minimizes over all 256 sublists of the eight full maxterms, evaluating each candidate on all eight inputs. On the DNF side the corresponding search over minterms returns the same value, but that side is a computation (`#eval` on the term search), not a checked theorem; only the CNF value is stated as a theorem. Both equal n * 2^(n-1) = 12.
 
 The factor is exactly n, and it is not an artifact. The proof counts terms and then lower-bounds literals by terms. Every accepting term has n literals, so the sharper bound n * 2^(n-1) is visible inside the argument, but the statement records only 2^(n-1), and we do not claim the sharper statement as checked. The gap is stated rather than hidden.
 
@@ -81,7 +81,7 @@ The comparison is machine checked: `why_weak` proves 4 < 2^3, 8 < 2^7, 16 < 2^15
 
 This section is part of the claim, not a disclaimer appended to it.
 
-It does not prove a depth-three bound. The counting does not extend naively: `parity4two_computes` exhibits a depth-three object with two terms, each of width two, computing PARITY on four variables, and `parity_needs_terms_false` proves that the natural generalization, that every width-two depth-three formula needs 2^(n-1) terms, is false, since this one uses 2 terms and 2 < 8. Hence depth two is a natural stopping point.
+It does not prove a depth-three bound. The counting does not extend naively: `parity4two_computes` exhibits a depth-three object with two terms, each of width two, computing PARITY on four variables, and `parity_needs_terms_false` proves that the natural generalization, that every width-two depth-three formula needs 2^(n-1) terms, is false, since this one uses 2 terms and 2 < 8. Hence depth two is a natural stopping point. Conditional depth-three statements do exist in the development (`vertex_cover_lower` derives a bound from an explicit vertex cover of the width-two clauses), but they carry an assumption on the circuit and are not depth-three lower bounds.
 
 It does not place PARITY outside AC0, does not prove any separation, and says nothing about P versus NP, polynomial-size families, or a dag-based polynomial-size class.
 
