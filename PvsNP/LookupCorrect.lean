@@ -707,6 +707,13 @@ theorem lookup_correct_ne_one (n : Nat) (hn : n ≠ 1) (table : List Bool)
     exact lookup_correct_zero table hlen
   · exact lookup_correct_ge2 n (by omega) table hlen
 
+/-- 题目原始形式：`n ≠ 1`、`i < 2^m` 时，第 `i` 个输入上的求值 = 表第 `i` 项。 -/
+theorem eval_circuit_getD {m : Nat} (hm : m ≠ 1) {table : List Bool}
+    (hlen : table.length = 2 ^ m) {i : Nat} (hi : i < 2 ^ m) :
+    Circuit.eval (circuit_of_truthTable m table) (bitsOf m i) = table.getD i false := by
+  rw [← ACC0Concrete.truthTable_getD (circuit_of_truthTable m table) hi,
+    lookup_correct_ne_one m hm table hlen]
+
 /-! ## §7 实测（`#eval`，n = 0/1/2/3） -/
 
 #eval truthTable (circuit_of_truthTable 0 [true])
