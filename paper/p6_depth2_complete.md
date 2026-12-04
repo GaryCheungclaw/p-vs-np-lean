@@ -2,7 +2,7 @@
 
 ## Abstract
 
-We describe a machine-checked proof, in Lean 4, that every De Morgan circuit of depth at most two that computes PARITY on all n inputs has at least $2^{n-1}$ literals, for every n > 0 and every gate shape at that depth. The development covers both halves: disjunction at the root and conjunction at the root, the second proved both directly and by De Morgan reduction to the former. At n = 3 both minimum values are checked theorems with value 12, n times the bound stated here; the gap is stated. This is a verification result about a known bound. It is not a separation result and not new mathematics.
+We describe a machine-checked proof, in Lean 4, that every De Morgan circuit of depth at most two that computes PARITY on all n inputs has at least $2^{n-1}$ literals, for every n > 0 and every gate shape at that depth. The development covers both halves: disjunction at the root and conjunction at the root, the second proved both directly and by De Morgan reduction to the former. At n = 3 both minimum values are checked theorems with value 12. For the disjunctive half the literal bound has a sharper machine-checked form, $n \cdot 2^{n-1} \leq \mathrm{size}\,D$ (`dnf_size_lower_sharp`), which is attained there as $12 = 3 \cdot 4$; the $2^{n-1}$ recorded in this note is a corollary of it. On the conjunctive side the general statement still records only $2^{n-1}$, and that gap is made explicit. This is a verification result about a known bound. It is not a separation result and not new mathematics.
 
 ## 1. Introduction
 
@@ -12,7 +12,7 @@ The subject is PARITY, true exactly when an odd number of input bits are true. T
 
 Three reasons. The statement boundary is exact: quantification is over the inductive circuit type, not a compiler's normal form, so there is no gap between the object proved about and the object a complexity theorist means. The proof has two halves that are often conflated, and the development contains a counterexample showing that depth two is not the same as being DNF shaped, so the second half is not optional. And the counting skeleton recurs in stronger restriction arguments, so checking it once at small scale makes it reusable.
 
-The paper is a companion to a shorter note covering only the disjunctive half. Here both halves are present, the sharpness numbers are stated with their gap, and three weaker routes are recorded with the factor by which they lose.
+The paper is a companion to a shorter note covering only the disjunctive half. Here both halves are present, the sharpness numbers are stated, the remaining gap on the conjunctive side is made explicit, and three weaker routes are recorded with the factor by which they lose.
 
 ## 2. The theorem
 
@@ -61,9 +61,9 @@ A CNF computing parity becomes a DNF computing even parity. `dnf_even_bound` pro
 
 At n = 3 the bound reads $2^2 = 4$. The minimum literal count of a CNF computing PARITY on three variables is 12, and this is a theorem: `cnf_bound_sharp_n3` states `minCnfSize3 = 12`. The definition minimizes over all 256 sublists of the eight full maxterms, evaluating each candidate on all eight inputs. On the DNF side the corresponding statement is also a theorem now: `dnf_sharp3_lower` proves every DNF computing PARITY on three variables has at least 12 literals, by the analytic argument that each accepting term must mention all three variables and therefore accepts a single input, so four odd inputs need four terms. Combined with the explicit 12 literal DNF this gives `minDnfSize3_eq_12`. Both sides therefore equal $n \cdot 2^{n-1} = 12$, at n = 3 only.
 
-The factor is exactly n, and it is not an artifact. The proof counts terms and then lower-bounds literals by terms. Every accepting term has n literals, so the sharper bound $n \cdot 2^{n-1}$ is visible inside the argument, but the statement records only $2^{n-1}$, and we do not claim the sharper statement as checked. The gap is stated rather than hidden.
+The factor is exactly n, and it is no longer left inside the argument. `live_dim_zero` proves that every live term is zero-dimensional: a cube of dimension at least one contains an even point as well as an odd one, so a term that accepts an odd input cannot leave a coordinate free. Every live term therefore mentions all n variables and has at least n literals (`live_length_ge`), while `live_card_ge` gives at least $2^{n-1}$ live terms. Counting literals over the live terms, `n_mul_live_le_size` states $n \cdot L \leq \mathrm{size}\,D$ where L is the number of live terms, and `dnf_size_lower_sharp` records the general bound $n \cdot 2^{n-1} \leq \mathrm{size}\,D$ for every n > 0. The earlier $2^{n-1}$ is its corollary, being weaker; for n at least 2 the intermediate form $2^n \leq \mathrm{size}\,D$ also follows. At n = 3 the bound is attained by the explicit twelve-literal DNF, $12 = 3 \cdot 2^{2}$. This sharpened statement is machine checked, not read off the argument.
 
-The number 12 is therefore not a counterexample: the theorem asserts 4 ≤ 12, which is true and weak. The sharp constant appears only in the enumerated checks.
+The number 12 is therefore not a counterexample: the weak theorem asserts $4 \leq 12$, which is true, and the sharp theorem asserts $12 \leq \mathrm{size}\,D$, met with equality by the explicit DNF.
 
 ## 6. Three independent weak routes
 
@@ -85,7 +85,7 @@ It does not prove a depth-three bound. The counting does not extend naively: `pa
 
 It does not place PARITY outside AC0, does not prove any separation, and says nothing about P versus NP, polynomial-size families, or a dag-based polynomial-size class.
 
-It does not claim the sharp constant in general. The only sharp number is the enumerated value at n = 3.
+It does not claim the sharp constant for every depth-two circuit. The general theorem for all gate shapes records $2^{n-1}$; the sharp form $n \cdot 2^{n-1}$ is machine checked for DNFs computing PARITY (`dnf_size_lower_sharp`) and, through the DNF-shaped circuit bridge, yields $2^n \leq \mathrm{sizeC}$ for n at least 2. On the conjunctive side the only sharp number remains the enumerated value at n = 3.
 
 The paper claims no novelty in the mathematics and no exhaustiveness of the literature: the only references are the Lean 4 and Mathlib papers.
 
@@ -103,6 +103,7 @@ The correspondence between files and theorems is as follows.
 |---|---|---|
 | `parity_dnf_lower_bound` | ParityDnf.lean | DNF lower bound, general n |
 | `parity_cnf_lower_bound` | CnfParity.lean | CNF lower bound, general n |
+| `live_dim_zero`, `n_mul_live_le_size`, `dnf_size_lower_sharp`, `dnfShape_size_lower` | DnfCubeBridge.lean | live terms are zero-dimensional; $n \cdot 2^{n-1} \leq \mathrm{size}\,D$; $2^n \leq \mathrm{sizeC}$ |
 | `no_small_depth2_full` | CnfParity.lean | all circuits of depth at most two |
 | `cnf_bound_sharp_n3` | CnfParity.lean | `minCnfSize3 = 12` |
 | `isDNF_of_depth_or` | Target.lean | OR root implies DNF shape |

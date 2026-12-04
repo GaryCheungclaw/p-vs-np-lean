@@ -1,12 +1,9 @@
 % Options for packages loaded elsewhere
 \PassOptionsToPackage{unicode}{hyperref}
 \PassOptionsToPackage{hyphens}{url}
-\PassOptionsToPackage{dvipsnames,svgnames,x11names}{xcolor}
 \documentclass[
-  11pt,
 ]{article}
 \usepackage{xcolor}
-\usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb}
 \setcounter{secnumdepth}{-\maxdimen} % remove section numbering
 \usepackage{iftex}
@@ -22,8 +19,6 @@
 \usepackage{lmodern}
 \ifPDFTeX\else
   % xetex/luatex font selection
-  \setmainfont[]{Arial Unicode MS}
-  \setmonofont[]{Menlo}
 \fi
 % Use upquote if available, for straight quotes in verbatim environments
 \IfFileExists{upquote.sty}{\usepackage{upquote}}{}
@@ -62,11 +57,7 @@
 \@ifundefined{xmpquote}{\newcommand{\xmpquote}[1]{#1}}{}
 \makeatother
 \hypersetup{
-  colorlinks=true,
-  linkcolor={Maroon},
-  filecolor={Maroon},
-  citecolor={Blue},
-  urlcolor={Blue},
+  hidelinks,
   pdfcreator={LaTeX via pandoc}}
 
 \author{}
@@ -85,11 +76,13 @@ about PARITY. Throughout, size counts literals (the repository's
 \texttt{sizeC}), while the term count counts terms. At depth two, every
 De Morgan circuit computing PARITY has at least \(2^{n-1}\) literals,
 for every n above zero and every gate shape; at n = 3 both DNF and CNF
-minima equal 12. At depth three, every circuit of depth at most three
-with strictly alternating gate types and at most two children per gate
-that computes PARITY has at least \(2^{n-1-\lfloor n/2\rfloor}\)
-literals, for every n at least two. That number is also the term count
-of the construction, so the bound is met exactly in term count, where
+minima equal 12. For the disjunctive half a sharpened form,
+\(n \cdot 2^{n-1}\), is also machine checked and is attained at n = 3.
+At depth three, every circuit of depth at most three with strictly
+alternating gate types and at most two children per gate that computes
+PARITY has at least \(2^{n-1-\lfloor n/2\rfloor}\) literals, for every n
+at least two. That number is also the term count of the construction, so
+the bound is attained exactly when size is counted as terms, where
 \texttt{tight\_depth3} gives the equality; in literal count the
 construction is larger than the bound (4, 10, 16, 36, 48, 104, 128
 against 1, 2, 2, 4, 4, 8, 8 for n = 2 to 8), so the literal-count bound
@@ -167,11 +160,14 @@ theorem no_small_depth2_full {n : ℕ} (hn : 0 < n) (C : Circuit n)
 \end{verbatim}
 
 Read: for every positive n, every circuit of depth at most two agreeing
-with parity on every input has at least \(2^{n-1}\) literals.
-Correctness is function equality, so it must be right on all \(2^n\)
-inputs, including those it rejects; there is no normal-form promise,
-fixed gate alphabet, or fan-in restriction. The theorem was an unproved
-proposition in the target file, now inhabited by a proof.
+with parity on every input has at least \(2^{n-1}\) literals. For the
+disjunctive half a sharpened form,
+\(n \cdot 2^{n-1} \leq \mathrm{size}\,D\), is also machine checked
+(\texttt{dnf\_size\_lower\_sharp}) and is attained at n = 3. Correctness
+is function equality, so it must be right on all \(2^n\) inputs,
+including those it rejects; there is no normal-form promise, fixed gate
+alphabet, or fan-in restriction. The theorem was an unproved proposition
+in the target file, now inhabited by a proof.
 
 The proof splits on the root. The literal case goes through a lemma on
 circuits of depth at most one. The disjunctive case is
@@ -213,9 +209,13 @@ disjunctive side \texttt{dnf\_sharp3\_lower} proves analytically that
 every DNF needs at least 12 literals, since each accepting term accepts
 one input, so four odd inputs need four terms of three literals. With an
 explicit twelve-literal DNF, \texttt{minDnfSize3\_eq\_12} records the
-minimum as 12. Both sides equal n times \(2^{n-1}\) at n = 3; the factor
-n is visible in the argument though the general statement records only
-\(2^{n-1}\), and the gap is stated rather than hidden.
+minimum as 12. Both sides equal \(n \cdot 2^{n-1} = 12\) at n = 3. On
+the disjunctive side this is now a general statement,
+\texttt{dnf\_size\_lower\_sharp}
+(\(n \cdot 2^{n-1} \leq \mathrm{size}\,D\) for every n \textgreater{}
+0), so the factor n is not lost there; on the conjunctive side the
+general statement still records only \(2^{n-1}\), and that remaining gap
+is stated rather than hidden.
 
 Three auxiliary results locate the bound among neighbours.
 \texttt{parity\_dt\_depth} shows any decision tree computing parity has
@@ -360,7 +360,7 @@ the hypothesis (\texttt{tree4\_norm\_fails}), so
 \texttt{nat\_implies\_hw\_false} holds; \texttt{wideRoot} has a
 four-child root, satisfies the hypothesis, and lacks natural width two.
 The theorem does not cover all width-two circuits, though its class is
-nonempty: \texttt{dnfEnc} at n = 4 reads (true, 3, 96) and the theorem
+nonempty: \texttt{dnfEnc4} at n = 4 reads (true, 3, 96) and the theorem
 fires with 2 at most 96; \texttt{parity3Gen} is inside.
 
 \subsection{5. The shared engine}\label{the-shared-engine}
@@ -562,6 +562,8 @@ File
 \texttt{no\_small\_depth2\_full} & \texttt{PvsNP/CnfParity.lean} \\
 \texttt{parity\_dnf\_lower\_bound} & \texttt{PvsNP/ParityDnf.lean} \\
 \texttt{parity\_cnf\_lower\_bound} & \texttt{PvsNP/CnfParity.lean} \\
+\texttt{live\_dim\_zero}, \texttt{dnf\_size\_lower\_sharp} &
+\texttt{PvsNP/DnfCubeBridge.lean} \\
 \texttt{demorgan\_eval}, \texttt{size\_negDNF} &
 \texttt{PvsNP/Duality.lean} \\
 \texttt{cnfWitness}, \texttt{depth2\_not\_iff\_dnf} &
