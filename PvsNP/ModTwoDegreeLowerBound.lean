@@ -123,7 +123,13 @@ theorem monVal_toggle {n : Nat} {d : Fin n →₀ ℕ} {j : Fin n} (hj : d j = 0
   by_cases hij : i = j
   · subst hij
     simp [hj]
-  · rw [mem_toggle_of_ne hij]
+  · have hmem : (i ∈ toggle j T) ↔ (i ∈ T) := mem_toggle_of_ne hij T
+    have hiff : (if i ∈ toggle j T then (1 : F) else 0)
+        = (if i ∈ T then (1 : F) else 0) := by
+      by_cases h : i ∈ T
+      · rw [if_pos (hmem.mpr h), if_pos h]
+      · rw [if_neg (fun hh => h (hmem.mp hh)), if_neg h]
+    rw [hiff]
 
 /-! ## §3 符号账：翻转一个坐标让 `(-1)^{n-|·|}` 变号 -/
 
@@ -180,7 +186,10 @@ theorem exists_zero_coeff_of_sum_lt {n : Nat} (d : Fin n →₀ ℕ)
     exact ⟨fun hne => Finset.mem_univ i, fun _ => h i⟩
   have hcard : d.support.card ≤ d.sum (fun _ e => e) := by
     rw [Finsupp.sum]
-    exact Finset.card_le_sum (fun i hi => Nat.succ_le_of_lt (Finsupp.mem_support_iff.mp hi))
+    calc d.support.card = ∑ i ∈ d.support, (1 : Nat) := by simp
+      _ ≤ ∑ i ∈ d.support, d i := by
+          refine Finset.sum_le_sum (fun i hi => ?_)
+          exact Nat.succ_le_of_lt (Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hi))
   have hge : n ≤ d.sum (fun _ e => e) := by
     calc n = d.support.card := by rw [hsupp, Finset.card_univ, Fintype.card_fin]
       _ ≤ d.sum (fun _ e => e) := hcard
@@ -191,7 +200,7 @@ theorem sum_monVal_altSum_eq_zero {n : Nat} {d : Fin n →₀ ℕ}
     (hd : d.sum (fun _ e => e) < n) :
     (∑ T : Finset (Fin n), (-1 : F) ^ (n - T.card) * monVal (F := F) d T) = 0 := by
   obtain ⟨j, hj⟩ := exists_zero_coeff_of_sum_lt d hd
-  exact Finset.sum_ninvolution (s := (Finset.univ : Finset (Fin n)))
+  exact Finset.sum_ninvolution (s := (Finset.univ : Finset (Finset (Fin n))))
     (g := fun T : Finset (Fin n) => toggle j T)
     (f := fun T : Finset (Fin n) => (-1 : F) ^ (n - T.card) * monVal (F := F) d T)
     (fun T => by
@@ -243,9 +252,11 @@ theorem sum_neg_one_pow_card_eq_zero {n : Nat} (hn : 1 ≤ n) :
     refine Finset.prod_eq_zero (Finset.mem_univ (⟨0, by omega⟩ : Fin n)) ?_
     ring
   rw [hleft, Finset.powerset_univ] at hprod
-  rw [← hprod]
-  refine Finset.sum_congr rfl (fun T _ => ?_)
-  simp
+  calc (∑ T : Finset (Fin n), (-1 : F) ^ T.card)
+      = ∑ T : Finset (Fin n), ∏ i ∈ T, (-1 : F) := by
+        refine Finset.sum_congr rfl (fun T _ => ?_)
+        simp
+    _ = 0 := hprod.symm
 
 /-- 偶、奇子集个数在 `F` 中相加等于 `2^n`。 -/
 theorem evenCount_add_oddCount (n : Nat) :
@@ -257,7 +268,7 @@ theorem evenCount_add_oddCount (n : Nat) :
   have hnot : (Finset.univ.filter (fun T : Finset (Fin n) => ¬ Even T.card))
       = (Finset.univ.filter (fun T : Finset (Fin n) => Odd T.card)) := by
     ext T
-    simp [not_even_iff_odd]
+    simp [Nat.not_even_iff_odd]
   rw [hnot] at h
   have hE : (Finset.univ.filter (fun T : Finset (Fin n) => Even T.card)).sum (fun _ => (1 : F))
       = (evenCount n : F) := by simp [evenCount]
@@ -279,7 +290,7 @@ theorem evenCount_sub_oddCount {n : Nat} (hn : 1 ≤ n) :
   have hnot : (Finset.univ.filter (fun T : Finset (Fin n) => ¬ Even T.card))
       = (Finset.univ.filter (fun T : Finset (Fin n) => Odd T.card)) := by
     ext T
-    simp [not_even_iff_odd]
+    simp [Nat.not_even_iff_odd]
   rw [hnot] at h
   have hE :
       (Finset.univ.filter (fun T : Finset (Fin n) => Even T.card)).sum
@@ -302,7 +313,7 @@ theorem evenCount_sub_oddCount {n : Nat} (hn : 1 ≤ n) :
           Finset.sum_congr rfl (fun T hT => (Finset.mem_filter.mp hT).2.neg_one_pow)
       _ = -(oddCount n : F) := by simp [oddCount]
   rw [hE, hO, h0] at h
-  simpa using h
+  simpa [sub_eq_add_neg] using h
 
 /-- **奇数子集个数在 `F` 中就是 `2^{n-1}`**（`n ≥ 1`，`2 ≠ 0`）。 -/
 theorem oddCount_cast_eq {n : Nat} (hn : 1 ≤ n) (h2 : (2 : F) ≠ 0) :
@@ -314,9 +325,11 @@ theorem oddCount_cast_eq {n : Nat} (hn : 1 ≤ n) (h2 : (2 : F) ≠ 0) :
     rw [← hadd, heven]
     ring
   have hpow : (2 : F) ^ n = (2 : F) * (2 : F) ^ (n - 1) := by
-    have hn' : n - 1 + 1 = n := Nat.sub_one_add_one (by omega : n ≠ 0)
-    rw [← hn', pow_succ]
-    ring
+    calc (2 : F) ^ n = (2 : F) ^ ((n - 1) + 1) := by
+          congr 1
+          omega
+      _ = (2 : F) ^ (n - 1) * 2 := by rw [pow_succ]
+      _ = (2 : F) * (2 : F) ^ (n - 1) := by ring
   rw [hpow] at h2odd
   exact mul_left_cancel₀ h2 h2odd
 
@@ -326,7 +339,7 @@ theorem neg_one_pow_of_odd {n k : Nat} (hk : Odd k) (hkn : k ≤ n) :
   have hk1 : 1 ≤ k := hk.pos
   have harith : n - k = (n - 1) - (k - 1) := by omega
   rw [harith, neg_one_pow_sub (R := F) (a := n - 1) (b := k - 1) (by omega)]
-  have he : Even (k - 1) := hk.sub_odd odd_one
+  have he : Even (k - 1) := Nat.Odd.sub_odd hk odd_one
   rw [he.neg_one_pow, mul_one]
 
 /-- 由假设 `p` 在布尔立方体上表示奇偶，得到它在每个指示向量上的取值。 -/
@@ -339,12 +352,17 @@ theorem eval_indVec_eq_parity {n : Nat} {p : MvPolynomial (Fin n) F}
   have hfilter : (Finset.univ.filter (fun i : Fin n => decide (i ∈ T))) = T := by
     ext i
     simp
+  have hcard : (Finset.univ.filter (fun i : Fin n => decide (i ∈ T))).card = T.card := by
+    rw [hfilter]
   have hfun : (fun i : Fin n => ACC0Algebraize.bit (F := F) (decide (i ∈ T)))
       = fun i => if i ∈ T then (1 : F) else 0 := by
     funext i
     exact ACC0ModExact.bit_decide (F := F) (i ∈ T)
-  rw [hfun, hfilter] at hx
-  simpa [parityFn, indVec] using hx
+  rw [hfun] at hx
+  simp only [parityFn] at hx
+  rw [hcard] at hx
+  unfold indVec
+  exact hx
 
 /-- **奇偶函数的交替和**：`altSum p = (-1)^{n-1} · 2^{n-1}`（`2 ≠ 0`）。 -/
 theorem altSum_of_parity {n : Nat} (hn : 1 ≤ n) (h2 : (2 : F) ≠ 0)
