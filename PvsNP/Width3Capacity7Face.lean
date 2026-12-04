@@ -27,6 +27,7 @@
 -/
 import Mathlib.Tactic
 import PvsNP.Width3Capacity7
+import PvsNP.Width3Capacity7Witness
 
 namespace PvsNP.Width3Capacity7
 
@@ -223,6 +224,16 @@ theorem maxCapacity3_7_le_26 (F : Finset (Finset (Nat × Bool)))
   intro x hx
   obtain ⟨hx128, hsat⟩ := Finset.mem_filter.mp hx
   exact mem_OddSet7.mpr ⟨Finset.mem_range.mp hx128, hodd x (Finset.mem_range.mp hx128) hsat⟩
+
+/-- **区间收窄**：24 ≤ n=7 宽 3 容量 ≤ 26（下界取 Width3Capacity7Witness 的 24 点见证）。 -/
+theorem maxCapacity3_7_bounds_26 :
+    (∀ F : Finset (Finset (Nat × Bool)), (∀ C ∈ F, C.card ≤ 3) →
+        (∀ C ∈ F, ∀ l ∈ C, l.1 < 7) → (∀ x < 128, Sat F x → Odd7 x) →
+        (models F).card ≤ 26) ∧
+      ∃ F : Finset (Finset (Nat × Bool)), (∀ C ∈ F, C.card ≤ 3) ∧
+        (∀ C ∈ F, ∀ l ∈ C, l.1 < 7) ∧ (models F).card = 24 ∧
+        (∀ x < 128, Sat F x → Odd7 x) :=
+  ⟨maxCapacity3_7_le_26, maxCapacity3_7_ge⟩
 
 /-! ## 8 数值复核（`#eval`，与定理独立） -/
 
