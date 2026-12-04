@@ -119,3 +119,9 @@ The correspondence between files and theorems is as follows.
 | `parity4two_computes`, `parity_needs_terms_false` | CoverTradeoff.lean | depth-three counterexample |
 
 The development is small enough to be read in one sitting, which is the point. Its value is not the theorem, which is classical, but that the theorem, its two proofs, its counterexample, and its sharpness numbers live in one machine-checked object: a reader who doubts any of them can ask the kernel instead of the author.
+
+## References
+
+[dM21] de Moura, Leonardo; Ullrich, Sebastian. The Lean 4 theorem prover and programming language. Lecture Notes in Computer Science (CADE-28), 625-635, 2021. DOI: 10.1007/978-3-030-79876-5_37
+
+[Mathlib20] The mathlib Community. The Lean mathematical library. Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), 367-381, 2020. DOI: 10.1145/3372885.3373824

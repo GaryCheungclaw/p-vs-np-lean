@@ -151,3 +151,9 @@ The development is Lean 4 [dM21] with Mathlib [Mathlib20], with no `sorry` and n
 | `boundary_numbers` | `PvsNP/Boundary.lean` |
 
 The development is small enough to survey in one sitting. Its value is not a new separation but two closed rungs: depth two for every gate shape with the split shown necessary, and depth three for alternating circuits with two children per gate, with an exact count and matching bound. A reader who doubts any of these can ask the kernel.
+
+## References
+
+[dM21] de Moura, Leonardo; Ullrich, Sebastian. The Lean 4 theorem prover and programming language. Lecture Notes in Computer Science (CADE-28), 625-635, 2021. DOI: 10.1007/978-3-030-79876-5_37
+
+[Mathlib20] The mathlib Community. The Lean mathematical library. Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020), 367-381, 2020. DOI: 10.1145/3372885.3373824
