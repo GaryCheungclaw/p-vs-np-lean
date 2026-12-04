@@ -2,7 +2,7 @@
 
 ## Abstract
 
-We describe a machine-checked proof, in Lean 4, that every De Morgan circuit of depth at most two that computes PARITY on all n inputs has at least 2^(n-1) literals, for every n > 0 and every gate shape at that depth. The development covers both halves: disjunction at the root and conjunction at the root, the second proved both directly and by De Morgan reduction to the former. At n = 3 the CNF minimum is a checked theorem with value 12, while the DNF search gives the same value by evaluation; both are n times the checked bound, and the gap is stated. This is a verification result about a known bound. It is not a separation result and not new mathematics.
+We describe a machine-checked proof, in Lean 4, that every De Morgan circuit of depth at most two that computes PARITY on all n inputs has at least 2^(n-1) literals, for every n > 0 and every gate shape at that depth. The development covers both halves: disjunction at the root and conjunction at the root, the second proved both directly and by De Morgan reduction to the former. At n = 3 both minimum values are checked theorems with value 12, n times the bound stated here; the gap is stated. This is a verification result about a known bound. It is not a separation result and not new mathematics.
 
 ## 1. Introduction
 
@@ -59,7 +59,7 @@ A CNF computing parity becomes a DNF computing even parity. `dnf_even_bound` pro
 
 ## 5. Sharpness, and the factor that is lost
 
-At n = 3 the bound reads 2^2 = 4. The minimum literal count of a CNF computing PARITY on three variables is 12, and this is a theorem: `cnf_bound_sharp_n3` states `minCnfSize3 = 12`. The definition minimizes over all 256 sublists of the eight full maxterms, evaluating each candidate on all eight inputs. On the DNF side the corresponding search over minterms returns the same value, but that side is a computation (`#eval` on the term search), not a checked theorem; only the CNF value is stated as a theorem. Both equal n * 2^(n-1) = 12.
+At n = 3 the bound reads 2^2 = 4. The minimum literal count of a CNF computing PARITY on three variables is 12, and this is a theorem: `cnf_bound_sharp_n3` states `minCnfSize3 = 12`. The definition minimizes over all 256 sublists of the eight full maxterms, evaluating each candidate on all eight inputs. On the DNF side the corresponding statement is also a theorem now: `dnf_sharp3_lower` proves every DNF computing PARITY on three variables has at least 12 literals, by the analytic argument that each accepting term must mention all three variables and therefore accepts a single input, so four odd inputs need four terms. Combined with the explicit 12 literal DNF this gives `minDnfSize3_eq_12`. Both sides therefore equal n * 2^(n-1) = 12, at n = 3 only.
 
 The factor is exactly n, and it is not an artifact. The proof counts terms and then lower-bounds literals by terms. Every accepting term has n literals, so the sharper bound n * 2^(n-1) is visible inside the argument, but the statement records only 2^(n-1), and we do not claim the sharper statement as checked. The gap is stated rather than hidden.
 
