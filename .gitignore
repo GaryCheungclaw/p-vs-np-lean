@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 tmp_*.py
 tmp_*.lean
+_wip/
+quarantine/
+archive/
+draft/
