@@ -241,14 +241,20 @@ gh run list --workflow=numeric.yml --repo GaryCheungclaw/p-vs-np-lean --limit 3
 
 ### 实测（GitHub runner，三步全跑）
 
-一次在 GitHub 上（`ubuntu-24.04-arm`，Python 3.12.3 aarch64、numpy 2.5.5、scipy 1.18.1）
-的完整跑：步骤 1/2/3 分别 **381 s / 315 s / 316 s**，job 总时长 **17 min 20 s**，
-`ALL NUMERICAL CHECKS PASSED (steps 1-3)`，六条 sha256 全 `MATCH`。
-（该次用的是同一套 shell 序列 `PNP_PYTHON=python3 bash reproduce.sh`；`numeric.yml`
-落在 `ubuntu-latest`（x86_64），速度预计同量级，±50%。）
-链接：<https://github.com/GaryCheungclaw/p-vs-np-lean/actions/runs/47540340908>
+`numeric.yml` 在 `ubuntu-latest` 上的完整跑（Python 3.12.16 x86_64、numpy 2.5.5、scipy 1.18.1）：
 
-⇒ CI 机器比 M 系列笔记本慢约 2.2 倍（本机 ~7 min 45 s），40 分钟超时留了 2 倍余量。
+| 步骤 | 实测 | 本机（M 系列） |
+|---|---|---|
+| 1 regression（含 n=7 锚点） | 337 s | 181–193 s |
+| 2 certificate（六条 sha256） | 278 s | 139 s |
+| 3 audit（175 M pair 全枚举） | 283 s | 141–143 s |
+| **job 总时长** | **15 min 25 s** | ~7 min 45 s |
+
+结果：`ALL NUMERICAL CHECKS PASSED (steps 1-3)`，六条 sha256 全 `MATCH`。
+链接：<https://github.com/GaryCheungclaw/p-vs-np-lean/actions/runs/47541158114>
+
+⇒ CI 机器比 M 系列笔记本慢约 2 倍，**40 分钟超时留了 2.5 倍余量**；
+换个 arm runner 交叉验证过一次（381 / 315 / 316 s，job 17 min 20 s），结论一致。
 
 ### 红了怎么在本地复现
 
