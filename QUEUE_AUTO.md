@@ -34,6 +34,8 @@
 
 **成本**：`PHP-OneShotJoint` 5.7M token、`PHP-Standardize` 8.6M token；后续单线上限压到 2M，超了先回报。
 
+**23:30 追加结论（BipolarCount, 8b970cb）**：均匀三值空间下「好限制」（每鸽 ≤ n-k 赋值 ∧ 无同洞双真 ∧ hs≥k）只有 `(3·C(n,k))^(n+1)` 条，占 `3^v` 的 `(C(n,k)/3^n)^(n+1)`，双指数小；联合阈值 `|π| < (C/3^n)^(n+1)·(20/19)^W/3` 对 n≥8 永远 <1。**结论：均匀计数与 Haken 不匹配，必须换偏置乘积测度**（每变量 unset `1-2p`、true `p`、false `p`，p≈1/n），noDrop 才是典型事件。宽度机器（`bipolar_width_ge_k`）不受影响。
+
 
 
 ## 🎯 主线分配（Gary 2026-12-04 14:32 拍板）
