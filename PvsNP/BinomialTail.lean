@@ -283,6 +283,7 @@ theorem sum_weight_resid_wide (p : ℚ) (T : Term k) (t : ℕ) :
         (by intro hnot; exact absurd hmem hnot)]
       simp
     · rw [if_neg h]
+      symm
       apply Finset.sum_eq_zero
       intro b hb
       rw [if_neg (by
@@ -417,6 +418,7 @@ theorem sum_weight_resid_le_term4 :
         weight (1/2) ρ * (if residWidth ρ term4 ≤ 3 then (1 : ℚ) else 0))
       = 15/16 := by
   rw [sum_weight_resid_le, width_term4, binomTail_term4]
+  norm_num
 
 /-- **具体联合预算（宽 4）**：`k=8, d=[term4], t=3, p=1/2`，
     `∃ρ, residWide [term4] 3 ρ = 0 ∧ usedVars ρ ≤ 4`。 -/
