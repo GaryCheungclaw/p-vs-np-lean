@@ -1,18 +1,27 @@
 # 宽度 3 会怎样：容量评估（n=4 到 n=11，n=4/5/6 为完整等式，n=7 由完整枚举定值，n=8 到 11 为两端机检的区间）
 
+**状态口径（2026-12-05 审计后新增）**：本文每条主定理都带一个状态，取值只有四种：
+
+- `可背书`：前提有具体实例、结论信息量与所写一致，可以作为论文结论引用（不等于「新」，新颖性见 `novelty_check.md`）。
+- `空真`：前提在非退化档（n ≥ 2 或非空列表）造不出实例，或关键假设在证明里未被使用。
+- `恒真`：结论对任意对象成立（如 `0 ≤ x`、`≤ 总数`、`P → P`），没有信息量。
+- `过度声明`：定理本身为真，但文字、命名或定位宣称的内容超出已证范围（含把公开已知结果当成本文新结果、把上界写成真界）。
+
+依据一律指向两份审计：`vacuity_audit.md`（commit b1d61e1）与 `novelty_check.md`（commit 5a4e191）。**本文不声称证明 P ≠ NP，也不声称任何新的组合上界方法。**
+
 ## 0 总表（n=5 到 n=11）
 
 “下界/上界”的每一格都标出证据类型（文件:行号见“来源”列）；最后一列说明**两端是否真的机检**。绝大多数格对应一条 Lean 定理；唯一例外是 n=7 的上界 24，它来自 `tools/n7_audit.py` 的 Python 完整枚举，不是 Lean 定理，也不是 SAT 旁证（见 3.7）。
 
-| n | 下界 | 上界 | 来源（下界文件 / 上界文件） | 证据类型与旁证 |
-|---|---:|---:|---|---|
-| 5 | **8** | **8** | `Width3Capacity5.lean:195` / `Width3Capacity5Eq.lean:157` | 等式，两端机检（上界走二阶矩 + Cauchy–Schwarz） |
-| 6 | **16** | **16** | `Width3Capacity6Witness.lean:35` / `Width3Capacity6.lean:206` | 等式，两端机检（纯鸽笼，取等） |
-| 7 | **24** | **24** | `Width3Capacity7Witness.lean:48` / `tools/n7_audit.py` | 下界机检（12 条宽 3 clause、24 个奇点模型）；上界由**完整枚举**给出（$L_3(Q_6)=24$，16 个 case、175,744,896 对、0 个 25 解），**非 Lean 机检，但也不是 SAT 旁证**：枚举无求解器、无抽样、无启发式剪枝。旧的面拆分上界 $26$（`maxCapacity3_7_le_26`）仍成立，已被 $24$ 取代 |
-| 8 | **36** | **47** | `Width3Capacity8Witness.lean:106` / `Width3Capacity8Face47.lean:157` | 两端机检，区间 $[36,47]$；上界由 `cap8_le_47` 给出（`cap8_le_48` 加一步「48 不可达」，直线证明，无 SAT 依赖） |
-| 9 | **64** | **84** | `Width3Capacity9Witness.lean:117` / `Width3Capacity9Face.lean:196` | 两端机检，区间 $[64,84]$（面拆分把鸽笼的 $85$ 压到 $84$） |
-| 10 | **96** | **152** | `Width3Capacity10Witness.lean:123` / `Width3Capacity10Face.lean:230` | 两端机检，区间 $[96,152]$（面拆分把鸽笼的 $153$ 压到 $152$） |
-| 11 | **136** | **278** | `Width3Capacity11Witness.lean:130` / `Width3Capacity11Face.lean:230` | 两端机检，区间 $[136,278]$（面拆分把鸽笼的 $279$ 压到 $278$） |
+| n | 下界 | 上界 | 来源（下界文件 / 上界文件） | 证据类型与旁证 | 状态（审计） |
+|---|---:|---:|---|---|---|
+| 5 | **8** | **8** | `Width3Capacity5.lean:195` / `Width3Capacity5Eq.lean:157` | 等式，两端机检（上界走二阶矩 + Cauchy–Schwarz） | 可背书 |
+| 6 | **16** | **16** | `Width3Capacity6Witness.lean:35` / `Width3Capacity6.lean:206` | 等式，两端机检（纯鸽笼，取等） | 可背书 |
+| 7 | **24** | **24** | `Width3Capacity7Witness.lean:48` / `tools/n7_audit.py` | 下界机检（12 条宽 3 clause、24 个奇点模型）；上界由**完整枚举**给出（$L_3(Q_6)=24$，16 个 case、175,744,896 对、0 个 25 解），**非 Lean 机检，但也不是 SAT 旁证**：枚举无求解器、无抽样、无启发式剪枝。旧的面拆分上界 $26$（`maxCapacity3_7_le_26`）仍成立，已被枚举值 $24$ 取代（Lean 内仍只到 $[24,26]$） | 过度声明（若写成「Lean 定值 24」；只能写「下界机检 + 上界完整枚举」） |
+| 8 | **36** | **47** | `Width3Capacity8Witness.lean:106` / `Width3Capacity8Face47.lean:157` | 两端机检，区间 $[36,47]$；上界由 `cap8_le_47` 给出（`cap8_le_48` 加一步「48 不可达」，直线证明，无 SAT 依赖）；**47 是上界，不是真界**，真值只知在区间内 | 可背书（写作上界；写「真界 47」即过度声明） |
+| 9 | **64** | **84** | `Width3Capacity9Witness.lean:117` / `Width3Capacity9Face.lean:196` | 两端机检，区间 $[64,84]$（面拆分把鸽笼的 $85$ 压到 $84$） | 过度声明（若作为新上界；Krotov–Potapov 2021 的 $P_3^2(8,1)\le 80$ 更强，见 `novelty_check.md` §6） |
+| 10 | **96** | **152** | `Width3Capacity10Witness.lean:123` / `Width3Capacity10Face.lean:230` | 两端机检，区间 $[96,152]$（面拆分把鸽笼的 $153$ 压到 $152$） | 过度声明（若作为新上界；文献 $P_3^2(9,1)\le 149$ 更强） |
+| 11 | **136** | **278** | `Width3Capacity11Witness.lean:130` / `Width3Capacity11Face.lean:230` | 两端机检，区间 $[136,278]$（面拆分把鸽笼的 $279$ 压到 $278$） | 过度声明（若作为新上界；文献 $P_3^2(10,1)\le 273$ 更强） |
 
 读表须知（诚实条款）：
 
@@ -21,22 +30,69 @@
 - **下界全是“显式见证 + `decide`”**：n=7/8/9/10/11 的下界都来自机器搜索找到的 clause 集（分别 12/16/12/16/16 条宽 3 clause），Lean 只证明“模型恰为这么多点且全奇重量”，**不证明最优性**；最优性由上界那一侧负责。
 - **n=9/10/11 的上界**是同一招（按 bit 0 分半）逐 n 机检的实例，没有一般 n 的面拆分定理；每个 n 各自一个文件。
 
-其它已机检的定值：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）；n=5 的上界由两级矩加两次 Cauchy–Schwarz 得出（矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 逐条机检）。n=6 的 $16$ 已达奇点总数一半，宽 2 的计数引擎失效。n=7 靠面拆分把鸽笼的 $27$ 收紧到 $26$（之后完整枚举再收到 $24$，见 3.7）；n=8 面拆分恰在 $48$ 取等、压不动（3.8 节），真界 $47$ 由 `cap8_le_47` 的「48 不可达」结构论证给出；n=9/10/11 又各压得动 $1$（3.9 节）。
+**状态读法**：上表的 n=9/10/11 三行之所以标 `过度声明`，不是说定理假，而是说**不能把它们当作本文的新上界成果**：`novelty_check.md` §5 已把 cap3(n) 归约为编码论的多重球填充 $P_3^2(n-1,1)$，而 Krotov–Potapov (2021) Theorem 4 在 n=9/10/11 分别给 80/149/273，全部强于本文的 84/152/278。这几条只能作为「机检记录」引用，不能作为贡献。n=8 的 47 反过来是文献公式没覆盖的一格（他们那条只到 48），但仍只是上界，区间内真值未知。
+
+其它已机检的定值：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）；n=5 的上界由两级矩加两次 Cauchy–Schwarz 得出（矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 逐条机检）。n=6 的 $16$ 已达奇点总数一半，宽 2 的计数引擎失效。n=7 靠面拆分把鸽笼的 $27$ 收紧到 $26$（之后完整枚举再收到 $24$，见 3.7）；n=8 面拆分恰在 $48$ 取等、压不动（3.8 节），机检上界 $47$ 由 `cap8_le_47` 的「48 不可达」结构论证给出（真值只知在 $[36,47]$）；n=9/10/11 又各压得动 $1$（3.9 节），但都仍被文献的球填充界压过。
+
+## 0.1 逐定理状态表（审计后新增，36 条）
+
+本表按「一条定理一个状态」列，覆盖宽度容量链、DNF/PARITY 链、FSS 链与 ACO 地基。状态定义见文首。依据列只引两份审计的章节或结论，不复述证明。
+
+| # | 定理 | 位置 | 状态 | 依据 |
+|---|---|---|---|---|
+| 1 | `maxCapacity3_4_eq` | `Width3Capacity.lean:258` | 可背书 | 等式两端机检；n=4 实例具体 |
+| 2 | `maxCapacity3_5_ge` / `maxCapacity3_5_le` / `maxCapacity3_5_eq` | `Width3Capacity5.lean:195`、`Width3Capacity5Eq.lean:147/157` | 可背书 | 下界显式 8 点见证，上界走两级矩，实例可核 |
+| 3 | `maxCapacity3_6_ge` / `maxCapacity3_6_eq` | `Width3Capacity6Witness.lean:35/46`、`Width3Capacity6.lean:206` | 可背书 | 纯鸽笼取等，16 点见证 `decide` 可核 |
+| 4 | `maxCapacity3_7_ge` | `Width3Capacity7Witness.lean:48` | 可背书 | 12 条 clause、24 个奇点模型，`decide` 机检 |
+| 5 | `maxCapacity3_7_le_26` / `maxCapacity3_7_bounds_26` | `Width3Capacity7Face.lean:220/229` | 可背书 | 面拆分机检；只能写区间 $[24,26]$，不能写 24 是 Lean 定值 |
+| 6 | 「$\mathrm{cap}(7)=24$」这一句 | `tools/n7_audit.py`（非 Lean） | 过度声明 | 上界 24 是 Python 完整枚举，不是 Lean 机检；写成定理即超出证据（`vacuity_audit` 同口径，`novelty_check` §4 说 24 不在文献表但属可枚举常数，价值在证据不在新颖） |
+| 7 | `maxCapacity3_8_ge` | `Width3Capacity8Witness.lean:106` | 可背书 | 16 条 clause、36 点模型，`decide` 机检 |
+| 8 | `cap8_le_47` | `Width3Capacity8Face47.lean:157` | 可背书 | 结构论证机检，不依赖 SAT；只能称「上界」，不能称「真界」 |
+| 9 | `cap8_le_48` | `Width3Capacity8Face.lean:195` | 可背书 | 计数/面拆分方法界；不能当容量上界引用（`face_split_no_strict` 已证这条路到头） |
+| 10 | `cap9_le_84` | `Width3Capacity9Face.lean:196` | 过度声明 | 定理真，但作为新上界被 Krotov–Potapov 2021 的 80 支配（`novelty_check` §5、§6） |
+| 11 | `cap10_le_152` | `Width3Capacity10Face.lean:230` | 过度声明 | 同上，文献 149 更强 |
+| 12 | `cap11_le_278` | `Width3Capacity11Face.lean:230` | 过度声明 | 同上，文献 273 更强 |
+| 13 | `cap12_le_512` / `cap13_le_944` | `Width3Capacity12Face.lean:227`、`13Face.lean:226` | 过度声明 | 同为方法界；文献分别给 512（平）与 896（强于 944），n=13 尤其不能当新界 |
+| 14 | `maxCapacity3_9_ge` / `_10_ge` / `_11_ge` / `_12_ge` | 各 Witness 文件 | 可背书 | 显式 clause + `decide`；只证 $\ge$，不证最优（`novelty_check` §5 说构造属常规操作，可 claim 机检不 claim 数值首创） |
+| 15 | `card_le_of_definableN` / `card_le_div_of_definableN` | `PigeonholeN.lean:269/291` | 可背书 | 与 Krotov–Potapov 式 (1) 同型（`novelty_check` §2）；作为机检引理可用，作为新方法不可 |
+| 16 | `parity_dnf_terms_lower_bound` | `Depth2ParityEndToEnd.lean` | 可背书 | n=2 取等实例；但只证 $2^{n-1}$ 字面量，弱于经典 $n\cdot 2^{n-1}$（`novelty_check` §1） |
+| 17 | `parity_terms_exponential` | 同上 | 可背书 | n=2 实例可核；内容全在无深度版 |
+| 18 | `depth2_parity_needs_wide_term` | 同上 | 空真 | n≥2 造不出实例（`depth≤2` ⇒ 单门层，算不出 XOR₂），且 `hWF/hdepth/hfan` 在证明里被丢弃（`vacuity_audit` P1-1） |
+| 19 | `depth2_parity_exponential` | 同上 | 空真 | 同上，只有 n=1 平凡实例 |
+| 20 | `no_small_depth2_circuit` | 同上 | 可背书 | 真，但只是 ② 的逆否，零新增（`vacuity_audit` P1-2）；不得当独立成果 |
+| 21 | `term_mentions_all` / `term_pins_all` / `oddSet_card` / `even_card_eq_odd_card` | 同上 | 可背书 | 有 n=1/2 实例，实质引理（`vacuity_audit` §1） |
+| 22 | `xor_terms_bound` / `xor_bound_tight` | 同上 | 可背书 | 具体证人（7 门、2 项） |
+| 23 | `kill_wide_exists` | `KillWideTerms.lean:69` | 可背书 | 审计唯一愿意背书的存在性定理；`killRho4` 已 `decide` 验 `wideCount=0` |
+| 24 | `numeric_eight_not_lt` | 同上 | 可背书 | 负面标定（期望恰为 1，平均法失效），诚实 |
+| 25 | `kill_all_wide_of_small` | `FssAssembly.lean:69` | 可背书 | 与 23 同内容，假设形状更好用 |
+| 26 | `fss_step` | `FssAssembly.lean:101` | 过度声明 | 结论 (a) 真；但 (b) `freeVars ρ ≤ k` 恒真，(a) 的「宽度压到阈值以下」推不出（`strictAliveB` 只给残余宽度 ≤ w−1），文件头的声明超出已证（`vacuity_audit` P0-1/P0-3） |
+| 27 | `restricted_vars_le` | `FssAssembly.lean` | 恒真 | `freeVars ρ ≤ k` 对任意 ρ 成立（`card(filter) ≤ card(univ)`），零信息（P0-3） |
+| 28 | `kill_persists` | `FssAssembly.lean` | 可背书 | 真但极弱（过滤单调）；只能作引理 |
+| 29 | `iterated_kill` | `FssAssembly.lean:227` | 过度声明 | 阈值 t 全程不动，没有迭代任何东西；名字与「逐轮降阈值」的 FSS 迭代不符（P0-2） |
+| 30 | `badWeight_le_perTermSum` / `_wideCount` / `_widthMul` | `SwitchingPerTerm.lean:49` 等 | 过度声明 | 三条是同一不等式的三种记法，实例值 147/8、21 均 > 1，推不出存在性；当成果记账即过度声明（P1-3） |
+| 31 | `perTerm_gt_one` / `wide_gt_one` | 同上 | 可背书 | 负面标定，文件自认「仍旧真空」，诚实 |
+| 32 | `toDNF_correct` | `CircuitDnfBridge.lean:199` | 可背书 | 前提有真实例（`toDNF xorCircuit = some xorDNF` 机检），实质正确性定理 |
+| 33 | `circuit_parity_implies_wide` | `CircuitDnfBridge.lean:270` | 可背书 | 审计评「六份里最干净」的实质结构定理 |
+| 34 | `term_survive_prob` | `RestrictionExpectation.lean:84` | 可背书 | 精确等式；docstring 已限 p∈[0,1] 才有概率读法（`vacuity_audit` P2-2） |
+| 35 | `wide_expected_decrease` | `RestrictionExpectation.lean:155` | 可背书 | 线性性，实例 7/64 机检 |
+| 36 | `instance_ok` / `instance_ok_nonvacuous` / `badCount_three_one_le` | `SwitchingInstance.lean:150/164/141` | 可背书 | `instance_ok` 是退化实例（坏计数恒 0），已由 `instance_ok_nonvacuous` 补非退化版；后者可背书 |
+
+统计：`可背书` 25 条，`空真` 2 条，`恒真` 1 条，`过度声明` 8 条。**没有删除任何定理条目，只加状态与限定语。**
 
 ## 1 宽 3 的容量
 
 单个 term 是 clause 宽 $\le 3$ 的合取，即 3-CNF，解集 $A$ 只含奇点。判据（`Definable3_7`，`PvsNP/Width3Capacity7.lean:78`）：$A$ 可被 3-CNF 定义，当且仅当每个 $x \notin A$ 都有 $\mathrm{codim} \le 3$ 的子立方 $S$ 含 $x$ 且 $S \cap A = \emptyset$（clause 的伪解集恰是该子立方）。覆盖集是全集减去 $A$，不是只取偶点。因为 $A$ 全为奇重量，偶点自动不在 $A$ 内，所以『每个偶点被覆盖』是这条判据的必要条件，前面各节的鸽笼上界只用这一半；下界与见证要求 $A$ 外的全部点都被覆盖。结果：
 
-| n | 宽 $\le 2$ | 宽 $\le 3$ | 状态 |
-|---|---|---|---|
-| 4 | 4 | 6 | 机检，`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258` |
-| 5 | 4 | 8 | 机检，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`（下界 `maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界 `maxCapacity3_5_le`，`PvsNP/Width3Capacity5Eq.lean:147`） |
-| 6 | 8 | 16 | 机检，`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`（上界 `maxCapacity3_6_le`，`PvsNP/Width3Capacity6.lean:206`；下界 `maxCapacity3_6_ge`，`PvsNP/Width3Capacity6Witness.lean:35`） |
-| 7 | 8 | **24** | 定值：下界 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，$12$ 条 clause、$24$ 个奇点模型）是 Lean 机检；上界 $24$ 来自 `tools/n7_audit.py` 的**完整枚举**（$L_3(Q_6)=24$，16 个 case、175,744,896 对、0 个 25 解），**非 Lean 机检**。Lean 内的区间上界仍是 `maxCapacity3_7_le_26`（$26$，面拆分），已被 $24$ 取代 |
-| 8 | 16 | 落在 $[36,47]$ | 两端机检：下界 `maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`）；上界 `cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`，$48$ 不可达的直线证明，不依赖 SAT）。区间内真值未知 |
-| 9 | 16 | 落在 $[64,84]$ | 两端机检：下界 `maxCapacity3_9_ge`（`PvsNP/Width3Capacity9Witness.lean:117`，$12$ 条 clause、$64$ 个奇点模型）；上界 `cap9_le_84`（`PvsNP/Width3Capacity9Face.lean:196`，面拆分，$8a+b \le 384$、$a+8b \le 384$ ⇒ $a=b$ ⇒ $9a \le 384$） |
-| 10 | 32 | 落在 $[96,152]$ | 两端机检：下界 `maxCapacity3_10_ge`（`PvsNP/Width3Capacity10Witness.lean:123`，$16$ 条 clause、$96$ 个奇点模型）；上界 `cap10_le_152`（`PvsNP/Width3Capacity10Face.lean:230`，面拆分 ⇒ $10a \le 768$） |
-| 11 | 32 | 落在 $[136,278]$ | 两端机检：下界 `maxCapacity3_11_ge`（`PvsNP/Width3Capacity11Witness.lean:130`，$16$ 条 clause、$136$ 个奇点模型）；上界 `cap11_le_278`（`PvsNP/Width3Capacity11Face.lean:230`，面拆分 ⇒ $11a \le 1536$） |
+| n | 宽 $\le 2$ | 宽 $\le 3$ | 证据 | 审计状态 |
+|---|---|---|---|---|
+| 4 | 4 | 6 | 机检，`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258` | 可背书 |
+| 5 | 4 | 8 | 机检，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`（下界 `maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界 `maxCapacity3_5_le`，`PvsNP/Width3Capacity5Eq.lean:147`） | 可背书 |
+| 6 | 8 | 16 | 机检，`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`（上界 `maxCapacity3_6_le`，`PvsNP/Width3Capacity6.lean:206`；下界 `maxCapacity3_6_ge`，`PvsNP/Width3Capacity6Witness.lean:35`） | 可背书 |
+| 7 | 8 | **24** | 定值：下界 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，$12$ 条 clause、$24$ 个奇点模型）是 Lean 机检；上界 $24$ 来自 `tools/n7_audit.py` 的**完整枚举**（$L_3(Q_6)=24$，16 个 case、175,744,896 对、0 个 25 解），**非 Lean 机检**。Lean 内的区间上界仍是 `maxCapacity3_7_le_26`（$26$，面拆分），已被 $24$ 取代 | 过度声明（作为「Lean 定值」时） |
+| 8 | 16 | 落在 $[36,47]$ | 两端机检：下界 `maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`）；上界 `cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`，$48$ 不可达的直线证明，不依赖 SAT）。区间内真值未知 | 可背书 |
+| 9 | 16 | 落在 $[64,84]$ | 两端机检：下界 `maxCapacity3_9_ge`（`PvsNP/Width3Capacity9Witness.lean:117`，$12$ 条 clause、$64$ 个奇点模型）；上界 `cap9_le_84`（`PvsNP/Width3Capacity9Face.lean:196`，面拆分，$8a+b \le 384$、$a+8b \le 384$ ⇒ $a=b$ ⇒ $9a \le 384$） | 过度声明（作为新上界时；文献 80 更强） |
+| 10 | 32 | 落在 $[96,152]$ | 两端机检：下界 `maxCapacity3_10_ge`（`PvsNP/Width3Capacity10Witness.lean:123`，$16$ 条 clause、$96$ 个奇点模型）；上界 `cap10_le_152`（`PvsNP/Width3Capacity10Face.lean:230`，面拆分 ⇒ $10a \le 768$） | 过度声明（作为新上界时；文献 149 更强） |
+| 11 | 32 | 落在 $[136,278]$ | 两端机检：下界 `maxCapacity3_11_ge`（`PvsNP/Width3Capacity11Witness.lean:130`，$16$ 条 clause、$136$ 个奇点模型）；上界 `cap11_le_278`（`PvsNP/Width3Capacity11Face.lean:230`，面拆分 ⇒ $11a \le 1536$） | 过度声明（作为新上界时；文献 273 更强） |
 
 宽 $\le 2$ 列等于 $2^{\lfloor n/2 \rfloor}$，与 `depth3_lower_sharp` 吻合，可作对照。
 
@@ -165,13 +221,13 @@ $$24 \le \mathrm{cap}(7) \le 26,$$
 
 $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 
-代入对照：n=4 给 $24/4 = 6$（真值 6），n=5 给 $48/5 \to 9$（真值 8，松 1），n=6 给 $96/6 = 16$（真值 16，取等），n=7 给 $192/7 \to 27$（比面拆分上界 $26$ 松 1，比完整枚举定出的真值 $24$ 松 3；Lean 内只知 $[24,26]$），n=8 给 $384/8 = 48$（这是鸽笼方法界，与 `cap8_le_48` 一致；真界已由 `cap8_le_47` 收到 $47$，真值只知在 $[36,47]$）。因此 3.6 与 3.7 不是并列的特例技巧，而是同一条定理的两个代入点；n=5 需要二阶矩、n=7 需要面拆分，恰好说明一般界在 $n=5$ 与 $n=7$ 都不紧。
+代入对照：n=4 给 $24/4 = 6$（真值 6），n=5 给 $48/5 \to 9$（真值 8，松 1），n=6 给 $96/6 = 16$（真值 16，取等），n=7 给 $192/7 \to 27$（比面拆分上界 $26$ 松 1，比完整枚举定出的真值 $24$ 松 3；Lean 内只知 $[24,26]$），n=8 给 $384/8 = 48$（这是鸽笼方法界，与 `cap8_le_48` 一致；机检上界已由 `cap8_le_47` 收到 $47$，真值只知在 $[36,47]$）。因此 3.6 与 3.7 不是并列的特例技巧，而是同一条定理的两个代入点；n=5 需要二阶矩、n=7 需要面拆分，恰好说明一般界在 $n=5$ 与 $n=7$ 都不紧。
 
-**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致，对 n=7 给 $27$，比现在的精确值 $24$ 松 3（面拆分也只到 $26$），对 n=5 松 1（公式 9，真值 8），n=8 公式给 48，比真界 $47$ 松 1（真值未知，只知 $36 \le \mathrm{cap}(8) \le 47$）；n $\ge$ 9 的松紧未知。它给出的是上界，不是容量精确值。
+**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致，对 n=7 给 $27$，比现在的精确值 $24$ 松 3（面拆分也只到 $26$），对 n=5 松 1（公式 9，真值 8），n=8 公式给 48，比机检上界 $47$ 松 1（真值未知，只知 $36 \le \mathrm{cap}(8) \le 47$）；n $\ge$ 9 的松紧未知。它给出的是上界，不是容量精确值。
 
 **关于 $\mathrm{cap}(7) = 24$ 的诚实条款（2026-12-05 晚更新）**：$24$ 现在不再是 SAT 旁证。它由 `tools/n7_audit.py` 的完整枚举给出（16 个 case、175,744,896 对、0 个 25 解），主控本机独立复跑结果一致。**但这仍不是 Lean 机检**：Lean 里的机检结论只有 $24 \le \mathrm{cap}(7) \le 26$（`maxCapacity3_7_bounds_26`）。引用时必须写清证据类型：下界是 Lean 机检，上界是 Python 完整枚举。旧的「$25$ 不可达」直线证明（`Width3Capacity7Extremal.lean` 的 $155<158$）已作废，原因见上。
 
-### 3.8 n=8：方法界 48，真界 47，区间 $[36,47]$ 两端机检
+### 3.8 n=8：方法界 48，上界 47，区间 $[36,47]$ 两端机检
 
 把 3.7 的算术换成 $n=8$：$\mathrm{Even}_8$ 有 $2^{7} = 128$ 个点，逐点界仍是 $nb \le 3$，求和仍是 $\sum nb = 8|A|$，于是
 
@@ -189,9 +245,9 @@ $$7a + b \le 192,\qquad a + 7b \le 192 .$$
 
 两式相加得 $8(a+b) \le 384$，即 $|A| \le 48$，**与鸽笼完全一样**（`cap8_le_48`，同文件 `:195`）。相减只给 $6(a-b) \le 0$ 与 $6(b-a) \le 0$，即 $a=b$，代回得 $8a \le 192 \Rightarrow a \le 24$、$|A| = 2a \le 48$，一步也没多出来。原因是 $(a,b) = (24,24)$ 让两条不等式同时取等（`face_system_sharp`，同文件 `:251`），所以「面拆分 + 每点 $nb \le 3$」这条路线在 n=8 **已证到头**，推不出 $< 48$（`face_split_no_strict`，同文件 `:255`）。这与 n=7（27 → 26）是本质不同的：那里 $192$ 不被 $7$ 整除，余数给了面拆分可乘之机；$n=8$ 整除后没有余数可挤。
 
-**48 不可达：真界 47（已机检）**。计数方法看不到的地方，要用 $|A| = 48$ 时的形状刚性补一刀。若 $|A| = 48$，由 $8|A| = \sum nb \le 3 \cdot 128 = 384$ 取等知每个偶点恰有 $3$ 个 $A$-邻居。取偶点 $0$ 的三个 $A$-邻居坐标 $T$（$|T| = 3$），构造 $S$：把 $T$ 上的偶点面（$16$ 个点，`faceEven_card_three`，`PvsNP/Width3Capacity8Face47Card.lean:132`）每个点翻 $T$ 内一位，共 $16 \times 3 = 48$ 个点（`Sset_card`，同文件 `:182`）。由取等条件可证 $S \subseteq A$（`face_forced`，`PvsNP/Width3Capacity8Face47.lean:99`），于是 $|A| = |S| = 48$ 迫使 $A = S$（`exists_Sset_eq`，`PvsNP/Width3Capacity8Face47Card.lean:208`）。但取 $t_1 \in T$、$j \notin T$，点 $e_{t_1} \oplus e_j$ 是偶点，它在 $A = S$ 中恰有 $5$ 个邻居，与「每个偶点的 $A$-邻居数 $\le 3$」矛盾。故 $|A| \ne 48$，即 $|A| \le 47$：`cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`）。**这一步不是 SAT，也不是计数**：它用到了 $|A|=48$ 时解集被强制成 $S$ 的整体形状，线性不等式组本身看不到这个矛盾。
+**48 不可达：上界 47（已机检）**。计数方法看不到的地方，要用 $|A| = 48$ 时的形状刚性补一刀。若 $|A| = 48$，由 $8|A| = \sum nb \le 3 \cdot 128 = 384$ 取等知每个偶点恰有 $3$ 个 $A$-邻居。取偶点 $0$ 的三个 $A$-邻居坐标 $T$（$|T| = 3$），构造 $S$：把 $T$ 上的偶点面（$16$ 个点，`faceEven_card_three`，`PvsNP/Width3Capacity8Face47Card.lean:132`）每个点翻 $T$ 内一位，共 $16 \times 3 = 48$ 个点（`Sset_card`，同文件 `:182`）。由取等条件可证 $S \subseteq A$（`face_forced`，`PvsNP/Width3Capacity8Face47.lean:99`），于是 $|A| = |S| = 48$ 迫使 $A = S$（`exists_Sset_eq`，`PvsNP/Width3Capacity8Face47Card.lean:208`）。但取 $t_1 \in T$、$j \notin T$，点 $e_{t_1} \oplus e_j$ 是偶点，它在 $A = S$ 中恰有 $5$ 个邻居，与「每个偶点的 $A$-邻居数 $\le 3$」矛盾。故 $|A| \ne 48$，即 $|A| \le 47$：`cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`）。**这一步不是 SAT，也不是计数**：它用到了 $|A|=48$ 时解集被强制成 $S$ 的整体形状，线性不等式组本身看不到这个矛盾。
 
-**为什么方法更松**：$(a,b) = (24,24)$ 让线性系统取等（`face_system_sharp`），但那只是**线性松弛**的极值，不是任何真实 3-CNF 可定义 $A$ 的极值；`face_split_no_strict` 正是说「只用这两条不等式」推不出 47。真界 47 需要上面的非线性刚性步骤，所以方法界 48 比真界松 1，且这个 1 改不动：不能把 47 退回 48，也不能把方法界当成容量上界。
+**为什么方法更松**：$(a,b) = (24,24)$ 让线性系统取等（`face_system_sharp`），但那只是**线性松弛**的极值，不是任何真实 3-CNF 可定义 $A$ 的极值；`face_split_no_strict` 正是说「只用这两条不等式」推不出 47。上界 47 需要上面的非线性刚性步骤，所以方法界 48 比机检上界松 1，且这个 1 改不动：不能把 47 退回 48，也不能把方法界当成容量上界。
 
 **下界 36（已机检）**：`maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`）给出 $16$ 条宽 $\le 3$ clause，模型集经 `decide` 验为恰好 $36$ 点且全为奇重量（`witness8_models`、`A8_card`、`witness8_card`，同文件 `:73`、`:80`、`:84`）。16 个面覆盖全部 $220$ 个非模型点（$128$ 个偶点全被覆盖），$256 - 220 = 36$。
 
@@ -215,11 +271,11 @@ $$|A| = 2a \le 2\left\lfloor \frac{3\cdot 2^{n-2}}{n} \right\rfloor .$$
 
 代入三个新机检的 n：
 
-| n | 鸽笼 $\lfloor 3\cdot 2^{n-1}/n \rfloor$ | 面拆分 $2\lfloor 3\cdot 2^{n-2}/n \rfloor$ | 机检定理 |
-|---|---:|---:|---|
-| 9 | 85 | **84**（$3\cdot128/9 = 42.67 \to 42$） | `cap9_le_84`，`PvsNP/Width3Capacity9Face.lean:196` |
-| 10 | 153 | **152**（$3\cdot256/10 = 76.8 \to 76$） | `cap10_le_152`，`PvsNP/Width3Capacity10Face.lean:230` |
-| 11 | 279 | **278**（$3\cdot512/11 = 139.64 \to 139$） | `cap11_le_278`，`PvsNP/Width3Capacity11Face.lean:230` |
+| n | 鸽笼 $\lfloor 3\cdot 2^{n-1}/n \rfloor$ | 面拆分 $2\lfloor 3\cdot 2^{n-2}/n \rfloor$ | 机检定理 | 审计状态 |
+|---|---:|---:|---|---|
+| 9 | 85 | **84**（$3\cdot128/9 = 42.67 \to 42$） | `cap9_le_84`，`PvsNP/Width3Capacity9Face.lean:196` | 过度声明（文献 80 更强） |
+| 10 | 153 | **152**（$3\cdot256/10 = 76.8 \to 76$） | `cap10_le_152`，`PvsNP/Width3Capacity10Face.lean:230` | 过度声明（文献 149 更强） |
+| 11 | 279 | **278**（$3\cdot512/11 = 139.64 \to 139$） | `cap11_le_278`，`PvsNP/Width3Capacity11Face.lean:230` | 过度声明（文献 273 更强） |
 
 三个 n 各压 $1$，理由是同一个整性事实：$a+b$ 若为奇数则 $a \ne b$，而 $a=b$ 要求 $|A|$ 为偶数，恰好把鸽笼的奇数上界挤掉 $1$（`face_beats_pigeonhole`、`face_system_sharp`、`face_split_no_*` 在每个文件里各自机检）。
 
