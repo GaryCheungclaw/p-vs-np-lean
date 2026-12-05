@@ -265,7 +265,7 @@ lake env lean PvsNP/SubcubeHalf.lean
 lake env lean PvsNP/Width3Capacity.lean
 ```
 
-诚实条款：这三个模块**不含 n ≥ 5 的宽 3 容量定理**；本节初写时 `paper/WIDTH_ASSESSMENT.md` 里 n=6 的 16、n=7 的区间还只是 Python 数值（仅数值，未机检）。**2026-12-05 更新**：n=6 的 16（`maxCapacity3_6_eq`）、n=7 的 `[24,26]`（`maxCapacity3_7_ge` / `maxCapacity3_7_le_26`）、n=8 的 `[36,48]`（`maxCapacity3_8_ge` / `cap8_le_48`）、n=9/10/11 的 `[64,84]`/`[96,152]`/`[136,278]`（§5b.5）现均已机检，见 §5b.3、§5b.4、§5b.5 与 `paper/LADDER.md` 十四·补二至十四·补六。
+诚实条款：这三个模块**不含 n ≥ 5 的宽 3 容量定理**；本节初写时 `paper/WIDTH_ASSESSMENT.md` 里 n=6 的 16、n=7 的区间还只是 Python 数值（仅数值，未机检）。**2026-12-05 更新**：n=6 的 16（`maxCapacity3_6_eq`）、n=7 的 `[24,26]`（`maxCapacity3_7_ge` / `maxCapacity3_7_le_26`）、n=8 的 `[36,47]`（`maxCapacity3_8_ge` / `cap8_le_47`；48 只是方法界 `cap8_le_48`）、n=9/10/11 的 `[64,84]`/`[96,152]`/`[136,278]`（§5b.5）现均已机检，见 §5b.3、§5b.4、§5b.5 与 `paper/LADDER.md` 十四·补二至十四·补六。
 
 ### 5b.3 n=5 宽 3 容量收口与 MOD₃ 次数（4 个，2026-12-04 深夜补入，清单 33→37）
 
