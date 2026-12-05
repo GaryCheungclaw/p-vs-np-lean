@@ -134,13 +134,13 @@ theorem aliveCount_le_residWide (d : List (Term k)) (t : ℕ) (ρ : Fin k → Op
   unfold aliveCount residWide badTerms
   rw [List.filter_filter]
   rw [← List.countP_eq_length_filter
-        (p := fun T => decide (t < T.width) && strictAliveB ρ T) (l := d)]
+        (p := fun T => strictAliveB ρ T && decide (t < T.width)) (l := d)]
   rw [← List.countP_eq_length_filter
         (p := fun T => decide (t < residWidth ρ T)) (l := d)]
   apply List.countP_mono_left
   intro T _ hT
   rw [Bool.and_eq_true] at hT
-  obtain ⟨hP, hS⟩ := hT
+  obtain ⟨hS, hP⟩ := hT
   have hlt : t < T.width := of_decide_eq_true hP
   have hres : residWidth ρ T = T.width := strictAlive_imp_residWidth_eq ρ T hS
   rw [hres]
