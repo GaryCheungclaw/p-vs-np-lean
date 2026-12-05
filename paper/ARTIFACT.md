@@ -374,6 +374,36 @@ lake env lean PvsNP/ApproxTable.lean
 - **本次抽查**：`lake env lean PvsNP/CnfParity.lean` 与 `lake env lean PvsNP/DnfSharp3.lean` 无错误；`lake build PvsNP.PRFSparse PvsNP.MajorityParityExample` RC=0；`#print axioms` 对 `no_small_depth2_full`、`depth3_lower_sharp`、`card_le`、`sparse_nonvacuous` 均只报 `propext`、`Classical.choice`、`Quot.sound`。
 - **源文件卫生**：p6 / p7 / p8 依赖的 23 个文件中没有 `sorry`，没有 `admit`，没有用户自定义公理。部分 n=3 / n=4 的定值与有限实例用 `native_decide`，上述主定理的 `#print axioms` 仍只报三条标准公理。
 
+### 8.1 2026-12-05 全库逐文件审计
+
+2026-12-05 15:16 用 `scripts/audit_all.sh`，对 `PvsNP/*.lean` 全清单**逐文件**跑 `lake env lean`（2 路并行，单文件硬超时 120s，超时 `killpg` 连带杀 `lake`+`lean`；复用现成 `.lake` olean，**不跑 `lake build`**，不修改任何 `.lean` 源文件）。完整报告见 [`AUDIT_1205.md`](AUDIT_1205.md)。
+
+| 项 | 值 |
+|---|---|
+| 清单总文件数 | 1587 |
+| 已审计 | 1586 |
+| 通过 (rc=0) | **1586** |
+| 失败 (rc≠0) | **0**（自身报错 0 / 被 olean 遮挡 0 / 混合 0 / 超时 0） |
+| 人工跳过 | 1（`PvsNP/ReadsWithinTheorem.lean`，单文件约 9.9GB 内存炸弹） |
+| commit | `1e64c38` |
+
+口径：这是**逐文件** `lean` 类型检查，**不是全库 `lake build`**；1586 是已审计的源文件数，不是构建目标数。
+
+编译峰值内存 >3GB 的 heavy 文件（按峰值 RSS 排序前 10，完整清单见报告第三节；数值对机器敏感，仅作机器选型参考）：
+
+| 文件 | 峰值 RSS |
+|---|---|
+| `PvsNP/Width3Capacity12Witness.lean` | 5.5 GB |
+| `PvsNP/SpaceBound.lean` | 5.4 GB |
+| `PvsNP/THRCircuit.lean` | 4.8 GB |
+| `PvsNP/Width3Capacity9Face.lean` | 4.7 GB |
+| `PvsNP/Width3Capacity11Witness.lean` | 4.4 GB |
+| `PvsNP/Width3Capacity13Face.lean` | 4.0 GB |
+| `PvsNP/Width3Capacity12Face.lean` | 3.8 GB |
+| `PvsNP/SimInit.lean` | 3.8 GB |
+| `PvsNP/BandAnyWidth.lean` | 3.7 GB |
+| `PvsNP/Q24LapEntryFromC.lean` | 3.6 GB |
+
 ## 9. 不声称的东西
 
 - 没有证明 P 不等于 NP。
