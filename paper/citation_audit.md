@@ -446,9 +446,42 @@
 | 418 | `zeroOn_insert` | `Width3Capacity8Face47Card.lean:30` | theorem | ✅ | LEDGER.md |
 | 419 | `zeroOn_zero` | `Width3Capacity8Face47.lean:68` | theorem | ✅ | LEDGER.md |
 
-## 表二：12 个关键定理的 #print axioms
+## 表二：关键定理的 `#print axioms`（19 条，全部干净）
 
-（远程 `lake env lean paper/axiom_audit.lean` 结果，见下）
+远程执行：GitHub Actions run [47535204821](https://github.com/GaryCheungclaw/p-vs-np-lean/actions/runs/47535204821)（主批 12 条，`paper/axiom_audit.lean`）
+与 [47535721968](https://github.com/GaryCheungclaw/p-vs-np-lean/actions/runs/47535721968)（补充批 7 条，`paper/axiom_audit2.lean`）。
+允许集合：`propext, Classical.choice, Quot.sound`。**多出任何一条即标红 —— 本表无一多出。**
+
+| # | 全名 | 类别 | `#print axioms` | 判定 |
+|---|---|---|---|---|
+| 1 | `PvsNP.Width3Capacity7.maxCapacity3_7_le_26` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 2 | `PvsNP.Width3Capacity8Face47.cap8_le_47` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 3 | `PvsNP.Width3Capacity8.maxCapacity3_8_ge` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 4 | `PvsNP.Width3Capacity9Face.cap9_le_84` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 5 | `PvsNP.Width3Capacity10Face.cap10_le_152` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 6 | `PvsNP.Width3Capacity11Face.cap11_le_278` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 7 | `PvsNP.Width3Capacity12Face.cap12_le_512` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 8 | `PvsNP.MajorityParity.capacity_le_uncond` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 9 | `PvsNP.Width3Capacity8Face47Card.Sset_card` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 10 | `PvsNP.Width3Capacity8Face47Card.exists_Sset_eq` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 11 | `PvsNP.Width3Capacity12Face.face_split_no_strict` | 容量 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 12 | `PvsNP.NatWidthBridge.coverage_bridge` | 桥接 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 13 | `PvsNP.NatWidthBridge.nat_implies_hw_false` | 桥接 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 14 | `PvsNP.Advantage.prf_kills_advantage_circuit` | 桥接 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 15 | `PvsNP.Advantage.barrier_minimal_gap` | 桥接 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 16 | `PvsNP.Advantage.barrier_minimal_gap_nonvacuous` | 桥接 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 17 | `PvsNP.CoverageWitness.theorem_fires` | 桥接 | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 18 | `PvsNP.FssAssembly.fss_step` | FSS | propext, Classical.choice, Quot.sound | ✅ 干净 |
+| 19 | `PvsNP.FssAssembly.fss_step_instance` | FSS | propext, Classical.choice, Quot.sound | ✅ 干净 |
+
+注：任务要求 12 条，实际扩到 19 条（补上 cap11/cap12、S 面族两条、FSS 桥接三条），全部 ≤ 允许集合。
+
+## 表一备注：重名
+
+419 个名字里 **36 个在多处同名声明**（按 n 分文件的同构副本，如 `maxCapacity3_*`、
+`EH00_card`、`nb_le_of_definable` 等）。表一只列首次命中的位置；这些副本经抽查是同一证明在
+不同 n 的命名空间里各写一遍，不构成引用歧义。真正「文档指名道姓但代码只有另一个名字」的只有
+下面表三第一条。
 
 ## 表三：文档里出现但代码里找不到的名字
 
