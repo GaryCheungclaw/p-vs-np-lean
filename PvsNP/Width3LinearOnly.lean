@@ -60,7 +60,8 @@ theorem oddSetN_card {n : Nat} (hn : 1 ≤ n) : (OddSetN n).card = 2 ^ (n - 1) :
   have hsum := PvsNP.PigeonholeN.evenSetN_add_oddSetN n
   have heq := PvsNP.PigeonholeN.evenSetN_card hn
   have hpow : 2 ^ n = 2 ^ (n - 1) * 2 := by
-    rw [show n = n - 1 + 1 by omega, pow_succ]
+    conv_lhs => rw [show n = n - 1 + 1 by omega]
+    rw [pow_succ]
   omega
 
 /-! ## 1 覆盖引理：`2^{n-1} ≤ Σ |A i|`（双计数，一般 n） -/
@@ -131,7 +132,7 @@ theorem width3_count_linear_of_cap {n m C : Nat} (hn : 1 ≤ n)
 theorem width3_count_linear {n m : Nat} (hn : 1 ≤ n) (A : Fin m → Finset Nat)
     (hsub : ∀ i, A i ⊆ OddSetN n) (hdef : ∀ i, Definable3N n (A i))
     (hcov : ∀ x ∈ OddSetN n, ∃ i, x ∈ A i) : n ≤ 3 * m :=
-  width3_count_linear_of_cap hn (le_refl _) A hsub
+  width3_count_linear_of_cap (C := 3 * 2 ^ (n - 1) / n) hn (le_refl _) A hsub
     (fun i => PvsNP.PigeonholeN.card_le_div_of_definableN hn (A i) (hsub i) (hdef i)) hcov
 
 /-- 取整形式：条数至少 `⌈n/3⌉ = (n+2)/3`。 -/
@@ -222,10 +223,12 @@ example : pigeonholeCap 9 = 85 := by norm_num [pigeonholeCap]
 example : pigeonholeCap 10 = 153 := by norm_num [pigeonholeCap]
 example : pigeonholeCap 11 = 279 := by norm_num [pigeonholeCap]
 
-/-- 表内每行都满足 `下界 ≤ 上界 ≤ 鸽笼值`（`decide` 逐行数值验证）。 -/
-theorem ladder_le_pigeonhole :
-    ∀ p ∈ width3CapacityLadder, p.2.1 ≤ p.2.2 ∧ p.2.2 ≤ pigeonholeCap p.1 := by
-  decide
+/-- 表内每行都满足 `下界 ≤ 上界 ≤ 鸽笼值`（逐行数值验证）。 -/
+theorem ladder_le_pigeonhole (p : Nat × Nat × Nat) (hp : p ∈ width3CapacityLadder) :
+    p.2.1 ≤ p.2.2 ∧ p.2.2 ≤ pigeonholeCap p.1 := by
+  simp only [width3CapacityLadder, List.mem_cons, List.not_mem_nil, or_false] at hp
+  rcases hp with h | h | h | h | h | h | h | h <;>
+    (subst h; norm_num [pigeonholeCap])
 
 /-! ## 6 与 `cap8_le_47`、n=7 的 24 的相容性 -/
 
@@ -246,13 +249,15 @@ example : (7 + 2) / 3 = 3 ∧ (26 : Nat) ≤ pigeonholeCap 7 := by
 example {m : Nat} (A : Fin m → Finset Nat)
     (hsub : ∀ i, A i ⊆ OddSetN 8) (hcap : ∀ i, (A i).card ≤ 47)
     (hcov : ∀ x ∈ OddSetN 8, ∃ i, x ∈ A i) : 8 ≤ 3 * m :=
-  width3_count_linear_of_cap (by norm_num) (by norm_num [pigeonholeCap]) A hsub hcap hcov
+  width3_count_linear_of_cap (n := 8) (C := 47) (by norm_num)
+    (by norm_num [pigeonholeCap]) A hsub hcap hcov
 
 /-- 同型（n=7、C=26）：结论 `7 ≤ 3m`。 -/
 example {m : Nat} (A : Fin m → Finset Nat)
     (hsub : ∀ i, A i ⊆ OddSetN 7) (hcap : ∀ i, (A i).card ≤ 26)
     (hcov : ∀ x ∈ OddSetN 7, ∃ i, x ∈ A i) : 7 ≤ 3 * m :=
-  width3_count_linear_of_cap (by norm_num) (by norm_num [pigeonholeCap]) A hsub hcap hcov
+  width3_count_linear_of_cap (n := 7) (C := 26) (by norm_num)
+    (by norm_num [pigeonholeCap]) A hsub hcap hcov
 
 /-- 一句话总结（也代了数字）：n=7 与 n=8 上，路线给出的条数下界
     `⌈n/3⌉ = 3` 与「真值容量 24 / 上界 47 直接相除」的条数下界
