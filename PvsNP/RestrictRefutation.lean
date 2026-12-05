@@ -17,8 +17,10 @@
   零 `sorry` / `admit` / 新 `axiom`；只写本文件。
 -/
 import PvsNP.ResolutionRestriction
+import PvsNP.PHPRestriction
 namespace PvsNP.RestrictRefutation
 open PvsNP.ProofAnalysis
+open PvsNP.ResolutionWidth (stepWidth foldr_max_le le_foldr_max)
 open PvsNP.ResolutionRestriction
   (ClauseKilled killedB killedB_iff restrictClause restrictCNF restrictStep
    mem_restrictClause restrictClause_nil mem_restrictCNF restrictProof
@@ -297,4 +299,147 @@ theorem restrictPair_isRefutationW :
     (annotate_isRefutation (isRefutationB_iff proofPair cnfPair |>.mp (by decide)))
 theorem emptyFormula_isRefutationW : IsRefutationW [] [[]] := ⟨trivial, Or.inr (by simp)⟩
 example : (restrictProofW ρkill0 (annotate proofPair)).length = 1 := by decide
+
+/-! ## §9 弱证明宽度 / 规模：restriction 不增（过滤只删步，单步不增宽/不增符号） -/
+
+def stepSizeW (s : ResStep) : ℕ := s.left.length + s.right.length + s.out.length
+
+def proofWidthW (π : List WStep) : ℕ := (π.map (fun w => stepWidth w.step)).foldr max 0
+
+def proofSizeW (π : List WStep) : ℕ := (π.map (fun w => stepSizeW w.step)).sum
+
+theorem restrictClause_length_le (ρ : Assignment) (c : Clause) :
+    (restrictClause ρ c).length ≤ c.length := List.length_filter_le _ _
+
+theorem restrictWStep_of_try {ρ : Assignment} {w w' : WStep}
+    (h : tryRestrictW ρ w = some w') : w' = restrictWStep ρ w := by
+  by_cases hk : keepWB ρ w = true
+  · have hsome : tryRestrictW ρ w = some (restrictWStep ρ w) := by simp [tryRestrictW, hk]
+    rw [hsome] at h; cases h; rfl
+  · have hnone : tryRestrictW ρ w = none := by simp [tryRestrictW, hk]
+    rw [hnone] at h; exact absurd h (by simp)
+
+theorem stepSizeW_restrictWStep_le (ρ : Assignment) {w w' : WStep}
+    (h : tryRestrictW ρ w = some w') : stepSizeW w'.step ≤ stepSizeW w.step := by
+  rw [restrictWStep_of_try h, restrictWStep_step]
+  simp only [stepSizeW, restrictStep]
+  have h1 := restrictClause_length_le ρ w.step.left
+  have h2 := restrictClause_length_le ρ w.step.right
+  have h3 := restrictClause_length_le ρ w.step.out
+  omega
+
+theorem proofWidthW_restrictProofW_le (ρ : Assignment) (π : List WStep) :
+    proofWidthW (restrictProofW ρ π) ≤ proofWidthW π := by
+  unfold proofWidthW
+  apply foldr_max_le
+  intro a ha
+  obtain ⟨w', hw', rfl⟩ := List.mem_map.mp ha
+  obtain ⟨w, hw, htry⟩ := List.mem_filterMap.mp hw'
+  rw [restrictWStep_of_try htry, restrictWStep_step]
+  exact le_trans (PvsNP.ResolutionRestriction.stepWidth_restrictStep_le ρ w.step)
+    (le_foldr_max (List.mem_map.mpr ⟨w, hw, rfl⟩))
+
+theorem sum_map_filterMap_le {α : Type} (f : α → ℕ) (g : α → Option α)
+    (l : List α) (h : ∀ a b, g a = some b → f b ≤ f a) :
+    ((l.filterMap g).map f).sum ≤ (l.map f).sum := by
+  induction l with
+  | nil => simp
+  | cons a t ih =>
+      cases hg : g a with
+      | none => simp [hg]; omega
+      | some b =>
+          have hb := h a b hg
+          simp [hg]
+          omega
+
+theorem proofSizeW_restrictProofW_le (ρ : Assignment) (π : List WStep) :
+    proofSizeW (restrictProofW ρ π) ≤ proofSizeW π := by
+  unfold proofSizeW restrictProofW
+  exact sum_map_filterMap_le (fun w => stepSizeW w.step) (tryRestrictW ρ) π
+    (fun _ _ h => stepSizeW_restrictWStep_le ρ h)
+
+/-! ## §10 weakening 步保满足：父句满足 ⇒ 结论句满足（子句满足对加文字单调） -/
+
+theorem clauseSat_mono {c d : Clause} {σ : ℕ → Bool} (h : subClause c d)
+    (hc : ClauseSat c σ) : ClauseSat d σ := by
+  obtain ⟨l, hl, hv⟩ := hc
+  exact ⟨l, h l hl, hv⟩
+
+theorem weakL_sat {σ : ℕ → Bool} {avail : CNF} {w : WStep} (hok : w.OK avail)
+    (hk : w.kind = WKind.weakL) (h : ClauseSat w.step.left σ) :
+    ClauseSat w.step.out σ := by
+  obtain ⟨s, k⟩ := w
+  cases k
+  · simp at hk
+  · simp only [WStep.OK] at hok; exact clauseSat_mono hok.2 h
+  · simp at hk
+
+theorem weakR_sat {σ : ℕ → Bool} {avail : CNF} {w : WStep} (hok : w.OK avail)
+    (hk : w.kind = WKind.weakR) (h : ClauseSat w.step.right σ) :
+    ClauseSat w.step.out σ := by
+  obtain ⟨s, k⟩ := w
+  cases k
+  · simp at hk
+  · simp at hk
+  · simp only [WStep.OK] at hok; exact clauseSat_mono hok.2 h
+
+/-! ## §11 与 `PHPRestriction.applyCNF` 的桥：两者逐句同一分派（满足⇒丢，否则收缩） -/
+
+theorem litVal_some_true_iff (ρ : Assignment) (l : Lit) :
+    PvsNP.litVal ρ l = some true ↔ ρ l.1 = some l.2 := by
+  obtain ⟨v, b⟩ := l
+  simp only [PvsNP.litVal]
+  cases h : ρ v with
+  | none => simp
+  | some c => simp [beq_iff_eq]
+
+theorem killedB_iff_restrictDNF_true (ρ : Assignment) (c : Clause) :
+    killedB ρ c = true ↔ PvsNP.restrictDNF ρ c = some true := by
+  rw [killedB_iff, PvsNP.restrictDNF_some_true]
+  constructor
+  · rintro ⟨l, hl, hv⟩; exact ⟨l, hl, (litVal_some_true_iff ρ l).mpr hv⟩
+  · rintro ⟨l, hl, hv⟩; exact ⟨l, hl, (litVal_some_true_iff ρ l).mp hv⟩
+
+theorem shrinkClause_eq_restrictClause (ρ : Assignment) (c : Clause) :
+    PvsNP.PHPRestriction.shrinkClause ρ c = restrictClause ρ c := by
+  unfold PvsNP.PHPRestriction.shrinkClause restrictClause
+  apply List.filter_congr
+  intro l _
+  cases h : ρ l.1 <;> simp [PvsNP.litVal, h]
+
+theorem restrictOne_eq (ρ : Assignment) (c : Clause) :
+    PvsNP.PHPRestriction.restrictOne ρ c =
+      (if killedB ρ c then none else some (restrictClause ρ c)) := by
+  by_cases hk : killedB ρ c = true
+  · have hdnf := (killedB_iff_restrictDNF_true ρ c).mp hk
+    simp [PvsNP.PHPRestriction.restrictOne, hdnf, hk]
+  · have hkf : killedB ρ c = false := by simpa using hk
+    have hne : PvsNP.restrictDNF ρ c ≠ some true :=
+      fun hd => hk ((killedB_iff_restrictDNF_true ρ c).mpr hd)
+    cases hd : PvsNP.restrictDNF ρ c with
+    | none => simp [PvsNP.PHPRestriction.restrictOne, hd, hkf, shrinkClause_eq_restrictClause]
+    | some b =>
+        cases b
+        · have hsh := PvsNP.PHPRestriction.shrinkClause_eq_nil_of_falsified (ρ := ρ) hd
+          rw [shrinkClause_eq_restrictClause] at hsh
+          simp [PvsNP.PHPRestriction.restrictOne, hd, hkf, hsh]
+        · exact absurd hd hne
+
+theorem applyCNF_eq_restrictCNF (ρ : Assignment) (φ : CNF) :
+    PvsNP.PHPRestriction.applyCNF ρ φ = restrictCNF ρ φ := by
+  induction φ with
+  | nil => rfl
+  | cons c t _ =>
+      simp [PvsNP.PHPRestriction.applyCNF, restrictCNF, restrictOne_eq]
+
+example : proofSizeW (restrictProofW ρkill0 (annotate proofPair)) = 0 := by decide
+example : proofSizeW (annotate proofPair) = 2 := by decide
+example : proofWidthW (restrictProofW ρkill0 (annotate proofPair)) = 0 := by decide
+example : proofWidthW (annotate proofPair) = 1 := by decide
+
+/-! ## §12 旧口径 → 新口径入口 -/
+
+theorem annotate_refutation {φ : CNF} {π : ResProof} (h : IsRefutation π φ) :
+    IsRefutationW (annotate π) φ := annotate_isRefutation h
+
 end PvsNP.RestrictRefutation
