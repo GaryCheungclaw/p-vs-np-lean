@@ -13,6 +13,10 @@
 
 > "We machine-check finite, exact depth-2 counting statements and their witnesses in Lean 4; the combinatorial bounds themselves are classical or dominated by known coding-theory bounds (Krotov–Potapov 2021), so the contribution is the formalization, not the mathematics."
 
+**English（同一清单第二条，只限机检的包含关系，不给数值界）**：
+
+> "We also machine-check that every width-3-CNF-definable odd set projects to a 3-fold radius-1 packing, which embeds our finite capacities into the packing bounds of Krotov–Potapov (2021)."
+
 补充约束（来自 `novelty_check.md`，写正文时必须遵守）：
 
 1. cap3 的上界阶梯除 n=8 的 47 外，n=9/10/11/13 均被 Krotov–Potapov (2021) 的球填充型定理支配（80/149/273/896）；不得把这些数字写成「我们的新上界」。
