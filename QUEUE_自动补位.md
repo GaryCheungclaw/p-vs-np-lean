@@ -25,6 +25,11 @@ L15h/i/m/n/o/p/q/r/s/t/u/v/w/x/y/z/aa/ab/ac/ad/ae/af/ag/ah/ai/aj/ak、A37–A46�
 
 下一批候选（未派）：①-b 剩余若 A47 也过不了 → 改口径写成「相位图 + 三组插相边」；③-1 `AlgOracleEvaluator` 真机化（2.6k–3.8k 行，最大工程）；L15am 归档方案（md）。
 
+## 2026-12-04 00:15 状态（网关重启循环）
+- 机器 **23:54 重启**过一次；之后网关 `openclaw` 进程反复重启（日志 47 次启动行，最后一次进程才 3 秒），`sessions_spawn` 全部 10s 超时、子线实际没起来；一次 `exec` 被 SIGKILL。
+- 已交且入库：A54 `52fd050`、P8 `f740524`、A55 `98f206f`（la­pBound，51/52 与 79/80 双向紧）、P7 `d52115f`（DIGITS.md 24 条）、P9 手工 `7f6f724`（撤 `421≠160`）。
+- **卡已写好但未派**：`CARD_A53c_fixReadsWithin.md`（`PvsNP/ReadsWithinTheorem.lean` 现仓 untracked、5 errors/4 blocks）、`CARD_A56_lapCapstone.md`（k 圈收口三件）。网关稳定后直接派这两张。
+
 > ⚠️ 2026-12-03 23:32 有别的会话把 5 个未入库 `PvsNP/*.lean` 挪进 `quarantine/20261203_2327/`（含已完工的 A46/L15ak）。已核实两者 0 sorry、`lake env lean` EXIT=0，已挪回并入库（`0afa5c6`、`d884508`）。**以后清理未入库文件前先编译一次，别把完工的当垃圾。**
 
 > 🔴🔴 **2026-12-03 23:52 自己犯的错（必看）**：上面那句「`lake env lean` EXIT=0」是**假的**。我当时用 `lake env lean f.lean 2>&1 | head -6; echo EXIT=${PIPESTATUS[0]}`，两个坑同时踩：

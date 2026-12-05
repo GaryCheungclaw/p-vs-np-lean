@@ -1,0 +1,514 @@
+% Options for packages loaded elsewhere
+\PassOptionsToPackage{unicode}{hyperref}
+\PassOptionsToPackage{hyphens}{url}
+\PassOptionsToPackage{dvipsnames,svgnames,x11names}{xcolor}
+\documentclass[
+  11pt,
+]{article}
+\usepackage{xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\setcounter{secnumdepth}{-\maxdimen} % remove section numbering
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{textcomp} % provide euro and other symbols
+\else % if luatex or xetex
+  \usepackage{unicode-math} % this also loads fontspec
+  \defaultfontfeatures{Scale=MatchLowercase}
+  \defaultfontfeatures[\rmfamily]{Ligatures=TeX,Scale=1}
+\fi
+\usepackage{lmodern}
+\ifPDFTeX\else
+  % xetex/luatex font selection
+  \setmainfont[]{Arial Unicode MS}
+  \setmonofont[]{Menlo}
+\fi
+% Use upquote if available, for straight quotes in verbatim environments
+\IfFileExists{upquote.sty}{\usepackage{upquote}}{}
+\IfFileExists{microtype.sty}{% use microtype if available
+  \usepackage[]{microtype}
+  \UseMicrotypeSet[protrusion]{basicmath} % disable protrusion for tt fonts
+}{}
+\makeatletter
+\@ifundefined{KOMAClassName}{% if non-KOMA class
+  \IfFileExists{parskip.sty}{%
+    \usepackage{parskip}
+  }{% else
+    \setlength{\parindent}{0pt}
+    \setlength{\parskip}{6pt plus 2pt minus 1pt}}
+}{% if KOMA class
+  \KOMAoptions{parskip=half}}
+\makeatother
+\setlength{\emergencystretch}{3em} % prevent overfull lines
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\usepackage{bookmark}
+\IfFileExists{xurl.sty}{\usepackage{xurl}}{} % add URL line breaks if available
+\urlstyle{same}
+% fallback for those not using the hyperref driver hyperxmp:
+\makeatletter
+\@ifundefined{xmpquote}{\newcommand{\xmpquote}[1]{#1}}{}
+\makeatother
+\hypersetup{
+  colorlinks=true,
+  linkcolor={Maroon},
+  filecolor={Maroon},
+  citecolor={Blue},
+  urlcolor={Blue},
+  pdfcreator={LaTeX via pandoc}}
+
+\author{}
+\date{}
+
+\begin{document}
+
+\section{An Unconditional Collapse Chain and Four Exact
+Printers}\label{an-unconditional-collapse-chain-and-four-exact-printers}
+
+\subsection{Abstract}\label{abstract}
+
+We describe a machine-checked chain of theorems in Lean 4 that connects
+three objects: an unconditionally constructed oracle at which the two
+oracle classes differ, an unconditional inclusion from PSPACE into the
+polynomial-time oracle class of a second constructed oracle, and a
+conditional collapse theorem that turns a named machine-level condition
+about that oracle into equality of the two oracle classes. We also
+describe four exact printer constructions and one decoder that supply
+the machine-level content behind the inclusion. The chain is a collapse
+result, not a difference result, and the remaining hypothesis is named
+rather than hidden.
+
+\subsection{1. Introduction}\label{introduction}
+
+Relativized complexity is a graveyard of plausible arguments. The Baker,
+Gill, and Solovay theorem {[}BGS75{]} shows that there are oracles
+relative to which the two classes coincide and oracles relative to which
+they differ, so any argument that survives relativization cannot settle
+the unrelativized question by itself. A formalization of such results is
+useful precisely because it forces every machine, every budget, and
+every query convention to be written down.
+
+This paper describes one such formalization, in Lean 4 {[}dM21{]}, of a
+collapse chain. The chain has three links. The first link is an
+unconditional oracle difference: there is an explicitly constructed
+oracle \texttt{stageOracle} for which the two oracle classes are not
+equal. The second link is an unconditional inclusion: PSPACE is
+contained in the polynomial-time oracle class of a second constructed
+oracle, \texttt{codeOracle2}. The third link is a conditional collapse:
+if a specific machine-level condition, \texttt{UpspaceSliceGap}, holds
+for the upspace oracle, then the two oracle classes at that oracle are
+equal.
+
+The wording matters. The result is a collapse, not a difference. It does
+not assert that the unrelativized classes are equal, and it does not
+assert that they are different. It asserts that a particular oracle
+world has equality, under a hypothesis that is stated as a proposition
+about a space-bounded machine. The hypothesis is not an axiom and is not
+hidden inside a definition; it is a named \texttt{Prop} with a
+machine-level reading.
+
+The second contribution is a family of exact printers. An oracle machine
+in this development answers a query by writing a query string onto its
+tape, entering a distinguished ask state, and waiting for one bit. The
+oracle's answer depends on the entire query string, including the budget
+encoded in it. A printer is a machine that, on input \texttt{x} and with
+a target space decider \texttt{s}, stops in the ask state with a buffer
+that is exactly
+\texttt{codeQuery\ s\ x\ (\textbar{}x\textbar{}\^{}d\ +\ d)}.
+``Exactly'' means the step count and the buffer are fixed by a
+closed-form function of \texttt{\textbar{}x\textbar{}}, not merely
+bounded by an existential constant. Four printers cover the degree cases
+\texttt{d\ =\ 0}, \texttt{d\ =\ 2}, and \texttt{d\ ≥\ 3} in two forms,
+and a five-symbol decoder supplies the tape-level compaction step that
+the general printer needs.
+
+The paper is organized around what is checked, not around what is hoped.
+Section 2 describes the formal setting. Section 3 lists the results with
+file and theorem names. Section 4 states what the chain does not show.
+Section 5 relates the work to the classical results. Section 6 gives
+reproduction commands, and Section 7 lists limitations.
+
+\subsection{2. What is machine-checked}\label{what-is-machine-checked}
+
+The development is a Lean 4 library with a small trusted base. The
+relevant files are \texttt{BGSStage.lean},
+\texttt{CollapseExactD0.lean}, \texttt{CollapseExactD0Final.lean},
+\texttt{CollapseExactD2.lean}, \texttt{ExactBlockOdo.lean},
+\texttt{CollapseDecodeMark5.lean}, \texttt{CollapseExactBigDSmall.lean},
+and \texttt{AlgCollapseUncond.lean}.
+
+The basic objects are:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{Oracle}, a function from bit strings to bits;
+\item
+  \texttt{OracleP\ A} and \texttt{OracleNP\ A}, the polynomial-time and
+  nondeterministic polynomial-time classes relative to \texttt{A};
+\item
+  \texttt{OTM}, an oracle Turing machine with an explicit ask state, yes
+  state, no state, and a write-back convention;
+\item
+  \texttt{SpaceDecider}, a deterministic machine with a space exponent
+  \texttt{d} and a budget of the form
+  \texttt{\textbar{}x\textbar{}\^{}d\ +\ d};
+\item
+  \texttt{codeQuery\ s\ x\ S}, the query string that encodes machine
+  \texttt{s}, input \texttt{x}, and budget \texttt{S};
+\item
+  \texttt{codeOracle2}, the oracle that answers true exactly when the
+  query string decodes to a machine, an input, and a budget at which the
+  machine accepts.
+\end{itemize}
+
+The oracle machine model is deliberately concrete. A query is not a
+mathematical oracle call with zero cost. The machine must print the
+whole query, including a unary budget, and the oracle is a definable
+predicate on the printed string. This is what makes the printer
+constructions non-trivial and what makes the exact step counts
+meaningful.
+
+Every theorem quoted below is checked with no \texttt{sorry}, no
+\texttt{admit}, and no user-declared axiom. The axiom footprint is
+\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}, as
+reported by \texttt{\#print\ axioms} at the end of each file.
+
+\subsection{3. Results}\label{results}
+
+\subsubsection{3.1 The unconditional oracle
+difference}\label{the-unconditional-oracle-difference}
+
+The first link is the Baker-Gill-Solovay construction in machine-checked
+form.
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{BGSStage.lean:bgs\_separation\_unconditional}: there exists an
+  oracle \texttt{A} such that \texttt{OracleP\ A\ ≠\ OracleNP\ A}.
+\end{itemize}
+
+The proof constructs a stage oracle by diagonalization. The file also
+provides a slice form,
+\texttt{BGSStage.lean:slice\_not\_subset\_stageOracle}, which says that
+a particular nondeterministic slice is not contained in the
+polynomial-time oracle class of the stage oracle. The two theorems are
+different presentations of the same constructed world. The first is an
+inequality of classes, the second is a witness language that separates
+them.
+
+This link is unconditional, but it is not a statement about the
+unrelativized classes. It says that the construction works: the
+diagonalization has no remaining obligation. It is the formal
+counterpart of the classical theorem, and it is used later as a
+calibration point for what a collapse statement can and cannot mean.
+
+\subsubsection{3.2 The unconditional PSPACE
+inclusion}\label{the-unconditional-pspace-inclusion}
+
+The second link is an inclusion that does not depend on any collapse
+hypothesis.
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{CollapseExactD0Final.lean:pspace\_subset\_OracleP\_unconditional\_final}:
+  \texttt{PSPACE\ ⊆\ OracleP\ codeOracle2}.
+\end{itemize}
+
+The proof goes through a family of exact printers. The high-level shape
+is: a space-bounded computation can be simulated by an oracle machine
+that, whenever it needs to know whether a configuration accepts, prints
+the corresponding query and asks \texttt{codeOracle2}. The simulation is
+polynomial-time in the original space bound, so the whole computation
+lands in the polynomial-time oracle class. The work is in the printers,
+because the oracle only answers correctly when the query string carries
+the exact budget.
+
+The final theorem is assembled from two components.
+\texttt{CollapseExactBigDSmall.lean:pspace\_subset\_OracleP\_of\_smallD}
+reduces the inclusion to a condition \texttt{ExactGapSmallD}, and
+\texttt{CollapseExactD0Final.lean:ExactGapSmallD\_final} discharges that
+condition. The name ``smallD'' refers to the two small degree cases
+\texttt{d\ =\ 0} and \texttt{d\ =\ 2}; the large degree case is handled
+unconditionally in the same file through a separate construction.
+
+This is the genuinely unconditional part of the chain. It does not
+assume that the two classes collapse, and it does not assume that the
+named slice condition holds. It assumes only the machine definitions and
+the existence of the printers, which are constructed.
+
+\subsubsection{3.3 The conditional
+collapse}\label{the-conditional-collapse}
+
+The third link turns a machine-level condition into equality at a fixed
+oracle.
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{AlgCollapseUncond.lean:bgs\_collapse}:
+  \texttt{UpspaceSliceGap\ →\ ∃\ A,\ OracleP\ A\ =\ OracleNP\ A}.
+\end{itemize}
+
+The witness oracle is fixed inside the proof: it is
+\texttt{upspaceOracle}, and the file records the definitional equality
+\texttt{collapseA\ =\ upspaceOracle}. The theorem is therefore not an
+unconditional existence of a collapse world. It is a conditional
+statement with a named antecedent and a fixed witness.
+
+The antecedent is defined in \texttt{Collapse.lean} as
+\texttt{UpspaceSliceGap}:
+
+\begin{verbatim}
+∀ (j : ℕ) (q : ℕ[X]), ∃ s : SpaceDecider,
+  ∀ x, acceptsInSpace s.M x (x.length ^ s.d + s.d) = true ↔ x ∈ sliceLang j q
+\end{verbatim}
+
+In words: every slice language of the upspace oracle is decided by a
+space-bounded machine whose budget is
+\texttt{\textbar{}x\textbar{}\^{}d\ +\ d} for its own fixed exponent
+\texttt{d}. This is the machine-level content of the statement that the
+nondeterministic slice of the oracle is contained in PSPACE. It is not a
+tautology. The library does not prove it, and the file says so in its
+header. What the library proves is that if it holds, the collapse
+follows.
+
+The shape of the chain is therefore:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  an unconditional oracle difference at one constructed oracle;
+\item
+  an unconditional PSPACE inclusion at a second constructed oracle;
+\item
+  a conditional equality at the upspace oracle, with the missing
+  ingredient named as \texttt{UpspaceSliceGap}.
+\end{enumerate}
+
+Step 3 is a collapse. Step 1 is a difference at a different oracle.
+There is no contradiction between them, and the formalization keeps the
+two worlds separate by construction.
+
+\subsubsection{3.4 Four exact printers}\label{four-exact-printers}
+
+The printers are the engineering core of the inclusion. Each printer is
+a machine that stops in the ask state with a buffer equal to
+\texttt{codeQuery\ s\ x\ S} for a specified budget \texttt{S}.
+
+The \texttt{d\ =\ 0} printer:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{CollapseExactD0Final.lean:printsExactQueryAt\_const1}: for
+  every space decider \texttt{s}, there is an oracle machine that prints
+  the query with budget \texttt{1} exactly.
+\item
+  \texttt{CollapseExactD0Final.lean:d0OTM\_run}: the underlying machine
+  runs for
+  \texttt{3\textbar{}x\textbar{}\ +\ 8\ +\ 1\ +\ \textbar{}d0Tail\ s\textbar{}}
+  steps and reaches a configuration whose buffer is
+  \texttt{codeQuery\ s\ x\ 1}.
+\item
+  \texttt{CollapseExactD0Final.lean:chain\_gen\_exact}: the block
+  emitter has the closed-form step count
+  \texttt{3\textbar{}ys\textbar{}\ +\ 8}, with the empty block case
+  \texttt{chain\_gen\_exact\_nil} using exactly eight steps.
+\end{itemize}
+
+The \texttt{d\ =\ 2} printer:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{CollapseExactD2.lean:printsExactQueryAt\_sq}: for every
+  \texttt{s}, there is an oracle machine that prints the query with
+  budget \texttt{\textbar{}x\textbar{}\^{}2\ +\ 2} exactly.
+\item
+  \texttt{CollapseExactD2.lean:d2OTM\_run}: the underlying machine
+  reaches the ask configuration with the quadratic budget.
+\item
+  \texttt{CollapseExactD2.lean:ExactGapD2}: the \texttt{d\ =\ 2} case of
+  the exact printer condition.
+\end{itemize}
+
+The general printer in unary form:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{ExactBlockOdo.lean:printsExactQueryAt\_odo\_unary}: for
+  \texttt{d\ ≥\ 3} and \texttt{n\ ≥\ 2}, the machine prints the query
+  with budget \texttt{\textbar{}x\textbar{}\^{}d\ +\ d} using a unary
+  encoding of the exponent.
+\item
+  \texttt{ExactBlockOdo.lean:printsExactQueryAt\_odo}: the general exit
+  theorem, with an explicit step count built from the copy cost, the
+  tick sum, and the tail length.
+\end{itemize}
+
+The general printer in full form:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{ExactBlockOdo.lean:odo\_run\_gen} gives the general run
+  theorem for the block machine, and
+  \texttt{ExactBlockOdo.lean:odo\_space} gives its space bound.
+\item
+  \texttt{ExactBlockOdo.lean:printsExactQueryAt\_odo} is the version
+  used by the inclusion. It composes the \texttt{odoTM\ d} block machine
+  with the code emitter and proves that the composite reaches the ask
+  state with the exact buffer.
+\end{itemize}
+
+The decoder:
+
+\begin{itemize}
+\tightlist
+\item
+  \texttt{CollapseDecodeMark5.lean:decodeMarkTM5\_run}: a five-symbol
+  machine compacts a data segment of length \texttt{m} in
+  \texttt{3m²\ +\ 6m\ +\ 1} steps and reaches an accepting configuration
+  with the compacted output.
+\item
+  \texttt{CollapseDecodeMark5.lean:decodeMarkTM5\_run\_budget}: the same
+  run is bounded by \texttt{8L²} when \texttt{m\ +\ 2\ ≤\ L}, giving the
+  quadratic budget used by the general printer.
+\end{itemize}
+
+The five-symbol alphabet is not cosmetic. The file's header records that
+in a four-symbol alphabet the data bit \texttt{false} and the terminator
+are physically indistinguishable, so a scan phase cannot cross a data
+\texttt{false} without mistaking it for the end of the segment.
+\texttt{CollapseDecodeMark5.lean} separates the data \texttt{false} from
+the terminator and proves the scan behavior by single-step semantics.
+This is a good example of a formalization forcing a representational
+decision that an informal description would gloss over.
+
+The four printer cases are the reason the inclusion is unconditional for
+all space exponents. The \texttt{d\ =\ 0} and \texttt{d\ =\ 2} cases
+have constant and quadratic budgets and are handled by dedicated
+machines. The \texttt{d\ ≥\ 3} case is handled by the block machine with
+the unary and full exit theorems. The decoder supplies the compaction
+primitive that the block machine uses.
+
+\subsection{4. What this does not show}\label{what-this-does-not-show}
+
+This paper does not show that the unrelativized classes are equal or
+different. The collapse theorem is relative to a fixed oracle and
+conditional on \texttt{UpspaceSliceGap}. The oracle difference theorem
+is relative to a different oracle and is unconditional. Neither
+statement can be transported to the unrelativized world without an
+argument that the library does not provide.
+
+It does not prove \texttt{UpspaceSliceGap}. The definition is a
+machine-level statement about every slice language of the upspace
+oracle. The library proves that this statement implies a collapse, and
+it proves the PSPACE half unconditionally, but it does not construct the
+space deciders required by the definition. The file's header is explicit
+that this is the remaining gap.
+
+It does not prove that the two oracle classes at \texttt{upspaceOracle}
+are equal. It proves that they are equal if the slice condition holds.
+The distinction is the whole point of the paper.
+
+It does not claim that the printer constructions are optimal. The step
+counts are closed-form and sufficient for the inclusion, but the
+constants are not optimized. The general printer's step count contains a
+copy cost and a tick sum that are polynomial but not tight.
+
+\subsection{5. Related work}\label{related-work}
+
+The oracle difference is the Baker-Gill-Solovay theorem {[}BGS75{]}. The
+collapse side is in the same relativized tradition: a collapse at an
+oracle is not a collapse in the unrelativized world, and the
+formalization keeps that distinction explicit. The algebrization barrier
+of Aaronson and Wigderson {[}AW08, AW09{]} is the natural next question,
+because a collapse statement that relativizes is not automatically
+algebrizing. The library treats the algebrization side separately and
+does not claim that the collapse chain resolves it.
+
+The formal infrastructure is Lean 4 {[}dM21{]} with Mathlib
+{[}Mathlib20{]}.
+
+\subsection{6. Reproduction}\label{reproduction}
+
+From the repository root:
+
+\begin{verbatim}
+lake env lean PvsNP/BGSStage.lean
+lake env lean PvsNP/CollapseExactD0.lean
+lake env lean PvsNP/CollapseExactD0Final.lean
+lake env lean PvsNP/CollapseExactD2.lean
+lake env lean PvsNP/ExactBlockOdo.lean
+lake env lean PvsNP/CollapseDecodeMark5.lean
+lake env lean PvsNP/CollapseExactBigDSmall.lean
+lake env lean PvsNP/AlgCollapseUncond.lean
+\end{verbatim}
+
+The final theorem is
+\texttt{PvsNP.pspace\_subset\_OracleP\_unconditional\_final} in
+\texttt{CollapseExactD0Final.lean}. The conditional collapse is
+\texttt{PvsNP.bgs\_collapse} in \texttt{AlgCollapseUncond.lean}. Each
+file ends with \texttt{\#print\ axioms}, and the expected footprint is
+\texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}.
+
+\subsection{7. Limitations}\label{limitations}
+
+The main limitation is the named hypothesis. \texttt{UpspaceSliceGap} is
+a real machine-level condition, and the library does not discharge it. A
+reader who wants an unconditional collapse at the upspace oracle must
+prove it, and that proof is not a small lemma. It requires constructing
+space deciders for every slice language with a uniform budget, which is
+the hard part of the relativized collapse argument.
+
+The second limitation is that the oracle difference and the collapse are
+at different oracles. This is mathematically correct, but it means the
+paper cannot be read as a single statement about one world. The two
+constructions are kept separate on purpose, and the distinction is
+visible in the theorem statements.
+
+The third limitation is engineering. The printers are large machines
+with many phases, and their correctness proofs are long. The step counts
+are sufficient but not optimized. The decoder uses a five-symbol
+alphabet because a four-symbol alphabet provably cannot distinguish data
+from terminator in the scan phase, and that representational choice
+propagates through the printer construction.
+
+Within those limits, the chain is a checked map of a relativized
+collapse argument: the unconditional parts are unconditional, the
+conditional part names its hypothesis, and the witness oracle is fixed
+rather than existentially hidden.
+
+\subsection{References}\label{references}
+
+{[}AW08{]} Aaronson, Scott; Wigderson, Avi. Algebrization: a new barrier
+in complexity theory. Proceedings of the 40th Annual ACM Symposium on
+Theory of Computing (STOC 2008), 731-740, 2008. DOI:
+10.1145/1374376.1374481
+
+{[}AW09{]} Aaronson, Scott; Wigderson, Avi. Algebrization: a new barrier
+in complexity theory. ACM Transactions on Computation Theory 1(1), 1-54,
+2009. DOI: 10.1145/1490270.1490272
+
+{[}BGS75{]} Baker, Theodore; Gill, John; Solovay, Robert.
+Relativizations of the P =? NP question. SIAM Journal on Computing 4(4),
+431-442, 1975. DOI: 10.1137/0204037
+
+{[}dM21{]} de Moura, Leonardo; Ullrich, Sebastian. The Lean 4 theorem
+prover and programming language. Lecture Notes in Computer Science
+(CADE-28), 625-635, 2021. DOI: 10.1007/978-3-030-79876-5\_37
+
+{[}Mathlib20{]} The mathlib Community. The Lean mathematical library.
+Proceedings of the 9th ACM SIGPLAN International Conference on Certified
+Programs and Proofs (CPP 2020), 367-381, 2020. DOI:
+10.1145/3372885.3373824
+
+\end{document}

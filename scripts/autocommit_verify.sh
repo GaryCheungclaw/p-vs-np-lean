@@ -22,13 +22,15 @@ for f in "${files[@]}"; do
   if [ $((now - mod)) -lt $QUIET ]; then
     echo "[skip] $f 刚被写过（$((now-mod))s）" | tee -a "$LOG"; skip=$((skip+1)); continue
   fi
-  # 硬门：零 sorry / 零 admit / 零新 axiom
-  if grep -qE '^\s*(sorry|admit)\b|\bsorry\b' "$f" 2>/dev/null; then
+  # 硬门：零 sorry / 零 admit（只看真正的 tactic 位置，注释里写「零 sorry」不算）
+  # 2026-12-04 修：旧正则 `\bsorry\b` 会误伤 docstring（PolyNTIMEAndInstance.lean 被误判）
+  if grep -vE '^\s*(--|\*|/-)' "$f" 2>/dev/null \
+     | grep -qE '^\s*(sorry|admit)\b|[;,]\s*(sorry|admit)\b'; then
     echo "[bad] $f 含 sorry/admit" | tee -a "$LOG"; bad=$((bad+1)); continue
   fi
   modname=$(echo "$f" | sed 's|/|.|g; s|\.lean$||')
   if out=$(lake build "$modname" 2>&1); then
-    if echo "$out" | grep -q "sorryAx"; then
+    if echo "$out" | grep -qE "sorryAx|declaration uses 'sorry'"; then
       echo "[bad] $f 依赖 sorryAx" | tee -a "$LOG"; bad=$((bad+1)); continue
     fi
     if [ $DRY -eq 1 ]; then
