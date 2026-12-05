@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：61 条（p6 10 + p7 7 + p8 6 + p9 5 + §5b.2 支撑 3 + n=5 容量/MOD₃ 4 + 深度-次数 1 + n=6 容量 2 + n=7 容量 3 + EvenCovered 1 + PigeonholeN 1 + AC⁰ 地基 6 + AC⁰∘THR 负结果 2 + n=8 容量 2 + n=9/10/11 容量 6 + LADDER 2）
+# 清单：62 条（p6 10 + p7 7 + p8 6 + p9 5 + §5b.2 支撑 3 + n=5 容量/MOD₃ 4 + 深度-次数 1 + n=6 容量 2 + n=7 容量 3 + EvenCovered 1 + PigeonholeN 1 + 对称约束代数 1 + AC⁰ 地基 6 + AC⁰∘THR 负结果 2 + n=8 容量 2 + n=9/10/11 容量 6 + LADDER 2）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -90,6 +90,8 @@ FILES=(
   EvenCovered
   # 一般 n 鸽笼上界（1 个；2026-12-05 补入，清单 42→43；import EvenCovered，必须排在其后）
   PigeonholeN
+  # 对称约束代数界（1 个；2026-12-05 补入，清单 61→62；(n-1)a+b≤c ∧ a+(n-1)b≤c ⇒ n(a+b)≤2c）
+  SymmetricBound
   # AC⁰ 地基（2026-12-05 补入，清单 44→48；第 3 级起步，不是 switching lemma 本体）
   # 依赖顺序：SwitchingStatement 用到 RestrictionBase；TreeToDnfCnf import SwitchingStatement，必须排在其后
   RestrictionBase
