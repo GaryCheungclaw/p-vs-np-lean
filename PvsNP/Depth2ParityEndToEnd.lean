@@ -21,10 +21,11 @@
      重复文字。宽度 2 的项 `[pos 0, pos 0]`（n = 2）在两个不同输入上都为真（见 §2 两条
      `example`）。正确的锋利形式是「**每个坐标 j < n 都出现在 `termVars T` 里**」
      （`term_mentions_all` 给出的正是这一条），它直接推出 `term_pins_all`（唯一接受点）。
-  2. **深度 2 + 扇入 ≤ 2 + 本仓库的分层口径下，PARITY_{n≥2} 造不出来**：NOT 门要占一层，
-     XOR₂ = (x₀∧¬x₁)∨(¬x₀∧x₁) 至少 3 层。所以 ②③ 的深度前提只有 `n = 1` 的非空实例
-     （单个输入门 `x₀`）。**真正有内容的是去掉深度前提的 `parity_terms_exponential`**：
-     它在 `xorCircuit`（深度 4）上给出 `2 ≤ d.length`，而 `d.length = 2`，取等。
+  2. **深度 2 + 扇入 ≤ 2 + 本仓库的分层口径下，PARITY_{n≥2} 造不出来**：NOT 要单独占
+     一层，AND/OR 再各占一层（库里 `xorCircuit` 的最小例子 depth 就是 4）。所以 ②③
+     的深度前提只有 `n = 1` 的非空实例（单个输入门 `x₀`）。**真正有内容的是去掉
+     深度前提的 `parity_terms_exponential`**：它在 `xorCircuit` 上给出
+     `2 ≤ d.length`，而 `d.length = 2`，取等。
      ① 本身对任意深度成立（`toDNF` 是通用的 De Morgan 展开桥）。
 
   零 sorry / admit / 新 axiom；不用 native_decide；只新建本文件。
