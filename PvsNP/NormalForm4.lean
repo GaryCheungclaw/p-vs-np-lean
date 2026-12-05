@@ -169,19 +169,23 @@ lemma atomEval_singleton {n : ℕ} (x : Fin n → Bool) (l : Lit n) :
 
 lemma clause4Eval_map_singleton {n : ℕ} (x : Fin n → Bool) (c : List (Lit n)) :
     clause4Eval x (c.map (fun l => [l])) = c.any (litEval x) := by
-  induction c with
-  | nil => simp [clause4Eval]
-  | cons l ls ih =>
-      simp [clause4Eval, atomEval_singleton x l, ih]
+  simp [clause4Eval, List.any_map, atomEval_singleton]
 
 lemma term4Eval_emb {n : ℕ} (x : Fin n → Bool) (T : Term3 n) :
     term4Eval x (T.map (fun c => c.map (fun l => [l]))) = PvsNP.ShortClause.term3Eval x T := by
-  simp [term4Eval, PvsNP.ShortClause.term3Eval, List.all_map, clause4Eval_map_singleton]
+  induction T with
+  | nil => rfl
+  | cons c cs ih =>
+      simp [term4Eval, PvsNP.ShortClause.term3Eval,
+        clause4Eval_map_singleton x c, ih]
 
 /-- **深度 3 ⊆ 深度 4（逐点）**：嵌入后求值完全相同。 -/
 theorem dnf4Eval_ofDNF3 {n : ℕ} (d : DNF3 n) (x : Fin n → Bool) :
     dnf4Eval x (ofDNF3 d) = PvsNP.ShortClause.dnf3Eval x d := by
-  simp [ofDNF3, dnf4Eval, PvsNP.ShortClause.dnf3Eval, List.any_map, term4Eval_emb]
+  induction d with
+  | nil => rfl
+  | cons T Ts ih =>
+      simp [ofDNF3, dnf4Eval, PvsNP.ShortClause.dnf3Eval, term4Eval_emb x T, ih]
 
 /-! ## §6 展开成 DNF 的项数簿记 -/
 /-- 一个 term 展开成 DNF 的项数 = 各 clause 的 atom 个数之积。 -/
