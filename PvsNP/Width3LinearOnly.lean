@@ -59,6 +59,8 @@ set_option linter.unusedVariables false
 theorem oddSetN_card {n : Nat} (hn : 1 ≤ n) : (OddSetN n).card = 2 ^ (n - 1) := by
   have hsum := PvsNP.PigeonholeN.evenSetN_add_oddSetN n
   have heq := PvsNP.PigeonholeN.evenSetN_card hn
+  have hpow : 2 ^ n = 2 ^ (n - 1) * 2 := by
+    rw [show n = n - 1 + 1 by omega, pow_succ]
   omega
 
 /-! ## 1 覆盖引理：`2^{n-1} ≤ Σ |A i|`（双计数，一般 n） -/
