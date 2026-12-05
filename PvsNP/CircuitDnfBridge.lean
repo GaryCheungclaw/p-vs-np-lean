@@ -25,7 +25,6 @@ theorem bool_not_and (a b : Bool) : (!(a && b)) = ((!a) || (!b)) := by cases a <
 theorem bool_not_or (a b : Bool) : (!(a || b)) = ((!a) && (!b)) := by cases a <;> cases b <;> rfl
 theorem bool_not_not (b : Bool) : (!(!b)) = b := by cases b <;> rfl
 
-/-- 显式异或（避开 `!=` 与 `=` 同优先级带来的解析歧义）。 -/
 def bxor (a b : Bool) : Bool := a != b
 
 theorem bxor_false (b : Bool) : bxor false b = b := by cases b <;> rfl
