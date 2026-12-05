@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：56 条（p6 10 + p7 7 + p8 6 + p9 5 + §5b.2 支撑 3 + n=5 容量/MOD₃ 4 + n=6 容量 2 + n=7 容量 3 + EvenCovered 1 + PigeonholeN 1 + AC⁰ 地基 4 + n=8 容量 2 + n=9/10/11 容量 6 + LADDER 2）
+# 清单：57 条（p6 10 + p7 7 + p8 6 + p9 5 + §5b.2 支撑 3 + n=5 容量/MOD₃ 4 + 深度-次数 1 + n=6 容量 2 + n=7 容量 3 + EvenCovered 1 + PigeonholeN 1 + AC⁰ 地基 4 + n=8 容量 2 + n=9/10/11 容量 6 + LADDER 2）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -76,6 +76,8 @@ FILES=(
   Width3Capacity5Moments
   Width3Capacity5Eq
   ModThreeDegreeComp
+  # 深度 d 的次数界（1 个；2026-12-05 补入，清单 56→57；import ModThreeDegreeClose/Comp，故排在 MOD₃ 之后）
+  CircDegreeDepth
   # n=6 宽 3 容量收口（2 个；2026-12-04 深夜补入，清单 37→39；Witness import 6，必须排在后）
   Width3Capacity6
   Width3Capacity6Witness
