@@ -115,6 +115,12 @@ lemma sum_weight_unassigned (p : ℚ) (i : Fin k) :
 
 /-! ## §2 复合的逐坐标指示恒等式 -/
 
+/-- `Option` 非空则必为 `some`。 -/
+lemma exists_some_of_ne_none {o : Option Bool} (h : o ≠ none) : ∃ b, o = some b := by
+  cases o with
+  | none => exact absurd rfl h
+  | some b => exact ⟨b, rfl⟩
+
 /-- `compose σ ρ` 在坐标 `i` 处被赋值 ⟺ `ρ` 在该处赋值，或 `ρ` 留空而 `σ` 赋值。
     值无关：只记录「是否被赋值」。 -/
 lemma indicator_compose (σ ρ : Fin k → Option Bool) (i : Fin k) :
@@ -122,16 +128,9 @@ lemma indicator_compose (σ ρ : Fin k → Option Bool) (i : Fin k) :
       = (if ρ i ≠ none then (1 : ℚ) else 0)
         + (if ρ i = none then (1 : ℚ) else 0) * (if σ i ≠ none then (1 : ℚ) else 0) := by
   by_cases h : ρ i = none
-  · have hcomp : compose σ ρ i = σ i := by simp [compose, h]
-    rw [hcomp, h]
-    simp
-  · obtain ⟨b, hb⟩ : ∃ b, ρ i = some b := by
-      cases hh : ρ i with
-      | none => exact absurd hh h
-      | some b => exact ⟨b, hh⟩
-    have hcomp : compose σ ρ i = some b := by simp [compose, hb]
-    rw [hcomp, hb]
-    simp
+  · simp [compose, h]
+  · obtain ⟨b, hb⟩ := exists_some_of_ne_none h
+    simp [compose, hb]
 
 /-! ## §3 两轮 `p` 的期望代价 = 单轮 `q = 1-(1-p)^2` 的期望代价 -/
 
