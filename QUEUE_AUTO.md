@@ -18,6 +18,16 @@
 
 **风险兜底**：第 4 周若 Haken 测度「限制后测度不降」啃不动，降级为「非平凡宽度下界 + 条件式 size 界」，照样可发表。
 
+## 🟢 当前在跑（2026-12-05 16:47 网关重启后补位）
+
+| 线 | 唯一可写文件 | 任务 |
+|---|---|---|
+| `PHP-SpaceFix2` | `PvsNP/HakenSpaceFix.lean` | 限制空间 3^{n(n+1)}、W=n、B=3^{v-n} 重述，结论 2^{n/4} |
+| `PHP-WideSet2` | `PvsNP/HakenWideSetCount.lean` | `wideSet` 精确基数 = 3^{v-n}（hB 供给） |
+| `PHP-OldWrap2` | `PvsNP/HakenOldWrapperFalse.lean` | 旧 hwidth 在 n≥8 域内的反例（同洞双钉→空句） |
+
+> ⚠️ 16:46 `PHP-NoDropWn` 被网关 1006 掐死，半成品移到 `_wip/HakenNoDropWn_wip_1646.lean`，不重启（被 SpaceFix 取代）。
+
 
 ## 🎯 主线分配（Gary 2026-12-04 14:32 拍板）
 
