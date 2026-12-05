@@ -285,14 +285,14 @@ lake env lean PvsNP/ModThreeDegreeComp.lean
 
 `maxCapacity3_5_eq` 的 `#print axioms` 只见 `[propext, Classical.choice, Quot.sound]`，无 `sorryAx`，无用户公理。
 
-### 5b.4 n=8 宽 3 容量真界与见证（2026-12-05）
+### 5b.4 n=8 宽 3 容量上界与见证（2026-12-05）
 
-n=8 的宽 3 容量区间 $36 \le \mathrm{cap}(8) \le 47$，**两端都是机检定理**（真界 47 由 `cap8_le_47` 给出；48 只是计数与面拆分的方法界，不是上界）。
+n=8 的宽 3 容量区间 $36 \le \mathrm{cap}(8) \le 47$，**两端都是机检定理**（上界 47 由 `cap8_le_47` 给出，真值只知在区间内；48 只是计数与面拆分的方法界，不是上界）。
 
 | 文件 | 行数 | 机检内容 |
 |---|---|---|
 | `PvsNP/Width3Capacity8Face.lean` | 269 | 面拆分方法界：`EH00_card`/`EH01_card`（偶点按 bit 0 分半各 64）、`sum_half0`（$7a+b$）、`sum_half1`（$7b+a$）、**`cap8_le_48`**（$|A| \le 48$，方法界）、`face_system_max`、**`face_system_sharp`**（$(a,b)=(24,24)$ 同时取等）、**`face_split_no_strict`**（面拆分推不出 $<48$，路线证到头） |
-| `PvsNP/Width3Capacity8Face47.lean` | — | 真界：**`cap8_le_47`**（若 $|A| = 48$ 则 A 被强制为 $S_T$，再导出 $5$ 邻居矛盾）；配套 `face_forced`；Card 文件的 `Sset_card`、`exists_Sset_eq`；不依赖 SAT |
+| `PvsNP/Width3Capacity8Face47.lean` | — | 上界收紧：**`cap8_le_47`**（若 $|A| = 48$ 则 A 被强制为 $S_T$，再导出 $5$ 邻居矛盾）；配套 `face_forced`；Card 文件的 `Sset_card`、`exists_Sset_eq`；不依赖 SAT |
 | `PvsNP/Width3Capacity8Witness.lean` | 119 | 显式下界：`witness8`（16 条宽 $\le 3$ clause）、`witness8_models`、`A8_card`/`witness8_card`（模型恰 36 点）、`witness8_odd`、**`maxCapacity3_8_ge`**（存在模型恰 36 个且全奇重量的宽 3 term ⇒ 容量 $\ge 36$，`decide` 约 3.4s） |
 
 ```bash
@@ -324,7 +324,7 @@ lake env lean PvsNP/Width3Capacity11Face.lean
 lake env lean PvsNP/Width3Capacity11Witness.lean
 ```
 
-**诚实条款**：这三个 $n$ 只有区间，没有精确值。下界（64/96/136）来自机器搜索构造 + `decide`，**只证 $\ge$，不证最优**；上界一侧由面拆分提供（每个 n 只压 1）。Lean 里**没有**一般 n 的面拆分定理：n=7/9/10/11 各自一个文件，n=8 面拆分取等、压不动（`face_split_no_strict`），但真界 47 另由 `cap8_le_47` 的结构论证机检给出（见 §5b.4），48 只是方法界。
+**诚实条款**：这三个 $n$ 只有区间，没有精确值。下界（64/96/136）来自机器搜索构造 + `decide`，**只证 $\ge$，不证最优**；上界一侧由面拆分提供（每个 n 只压 1）。Lean 里**没有**一般 n 的面拆分定理：n=7/9/10/11 各自一个文件，n=8 面拆分取等、压不动（`face_split_no_strict`），但 47 这个上界另由 `cap8_le_47` 的结构论证机检给出（见 §5b.4），48 只是方法界。另：n=9/10/11 的 84/152/278 全部被 Krotov–Potapov (2021) 的球填充界 80/149/273 支配，只能当机检记录，不得作为新上界（见 `CLAIMS.md` §0）。
 
 ## 5c. AC⁰ 地基（第 3 级起步，2026-12-05 补）
 
