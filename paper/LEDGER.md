@@ -13,6 +13,15 @@
 
 **「公理」列**：每个文件挑 1–2 个代表定理跑 `#print axioms`（临时文件写在 `/tmp/ax_<file>.lean`，未入仓库）。所有代表定理都只依赖 Lean 三条标准公理 `propext, Classical.choice, Quot.sound`（无 `sorryAx`、无自造 axiom），故记「干净」；同文件其余定理记「同文件」。
 
+**「状态」列（2026-12-05 审计后新增）**：取值只有四种，依据 `vacuity_audit.md`（commit b1d61e1）与 `novelty_check.md`（commit 5a4e191）：
+
+- `可背书`：前提有非退化实例，结论信息量与文字一致，可作为论文结论引用。
+- `空真`：前提在非退化档造不出实例，或关键假设在证明里未被使用。
+- `恒真`：结论对任意对象成立，零信息。
+- `过度声明`：定理为真，但命名/文字宣称的内容超出已证范围（把已知结果当新结果、把上界写成真界、把不存在的迭代写成迭代）。
+
+没有状态列的旧表按节首的「本节状态」统一处理；**任何条目都不删除，只标状态**。
+
 ---
 
 ## PvsNP/RestrictionBase.lean
@@ -247,7 +256,7 @@
 | `nbN_eq_sum_ite` | `Width3Capacity8Face.lean:138` | 邻域计数 = 各位翻转后落 A 的指示和 | 同文件 | 机检引理 |
 | `sum_half0` | `Width3Capacity8Face.lean:144` | EH00 上邻域计数和 = 7a₀ + a₁ | 同文件 | 机检引理 |
 | `sum_half1` | `Width3Capacity8Face.lean:169` | EH01 上邻域计数和 = 7a₁ + a₀ | 同文件 | 机检引理 |
-| `cap8_le_48` | `Width3Capacity8Face.lean:195` | n=8：3-可定义 ⇒ \|A\| ≤ 48（计数/面拆分方法界；真界 47 见 `cap8_le_47`） | 干净 | 机检上界（方法） |
+| `cap8_le_48` | `Width3Capacity8Face.lean:195` | n=8：3-可定义 ⇒ \|A\| ≤ 48（计数/面拆分方法界；机检上界 47 见 `cap8_le_47`，真值只知在 [36,47]） | 干净 | 机检上界（方法） |
 | `face_system_max` | `Width3Capacity8Face.lean:247` | 线性系统 7a+b ≤ 192、a+7b ≤ 192 ⇒ a+b ≤ 48（`omega`） | 同文件 | 机检引理 |
 | `face_system_sharp` | `Width3Capacity8Face.lean:251` | 该线性系统的界 48 是紧的（存在 a+b = 48） | 同文件 | 机检引理 |
 | `face_split_no_strict` | `Width3Capacity8Face.lean:255` | 证伪「所有解都 ≤ 47」，即 48 不可再改进 | 同文件 | 机检引理 |
@@ -574,7 +583,7 @@
    - 84 行的 `Width3Capacity7Witness.lean:60`（`maxCapacity3_7_bounds`）写的是 ≤ **27**，是更旧的弱版本，别引用成 26。
    - 「= 24」这一步（把上界从 26 砍到 24）目前**只有仓库外的 SAT/枚举旁证**，Lean 里没有。
    - **2026-12-05 晚更新**：`tools/n7_audit.py` 用**完整枚举**（无求解器、无抽样，16 个 case、175,744,896 对、0 个 25 解）给出 $L_3(Q_6)=24$，从而 $\mathrm{cap}_3(7) \le 24$。这是完整枚举，不是 SAT 旁证，但**仍不是 Lean 机检**。旧的「$25$ 不可达」直线证明（`Width3Capacity7Extremal.lean` 的 $155<158$）已作废：距离 2 的点对公共偶邻居是 2 个不是 1 个，正确夹逼是 $79 \le Q \le 155$。
-2. **n = 8 的 48 不可达，真界是 47。** 机检区间为 `36 ≤ cap3(8) ≤ 47`：
+2. **n = 8 的 48 不可达，机检上界是 47（真值未知）。** 机检区间为 `36 ≤ cap3(8) ≤ 47`：
    - 下界 36：`Width3Capacity8Witness.lean:106`（`maxCapacity3_8_ge`）；
    - 上界 47：`Width3Capacity8Face47.lean:157`（`cap8_le_47`，若 `|A| = 48` 则 A 被强制为 `S_T`，再导出 5 邻居矛盾；不依赖 SAT）。
    48 只是计数与面拆分的方法界（`cap8_le_48`，`Width3Capacity8Face.lean:195`），不再作为容量上界。`face_system_sharp`（同文件 :251）只说明**线性松弛**在 `(24,24)` 取等，不是容量 48 可达；47 是否可达仍无结论。
@@ -600,46 +609,62 @@
 
 ### PvsNP/KillWideTerms.lean
 
-| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
-|---|---|---|---|---|
-| `kill_wide_exists` | `KillWideTerms.lean:69` | 若宽项存活概率之和 `Σ (1-p)^{w_i} < 1`，则存在限制 `ρ` 使全部宽项被杀死（一阶矩 + 乘法原理） | 未跑 | 机检引理 |
+本节状态：`可背书`。
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 | 状态 |
+|---|---|---|---|---|---|
+| `kill_wide_exists` | `KillWideTerms.lean:69` | 若宽项存活概率之和 `Σ (1-p)^{w_i} < 1`，则存在限制 `ρ` 使全部宽项被杀死（一阶矩 + 乘法原理） | 未跑 | 机检引理 | 可背书 |
 
 ### PvsNP/RestrictionExpectation.lean
 
-| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
-|---|---|---|---|---|
-| `term_survive_prob` | `RestrictionExpectation.lean:84` | 单个项在随机限制下严格存活的概率恰为 `(1-p)^宽度`（对一切 `p : ℚ` 的精确等式） | 未跑 | 机检引理 |
-| `wide_expected_decrease` | `RestrictionExpectation.lean:155` | 宽项数目的期望等于 `Σ_{宽项} (1-p)^宽度`（线性性） | 未跑 | 机检引理 |
+本节状态：`可背书`（`term_survive_prob` 的概率读法仅限 p∈[0,1]，见 `vacuity_audit` P2-2）。
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 | 状态 |
+|---|---|---|---|---|---|
+| `term_survive_prob` | `RestrictionExpectation.lean:84` | 单个项在随机限制下严格存活的概率恰为 `(1-p)^宽度`（对一切 `p : ℚ` 的精确等式） | 未跑 | 机检引理 | 可背书 |
+| `wide_expected_decrease` | `RestrictionExpectation.lean:155` | 宽项数目的期望等于 `Σ_{宽项} (1-p)^宽度`（线性性） | 未跑 | 机检引理 | 可背书 |
 
 ### PvsNP/FssAssembly.lean
 
-| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
-|---|---|---|---|---|
-| `kill_all_wide_of_small` | `FssAssembly.lean:69` | 把 `kill_wide_exists` 的假设改写成显式可算形状 `宽项数 × (1-p)^t < 1` | 未跑 | 机检引理 |
-| `fss_step` | `FssAssembly.lean:101` | 一步限制后：没有宽项，且变量数不增 | 未跑 | 机检引理 |
-| `iterated_kill` | `FssAssembly.lean:227` | 再限制只会更钉死，已经杀光的宽项永远杀光（归纳） | 未跑 | 机检引理 |
-| `fss_step_instance` | `FssAssembly.lean:148` | 数值实例：`n = 8`、4 条宽 4 项、`t = 3`、`p = 1/2`，界 `4·(1/2)^3 = 1/2 < 1`，存在限制杀光这 4 条宽项且变量数 `≤ 8` | 未跑 | 机检引理 |
+本节状态：混合。`kill_all_wide_of_small`、`kill_persists`、`fss_step_instance` 可背书；`fss_step` 过度声明；`restricted_vars_le` 恒真；`iterated_kill` 过度声明。
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 | 状态 |
+|---|---|---|---|---|---|
+| `kill_all_wide_of_small` | `FssAssembly.lean:69` | 把 `kill_wide_exists` 的假设改写成显式可算形状 `宽项数 × (1-p)^t < 1` | 未跑 | 机检引理 | 可背书 |
+| `fss_step` | `FssAssembly.lean:101` | 一步限制后：没有宽项，且变量数不增 | 未跑 | 机检引理 | 过度声明 |
+| `iterated_kill` | `FssAssembly.lean:227` | 再限制只会更钉死，已经杀光的宽项永远杀光（归纳） | 未跑 | 机检引理 | 过度声明 |
+| `fss_step_instance` | `FssAssembly.lean:148` | 数值实例：`n = 8`、4 条宽 4 项、`t = 3`、`p = 1/2`，界 `4·(1/2)^3 = 1/2 < 1`，存在限制杀光这 4 条宽项且变量数 `≤ 8` | 未跑 | 机检引理 | 可背书 |
+| `restricted_vars_le`（同文件） | — | `freeVars ρ ≤ k` 对任意 ρ 成立（`card(filter) ≤ card(univ)`） | 未跑 | 恒真废话 | 恒真 |
+
+- `fss_step` 为什么是过度声明：`strictAliveB` 只覆盖「变量全未被赋值」的项，`wideCount=0` 只给残余宽度 ≤ w−1，推不出 ≤ t；文件头的「宽度压到阈值以下」超出已证（`vacuity_audit` P0-1、P0-3）。
+- `iterated_kill` 为什么是过度声明：阈值 t 全程不动，没有记录残余宽度下降，不是 FSS 的逐轮降阈值迭代（P0-2）。
 
 - 数值实例的实际期望是 `4·(1/2)^4 = 1/4`，比界 `1/2` 小一半；界 `< 1` 才是 `fss_step` 可用的关键，`1/4` 只是实际值。
 
 ### PvsNP/CircuitDnfBridge.lean
 
-| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
-|---|---|---|---|---|
-| `toDNF_correct` | `CircuitDnfBridge.lean:199` | 电路转 DNF 保语义：`dnfEval x d = C.eval x`（叶子门 + 门集不含 MOD 时） | 未跑 | 机检引理 |
-| `circuit_parity_implies_wide` | `CircuitDnfBridge.lean:270` | 把「奇偶性没有窄项」接到电路侧：若 DNF 表示奇偶性，则宽项存在 | 未跑 | 机检引理 |
+本节状态：`可背书`（`vacuity_audit` 评「六份里最干净」）。
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 | 状态 |
+|---|---|---|---|---|---|
+| `toDNF_correct` | `CircuitDnfBridge.lean:199` | 电路转 DNF 保语义：`dnfEval x d = C.eval x`（叶子门 + 门集不含 MOD 时） | 未跑 | 机检引理 | 可背书 |
+| `circuit_parity_implies_wide` | `CircuitDnfBridge.lean:270` | 把「奇偶性没有窄项」接到电路侧：若 DNF 表示奇偶性，则宽项存在 | 未跑 | 机检引理 | 可背书 |
 
 - 该模块在远程 9050 上整模块编译通过（主控回报全绿），本机未再编译（本机禁 `lake`/`lean`）。
 
 ### PvsNP/SwitchingPerTerm.lean
 
-| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
-|---|---|---|---|---|
-| `badWeight_le_perTermSum` | `SwitchingPerTerm.lean:49` | 坏权重 `≤ Σ_{坏项} (1-p/2)^{w_i}`（逐项求和形状） | 未跑 | 机检引理 |
-| `ptD_perTerm_sum` | `SwitchingPerTerm.lean:134` | 实例 `n=4`、24 条宽 2 项、`t=1`、`p=1/4`：`Σ (1-p/2)^{w_i} = 24·(7/8)^2 = 147/8` | 未跑 | 机检引理 |
-| `ptD_badWeight_le_perTerm` | `SwitchingPerTerm.lean:148` | 同一实例：坏权重 `≤ 147/8` | 未跑 | 机检引理 |
-| `perTerm_lt_unionBound` | `SwitchingPerTerm.lean:192` | `147/8 < 88/3`：逐项界比全局并集界紧 | 未跑 | 机检引理 |
-| `gap_reduction` | `SwitchingPerTerm.lean:195` | 收紧量 `88/3 - 147/8 = 263/24` | 未跑 | 机检引理 |
+本节状态：三条包装定理 `过度声明`（同一不等式的三种记法，实例值均 > 1，不能作为成果）；`perTerm_gt_one` 是负面标定，可背书。
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 | 状态 |
+|---|---|---|---|---|---|
+| `badWeight_le_perTermSum` | `SwitchingPerTerm.lean:49` | 坏权重 `≤ Σ_{坏项} (1-p/2)^{w_i}`（逐项求和形状） | 未跑 | 机检引理 | 过度声明 |
+| `ptD_perTerm_sum` | `SwitchingPerTerm.lean:134` | 实例 `n=4`、24 条宽 2 项、`t=1`、`p=1/4`：`Σ (1-p/2)^{w_i} = 24·(7/8)^2 = 147/8` | 未跑 | 机检引理 | 可背书 |
+| `ptD_badWeight_le_perTerm` | `SwitchingPerTerm.lean:148` | 同一实例：坏权重 `≤ 147/8` | 未跑 | 机检引理 | 过度声明 |
+| `perTerm_lt_unionBound` | `SwitchingPerTerm.lean:192` | `147/8 < 88/3`：逐项界比全局并集界紧 | 未跑 | 机检引理 | 可背书 |
+| `gap_reduction` | `SwitchingPerTerm.lean:195` | 收紧量 `88/3 - 147/8 = 263/24` | 未跑 | 机检引理 | 可背书 |
+
+- 降级理由：`badWeight_le_perTermSum` 等是 `badWeight_le_sum` ∘ `survWeight_eq_pow` 的换名，`147/8`、`21` 都 > 1，推不出存在性（`vacuity_audit` P1-3）。`perTerm_gt_one` 已自认真空，保留作负面标定。
 
 - 结论不是「switching 证完了」：`147/8 > 1`，逐项界仍是真空。真正缺口是对「残余宽度分布」做条件化 + Chernoff，库里还没有。
 
@@ -651,3 +676,58 @@
 | `L_3(Q_7) = 48` | `tools/n7_audit.py`（PHASE E） | 同引擎在 `Q_7` 给 48，这是 3-limited packing 方法在 n=8 的方法界，`> 47`，所以这条归约**改不动** `cap3(8) ≤ 47` | 外部证据（完整枚举 / ILP） |
 
 - 复跑：主控本机独立跑一次，`pairs=175744896`、`hits=0`、`complete=True`，与仓库内结果一致。
+
+## 附二：2026-12-05 审计落库（状态字段 + 空真/恒真/过度声明标记）
+
+本节把 `vacuity_audit.md`（b1d61e1）与 `novelty_check.md`（5a4e191）的结论落到台账。**不删任何条目**，只加状态。未单列的文件按「文件级状态」继承；单列的是审计点名的那几条。
+
+### PvsNP/Depth2ParityEndToEnd.lean（审计新补）
+
+| 定理名 | 依据 | 状态 |
+|---|---|---|
+| `oddSet_card` | n=1→1=2^0；n=2→2=2^1，实质计数 | 可背书 |
+| `even_card_eq_odd_card` | n=2 实例；翻转双射 | 可背书 |
+| `term_mentions_all` | n=2，`xorDNF`，T={0,1}=全坐标 | 可背书 |
+| `term_pins_all` | n=2，唯一接受点；实质引理 | 可背书 |
+| `parity_dnf_terms_lower_bound` | n=2 取等；只证 2^(n-1)，弱于经典 n·2^(n-1)（`novelty_check` §1） | 可背书（弱版） |
+| `depth2_parity_needs_wide_term` | n≥2 造不出实例；`hWF/hdepth/hfan` 证明里未用（`vacuity_audit` P1-1） | 空真 |
+| `parity_terms_exponential` | n=2 实例；内容全在无深度版 | 可背书 |
+| `depth2_parity_exponential` | 仅 n=1 平凡实例，3 个假设未用 | 空真 |
+| `no_small_depth2_circuit` | ② 的逆否，零新增（P1-2） | 可背书（无新增） |
+| `xor_terms_bound` / `xor_bound_tight` | 具体证人：7 门、2 项 | 可背书 |
+
+统计：10 条中 `可背书` 8、`空真` 2。**没有删除任何条目。**
+
+### 文件级状态（未单列的旧表按此继承）
+
+| 文件 | 状态 | 依据 |
+|---|---|---|
+| `RestrictionBase.lean` | 可背书 | `vacuity_audit` §6 未点名问题；语义与概率恒等式均有具体实例 |
+| `SwitchingStatement.lean` | 可背书（仅陈述） | 4 条 `def ... : Prop`，无定理可判；不得写成「已证 switching lemma」 |
+| `TreeToDnfCnf.lean` | 可背书 | 结构归纳，无空真风险 |
+| `CanonicalTreeBase.lean` / `CanonicalTree.lean` | 可背书 | 语义保持 + 终止性，均有具体 DNF 实例 |
+| `SurvivalUnionBound.lean` | 可背书 | 并集界本体，实例 p=1/4 可核 |
+| `RestrictionComp.lean` | 可背书 | 复合语义，有相容/不相容两侧实例 |
+| `BarrierEscape.lean` | 可背书（弱） | `large_or_sparse` 是纯排中，零信息；其余为屏障定义 |
+| `BruteForceNonConstructive.lean` | 可背书（弱） | `brute_not_exp` 只针对枚举判定器，不是下界定理 |
+| `Width3Capacity5Eq.lean` / `Width3Capacity6.lean` / `Width3Capacity7Face.lean` / `Width3Capacity7Witness.lean` / `Width3Capacity8Face.lean` / `Width3Capacity8Witness.lean` / `Width3Capacity8Face47.lean` / `Width3Capacity8Face47Card.lean` / `Width3Capacity9Face.lean` / `Width3Capacity9Witness.lean` / `Width3Capacity10Face.lean` / `Width3Capacity10Witness.lean` / `Width3Capacity11Face.lean` / `Width3Capacity11Witness.lean` | 可背书（仅作机检事实） | 数值本身机检；但 n=9/10/11 上界被文献 80/149/273 支配，不得作为新上界宣称（`novelty_check` §6） |
+| `Width3Capacity12Face.lean` / `Width3Capacity13Face.lean` | 过度声明（若作为新界） | n=12 与文献 512 平；n=13 的 944 弱于文献 896 |
+| `Width3Capacity12Witness.lean` | 可背书（仅机检） | 下界 198 是构造 + `decide`，不 claim 数值首创 |
+| `PigeonholeHalf.lean` | 可背书 | 一般 n 劈半恒等式，含 n=5..8 数值复核 |
+| `FaceFormulaNumeric.lean` | 可背书（弱） | 只做数值比较与负结果（`strictness_claim_false`） |
+| `PigeonholeN.lean` | 可背书 | 与 Krotov–Potapov 式 (1) 同型，作为机检引理可用 |
+| `EvenCovered.lean` | 可背书 | 覆盖必要条件，有 n=4..7 与一般 n 版本 |
+| `SwitchingInstance.lean` | 混合 | `instance_ok`（:150）坏计数恒 0，是退化实例 → `空真`；`instance_ok_nonvacuous`（:164）已补非退化版 → `可背书`；`badCount_three_one_le`（:141）→ `可背书` |
+
+### 审计点名的三个「必须处理」在台账中的落点
+
+1. `fss_step`（`FssAssembly.lean:101`）：`过度声明`。头注「宽度压到阈值以下」必须改成「宽度至少降 1」，除非补上残余宽度记账引理与阈值递减版本（`vacuity_audit` P0-1）。
+2. `iterated_kill`（`FssAssembly.lean:227`）：`过度声明`。阈值 t 不动，不是迭代；保留条目但不得计入 FSS 进展（P0-2）。
+3. `restricted_vars_le`（`FssAssembly.lean`）：`恒真`。`freeVars ρ ≤ k` 对任意 ρ 成立，零信息（P0-3）。
+
+### 新颖性对台账的约束
+
+- `parity_dnf_terms_lower_bound` 只能写 `2^(n-1)`，且必须注明弱于经典 `n·2^(n-1)`（`novelty_check` §1）。
+- `cap3(7)=24` 不是 Lean 定理；Lean 内只到 `[24,26]`。24 不在 Krotov–Potapov 的表里，但是可枚举常数，价值在证据强度不在数学新颖性（§4）。
+- n=9/10/11/13 的上界全部被文献支配，只能当机检记录（§6）。
+- 全库没有「证明了 P≠NP」的条目，也不许新增这样的写法。
