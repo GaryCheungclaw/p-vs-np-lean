@@ -1,9 +1,9 @@
 /-
   PvsNP/CircuitDnfBridge.lean — AR1: 电路 ↔ DNF 的具体桥
   `ACC0Syntax` 的 `Circuit`（输入 `List Bool`）与 `Dnf` 的 `Term`/`DNF`（输入
-  `ℕ → Bool`）之间的**可执行翻译**：`andDNF` 做分配律展开、`++` 做拼接；`toDNF`
-  逐节点翻译（每节点维护「值」与「非值」两份 DNF，即 De Morgan，故 NOT 不必只
-  打叶子），门集含 MOD 时返回 none；`toDNF_correct` 给出 `dnfEval x d =
+  `ℕ → Bool`）之间的可执行翻译：`andDNF` 做分配律展开、`++` 做拼接；`toDNF` 逐
+  节点翻译（每节点维护「值」与「非值」两份 DNF，即 De Morgan，故 NOT 不必只打
+  叶子），门集含 MOD 时返回 none；`toDNF_correct` 给出 `dnfEval x d =
   circuitEval C x`（无额外前提：越界引用两侧都取 false，故不需要 WellFormed）；
   `circuit_parity_implies_wide` 把「奇偶性没有窄项」接到电路侧；`xorCircuit` 是
   机器算出的非平凡实例（宽度 ≥ 2）。零 sorry/admit/新 axiom，不用 native_decide。
@@ -17,17 +17,15 @@ open PvsNP.Dnf
 open PvsNP.ACC0Syntax
 
 /-! ## §1 Bool / List 小工具 -/
-theorem bool_and_or (a b c : Bool) : ((a && b) || (a && c)) = (a && (b || c)) :=
-  by cases a <;> cases b <;> cases c <;> rfl
-theorem bool_or_and (a b c : Bool) : ((a && c) || (b && c)) = ((a || b) && c) :=
-  by cases a <;> cases b <;> cases c <;> rfl
-theorem bool_not_and (a b : Bool) : (!(a && b)) = ((!a) || (!b)) :=
-  by cases a <;> cases b <;> rfl
-theorem bool_not_or (a b : Bool) : (!(a || b)) = ((!a) && (!b)) :=
-  by cases a <;> cases b <;> rfl
+theorem bool_and_or (a b c : Bool) : ((a && b) || (a && c)) = (a && (b || c)) := by
+  cases a <;> cases b <;> cases c <;> rfl
+theorem bool_or_and (a b c : Bool) : ((a && c) || (b && c)) = ((a || b) && c) := by
+  cases a <;> cases b <;> cases c <;> rfl
+theorem bool_not_and (a b : Bool) : (!(a && b)) = ((!a) || (!b)) := by cases a <;> cases b <;> rfl
+theorem bool_not_or (a b : Bool) : (!(a || b)) = ((!a) && (!b)) := by cases a <;> cases b <;> rfl
 theorem bool_not_not (b : Bool) : (!(!b)) = b := by cases b <;> rfl
 
-/-- 显式异或（避免 `!=` 与 `=` 同优先级带来的解析歧义）。 -/
+/-- 显式异或（避开 `!=` 与 `=` 同优先级带来的解析歧义）。 -/
 def bxor (a b : Bool) : Bool := a != b
 
 theorem bxor_false (b : Bool) : bxor false b = b := by cases b <;> rfl
@@ -80,15 +78,17 @@ def gateEval (x : ℕ → Bool) (vs : List Bool) : Gate → Bool
   | Gate.mod k args =>
       decide ((args.map (fun i => if vs.getD i false then 1 else 0)).foldr (· + ·) 0 % k = 0)
 
-theorem gateEval_compat (xs vs : List Bool) (g : Gate) :
-    gateEval (fun i => xs.getD i false) vs g = g.eval xs vs := by cases g <;> rfl
-
 def stepN (x : ℕ → Bool) (vs : List Bool) (n : Node) : List Bool :=
   vs ++ [gateEval x vs n.gate]
 
 def valsN (C : Circuit) (x : ℕ → Bool) : List Bool := C.nodes.foldl (stepN x) []
 
 def circuitEval (C : Circuit) (x : ℕ → Bool) : Bool := (valsN C x).getD (C.size - 1) false
+
+theorem stepN_compat (xs : List Bool) (init : List Bool) (n : Node) :
+    stepN (fun i => xs.getD i false) init n = Circuit.step xs init n := by
+  simp only [stepN, Circuit.step]
+  cases h : n.gate <;> rfl
 
 /-- **口径桥**：新求值函数在 `x.getD · false` 上等于仓库原 `Circuit.eval`。 -/
 theorem circuitEval_compat (C : Circuit) (xs : List Bool) :
@@ -98,12 +98,7 @@ theorem circuitEval_compat (C : Circuit) (xs : List Bool) :
     intro ns
     induction ns with
     | nil => intro init; rfl
-    | cons n ns ih =>
-      intro init
-      have hs : stepN (fun i => xs.getD i false) init n = Circuit.step xs init n := by
-        simp [stepN, Circuit.step, gateEval_compat]
-      rw [List.foldl_cons, List.foldl_cons, hs]
-      exact ih _
+    | cons n ns ih => intro init; rw [List.foldl_cons, List.foldl_cons, stepN_compat]; exact ih _
   rw [circuitEval, valsN, h, Circuit.eval, vals_length]
 
 /-! ## §4 翻译：每节点维护「值」与「非值」两份 DNF
@@ -148,13 +143,13 @@ theorem convGateT_spec {x : ℕ → Bool} {ds es : List DNF} {vs : List Bool}
   | and a b =>
       refine ⟨?_, ?_⟩
       · show dnfEval x (andDNF (ds.getD a []) (ds.getD b [])) = (vs.getD a false && vs.getD b false)
-        rw [dnfEval_andDNF, hp a, hp b]; rfl
+        rw [dnfEval_andDNF, hp a, hp b]
       · show dnfEval x (es.getD a [[]] ++ es.getD b [[]]) = (!(vs.getD a false && vs.getD b false))
         rw [dnfEval_append, hn a, hn b]; exact (bool_not_and _ _).symm
   | or a b =>
       refine ⟨?_, ?_⟩
       · show dnfEval x (ds.getD a [] ++ ds.getD b []) = (vs.getD a false || vs.getD b false)
-        rw [dnfEval_append, hp a, hp b]; rfl
+        rw [dnfEval_append, hp a, hp b]
       · show dnfEval x (andDNF (es.getD a [[]]) (es.getD b [[]])) = (!(vs.getD a false || vs.getD b false))
         rw [dnfEval_andDNF, hn a, hn b]; exact (bool_not_or _ _).symm
   | not a =>
@@ -175,8 +170,8 @@ theorem ConvSpec_snoc {x : ℕ → Bool} {ds es : List DNF} {vs : List Bool}
     ConvSpec x (ds ++ [p]) (es ++ [r]) (vs ++ [w]) := by
   obtain ⟨h1, h2⟩ := h
   refine ⟨?_, ?_⟩
-  · rw [List.map_append, h1, List.map_cons, List.map_nil, hp]
-  · rw [List.map_append, h2, List.map_cons, List.map_nil, List.map_cons, List.map_nil, hr]
+  · simp only [List.map_append, List.map_cons, List.map_nil, h1, hp]
+  · simp only [List.map_append, List.map_cons, List.map_nil, h2, hr]
 
 theorem convNodes_spec (x : ℕ → Bool) :
     ∀ (ns : List Node) (ds es : List DNF) (vs : List Bool),
@@ -199,9 +194,8 @@ theorem convNodes_spec (x : ℕ → Bool) :
 
 /-- **主翻译**：门集不含 MOD 时给出 DNF，否则 none。 -/
 def toDNF (C : Circuit) : Option DNF :=
-  match C.nodes.all (fun n => gateOK n.gate) with
-  | true => some ((convNodes [] [] C.nodes).1.getD (C.size - 1) [])
-  | false => none
+  if C.nodes.all (fun n => gateOK n.gate) = true then
+    some ((convNodes [] [] C.nodes).1.getD (C.size - 1) []) else none
 
 theorem toDNF_correct {C : Circuit} {d : DNF} (h : toDNF C = some d) (x : ℕ → Bool) :
     dnfEval x d = circuitEval C x := by
@@ -221,7 +215,8 @@ def xorAll : List Bool → Bool
   | [] => false
   | b :: bs => bxor b (xorAll bs)
 
-theorem xorAll_cons (b : Bool) (bs : List Bool) : xorAll (b :: bs) = bxor b (xorAll bs) := rfl
+theorem xorAll_map_cons (f : ℕ → Bool) (a : ℕ) (as : List ℕ) :
+    xorAll (List.map f (a :: as)) = bxor (f a) (xorAll (List.map f as)) := rfl
 
 def flipAt (x : ℕ → Bool) (j : ℕ) : ℕ → Bool := fun i => if i = j then !x i else x i
 
@@ -248,15 +243,12 @@ theorem xorAll_flip {l : List ℕ} (hnd : l.Nodup) (x : ℕ → Bool) {j : ℕ} 
       obtain ⟨ha, hnd'⟩ := hnd
       by_cases haj : a = j
       · subst haj
-        rw [List.map_cons, map_flip_eq x (by simpa using ha), if_pos rfl,
-            xorAll_cons, xorAll_cons]
-        exact bxor_not_l (!x a) (xorAll (as.map x))
+        simp only [xorAll_map_cons, if_pos rfl, map_flip_eq x (by simpa using ha), bxor_not_l]
       · have hj' : j ∈ as := by
           rcases List.mem_cons.1 hj with h | h
           · exact absurd h.symm haj
           · exact h
-        rw [List.map_cons, xorAll_cons, xorAll_cons, if_neg haj, ih hnd' hj']
-        exact bxor_not_r (x a) (xorAll (as.map x))
+        simp only [xorAll_map_cons, if_neg haj, ih hnd' hj', bxor_not_r]
 
 theorem parityN_flip {n j : ℕ} (hj : j < n) (x : ℕ → Bool) :
     parityN n (flipAt x j) = !parityN n x := by
