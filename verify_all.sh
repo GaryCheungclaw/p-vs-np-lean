@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：60 条（p6 10 + p7 7 + p8 6 + p9 5 + §5b.2 支撑 3 + n=5 容量/MOD₃ 4 + 深度-次数 1 + n=6 容量 2 + n=7 容量 3 + EvenCovered 1 + PigeonholeN 1 + AC⁰ 地基 5 + AC⁰∘THR 负结果 2 + n=8 容量 2 + n=9/10/11 容量 6 + LADDER 2）
+# 清单：61 条（p6 10 + p7 7 + p8 6 + p9 5 + §5b.2 支撑 3 + n=5 容量/MOD₃ 4 + 深度-次数 1 + n=6 容量 2 + n=7 容量 3 + EvenCovered 1 + PigeonholeN 1 + AC⁰ 地基 6 + AC⁰∘THR 负结果 2 + n=8 容量 2 + n=9/10/11 容量 6 + LADDER 2）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -103,6 +103,8 @@ FILES=(
   ACC0NoParity
   # ACC0ModBinary：S2-lite 接口（ModBinary 谓词 + polyOfGateB + 门级次数 ≤ 2D；偶校验 1-(x+y-2xy)）。
   ACC0ModBinary
+  # ACC0ModBinaryCircuit：S2-full 电路级（polyValsB + degree_le_of_depth_binMod + 偶校验装配）。
+  ACC0ModBinaryCircuit
   THRDegreeFail
   # n=8 宽 3 容量两端（2 个；2026-12-05 n=8 两端机检，清单 48→50）
   # Face 依赖 PigeonholeN（上面的清单里已先跑过），Witness 只依赖 Mathlib
