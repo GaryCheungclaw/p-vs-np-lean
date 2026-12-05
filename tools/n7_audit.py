@@ -89,6 +89,7 @@ import itertools
 import numpy as np
 
 T0 = time.time()
+OUT_DIR = os.environ.get("PNP_REPRO_DIR") or "/tmp/pnp3"
 RESULT = {"script": "tools/n7_audit.py", "date": "2026-12-05", "claims": {}}
 H = np.uint64(0x8888888888888888)   # guard bit of every 4-bit field
 LOW = np.uint64(0x7777777777777777)
@@ -412,8 +413,9 @@ def main():
         "upper_bound_complete": (None if hits is None else not hits),
         "lower_bound_witness": 24,
     }
-    os.makedirs("/tmp/pnp3", exist_ok=True)
-    path = "/tmp/pnp3/n7_result_quick.json" if quick else "/tmp/pnp3/n7_result.json"
+    os.makedirs(OUT_DIR, exist_ok=True)
+    path = os.path.join(OUT_DIR, "n7_result_quick.json") if quick \
+        else os.path.join(OUT_DIR, "n7_result.json")
     with open(path, "w") as fh:
         json.dump(RESULT, fh, indent=1, ensure_ascii=False)
     section("SUMMARY")

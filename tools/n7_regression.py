@@ -69,6 +69,7 @@ import time
 import numpy as np
 
 T0 = time.time()
+OUT_DIR = os.environ.get("PNP_REPRO_DIR") or "/tmp/pnp3"
 H = np.uint64(0x8888888888888888)
 LOW = np.uint64(0x7777777777777777)
 OUT = {"script": "tools/n7_regression.py", "date": "2026-12-05", "cases": []}
@@ -446,8 +447,8 @@ def main():
     }
     OUT["runtime_sec"] = round(time.time() - T0, 1)
     OUT["maxrss_mb"] = maxrss_mb()
-    os.makedirs("/tmp/pnp3", exist_ok=True)
-    path = "/tmp/pnp3/n7_regression.json"
+    os.makedirs(OUT_DIR, exist_ok=True)
+    path = os.path.join(OUT_DIR, "n7_regression.json")
     with open(path, "w") as fh:
         json.dump(OUT, fh, indent=1, ensure_ascii=False)
     section("SUMMARY")

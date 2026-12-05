@@ -50,6 +50,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
+# Default: write next to the paper (tracked files).  Set PNP_REPRO_DIR to redirect
+# every generated artifact elsewhere (e.g. /tmp) so a verification rerun never
+# touches tracked files.  See paper/REPRODUCE.md.
+OUT_DIR = os.environ.get("PNP_REPRO_DIR") or os.path.join(REPO, "paper")
+
 import n7_audit as A  # noqa: E402  (shipped engine: Q6 and run_case)
 
 T0 = time.time()
@@ -258,12 +263,12 @@ def main():
           and totals["exact"] == EXPECTED["exact"]
           and totals["hits"] == EXPECTED["hits"])
 
-    os.makedirs(os.path.join(REPO, "paper"), exist_ok=True)
-    json_path = os.path.join(REPO, "paper", "n7_certificate.json")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    json_path = os.path.join(OUT_DIR, "n7_certificate.json")
     with open(json_path, "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
 
-    md_path = os.path.join(REPO, "paper", "n7_certificate.md")
+    md_path = os.path.join(OUT_DIR, "n7_certificate.md")
     with open(md_path, "w", encoding="utf-8") as fh:
         fh.write(render_md(out))
 
