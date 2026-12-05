@@ -193,7 +193,6 @@ theorem convNodes_spec (x : ℕ → Bool) :
       exact ih (ds ++ [(convGateT ds es n.gate).1]) (es ++ [(convGateT ds es n.gate).2])
                (vs ++ [gateEval x vs n.gate]) hrest (ConvSpec_snoc hs hg.1 hg.2)
 
-/-- **主翻译**：门集不含 MOD 时给出 DNF，否则 none。 -/
 def toDNF (C : Circuit) : Option DNF :=
   if C.nodes.all (fun n => gateOK n.gate) = true then
     some ((convNodes [] [] C.nodes).1.getD (C.size - 1) []) else none
@@ -216,8 +215,7 @@ def xorAll : List Bool → Bool
   | [] => false
   | b :: bs => bxor b (xorAll bs)
 
-theorem xorAll_map_cons (f : ℕ → Bool) (a : ℕ) (as : List ℕ) :
-    xorAll (List.map f (a :: as)) = bxor (f a) (xorAll (List.map f as)) := rfl
+theorem xorAll_cons (b : Bool) (bs : List Bool) : xorAll (b :: bs) = bxor b (xorAll bs) := rfl
 
 def flipAt (x : ℕ → Bool) (j : ℕ) : ℕ → Bool := fun i => if i = j then !x i else x i
 
@@ -244,12 +242,12 @@ theorem xorAll_flip {l : List ℕ} (hnd : l.Nodup) (x : ℕ → Bool) {j : ℕ} 
       obtain ⟨ha, hnd'⟩ := hnd
       by_cases haj : a = j
       · subst haj
-        simp [xorAll_map_cons, map_flip_eq x (by simpa using ha), bxor_not_l]
+        simp [xorAll_cons, List.map_cons, map_flip_eq x (by simpa using ha), bxor_not_l]
       · have hj' : j ∈ as := by
           rcases List.mem_cons.1 hj with h | h
           · exact absurd h.symm haj
           · exact h
-        simp [xorAll_map_cons, ih hnd' hj', bxor_not_r, haj]
+        simp [xorAll_cons, List.map_cons, ih hnd' hj', bxor_not_r, haj]
 
 theorem parityN_flip {n j : ℕ} (hj : j < n) (x : ℕ → Bool) :
     parityN n (flipAt x j) = !parityN n x := by
@@ -269,7 +267,7 @@ theorem exists_var_not_mem {t : Term} {n : ℕ} (h : t.length < n) :
   rw [Finset.card_range] at h1
   omega
 
-/-- **§6 主定理**：`toDNF C = some d` 且 d 计算 PARITY n（n ≥ 1）⇒ d 有宽 ≥ n 的项。 -/
+/-- §6 主定理：`toDNF C = some d` 且 d 计算 PARITY n（n ≥ 1）⇒ 有宽 ≥ n 的项。 -/
 theorem circuit_parity_implies_wide {C : Circuit} {d : DNF} {n : ℕ}
     (hd : toDNF C = some d) (hn : 0 < n)
     (hpar : ∀ x : ℕ → Bool, circuitEval C x = parityN n x) :
@@ -307,7 +305,6 @@ def xorCircuit : Circuit where
 
 def xorDNF : DNF := [[Lit.pos 0, Lit.neg 1], [Lit.neg 0, Lit.pos 1]]
 
-/-- 翻译是**算出来**的（不是假设）：`decide` 直接验证。 -/
 theorem toDNF_xorCircuit : toDNF xorCircuit = some xorDNF := by decide
 
 theorem xorDNF_parity (x : ℕ → Bool) : dnfEval x xorDNF = parityN 2 x := by
@@ -316,7 +313,6 @@ theorem xorDNF_parity (x : ℕ → Bool) : dnfEval x xorDNF = parityN 2 x := by
   cases h0 : x 0 <;> cases h1 : x 1 <;>
     simp [xorDNF, dnfEval, termEval, litEval, xorAll, bxor, h0, h1]
 
-/-- 实例：真的从 §6 得到「有宽度 ≥ 2 的项」。 -/
 theorem xor_width_instance : ∃ t ∈ xorDNF, 2 ≤ t.length :=
   circuit_parity_implies_wide (C := xorCircuit) (d := xorDNF) (n := 2)
     toDNF_xorCircuit (by norm_num)
