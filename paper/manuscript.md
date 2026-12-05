@@ -33,7 +33,7 @@ A depth-two circuit over unbounded-fanin conjunctions and disjunctions is a DNF 
 
 This paper works on the dual side. A clause of width at most 3 forbids a subcube of codimension at most 3; a set `A` of odd-weight points is definable by a width-3 CNF exactly when every point outside `A` lies in such a subcube that misses `A`. The object is the largest cardinality `cap3(n)` of a definable `A`, and the question is its value for small `n`. Both the parity term count and `cap3(n)` are finite and exact: for each `n` there is a number, for several `n` it is known, and each value is supported by a finite witness a reader can check point by point.
 
-Our contribution is formalization, not new mathematics. Every cited statement is a Lean 4 theorem with no `sorry`, and the axiom audit is recorded in the appendix. The scope sentence, quoted without change from `paper/CLAIMS.md` §0, is:
+Our contribution is formalization, not new mathematics. Every cited statement is a Lean 4 theorem with no `sorry`; the consolidated axiom audit is `paper/axiom_audit.md` (in preparation; see Appendix A for what it must cover), and the existing existence/citation index is `paper/citation_audit.md`. The scope sentence, quoted without change from `paper/CLAIMS.md` §0, is:
 
 > "We machine-check finite, exact depth-2 counting statements and their witnesses in Lean 4; the combinatorial bounds themselves are classical or dominated by known coding-theory bounds (Krotov–Potapov 2021), so the contribution is the formalization, not the mathematics."
 
@@ -109,7 +109,7 @@ The structural fact is `term_mentions_all` (`:130`): if a term accepts a point o
 
 ### 3.3 Main results
 
-`parity_dnf_terms_lower_bound` (`PvsNP/Depth2ParityEndToEnd.lean:206`) states: for `n > 0`, if a DNF `d` agrees pointwise with parity on all `2^n` inputs, then `2^(n-1) ≤ d.length`. The proof is a counting argument, not an induction on `n`: the map sending an odd point to a term that accepts it is defined by choice, `term_pins_all` makes it injective on the odd set, and `oddSet_card` supplies the cardinality `2^(n-1)`. The inequality is between the number of odd points and the number of terms; no statement is made about literal counts here.
+`parity_dnf_terms_lower_bound` (`PvsNP/Depth2ParityEndToEnd.lean:206`) states: for `n > 0`, if a DNF `d` agrees pointwise with parity on all `2^n` inputs, then `2^(n-1) ≤ d.length`. The proof is a counting argument, not an induction on `n`: the map sending an odd point to a term that accepts it is defined by choice, `term_pins_all` makes it injective on the odd set, and `oddSet_card` supplies the cardinality `2^(n-1)`. The inequality is between the number of odd points and the number of terms; no statement is made about literal counts here. *Audit note.* This theorem is not indexed in `paper/citation_audit.md`: that file indexes identifiers drawn from `LEDGER.md`, `WIDTH_ASSESSMENT.md`, `CAPACITY_SECTION.md`, `LADDER.md` and `ARTIFACT.md`, not from this manuscript, and its 19-row axiom table has no entry for the parity chain. A consolidated `#print axioms` record covering every statement cited here is pending in `paper/axiom_audit.md`.
 
 `parity_terms_exponential` (`:241`) lifts the same count to the circuit side and, deliberately, carries no depth or fan-in hypothesis: from `toDNF C = some d` and `∀ x, circuitEval C x = parityN n x`, it concludes `2^(n-1) ≤ d.length`. The only bridge used is `toDNF_correct`; the depth-2 reading is supplied by the surrounding discussion, not by the theorem. Two further variants in the same file carry explicit `depth ≤ 2` and `fanin ≤ 2` hypotheses; they are recorded in the artifact but **we do not rely on them** in this paper, and no claim below depends on a depth-2 normal form.
 
@@ -207,7 +207,7 @@ The results above are bounded, and this section says how.
 
 **Asymmetric evidence above `n = 6`.** The values 6, 8 and 16 at `n = 4, 5, 6` have both endpoints machine-checked. At `n = 7` the lower bound 24 is a Lean theorem and the upper bound 24 is a complete enumeration outside Lean: 16 size classes, 175,744,896 candidate pairs, zero sets of size 25, a positive control at size 24, and SHA-256 digests. It is reproducible but not a kernel-checked proof, so `cap3(7) = 24` is not stated as a Lean theorem; Lean gives `[24, 26]`. At `n = 8` both endpoints are machine-checked but only as an interval `[36, 47]`, with no interior value excluded; at `n ≥ 9` only intervals are known. Its scale is a limit: re-running the 175-million-pair Python check needs more than a Lean toolchain.
 
-**What we exclude, and how.** We explicitly exclude three classes of statements from the results. One is vacuous: a conditional whose hypothesis has no non-degenerate instance, or is discarded in the proof, so it says nothing about the case it names. One is tautological: a conclusion true of every object, such as a cardinality inequality repeating `|filter| ≤ |universe|`. The third is overclaiming: a true theorem whose stated or implied scope exceeds what is proved, including presenting a method record as a bound of this paper or an enumerated constant as a machine-checked theorem. The ledger in `paper/WIDTH_ASSESSMENT.md` assigns one of five statuses per item, and only the two admissible statuses are cited in Sections 3 and 4: two items are vacuous, one tautological, eight overclaims, none a result here.
+**What we exclude, and how.** We explicitly exclude three classes of statements from the results. One is vacuous: a conditional whose hypothesis has no non-degenerate instance, or is discarded in the proof, so it says nothing about the case it names. One is tautological: a conclusion true of every object, such as a cardinality inequality repeating `|filter| ≤ |universe|`. The third is overclaiming: a true theorem whose stated or implied scope exceeds what is proved, including presenting a method record as a bound of this paper or an enumerated constant as a machine-checked theorem. The ledger in `paper/WIDTH_ASSESSMENT.md` assigns one of five statuses per item. Sections 3 and 4 cite only items carrying the two admissible statuses (可背书 and 条件式); the remaining ledger entries — two vacuous, one tautological, eight overclaims — are listed here precisely so that none of them is mistaken for a result of this paper.
 
 **External bounds left unformalized.** Three inputs are used but not proved. The numeric packing bound `P_3^2(n-1,1)` is an explicit hypothesis of `card_le_of_packing_bound`, so the interface is conditional. The literal count `n · 2^(n-1)` of Xu's Proposition 2.4 is not formalized; only the term count is. The switching lemma of Håstad (1986) is not formalized, and the restriction layer stops at one union-bound step with the two survival predicates of §2.3 unbridged. Beyond these there is no coding argument, no depth bound, no AC⁰ lower bound, and no separation statement; the paper does not address the P versus NP question.
 
@@ -217,10 +217,22 @@ The results above are bounded, and this section says how.
 
 ## Appendix A Reproducibility
 
-Every numerical claim in Sections 4, 5 and 6 can be re-checked without Lean. The entry point is `reproduce.sh` at the repository root; the full description, including the three independent computations, the environment requirements and the expected digests, is `paper/REPRODUCE.md`.
+The numerical claims split into two classes by evidence type. Only the first can be re-checked without Lean; the second is Lean-side and needs the toolchain.
 
-- `./reproduce.sh` runs three checks and exits 0 only if all three pass: the enumeration engine regressed on `n = 4, 5, 6` (expected 6, 8, 16) plus the `n = 7` anchor `L_3(Q_6) = 24`; the certificate recomputation whose six SHA-256 digests must equal those committed in `paper/n7_certificate.json`; and the full solver-free enumeration for `|A| = 25` in `Q_6` (pairs 175,744,896, exact 644,160, hits 0).
-- The script never invokes `lake` or `lean` and never writes inside the repository; all output goes under `/tmp/pnp_repro`.
-- The Lean side is checked separately by `lake build` and by the CI workflow; the axiom audit is recorded in `paper/citation_audit.md` and the status ledger in `paper/WIDTH_ASSESSMENT.md`.
+**Class 1 — re-checkable without Lean (`reproduce.sh`).**
 
-Thus each number in this paper is traceable to one of three evidence types — a Lean theorem, a complete enumeration with a committed certificate, or an explicit hypothesis — and the Appendix names the command that re-checks the second type.
+- The enumeration-engine regression on `n = 4, 5, 6` (expected 6, 8, 16) and the `n = 7` anchor `L_3(Q_6) = 24` (`paper/REPRODUCE.md`; `tools/n7_regression.py`).
+- The certificate recomputation: six SHA-256 digests must equal those committed in `paper/n7_certificate.json`, covering the 120 admissible size vectors, the 16 retained vectors and the total pair count (`paper/n7_certificate.md`, §4.3 table).
+- The full solver-free enumeration for `|A| = 25` in `Q_6`: 175,744,896 candidate pairs, 644,160 pointwise checks, zero hits (`paper/n7_certificate.md`).
+
+The script never invokes `lake` or `lean` and never writes inside the repository; all output goes under `/tmp/pnp_repro` (`paper/REPRODUCE.md`).
+
+**Class 2 — requires Lean; no script recomputes these.**
+
+- The per-`n` upper bounds `47` at `n = 8` and `84 / 152 / 278 / 512 / 944` at `n = 9 … 13` are Lean theorems or Lean-checked intervals, not enumeration outputs (`paper/WIDTH_ASSESSMENT.md` §0; `cap8_le_47` at `PvsNP/Width3Capacity8Face47.lean:157`, the rest in `PvsNP/Width3Capacity{9,10,11,12,13}Face.lean`).
+- The exact values `6, 8, 16` at `n = 4, 5, 6` and the lower bounds used throughout §4 are Lean theorems (`paper/WIDTH_ASSESSMENT.md` §0, rows `n = 4 … 8`).
+- The parity chain of §3 (`parity_dnf_terms_lower_bound`, `term_mentions_all`, `term_pins_all`, `oddSet_card`) is Lean-only (`PvsNP/Depth2ParityEndToEnd.lean`).
+
+To verify the Lean side, the entry point is `paper/axiom_audit.md` (待生成): its required content is a `#print axioms` table over every statement this paper cites (not only the 19 rows of `paper/citation_audit.md`) plus the constant-level dependency-closure probe `PvsNP/DepProbe.lean`, run by `tools/dep_probe.sh`. The status ledger remains `paper/WIDTH_ASSESSMENT.md`; existence and location checks remain `paper/citation_audit.md`.
+
+Thus each number is traceable to one of three evidence types — a Lean theorem, a complete enumeration with a committed certificate, or an explicit hypothesis — and this Appendix states which type applies to which number and names the command only for the enumeration type.
