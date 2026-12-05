@@ -203,7 +203,82 @@ fail loudly rather than silently succeed.
 
 ---
 
-## 5. Related documents
+## 5. CI 自动校验（`numeric-reproduce` workflow）
+
+`.github/workflows/numeric.yml` 把上面三步数值检查挂成提交闸门：它**只跑 Python**，
+不装 Lean、不跑 `lake`（与 `lean-build` 互不干扰），实测一次完整跑 17 分钟。
+
+> ⚠️ 提交 `.github/workflows/` 下的文件需要推送用的 token 带 `workflow` scope；
+> 没有时 GitHub 会拒绝 push（`refusing to allow an OAuth App to create or update
+> workflow`）。修：`gh auth refresh -h github.com -s workflow`。
+
+| 项 | 值 |
+|---|---|
+| 文件 | `.github/workflows/numeric.yml` |
+| runner | `ubuntu-latest`（4 vCPU，x86_64） |
+| Python | 3.12（`actions/setup-python`），`pip install numpy scipy` |
+| 入口 | `PNP_PYTHON=python3 bash reproduce.sh`（脚本本身不改） |
+| 超时 | **40 分钟**（job 级 `timeout-minutes: 40`） |
+| 产物 | `reproduce-logs-<run_id>`：三步日志、`raw/*.json`、`summary.txt`，留 14 天 |
+
+**自动触发（push）**只在这些路径变了才跑，避免每次改论文都烧一遍机时：
+
+```text
+tools/**
+paper/n7_certificate.json   paper/n7_certificate.md
+reproduce.sh
+.github/workflows/numeric.yml
+PvsNP/Width3*
+```
+
+**手动触发**（任意分支都能跑；`quick=1` 跳过步骤 1 的 n=7 锚点，约 10 s，只做冒烟）：
+
+```bash
+gh workflow run numeric.yml --repo GaryCheungclaw/p-vs-np-lean
+gh workflow run numeric.yml --repo GaryCheungclaw/p-vs-np-lean -f quick=1   # 冒烟
+gh run list --workflow=numeric.yml --repo GaryCheungclaw/p-vs-np-lean --limit 3
+```
+
+### 实测（GitHub runner，三步全跑）
+
+一次在 GitHub 上（`ubuntu-24.04-arm`，Python 3.12.3 aarch64、numpy 2.5.5、scipy 1.18.1）
+的完整跑：步骤 1/2/3 分别 **381 s / 315 s / 316 s**，job 总时长 **17 min 20 s**，
+`ALL NUMERICAL CHECKS PASSED (steps 1-3)`，六条 sha256 全 `MATCH`。
+（该次用的是同一套 shell 序列 `PNP_PYTHON=python3 bash reproduce.sh`；`numeric.yml`
+落在 `ubuntu-latest`（x86_64），速度预计同量级，±50%。）
+链接：<https://github.com/GaryCheungclaw/p-vs-np-lean/actions/runs/47540340908>
+
+⇒ CI 机器比 M 系列笔记本慢约 2.2 倍（本机 ~7 min 45 s），40 分钟超时留了 2 倍余量。
+
+### 红了怎么在本地复现
+
+CI 失败 = 本机 `./reproduce.sh` 也会失败，差别只在速度和 `PNP_PYTHON`：
+
+```bash
+# 1) 先完全按 CI 的方式跑一遍（最快对齐）
+PNP_PYTHON=python3 ./reproduce.sh
+
+# 2) 只跑红的那一步，看完整日志
+PNP_REPRO_DIR=/tmp/pnp_repro/raw python3 tools/n7_regression.py   # 步骤 1，加 --quick 约 10 s
+PNP_REPRO_DIR=/tmp/pnp_repro/raw python3 tools/n7_certificate.py  # 步骤 2
+PNP_REPRO_DIR=/tmp/pnp_repro/raw python3 tools/n7_audit.py        # 步骤 3
+
+# 3) 和 CI 的日志逐行对：从 run 页面下载 artifact reproduce-logs-<run_id>
+gh run download <run_id> --repo GaryCheungclaw/p-vs-np-lean -n reproduce-logs-<run_id>
+```
+
+常见两种红：
+
+| 现象 | 含义 | 处理 |
+|---|---|---|
+| 步骤 1 红（`engine_L` ≠ 6/8/16） | 枚举引擎被改坏 | 回滚 `tools/n7_audit.py` 的最近改动；**不要**改期望值 |
+| 步骤 2 红（某条 `MISMATCH`） | 证书/数据表变了但 `paper/n7_certificate.json` 没重录 | 查 `git log -- tools/ paper/n7_certificate.json`；确认是有意改动才重录证书 |
+| 预检红（`numpy MISSING`） | runner 上装包失败 | 看 artifact 里 preflight 段；本地 `pip install numpy scipy` 复现 |
+| job 被杀（`cancelled` @ 40 min） | 机器异常慢 | 用 `-f quick=1` 先确认链路通，再重跑 full |
+
+---
+
+## 6. Related documents
 
 | File | Scope |
 |---|---|
