@@ -75,19 +75,36 @@ private def coordFactor (p : ℚ) (T : Term k) (A : Finset (Fin k))
 private lemma sum_coordFactor (p : ℚ) (T : Term k) (A : Finset (Fin k)) (i : Fin k) :
     (∑ o : Option Bool, coordFactor p T A i o)
       = (if i ∈ A then p else if i ∈ T.supp then (1 - p) else 1) := by
-  unfold coordFactor
   by_cases hA : i ∈ A
-  · rw [if_pos hA, if_pos hA]
+  · rw [if_pos hA]
+    have hsum : (∑ o : Option Bool, coordFactor p T A i o)
+        = ∑ o : Option Bool, (if o ≠ none then wtp p o else 0) := by
+      refine Finset.sum_congr rfl (fun o _ => ?_)
+      unfold coordFactor
+      rw [if_pos hA]
+    rw [hsum]
     exact PvsNP.IteratedShrink.sum_wtp_ne_none p
-  · rw [if_neg hA, if_neg hA]
+  · rw [if_neg hA]
     by_cases hS : i ∈ T.supp
-    · rw [if_pos hS, if_pos hS]
+    · rw [if_pos hS]
+      have hsum : (∑ o : Option Bool, coordFactor p T A i o)
+          = ∑ o : Option Bool, (if o = none then wtp p o else 0) := by
+        refine Finset.sum_congr rfl (fun o _ => ?_)
+        unfold coordFactor
+        rw [if_neg hA, if_pos hS]
+      rw [hsum]
       have hnone : (∑ o : Option Bool, (if o = none then wtp p o else 0)) = 1 - p := by
         rw [show (Finset.univ : Finset (Option Bool)) = {none, some false, some true} from by
           decide]
         simp [wtp, PvsNP.RestrictionBase.wtp]
       exact hnone
-    · rw [if_neg hS, if_neg hS]
+    · rw [if_neg hS]
+      have hsum : (∑ o : Option Bool, coordFactor p T A i o)
+          = ∑ o : Option Bool, wtp p o := by
+        refine Finset.sum_congr rfl (fun o _ => ?_)
+        unfold coordFactor
+        rw [if_neg hA, if_neg hS]
+      rw [hsum]
       exact PvsNP.RestrictionBase.sum_wtp p
 
 /-- 逐坐标因子之积 = 权重 × 「恰好 `A` 内被赋值」事件的指示。 -/
@@ -97,25 +114,29 @@ private lemma prod_coordFactor (p : ℚ) (T : Term k) (A : Finset (Fin k))
       = weight p ρ *
           (if (∀ i ∈ A, ρ i ≠ none) ∧ (∀ i ∈ T.supp, i ∉ A → ρ i = none)
             then (1 : ℚ) else 0) := by
-  by_cases h : (∀ i ∈ A, ρ i ≠ none) ∧ (∀ i ∈ T.supp, i ∉ A → ρ i = none)
-  · rw [if_pos h, mul_one]
-    refine Finset.prod_congr rfl (fun i _ => ?_)
-    unfold coordFactor
-    by_cases hA : i ∈ A
-    · rw [if_pos hA, if_pos (h.1 i hA)]
-    · rw [if_neg hA]
-      by_cases hS : i ∈ T.supp
-      · rw [if_pos hS, if_pos (h.2 i hS hA)]
-      · rw [if_neg hS]
-  · rw [if_neg h, mul_zero]
-    push_neg at h
-    rcases h with ⟨i, hiA, hin⟩ | ⟨i, hiS, hiA, hin⟩
-    · refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
+  by_cases hP : ∀ i ∈ A, ρ i ≠ none
+  · by_cases hQ : ∀ i ∈ T.supp, i ∉ A → ρ i = none
+    · rw [if_pos ⟨hP, hQ⟩, mul_one]
+      refine Finset.prod_congr rfl (fun i _ => ?_)
       unfold coordFactor
-      rw [if_pos hiA, if_neg (by simp [hin])]
-    · refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
+      by_cases hA : i ∈ A
+      · rw [if_pos hA, if_pos (hP i hA)]
+      · rw [if_neg hA]
+        by_cases hS : i ∈ T.supp
+        · rw [if_pos hS, if_pos (hQ i hS hA)]
+        · rw [if_neg hS]
+    · rw [if_neg (fun hc => hQ hc.2), mul_zero]
+      push_neg at hQ
+      obtain ⟨i, hiS, hiA, hin⟩ := hQ
+      refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
       unfold coordFactor
       rw [if_neg hiA, if_pos hiS, if_neg hin]
+  · rw [if_neg (fun hc => hP hc.1), mul_zero]
+    push_neg at hP
+    obtain ⟨i, hiA, hin⟩ := hP
+    refine Finset.prod_eq_zero (Finset.mem_univ i) ?_
+    unfold coordFactor
+    rw [if_pos hiA, if_neg (by simp [hin])]
 
 /-! ## §2 固定子集的精确事件权重 -/
 
@@ -204,6 +225,7 @@ theorem sum_weight_card_assigned (p : ℚ) (T : Term k) (j : ℕ) :
           by_contra hne
           exact hiB ((hBmem i).mpr ⟨hiS, hne⟩)⟩]
     · rw [if_neg hcard]
+      symm
       apply Finset.sum_eq_zero
       intro A hA
       obtain ⟨hAsub, hAcard⟩ := Finset.mem_powersetCard.mp hA
