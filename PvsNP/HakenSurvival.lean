@@ -376,4 +376,16 @@ lemma wt_vs_uniform : (2 / 3 : ℚ) ^ 2 = 4 / 9 ∧ (3 / 4 : ℚ) ^ 2 = 9 / 16 �
     (4 / 9 : ℚ) < 9 / 16 := by
   norm_num
 
+/-! ## §8 非平凡实例检查（防空真） -/
+
+/-- `v = 2`、单条宽 2 子句（两个正文字）：`|φ|·(2/3)^2 = 4/9 < 1`，收口给出
+    一个真实的限制 `ρ` 使该子句不存活。 -/
+example : ∃ ρ : Fin 2 → RV, ¬ survives ρ (⟨2, id, fun _ _ h => h, fun _ => true⟩ : Clause 2) := by
+  have h := exists_restriction_kills (v := 2) (w := 2)
+    (φ := {⟨2, id, fun _ _ h => h, fun _ => true⟩})
+    (by intro c hc; simp only [Finset.mem_singleton] at hc; subst hc; norm_num)
+    (by norm_num)
+  obtain ⟨ρ, hρ⟩ := h
+  exact ⟨ρ, hρ _ (by simp)⟩
+
 end PvsNP.HakenSurvival
