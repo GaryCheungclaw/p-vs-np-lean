@@ -356,12 +356,10 @@ theorem prob_method_budget (p : ℚ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
       < (∑ ρ ∈ G, W ρ * (U ρ * (1 - expectedResidWide p d t))) := by
     apply Finset.sum_lt_sum
     · intro ρ hρ
-      have hzero : residWide d t ρ = 0 :=
-        (Finset.mem_filter.mp (by simpa [hG] using hρ)).2
+      have hzero : residWide d t ρ = 0 := by simpa [hG] using hρ
       exact mul_le_mul_of_nonneg_left (le_of_lt (hlt ρ hzero)) (hWnn ρ)
     · refine ⟨ρ₁, by simpa [hG] using hρ₁G, ?_⟩
-      have hzero : residWide d t ρ₁ = 0 :=
-        (Finset.mem_filter.mp (by simpa [hG] using hρ₁G)).2
+      have hzero : residWide d t ρ₁ = 0 := by simpa [hG] using hρ₁G
       exact mul_lt_mul_of_pos_left (hlt ρ₁ hzero) hWρ₁
   have hS1 : (∑ ρ ∈ G, W ρ * (U ρ * (1 - expectedResidWide p d t)))
       = (∑ ρ ∈ G, W ρ * U ρ) * (1 - expectedResidWide p d t) := by
