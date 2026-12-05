@@ -210,7 +210,7 @@ run_step_3() {
   say "runs    : $PYTHON tools/n7_audit.py   (phases A, B, C2, C, D)"
   say "expects : TOTALS pairs=175744896 filter-passing=22945632 exact=644160"
   say "          feasible 25-sets=0, verdict cap3(7)=24, exit 0"
-  say "time    : ~3-5 min (16 cases, dominated by three ~40 s cases)"
+  say "time    : ~2.5-5 min (16 cases, dominated by three ~40 s cases; 141-143 s here)"
   say "writes  : $RAW/n7_result.json"
   rule
   local t0=$SECONDS

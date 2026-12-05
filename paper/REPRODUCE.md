@@ -159,10 +159,14 @@ above import it.
 
 | Step | Typical | Range |
 |---|---|---|
-| 1 regression (full) | ~181 s | 120–300 s |
+| 1 regression (full) | ~181–193 s | 120–300 s |
 | 2 certificate | ~139 s | 80–480 s |
-| 3 audit | ~143 s | 120–420 s |
-| **total** | **~7 min 43 s** | 5–18 min |
+| 3 audit | ~141–143 s | 120–420 s |
+| **total** | **~7 min 45 s** | 5–18 min |
+
+Two consecutive full runs on the reference machine (M-series, 10 cores):
+181 / 139 / 143 s and 193 / 139 / 141 s; both printed `ALL NUMERICAL CHECKS
+PASSED`, and both left every tracked file byte-identical.
 
 `reproduce.sh` prints the measured time of each step and writes the table to
 `/tmp/pnp_repro/summary.txt`.
