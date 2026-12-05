@@ -1,0 +1,75 @@
+name: compute
+
+# 通用远程计算任务：把任意命令丢到 GitHub 的机器上跑（不占本机内存）
+# 手动触发，填 cmd；jobs>1 时会并行开多个同样的任务，用 JOB_INDEX / JOB_COUNT 分片
+
+on:
+  workflow_dispatch:
+    inputs:
+      cmd:
+        description: '要跑的命令（shell）'
+        required: true
+        default: 'lake --version && nproc && free -g'
+      jobs:
+        description: '并行任务数（1-8）'
+        required: false
+        default: '1'
+      timeout_minutes:
+        description: '超时（分钟）'
+        required: false
+        default: '120'
+      with_lean:
+        description: '装 Lean + Mathlib 缓存（1=要，0=不要）'
+        required: false
+        default: '1'
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: ${{ fromJSON(github.event.inputs.timeout_minutes || '120') }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: ${{ fromJSON(format('[{0}]', join(range(1, fromJSON(github.event.inputs.jobs || '1') + 1), ','))) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 读 lean-toolchain
+        if: ${{ github.event.inputs.with_lean == '1' }}
+        id: tc
+        run: echo "version=$(cat lean-toolchain)" >> "$GITHUB_OUTPUT"
+
+      - name: 装 elan + Lean
+        if: ${{ github.event.inputs.with_lean == '1' }}
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain "${{ steps.tc.outputs.version }}"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: 缓存 .lake
+        if: ${{ github.event.inputs.with_lean == '1' }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            .lake/packages
+            .lake/build
+          key: lake-${{ hashFiles('lakefile.lean', 'lean-toolchain', 'lake-manifest.json') }}-${{ matrix.shard }}
+
+      - name: 拉 Mathlib 预编译产物
+        if: ${{ github.event.inputs.with_lean == '1' }}
+        run: lake exe cache get || echo "cache get 失败，回落到本地编译"
+
+      - name: 环境信息
+        run: |
+          echo "shard=${{ matrix.shard }}"
+          nproc; free -g | head -2; df -h . | tail -1
+
+      - name: 执行
+        env:
+          JOB_INDEX: ${{ matrix.shard }}
+          JOB_COUNT: ${{ github.event.inputs.jobs }}
+        run: |
+          set -o pipefail
+          ${{ github.event.inputs.cmd }} 2>&1 | tee /tmp/job.log
+          echo "=== exit=$? ==="
