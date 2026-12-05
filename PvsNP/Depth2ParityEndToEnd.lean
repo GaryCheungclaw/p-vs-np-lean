@@ -108,7 +108,8 @@ theorem oddSet_card {n : ℕ} (hn : 0 < n) : (oddSet n).card = 2 ^ (n - 1) := by
   have hsum := even_add_odd_card n
   have heq := even_card_eq_odd_card hn
   obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (Nat.pos_iff_ne_zero.mp hn)
-  simp only [Nat.add_sub_cancel]
+  have hsub : ((m + 1) - 1) = m := by omega
+  rw [hsub]
   rw [pow_succ'] at hsum
   omega
 

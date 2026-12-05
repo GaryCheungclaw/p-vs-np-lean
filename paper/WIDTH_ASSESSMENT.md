@@ -32,7 +32,7 @@
 | 4 | 4 | 6 | 机检，`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258` |
 | 5 | 4 | 8 | 机检，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`（下界 `maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界 `maxCapacity3_5_le`，`PvsNP/Width3Capacity5Eq.lean:147`） |
 | 6 | 8 | 16 | 机检，`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`（上界 `maxCapacity3_6_le`，`PvsNP/Width3Capacity6.lean:206`；下界 `maxCapacity3_6_ge`，`PvsNP/Width3Capacity6Witness.lean:35`） |
-| 7 | 8 | 落在 $[24,26]$ | 两端机检：下界 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，$12$ 条 clause、$24$ 个奇点模型）；上界 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`，面拆分，鸽笼 $27$ 收紧到 $26$）。精确值未定，只剩 $25$ |
+| 7 | 8 | **24** | 定值：下界 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，$12$ 条 clause、$24$ 个奇点模型）是 Lean 机检；上界 $24$ 来自 `tools/n7_audit.py` 的**完整枚举**（$L_3(Q_6)=24$，16 个 case、175,744,896 对、0 个 25 解），**非 Lean 机检**。Lean 内的区间上界仍是 `maxCapacity3_7_le_26`（$26$，面拆分），已被 $24$ 取代 |
 | 8 | 16 | 落在 $[36,47]$ | 两端机检：下界 `maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`）；上界 `cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`，$48$ 不可达的直线证明，不依赖 SAT）。区间内真值未知 |
 | 9 | 16 | 落在 $[64,84]$ | 两端机检：下界 `maxCapacity3_9_ge`（`PvsNP/Width3Capacity9Witness.lean:117`，$12$ 条 clause、$64$ 个奇点模型）；上界 `cap9_le_84`（`PvsNP/Width3Capacity9Face.lean:196`，面拆分，$8a+b \le 384$、$a+8b \le 384$ ⇒ $a=b$ ⇒ $9a \le 384$） |
 | 10 | 32 | 落在 $[96,152]$ | 两端机检：下界 `maxCapacity3_10_ge`（`PvsNP/Width3Capacity10Witness.lean:123`，$16$ 条 clause、$96$ 个奇点模型）；上界 `cap10_le_152`（`PvsNP/Width3Capacity10Face.lean:230`，面拆分 ⇒ $10a \le 768$） |
@@ -165,7 +165,7 @@ $$24 \le \mathrm{cap}(7) \le 26,$$
 
 $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 
-代入对照：n=4 给 $24/4 = 6$（真值 6），n=5 给 $48/5 \to 9$（真值 8，松 1），n=6 给 $96/6 = 16$（真值 16，取等），n=7 给 $192/7 \to 27$（比面拆分上界 $26$ 松 1，真值仍在 $[24,26]$），n=8 给 $384/8 = 48$（这是鸽笼方法界，与 `cap8_le_48` 一致；真界已由 `cap8_le_47` 收到 $47$，真值只知在 $[36,47]$）。因此 3.6 与 3.7 不是并列的特例技巧，而是同一条定理的两个代入点；n=5 需要二阶矩、n=7 需要面拆分，恰好说明一般界在 $n=5$ 与 $n=7$ 都不紧。
+代入对照：n=4 给 $24/4 = 6$（真值 6），n=5 给 $48/5 \to 9$（真值 8，松 1），n=6 给 $96/6 = 16$（真值 16，取等），n=7 给 $192/7 \to 27$（比面拆分上界 $26$ 松 1，比完整枚举定出的真值 $24$ 松 3；Lean 内只知 $[24,26]$），n=8 给 $384/8 = 48$（这是鸽笼方法界，与 `cap8_le_48` 一致；真界已由 `cap8_le_47` 收到 $47$，真值只知在 $[36,47]$）。因此 3.6 与 3.7 不是并列的特例技巧，而是同一条定理的两个代入点；n=5 需要二阶矩、n=7 需要面拆分，恰好说明一般界在 $n=5$ 与 $n=7$ 都不紧。
 
 **诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致，对 n=7 给 $27$，比现在的精确值 $24$ 松 3（面拆分也只到 $26$），对 n=5 松 1（公式 9，真值 8），n=8 公式给 48，比真界 $47$ 松 1（真值未知，只知 $36 \le \mathrm{cap}(8) \le 47$）；n $\ge$ 9 的松紧未知。它给出的是上界，不是容量精确值。
 
