@@ -156,7 +156,7 @@ lemma sum_wtp_ne_none (p : ℚ) :
     (∑ o : Option Bool, (if o ≠ none then wtp p o else 0)) = p := by
   rw [show (Finset.univ : Finset (Option Bool)) = {none, some false, some true} from by
     decide]
-  simp [wtp]
+  simp [wtp, PvsNP.RestrictionBase.wtp]
   ring
 
 /-- **期望代价恒等式**：随机限制（每坐标以概率 `p` 赋值）下，
@@ -190,7 +190,8 @@ theorem expected_usedVars (p : ℚ) :
           rw [if_pos rfl, if_pos hi]
         · rw [if_neg hj]
     simp_rw [hprod]
-    rw [PvsNP.sum_prod_fin]
+    rw [PvsNP.sum_prod_fin (fun (j : Fin k) (o : Option Bool) =>
+      if j = i then (if o ≠ none then wtp p o else 0) else wtp p o)]
     have hsingle : ∀ x : Fin k, x ≠ i →
         (∑ o : Option Bool,
             (if x = i then (if o ≠ none then wtp p o else 0) else wtp p o)) = 1 := by
