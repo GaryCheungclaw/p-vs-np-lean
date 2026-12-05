@@ -27,3 +27,5 @@
 4. `paper/CAPACITY_SECTION.md` 第 19、51、52 行：n=12 的 512、n=13 的 944 都只是面拆分与鸽笼的方法界，真值未知；建议统一加「方法界」标签，避免被读成精确值。
 5. `paper/ARTIFACT.md` 第 432 行：清单构成仍写「n=8 容量 2 条」，实际 §5b.4 已列 4 个文件（Face、Witness、Face47、Face47Card），计数过期。
 6. 无需改：n=9/10/11 的 84/152/278 是当前唯一已知上界，没有真界可混；n=5 的 9 与真值 8、n=6 的 16 与真值 16 已在文中分清。
+
+文档一致性：已清 6 处（WIDTH §1 表 n=7 行、WIDTH 第 168 行、LADDER n=7 定值口径、CAPACITY 的 512、CAPACITY 的 944、ARTIFACT 的 n=8 条数说明）；跳过 0 处。核对依据：`cap8_le_47`（`Width3Capacity8Face47.lean:157`）、`cap12_le_512`（`Width3Capacity12Face.lean:227`）、`cap13_le_944`（`Width3Capacity13Face.lean:226`）、`maxCapacity3_7_ge`（`Width3Capacity7Witness.lean:48`）、`tools/n7_audit.py`（`/tmp/pnp3/n7_result.json`，`upper_bound_complete=true`）。注意：ARTIFACT 原句「n=8 容量 2 条」指该次 verify_all 清单条目（实际就是 Face 与 Witness 两件），不是容量数值；47 是 `cap8_le_47` 的容量上界，两者口径不同，故只加澄清、未把 2 改成 47。
