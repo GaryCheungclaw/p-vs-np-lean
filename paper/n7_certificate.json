@@ -859,7 +859,7 @@
    "filter_passing": 276480,
    "exact": 1920,
    "hits": 0,
-   "sec": 2.49
+   "sec": 2.58
   },
   {
    "case": 2,
@@ -885,7 +885,7 @@
    "filter_passing": 276480,
    "exact": 1920,
    "hits": 0,
-   "sec": 1.68
+   "sec": 1.74
   },
   {
    "case": 3,
@@ -911,7 +911,7 @@
    "filter_passing": 6391232,
    "exact": 307200,
    "hits": 0,
-   "sec": 33.13
+   "sec": 34.33
   },
   {
    "case": 4,
@@ -937,7 +937,7 @@
    "filter_passing": 249280,
    "exact": 0,
    "hits": 0,
-   "sec": 2.86
+   "sec": 3.22
   },
   {
    "case": 5,
@@ -963,7 +963,7 @@
    "filter_passing": 249280,
    "exact": 11040,
    "hits": 0,
-   "sec": 2.17
+   "sec": 2.54
   },
   {
    "case": 6,
@@ -989,7 +989,7 @@
    "filter_passing": 3755184,
    "exact": 0,
    "hits": 0,
-   "sec": 37.95
+   "sec": 40.68
   },
   {
    "case": 7,
@@ -1015,7 +1015,7 @@
    "filter_passing": 249280,
    "exact": 0,
    "hits": 0,
-   "sec": 1.64
+   "sec": 1.78
   },
   {
    "case": 8,
@@ -1041,7 +1041,7 @@
    "filter_passing": 3755184,
    "exact": 0,
    "hits": 0,
-   "sec": 18.89
+   "sec": 19.76
   },
   {
    "case": 9,
@@ -1067,7 +1067,7 @@
    "filter_passing": 6391232,
    "exact": 307200,
    "hits": 0,
-   "sec": 35.3
+   "sec": 40.23
   },
   {
    "case": 10,
@@ -1093,7 +1093,7 @@
    "filter_passing": 25600,
    "exact": 0,
    "hits": 0,
-   "sec": 0.49
+   "sec": 0.55
   },
   {
    "case": 11,
@@ -1119,7 +1119,7 @@
    "filter_passing": 249280,
    "exact": 0,
    "hits": 0,
-   "sec": 2.9
+   "sec": 3.38
   },
   {
    "case": 12,
@@ -1145,7 +1145,7 @@
    "filter_passing": 25600,
    "exact": 0,
    "hits": 0,
-   "sec": 0.43
+   "sec": 0.5
   },
   {
    "case": 13,
@@ -1171,7 +1171,7 @@
    "filter_passing": 249280,
    "exact": 11040,
    "hits": 0,
-   "sec": 2.15
+   "sec": 2.39
   },
   {
    "case": 14,
@@ -1197,7 +1197,7 @@
    "filter_passing": 276480,
    "exact": 1920,
    "hits": 0,
-   "sec": 2.66
+   "sec": 2.84
   },
   {
    "case": 15,
@@ -1223,7 +1223,7 @@
    "filter_passing": 249280,
    "exact": 0,
    "hits": 0,
-   "sec": 1.52
+   "sec": 1.82
   },
   {
    "case": 16,
@@ -1249,7 +1249,7 @@
    "filter_passing": 276480,
    "exact": 1920,
    "hits": 0,
-   "sec": 1.76
+   "sec": 1.97
   }
  ],
  "totals": {
@@ -1323,11 +1323,11 @@
    "exact": 644160,
    "hits": 0
   },
-  "measured_sec": 148.1,
-  "peak_rss_mb": 40.5,
+  "measured_sec": 160.3,
+  "peak_rss_mb": 39.2,
   "expected_runtime_sec_range": [
-   74,
-   444
+   80,
+   480
   ]
  }
 }
