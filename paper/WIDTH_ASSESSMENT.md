@@ -9,14 +9,14 @@
 | 5 | **8** | **8** | `Width3Capacity5.lean:195` / `Width3Capacity5Eq.lean:157` | 等式，两端机检（上界走二阶矩 + Cauchy–Schwarz） |
 | 6 | **16** | **16** | `Width3Capacity6Witness.lean:35` / `Width3Capacity6.lean:206` | 等式，两端机检（纯鸽笼，取等） |
 | 7 | **24** | **26** | `Width3Capacity7Witness.lean:48` / `Width3Capacity7Face.lean:220` | 两端机检，区间 $[24,26]$，只剩 $25$ 未排除；**SAT 旁证说 $\mathrm{cap}(7)=24$，未机检** |
-| 8 | **36** | **48** | `Width3Capacity8Witness.lean:106` / `Width3Capacity8Face.lean:195` | 两端机检，区间 $[36,48]$；**上界 48 机检，47 只有 SAT 旁证（说 48 不可达），正在复核** |
+| 8 | **36** | **47** | `Width3Capacity8Witness.lean:106` / `Width3Capacity8Face47.lean:157` | 两端机检，区间 $[36,47]$；上界由 `cap8_le_47` 给出（`cap8_le_48` 加一步「48 不可达」，直线证明，无 SAT 依赖） |
 | 9 | **64** | **84** | `Width3Capacity9Witness.lean:117` / `Width3Capacity9Face.lean:196` | 两端机检，区间 $[64,84]$（面拆分把鸽笼的 $85$ 压到 $84$） |
 | 10 | **96** | **152** | `Width3Capacity10Witness.lean:123` / `Width3Capacity10Face.lean:230` | 两端机检，区间 $[96,152]$（面拆分把鸽笼的 $153$ 压到 $152$） |
 | 11 | **136** | **278** | `Width3Capacity11Witness.lean:130` / `Width3Capacity11Face.lean:230` | 两端机检，区间 $[136,278]$（面拆分把鸽笼的 $279$ 压到 $278$） |
 
 读表须知（诚实条款）：
 
-- **n=8 的上界**：$48$ 是机检定理 `cap8_le_48`；另有 SAT 旁证声称 $48$ 不可达（即 $\mathrm{cap}(8) \le 47$），**该说法尚未机检、正在被独立复核，本表不把它当结论**。上界一栏仍写 $48$。
+- **n=8 的上界**：$48$ 不可达，机检定理 `cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`）。论证：若 $|A|=48$ 则每个偶点恰 $3$ 个 $A$-邻居，取偶点 $0$ 的三个邻居坐标 $T$，构造 $S$（$|S|=16\times 3=48$）并证 $S \subseteq A$，于是 $A=S$；但 $e_{t_1} \oplus e_j$（$j \notin T$）在 $A$ 中恰有 $5$ 个邻居，矛盾。**不依赖 SAT**。
 - **n=7**：区间只剩 $25$ 一个候选值；`cap(7)=24` 也只是 SAT 旁证（四求解器 × 两套编码），Lean 内没有复现。
 - **下界全是“显式见证 + `decide`”**：n=7/8/9/10/11 的下界都来自机器搜索找到的 clause 集（分别 12/16/12/16/16 条宽 3 clause），Lean 只证明“模型恰为这么多点且全奇重量”，**不证明最优性**；最优性由上界那一侧负责。
 - **n=9/10/11 的上界**是同一招（按 bit 0 分半）逐 n 机检的实例，没有一般 n 的面拆分定理；每个 n 各自一个文件。
@@ -33,7 +33,7 @@
 | 5 | 4 | 8 | 机检，`maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`（下界 `maxCapacity3_5_ge`，`PvsNP/Width3Capacity5.lean:195`；上界 `maxCapacity3_5_le`，`PvsNP/Width3Capacity5Eq.lean:147`） |
 | 6 | 8 | 16 | 机检，`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`（上界 `maxCapacity3_6_le`，`PvsNP/Width3Capacity6.lean:206`；下界 `maxCapacity3_6_ge`，`PvsNP/Width3Capacity6Witness.lean:35`） |
 | 7 | 8 | 落在 $[24,26]$ | 两端机检：下界 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，$12$ 条 clause、$24$ 个奇点模型）；上界 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`，面拆分，鸽笼 $27$ 收紧到 $26$）。精确值未定，只剩 $25$ |
-| 8 | 16 | 落在 $[36,48]$ | 两端机检：下界 `maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`，$16$ 条 clause、$36$ 个奇点模型）；上界 `cap8_le_48`（`PvsNP/Width3Capacity8Face.lean:195`，面拆分，$7a+b \le 192$、$a+7b \le 192$ ⇒ $8(a+b) \le 384$）。区间内真值未知；SAT 旁证称 $48$ 不可达，复核中，未机检 |
+| 8 | 16 | 落在 $[36,47]$ | 两端机检：下界 `maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`）；上界 `cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`，$48$ 不可达的直线证明，不依赖 SAT）。区间内真值未知 |
 | 9 | 16 | 落在 $[64,84]$ | 两端机检：下界 `maxCapacity3_9_ge`（`PvsNP/Width3Capacity9Witness.lean:117`，$12$ 条 clause、$64$ 个奇点模型）；上界 `cap9_le_84`（`PvsNP/Width3Capacity9Face.lean:196`，面拆分，$8a+b \le 384$、$a+8b \le 384$ ⇒ $a=b$ ⇒ $9a \le 384$） |
 | 10 | 32 | 落在 $[96,152]$ | 两端机检：下界 `maxCapacity3_10_ge`（`PvsNP/Width3Capacity10Witness.lean:123`，$16$ 条 clause、$96$ 个奇点模型）；上界 `cap10_le_152`（`PvsNP/Width3Capacity10Face.lean:230`，面拆分 ⇒ $10a \le 768$） |
 | 11 | 32 | 落在 $[136,278]$ | 两端机检：下界 `maxCapacity3_11_ge`（`PvsNP/Width3Capacity11Witness.lean:130`，$16$ 条 clause、$136$ 个奇点模型）；上界 `cap11_le_278`（`PvsNP/Width3Capacity11Face.lean:230`，面拆分 ⇒ $11a \le 1536$） |
