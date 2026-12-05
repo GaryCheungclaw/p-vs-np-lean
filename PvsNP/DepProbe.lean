@@ -73,15 +73,15 @@ run_cmd do
           match ci with
           | .axiomInfo _ => axs := axs.insert c
           | .defnInfo v =>
-            stack := stack ++ v.type.getUsedConstants.toArray ++ v.value.getUsedConstants.toArray
+            stack := stack ++ v.type.getUsedConstants ++ v.value.getUsedConstants
           | .thmInfo v =>
-            stack := stack ++ v.type.getUsedConstants.toArray ++ v.value.getUsedConstants.toArray
+            stack := stack ++ v.type.getUsedConstants ++ v.value.getUsedConstants
           | .opaqueInfo v =>
-            stack := stack ++ v.type.getUsedConstants.toArray ++ v.value.getUsedConstants.toArray
-          | .ctorInfo v => stack := stack ++ v.type.getUsedConstants.toArray
-          | .recInfo v => stack := stack ++ v.type.getUsedConstants.toArray
+            stack := stack ++ v.type.getUsedConstants ++ v.value.getUsedConstants
+          | .ctorInfo v => stack := stack ++ v.type.getUsedConstants
+          | .recInfo v => stack := stack ++ v.type.getUsedConstants
           | .inductInfo v =>
-            stack := stack ++ v.type.getUsedConstants.toArray ++ v.ctors.toArray
+            stack := stack ++ v.type.getUsedConstants ++ v.ctors
           | .quotInfo _ => pure ()
     let hits := forbidden.filter (fun f => seen.contains f)
     let pvsnp := seen.toArray.filter (fun n => n.toString.startsWith "PvsNP.")
@@ -89,7 +89,7 @@ run_cmd do
       | some (.thmInfo _) => true
       | _ => false)
     logInfo m!"ROOT {r}: closure={seen.size} pvsnpConsts={pvsnp.size} pvsnpTheorems={pvThm.size} axioms={axs.toArray.toList}"
-    logInfo m!"  FORBIDDEN_HITS={hits.toArray.toList}"
+    logInfo m!"  FORBIDDEN_HITS={hits.toList}"
     if pvThm.size > 0 then
       let cap := 40
       let shown := (pvThm.toList.take cap).map (fun n => n.toString)
