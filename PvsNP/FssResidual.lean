@@ -50,6 +50,7 @@ namespace PvsNP.FssResidual
 open Finset
 open PvsNP.SurvivalUnionBound
 open PvsNP.RestrictionExpectation
+open PvsNP.KillWideTerms
 open PvsNP.FssAssembly
 
 set_option linter.unusedVariables false
@@ -110,14 +111,16 @@ theorem residWide_eq_zero_iff (d : List (Term k)) (t : ℕ) (ρ : Fin k → Opti
   · intro h T hT
     have hnil : d.filter (fun T => decide (t < residWidth ρ T)) = [] :=
       List.eq_nil_of_length_eq_zero h
-    have hfalse : decide (t < residWidth ρ T) = false :=
-      List.filter_eq_nil_iff.mp hnil T hT
-    exact Nat.le_of_not_lt (decide_eq_false_iff_not.mp hfalse)
+    have hne := List.filter_eq_nil_iff.mp hnil T hT
+    have hnq : ¬ (t < residWidth ρ T) := by
+      intro hlt
+      exact hne (decide_eq_true_iff.mpr hlt)
+    exact Nat.le_of_not_lt hnq
   · intro h
     have hnil : d.filter (fun T => decide (t < residWidth ρ T)) = [] := by
       apply List.filter_eq_nil_iff.mpr
-      intro T hT
-      exact decide_eq_false_iff_not.mpr (Nat.not_lt.mpr (h T hT))
+      intro T hT hd
+      exact (Nat.not_lt.mpr (h T hT)) (of_decide_eq_true hd)
     rw [hnil]
     rfl
 
@@ -219,7 +222,13 @@ theorem resid_expected_of_width_succ (p : ℚ) (T : Term k) {t : ℕ} (h : T.wid
   have hc : ∀ ρ : Fin k → Option Bool,
       (if t < residWidth ρ T then (1 : ℚ) else 0)
         = (if strictAliveB ρ T = true then (1 : ℚ) else 0) := by
-    intro ρ; rw [resid_wide_iff_strictAlive_of_width ρ T h]
+    intro ρ
+    by_cases hp : t < residWidth ρ T
+    · have hs : strictAliveB ρ T = true := (resid_wide_iff_strictAlive_of_width ρ T h).mp hp
+      rw [if_pos hp, if_pos hs]
+    · have hs : ¬ (strictAliveB ρ T = true) :=
+        fun hc => hp ((resid_wide_iff_strictAlive_of_width ρ T h).mpr hc)
+      rw [if_neg hp, if_neg hs]
   simp_rw [hc]
   exact sum_weight_ite_one p T
 
@@ -229,7 +238,7 @@ theorem resid_expected_four_instance :
     (∑ ρ : Fin 8 → Option Bool,
         weight (1/2) ρ * (if 3 < residWidth ρ term4 then (1 : ℚ) else 0))
       = 1 / 16 := by
-  have h : term4.width = 3 + 1 := by rw [width_term4]; norm_num
+  have h : term4.width = 3 + 1 := by rw [width_term4]
   rw [resid_expected_of_width_succ (1/2) term4 h, width_term4]
   norm_num
 
