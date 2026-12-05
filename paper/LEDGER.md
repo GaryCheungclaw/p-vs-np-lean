@@ -247,7 +247,7 @@
 | `nbN_eq_sum_ite` | `Width3Capacity8Face.lean:138` | 邻域计数 = 各位翻转后落 A 的指示和 | 同文件 | 机检引理 |
 | `sum_half0` | `Width3Capacity8Face.lean:144` | EH00 上邻域计数和 = 7a₀ + a₁ | 同文件 | 机检引理 |
 | `sum_half1` | `Width3Capacity8Face.lean:169` | EH01 上邻域计数和 = 7a₁ + a₀ | 同文件 | 机检引理 |
-| `cap8_le_48` | `Width3Capacity8Face.lean:195` | n=8：3-可定义 ⇒ \|A\| ≤ 48 | 干净 | 机检上界 |
+| `cap8_le_48` | `Width3Capacity8Face.lean:195` | n=8：3-可定义 ⇒ \|A\| ≤ 48（计数/面拆分方法界；真界 47 见 `cap8_le_47`） | 干净 | 机检上界（方法） |
 | `face_system_max` | `Width3Capacity8Face.lean:247` | 线性系统 7a+b ≤ 192、a+7b ≤ 192 ⇒ a+b ≤ 48（`omega`） | 同文件 | 机检引理 |
 | `face_system_sharp` | `Width3Capacity8Face.lean:251` | 该线性系统的界 48 是紧的（存在 a+b = 48） | 同文件 | 机检引理 |
 | `face_split_no_strict` | `Width3Capacity8Face.lean:255` | 证伪「所有解都 ≤ 47」，即 48 不可再改进 | 同文件 | 机检引理 |
@@ -480,7 +480,7 @@
 | `val5` | `FaceFormulaNumeric.lean:74` | n=5 面界 8，鸽笼 9 | 未跑（纯文档轮） | 机检引理 |
 | `val6` | `FaceFormulaNumeric.lean:75` | n=6 都为 16 | 未跑（纯文档轮） | 机检引理 |
 | `val7` | `FaceFormulaNumeric.lean:76` | n=7 面界 26，鸽笼 27 | 未跑（纯文档轮） | 机检引理 |
-| `val8` | `FaceFormulaNumeric.lean:77` | n=8 都为 48（未含 47 的改进） | 未跑（纯文档轮） | 机检引理 |
+| `val8` | `FaceFormulaNumeric.lean:77` | n=8 都为 48（方法值，未含 47 的结构改进；不是容量上界） | 未跑（纯文档轮） | 机检引理 |
 | `val9` | `FaceFormulaNumeric.lean:78` | n=9 面界 84，鸽笼 85 | 未跑（纯文档轮） | 机检引理 |
 | `val10` | `FaceFormulaNumeric.lean:79` | n=10 面界 152，鸽笼 153 | 未跑（纯文档轮） | 机检引理 |
 | `val11` | `FaceFormulaNumeric.lean:80` | n=11 面界 278，鸽笼 279 | 未跑（纯文档轮） | 机检引理 |
@@ -574,10 +574,10 @@
    - 84 行的 `Width3Capacity7Witness.lean:60`（`maxCapacity3_7_bounds`）写的是 ≤ **27**，是更旧的弱版本，别引用成 26。
    - 「= 24」这一步（把上界从 26 砍到 24）目前**只有仓库外的 SAT/枚举旁证**，Lean 里没有。
    - **2026-12-05 晚更新**：`tools/n7_audit.py` 用**完整枚举**（无求解器、无抽样，16 个 case、175,744,896 对、0 个 25 解）给出 $L_3(Q_6)=24$，从而 $\mathrm{cap}_3(7) \le 24$。这是完整枚举，不是 SAT 旁证，但**仍不是 Lean 机检**。旧的「$25$ 不可达」直线证明（`Width3Capacity7Extremal.lean` 的 $155<158$）已作废：距离 2 的点对公共偶邻居是 2 个不是 1 个，正确夹逼是 $79 \le Q \le 155$。
-2. **n = 8 的 48「是否存在」未知。** 机检只有 `36 ≤ cap3(8) ≤ 48`：
+2. **n = 8 的 48 不可达，真界是 47。** 机检区间为 `36 ≤ cap3(8) ≤ 47`：
    - 下界 36：`Width3Capacity8Witness.lean:106`（`maxCapacity3_8_ge`）；
-   - 上界 48：`Width3Capacity8Face.lean:195`（`cap8_le_48`）。
-   仓库里**没有**任何定理说 48 可达或不可达；`face_system_sharp`（`Width3Capacity8Face.lean:251`）只是说**线性松弛**的界 48 是紧的，不是说容量 48 可达——这两件事别混。
+   - 上界 47：`Width3Capacity8Face47.lean:157`（`cap8_le_47`，若 `|A| = 48` 则 A 被强制为 `S_T`，再导出 5 邻居矛盾；不依赖 SAT）。
+   48 只是计数与面拆分的方法界（`cap8_le_48`，`Width3Capacity8Face.lean:195`），不再作为容量上界。`face_system_sharp`（同文件 :251）只说明**线性松弛**在 `(24,24)` 取等，不是容量 48 可达；47 是否可达仍无结论。
 3. **switching lemma 本体未证。** `PvsNP/SwitchingStatement.lean` 里 `SwitchingLemmaClaim`（84 行）等四个命题**全是 `def ... : Prop`，文件内 0 条 theorem/lemma**。仓库里实际机检到位的是它的**弱化替身**：`SurvivalUnionBound.lean:279` 的 `survival_prob_le`（单个宽项存活概率的并集界，不含「限制后存在小决策树」这一核心结论）。
 4. **没有「P ≠ NP」或任何无条件分离。** 本批 19 个文件的 237 条定理里没有一条是关于复杂性类分离的；`BarrierEscape.lean` 只给屏障的**定义**与一个纯排中（`large_or_sparse`，169 行，无信息量）。
 5. **`BruteForceNonConstructive` 的 `brute_not_exp`（92 行）不是下界定理**，它只说明「枚举全函数空间」这个特定判定器的代价函数不在 `2^(O n)`；不构成对任何问题的电路/图灵机下界。
@@ -648,6 +648,6 @@
 | 对象 | 文件:行号 | 说的是什么（一句话） | 性质 |
 |---|---|---|---|
 | `cap3(7) = 24` | `tools/n7_audit.py`（PHASE C/D） | `L_3(Q_6)=24` 完整枚举：120 个尺寸向量，104 个被代数不等式杀掉，16 个 case 全枚举，175,744,896 对，0 个 25 解；同一引擎在 24 有解（正向对照）；ILP 交叉检查 `Q_6: MILP=24` | 外部证据（完整枚举，非 Lean 机检，非搜索） |
-| `L_3(Q_7) = 48` | `tools/n7_audit.py`（PHASE E） | 同引擎在 `Q_7` 给 48，`> 47`，所以这条归约**改不动** `cap3(8) ≤ 47` | 外部证据（完整枚举 / ILP） |
+| `L_3(Q_7) = 48` | `tools/n7_audit.py`（PHASE E） | 同引擎在 `Q_7` 给 48，这是 3-limited packing 方法在 n=8 的方法界，`> 47`，所以这条归约**改不动** `cap3(8) ≤ 47` | 外部证据（完整枚举 / ILP） |
 
 - 复跑：主控本机独立跑一次，`pairs=175744896`、`hits=0`、`complete=True`，与仓库内结果一致。
