@@ -127,7 +127,7 @@ lemma evalAll_map_mkLit {n : ℕ} (x : Fin n → Bool) (A : Atom n) :
   | nil => simp [evalAll, atomEval]
   | cons l ls ih =>
       obtain ⟨i, b⟩ := l
-      simp [evalAll, atomEval, litEval, mkLit, ih]
+      simp [evalAll, atomEval, litEval, mkLit, evalC, ih]
 
 lemma evalAny_map_atomCirc {n : ℕ} (x : Fin n → Bool) (C : Clause4 n) :
     evalAny (C.map atomCirc) x = clause4Eval x C := by
@@ -169,16 +169,21 @@ lemma atomEval_singleton {n : ℕ} (x : Fin n → Bool) (l : Lit n) :
 
 lemma clause4Eval_map_singleton {n : ℕ} (x : Fin n → Bool) (c : List (Lit n)) :
     clause4Eval x (c.map (fun l => [l])) = c.any (litEval x) := by
-  simp [clause4Eval, List.any_map, atomEval_singleton]
+  induction c with
+  | nil => rfl
+  | cons l ls ih =>
+      show atomEval x [l] || clause4Eval x (ls.map (fun l => [l]))
+          = litEval x l || ls.any (litEval x)
+      rw [atomEval_singleton x l, ih]
 
 lemma term4Eval_emb {n : ℕ} (x : Fin n → Bool) (T : Term3 n) :
     term4Eval x (T.map (fun c => c.map (fun l => [l]))) = PvsNP.ShortClause.term3Eval x T := by
   induction T with
   | nil => rfl
   | cons c cs ih =>
-      show clause4Eval x (c.map (fun l => [l]))
-            && term4Eval x (cs.map (fun c => c.map (fun l => [l])))
-          = PvsNP.ShortClause.clauseEval x c && PvsNP.ShortClause.term3Eval x cs
+      show (clause4Eval x (c.map (fun l => [l]))
+              && term4Eval x (cs.map (fun c => c.map (fun l => [l]))))
+          = (PvsNP.ShortClause.clauseEval x c && PvsNP.ShortClause.term3Eval x cs)
       rw [clause4Eval_map_singleton x c, ih]
 
 /-- **深度 3 ⊆ 深度 4（逐点）**：嵌入后求值完全相同。 -/
@@ -187,9 +192,9 @@ theorem dnf4Eval_ofDNF3 {n : ℕ} (d : DNF3 n) (x : Fin n → Bool) :
   induction d with
   | nil => rfl
   | cons T Ts ih =>
-      show term4Eval x (T.map (fun c => c.map (fun l => [l])))
-            || dnf4Eval x (Ts.map (fun T => T.map (fun c => c.map (fun l => [l]))))
-          = PvsNP.ShortClause.term3Eval x T || PvsNP.ShortClause.dnf3Eval x Ts
+      show (term4Eval x (T.map (fun c => c.map (fun l => [l])))
+              || dnf4Eval x (Ts.map (fun T => T.map (fun c => c.map (fun l => [l])))))
+          = (PvsNP.ShortClause.term3Eval x T || PvsNP.ShortClause.dnf3Eval x Ts)
       rw [term4Eval_emb x T, ih]
 
 /-! ## §6 展开成 DNF 的项数簿记 -/
