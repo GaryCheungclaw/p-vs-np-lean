@@ -110,11 +110,11 @@ FILES=(
   # ACC0ModBinaryCircuit：S2-full 电路级（polyValsB + degree_le_of_depth_binMod + 偶校验装配）。
   ACC0ModBinaryCircuit
   THRDegreeFail
-  # PHP Resolution 宽度/Haken 链（17 个；2026-12-05 补入，清单 63→80）
+  # PHP Resolution 宽度/Haken 链（32 个；2026-12-05 补入，清单 63→95）
   # 依赖顺序：PHPLower → ResolutionWidth → ResolutionRestriction → PHPRestriction →
   # RestrictRefutation → WStepElim；HakenSurvival → HakenMeasure → PHPRestrictEmbed →
   # HakenIterate → PHPRestrictBridge → HakenStep → HakenEncode → RestrictDiff →
-  # HakenVacuity → HakenTrans。零 sorry、零新 axiom。
+  # HakenVacuity → HakenTrans；后半为 12-05 下午新增，按 import 排序。零 sorry、零新 axiom。
   PHPLower
   ResolutionWidth
   ResolutionRestriction
@@ -132,6 +132,21 @@ FILES=(
   RestrictDiff
   HakenVacuity
   HakenTrans
+  HakenWidthWFix
+  HakenNoDropCount
+  HakenEncodeProof
+  HakenSpaceFix
+  HakenWideSetCount
+  HakenOldWrapperFalse
+  HakenWidthInjective
+  HakenAssembly
+  HakenSpaceV3
+  HakenOneShotCount
+  HakenSpaceV4
+  HakenOneShotJoint
+  HakenTailBound
+  HakenStandardize
+  HakenBipolar
   # n=8 宽 3 容量两端（2 个；2026-12-05 n=8 两端机检，清单 48→50）
   # Face 依赖 PigeonholeN（上面的清单里已先跑过），Witness 只依赖 Mathlib
   Width3Capacity8Face
