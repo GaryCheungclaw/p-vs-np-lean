@@ -123,6 +123,13 @@ theorem family_n2_with_hcard :
     ∃ ρ : Fin 9 → Partial, HdropN2 ρ ∧ HBn2 phpOneProof ρ ∧ HcardN2 2 0 :=
   ⟨rhoStar, hdropN2_rhoStar, hB_n2_rhoStar, hcard_two_zero⟩
 
+/-- 若把 (c) 取成主定理内部的 `B = 2^n` 读法，则 (a)(b)(c) 确实不可满足 ——
+    但原因是 `16 ≤ 9` 本身为假（`hcard_four_zero_false`），与 ρ 无关。 -/
+theorem no_family_n2_with_theorem_hcard :
+    ¬ ∃ ρ : Fin 9 → Partial, HdropN2 ρ ∧ HBn2 phpOneProof ρ ∧ HcardN2 4 0 := by
+  rintro ⟨-, -, -, hc⟩
+  exact hcard_four_zero_false hc
+
 /-- 主定理的 `n = 4k, k ≥ 2` 前提把 n = 2 排除在定义域之外。 -/
 theorem main_hk_hn_not_two (k : ℕ) (hk : 2 ≤ k) : 2 ≠ 4 * k := by omega
 
