@@ -169,7 +169,7 @@
 
 说明：桥接不能只靠 `NatWidth2`，必须叠加 `Alt`（严格交替）；否则 `normA` 会把原生 ≤2 扇入摊平成 >2 宽字面门。`hw` 与 `NatWidth2` 两族互不包含（`tree4` / `wideRoot` 各自给反例）。**「`NatWidth2 ⇒ hw`」这条简化桥已证否**（`tree4_norm_fails`）；可用桥只有 `coverage_bridge`（需 `CoveredNat = 深度 ≤3 ∧ NatWidth2 ∧ Alt ∧ 逐点算 PARITY`）。
 
-## 十四、宽度 >2：容量与计数退化（n=4、n=5、n=6 已机检；n=7 区间 $[24,26]$、n=8 区间 $[36,47]$、n=9 区间 $[64,84]$、n=10 区间 $[96,152]$、n=11 区间 $[136,278]$，两端均已机检）
+## 十四、宽度 >2：容量与计数退化（n=4、n=5、n=6 已机检；n=7 定值 24，其中上界 24 由 `tools/n7_audit.py` 完整枚举给出、非 Lean 机检，Lean 内区间仍为 $[24,26]$；n=8 区间 $[36,47]$、n=9 区间 $[64,84]$、n=10 区间 $[96,152]$、n=11 区间 $[136,278]$，两端均已机检）
 
 宽 3 的单个 term 是 clause 宽 ≤3 的合取（3-CNF），解集只含奇重量点。相关机检结论（`PvsNP/Width3Capacity.lean`、`PvsNP/Width3Capacity5.lean`、`PvsNP/Width3Capacity5Upper.lean`、`PvsNP/Width3Capacity5Moments.lean`、`PvsNP/Width3Capacity5Eq.lean`、`PvsNP/Width3Capacity6.lean`、`PvsNP/Width3Capacity6Witness.lean`、`PvsNP/Width3Capacity7.lean`、`PvsNP/Width3Capacity7Witness.lean`、`PvsNP/Width3Capacity7Face.lean`）：
 
@@ -181,14 +181,14 @@
 
 要点：宽 3 的计数下界退化成 `项数 ≥ 2`（因为 8 / 6 < 2），即使容量定理完美也无信息。**若要指数下界必须换方法**（直接对「m 个 3-CNF 之并覆盖奇点类」做结构或秩论证），不能靠加宽参数把宽 2 的计数引擎自然延续。
 
-容量数值表（n=4、n=5、n=6 已入 Lean 机检；n=7 区间 $[24,26]$ 两端均已机检：上界 26 = `maxCapacity3_7_le_26`（面拆分，收紧了鸽笼的 27），下界 24 = `maxCapacity3_7_ge`）：
+容量数值表（n=4、n=5、n=6 已入 Lean 机检；n=7 定值 24：下界 24 = Lean 机检 `maxCapacity3_7_ge`，上界 24 = `tools/n7_audit.py` 完整枚举（$L_3(Q_6)=24$，**非 Lean 机检**），Lean 内的区间上界仍是 `maxCapacity3_7_le_26` 的 26）：
 
 | n | 宽 ≤2（已机检路线） | 宽 ≤3 |
 |---|---|---|
 | 4 | 4 | **6**（已机检 `maxCapacity3_4_eq`） |
 | 5 | 4 | **8**（已机检 `maxCapacity3_5_eq`，`PvsNP/Width3Capacity5Eq.lean:157`） |
 | 6 | 8 | **16**（已机检 `maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`；= 奇点总数一半 = `2^(n-2)`） |
-| 7 | 8 | 落在 $[24,26]$（**两端均已机检**：下界 24 = `maxCapacity3_7_ge`，上界 26 = `maxCapacity3_7_le_26`；24 与 26 之间只剩 25 一个候选值） |
+| 7 | 8 | **24**（下界 24 = Lean 机检 `maxCapacity3_7_ge`；上界 24 = `tools/n7_audit.py` 完整枚举，**非 Lean**。Lean 内区间仍是 $[24,26]$：`maxCapacity3_7_le_26`；25 已被完整枚举排除） |
 | 8 | 16 | 落在 $[36,47]$（**两端均已机检**：下界 36 = `maxCapacity3_8_ge`，上界 47 = `cap8_le_47`；面拆分只给方法界 48，见十四·补五） |
 | 9 | 16 | 落在 $[64,84]$（**两端均已机检**：下界 64 = `maxCapacity3_9_ge`，上界 84 = `cap9_le_84`，面拆分把鸽笼的 85 压到 84，见十四·补六） |
 | 10 | 32 | 落在 $[96,152]$（**两端均已机检**：下界 96 = `maxCapacity3_10_ge`，上界 152 = `cap10_le_152`，鸽笼 153 → 152） |
@@ -234,7 +234,7 @@
 
 说明：这三条服务于 MOD₃ 代数化路线（F₃ 上多项式表示的门计数），不直接产出电路下界。`degree_comp_two` 同时证否了一条诱人的捷径：`band(band x y, band x y)` 的次数是 4（`(xy)²`），所以「每门都是二次多项式 ⇒ 深度 2 的电路次数 ≤ 2」不成立；门的次数按层数相乘，不能把「门二次」当成「深度二次」。
 
-### 十四·补四、n=7 宽 3 容量区间 $[24,26]$（两端已机检）
+### 十四·补四、n=7 宽 3 容量定值 24（下界 Lean 机检，上界 Python 完整枚举）
 
 | 定理 | 文件 | 状态与单位 |
 |---|---|---|
@@ -260,13 +260,13 @@
 
 $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 
-代真值：n=4 给 $24/4 = 6$（`maxCapacity3_4_eq` 为 6，紧）；n=6 给 $96/6 = 16$（`maxCapacity3_6_eq` 为 16，紧）；n=7 给 $192/7 = 27.43$，故一般界给上界 27（`maxCapacity3_7_le`），而面拆分把它收到 26（`maxCapacity3_7_le_26`）。**n=5 时公式给 $48/5 \to 9$，而真值 8（`maxCapacity3_5_eq`），松 1**：鸽笼在 n=5 不够紧，正是 `PvsNP/Width3Capacity5Moments.lean` 的二阶矩加 Cauchy–Schwarz 才能收紧到 8 的位置。n=7 的一般界也松 1，补上的是面拆分那一步。
+代真值：n=4 给 $24/4 = 6$（`maxCapacity3_4_eq` 为 6，紧）；n=6 给 $96/6 = 16$（`maxCapacity3_6_eq` 为 16，紧）；n=7 给 $192/7 = 27.43$，故一般界给上界 27（`maxCapacity3_7_le`），而面拆分把它收到 26（`maxCapacity3_7_le_26`）；完整枚举再定出真值 24（`tools/n7_audit.py`，非 Lean 机检）。**n=5 时公式给 $48/5 \to 9$，而真值 8（`maxCapacity3_5_eq`），松 1**：鸽笼在 n=5 不够紧，正是 `PvsNP/Width3Capacity5Moments.lean` 的二阶矩加 Cauchy–Schwarz 才能收紧到 8 的位置。n=7 的一般界也松 1，补上的是面拆分那一步。
 
-区间读法：下界 **24** 来自显式机检见证 `maxCapacity3_7_ge`（12 条宽 3 clause，模型集经 `decide` 验为 24 点）；上界 **26** 是机检定理 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`），它把鸽笼的 27 收紧 1。区间 $[24,26]$ 宽度 2，只剩 25 一个候选值未排除。旧记的「Python 分支限界：$\le 24$ 不可行」**已被 `maxCapacity3_7_ge` 证伪**（该纪录无源，不采信）。
+定值读法：下界 **24** 来自显式机检见证 `maxCapacity3_7_ge`（12 条宽 3 clause，模型集经 `decide` 验为 24 点）；上界 **24** 来自 `tools/n7_audit.py` 的完整枚举（降到 $L_3(Q_6)$：120 个尺寸向量，104 个被必要不等式直接杀掉，剩 16 个 case 穷举共 175,744,896 对，0 个 25 点解；同一引擎在 24 找到解作正向对照）。这一步**不是 Lean 机检**，也不是 SAT 旁证：枚举无求解器、无抽样、无启发式剪枝。Lean 内可引用的区间仍是 `24 ≤ cap3(7) ≤ 26`（`maxCapacity3_7_bounds_26`，上界 `maxCapacity3_7_le_26` 把鸽笼的 27 收紧 1）。旧记的「Python 分支限界：$\le 24$ 不可行」**已被 `maxCapacity3_7_ge` 证伪**（该纪录无源，不采信）。
 
 面拆分的推导（`PvsNP/Width3Capacity7Face.lean` 文件头与 `cap7_le_26`）：按 bit 0 把 64 个偶点分成两半 `EH 0 0`、`EH 0 1`（各 32 点），记 `a`、`b` 为 `A` 在这两半里的点数（即 `A` 中 bit 0 为 0 / 为 1 的奇点数）。翻位双射给出 `Σ_{EH 0 0} nb = 6a + b`、`Σ_{EH 0 1} nb = 6b + a`；再用每个偶点 `nb ≤ 3` 与 `|EH 0 c| = 32` 得 `6a + b ≤ 96` 与 `6b + a ≤ 96`。两式相加得 `7(a+b) ≤ 192`，两式相减得 `5(a−b) ≤ 0` 且 `5(b−a) ≤ 0`，即 `a = b`；于是 `7a ≤ 96 ⇒ a ≤ 13`，而 `|A| = 2a ≤ 26`。这一步比鸽笼 `7|A| ≤ 192 ⇒ |A| ≤ 27` 强，因为它额外用上了「两半的点数相等」。
 
-- **SAT 旁证（不是机检）**：两套独立编码、四个 SAT 求解器的结果说 k=25 已 UNSAT、k=24 有解，即 `cap3(7) = 24`。这个 24 精确值**未在 Lean 内复现**，不能与上面的机检定理并列，只能当旁证；Lean 里的机检结论只有 `24 ≤ cap3(7) ≤ 26`（`maxCapacity3_7_bounds_26`）。
+- **完整枚举（不是 Lean 机检）**：`cap3(7) = 24` 的上界由 `tools/n7_audit.py` 的完整枚举给出（$L_3(Q_6)=24$，16 个 case、175,744,896 对、0 个 25 解；主控本机复跑一致，结果落盘 `/tmp/pnp3/n7_result.json`，`upper_bound_complete = true`）。它**未在 Lean 内复现**，不能与上面的机检定理并列。早先的 SAT 旁证（k=25 UNSAT、k=24 SAT，两套独立编码 × 四个求解器）与此结论一致，但两者证据类型不同。Lean 里的机检结论只有 `24 ≤ cap3(7) ≤ 26`（`maxCapacity3_7_bounds_26`）。
 
 ### 十四·补五、n=8 宽 3 容量区间 $[36,47]$（两端已机检，2026-12-05）
 
@@ -333,9 +333,9 @@ $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 
 证明只有两个部件：逐点界 `nbN_le_three`（偶点不在 `A`，每个偶点至多 3 个 `A`-邻居）与双计数恒等式 `n_mul_card_eq_sum`（偶侧邻居总数恰为 `n·|A|`）；再用 `#EvenSetN n = 2^(n-1)`（`evenSetN_card`，PvsNP/PigeonholeN.lean:148）夹出 `n·|A| ≤ 3·2^(n-1)`。n=4、5、6、7 各节里的 `sum_nb`、`sum_nb6`、`sum_nb7` 与各自的 `cap*_le` 都是这条一般定理在具体 `n` 的代入，不再是彼此独立的算术。
 
-松紧对照：n=4 代入得 6，真值 6（`maxCapacity3_4_eq`）；n=6 代入得 16，真值 16（`maxCapacity3_6_eq`）；n=7 代入得 `192/7`，向下取整 27，比机检上界 `maxCapacity3_7_le_26` 的 26 松 1（面拆分补掉的那 1），真值只知落在 [24,26]；n=5 代入得 9，而真值 8（`maxCapacity3_5_eq`），**松 1**，这正是 n=5 必须补二阶矩与 Cauchy-Schwarz 才能压到 8 的原因，一般界本身在 n=5 不够紧。n=8 代入得 `384/8 = 48`，这是方法界（与 `cap8_le_48` 一致），比真界 47 松 1（真界 `cap8_le_47`），真值只知在 [36,47]（下界 36 = `maxCapacity3_8_ge`），所以「公式取等」只说明鸽笼/面拆分这条路线到头了，**不等于**容量真值是 48。n=9/10/11 代入分别得 85/153/279，面拆分各自压 1 到 84/152/278（`cap9_le_84`/`cap10_le_152`/`cap11_le_278`），真值只知在 [64,84]/[96,152]/[136,278]。
+松紧对照：n=4 代入得 6，真值 6（`maxCapacity3_4_eq`）；n=6 代入得 16，真值 16（`maxCapacity3_6_eq`）；n=7 代入得 `192/7`，向下取整 27，比机检上界 `maxCapacity3_7_le_26` 的 26 松 1（面拆分补掉的那 1），比完整枚举定出的真值 24 松 3（Lean 内只知 [24,26]）；n=5 代入得 9，而真值 8（`maxCapacity3_5_eq`），**松 1**，这正是 n=5 必须补二阶矩与 Cauchy-Schwarz 才能压到 8 的原因，一般界本身在 n=5 不够紧。n=8 代入得 `384/8 = 48`，这是方法界（与 `cap8_le_48` 一致），比真界 47 松 1（真界 `cap8_le_47`），真值只知在 [36,47]（下界 36 = `maxCapacity3_8_ge`），所以「公式取等」只说明鸽笼/面拆分这条路线到头了，**不等于**容量真值是 48。n=9/10/11 代入分别得 85/153/279，面拆分各自压 1 到 84/152/278（`cap9_le_84`/`cap10_le_152`/`cap11_le_278`），真值只知在 [64,84]/[96,152]/[136,278]。
 
-**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致；对 n=7 给 27，比机检上界 26 松 1，真值未定（只知 24 ≤ cap(7) ≤ 26），不能把 27 称作已证真值；对 n=5 松 1（公式 9，真值 8）；n=8 公式给 48，比真界 47 松 1，真值只知在 [36,47]，公式是否真值仍未知。它给出的是上界，不是容量精确值。
+**诚实条款**：这个一般界对 n=4（6）、n=6（16）与真值一致；对 n=7 给 27，比 Lean 机检上界 26 松 1，比完整枚举定出的真值 24 松 3（Lean 内只知 24 ≤ cap(7) ≤ 26），不能把 27 称作已证真值；对 n=5 松 1（公式 9，真值 8）；n=8 公式给 48，比真界 47 松 1，真值只知在 [36,47]，公式是否真值仍未知。它给出的是上界，不是容量精确值。
 
 ## 今天没拿到的东西
 
@@ -354,10 +354,10 @@ $$|A| \le \left\lfloor \frac{3\cdot 2^{n-1}}{n} \right\rfloor .$$
 - n=3、n=4、n=5、n=6 的具体数只说明这些 n，不是一般结论。
 - 「条件性」一律指：结论依赖一个未证假设，假设已在对应文件里具名。
 - 宽度 >2 的 n=8 容量区间（$[36,47]$）**两端均已机检**：下界 36 是 Lean 定理 `maxCapacity3_8_ge`（`PvsNP/Width3Capacity8Witness.lean:106`，16 条宽 3 clause 的显式见证，`witness8_models`/`witness8_card` 的 `decide` 表），上界 47 是 Lean 定理 `cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`，若 `|A| = 48` 则 A 被强制为 `S_T`，再由 5 邻居矛盾排除 48）；计数与面拆分只到方法界 48（`cap8_le_48`，`face_split_no_strict` 说明这条路推不出更小界）。**36 的来历是搜索构造，但 36 已机检；区间内真值未知。** `Width3Capacity8Face.lean` 与 `Width3Capacity8Witness.lean` 已在 `verify_all.sh`；`Width3Capacity8Face47.lean` 与 `Width3Capacity8Face47Card.lean` 本轮未跑，按纯文档轮处理。
-- 宽度 >2 的 n=7 容量区间（$[24,26]$）**两端均已机检**：下界 24 是 Lean 定理 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，12 条宽 3 clause 的显式见证，`witness_models7` 的 `decide` 表），上界 26 是 Lean 定理 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`，面拆分：`6a+b ≤ 96`、`6b+a ≤ 96` ⇒ `a=b` ⇒ `7a ≤ 96` ⇒ `|A| = 2a ≤ 26`），打包为 `maxCapacity3_7_bounds_26`（同文件 :229）；两条的 `#print axioms` 均只见 `propext, Classical.choice, Quot.sound`。早先的 27（`maxCapacity3_7_le`，鸽笼 `7|A| ≤ 3·64 = 192`）仍成立但已被 26 取代。
+- 宽度 >2 的 n=7 容量**定值 24，但两端证据类型不同**：下界 24 是 Lean 定理 `maxCapacity3_7_ge`（`PvsNP/Width3Capacity7Witness.lean:48`，12 条宽 3 clause 的显式见证，`witness_models7` 的 `decide` 表）；上界 24 是 `tools/n7_audit.py` 的完整枚举（$L_3(Q_6)=24$，16 个 case、175,744,896 对、0 个 25 解），**非 Lean 机检**。Lean 内的区间上界仍是 `maxCapacity3_7_le_26`（`PvsNP/Width3Capacity7Face.lean:220`，面拆分：`6a+b ≤ 96`、`6b+a ≤ 96` ⇒ `a=b` ⇒ `7a ≤ 96` ⇒ `|A| = 2a ≤ 26`），打包为 `maxCapacity3_7_bounds_26`（同文件 :229），`#print axioms` 只见 `propext, Classical.choice, Quot.sound`。早先的 27（`maxCapacity3_7_le`，鸽笼 `7|A| ≤ 3·64 = 192`）仍成立但已被 26 取代。引用时必须写清：下界是 Lean 机检，上界是 Python 完整枚举。
 - 宽度 >2 的 n=9/10/11 容量区间（$[64,84]$、$[96,152]$、$[136,278]$）**两端均已机检**：下界分别是 `maxCapacity3_9_ge`/`maxCapacity3_10_ge`/`maxCapacity3_11_ge`（显式 12/16/16 条宽 3 clause 的见证，模型经 `decide` 验为 64/96/136 个奇点），上界分别是 `cap9_le_84`/`cap10_le_152`/`cap11_le_278`（面拆分，各把鸽笼上限 85/153/279 压 1）。三个 n 均**只有区间、无精确值**；下界来自机器搜索构造，只证 $\ge$，不证最优。六个模块已入 `verify_all.sh`（清单 50→56）。
 - **n=8 的 47 已机检**：`cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`）给出 $48$ 不可达，论证是「$|A|=48$ 时 A 被强制为 $S_T$」的结构矛盾，不依赖 SAT；本台账上界以 47 为准。旧记「47 未机检、仍写 48」已过时。
-- **SAT 旁证，不是机检**：求解器结论 `cap3(7) = 24`（k=25 UNSAT、k=24 SAT，两套独立编码 × 四个求解器）**未在 Lean 内复现**；Lean 只到 `[24,26]`。要把 25、26 彻底排除、把 24 变成机检定理，需要新的论证（对面拆分那一步的不等式再加约束，或直接给出 25/26 的不可满足性证明）。n=4 的 6（`maxCapacity3_4_eq`）、n=5 的 8（`maxCapacity3_5_eq`）、n=6 的 16（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`）则是完整等式。
+- **上界 24 的证据是完整枚举，不是 Lean 机检**：`tools/n7_audit.py` 把 n=7 降到 $L_3(Q_6)$ 后完整枚举（16 个 case、175,744,896 对、0 个 25 解；主控本机复跑一致），给出 `cap3(7) = 24`。它**未在 Lean 内复现**，Lean 只到 `[24,26]`。要把 25、26 彻底排除、把 24 变成机检定理，需要把该枚举形式化，或给出新的 25 不可达论证。早先的 SAT 旁证（k=25 UNSAT、k=24 SAT，两套独立编码 × 四个求解器）结论一致，但证据类型不同。n=4 的 6（`maxCapacity3_4_eq`）、n=5 的 8（`maxCapacity3_5_eq`）、n=6 的 16（`maxCapacity3_6_eq`，`PvsNP/Width3Capacity6Witness.lean:46`）则是完整等式。
 - **已作废的旧说法**：`paper/WIDTH_ASSESSMENT.md` 的「Python 分支限界：$\le 24$ 不可行」无源且已被 `maxCapacity3_7_ge` 证伪，一律不再引用；n=7 的下界 24 是机检见证，不是 Python 数值。
-- 诚实提示（历史串不一致）：`Width3Capacity7.lean` 的 commit `207fcf9` 消息与 `maxCapacity3_7_le` 的 docstring 写的是 `[24,27]`，那是 26 收紧之前的版本；现在台账的区间是 `[24,26]`（下界 24 = 机检 `maxCapacity3_7_ge`，上界 26 = 机检 `maxCapacity3_7_le_26`），**以本台账为准**（三个 `Width3Capacity7*` 模块均已入 `verify_all.sh`，清单 44 条）。
+- 诚实提示（历史串不一致）：`Width3Capacity7.lean` 的 commit `207fcf9` 消息与 `maxCapacity3_7_le` 的 docstring 写的是 `[24,27]`，那是 26 收紧之前的版本；现在台账记定值 24（下界 24 = 机检 `maxCapacity3_7_ge`，上界 24 = `tools/n7_audit.py` 完整枚举），Lean 内区间为 `[24,26]`（上界 26 = 机检 `maxCapacity3_7_le_26`），**以本台账为准**（三个 `Width3Capacity7*` 模块均已入 `verify_all.sh`，清单 44 条）。
 - 子立方体结构（`carrier_card` / `subcube_parity_half` / `odd_cover_bound` / `accOdd_eq_half_of_carrier`）是点计数引理，服务但不等于规模下界；`accOdd_card_le` 只给出 `sizeC ≥ 2`，不给出指数下界。
