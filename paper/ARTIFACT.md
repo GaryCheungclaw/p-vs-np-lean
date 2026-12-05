@@ -429,7 +429,7 @@ bash verify_all.sh
 | 命令形式 | 每条 `timeout 300 lake env lean PvsNP/<文件>.lean`，一条一条跑 |
 | 是否跑全库 `lake build` | **否**（纪律要求，未跑） |
 
-清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + n=6 容量 2 条 + n=7 容量 3 条 + EvenCovered 1 条 + PigeonholeN 1 条 + AC⁰ 地基 4 条 + n=8 容量 2 条 + n=9/10/11 容量 6 条 + LADDER 2 条 = 56 条。本轮新增 6 条为 §5b.5 的 `Width3Capacity9/10/11` × (Face, Witness)，PASS 分别 24s/11s、13s/20s、9s/27s，无失败项。（n=11 的 2048 点 `decide` 与 n=10 的 1024 点 `decide` 是新清单里最重的两项。）
+清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + n=6 容量 2 条 + n=7 容量 3 条 + EvenCovered 1 条 + PigeonholeN 1 条 + AC⁰ 地基 4 条 + n=8 容量 2 条（该次 verify_all 清单只含 `Width3Capacity8Face` 与 `Width3Capacity8Witness` 两件；§5b.4 另列 `Width3Capacity8Face47` 与 `Width3Capacity8Face47Card` 两个结构模块，未进这次 56 条清单。47 是 `cap8_le_47` 给出的容量上界数值，与清单词条数无关） + n=9/10/11 容量 6 条 + LADDER 2 条 = 56 条。本轮新增 6 条为 §5b.5 的 `Width3Capacity9/10/11` × (Face, Witness)，PASS 分别 24s/11s、13s/20s、9s/27s，无失败项。（n=11 的 2048 点 `decide` 与 n=10 的 1024 点 `decide` 是新清单里最重的两项。）
 
 （本条替换 2026-12-05 01:1x「50/50、204 秒」、2026-12-05 00:5x「48/48、170 秒」、2026-12-04 23:5x「37/37、90 秒」、2026-12-04 21:5x「33/33、78 秒」与早前「30/30、74 秒」的记录。）
 
