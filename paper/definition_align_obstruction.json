@@ -29,12 +29,6 @@
     "feasible_T": 0
    },
    {
-    "x": 2,
-    "w": 1,
-    "T0_size": 0,
-    "feasible_T": 0
-   },
-   {
     "x": 3,
     "w": 2,
     "T0_size": 3,
@@ -51,13 +45,19 @@
     "w": 2,
     "T0_size": 3,
     "feasible_T": 0
+   },
+   {
+    "x": 7,
+    "w": 3,
+    "T0_size": 0,
+    "feasible_T": 0
    }
   ],
   "x0": {
    "T0": [
+    1,
     2,
-    3,
-    5
+    4
    ],
    "n_distance2_proj": 9,
    "distance2_pairs": [
@@ -97,7 +97,9 @@
      4,
      5
     ]
-   ]
+   ],
+   "min_T_size_hitting_all": 5,
+   "width3_possible": false
   }
  }
 }

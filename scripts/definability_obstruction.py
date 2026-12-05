@@ -12,7 +12,9 @@ def wt(x):
 
 
 def lift(A, n):
-    return [(a << 1) | (1 - (wt(a) % 2)) for a in A]
+    # append the parity-fixing bit at the TOP (coordinate n) so that coordinate
+    # labels 0..n-1 are the original ones (used in the write-up)
+    return [a | ((1 - (wt(a) % 2)) << n) for a in A]
 
 
 def analyse(A, n, tag):
@@ -43,8 +45,15 @@ def analyse(A, n, tag):
         T0 = sorted(i for i in range(N1) if (1 << i) in Aset)
         d2 = sorted(tuple(i for i in range(N1) if (e >> i) & 1)
                     for e in A if wt(e) == 2)
+        minsz = None
+        for k in range(N1 + 1):
+            if any(set(T0) <= set(T) and all(any(i in T for i in p) for p in d2)
+                   for T in itertools.combinations(range(N1), k)):
+                minsz = k
+                break
         out["x0"] = {"T0": T0, "n_distance2_proj": len(d2),
-                     "distance2_pairs": d2[:12]}
+                     "distance2_pairs": d2, "min_T_size_hitting_all": minsz,
+                     "width3_possible": minsz is not None and minsz <= 3}
     return out
 
 
