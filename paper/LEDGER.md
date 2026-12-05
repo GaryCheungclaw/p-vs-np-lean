@@ -573,6 +573,7 @@
    - 上界 26：`Width3Capacity7Face.lean:220`（`maxCapacity3_7_le_26`）；
    - 84 行的 `Width3Capacity7Witness.lean:60`（`maxCapacity3_7_bounds`）写的是 ≤ **27**，是更旧的弱版本，别引用成 26。
    - 「= 24」这一步（把上界从 26 砍到 24）目前**只有仓库外的 SAT/枚举旁证**，Lean 里没有。
+   - **2026-12-05 晚更新**：`tools/n7_audit.py` 用**完整枚举**（无求解器、无抽样，16 个 case、175,744,896 对、0 个 25 解）给出 $L_3(Q_6)=24$，从而 $\mathrm{cap}_3(7) \le 24$。这是完整枚举，不是 SAT 旁证，但**仍不是 Lean 机检**。旧的「$25$ 不可达」直线证明（`Width3Capacity7Extremal.lean` 的 $155<158$）已作废：距离 2 的点对公共偶邻居是 2 个不是 1 个，正确夹逼是 $79 \le Q \le 155$。
 2. **n = 8 的 48「是否存在」未知。** 机检只有 `36 ≤ cap3(8) ≤ 48`：
    - 下界 36：`Width3Capacity8Witness.lean:106`（`maxCapacity3_8_ge`）；
    - 上界 48：`Width3Capacity8Face.lean:195`（`cap8_le_48`）。
@@ -590,3 +591,63 @@
 2. 写完后逐条回验：对台账每一行取 `文件:行号`，`sed -n '<行号>p'` 必须是以 `theorem`/`lemma` 开头且包含该定理名；任何一条不匹配即整份作废重做。
 3. 计数：`grep -c '^theorem '` 与 `grep -c '^lemma '` 分别统计。旧批 237（19 文件），新增批 117（8 文件，其中 SwitchingInstance 为 9 theorem + 4 lemma），全台账 354。
 4. 公理：每个文件 1–2 个代表定理，临时文件 `/tmp/ax_<file>.lean`（`import PvsNP.<file>` + `#print axioms`），在 `lake env lean` 下运行；全部输出仅 `[propext, Classical.choice, Quot.sound]`。
+
+---
+
+## 附：2026-12-05 晚增补（FSS 链 / 电路桥 / 逐项界 / n=7 完整枚举）
+
+本节是当晚新增文件的台账。行号全由 `grep -n -E '^(theorem|lemma) '` 实取。**本轮为纯文档同步，未跑 `#print axioms`**，公理列记「未跑」，不得当作已验。
+
+### PvsNP/KillWideTerms.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `kill_wide_exists` | `KillWideTerms.lean:69` | 若宽项存活概率之和 `Σ (1-p)^{w_i} < 1`，则存在限制 `ρ` 使全部宽项被杀死（一阶矩 + 乘法原理） | 未跑 | 机检引理 |
+
+### PvsNP/RestrictionExpectation.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `term_survive_prob` | `RestrictionExpectation.lean:84` | 单个项在随机限制下严格存活的概率恰为 `(1-p)^宽度`（对一切 `p : ℚ` 的精确等式） | 未跑 | 机检引理 |
+| `wide_expected_decrease` | `RestrictionExpectation.lean:155` | 宽项数目的期望等于 `Σ_{宽项} (1-p)^宽度`（线性性） | 未跑 | 机检引理 |
+
+### PvsNP/FssAssembly.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `kill_all_wide_of_small` | `FssAssembly.lean:69` | 把 `kill_wide_exists` 的假设改写成显式可算形状 `宽项数 × (1-p)^t < 1` | 未跑 | 机检引理 |
+| `fss_step` | `FssAssembly.lean:101` | 一步限制后：没有宽项，且变量数不增 | 未跑 | 机检引理 |
+| `iterated_kill` | `FssAssembly.lean:227` | 再限制只会更钉死，已经杀光的宽项永远杀光（归纳） | 未跑 | 机检引理 |
+| `fss_step_instance` | `FssAssembly.lean:148` | 数值实例：`n = 8`、4 条宽 4 项、`t = 3`、`p = 1/2`，界 `4·(1/2)^3 = 1/2 < 1`，存在限制杀光这 4 条宽项且变量数 `≤ 8` | 未跑 | 机检引理 |
+
+- 数值实例的实际期望是 `4·(1/2)^4 = 1/4`，比界 `1/2` 小一半；界 `< 1` 才是 `fss_step` 可用的关键，`1/4` 只是实际值。
+
+### PvsNP/CircuitDnfBridge.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `toDNF_correct` | `CircuitDnfBridge.lean:199` | 电路转 DNF 保语义：`dnfEval x d = C.eval x`（叶子门 + 门集不含 MOD 时） | 未跑 | 机检引理 |
+| `circuit_parity_implies_wide` | `CircuitDnfBridge.lean:270` | 把「奇偶性没有窄项」接到电路侧：若 DNF 表示奇偶性，则宽项存在 | 未跑 | 机检引理 |
+
+- 该模块在远程 9050 上整模块编译通过（主控回报全绿），本机未再编译（本机禁 `lake`/`lean`）。
+
+### PvsNP/SwitchingPerTerm.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `badWeight_le_perTermSum` | `SwitchingPerTerm.lean:53` | 坏权重 `≤ Σ_{坏项} (1-p/2)^{w_i}`（逐项求和形状） | 未跑 | 机检引理 |
+| `ptD_perTerm_sum` | `SwitchingPerTerm.lean:135` | 实例 `n=4`、24 条宽 2 项、`t=1`、`p=1/4`：`Σ (1-p/2)^{w_i} = 24·(7/8)^2 = 147/8` | 未跑 | 机检引理 |
+| `ptD_badWeight_le_perTerm` | `SwitchingPerTerm.lean:149` | 同一实例：坏权重 `≤ 147/8` | 未跑 | 机检引理 |
+| `perTerm_lt_unionBound` | `SwitchingPerTerm.lean:192` | `147/8 < 88/3`：逐项界比全局并集界紧 | 未跑 | 机检引理 |
+| `gap_reduction` | `SwitchingPerTerm.lean:195` | 收紧量 `88/3 - 147/8 = 263/24` | 未跑 | 机检引理 |
+
+- 结论不是「switching 证完了」：`147/8 > 1`，逐项界仍是真空。真正缺口是对「残余宽度分布」做条件化 + Chernoff，库里还没有。
+
+### tools/n7_audit.py（不属于 Lean，单列）
+
+| 对象 | 文件:行号 | 说的是什么（一句话） | 性质 |
+|---|---|---|---|
+| `cap3(7) = 24` | `tools/n7_audit.py`（PHASE C/D） | `L_3(Q_6)=24` 完整枚举：120 个尺寸向量，104 个被代数不等式杀掉，16 个 case 全枚举，175,744,896 对，0 个 25 解；同一引擎在 24 有解（正向对照）；ILP 交叉检查 `Q_6: MILP=24` | 外部证据（完整枚举，非 Lean 机检，非搜索） |
+| `L_3(Q_7) = 48` | `tools/n7_audit.py`（PHASE E） | 同引擎在 `Q_7` 给 48，`> 47`，所以这条归约**改不动** `cap3(8) ≤ 47` | 外部证据（完整枚举 / ILP） |
+
+- 复跑：主控本机独立跑一次，`pairs=175744896`、`hits=0`、`complete=True`，与仓库内结果一致。
