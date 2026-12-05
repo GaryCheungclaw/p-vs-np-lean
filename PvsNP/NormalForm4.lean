@@ -176,8 +176,10 @@ lemma term4Eval_emb {n : ℕ} (x : Fin n → Bool) (T : Term3 n) :
   induction T with
   | nil => rfl
   | cons c cs ih =>
-      simp [term4Eval, PvsNP.ShortClause.term3Eval,
-        clause4Eval_map_singleton x c, ih]
+      show clause4Eval x (c.map (fun l => [l]))
+            && term4Eval x (cs.map (fun c => c.map (fun l => [l])))
+          = PvsNP.ShortClause.clauseEval x c && PvsNP.ShortClause.term3Eval x cs
+      rw [clause4Eval_map_singleton x c, ih]
 
 /-- **深度 3 ⊆ 深度 4（逐点）**：嵌入后求值完全相同。 -/
 theorem dnf4Eval_ofDNF3 {n : ℕ} (d : DNF3 n) (x : Fin n → Bool) :
@@ -185,7 +187,10 @@ theorem dnf4Eval_ofDNF3 {n : ℕ} (d : DNF3 n) (x : Fin n → Bool) :
   induction d with
   | nil => rfl
   | cons T Ts ih =>
-      simp [ofDNF3, dnf4Eval, PvsNP.ShortClause.dnf3Eval, term4Eval_emb x T, ih]
+      show term4Eval x (T.map (fun c => c.map (fun l => [l])))
+            || dnf4Eval x (Ts.map (fun T => T.map (fun c => c.map (fun l => [l]))))
+          = PvsNP.ShortClause.term3Eval x T || PvsNP.ShortClause.dnf3Eval x Ts
+      rw [term4Eval_emb x T, ih]
 
 /-! ## §6 展开成 DNF 的项数簿记 -/
 /-- 一个 term 展开成 DNF 的项数 = 各 clause 的 atom 个数之积。 -/
