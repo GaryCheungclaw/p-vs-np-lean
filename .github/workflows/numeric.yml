@@ -1,0 +1,56 @@
+name: numeric-reproduce
+
+# 数值复现闸门：只跑 reproduce.sh 的三步 Python 检查（不装 Lean、不跑 lake）
+# 任何一步不合就红，用来挡住"改了引擎/证书但没同步"的提交。
+
+on:
+  workflow_dispatch:
+    inputs:
+      quick:
+        description: 'PNP_REPRO_QUICK=1（跳过步骤 1 的 n=7 锚点，约 10 s）'
+        required: false
+        default: '0'
+  push:
+    paths:
+      - 'tools/**'
+      - 'paper/n7_certificate.json'
+      - 'paper/n7_certificate.md'
+      - 'reproduce.sh'
+      - '.github/workflows/numeric.yml'
+      - 'PvsNP/Width3*'
+
+jobs:
+  numeric:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 装 numpy + scipy
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install numpy scipy
+          python3 -c 'import numpy, scipy; print("numpy", numpy.__version__, "scipy", scipy.__version__)'
+
+      - name: 跑 reproduce.sh（三步数值检查）
+        env:
+          PNP_PYTHON: python3
+          PNP_REPRO_ROOT: /tmp/pnp_repro
+          PNP_REPRO_QUICK: ${{ github.event.inputs.quick || '0' }}
+        run: bash reproduce.sh
+
+      - name: 上传日志与 JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reproduce-logs-${{ github.run_id }}
+          path: |
+            /tmp/pnp_repro/logs
+            /tmp/pnp_repro/raw
+            /tmp/pnp_repro/summary.txt
+          if-no-files-found: warn
+          retention-days: 14
