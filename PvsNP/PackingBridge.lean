@@ -81,8 +81,8 @@ theorem weightN_succ (n a : Nat) :
     weightN (n + 1) a = bitN a 0 + weightN n (a / 2) := by
   unfold weightN
   rw [Finset.sum_range_succ']
-  congr 1
-  exact Finset.sum_congr rfl (fun i _ => bitN_succ a i)
+  exact congrArg (fun t => bitN a 0 + t)
+    (Finset.sum_congr rfl (fun i _ => bitN_succ a i))
 
 /-- `(2z + b)` 的第 0 位就是 `b`（`b ≤ 1`）。 -/
 theorem bitN_two_mul_add_zero {b z : Nat} (hb : b ≤ 1) :
@@ -90,13 +90,13 @@ theorem bitN_two_mul_add_zero {b z : Nat} (hb : b ≤ 1) :
   unfold bitN
   rw [pow_zero, Nat.div_one]
   have h2 : 2 * z + b = b + z * 2 := by omega
-  rw [h2, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (by omega)]
+  rw [h2, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by omega)]
 
 /-- `(x ⊕ 1) / 2 = x / 2`（翻最低位不改变商）。 -/
 theorem xor_one_div_two (x : Nat) : (x ^^^ 1) / 2 = x / 2 := by
   rw [Nat.xor_div_two]
   rw [show (1 : Nat) / 2 = 0 from by norm_num]
-  exact Nat.xor_zero x
+  exact Nat.xor_zero (x / 2)
 
 /-- `2^i / 2 = 2^{i−1}`（i ≥ 1）。 -/
 theorem pow_two_div_two {i : Nat} (hi : 1 ≤ i) : 2 ^ i / 2 = 2 ^ (i - 1) := by
@@ -134,7 +134,9 @@ theorem liftOdd_lt {n z : Nat} (hn : 1 ≤ n) (hz : z < 2 ^ (n - 1)) :
     liftOdd n z < 2 ^ n := by
   have hP : 2 ^ n = 2 * 2 ^ (n - 1) := by
     have h : n = (n - 1) + 1 := by omega
-    rw [h, Nat.pow_succ, Nat.mul_comm]
+    calc 2 ^ n = 2 ^ ((n - 1) + 1) := congrArg (fun k => 2 ^ k) h
+      _ = 2 ^ (n - 1) * 2 := Nat.pow_succ _
+      _ = 2 * 2 ^ (n - 1) := Nat.mul_comm _ _
   rw [hP]
   unfold liftOdd
   have hb : 1 - weightN (n - 1) z % 2 ≤ 1 := Nat.sub_le _ _
@@ -183,15 +185,15 @@ theorem weightN_liftOdd (n z : Nat) (hn : 1 ≤ n) :
   have key : ((1 - weightN m z % 2) + weightN m z) % 2 = 1 := by
     rcases Nat.mod_two_eq_zero_or_one (weightN m z) with h | h
     · have hval : (1 - weightN m z % 2) + weightN m z
-          = 2 * (weightN m z / 2) + 1 := by
+          = 1 + (weightN m z / 2) * 2 := by
         have hW' : weightN m z = 2 * (weightN m z / 2) + weightN m z % 2 := by
           have := Nat.div_add_mod (weightN m z) 2
           omega
         have := Nat.mod_lt (weightN m z) (by norm_num : 0 < 2)
         omega
-      rw [hval, show 2 * (weightN m z / 2) + 1
-            = 1 + (weightN m z / 2) * 2 from by omega, Nat.add_mul_mod_self_left]
-      norm_num
+      rw [hval]
+      exact (Nat.add_mul_mod_self_right 1 (weightN m z / 2) 2).trans
+        (Nat.mod_eq_of_lt (by norm_num : 1 < 2))
     · rw [h]
       simp only [Nat.sub_self, Nat.zero_add]
       exact h
@@ -202,7 +204,6 @@ theorem weightN_liftEven (n z : Nat) (hn : 1 ≤ n) :
     weightN n (liftEven n z) % 2 = 0 := by
   unfold liftEven
   rw [weightN_flip_parity (by omega : 0 < n), weightN_liftOdd n z hn]
-  omega
 
 /-- 投影在奇重量点上单射（`a/2` 加上奇偶性唯一确定 `a`）。 -/
 theorem projN_inj_on_odd {n : Nat} (hn : 1 ≤ n) {a b : Nat}
@@ -248,8 +249,10 @@ theorem packing3_image_projN {n : Nat} (hn : 1 ≤ n) (A : Finset Nat)
     omega
   have hnb : nbN n A u ≤ 3 := nbN_le_three n A hA hdef u hu32 huA
   -- 目标球 ⊆ 源集合的像
-  refine le_trans (Finset.card_le_card ?_) ?_
-  · intro y hy
+  have hsub : (A.image projN) ∩ ballN (n - 1) z ⊆
+      (((Finset.range n).filter (fun i => flipN u i ∈ A)).image
+        (fun i => projN (flipN u i))) := by
+    intro y hy
     obtain ⟨hyImg, hyBall⟩ := Finset.mem_inter.mp hy
     obtain ⟨a, haA, hay⟩ := Finset.mem_image.mp hyImg
     have haOdd : weightN n a % 2 = 1 := (mem_OddSetN.mp (hA haA)).2
@@ -290,12 +293,13 @@ theorem packing3_image_projN {n : Nat} (hn : 1 ≤ n) (A : Finset Nat)
       · rw [projN_flipN_succ hu2 (by omega)]
         rw [show j + 1 - 1 = j from by omega]
         exact hjy
-  · calc (((Finset.range n).filter (fun i => flipN u i ∈ A)).image
-            (fun i => projN (flipN u i))).card
-        ≤ ((Finset.range n).filter (fun i => flipN u i ∈ A)).card :=
-          Finset.card_image_le
+  have hcard : ((A.image projN) ∩ ballN (n - 1) z).card ≤ nbN n A u := by
+    calc ((A.image projN) ∩ ballN (n - 1) z).card
+        ≤ (((Finset.range n).filter (fun i => flipN u i ∈ A)).image
+            (fun i => projN (flipN u i))).card := Finset.card_le_card hsub
+      _ ≤ ((Finset.range n).filter (fun i => flipN u i ∈ A)).card := Finset.card_image_le
       _ = nbN n A u := rfl
-      _ ≤ 3 := hnb
+  exact le_trans hcard hnb
 
 /-! ## §6 与文献界的接口（**差一条外部信条**）
 
