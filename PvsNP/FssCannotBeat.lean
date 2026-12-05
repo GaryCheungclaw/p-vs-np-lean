@@ -111,7 +111,6 @@ lemma sum_weight_unassigned (p : ℚ) (i : Fin k) :
       · rw [if_neg h, if_pos h]; ring
     rw [hc]; ring
   rw [hsplit, weight_sum_one p k, sum_weight_assigned p i]
-  ring
 
 /-! ## §2 复合的逐坐标指示恒等式 -/
 
