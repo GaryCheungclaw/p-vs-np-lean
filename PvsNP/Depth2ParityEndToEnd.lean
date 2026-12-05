@@ -51,7 +51,7 @@ open PvsNP.CircuitDnfBridge
 theorem parity_toBits_flip {n : ℕ} (j : Fin n) (x : Fin n → Bool) :
     parityN n (toBits n (flipAt j x)) = !(parityN n (toBits n x)) := by
   rw [toBits_flipAt]
-  simpa only [CircuitDnfBridge.flipAt] using parityN_flip (n := n) j.isLt (toBits n x)
+  exact parityN_flip (n := n) j.isLt (toBits n x)
 
 /-- 翻两次回到原处。 -/
 theorem flipAt_flipAt {n : ℕ} (j : Fin n) (x : Fin n → Bool) :
@@ -84,7 +84,7 @@ theorem even_add_odd_card (n : ℕ) : (evenSet n).card + (oddSet n).card = 2 ^ n
       · have hf : parityN n (toBits n x) = false := by
           cases hp : parityN n (toBits n x) <;> simp_all
         exact Finset.mem_union_left _ (by simp [evenSet, hf])
-  rw [← hunion, Finset.card_union_of_disjoint hdisj, Finset.card_univ, Fintype.card_fun]
+  rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ, Fintype.card_fun]
   simp
 
 /-- 翻第 0 位把偶点双射到奇点（`n ≥ 1`），于是两类点数相等。 -/
