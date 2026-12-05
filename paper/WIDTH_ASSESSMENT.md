@@ -34,7 +34,7 @@
 
 其它已机检的定值：n=4 的宽 3 容量 $6$（`maxCapacity3_4_eq`，`PvsNP/Width3Capacity.lean:258`）；n=5 的上界由两级矩加两次 Cauchy–Schwarz 得出（矩恒等式在 `PvsNP/Width3Capacity5Moments.lean` 逐条机检）。n=6 的 $16$ 已达奇点总数一半，宽 2 的计数引擎失效。n=7 靠面拆分把鸽笼的 $27$ 收紧到 $26$（之后完整枚举再收到 $24$，见 3.7）；n=8 面拆分恰在 $48$ 取等、压不动（3.8 节），机检上界 $47$ 由 `cap8_le_47` 的「48 不可达」结构论证给出（真值只知在 $[36,47]$）；n=9/10/11 又各压得动 $1$（3.9 节），但都仍被文献的球填充界压过。
 
-## 0.1 逐定理状态表（审计后新增，36 条）
+## 0.1 逐定理状态表（审计后新增，38 条）
 
 本表按「一条定理一个状态」列，覆盖宽度容量链、DNF/PARITY 链、FSS 链与 AC⁰ 地基。状态定义见文首。依据列只引两份审计的章节或结论，不复述证明。
 
@@ -76,8 +76,10 @@
 | 34 | `term_survive_prob` | `RestrictionExpectation.lean:84` | 可背书 | 精确等式；docstring 已限 p∈[0,1] 才有概率读法（`vacuity_audit` P2-2） |
 | 35 | `wide_expected_decrease` | `RestrictionExpectation.lean:155` | 可背书 | 线性性，实例 7/64 机检 |
 | 36 | `instance_ok` / `instance_ok_nonvacuous` / `badCount_three_one_le` | `SwitchingInstance.lean:150/164/141` | 可背书 | `instance_ok` 是退化实例（坏计数恒 0），已由 `instance_ok_nonvacuous` 补非退化版；后者可背书 |
+| 37 | `packing3_image_projN` | `PackingBridge.lean:239` | 可背书 | 前提有非退化实例（n=5/6/7 三个具体 A，`Concrete` 段 `decide`）；口径是文献 λ=3 闭球负载（不是距离 ≥3）；只机检包含关系，不给数值上界 |
+| 38 | `card_le_of_packing_bound` | `PackingBridge.lean:313` | 条件式 | 定理机检为真，但依赖未形式化的外部数值界 `P_3^2(n-1,1)`；不补该假设时只能当接口，不能当独立上界 |
 
-统计：`可背书` 25 条，`空真` 2 条，`恒真` 1 条，`过度声明` 8 条。**没有删除任何定理条目，只加状态与限定语。**
+统计：`可背书` 26 条，`空真` 2 条，`恒真` 1 条，`过度声明` 8 条，`条件式` 1 条。**没有删除任何定理条目，只加状态与限定语。** `条件式` 指定理本身机检为真、但结论要接一条仓库内未形式化的外部假设（见 `paper/LEDGER.md` 附三）。
 
 ## 1 宽 3 的容量
 
