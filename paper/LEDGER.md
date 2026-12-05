@@ -355,6 +355,169 @@
 
 ---
 
+## 2026-12-05 追加批次（8 个文件，117 条）
+
+本批同样只新增台账，不改 `.lean`。行号由 `grep -n '^theorem \|^lemma '` 逐条产出。**本轮为纯文档同步，机器上有其它编译线在跑，故未重跑 `#print axioms`**，公理列一律记「未跑（纯文档轮）」。
+
+## PvsNP/Width3Capacity8Face47.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `bitN_zero` | `Width3Capacity8Face47.lean:37` | 0 的每一位都是 0 | 未跑（纯文档轮） | 机检引理 |
+| `flipN_zero` | `Width3Capacity8Face47.lean:40` | 全 0 串翻第 i 位得到 $2^i$ | 未跑（纯文档轮） | 机检引理 |
+| `bitN_two_pow` | `Width3Capacity8Face47.lean:43` | $2^i$ 的二进制只在第 i 位为 1 | 未跑（纯文档轮） | 机检引理 |
+| `flipN_comm` | `Width3Capacity8Face47.lean:53` | 两次翻位可交换 | 未跑（纯文档轮） | 机检引理 |
+| `subcubesN_mem` | `Width3Capacity8Face47.lean:57` | 子立方成员判定与位数取值一致 | 未跑（纯文档轮） | 机检引理 |
+| `zeroOn_zero` | `Width3Capacity8Face47.lean:68` | 全 0 点在任意坐标集上取 0 | 未跑（纯文档轮） | 机检引理 |
+| `nb_eq_three` | `Width3Capacity8Face47.lean:72` | n=8 时每点邻域计数恰为 3 | 未跑（纯文档轮） | 机检引理 |
+| `face_forced` | `Width3Capacity8Face47.lean:99` | 若 $\lvert A\rvert = 48$，则存在 3 元坐标集 T 使 A 被强制为 S_T 的形状 | 未跑（纯文档轮） | 机检引理 |
+| `cap8_le_47` | `Width3Capacity8Face47.lean:157` | n=8 容量上界从 48 收紧到 47（由 48 时的强制形状导出矛盾） | 未跑（纯文档轮） | 机检上界 |
+
+## PvsNP/Width3Capacity8Face47Card.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `zeroOn_insert` | `Width3Capacity8Face47Card.lean:30` | 全 0 条件在插入坐标后仍成立 | 未跑（纯文档轮） | 机检引理 |
+| `flipN_inj` | `Width3Capacity8Face47Card.lean:41` | 固定翻同一坐标时翻位是单射 | 未跑（纯文档轮） | 机检引理 |
+| `faceEven_empty` | `Width3Capacity8Face47Card.lean:51` | 空坐标集的偶点面就是全部偶点集（128 个） | 未跑（纯文档轮） | 机检引理 |
+| `halve` | `Width3Capacity8Face47Card.lean:60` | 每加一个坐标，偶点面基数减半 | 未跑（纯文档轮） | 机检引理 |
+| `faceEven_card_three` | `Width3Capacity8Face47Card.lean:132` | 3 元坐标集上的偶点面恰 16 个点 | 未跑（纯文档轮） | 机检引理 |
+| `Sset_card` | `Width3Capacity8Face47Card.lean:182` | 由 16 个面点各翻 T 内一位，所得集合基数恰 48 | 未跑（纯文档轮） | 机检引理 |
+| `exists_Sset_eq` | `Width3Capacity8Face47Card.lean:208` | 若 $\lvert A\rvert = 48$，则 A 恰等于某个 $S_T$ | 未跑（纯文档轮） | 机检引理 |
+
+## PvsNP/Width3Capacity12Face.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `mem_EH` | `Width3Capacity12Face.lean:51` | 偶点半区成员判定 | 未跑（纯文档轮） | 机检引理 |
+| `mem_OH` | `Width3Capacity12Face.lean:55` | 奇点半区成员判定 | 未跑（纯文档轮） | 机检引理 |
+| `EH00_card` | `Width3Capacity12Face.lean:61` | n=12 的偶点半区基数 1024 | 未跑（纯文档轮） | 机检引理 |
+| `EH01_card` | `Width3Capacity12Face.lean:62` | 另一半偶点半区基数 1024 | 未跑（纯文档轮） | 机检引理 |
+| `flip_mem_EH` | `Width3Capacity12Face.lean:65` | 半区内翻一位仍落在对侧半区 | 未跑（纯文档轮） | 机检引理 |
+| `flip_mem_OH` | `Width3Capacity12Face.lean:77` | 奇点半区翻一位的对偶事实 | 未跑（纯文档轮） | 机检引理 |
+| `image_EH` | `Width3Capacity12Face.lean:89` | 翻位像集与另一侧的基数关系 | 未跑（纯文档轮） | 机检引理 |
+| `oh_sum` | `Width3Capacity12Face.lean:111` | 奇点半区上的邻域计数和公式 | 未跑（纯文档轮） | 机检引理 |
+| `flipN_inj_on` | `Width3Capacity12Face.lean:126` | 给定坐标集上的翻位限制为单射 | 未跑（纯文档轮） | 机检引理 |
+| `inner_sum0` | `Width3Capacity12Face.lean:134` | 内层按 bit 求和的 c=0 情形 | 未跑（纯文档轮） | 机检引理 |
+| `inner_sum1` | `Width3Capacity12Face.lean:151` | 内层按 bit 求和的 c=1 情形 | 未跑（纯文档轮） | 机检引理 |
+| `nbN_eq_sum_ite` | `Width3Capacity12Face.lean:170` | 邻域计数写成逐位指示函数之和 | 未跑（纯文档轮） | 机检引理 |
+| `sum_half0` | `Width3Capacity12Face.lean:176` | n=12 的 c=0 劈半恒等式：$\sum_{EH0} nbN = 11a + b$ | 未跑（纯文档轮） | 机检引理 |
+| `sum_half1` | `Width3Capacity12Face.lean:201` | n=12 的 c=1 劈半恒等式：$\sum_{EH1} nbN = 11b + a$ | 未跑（纯文档轮） | 机检引理 |
+| `cap12_le_512` | `Width3Capacity12Face.lean:227` | n=12 容量上界 512 | 未跑（纯文档轮） | 机检上界 |
+| `pigeonhole12` | `Width3Capacity12Face.lean:279` | n=12 鸽笼式 $12\lvert A\rvert \le 6144$ | 未跑（纯文档轮） | 机检上界 |
+| `face_system_max` | `Width3Capacity12Face.lean:285` | 两条半区不等式相加推出 $a+b \le 512$ | 未跑（纯文档轮） | 机检引理 |
+| `face_system_sharp` | `Width3Capacity12Face.lean:289` | (256,256) 使两条不等式同时取等，512 处无整性松弛 | 未跑（纯文档轮） | 机检引理 |
+| `face_split_no_strict` | `Width3Capacity12Face.lean:293` | 负结果：仅凭这两条不等式推不出 $\le 511$ | 未跑（纯文档轮） | 机检引理 |
+
+## PvsNP/Width3Capacity13Face.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `mem_EH` | `Width3Capacity13Face.lean:50` | n=13 偶点半区成员判定 | 未跑（纯文档轮） | 机检引理 |
+| `mem_OH` | `Width3Capacity13Face.lean:54` | 奇点半区成员判定 | 未跑（纯文档轮） | 机检引理 |
+| `EH00_card` | `Width3Capacity13Face.lean:60` | 半区基数 2048 | 未跑（纯文档轮） | 机检引理 |
+| `EH01_card` | `Width3Capacity13Face.lean:61` | 另一半区基数 2048 | 未跑（纯文档轮） | 机检引理 |
+| `flip_mem_EH` | `Width3Capacity13Face.lean:64` | 半区翻位落在对侧 | 未跑（纯文档轮） | 机检引理 |
+| `flip_mem_OH` | `Width3Capacity13Face.lean:76` | 奇点侧对偶事实 | 未跑（纯文档轮） | 机检引理 |
+| `image_EH` | `Width3Capacity13Face.lean:88` | 翻位像集与对侧基数关系 | 未跑（纯文档轮） | 机检引理 |
+| `oh_sum` | `Width3Capacity13Face.lean:110` | 奇点半区邻域计数和公式 | 未跑（纯文档轮） | 机检引理 |
+| `flipN_inj_on` | `Width3Capacity13Face.lean:125` | 限制翻位为单射 | 未跑（纯文档轮） | 机检引理 |
+| `inner_sum0` | `Width3Capacity13Face.lean:133` | 内层求和 c=0 | 未跑（纯文档轮） | 机检引理 |
+| `inner_sum1` | `Width3Capacity13Face.lean:150` | 内层求和 c=1 | 未跑（纯文档轮） | 机检引理 |
+| `nbN_eq_sum_ite` | `Width3Capacity13Face.lean:169` | 邻域计数写成逐位指示函数之和 | 未跑（纯文档轮） | 机检引理 |
+| `sum_half0` | `Width3Capacity13Face.lean:175` | n=13 的 c=0 劈半恒等式 $12a+b$ | 未跑（纯文档轮） | 机检引理 |
+| `sum_half1` | `Width3Capacity13Face.lean:200` | n=13 的 c=1 劈半恒等式 $12b+a$ | 未跑（纯文档轮） | 机检引理 |
+| `cap13_le_944` | `Width3Capacity13Face.lean:226` | n=13 容量上界 944 | 未跑（纯文档轮） | 机检上界 |
+| `pigeonhole13` | `Width3Capacity13Face.lean:278` | n=13 鸽笼式 $13\lvert A\rvert \le 12288$ | 未跑（纯文档轮） | 机检上界 |
+| `face_beats_pigeonhole` | `Width3Capacity13Face.lean:284` | 944 比鸽笼的 945 少 1，n=13 这一档面拆分严格优于鸽笼 | 未跑（纯文档轮） | 机检引理 |
+| `face_system_max` | `Width3Capacity13Face.lean:287` | 解两条半区不等式得 $a+b \le 944$ | 未跑（纯文档轮） | 机检引理 |
+| `face_system_sharp` | `Width3Capacity13Face.lean:291` | (472,472) 使两式取等 | 未跑（纯文档轮） | 机检引理 |
+| `face_split_no_943` | `Width3Capacity13Face.lean:295` | 负结果：这两条不等式推不出 $\le 943$ | 未跑（纯文档轮） | 机检引理 |
+| `face_system_excludes_945` | `Width3Capacity13Face.lean:302` | 945 不满足两式，故 944 是这对不等式的最优值 | 未跑（纯文档轮） | 机检引理 |
+
+## PvsNP/Width3Capacity12Witness.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `witness12_models` | `Width3Capacity12Witness.lean:106` | 显式 clause 清单的模型集恰为列出的 A12（4096 点逐一 decide） | 未跑（纯文档轮） | 机检下界 |
+| `witness12_card` | `Width3Capacity12Witness.lean:109` | A12 基数 = 198 | 未跑（纯文档轮） | 机检下界 |
+| `witness12_odd_aux` | `Width3Capacity12Witness.lean:113` | A12 每点重量为奇数 | 未跑（纯文档轮） | 机检引理 |
+| `witness12_odd` | `Width3Capacity12Witness.lean:117` | 4096 点内的模型全为奇重量 | 未跑（纯文档轮） | 机检引理 |
+| `A12_subset_OddSetN` | `Width3Capacity12Witness.lean:127` | A12 含于奇点集 | 未跑（纯文档轮） | 机检引理 |
+| `witness12_width` | `Width3Capacity12Witness.lean:132` | 每条 clause 宽至多 3 | 未跑（纯文档轮） | 机检引理 |
+| `witness12_var` | `Width3Capacity12Witness.lean:135` | 每个文字的坐标小于 12 | 未跑（纯文档轮） | 机检引理 |
+| `maxCapacity3_12_ge` | `Width3Capacity12Witness.lean:142` | n=12 容量下界 198（显式见证打包） | 未跑（纯文档轮） | 机检下界 |
+
+## PvsNP/PigeonholeHalf.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `mem_EH` | `PigeonholeHalf.lean:33` | 一般 n 的偶点半区成员判定 | 未跑（纯文档轮） | 机检引理 |
+| `bitN_zero_le_one` | `PigeonholeHalf.lean:48` | 每一位取值至多 1 | 未跑（纯文档轮） | 机检引理 |
+| `nbN_eq_sum` | `PigeonholeHalf.lean:55` | 邻域计数等于逐位指示函数之和 | 未跑（纯文档轮） | 机检引理 |
+| `sum_ite_mem_card` | `PigeonholeHalf.lean:61` | 指示函数求和等于满足谓词的元素个数 | 未跑（纯文档轮） | 机检引理 |
+| `card_T_zero` | `PigeonholeHalf.lean:72` | 第 0 位上的计数集基数 = 对侧计数 | 未跑（纯文档轮） | 机检引理 |
+| `card_T_ne` | `PigeonholeHalf.lean:102` | 第 i 位（$i \ne 0$）上的计数集基数 = 同侧计数 | 未跑（纯文档轮） | 机检引理 |
+| `inner_zero` | `PigeonholeHalf.lean:133` | 内层求和在第 0 位的恒等式 | 未跑（纯文档轮） | 机检引理 |
+| `inner_ne` | `PigeonholeHalf.lean:139` | 内层求和在 $i \ne 0$ 的恒等式 | 未跑（纯文档轮） | 机检引理 |
+| `sum_half_general` | `PigeonholeHalf.lean:147` | 一般 n 的劈半恒等式 $\sum_{EH_c} nbN = (n-1) Cnt_c + Cnt_{1-c}$ | 未跑（纯文档轮） | 机检引理 |
+| `sum_half0` | `PigeonholeHalf.lean:181` | c=0 特例 $\sum_{EH0} nbN = (n-1)a + b$ | 未跑（纯文档轮） | 机检引理 |
+| `sum_half1` | `PigeonholeHalf.lean:187` | c=1 特例 $\sum_{EH1} nbN = (n-1)b + a$ | 未跑（纯文档轮） | 机检引理 |
+| `num5` | `PigeonholeHalf.lean:194` | n=5 取 A = 全奇点集时恒等式数值成立 | 未跑（纯文档轮） | 机检引理 |
+| `num6` | `PigeonholeHalf.lean:198` | n=6 的数值复核 | 未跑（纯文档轮） | 机检引理 |
+| `num7` | `PigeonholeHalf.lean:202` | n=7 的数值复核 | 未跑（纯文档轮） | 机检引理 |
+| `num8` | `PigeonholeHalf.lean:206` | n=8 的数值复核 | 未跑（纯文档轮） | 机检引理 |
+
+## PvsNP/FaceFormulaNumeric.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `two_mul_div_le` | `FaceFormulaNumeric.lean:45` | $2\lfloor a/n \rfloor \le \lfloor 2a/n \rfloor$（含 n=0） | 未跑（纯文档轮） | 机检引理 |
+| `three_pow_sub` | `FaceFormulaNumeric.lean:55` | $3 \cdot 2^{n-1} = 2 \cdot (3 \cdot 2^{n-2})$（$n \ge 2$） | 未跑（纯文档轮） | 机检引理 |
+| `face_le_pigeon` | `FaceFormulaNumeric.lean:64` | 一切 $n \ge 3$ 数值面界不超过鸽笼界 | 未跑（纯文档轮） | 机检引理 |
+| `val3` | `FaceFormulaNumeric.lean:72` | n=3 两面界都为 4 | 未跑（纯文档轮） | 机检引理 |
+| `val4` | `FaceFormulaNumeric.lean:73` | n=4 都为 6 | 未跑（纯文档轮） | 机检引理 |
+| `val5` | `FaceFormulaNumeric.lean:74` | n=5 面界 8，鸽笼 9 | 未跑（纯文档轮） | 机检引理 |
+| `val6` | `FaceFormulaNumeric.lean:75` | n=6 都为 16 | 未跑（纯文档轮） | 机检引理 |
+| `val7` | `FaceFormulaNumeric.lean:76` | n=7 面界 26，鸽笼 27 | 未跑（纯文档轮） | 机检引理 |
+| `val8` | `FaceFormulaNumeric.lean:77` | n=8 都为 48（未含 47 的改进） | 未跑（纯文档轮） | 机检引理 |
+| `val9` | `FaceFormulaNumeric.lean:78` | n=9 面界 84，鸽笼 85 | 未跑（纯文档轮） | 机检引理 |
+| `val10` | `FaceFormulaNumeric.lean:79` | n=10 面界 152，鸽笼 153 | 未跑（纯文档轮） | 机检引理 |
+| `val11` | `FaceFormulaNumeric.lean:80` | n=11 面界 278，鸽笼 279 | 未跑（纯文档轮） | 机检引理 |
+| `val12` | `FaceFormulaNumeric.lean:81` | n=12 都为 512 | 未跑（纯文档轮） | 机检引理 |
+| `strict3` | `FaceFormulaNumeric.lean:84` | n=3 严格性等价于不整除 | 未跑（纯文档轮） | 机检引理 |
+| `strict4` | `FaceFormulaNumeric.lean:85` | n=4 同上 | 未跑（纯文档轮） | 机检引理 |
+| `strict5` | `FaceFormulaNumeric.lean:86` | n=5 同上 | 未跑（纯文档轮） | 机检引理 |
+| `strict6` | `FaceFormulaNumeric.lean:87` | n=6 同上 | 未跑（纯文档轮） | 机检引理 |
+| `strict7` | `FaceFormulaNumeric.lean:88` | n=7 同上 | 未跑（纯文档轮） | 机检引理 |
+| `strict8` | `FaceFormulaNumeric.lean:89` | n=8 同上 | 未跑（纯文档轮） | 机检引理 |
+| `strict9` | `FaceFormulaNumeric.lean:90` | n=9 同上 | 未跑（纯文档轮） | 机检引理 |
+| `strict10` | `FaceFormulaNumeric.lean:91` | n=10 同上 | 未跑（纯文档轮） | 机检引理 |
+| `strict11` | `FaceFormulaNumeric.lean:92` | n=11 同上 | 未跑（纯文档轮） | 机检引理 |
+| `strict12` | `FaceFormulaNumeric.lean:93` | n=12 同上（仅限 n=3 到 12 的有限段） | 未跑（纯文档轮） | 机检引理 |
+| `counterexample15` | `FaceFormulaNumeric.lean:98` | n=15 两面界相等但 15 不整除 $3 \cdot 2^{14}$ | 未跑（纯文档轮） | 机检引理 |
+| `strictness_claim_false` | `FaceFormulaNumeric.lean:103` | 一般严格性刻画 $\forall n \ge 3,\ face < pigeon \leftrightarrow n \nmid 3 \cdot 2^{n-1}$ 为假 | 未跑（纯文档轮） | 机检引理 |
+
+## PvsNP/SwitchingInstance.lean
+
+| 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
+|---|---|---|---|---|
+| `restrictionCount_eq` | `SwitchingInstance.lean:72` | k 变量限制总数为 $3^k$ | 未跑（纯文档轮） | 机检引理 |
+| `resWidth_le_width` | `SwitchingInstance.lean:82` | 限制后残余宽度不超过原宽度 | 未跑（纯文档轮） | 机检引理 |
+| `resWidth_le_unassigned` | `SwitchingInstance.lean:87` | 残余宽度不超过未赋值坐标数 | 未跑（纯文档轮） | 机检引理 |
+| `bad_imp_unassigned` | `SwitchingInstance.lean:96` | 坏限制必有超过 t 个坐标未赋值 | 未跑（纯文档轮） | 机检引理 |
+| `badCount_le_unassigned` | `SwitchingInstance.lean:106` | 坏计数不超过未赋值数超过 t 的限制个数 | 未跑（纯文档轮） | 机检引理 |
+| `badCount_eq_zero_of_width_le` | `SwitchingInstance.lean:117` | 所有项宽不超过 t 时坏计数为 0 | 未跑（纯文档轮） | 机检引理 |
+| `seven_unassigned_restrictions` | `SwitchingInstance.lean:134` | n=3 上至少 2 个坐标未赋值的限制恰 7 个 | 未跑（纯文档轮） | 机检引理 |
+| `badCount_three_one_le` | `SwitchingInstance.lean:141` | n=3、t=1 时任意 DNF（不限项宽）坏计数至多 7 | 未跑（纯文档轮） | 机检上界 |
+| `instance_ok` | `SwitchingInstance.lean:150` | 题面参数 n=3,s=2,t=2 的计数版结论成立，但坏计数恒为 0，是退化实例 | 未跑（纯文档轮） | 机检引理 |
+| `instance_ok_nonvacuous` | `SwitchingInstance.lean:164` | 改成 t=1 后的非退化实例：最坏坏比例 7/27 不超过 1/2 | 未跑（纯文档轮） | 机检上界 |
+| `weight_all_none` | `SwitchingInstance.lean:224` | 全不赋值限制的权重为 $(19/20)^3$ | 未跑（纯文档轮） | 机检引理 |
+| `bad_all_none` | `SwitchingInstance.lean:230` | 全不赋值对宽 2 项在 t=1 是坏限制 | 未跑（纯文档轮） | 机检引理 |
+| `weight_form_fails_at_t1` | `SwitchingInstance.lean:236` | 加权概率版结论在 p=1/20,t=1 下不成立（坏权重 361/400 大于 1/2） | 未跑（纯文档轮） | 机检引理 |
+
+---
+
 ## §统计
 
 | 文件 | 定理/引理数 | 其中 theorem | 其中 lemma |
@@ -378,16 +541,28 @@
 | Width3Capacity9Witness.lean | 10 | 10 | 0 |
 | EvenCovered.lean | 12 | 12 | 0 |
 | PigeonholeN.lean | 24 | 24 | 0 |
-| **合计** | **237** | **179** | **58** |
+| **旧批合计（19 文件）** | **237** | **179** | **58** |
+| Width3Capacity8Face47.lean | 9 | 9 | 0 |
+| Width3Capacity8Face47Card.lean | 7 | 7 | 0 |
+| Width3Capacity12Face.lean | 19 | 19 | 0 |
+| Width3Capacity13Face.lean | 21 | 21 | 0 |
+| Width3Capacity12Witness.lean | 8 | 8 | 0 |
+| PigeonholeHalf.lean | 15 | 15 | 0 |
+| FaceFormulaNumeric.lean | 25 | 25 | 0 |
+| SwitchingInstance.lean | 13 | 9 | 4 |
+| **新增批合计（8 文件）** | **117** | **113** | **4** |
+| **全台账合计（27 文件）** | **354** | **292** | **62** |
 
-- 文件数：19 个（全部存在，无缺失文件）
-- 定理/引理总数：**237** 条
-- `机检上界` 条数：**13**
-  （capacity_le_eight、maxCapacity3_5_le、maxCapacity3_5_eq、cap6_le、maxCapacity3_6_le、cap7_le_26、maxCapacity3_7_le_26、maxCapacity3_7_bounds_26、cap8_le_48、cap9_le_84、pigeonhole9、card_le_of_definableN、card_le_div_of_definableN）
-- `机检下界` 条数：**8**（按行计）
-  （witness_models7、maxCapacity3_7_ge、A8_card、witness8_card、maxCapacity3_8_ge、A9_card、witness9_card、maxCapacity3_9_ge —— 其中纯 `∃F` 陈述 3 条，见下「口径说明」）
+- 文件数：27 个（旧批 19 + 新增 8，全部存在）
+- 定理/引理总数：**354** 条
+- `机检上界` 条数（旧批 13 + 新批 7）：**20**
+  （旧批：capacity_le_eight、maxCapacity3_5_le、maxCapacity3_5_eq、cap6_le、maxCapacity3_6_le、cap7_le_26、maxCapacity3_7_le_26、maxCapacity3_7_bounds_26、cap8_le_48、cap9_le_84、pigeonhole9、card_le_of_definableN、card_le_div_of_definableN；
+  新批：cap8_le_47、cap12_le_512、pigeonhole12、cap13_le_944、pigeonhole13、badCount_three_one_le、instance_ok_nonvacuous）
+- `机检下界` 条数（旧批 8 + 新批 3）：**11**（按行计）
+  （旧批：witness_models7、maxCapacity3_7_ge、A8_card、witness8_card、maxCapacity3_8_ge、A9_card、witness9_card、maxCapacity3_9_ge；新批：witness12_models、witness12_card、maxCapacity3_12_ge）
 - `陈述（未证）` 条数：**4**（SwitchingStatement 的四个 `def ... : Prop`）
-- `外部证据（SAT）` 条数：**0**（本批文件内没有任何 SAT 旁证形式的定理；SAT 材料在仓库外/脚本里）
+- `外部证据（SAT）` 条数：**0**（本台账文件内没有任何 SAT 旁证形式的定理；SAT 材料在仓库外/脚本里）
+- 公理：旧批以 `#print axioms` 验过；**新增批本轮为纯文档同步，未跑 `#print axioms`**，公理列标「未跑（纯文档轮）」，不得当作已验。
 
 > 口径说明：若把「具体构造的基数等式」（`witness_models7`、`A8_card`、`witness8_card`、`A9_card`、`witness9_card`）单列，则纯 `∃F, models.card = k` 形式的**容量下界**是 **3** 条（`maxCapacity3_7_ge`、`maxCapacity3_8_ge`、`maxCapacity3_9_ge`），加上 5 条基数计算共 8 行标为 `机检下界`；本表按「行」计为 8，按「独立下界陈述」计为 3。
 
@@ -413,5 +588,5 @@
 
 1. 行号来源：`grep -n -E '^(theorem|lemma) ' PvsNP/<file>.lean`，逐文件列出后再由 `/tmp/pnp3/extract.py` 回读该行及签名，人工对照。
 2. 写完后逐条回验：对台账每一行取 `文件:行号`，`sed -n '<行号>p'` 必须是以 `theorem`/`lemma` 开头且包含该定理名；任何一条不匹配即整份作废重做。
-3. 计数：`grep -c '^theorem '` 与 `grep -c '^lemma '` 分别统计，合计 237，与逐行枚举数一致。
+3. 计数：`grep -c '^theorem '` 与 `grep -c '^lemma '` 分别统计。旧批 237（19 文件），新增批 117（8 文件，其中 SwitchingInstance 为 9 theorem + 4 lemma），全台账 354。
 4. 公理：每个文件 1–2 个代表定理，临时文件 `/tmp/ax_<file>.lean`（`import PvsNP.<file>` + `#print axioms`），在 `lake env lean` 下运行；全部输出仅 `[propext, Classical.choice, Quot.sound]`。
