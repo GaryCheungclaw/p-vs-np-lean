@@ -81,6 +81,7 @@ theorem weightN_succ (n a : Nat) :
     weightN (n + 1) a = bitN a 0 + weightN n (a / 2) := by
   unfold weightN
   rw [Finset.sum_range_succ']
+  rw [Nat.add_comm]
   exact congrArg (fun t => bitN a 0 + t)
     (Finset.sum_congr rfl (fun i _ => bitN_succ a i))
 
@@ -135,7 +136,7 @@ theorem liftOdd_lt {n z : Nat} (hn : 1 ≤ n) (hz : z < 2 ^ (n - 1)) :
   have hP : 2 ^ n = 2 * 2 ^ (n - 1) := by
     have h : n = (n - 1) + 1 := by omega
     calc 2 ^ n = 2 ^ ((n - 1) + 1) := congrArg (fun k => 2 ^ k) h
-      _ = 2 ^ (n - 1) * 2 := Nat.pow_succ _
+      _ = 2 ^ (n - 1) * 2 := Nat.pow_succ 2 (n - 1)
       _ = 2 * 2 ^ (n - 1) := Nat.mul_comm _ _
   rw [hP]
   unfold liftOdd
@@ -285,7 +286,6 @@ theorem packing3_image_projN {n : Nat} (hn : 1 ≤ n) (A : Finset Nat)
           exact hjy
         have hoddflip : weightN n (flipN u (j + 1)) % 2 = 1 := by
           rw [weightN_flip_parity (by omega : j + 1 < n), huEven]
-          omega
         have heq : flipN u (j + 1) = a :=
           projN_inj_on_odd hn hoddflip haOdd (by rw [hproj, hay])
         rw [heq]
