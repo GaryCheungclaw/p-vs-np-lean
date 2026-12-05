@@ -121,10 +121,17 @@ lemma indicator_compose (σ ρ : Fin k → Option Bool) (i : Fin k) :
     (if compose σ ρ i ≠ none then (1 : ℚ) else 0)
       = (if ρ i ≠ none then (1 : ℚ) else 0)
         + (if ρ i = none then (1 : ℚ) else 0) * (if σ i ≠ none then (1 : ℚ) else 0) := by
-  simp only [compose]
-  cases h : ρ i with
-  | some b => simp [h]
-  | none => simp [h]
+  by_cases h : ρ i = none
+  · have hcomp : compose σ ρ i = σ i := by simp [compose, h]
+    rw [hcomp, h]
+    simp
+  · obtain ⟨b, hb⟩ : ∃ b, ρ i = some b := by
+      cases hh : ρ i with
+      | none => exact absurd hh h
+      | some b => exact ⟨b, hh⟩
+    have hcomp : compose σ ρ i = some b := by simp [compose, hb]
+    rw [hcomp, hb]
+    simp
 
 /-! ## §3 两轮 `p` 的期望代价 = 单轮 `q = 1-(1-p)^2` 的期望代价 -/
 
@@ -189,7 +196,7 @@ theorem expected_usedVars_compose (p : ℚ) :
         exact double_sum_assigned p i
     _ = k * (p + (1 - p) * p) := by
         rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin]
-        simp [nsmul_eq_mul]
+        simp only [nsmul_eq_mul]
     _ = k * (1 - (1 - p) ^ 2) := by ring
 
 /-- **重参数化（期望代价，精确等式）**：两轮概率 `p` 的复合，其期望代价
