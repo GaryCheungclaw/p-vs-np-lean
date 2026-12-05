@@ -413,7 +413,7 @@ def main():
         "lower_bound_witness": 24,
     }
     os.makedirs("/tmp/pnp3", exist_ok=True)
-    path = "/tmp/pnp3/n7_result.json"
+    path = "/tmp/pnp3/n7_result_quick.json" if quick else "/tmp/pnp3/n7_result.json"
     with open(path, "w") as fh:
         json.dump(RESULT, fh, indent=1, ensure_ascii=False)
     section("SUMMARY")
