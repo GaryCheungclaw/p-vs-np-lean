@@ -2,7 +2,7 @@
 
 对象：`paper/p9_two_rungs.md`
 标题：*Two Rungs of a Ladder: Machine-Checked PARITY Lower Bounds at Depth Two and Depth Three*
-规模：正文 4,569 词（`wc -w`），PDF 11 页（`pdfinfo out/p9.pdf`），文末 References 7 条，`\cite` 0 处（引用为文末纯文本条目）。
+规模：全文 4,569 词（正文 4,410 + References 159；`wc -w`），PDF 11 页（`pdfinfo out/p9.pdf`），文末 References 7 条，`\cite` 0 处（引用为文末纯文本条目）。
 状态：**未投**。本目录只做投稿准备，不含任何已发出动作。
 
 ---

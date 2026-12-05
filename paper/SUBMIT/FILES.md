@@ -9,10 +9,11 @@
 
 | 文件 | 角色 | 必需性 | 备注 |
 |---|---|---|---|
-| `paper/out/p9.pdf` | 主文 PDF，11 页 | **必需** | 61,289 字节，2026-12-04 22:16 由 `p9.tex` 编出 |
+| `paper/out/p9.pdf` | 主文 PDF，11 页 | **必需** | 68,944 字节，2026-12-05 13:11 由 `p9.tex` 经 tectonic（XeTeX）编出；无 Missing character、无 overfull > 20pt |
 | `paper/out/p9.tex` | LaTeX 源 | arXiv 强烈建议；会议必需 | **自足**：无 `\input`、无 `\includegraphics`、无 `\bibliography`；仅用标准宏包（amsmath、amssymb、longtable、booktabs、unicode-math 等） |
 | `paper/SUBMIT/abstract.txt` | 摘要纯文本，248 词 / 1,385 字符 | **必需** | 从 md 的 `## Abstract` 段逐字抽出；仅去掉 markdown 反引号与 `$` 定界符，词一个未改 |
-| `paper/REPRO.md` | 复现说明（六步：装工具链 → 取 Mathlib 缓存 → 逐模块 build） | 建议附（作为 artifact 附录或补充材料链接） | 内含 pinned `lean-toolchain`（`leanprover/lean4:v4.35.0`）与 Mathlib rev |
+| `paper/REPRO.md` | 复现说明（六步：装工具链 → 取 Mathlib 缓存 → 逐模块 build p6–p8 → 全量复核 23 个源文件 → 查公理脚注 → 复核 p9 的 5 个模块） | 建议附（作为 artifact 附录或补充材料链接） | 内含 pinned `lean-toolchain`（`leanprover/lean4:v4.35.0`）与 Mathlib rev |
+| 作者 / 单位 | 正文作者与所属机构 | **必需（唯一硬缺口）** | `p9.tex` 的 `\author{}` 为空，PDF 标题后无作者行；投稿前必须填真实姓名与单位（不代填、不编造） |
 | 仓库 URL `https://github.com/neardws/p-vs-np-lean` | 代码仓库 | 建议在正文脚注/致谢或投稿系统备注里给 | 只给链接，**不要把整个仓库打包塞进投稿附件** |
 | `paper/p9_two_rungs.md` | 源 Markdown | 可选 | 只有目标平台接受 md 时才给；一般不用 |
 

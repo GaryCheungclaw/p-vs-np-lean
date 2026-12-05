@@ -38,6 +38,7 @@
 \makeatother
 \usepackage{longtable,booktabs,array}
 \usepackage{caption}
+\newcommand{\tid}[1]{\texttt{#1}} % one identifier; breakpoints are inserted in the table body
 \captionsetup[table]{skip=6pt}
 \newcounter{none} % for unnumbered tables
 \usepackage{calc} % for calculating minipage widths
@@ -153,12 +154,15 @@ distinct throughout. Parity is defined through a sum in the two-element
 field, so \texttt{parityFn\ n\ x} is true exactly when the number of
 true coordinates is odd.
 
-The main theorem is \texttt{no\_small\_depth2\_full}:
+The main theorem is \texttt{no\_small\_depth2\_full}, with signature
+(notation normalized: \(\mathbb{N}\) for the naturals, \(\le\) for the
+ordering):
 
-\begin{verbatim}
-theorem no_small_depth2_full {n : ℕ} (hn : 0 < n) (C : Circuit n)
-    (hd : depthC C ≤ 2) (hev : evalC C = parityFn n) : 2 ^ (n - 1) ≤ sizeC C
-\end{verbatim}
+\begin{quote}\ttfamily\small\raggedright
+\noindent theorem no\_small\_depth2\_full \{n : $\mathbb{N}$\} (hn : 0 < n)\\
+\hspace*{1em}(C : Circuit n) (hd : depthC C $\le$ 2)\\
+\hspace*{1em}(hev : evalC C = parityFn n) : 2 \^{} (n - 1) $\le$ sizeC C
+\end{quote}
 
 Read: for every positive n, every circuit of depth at most two agreeing
 with parity on every input has at least \(2^{n-1}\) literals.
@@ -548,9 +552,11 @@ such as the n = 3 minima and the construction counts, are checked with
 files involved are:
 
 {\def\LTcaptype{none} % do not increment counter
+\small
+\setlength{\tabcolsep}{4pt}
 \begin{longtable}[]{@{}
-  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
-  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.4600}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.4600}}@{}}
 \toprule\noalign{}
 \begin{minipage}[b]{\linewidth}\raggedright
 Result
@@ -561,54 +567,54 @@ File
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-\texttt{no\_small\_depth2\_full} & \texttt{PvsNP/CnfParity.lean} \\
-\texttt{parity\_dnf\_lower\_bound} & \texttt{PvsNP/ParityDnf.lean} \\
-\texttt{parity\_cnf\_lower\_bound} & \texttt{PvsNP/CnfParity.lean} \\
-\texttt{live\_dim\_zero}, \texttt{dnf\_size\_lower\_sharp} &
-\texttt{PvsNP/DnfCubeBridge.lean} \\
-\texttt{live\_dim\_zero\_cnf}, \texttt{cnf\_size\_lower\_sharp},
-\texttt{both\_sides\_sharp} & \texttt{PvsNP/CnfSharp.lean} \\
-\texttt{demorgan\_eval}, \texttt{size\_negDNF} &
-\texttt{PvsNP/Duality.lean} \\
-\texttt{cnfWitness}, \texttt{depth2\_not\_iff\_dnf} &
-\texttt{PvsNP/Target.lean} \\
-\texttt{cnf\_bound\_sharp\_n3}, \texttt{minCnfSize3} &
-\texttt{PvsNP/CnfParity.lean} \\
-\texttt{dnf\_sharp3\_lower}, \texttt{minDnfSize3\_eq\_12} &
-\texttt{PvsNP/DnfSharp3.lean} \\
-\texttt{parity\_dt\_depth} & \texttt{PvsNP/DecisionTree.lean} \\
-\texttt{dnf\_degree\_le} & \texttt{PvsNP/DegreeVsSize.lean} \\
-\texttt{parity\_gf3\_degree} & \texttt{PvsNP/Gf3Parity.lean} \\
-\texttt{parity3Gen\_computes}, \texttt{parity3Gen\_terms} &
-\texttt{PvsNP/Parity3Construct.lean} \\
-\texttt{evalC\_norm}, \texttt{sizeC\_norm} &
-\texttt{PvsNP/Depth3Normalize.lean} \\
-\texttt{normal\_form3}, \texttt{depth3\_all\_shapes} &
-\texttt{PvsNP/Depth3Normalize.lean} \\
-\texttt{maj\_coord\_id}, \texttt{inner\_eq\_parity\_sum} &
-\texttt{PvsNP/MajorityParity.lean} \\
-\texttt{span\_isotropic}, \texttt{dim\_le\_half} &
-\texttt{PvsNP/MajorityParity.lean} \\
-\texttt{card\_le}, \texttt{capacity\_le\_uncond} &
-\texttt{PvsNP/MajorityParity.lean} \\
-\texttt{depth3\_lower\_sharp\_pos} & \texttt{PvsNP/Boundary.lean} \\
-\texttt{PvsNP.Depth3Capstone.cnf3\_lower\_uncond} &
-\texttt{PvsNP/Depth3LowerCNF.lean} \\
-\texttt{PvsNP.Depth3Capstone.depth3\_all\_gates\_uncond} &
-\texttt{PvsNP/Depth3AllGates.lean} \\
-\texttt{PvsNP.Depth3Capstone.tight\_depth3} &
-\texttt{PvsNP/Depth3LowerCNF.lean} \\
-\texttt{PvsNP.NatWidthBridge.coverage\_bridge} &
-\texttt{PvsNP/NatWidth2Bridge.lean} \\
-\texttt{PvsNP.NatWidthBridge.depth3\_natWidth2\_alt\_uncond} &
-\texttt{PvsNP/NatWidth2Bridge.lean} \\
-\texttt{one\_lower}, \texttt{one\_upper} &
-\texttt{PvsNP/Boundary.lean} \\
-\texttt{depth2\_bound\_false\_at\_zero} &
-\texttt{PvsNP/Boundary.lean} \\
-\texttt{depth3\_bound\_false\_at\_zero} &
-\texttt{PvsNP/Boundary.lean} \\
-\texttt{boundary\_numbers} & \texttt{PvsNP/Boundary.lean} \\
+\tid{no\_\allowbreak small\_\allowbreak depth2\_\allowbreak full} & \tid{PvsNP/CnfParity.\allowbreak lean} \\
+\tid{parity\_\allowbreak dnf\_\allowbreak lower\_\allowbreak bound} & \tid{PvsNP/ParityDnf.\allowbreak lean} \\
+\tid{parity\_\allowbreak cnf\_\allowbreak lower\_\allowbreak bound} & \tid{PvsNP/CnfParity.\allowbreak lean} \\
+\tid{live\_\allowbreak dim\_\allowbreak zero}, \tid{dnf\_\allowbreak size\_\allowbreak lower\_\allowbreak sharp} &
+\tid{PvsNP/DnfCubeBridge.\allowbreak lean} \\
+\tid{live\_\allowbreak dim\_\allowbreak zero\_\allowbreak cnf}, \tid{cnf\_\allowbreak size\_\allowbreak lower\_\allowbreak sharp},
+\tid{both\_\allowbreak sides\_\allowbreak sharp} & \tid{PvsNP/CnfSharp.\allowbreak lean} \\
+\tid{demorgan\_\allowbreak eval}, \tid{size\_\allowbreak negDNF} &
+\tid{PvsNP/Duality.\allowbreak lean} \\
+\tid{cnfWitness}, \tid{depth2\_\allowbreak not\_\allowbreak iff\_\allowbreak dnf} &
+\tid{PvsNP/Target.\allowbreak lean} \\
+\tid{cnf\_\allowbreak bound\_\allowbreak sharp\_\allowbreak n3}, \tid{minCnfSize3} &
+\tid{PvsNP/CnfParity.\allowbreak lean} \\
+\tid{dnf\_\allowbreak sharp3\_\allowbreak lower}, \tid{minDnfSize3\_\allowbreak eq\_\allowbreak 12} &
+\tid{PvsNP/DnfSharp3.\allowbreak lean} \\
+\tid{parity\_\allowbreak dt\_\allowbreak depth} & \tid{PvsNP/DecisionTree.\allowbreak lean} \\
+\tid{dnf\_\allowbreak degree\_\allowbreak le} & \tid{PvsNP/DegreeVsSize.\allowbreak lean} \\
+\tid{parity\_\allowbreak gf3\_\allowbreak degree} & \tid{PvsNP/Gf3Parity.\allowbreak lean} \\
+\tid{parity3Gen\_\allowbreak computes}, \tid{parity3Gen\_\allowbreak terms} &
+\tid{PvsNP/Parity3Construct.\allowbreak lean} \\
+\tid{evalC\_\allowbreak norm}, \tid{sizeC\_\allowbreak norm} &
+\tid{PvsNP/Depth3Normalize.\allowbreak lean} \\
+\tid{normal\_\allowbreak form3}, \tid{depth3\_\allowbreak all\_\allowbreak shapes} &
+\tid{PvsNP/Depth3Normalize.\allowbreak lean} \\
+\tid{maj\_\allowbreak coord\_\allowbreak id}, \tid{inner\_\allowbreak eq\_\allowbreak parity\_\allowbreak sum} &
+\tid{PvsNP/MajorityParity.\allowbreak lean} \\
+\tid{span\_\allowbreak isotropic}, \tid{dim\_\allowbreak le\_\allowbreak half} &
+\tid{PvsNP/MajorityParity.\allowbreak lean} \\
+\tid{card\_\allowbreak le}, \tid{capacity\_\allowbreak le\_\allowbreak uncond} &
+\tid{PvsNP/MajorityParity.\allowbreak lean} \\
+\tid{depth3\_\allowbreak lower\_\allowbreak sharp\_\allowbreak pos} & \tid{PvsNP/Boundary.\allowbreak lean} \\
+\tid{PvsNP.\allowbreak Depth3Capstone.\allowbreak cnf3\_\allowbreak lower\_\allowbreak uncond} &
+\tid{PvsNP/Depth3LowerCNF.\allowbreak lean} \\
+\tid{PvsNP.\allowbreak Depth3Capstone.\allowbreak depth3\_\allowbreak all\_\allowbreak gates\_\allowbreak uncond} &
+\tid{PvsNP/Depth3AllGates.\allowbreak lean} \\
+\tid{PvsNP.\allowbreak Depth3Capstone.\allowbreak tight\_\allowbreak depth3} &
+\tid{PvsNP/Depth3LowerCNF.\allowbreak lean} \\
+\tid{PvsNP.\allowbreak NatWidthBridge.\allowbreak coverage\_\allowbreak bridge} &
+\tid{PvsNP/NatWidth2Bridge.\allowbreak lean} \\
+\tid{PvsNP.\allowbreak NatWidthBridge.\allowbreak depth3\_\allowbreak natWidth2\_\allowbreak alt\_\allowbreak uncond} &
+\tid{PvsNP/NatWidth2Bridge.\allowbreak lean} \\
+\tid{one\_\allowbreak lower}, \tid{one\_\allowbreak upper} &
+\tid{PvsNP/Boundary.\allowbreak lean} \\
+\tid{depth2\_\allowbreak bound\_\allowbreak false\_\allowbreak at\_\allowbreak zero} &
+\tid{PvsNP/Boundary.\allowbreak lean} \\
+\tid{depth3\_\allowbreak bound\_\allowbreak false\_\allowbreak at\_\allowbreak zero} &
+\tid{PvsNP/Boundary.\allowbreak lean} \\
+\tid{boundary\_\allowbreak numbers} & \tid{PvsNP/Boundary.\allowbreak lean} \\
 \end{longtable}
 }
 

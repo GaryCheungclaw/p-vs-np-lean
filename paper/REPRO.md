@@ -19,7 +19,7 @@ lake exe cache get
 
 This avoids rebuilding Mathlib from source.
 
-## Step 3. Build the modules used by the three papers
+## Step 3. Build the modules used by p6, p7 and p8
 
 ```bash
 lake build PvsNP.Target PvsNP.ParityDnf PvsNP.CnfParity PvsNP.DnfSharp3 \
@@ -104,4 +104,4 @@ Scope note: `parity3Gen` lies in `Covered` (the `widthOK (normA c)` class) but n
 
 ## Exclusion notice
 
-Do not run a bare `lake build`. The library glob includes `PvsNP/ReadsWithinTheorem.lean`, which needs about 9.9 GB of memory for a single file and will fail on an ordinary machine. The recorded full build is 4654 of 4655 targets, with this file as the only failure. All paper claims are in the 23 files checked in Step 4, none of which imports `PvsNP.ReadsWithinTheorem`.
+Do not run a bare `lake build`. The library glob includes `PvsNP/ReadsWithinTheorem.lean`, which needs about 9.9 GB of memory for a single file and will fail on an ordinary machine. The recorded full build is 4654 of 4655 targets, with this file as the only failure. The p6–p8 claims are in the 23 files checked in Step 4; the p9 headline theorems additionally live in the five Step 6 modules (`Boundary`, `Depth3LowerCNF`, `Depth3AllGates`, `NatWidth2Bridge`, `CoverageWitness`). None of these 28 files imports `PvsNP.ReadsWithinTheorem`.
