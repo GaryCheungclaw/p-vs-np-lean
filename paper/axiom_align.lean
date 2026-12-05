@@ -4,7 +4,6 @@
 -/
 import PvsNP.Width3Capacity8Face47
 import PvsNP.Width3Capacity8Face
-import PvsNP.Width3Capacity7Face
 import PvsNP.PigeonholeN
 
 -- 陈述（逐字）：A ⊆ 奇重量点、3-CNF 可定义 ⇒ |A| ≤ 47

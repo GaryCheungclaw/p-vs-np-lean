@@ -336,5 +336,133 @@
     "127": 3
    }
   }
+ },
+ "multiset_model": "P_3^2(n,1) with C a MULTISET: m_v in {0,1,2,3}, sum_{v in B_1(z)} m_v <= 3, maximize sum m_v",
+ "multiset_n=1": {
+  "value": 3,
+  "status": 0,
+  "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+  "max_multiplicity": 3,
+  "solution": {
+   "0": 3
+  }
+ },
+ "multiset_n=2": {
+  "value": 4,
+  "status": 0,
+  "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+  "max_multiplicity": 1,
+  "solution": {
+   "0": 1,
+   "1": 1,
+   "2": 1,
+   "3": 1
+  }
+ },
+ "multiset_n=3": {
+  "value": 6,
+  "status": 0,
+  "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+  "max_multiplicity": 3,
+  "solution": {
+   "1": 3,
+   "6": 3
+  }
+ },
+ "multiset_n=4": {
+  "value": 8,
+  "status": 0,
+  "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+  "max_multiplicity": 1,
+  "solution": {
+   "1": 1,
+   "3": 1,
+   "6": 1,
+   "7": 1,
+   "9": 1,
+   "12": 1,
+   "13": 1,
+   "14": 1
+  }
+ },
+ "multiset_n=5": {
+  "value": 16,
+  "status": 0,
+  "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+  "max_multiplicity": 1,
+  "solution": {
+   "0": 1,
+   "3": 1,
+   "4": 1,
+   "7": 1,
+   "9": 1,
+   "11": 1,
+   "12": 1,
+   "14": 1,
+   "16": 1,
+   "18": 1,
+   "21": 1,
+   "23": 1,
+   "25": 1,
+   "26": 1,
+   "29": 1,
+   "30": 1
+  }
+ },
+ "multiset_n=6": {
+  "value": 24,
+  "status": 0,
+  "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+  "max_multiplicity": 1,
+  "solution": {
+   "2": 1,
+   "3": 1,
+   "5": 1,
+   "10": 1,
+   "12": 1,
+   "13": 1,
+   "17": 1,
+   "19": 1,
+   "20": 1,
+   "25": 1,
+   "26": 1,
+   "28": 1,
+   "32": 1,
+   "37": 1,
+   "39": 1,
+   "40": 1,
+   "41": 1,
+   "46": 1,
+   "48": 1,
+   "52": 1,
+   "55": 1,
+   "57": 1,
+   "62": 1,
+   "63": 1
+  }
+ },
+ "multiset_n=7": {
+  "value": 48,
+  "status": 0,
+  "message": "Optimization terminated successfully. (HiGHS Status 7: Optimal)",
+  "max_multiplicity": 3,
+  "solution": {
+   "2": 3,
+   "5": 3,
+   "25": 3,
+   "30": 3,
+   "43": 3,
+   "44": 3,
+   "48": 3,
+   "55": 3,
+   "72": 3,
+   "79": 3,
+   "83": 3,
+   "84": 3,
+   "97": 3,
+   "102": 3,
+   "122": 3,
+   "125": 3
+  }
  }
 }
