@@ -285,13 +285,14 @@ lake env lean PvsNP/ModThreeDegreeComp.lean
 
 `maxCapacity3_5_eq` 的 `#print axioms` 只见 `[propext, Classical.choice, Quot.sound]`，无 `sorryAx`，无用户公理。
 
-### 5b.4 n=8 宽 3 容量两端（2 个，2026-12-05 补入，清单 48→50）
+### 5b.4 n=8 宽 3 容量真界与见证（2026-12-05）
 
-n=8 的宽 3 容量区间 $36 \le \mathrm{cap}(8) \le 48$，**两端都是机检定理**（这是第一次两端全机检的 n=8 区间，也是目前最大 n 的完整机检区间）。
+n=8 的宽 3 容量区间 $36 \le \mathrm{cap}(8) \le 47$，**两端都是机检定理**（真界 47 由 `cap8_le_47` 给出；48 只是计数与面拆分的方法界，不是上界）。
 
 | 文件 | 行数 | 机检内容 |
 |---|---|---|
-| `PvsNP/Width3Capacity8Face.lean` | 269 | 面拆分上界：`EH00_card`/`EH01_card`（偶点按 bit 0 分半各 64）、`sum_half0`（$7a+b$）、`sum_half1`（$7b+a$）、**`cap8_le_48`**（$|A| \le 48$）、`face_system_max`、**`face_system_sharp`**（$(a,b)=(24,24)$ 同时取等）、**`face_split_no_strict`**（面拆分推不出 $<48$，路线证到头） |
+| `PvsNP/Width3Capacity8Face.lean` | 269 | 面拆分方法界：`EH00_card`/`EH01_card`（偶点按 bit 0 分半各 64）、`sum_half0`（$7a+b$）、`sum_half1`（$7b+a$）、**`cap8_le_48`**（$|A| \le 48$，方法界）、`face_system_max`、**`face_system_sharp`**（$(a,b)=(24,24)$ 同时取等）、**`face_split_no_strict`**（面拆分推不出 $<48$，路线证到头） |
+| `PvsNP/Width3Capacity8Face47.lean` | 157+ | 真界：**`cap8_le_47`**（若 $|A| = 48$ 则 A 被强制为 $S_T$，再导出 $5$ 邻居矛盾）；配套 `face_forced`；Card 文件的 `Sset_card`、`exists_Sset_eq`；不依赖 SAT |
 | `PvsNP/Width3Capacity8Witness.lean` | 119 | 显式下界：`witness8`（16 条宽 $\le 3$ clause）、`witness8_models`、`A8_card`/`witness8_card`（模型恰 36 点）、`witness8_odd`、**`maxCapacity3_8_ge`**（存在模型恰 36 个且全奇重量的宽 3 term ⇒ 容量 $\ge 36$，`decide` 约 3.4s） |
 
 ```bash
@@ -299,7 +300,7 @@ lake env lean PvsNP/Width3Capacity8Face.lean
 lake env lean PvsNP/Width3Capacity8Witness.lean
 ```
 
-**诚实条款**：$36$ 这个数最初来自 SAT 求解器/局部搜索找到的构造（16 面块族，最小化奇数点并集），但 **$36$ 这个数字本身已经机检**（`maxCapacity3_8_ge`：16 条 clause 的模型集经 `decide` 验为 36 点全奇重量）；$48$ 是机检上界（`cap8_le_48`，面拆分 $7a+b \le 192$、$a+7b \le 192$ ⇒ $8(a+b) \le 384$）；**区间内的真值未知**，$[36,48]$ 里除两端外一个候选值都没排除。`face_split_no_strict` 只说明「面拆分 + 每点 $nb \le 3$」这条路线在 n=8 已到头（$384$ 被 $8$ 整除、$(24,24)$ 取等），不是说明 $\mathrm{cap}(8) < 48$ 不可能。
+**诚实条款**：$36$ 这个数最初来自 SAT 求解器/局部搜索找到的构造（16 面块族，最小化奇数点并集），但 **$36$ 这个数字本身已经机检**（`maxCapacity3_8_ge`：16 条 clause 的模型集经 `decide` 验为 36 点全奇重量）；$47$ 是机检上界（`cap8_le_47`，结构论证：$|A|=48$ 强制 $A=S_T$ 后 $5$ 邻居矛盾，无 SAT 依赖）；$48$ 只是计数与面拆分的方法界（`cap8_le_48`），不是真界；**区间内的真值未知**，$[36,47]$ 里除两端外一个候选值都没排除。`face_split_no_strict` 只说明「面拆分 + 每点 $nb \le 3$」这条路线在 n=8 已到头（$384$ 被 $8$ 整除、$(24,24)$ 取等），不是说明 $\mathrm{cap}(8) < 47$ 不可能。
 
 ## 5b.5 n=9/10/11 宽 3 容量两端（6 个，2026-12-05 补入，清单 50→56）
 
