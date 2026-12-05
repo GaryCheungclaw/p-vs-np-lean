@@ -110,6 +110,10 @@ FILES=(
   # ACC0ModBinaryCircuit：S2-full 电路级（polyValsB + degree_le_of_depth_binMod + 偶校验装配）。
   ACC0ModBinaryCircuit
   THRDegreeFail
+  # FSS / AR1（2026-12-05 夜补入，清单 80→97）：FssAssembly 依赖 PHP 链 + FSS 机器；
+  # CircuitDnfBridge 把电路转 DNF（toDNF_correct / circuit_parity_implies_wide）。
+  FssAssembly
+  CircuitDnfBridge
   # PHP Resolution 宽度/Haken 链（32 个；2026-12-05 补入，清单 63→95）
   # 依赖顺序：PHPLower → ResolutionWidth → ResolutionRestriction → PHPRestriction →
   # RestrictRefutation → WStepElim；HakenSurvival → HakenMeasure → PHPRestrictEmbed →
