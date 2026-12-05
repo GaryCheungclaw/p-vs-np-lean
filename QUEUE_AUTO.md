@@ -58,6 +58,8 @@
 
 ## 🟢 当前在跑（2026-12-05 23:05 网关重启后补位）
 
+**23:35 起：0 条在跑（今晚收工）。** 已收：`PHP-Bipolar`（46a281a）· `PHP-BipolarWidth`（9370c4f）· `PHP-BipolarCount`（8b970cb）· `PHP-WidthUpgrade`（40c8f9d）· `PHP-ChainAudit`（6e924ae）· `Williams-FSSVerify`（28150a4）。四个最终文件主控自己复跑 EXIT=0。
+
 | 线 | 唯一可写文件 | 任务 |
 |---|---|---|
 | `PHP-Bipolar` | `PvsNP/HakenBipolar.lean` | 双极限制下的精确宽度恒等式（`width = n - #已赋值`），不碰联合存在性 |
