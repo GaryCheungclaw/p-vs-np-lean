@@ -49,7 +49,7 @@ lemma lsum_pow_le_len_mul (p : ℚ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
   induction l with
   | nil => simp [lsum]
   | cons T ts ih =>
-      have hT : t ≤ T.width := h T (List.mem_cons_self T ts)
+      have hT : t ≤ T.width := h T List.mem_cons_self
       have hts : ∀ S ∈ ts, t ≤ S.width := fun S hS => h S (List.mem_cons_of_mem T hS)
       have hstep : lsum (T :: ts) (fun S => (1 - p) ^ S.width)
           = (1 - p) ^ T.width + lsum ts (fun S => (1 - p) ^ S.width) := by
@@ -184,26 +184,14 @@ lemma alive_imp_alive_compose {σ ρ : Fin k → Option Bool} {T : Term k}
       exact absurd hi' (by simp)
   | none => rfl
 
-/-- 0/1 指示的过滤长度单调性：`f` 处处蕴含 `g` ⇒ `|filter f| ≤ |filter g|`。 -/
+/-- 0/1 指示的过滤长度单调性：`f` 处处蕴含 `g` ⇒ `|filter f| ≤ |filter g|`。
+    经 `List.countP` 归约到核心引理 `List.countP_mono_left`。 -/
 lemma filter_length_le {α : Type*} (l : List α) (f g : α → Bool)
     (h : ∀ x ∈ l, f x = true → g x = true) :
     (l.filter f).length ≤ (l.filter g).length := by
-  induction l with
-  | nil => simp
-  | cons x xs ih =>
-      have hxs : ∀ y ∈ xs, f y = true → g y = true :=
-        fun y hy => h y (List.mem_cons_of_mem x hy)
-      have ih' := ih hxs
-      cases hf : f x with
-      | false =>
-          cases hg : g x with
-          | false => simp [List.filter_cons, hf, hg]; omega
-          | true => simp [List.filter_cons, hf, hg]; omega
-      | true =>
-          have hgx : g x = true := h x (List.mem_cons_self x xs) hf
-          rw [List.filter_cons, hf, hgx, List.filter_cons]
-          simp only [List.length_cons]
-          omega
+  rw [← List.countP_eq_length_filter (p := f) (l := l),
+      ← List.countP_eq_length_filter (p := g) (l := l)]
+  exact List.countP_mono_left (fun x hx hfx => h x hx hfx)
 
 /-- 复合后存活的宽项个数 ≤ 复合前的（过滤长度单调）。 -/
 lemma aliveCount_compose_le (d : List (Term k)) (t : ℕ) (σ ρ : Fin k → Option Bool) :
