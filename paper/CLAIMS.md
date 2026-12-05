@@ -5,6 +5,24 @@
 
 ---
 
+## 0. 本文能 claim 什么 / 不能 claim 什么（一句话版）
+
+**中文**：我们能 claim 的是：在 Lean 4 里零 sorry 地机检了一组关于深度 2（DNF/宽 3 CNF）的有限 n 计数陈述与具体见证，包括 PARITY 的 2^(n-1) 字面量下界（弱于经典 n·2^(n-1)）、n=7 容量下界 24 的显式见证、n=6 的精确 16、n=8 的机检上界 47，以及一条「3-CNF 模型集 = 多重球填充」的桥；不能 claim 的是：任何新的组合上界方法、任何 AC⁰ 下界、任何分离结果、任何一般 n 公式。
+
+**English**（逐字照抄 `novelty_check.md` §7 的收口句，不改一个词）：
+
+> "We machine-check finite, exact depth-2 counting statements and their witnesses in Lean 4; the combinatorial bounds themselves are classical or dominated by known coding-theory bounds (Krotov–Potapov 2021), so the contribution is the formalization, not the mathematics."
+
+补充约束（来自 `novelty_check.md`，写正文时必须遵守）：
+
+1. cap3 的上界阶梯除 n=8 的 47 外，n=9/10/11/13 均被 Krotov–Potapov (2021) 的球填充型定理支配（80/149/273/896）；不得把这些数字写成「我们的新上界」。
+2. n=7 的 24 没有 Lean 机检上界：Lean 内只到 `[24,26]`，24 来自 `tools/n7_audit.py` 的完整枚举；文献表中未查到 24，但它属于可枚举常数，不能当数学定理卖。
+3. PARITY 的 DNF 下界只机检了 `2^(n-1)` 字面量，经典紧界是 `n·2^(n-1)`；同一份证明可直接给出后者，但现在没写。
+4. FSS 链只机检了 switching lemma 的联合界半步：没有编码论证、没有复合、没有 AC⁰ 下界。
+5. 不许出现「证明了 P ≠ NP」「首次」「新数学」；`novelty_check.md` §8 列的「查不到」项一律写「我们未检索到」，不写「首例」。
+
+---
+
 ## A. 五条被证伪的接口假设（论文核心贡献）
 
 | # | 定理 | 文件 | commit | 内容 | 复核 |
