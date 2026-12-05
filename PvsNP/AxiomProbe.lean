@@ -1,39 +1,38 @@
 /-
-  PvsNP/AxiomProbe.lean — 自动生成的公理审计探针（tools/axiom_audit.py）
-  只做 `#print axioms`，不改任何证明。
+  PvsNP/AxiomProbe.lean — 自动生成（tools/axiom_audit.py），请勿手改。
+  对 paper/WIDTH_ASSESSMENT.md 里全部「可背书」定理做 `#print axioms`。
   运行：lake build PvsNP.AxiomProbe && lake env lean PvsNP/AxiomProbe.lean
 -/
+import PvsNP.CircuitDnfBridge
+import PvsNP.Depth2ParityEndToEnd
+import PvsNP.FssAssembly
+import PvsNP.KillWideTerms
+import PvsNP.PackingBridge
+import PvsNP.PigeonholeN
+import PvsNP.RestrictionExpectation
+import PvsNP.SwitchingInstance
+import PvsNP.SwitchingPerTerm
 import PvsNP.Width3Capacity
-import PvsNP.Width3Capacity5
-import PvsNP.Width3Capacity5Eq
-import PvsNP.Width3Capacity6Witness
-import PvsNP.Width3Capacity6
-import PvsNP.Width3Capacity7Witness
-import PvsNP.Width3Capacity7Face
-import PvsNP.Width3Capacity8Witness
-import PvsNP.Width3Capacity8Face47
-import PvsNP.Width3Capacity8Face
-import PvsNP.Width3Capacity9Witness
 import PvsNP.Width3Capacity10Witness
 import PvsNP.Width3Capacity11Witness
 import PvsNP.Width3Capacity12Witness
-import PvsNP.PigeonholeN
-import PvsNP.Depth2ParityEndToEnd
-import PvsNP.KillWideTerms
-import PvsNP.FssAssembly
-import PvsNP.SwitchingPerTerm
-import PvsNP.CircuitDnfBridge
-import PvsNP.RestrictionExpectation
-import PvsNP.SwitchingInstance
-import PvsNP.PackingBridge
+import PvsNP.Width3Capacity5
+import PvsNP.Width3Capacity5Eq
+import PvsNP.Width3Capacity6
+import PvsNP.Width3Capacity6Witness
+import PvsNP.Width3Capacity7Face
+import PvsNP.Width3Capacity7Witness
+import PvsNP.Width3Capacity8Face
+import PvsNP.Width3Capacity8Face47
+import PvsNP.Width3Capacity8Witness
+import PvsNP.Width3Capacity9Witness
 
--- BEGIN AUDIT
+-- BEGIN AUDIT（自动生成）
 #print axioms PvsNP.Width3Capacity.maxCapacity3_4_eq
 #print axioms PvsNP.Width3Capacity5.maxCapacity3_5_ge
 #print axioms PvsNP.Width3Capacity5Eq.maxCapacity3_5_le
 #print axioms PvsNP.Width3Capacity5Eq.maxCapacity3_5_eq
 #print axioms PvsNP.Width3Capacity6.maxCapacity3_6_ge
-#print axioms PvsNP.Width3Capacity6.maxCapacity3_6_le
 #print axioms PvsNP.Width3Capacity6.maxCapacity3_6_eq
 #print axioms PvsNP.Width3Capacity7.maxCapacity3_7_ge
 #print axioms PvsNP.Width3Capacity7.maxCapacity3_7_le_26
@@ -70,4 +69,5 @@ import PvsNP.PackingBridge
 #print axioms PvsNP.SwitchingInstance.instance_ok_nonvacuous
 #print axioms PvsNP.SwitchingInstance.badCount_three_one_le
 #print axioms PvsNP.PackingBridge.packing3_image_projN
+#print axioms PvsNP.Width3Capacity6.maxCapacity3_6_le
 -- END AUDIT
