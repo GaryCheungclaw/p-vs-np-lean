@@ -247,6 +247,10 @@ theorem sum_weight_card_assigned (p : ℚ) (T : Term k) (j : ℕ) :
 
 /-! ## §4 一般 `w` 的尾和 -/
 
+/-- 二项式尾和（定义）：`Σ_{j < w-t} C(w,j) p^j (1-p)^{w-j}`。 -/
+def binomTail (p : ℚ) (w t : ℕ) : ℚ :=
+  ∑ j ∈ Finset.range (w - t), (w.choose j : ℚ) * p ^ j * (1 - p) ^ (w - j)
+
 /-- **一般宽度的尾和**（残余仍宽的概率，精确等式）：
     `Σ_ρ weight p ρ · [t < residWidth ρ T]`
     `= Σ_{j < w-t} C(w,j) p^j (1-p)^{w-j}`，其中 `w = T.width`。
@@ -310,10 +314,6 @@ theorem sum_weight_resid_le (p : ℚ) (T : Term k) (t : ℕ) :
 
 /-! ## §5 接 `expectedResidWide` -/
 
-/-- 二项式尾和（定义）：`Σ_{j < w-t} C(w,j) p^j (1-p)^{w-j}`。 -/
-def binomTail (p : ℚ) (w t : ℕ) : ℚ :=
-  ∑ j ∈ Finset.range (w - t), (w.choose j : ℚ) * p ^ j * (1 - p) ^ (w - j)
-
 /-- 单项：`expectedResidWide p [T] t = binomTail p T.width t`。 -/
 theorem expectedResidWide_eq_binomTail (p : ℚ) (T : Term k) (t : ℕ) :
     expectedResidWide p [T] t = binomTail p T.width t := by
@@ -353,10 +353,11 @@ theorem expectedResidWide_eq_lsum_binomTail (p : ℚ) (d : List (Term k)) (t : �
 /-- 常数列求和。 -/
 private lemma lsum_const {α : Type*} (l : List α) (c : ℚ) :
     lsum l (fun _ => c) = (l.length : ℚ) * c := by
+  unfold lsum
   induction l with
-  | nil => simp [lsum]
+  | nil => simp
   | cons x xs ih =>
-      simp only [lsum, List.map_cons, List.sum_cons, List.length_cons]
+      simp only [List.map_cons, List.sum_cons, List.length_cons]
       push_cast
       rw [ih]
       ring
@@ -416,7 +417,6 @@ theorem sum_weight_resid_le_term4 :
         weight (1/2) ρ * (if residWidth ρ term4 ≤ 3 then (1 : ℚ) else 0))
       = 15/16 := by
   rw [sum_weight_resid_le, width_term4, binomTail_term4]
-  norm_num
 
 /-- **具体联合预算（宽 4）**：`k=8, d=[term4], t=3, p=1/2`，
     `∃ρ, residWide [term4] 3 ρ = 0 ∧ usedVars ρ ≤ 4`。 -/
