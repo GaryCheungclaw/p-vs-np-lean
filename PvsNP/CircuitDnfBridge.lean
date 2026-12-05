@@ -100,6 +100,7 @@ theorem circuitEval_compat (C : Circuit) (xs : List Bool) :
     | nil => intro init; rfl
     | cons n ns ih => intro init; rw [List.foldl_cons, List.foldl_cons, stepN_compat]; exact ih _
   rw [circuitEval, valsN, h, Circuit.eval, vals_length]
+  rfl
 
 /-! ## §4 翻译：每节点维护「值」与「非值」两份 DNF
 非值表用 `es.getD i [[]]` 读取：越界时得 `[[]]`（恒真），即「false 的否」。 -/
@@ -243,12 +244,12 @@ theorem xorAll_flip {l : List ℕ} (hnd : l.Nodup) (x : ℕ → Bool) {j : ℕ} 
       obtain ⟨ha, hnd'⟩ := hnd
       by_cases haj : a = j
       · subst haj
-        simp only [xorAll_map_cons, if_pos rfl, map_flip_eq x (by simpa using ha), bxor_not_l]
+        simp [xorAll_map_cons, map_flip_eq x (by simpa using ha), bxor_not_l]
       · have hj' : j ∈ as := by
           rcases List.mem_cons.1 hj with h | h
           · exact absurd h.symm haj
           · exact h
-        simp only [xorAll_map_cons, if_neg haj, ih hnd' hj', bxor_not_r]
+        simp [xorAll_map_cons, ih hnd' hj', bxor_not_r, haj]
 
 theorem parityN_flip {n j : ℕ} (hj : j < n) (x : ℕ → Bool) :
     parityN n (flipAt x j) = !parityN n x := by
