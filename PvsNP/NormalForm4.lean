@@ -48,6 +48,7 @@ import PvsNP.Target
 
 namespace PvsNP.NormalForm4
 open PvsNP.ShortClause
+open PvsNP.Target
 
 /-! ## §1 语法：atom / clause / term / DNF4 -/
 /-- atom = 至多 2 个字面量的合取（深度 4 的最底层 ∧）。 -/
@@ -198,11 +199,12 @@ lemma prod_le_pow_two : ∀ (l : List ℕ), (∀ x ∈ l, x ≤ 2) → l.prod �
 
 /-- **展开规模界（平凡但必须）**：每 clause ≤2 个 atom 的 term 展开成 ≤ 2^(clause 数) 个 DNF 项。 -/
 theorem expandCount_le {n : ℕ} (T : Term4 n) (h : ∀ C ∈ T, C.length ≤ 2) :
-    expandCount T ≤ 2 ^ T.length :=
-  prod_le_pow_two (T.map List.length) (by
+    expandCount T ≤ 2 ^ T.length := by
+  have hle := prod_le_pow_two (T.map List.length) (by
     intro x hx
     obtain ⟨C, hC, rfl⟩ := List.mem_map.mp hx
     exact h C hC)
+  simpa [expandCount, List.length_map] using hle
 
 /-! ## §7 机检小例子 -/
 
