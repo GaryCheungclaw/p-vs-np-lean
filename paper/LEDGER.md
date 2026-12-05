@@ -635,9 +635,9 @@
 
 | 定理名 | 文件:行号 | 说的是什么（一句话） | 公理 | 性质 |
 |---|---|---|---|---|
-| `badWeight_le_perTermSum` | `SwitchingPerTerm.lean:53` | 坏权重 `≤ Σ_{坏项} (1-p/2)^{w_i}`（逐项求和形状） | 未跑 | 机检引理 |
-| `ptD_perTerm_sum` | `SwitchingPerTerm.lean:135` | 实例 `n=4`、24 条宽 2 项、`t=1`、`p=1/4`：`Σ (1-p/2)^{w_i} = 24·(7/8)^2 = 147/8` | 未跑 | 机检引理 |
-| `ptD_badWeight_le_perTerm` | `SwitchingPerTerm.lean:149` | 同一实例：坏权重 `≤ 147/8` | 未跑 | 机检引理 |
+| `badWeight_le_perTermSum` | `SwitchingPerTerm.lean:49` | 坏权重 `≤ Σ_{坏项} (1-p/2)^{w_i}`（逐项求和形状） | 未跑 | 机检引理 |
+| `ptD_perTerm_sum` | `SwitchingPerTerm.lean:134` | 实例 `n=4`、24 条宽 2 项、`t=1`、`p=1/4`：`Σ (1-p/2)^{w_i} = 24·(7/8)^2 = 147/8` | 未跑 | 机检引理 |
+| `ptD_badWeight_le_perTerm` | `SwitchingPerTerm.lean:148` | 同一实例：坏权重 `≤ 147/8` | 未跑 | 机检引理 |
 | `perTerm_lt_unionBound` | `SwitchingPerTerm.lean:192` | `147/8 < 88/3`：逐项界比全局并集界紧 | 未跑 | 机检引理 |
 | `gap_reduction` | `SwitchingPerTerm.lean:195` | 收紧量 `88/3 - 147/8 = 263/24` | 未跑 | 机检引理 |
 
