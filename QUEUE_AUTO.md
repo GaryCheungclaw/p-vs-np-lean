@@ -18,15 +18,22 @@
 
 **风险兜底**：第 4 周若 Haken 测度「限制后测度不降」啃不动，降级为「非平凡宽度下界 + 条件式 size 界」，照样可发表。
 
-## 🟢 当前在跑（2026-12-05 16:47 网关重启后补位）
+## 🧾 今日收口（2026-12-05 17:45）
 
-| 线 | 唯一可写文件 | 任务 |
-|---|---|---|
-| `PHP-SpaceFix2` | `PvsNP/HakenSpaceFix.lean` | 限制空间 3^{n(n+1)}、W=n、B=3^{v-n} 重述，结论 2^{n/4} |
-| `PHP-WideSet2` | `PvsNP/HakenWideSetCount.lean` | `wideSet` 精确基数 = 3^{v-n}（hB 供给） |
-| `PHP-OldWrap2` | `PvsNP/HakenOldWrapperFalse.lean` | 旧 hwidth 在 n≥8 域内的反例（同洞双钉→空句） |
+**在跑：0 条。** 11 个新文件已逐个 `lake env lean` 复跑（timeout 90），全部 EXIT=0 / error=0：
+`HakenSpaceFix` `HakenWideSetCount` `HakenOldWrapperFalse` `HakenWidthInjective` `HakenAssembly` `HakenSpaceV3` `HakenOneShotCount` `HakenSpaceV4` `HakenOneShotJoint` `HakenTailBound` `HakenStandardize`
 
-> ⚠️ 16:46 `PHP-NoDropWn` 被网关 1006 掐死，半成品移到 `_wip/HakenNoDropWn_wip_1646.lean`，不重启（被 SpaceFix 取代）。
+**机检下来的真东西**：限制机器（`restrictProofW`）· 单射只赋真下宽度下界 `k ≤ proofWidthW`（不能漏 `PinOnlyTrueOn`）· `wideSet` 精确基数 `3^(v-n)` 与 hB 正确上界 `2^n·3^(v-n)`（靠 `3n ≤ 2^n`）· 二项尾界 `c=19/20`，阈值 `|π| < 2^(n/27)/3`（n≥44 才非平凡）· v 必须是 `(n+1)^2`（`phpVar 2 1=7>6`）。
+
+**机检钉死的三条死路**：
+1. 旧 `hwidth` 全 n≥1 空真（同洞双钉→空句→宽 0）。
+2. 单发联合事件在 `PinOnlyTrueOn` 下对任何反驳都为空（鸽子公理宽恰 n，压窄 ⇒ `hs < W`，与 `hs ≥ n/4` 撞）。
+3. `hwidth` 对任意反驳是假命题：`Legal` 允许 weakening，`padStep` 可合法加宽并引入越窗变元，`wideSet = 全空间 > B`。
+
+**下一个真缺口**：限制族要允许赋 **false**（双极），并按「每只鸽子被赋值 ≤ n/2」计数，才能同时保住 `hs ≥ n/4` 与残余 php 的宽度下界；weakening 消去也不能靠删步，得重导子句。这是研究级重写，不是再添一块砖。
+
+**成本**：`PHP-OneShotJoint` 5.7M token、`PHP-Standardize` 8.6M token；后续单线上限压到 2M，超了先回报。
+
 
 
 ## 🎯 主线分配（Gary 2026-12-04 14:32 拍板）
