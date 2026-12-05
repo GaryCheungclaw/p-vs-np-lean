@@ -255,6 +255,8 @@ gh run list --workflow=numeric.yml --repo GaryCheungclaw/p-vs-np-lean --limit 3
 
 ⇒ CI 机器比 M 系列笔记本慢约 2 倍，**40 分钟超时留了 2.5 倍余量**；
 换个 arm runner 交叉验证过一次（381 / 315 / 316 s，job 17 min 20 s），结论一致。
+与其它 run 并发时再测一轮：389 / 325 / 327 s，job 17 min 37 s（
+<https://github.com/GaryCheungclaw/p-vs-np-lean/actions/runs/47542814718>），仍远低于超时。
 
 ### 红了怎么在本地复现
 
