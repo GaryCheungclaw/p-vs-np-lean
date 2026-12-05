@@ -302,7 +302,14 @@ bash tools/ghci.sh "lake build PvsNP.Width3Capacity8Face47 && lake env lean pape
 
 ## 10 仍未闭合 / 诚实记账
 
-1. **§4 第二步（投影双射）是手证，未 Lean 化**。若论文要正式写 `cap3(n) ≤ P_3^2(n−1,1)`，建议补一个 Lean 引理（把 `Definable3N` 的偶点邻居条件转成 `Q_{n-1}` 的球条件）；目前只有 `nbN_le_three`（机检）+ 手证 + 小 n 数值验证。
+1. **~~§4 第二步（投影双射）是手证，未 Lean 化~~ → 已机检（2026-12-05）**：`PvsNP/PackingBridge.lean` 给了
+   `packing3_image_projN : Definable3N n A → A ⊆ OddSetN n → Packing3 (n−1) (A.image projN)`
+   （`Packing3 k B := ∀ z < 2^k, |B ∩ B_1(z)| ≤ 3`，闭球口径；`projN x = x/2`），
+   公理依赖仅 `propext, Classical.choice, Quot.sound`，零 `sorry`/零新 `axiom`。
+   同一文件里 `card_le_of_packing_bound` 把它包成「**若**文献界 `Packing3 (n−1) B → |B| ≤ M` **则** `|A| ≤ M`」——
+   现在**只剩一条外部信条**：Krotov–Potapov 的 `P_3^2(n−1,1)` 数值界本身仍未形式化。
+   具体验算（同文件 `Concrete`）：n=5 → 8 点、max 负载 3、Σ负载 40；n=6 → 16 点、32 个球全长 3、Σ 96；
+   n=7 → 24 点、max 负载 3、Σ 168（均 = n·|A|）。
 2. **n = 5、7 的 `P` 值（8、24）依赖 MILP 的 optimal 声明**，没有独立证书；n = 4、6、8 的 `P` 值有已发表定理 + 显式见证，属于严格。
 3. **cap3(8) 的真值未定**：只有 36 ≤ cap3(8) ≤ 47。本文只断言「≤ 47」与「48 不可定义」，不断言 cap3(8) = 47。
 4. **n = 9…13 我们仍被文献上界压过**；这部分不因本文改变。
