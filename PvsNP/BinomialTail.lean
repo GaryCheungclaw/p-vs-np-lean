@@ -243,8 +243,7 @@ theorem sum_weight_card_assigned (p : ℚ) (T : Term k) (j : ℕ) :
     Finset.sum_congr rfl (fun A hA => by rw [(Finset.mem_powersetCard.mp hA).2])]
   rw [Finset.sum_const, Finset.card_powersetCard, nsmul_eq_mul]
   have hw : T.width = T.supp.card := rfl
-  rw [hw]
-  ring
+  rw [hw, mul_assoc]
 
 /-! ## §4 一般 `w` 的尾和 -/
 
@@ -262,7 +261,7 @@ theorem sum_weight_resid_wide (p : ℚ) (T : Term k) (t : ℕ) :
         t + (T.supp.filter (fun i => ρ i ≠ none)).card < T.width := by
     intro ρ
     have h := PvsNP.IteratedShrink.residWidth_add_assignedIn (k := k) ρ T
-    simp only [PvsNP.IteratedShrink.assignedIn] at h
+    have h' : residWidth ρ T + (T.supp.filter (fun i => ρ i ≠ none)).card = T.width := h
     constructor <;> intro hlt <;> omega
   simp_rw [hiff]
   have hpt : ∀ ρ : Fin k → Option Bool,
@@ -282,10 +281,10 @@ theorem sum_weight_resid_wide (p : ℚ) (T : Term k) (t : ℕ) :
     · rw [if_neg h]
       apply Finset.sum_eq_zero
       intro b hb
-      rw [if_neg]
-      intro hcb
-      have := Finset.mem_range.mp hb
-      omega
+      rw [if_neg (by
+        intro hcb
+        have hb' : b < T.width - t := Finset.mem_range.mp hb
+        omega)]
   simp_rw [hpt, Finset.mul_sum]
   rw [Finset.sum_comm]
   exact Finset.sum_congr rfl (fun j _ => sum_weight_card_assigned p T j)
@@ -294,8 +293,7 @@ theorem sum_weight_resid_wide (p : ℚ) (T : Term k) (t : ℕ) :
 theorem sum_weight_resid_le (p : ℚ) (T : Term k) (t : ℕ) :
     (∑ ρ : Fin k → Option Bool,
         weight p ρ * (if residWidth ρ T ≤ t then (1 : ℚ) else 0))
-      = 1 - ∑ j ∈ Finset.range (T.width - t),
-          (T.width.choose j : ℚ) * p ^ j * (1 - p) ^ (T.width - j) := by
+      = 1 - binomTail p T.width t := by
   have hpt : ∀ ρ : Fin k → Option Bool,
       weight p ρ * (if residWidth ρ T ≤ t then (1 : ℚ) else 0)
         = weight p ρ -
@@ -308,6 +306,7 @@ theorem sum_weight_resid_le (p : ℚ) (T : Term k) (t : ℕ) :
       rw [if_neg h, if_pos hlt]; ring
   simp_rw [hpt]
   rw [Finset.sum_sub_distrib, weight_sum_one p k, sum_weight_resid_wide p T t]
+  rfl
 
 /-! ## §5 接 `expectedResidWide` -/
 
@@ -390,11 +389,16 @@ theorem prob_method_budget_binomTail (p : ℚ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
 
 /-- `w = 4, t = 3, p = 1/2`：尾和 `= C(4,0)(1/2)^4 = 1/16`。 -/
 theorem binomTail_term4 : binomTail (1/2) 4 3 = 1/16 := by
-  norm_num [binomTail, Finset.sum_range_succ, Nat.choose_zero_right]
+  unfold binomTail
+  rw [show 4 - 3 = 1 from rfl, Finset.sum_range_one]
+  norm_num [Nat.choose_zero_right]
 
 /-- `w = 5, t = 3, p = 1/2`：尾和 `= 1/32 + 5/32 = 3/16`。 -/
 theorem binomTail_term5 : binomTail (1/2) 5 3 = 3/16 := by
-  norm_num [binomTail, Finset.sum_range_succ, Nat.choose_zero_right, Nat.choose_one_right]
+  unfold binomTail
+  rw [show 5 - 3 = 2 from rfl, show 2 = 1 + 1 from rfl, Finset.sum_range_succ,
+    Finset.sum_range_one]
+  norm_num [Nat.choose_zero_right, Nat.choose_one_right]
 
 /-- 单项（宽 4）：期望残余宽项数 `= 1/16`（与旧 `expectedResidWide_term4` 口径互校）。 -/
 theorem expectedResidWide_term4_binomTail :
