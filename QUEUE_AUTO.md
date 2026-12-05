@@ -54,10 +54,16 @@
 | 30% | 证明复杂度 / 证明分析 | Resolution 骨架已绿；PHP 下界；A(π) 提取 |
 | 10% | 元复杂性蕴含链 | 只做整理，不做突破 |
 
-## 跑着
+## 🟢 当前在跑（2026-12-05 23:05 网关重启后补位）
 
-- [running M1b-hGuess-ntm] `hGuess`：猜+判定 ⇒ NTIME
-- [running A1-integrity-audit] 全库审计：哪些 .lean 编不过
+| 线 | 唯一可写文件 | 任务 |
+|---|---|---|
+| `PHP-Bipolar` | `PvsNP/HakenBipolar.lean` | 双极限制下的精确宽度恒等式（`width = n - #已赋值`），不碰联合存在性 |
+| `PHP-ChainAudit` | 只读 + `paper/AUDIT_Haken_1205.md` | 逐文件审 Haken 链（含 HakenIterate/WidthWFix/NoDropCount），找无条件的假陈述 |
+| `Williams-FSSVerify` | 只读 + `paper/AUDIT_FSS_1205.md` | 复核今晚另一条线提交的 FssAssembly / CircuitDnfBridge |
+
+> 23:03 重启后实测：无 lean/lake 进程，无 active 子线；`[running M1b...]` / `[running A1...]` 是 12-04 的旧标记，已删。
+> 未跟踪的 `Width3Capacity7Extremal.lean` / `Width3Capacity7Tables.lean` 属另一条 n=7 线，不动。
 - [running U1-universal-machine] 机器编码 + 通用模拟（对角线地基）
 - [running M1f-repair-vacuity] 主定理去空真（`HFitsPure`）
 - [running P2-php-lower-bound] 鸽子洞 + Resolution 下界
