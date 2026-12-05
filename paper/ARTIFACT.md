@@ -292,7 +292,7 @@ n=8 的宽 3 容量区间 $36 \le \mathrm{cap}(8) \le 47$，**两端都是机检
 | 文件 | 行数 | 机检内容 |
 |---|---|---|
 | `PvsNP/Width3Capacity8Face.lean` | 269 | 面拆分方法界：`EH00_card`/`EH01_card`（偶点按 bit 0 分半各 64）、`sum_half0`（$7a+b$）、`sum_half1`（$7b+a$）、**`cap8_le_48`**（$|A| \le 48$，方法界）、`face_system_max`、**`face_system_sharp`**（$(a,b)=(24,24)$ 同时取等）、**`face_split_no_strict`**（面拆分推不出 $<48$，路线证到头） |
-| `PvsNP/Width3Capacity8Face47.lean` | 157+ | 真界：**`cap8_le_47`**（若 $|A| = 48$ 则 A 被强制为 $S_T$，再导出 $5$ 邻居矛盾）；配套 `face_forced`；Card 文件的 `Sset_card`、`exists_Sset_eq`；不依赖 SAT |
+| `PvsNP/Width3Capacity8Face47.lean` | — | 真界：**`cap8_le_47`**（若 $|A| = 48$ 则 A 被强制为 $S_T$，再导出 $5$ 邻居矛盾）；配套 `face_forced`；Card 文件的 `Sset_card`、`exists_Sset_eq`；不依赖 SAT |
 | `PvsNP/Width3Capacity8Witness.lean` | 119 | 显式下界：`witness8`（16 条宽 $\le 3$ clause）、`witness8_models`、`A8_card`/`witness8_card`（模型恰 36 点）、`witness8_odd`、**`maxCapacity3_8_ge`**（存在模型恰 36 个且全奇重量的宽 3 term ⇒ 容量 $\ge 36$，`decide` 约 3.4s） |
 
 ```bash

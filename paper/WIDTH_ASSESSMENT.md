@@ -187,7 +187,7 @@ $$\sum_{u \in \mathrm{EH}\,0\,0} nb\,A\,u = 7a + b,\qquad \sum_{u \in \mathrm{EH
 
 $$7a + b \le 192,\qquad a + 7b \le 192 .$$
 
-两式相加得 $8(a+b) \le 384$，即 $|A| \le 48$——**与鸽笼完全一样**（`cap8_le_48`，同文件 `:195`）。相减只给 $6(a-b) \le 0$ 与 $6(b-a) \le 0$，即 $a=b$，代回得 $8a \le 192 \Rightarrow a \le 24$、$|A| = 2a \le 48$，一步也没多出来。原因是 $(a,b) = (24,24)$ 让两条不等式同时取等（`face_system_sharp`，同文件 `:251`），所以「面拆分 + 每点 $nb \le 3$」这条路线在 n=8 **已证到头**，推不出 $< 48$（`face_split_no_strict`，同文件 `:255`）。这与 n=7（27 → 26）是本质不同的：那里 $192$ 不被 $7$ 整除，余数给了面拆分可乘之机；$n=8$ 整除后没有余数可挤。
+两式相加得 $8(a+b) \le 384$，即 $|A| \le 48$，**与鸽笼完全一样**（`cap8_le_48`，同文件 `:195`）。相减只给 $6(a-b) \le 0$ 与 $6(b-a) \le 0$，即 $a=b$，代回得 $8a \le 192 \Rightarrow a \le 24$、$|A| = 2a \le 48$，一步也没多出来。原因是 $(a,b) = (24,24)$ 让两条不等式同时取等（`face_system_sharp`，同文件 `:251`），所以「面拆分 + 每点 $nb \le 3$」这条路线在 n=8 **已证到头**，推不出 $< 48$（`face_split_no_strict`，同文件 `:255`）。这与 n=7（27 → 26）是本质不同的：那里 $192$ 不被 $7$ 整除，余数给了面拆分可乘之机；$n=8$ 整除后没有余数可挤。
 
 **48 不可达：真界 47（已机检）**。计数方法看不到的地方，要用 $|A| = 48$ 时的形状刚性补一刀。若 $|A| = 48$，由 $8|A| = \sum nb \le 3 \cdot 128 = 384$ 取等知每个偶点恰有 $3$ 个 $A$-邻居。取偶点 $0$ 的三个 $A$-邻居坐标 $T$（$|T| = 3$），构造 $S$：把 $T$ 上的偶点面（$16$ 个点，`faceEven_card_three`，`PvsNP/Width3Capacity8Face47Card.lean:132`）每个点翻 $T$ 内一位，共 $16 \times 3 = 48$ 个点（`Sset_card`，同文件 `:182`）。由取等条件可证 $S \subseteq A$（`face_forced`，`PvsNP/Width3Capacity8Face47.lean:99`），于是 $|A| = |S| = 48$ 迫使 $A = S$（`exists_Sset_eq`，`PvsNP/Width3Capacity8Face47Card.lean:208`）。但取 $t_1 \in T$、$j \notin T$，点 $e_{t_1} \oplus e_j$ 是偶点，它在 $A = S$ 中恰有 $5$ 个邻居，与「每个偶点的 $A$-邻居数 $\le 3$」矛盾。故 $|A| \ne 48$，即 $|A| \le 47$：`cap8_le_47`（`PvsNP/Width3Capacity8Face47.lean:157`）。**这一步不是 SAT，也不是计数**：它用到了 $|A|=48$ 时解集被强制成 $S$ 的整体形状，线性不等式组本身看不到这个矛盾。
 
