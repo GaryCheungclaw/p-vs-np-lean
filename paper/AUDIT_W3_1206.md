@@ -289,6 +289,6 @@ axiom 声明           全仓 0   ┃ 本链 0
 admit                全仓 0   ┃ 本链 0
 native_decide        全仓 38  ┃ 本链 28   （→ 26 条私有 ax_1_1）
 assembly_25_le_306   19 条私有 ┃ 非空真 ✅（range 25 实例，kernel decide）
-exact_max_306        21 条私有 ┃ 非空真 ✅（T306 见证 306，kernel 核基数 25）
+exact_max_306        20 条私有 ┃ 非空真 ✅（T306 见证 306；2026-12-07 01:08 `#print axioms` 实测 20 条 native ax，原记 21 已过时——`Tab.dg_le_four` 已改内核 `decide`）
 assembly_25_le_310   12 条私有 ┃ 真但松（真值 306）
 ```

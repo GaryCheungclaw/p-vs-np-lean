@@ -74,7 +74,7 @@ theorem no_value_above_306 :
 
 end PvsNP.Width3Capacity7No307
 
--- 信任基自检（与 Summary 同源：私有 `ax_*` 21 条 + 内核 3 条）。
+-- 信任基自检（与 Summary 同源：私有 `ax_*` 20 条 + 内核 3 条；2026-12-07 01:10 `#print axioms` 实测）。
 #print axioms PvsNP.Width3Capacity7No307.no_307
 #print axioms PvsNP.Width3Capacity7No307.not_310
 #print axioms PvsNP.Width3Capacity7No307.no_value_above_306

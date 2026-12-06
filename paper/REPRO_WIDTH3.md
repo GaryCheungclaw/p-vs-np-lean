@@ -148,7 +148,7 @@ lake env lean /tmp/w3ax.lean
 ```
 
 本机输出共 **24 条**：内核 `propext / Classical.choice / Quot.sound` 3 条，加
-`native_decide` 生成的私有公理 `…_native.native_decide.ax_1_1` **21 条**
+`native_decide` 生成的私有公理 `…_native.native_decide.ax_1_1` **20 条**（2026-12-07 01:10 `#print axioms` 实测）
 （`Width3Capacity7Asm` 8 + `Width3Capacity7Exact` 9 + `Width3Capacity7Tab` 3 +
 `Width3Capacity7Witness310` 1）。
 
@@ -177,7 +177,7 @@ lake build PvsNP.Width3Capacity7Summary     # □ exit 0
 bash verify_core_width3.sh                  # □ 7 passed, 0 failed
 grep -c '^  Width3Capacity7' verify_core_width3.sh   # □ 7
 bash -c 'eval "$(sed -n "/^FILES=(/,/^)/p" verify_all.sh)"; echo ${#FILES[@]}'  # □ 152
-lake env lean /tmp/w3ax.lean | wc -l         # □ 输出含 21 条 ax_* + 3 条内核
+lake env lean /tmp/w3ax.lean | wc -l         # □ 输出含 20 条 ax_* + 3 条内核
 ```
 
 再补两条人工确认：
