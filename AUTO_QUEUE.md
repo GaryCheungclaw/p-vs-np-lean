@@ -48,8 +48,28 @@
 | C11 链核心快速门 | **done（绿）** | W3-CORE-GATE | 22:43 交卷：`verify_core_width3.sh` 7 条实跑 **7 passed / 510s**（并发下 Tables 405s）；commit `eb35411`；顺带把 verify_all 的 Tables 单独放宽到 900s |
 | C12 分块穷举漏组检查 | **done（绿）** | W3-COVERAGE | 22:45 产出 `partition_complete`（2588+28=2616，0 漏组），md 主控补写 `paper/COVERAGE_W3_1206.md` |
 | C13 25 点链的否命题 | **done（绿）** | W3-NO307 | 22:46 产出 `no_307`/`no_308`/`no_309`/`not_310`/`no_value_above_306`，主控 build 绿 |
-| C14 ReadsWithinTheorem 9.9GB | **doing** | W3-READS-9G | 23:30 派；先静态定位爆点，不硬跑 |
-| C16 两路线表逐个对齐 | **doing** | W3-TABLE-XCHK | 23:28 派；f4tab/U4tab vs I/C 逐项比 |
-| C17 从零复现手册 | **doing** | W3-REPRO-DOC | 23:28 派；`paper/REPRO_WIDTH3.md` |
+| C14 ReadsWithinTheorem 9.9GB | **done（绿·CI）** | W3-READS-9G | 本机不跑；GitHub run `47668466427` success，全库 build 两次 success；ARTIFACT §7 已改「仅本地排除」 |
+| C16 两路线表逐个对齐 | **done（绿）** | W3-TABLE-XCHK | 23:28 交卷：**306/306 全对**（U4tab≡C 289/289、I=2·f4tab 17/17）+ 第三实现 brutecheck 复核 36 格；commit `d0714c7` |
+| C17 从零复现手册 | **done（绿）** | W3-REPRO-DOC | 23:30 交卷：`paper/REPRO_WIDTH3.md`（150 行，数字自己核）；顺带纠正：清单实测 142 条、`P_ne_NP` 占位已被 89a90ec 删除 |
 
 > 2026-12-06 23:2x 网关 1006 重启，C7/C12/C13 三条被杀；但产出都已落盘（C12 只缺 md，主控补写），三条全部收口。
+| C18 清单一致性审计 | **done（绿）** | W3-LIST-AUDIT | 23:32 交卷：Witness310 漏列已补；ARTIFACT §7 两个不存在的排除项作废 |
+| C19 文档条数统一 | **done（绿）** | W3-DOCNUM | 23:39 交卷：权威数 143，修 3 处段注释（32→63 等）；commit `c943116` |
+| C21 依赖图审计 | **done（绿）** | 主控自做 | `paper/DEPGRAPH_1206.md`：53 条须直跑 / 20 个外依赖 / 3 孤岛；commit `49894a4` |
+| C23 外依赖补入清单 | **done（绿）** | 主控自做 | Dnf/ModTwoDegreeLowerBound/ShortClause/PHP 补入，**143→147**；commit `51223dd` |
+
+## 🌙 夜间全自动队列（2026-12-06 23:59 Gary：「全自动啊，不要停」）
+
+**规则**：同时最多 **2 条子线**（Gary 定）；重编译一律 GitHub；本机只做静态分析/文档/小验证（<60s）。cron 每 30 分钟补位。
+
+| 卡 | 状态 | label | 内容 |
+|---|---|---|---|
+| C24 定理索引 | **doing** | W3-THEOREM-INDEX | 数清 147 个清单模块的 theorem/lemma/def，找孤儿定理 |
+| C25 孤岛三件判定 | **ready** | W3-ISLANDS | `Width3Capacity8Witness` / `ApproxTable` / `BarrierEscape`：读头注释+全仓 grep 引用，判定「真遗漏 / 死文件 / 无关旁支」，产出 `paper/ISLANDS_1206.md`，**不编译** |
+| C26 ARTIFACT 与论文正文对齐 | **ready** | W3-PAPER-ALIGN | 逐条核对 `paper/*.tex|md` 里出现的每个数字（306/153/158/310/2616/2588/28/0/147）与 ARTIFACT 是否一致，产出差异表；**只写表不改正文** |
+| C27 REPRO 手册加 CI 一节 | **ready** | W3-REPRO-CI | 给 `paper/REPRO_WIDTH3.md` 加「在 GitHub 上复现」一节（`gh workflow run 441895673 -R GaryCheungclaw/p-vs-np-lean -f target=...`、`-R` 的坑、缓存重放≠重编译），**只改这一个 md** |
+| C28 公理账全表 | **ready** | W3-AXIOM-TABLE | 从 `paper/AUDIT_*` 与各文件 docstring 汇总「每条主定理 → 依赖的 native_decide 公理条数」，产出总表；**不编译、只读文本** |
+| C29 死文件清扫建议 | **ready** | W3-DEADFILES | `PvsNP/` 下 1690 个 `.lean`，找出「不被任何文件 import 且不在清单」的，按体积排序给清点建议（**只出报告，不删**） |
+
+> 2026-12-06 23:59 起夜间全自动：cron 见 job `pnp-自治补位-30分钟`（派卡）+ `pnp-ci-pump-20min`（GitHub 轮转）。
+
