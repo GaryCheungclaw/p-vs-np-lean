@@ -55,3 +55,5 @@ Haken 的 `2^Ω(n)` 不能由「挑限制 + union bound + 宽度转移」这四�
 - `ResolutionWidth.RestrictionLemma`（普通口径、存在性、规模不增）**是假命题**，已机检证伪（`not_RestrictionLemma`，`PvsNP/ResolutionRestrictionLemma.lean`）：`φ=(x₀)∧(¬x₀)`、`ρ={x₀↦真}` 后 `φ|ρ=[[]]`，而 `[[]]` 没有普通反驳，原证明规模 2。
 - 可用版本：`RestrictionLemma_W`（W 口径，无条件）与 `RestrictionLemma_ordinary`（普通口径，前提为 ρ 不杀公理且不碰 pivot）。
 - `RestrictionPreservesUnsat` **已证**，并加强成 `Satisfiable (φ|ρ) ↔ ∃σ, Agrees ρ σ ∧ σ ⊨ φ`。
+- `ResolutionWidth.HakenSurvivalEstimate`（接口 3）**也是假命题**：假设写成 `clauseWidth c ≤ w`，但存活数随真实宽度**增大而减小**，方向反了。反例 v=3,w=2,c 宽 1：存活 18 > 界 12（`hakenSurvivalEstimate_false`，`PvsNP/HakenSurvivalProof.lean`）。正确方向应是 `w ≤ clauseWidth c`，修正版 `HakenSurvivalEstimateCorrected` 已无条件证明（精确值 `2^w·3^(v-w)`）。
+- 引用警告：`HakenMeasure` / `ResolutionSizeWidth` 把它当假设的地方需要重审是否空真，见 `paper/AUDIT_SURVIVAL_IMPACT.md`。
