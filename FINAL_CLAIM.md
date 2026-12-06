@@ -11,7 +11,7 @@
 | 句 | 定理名 | 文件 | 公理依赖 | 前提 |
 |---|---|---|---|---|
 | `∃ A, OracleP A ≠ OracleNP A` | `bgs_separation` | `PvsNP/Verifier.lean:75` | `propext, Classical.choice, Quot.sound` | 无（无条件） |
-| `SliceGapFor codeOracle2 → ∃ B, OracleP B = OracleNP B` | `barrier_pair_of_sliceGap` | `PvsNP/BarrierWitness.lean:114` | 同上 | `SliceGapFor codeOracle2`，**可满足性未证** |
+| `SliceGapFor codeOracle2 → ∃ B, OracleP B = OracleNP B` | `barrier_pair_of_sliceGap` | `PvsNP/BarrierWitness.lean:114` | 同上 | `SliceGapFor codeOracle2`，全前提**可满足性未证**；小规模上已机检为真且非空真（`SliceGap_small_true`，`PvsNP/SliceGapDecide.lean`），等价形式 `SliceGapFor A ↔ ∀ j q, oracleSliceLang A j q ∈ PSPACE`（`sliceGapFor_iff_slice_mem_PSPACE`） |
 
 **这条主结论说的是 oracle 世界**：`P vs NP` 的答案依赖 oracle，一侧有分离见证（无条件），一侧有坍缩见证（条件式）。它**不是** `P ≠ NP`。
 
