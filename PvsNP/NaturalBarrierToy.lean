@@ -84,7 +84,7 @@ noncomputable def density (P : U → Prop) : ℚ := (card P : ℚ) / 16
 def Large (P : U → Prop) (ε : ℚ) : Prop := ε * 16 ≤ (card P : ℚ)
 
 /-- **有用性**：`P` 把族 `G` 整体排除在外（`P` 是否证 `G` 的区分器）。 -/
-def Useful (P : U → Prop) (G : Finset U) : Prop := ∀ f ∈ G, ¬ P f
+abbrev Useful (P : U → Prop) (G : Finset U) : Prop := ∀ f ∈ G, ¬ P f
 
 /-- `G` 中满足 `P` 的比例（`G.card` 作分母；本文件只用非空 `G`）。 -/
 noncomputable def fracOn (P : U → Prop) (G : Finset U) : ℚ :=
@@ -124,14 +124,6 @@ def Constructive (P : U → Prop) : Prop :=
   P = pConst ∨ P = pNonConst ∨ P = pAffine
 
 /-! ## §3 计数引擎（与具体性质无关的抽象引理） -/
-
-/-- 每个性质的基数不超过全空间 16。 -/
-theorem card_le_sixteen (P : U → Prop) : card P ≤ 16 := by
-  classical
-  rw [card, Nat.card_eq_fintype_card]
-  have h : Fintype.card {t : U // P t} ≤ Fintype.card U :=
-    Fintype.card_subtype_le P
-  simpa using h
 
 /-- 性质与其补的基数之和 = 16（划分完备）。 -/
 theorem card_compl (P : U → Prop) : card P + card (fun t => ¬ P t) = 16 := by
@@ -257,5 +249,131 @@ theorem card_pXor : card pXor = 1 := by
   have h1 : Nat.card {f : U // f ∈ G ∧ pAffine f} = 0 := by
     rw [Nat.card_eq_fintype_card]; decide
   rw [h1, G_card]; norm_num
+
+
+/-! ## §5 定理一：存在 **Useful 但非 Large** 的性质
+
+    `pXor = {fXor}`：单点性质。它把 `G`（AND/OR）整个排除 ⇒ Useful；
+    但 `card = 1 < (1/4)*16 = 4` ⇒ 非 Large。注意这是**非空真**：`card pXor = 1 ≠ 0`，
+    且 `fXor ≠ fAnd`、`fXor ≠ fOr`（否则 Useful 会退化）。 -/
+
+theorem pXor_useful : Useful pXor G := by decide
+
+theorem pXor_not_large : ¬ Large pXor (1/4) := by
+  unfold Large
+  rw [card_pXor]
+  norm_num
+
+/-- **存在 Useful 但非 Large 的性质**（任务书第 2 条前半）。 -/
+theorem exists_useful_not_large :
+    ∃ P : U → Prop, Useful P G ∧ ¬ Large P (1/4) :=
+  ⟨pXor, pXor_useful, pXor_not_large⟩
+
+/-- 该见证确实非空：`pXor` 的基数是 1，不是空集。 -/
+theorem pXor_card_ne_zero : card pXor ≠ 0 := by
+  rw [card_pXor]; decide
+
+/-! ## §6 定理二：裸的 `Large ∧ Constructive ⇒ ¬ Useful` **在玩具里不成立**
+
+    显式反例 `pAt0`（首坐标取真）：
+    * `card pAt0 = 8`，而 `(1/2)*16 = 8`，**取等** ⇒ `Large pAt0 (1/2)`；
+    * `pAt0` 是七个枚举性质之一 ⇒ `Constructive pAt0`；
+    * `fAnd 0 = false`、`fOr 0 = false` ⇒ `Useful pAt0 G`（`G` 全在 `pAt0` 外）。
+    三条同时成立。**结论：没有困难性假设的玩具模型不体现屏障。** -/
+
+theorem pAt0_large : Large pAt0 (1/2) := by
+  unfold Large
+  rw [card_at0]
+  norm_num
+
+theorem pAt0_constructive : Constructive pAt0 := by
+  unfold Constructive
+  simp
+
+theorem pAt0_useful : Useful pAt0 G := by decide
+
+/-- 三条谓词同时成立的显式反例 —— 即「玩具模型不体现屏障」的证据。 -/
+theorem barrier_fails_toy :
+    Large pAt0 (1/2) ∧ Constructive pAt0 ∧ Useful pAt0 G :=
+  ⟨pAt0_large, pAt0_constructive, pAt0_useful⟩
+
+/-- 直接否定「裸屏障」命题本身（ε = 1/2 版本）。 -/
+theorem bare_barrier_false :
+    ¬ (∀ P : U → Prop, Large P (1/2) → Constructive P → ¬ Useful P G) := by
+  intro h
+  exact h pAt0 pAt0_large pAt0_constructive pAt0_useful
+
+/-! ## §7 伪随机假设 + 条件屏障（RR 机制的玩具版）
+
+    `PseudoRandom G δ`：族 `G` 对**一切构造性性质**都「看起来像均匀分布」——
+    密度差 ≤ δ。这正是 RR 里 PRF 假设的玩具对应物。 -/
+
+/-- **伪随机性（玩具版）**：所有 Constructive 性质在 `G` 内外的密度差 ≤ δ。 -/
+def PseudoRandom (G : Finset U) (δ : ℚ) : Prop :=
+  ∀ P : U → Prop, Constructive P → |density P - fracOn P G| ≤ δ
+
+/-- **条件屏障（RR 机制）**：伪随机 + 大性（ε > δ）+ 构造性 + 有用 ⇒ 矛盾。
+    证明只用三件事：
+    1. Useful ⇒ `G` 上比例为 0（`useful_fracOn_zero`）；
+    2. 伪随机 ⇒ `density ≤ δ`；
+    3. 大性 ⇒ `ε ≤ density`；与 `δ < ε` 矛盾。 -/
+theorem barrier_toy {P : U → Prop} {G : Finset U} {ε δ : ℚ}
+    (hG : 0 < G.card)
+    (hPR : PseudoRandom G δ)
+    (hε : δ < ε)
+    (hL : Large P ε) (hC : Constructive P) (hU : Useful P G) : False := by
+  have hfrac : fracOn P G = 0 := useful_fracOn_zero hG hU
+  have hPR' : |density P - fracOn P G| ≤ δ := hPR P hC
+  rw [hfrac, sub_zero] at hPR'
+  have hdens_le : density P ≤ δ := (abs_le.mp hPR').2
+  have hlarge : ε ≤ density P := large_density hL
+  linarith
+
+/-- **`G` 在玩具里确实（1/2）-伪随机**：对七个性质逐一机检，
+    最大密度差恰为 1/2（`pAt0`、`pNotAt0`、`pAffine` 都取到），其余更小。 -/
+theorem pseudoRandom_G : PseudoRandom G (1/2) := by
+  intro P hC
+  rcases hC with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp <;> norm_num
+
+/-- 由条件屏障 + 已机检的伪随机性，得到 ε = 3/4 处的无条件屏障。 -/
+theorem barrier_G {P : U → Prop}
+    (hC : Constructive P) (hL : Large P (3/4)) : ¬ Useful P G := by
+  intro hU
+  exact barrier_toy (G := G) (P := P) (ε := 3/4) (δ := 1/2)
+    (by decide) pseudoRandom_G (by norm_num) hL hC hU
+
+/-- **锐利性**：屏障是严格不等式现象。在 ε = δ = 1/2 处（取等），
+    即使伪随机性成立，结论也假 —— 同一个 `pAt0` 即反例：
+    `density = 1/2`、`fracOn = 0`，优势恰为 `1/2 = δ`，不构成矛盾。 -/
+theorem barrier_sharp :
+    ¬ (∀ P : U → Prop, PseudoRandom G (1/2) → Large P (1/2) →
+        Constructive P → ¬ Useful P G) := by
+  intro h
+  exact h pAt0 pseudoRandom_G pAt0_large pAt0_constructive pAt0_useful
+
+/-! ## §8 非空真检查：屏障的三个前提各自都有真实实例
+
+    * Large 实例：`pAll`（1）、`pNonConst`（7/8 ≥ 3/4）；
+    * Useful 实例：`pAt0`、`pNotAt0`、`pNone`；
+    * 并且在 ε = 3/4 处结论 `¬ Useful` 也确有实例：`pNonConst` 大且构造性、但不有用
+      （`G` 的两元素都在 `pNonConst` 内）—— 屏障不是「前提永假」的空真包装。 -/
+
+/-- `pNonConst` 是 3/4-大的构造性性质。 -/
+theorem nonConst_large_threeQuarters : Large pNonConst (3/4) := by
+  unfold Large
+  rw [card_nonConst]
+  norm_num
+
+/-- `pNonConst` 不属于「有用」：`G` 全在它里面。 -/
+theorem nonConst_not_useful : ¬ Useful pNonConst G := by
+  intro h
+  have h1 : fAnd ∈ G := by simp [G]
+  exact h fAnd h1 (by decide)
+
+/-- 结论侧的非空真见证：存在大、构造性但无用的性质。 -/
+theorem large_constructive_not_useful :
+    Large pNonConst (3/4) ∧ Constructive pNonConst ∧ ¬ Useful pNonConst G :=
+  ⟨nonConst_large_threeQuarters, by unfold Constructive; simp, nonConst_not_useful⟩
 
 end PvsNP.NaturalBarrierToy
