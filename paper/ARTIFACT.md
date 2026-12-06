@@ -354,7 +354,8 @@ lake env lean PvsNP/BarrierEscape.lean
 |---|---|---|
 | `PvsNP/Width3Capacity7Tables.lean` | 两张 16 点精确表：`f4tab`（n 点集内距离 1/2 的最大无序对数）与 `U4tab`（p 集对 q 集「Q4 距离 ≤ 1」最大有序对数，层积形式）；定理 `f4_fact`、`u4_fact` 均由 65536 个子集穷举机检，另有 `layVec_get`（查表桥接）、`layer_cake`、`dg_le_four` | **~216s**（全清单最重） |
 | `PvsNP/Width3Capacity7Extremal.lean` | 6-bit ↔ 4-bit 距离分解三件（`arith_same` / `arith_adj` / `arith_opp`）、`lo_inj`、点对计数=双和（`pair_sum`）、`lay` 的 `Finset.sum` 桥接（`foldl_add_range` / `countP_range` / `lay_eq_sum`），以及两块核心界 `bound_same16`（同块 ≤ 2·f4tab）与 `bound_cross16`（跨块 ≤ U4tab） | ~2s |
-| `PvsNP/Width3Capacity7Assembly.lean` | **主定理 `assembly_25_le_310`**：`T ⊆ {0..63}`、`#T = 25` ⇒ 距离 1/2 的有序点数 ≤ 310。四块分解 + 16 组块对三类界 + `arith_bound`（2616 组 `(p0..p3)` 纯算术 `native_decide`）；另带两条证书：`arith_tight`（`(1,8,8,8)` 处表达式 = 310）、`range25_count`（`T = {0..24}` 实测 306 有序对） | ~2s |
+| `PvsNP/Width3Capacity7Assembly.lean` | **主定理 `assembly_25_le_310`**：`T ⊆ {0..63}`、`#T = 25` ⇒ 距离 1/2 的有序点数 ≤ 310。四块分解 + 16 组块对三类界 + `arith_bound`（2616 组 `(p0..p3)` 纯算术 `native_decide`）；另带两条证书：`arith_tight`（`(1,8,8,8)` 处**算术表达式** = 310，注意不是点集见证）、`range25_count`（`T = {0..24}` 实测 306 有序对） | ~2s |
+| `PvsNP/Width3Capacity7Witness310.lean` | **可达性下探（负结果）**：`T306_subset` / `T306_card` / `T306_count`（`{0..24}` ⇒ 306）/ `T306_eq_range`；配合全枚举极值集对（310 的 20 组、308 的 8 组全部无解）⇒ **真最大值 306，310 不可达** | ~6s |
 
 ```bash
 lake env lean PvsNP/Width3Capacity7Tables.lean    # 约 3-4 分钟
@@ -363,7 +364,7 @@ timeout 400 lake env lean PvsNP/Width3Capacity7Extremal.lean
 
 **性能注记**：`Width3Capacity7Tables` 最初用「Finset 过滤器」版 popcount + 对每个 `q` 重算一遍，`decide` 全文件 1619s，**进不了逐文件复现**。2026-12-06 做了两处等价改写：① `pc16` 改成二进制递归（不再每次分配 Finset）；② u4 那一层先按 `S` 把 17 个 `q` 的整行一次算完（`layVec`）再做逐点查表。降到 ~216s，`verify_all.sh` 的单条上限相应从 300s 放宽到 400s。数学陈述（`f4_fact` / `u4_fact`）一字未改。
 
-**诚实条款**：主定理「≤ 310」已机检；常数 **紧**（`(8,8,8,1)` 等 20 组块划分达到 310，文件里 `arith_tight` 就是这条证书），但**没有**构造出真取到 310 的 25 点集（`range25_count` 实测 `{0..24}` 只到 306）。公理账：仅 `propext` / `Classical.choice` / `Quot.sound` 加 `native_decide` 生成的 `_native.native_decide.ax_*`（与 `Width3Capacity7Tables` 自身同款），无 `sorry`、无自声明 `axiom`。
+**诚实条款（2026-12-06 21:15 修正）**：主定理「≤ 310」已机检，但 **310 不是可达值** —— 310 只是 16 个块对各自上界之和（取等要求每项同时取等，不相容）。机检得到的真最大值是 **306**（`Width3Capacity7Witness310.lean`：`T306_count = 306`，`T306_eq_range`（`{0..24}`）；另经全枚举极值集对：上界 310 的 20 组、上界 308 的 8 组**全部无解**，上界 306 的 80 组有解）。所以对外只能说「无序对 ≤ 155」（由 310 得），真实最大是 **153**（306/2），与 158 的差距更大。`arith_tight` 仅说明表达式在 `(1,8,8,8)` 处 = 310，**不是**点集见证。公理账：仅 `propext` / `Classical.choice` / `Quot.sound` 加 `native_decide` 生成的 `_native.native_decide.ax_*`（与 `Width3Capacity7Tables` 自身同款），无 `sorry`、无自声明 `axiom`。
 
 ## 6. 今日新增模块
 
