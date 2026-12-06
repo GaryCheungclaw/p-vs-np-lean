@@ -114,6 +114,7 @@ FILES=(
   # CircuitDnfBridge 把电路转 DNF（toDNF_correct / circuit_parity_implies_wide）。
   FssAssembly
   CircuitDnfBridge
+  ParityDnfLower
   # PHP Resolution 宽度/Haken 链（32 个；2026-12-05 补入，清单 63→95）
   # 依赖顺序：PHPLower → ResolutionWidth → ResolutionRestriction → PHPRestriction →
   # RestrictRefutation → WStepElim；HakenSurvival → HakenMeasure → PHPRestrictEmbed →
@@ -151,6 +152,9 @@ FILES=(
   HakenTailBound
   HakenStandardize
   HakenBipolar
+  HakenBipolarWidth
+  HakenBipolarCount
+  HakenWidthUpgrade
   # n=8 宽 3 容量两端（2 个；2026-12-05 n=8 两端机检，清单 48→50）
   # Face 依赖 PigeonholeN（上面的清单里已先跑过），Witness 只依赖 Mathlib
   Width3Capacity8Face
