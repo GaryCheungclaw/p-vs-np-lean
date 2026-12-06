@@ -1157,13 +1157,13 @@ Haken 的 `2^Ω(n)` 不能由「挑限制 + union bound + 宽度转移」这四�
 
 ## 结果
 
-- 命令：`bash verify_all.sh`（串行，单进程，每条都套 `timeout $LIMIT`，默认 `LIMIT=400`）
-- **注意**：本轮跑的是当时 **120 条**的清单；其后清单已扩到 **129 条**（另加 Haken/Resolution 与 §5d 的 `Width3Capacity7Exact`），129 条的全量复跑待做
+- 命令：`bash verify_all.sh`（串行，单进程，每条都套 `timeout $LIMIT`，默认 `LIMIT=600`（`Width3Capacity7Tables` 实测 216s 空载 / 362s 并发））
+- **129 条全量复跑已完成**（2026-12-06 21:45-22:08）：**129 passed, 0 failed**，总耗时 **1358s**，日志 `/tmp/verify_all_129.log`，目录 `/tmp/pnp_verify_all.DKlyAe`。本节下面那段 120 条记录保留作对照
 - 输出：**120 passed, 0 failed**（当时清单 120 条）
 - 总耗时：1177 秒（约 19 分 37 秒）
 - 日志目录：`/tmp/pnp_verify_all.N3YQQo`，主日志 `/tmp/verify_all_1206b.log`
 - 执行时间：2026-12-06 15:55 起
-- 现状：清单已扩到 **129 条**（另加 9 个 Haken/Resolution 文件），**尚未做全量复跑**
+- 现状：清单 **129 条**，已于 21:45-22:08 全量复跑：**129 passed, 0 failed / 1358s**（`/tmp/verify_all_129.log`）
 
 ## 覆盖
 

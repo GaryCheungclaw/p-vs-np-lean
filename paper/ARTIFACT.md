@@ -346,7 +346,7 @@ lake env lean PvsNP/BarrierEscape.lean
 
 **诚实条款**：这四件是 AC⁰ 方向的**地基**（符号与语义、靶子陈述、一条真做的翻译引理、屏障地图），**不是 switching lemma 本体**：`SwitchingLemmaClaim` 只有陈述没有证明；`TreeToDnfCnf` 是开关引理的标准**推论侧**（树→小宽度公式），不含随机限制下的收缩论证。第 4 步（用开关引理推 PARITY 的 AC⁰ 下界）**未动**：本轮既没有机检 PARITY 的 AC⁰ 下界，也没有机检任何新下界。`BarrierEscape` 同理只给形状，不证 RR 定理与 Williams 定理。
 
-## 5d. 6-cube 25 点极值核（2026-12-06 补，清单 117→119）
+## 5d. 6-cube 25 点极值核（2026-12-06 补；四件，清单 117→129）
 
 目标结论（下一条拼装文件用）：6-cube `{0..63}` 上**任 25 点集**，其「Hamming 距离 1 或 2」的有序点数 ≤ 310（即无序对数 ≤ 155 < 158）。按 bit4/bit5 分四块后，每块都只需 16 点（4-cube）的**精确表**，本组两个文件就把两张表机检下来。
 
@@ -443,11 +443,13 @@ bash verify_all.sh
 
 | 项 | 值 |
 |---|---|
-| 通过 | **56 / 56** |
+| 通过 | **129 / 129**（2026-12-06 21:45-22:08 全量复跑，日志 `/tmp/verify_all_129.log`、目录 `/tmp/pnp_verify_all.DKlyAe`） |
 | 失败 | **0** |
-| 总耗时 | **280 秒**（脚本自计；`time` 墙钟 4:40.61） |
-| 命令形式 | 每条 `timeout 300 lake env lean PvsNP/<文件>.lean`，一条一条跑 |
+| 总耗时 | **1358 秒** |
+| 命令形式 | 每条 `timeout $LIMIT lake env lean PvsNP/<文件>.lean`，一条一条跑（`LIMIT` 现为 600s；`Width3Capacity7Tables` 实测 216s 空载 / 362s 有并发编译，所以要留余量） |
 | 是否跑全库 `lake build` | **否**（纪律要求，未跑） |
+
+> 上一版这段写的是「56 / 56、280 秒、timeout 300」，对应 2026-12-05 的清单；清单此后扩到 117、120、129 条。下面的「清单构成」一段是 56 条时代的说明，数字已过期，只作结构参考。
 
 清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + n=6 容量 2 条 + n=7 容量 3 条 + EvenCovered 1 条 + PigeonholeN 1 条 + AC⁰ 地基 4 条 + n=8 容量 2 条（该次 verify_all 清单只含 `Width3Capacity8Face` 与 `Width3Capacity8Witness` 两件；§5b.4 另列 `Width3Capacity8Face47` 与 `Width3Capacity8Face47Card` 两个结构模块，未进这次 56 条清单。47 是 `cap8_le_47` 给出的容量上界数值，与清单词条数无关） + n=9/10/11 容量 6 条 + LADDER 2 条 = 56 条。本轮新增 6 条为 §5b.5 的 `Width3Capacity9/10/11` × (Face, Witness)，PASS 分别 24s/11s、13s/20s、9s/27s，无失败项。（n=11 的 2048 点 `decide` 与 n=10 的 1024 点 `decide` 是新清单里最重的两项。）
 

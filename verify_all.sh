@@ -3,7 +3,7 @@
 #
 # 规则：
 #   * 只逐条串行执行 `lake env lean PvsNP/<文件>.lean`，绝不跑 `lake build` 全库
-#   * 每条都套 `timeout $LIMIT`（默认 400s；单文件最重的是 Width3Capacity7Tables ~216s）
+#   * 每条都套 `timeout $LIMIT`（默认 600s；单文件最重的是 Width3Capacity7Tables，实测 216s（空载）~362s（有并发编译））
 #   * 通过打 PASS，失败打 FAIL 并立刻打印前 3 条错误行后退出
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
@@ -31,7 +31,7 @@ else
   echo "FATAL: 找不到 timeout / gtimeout" >&2
   exit 2
 fi
-LIMIT=400
+LIMIT=600
 
 # ---- 文件清单（顺序固定，来源：paper/ARTIFACT.md §3.1 §4.1 §5.1 §5b §6）----
 FILES=(
