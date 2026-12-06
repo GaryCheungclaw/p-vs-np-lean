@@ -56,7 +56,25 @@
 | 30% | 证明复杂度 / 证明分析 | Resolution 骨架已绿；PHP 下界；A(π) 提取 |
 | 10% | 元复杂性蕴含链 | 只做整理，不做突破 |
 
-## 🟢 当前在跑（2026-12-05 23:05 网关重启后补位）
+## 🟢 当前在跑（2026-12-06 18:55 更新）
+
+**0 条在跑，Haken 线已封存，等 Gary 定下一步。**
+
+**12-06 收口**：新增 12 个文件，117 条全量复跑 **117 passed / 0 failed**（936s，`paper/VERIFY_1206.md`）。
+
+三条障碍 + 2 倍壁垒全部机检，详见 `paper/BARRIER_php_restriction.md`：
+
+| 障碍 | 定理 | 数字 |
+|---|---|---|
+| 单发窄化互斥 | `HakenNoGo.no_narrow_below_k` | n=8,k=5 时宽 (7,5,8)，窄于 5 的鸽子句 0 条 |
+| 坏集等于全族 | `HakenGoodCount.bad2_all` | n=8 #good=6305，3·bad1=14313 > 6305 |
+| 转移差 2 倍 | `HakenTwoXBarrier.no_single_step_contradiction` | n=8,k=4：p 下界 1/4，上界 10 > 8 |
+
+另有一条**空真判定**：`HakenConditionalSize` 机检旧条件式 size 界的前提互相矛盾，那批定理是空真，不能当 size 下界引用。
+
+**队列状态**：PHP 侧不再派砖；下一步待定（Williams / 论文整编 / 非均匀测度重写）。
+
+## 🗄️ 历史：2026-12-05 23:05 补位记录
 
 **23:35 起：0 条在跑（今晚收工）。** 已收：`PHP-Bipolar`（46a281a）· `PHP-BipolarWidth`（9370c4f）· `PHP-BipolarCount`（8b970cb）· `PHP-WidthUpgrade`（40c8f9d）· `PHP-ChainAudit`（6e924ae）· `Williams-FSSVerify`（28150a4）。四个最终文件主控自己复跑 EXIT=0。
 
