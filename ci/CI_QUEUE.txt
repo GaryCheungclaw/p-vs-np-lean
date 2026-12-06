@@ -1,0 +1,24 @@
+# CI 队列：一次只派一个，跑完自动派下一个（tools/ci_pump.sh 维护指针 .ci_pointer）
+# 格式：每行一个 lake target；# 开头是注释。空行忽略。
+# 目标挑选原则：本机不敢跑的（>2GB / >120s）、以及需要长期守着的重量级模块。
+
+PvsNP.ReadsWithinTheorem
+PvsNP.Width3Capacity8Face47
+PvsNP.Width3Capacity8Face47Card
+PvsNP.Width3Capacity12Face
+PvsNP.Width3Capacity12Witness
+PvsNP.Width3Capacity13Face
+PvsNP.Width3Capacity7Summary
+PvsNP.Width3Capacity7No307
+PvsNP.Width3Capacity7Coverage
+PvsNP.Width3Capacity7Cor158
+PvsNP.Width3Capacity7Exact
+PvsNP.Width3Capacity7Witness310
+PvsNP.NaturalBarrierFamilies
+PvsNP.OracleSimSpace
+PvsNP.SliceQMachine
+PvsNP.HakenWidthTransfer
+PvsNP.HakenStructCount
+PvsNP.ParityCnfLower
+PvsNP.ParityDnfTight
+PvsNP.ParityCircuitGap
