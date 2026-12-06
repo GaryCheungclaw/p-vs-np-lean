@@ -178,10 +178,8 @@ theorem hasWitness_G2 : HasBareWitness G2 :=
 /-! ## §5 主定理：裸屏障成立的充要条件（四个成员条件） -/
 
 /-- **主判定**：`G` 上没有裸屏障见证，当且仅当 `G` 同时含有
-    (a) 一个在 00 处取真的成员（否掉 `pAt0`）、
-    (b) 一个在 00 处取假的成员（否掉 `pNotAt0`）、
-    (c) 一个仿射成员（否掉 `pAffine`）、
-    (d) 一个非常数成员（否掉 `pNonConst`）。
+    (a) `f 0 = true` 的成员（否掉 `pAt0`）、(b) `f 0 = false` 的成员（否掉 `pNotAt0`）、
+    (c) 一个仿射成员（否掉 `pAffine`）、(d) 一个非常数成员（否掉 `pNonConst`）。
 
     `pAll` 在族非空时不可能 `Useful`；`pNone`、`pConst` 的大性不足。
     这四个条件因此穷尽了七个构造性性质。 -/
