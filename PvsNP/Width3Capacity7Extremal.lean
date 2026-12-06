@@ -37,17 +37,17 @@ def lo (a : Nat) : Nat := a % 16
 /-- 同块（bit4、bit5 都相同）：6-bit 距离 = 低 4 位距离。 -/
 theorem arith_same : ∀ a ∈ Finset.range 64, ∀ b ∈ Finset.range 64,
     bt a 4 = bt b 4 → bt a 5 = bt b 5 → d6 a b = pc16 (lo a ^^^ lo b) := by
-  decide
+  native_decide
 
 /-- 相邻块（bit4 同、bit5 不同）：6-bit 距离 = 1 + 低 4 位距离。 -/
 theorem arith_adj : ∀ a ∈ Finset.range 64, ∀ b ∈ Finset.range 64,
     bt a 4 = bt b 4 → bt a 5 ≠ bt b 5 → d6 a b = 1 + pc16 (lo a ^^^ lo b) := by
-  decide
+  native_decide
 
 /-- 对角块（bit4、bit5 都不同）：6-bit 距离 = 2 + 低 4 位距离。 -/
 theorem arith_opp : ∀ a ∈ Finset.range 64, ∀ b ∈ Finset.range 64,
     bt a 4 ≠ bt b 4 → bt a 5 ≠ bt b 5 → d6 a b = 2 + pc16 (lo a ^^^ lo b) := by
-  decide
+  native_decide
 
 theorem lo_mem : ∀ a ∈ Finset.range 64, lo a ∈ Finset.range 16 := by
   decide
@@ -89,7 +89,43 @@ theorem vS_le_five (X : Finset Nat) (hX : X ⊆ Finset.range 16) (y : Nat)
 theorem step_pt : ∀ x ∈ Finset.range 16, ∀ y ∈ Finset.range 16,
     (if pc16 (x ^^^ y) ≤ 1 then (1 : Nat) else 0)
       = (if pc16 (x ^^^ y) = 1 then (1 : Nat) else 0) + (if x = y then (1 : Nat) else 0) := by
-  decide
+  native_decide
+
+/-! ## 2b `lay` 的 `Finset.sum` 形式（原来缺这一环，`bound_cross16` 末步用不上 `u4_fact`） -/
+
+theorem foldl_add_range (f : Nat → Nat) (n : Nat) :
+    (List.range n).foldl (fun acc i => acc + f i) 0 = ∑ i ∈ Finset.range n, f i := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+      rw [List.range_succ, List.foldl_append, ih]
+      simp only [List.foldl_cons, List.foldl_nil]
+      rw [Finset.sum_range_succ]
+
+theorem countP_range (p : Nat → Bool) (n : Nat) :
+    (List.range n).countP p = ((Finset.range n).filter (fun i => p i = true)).card := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+      have hs : ([n] : List Nat).countP p = (if p n then 1 else 0) := by
+        simp [List.countP_cons]
+      rw [List.range_succ, List.countP_append, ih, hs, Finset.range_add_one, Finset.filter_insert]
+      by_cases h : p n = true
+      · simp [h]
+      · simp [h]
+
+/-- `lay` = 层积的 `Finset.sum` 形式。 -/
+theorem lay_eq_sum (S : Finset Nat) (q : Nat) :
+    lay S q = ∑ j ∈ Finset.range 5,
+      min (((Finset.range 16).filter (fun y => j + 1 ≤ vS S y)).card) q := by
+  unfold lay layFrom vls
+  rw [foldl_add_range (fun j => min ((List.range 16 |>.map (vS S)).countP
+    (fun w => decide (j + 1 ≤ w))) q)]
+  apply Finset.sum_congr rfl
+  intro j _
+  congr 1
+  rw [List.countP_map, countP_range]
+  congr 1
 
 /-- 两集合间「Q4 距离 ≤ 1」的有序对数 ≤ U4tab。 -/
 theorem bound_cross16 (X Y : Finset Nat) (hX : X ⊆ Finset.range 16)
@@ -149,7 +185,8 @@ theorem bound_cross16 (X Y : Finset Nat) (hX : X ⊆ Finset.range 16)
           intro y hy
           exact Finset.mem_filter.mpr ⟨hY (Finset.mem_filter.mp hy).1, (Finset.mem_filter.mp hy).2⟩
         · exact Finset.card_le_card (Finset.filter_subset _ _)
-    _ ≤ U4tab X.card Y.card :=
-        u4_fact X (Finset.mem_powerset.mpr hX) Y.card (Finset.mem_range.mpr (by omega))
+    _ ≤ U4tab X.card Y.card := by
+        rw [← lay_eq_sum X Y.card]
+        exact u4_fact X (Finset.mem_powerset.mpr hX) Y.card (Finset.mem_range.mpr (by omega))
 
 end PvsNP.Width3Capacity7Ext

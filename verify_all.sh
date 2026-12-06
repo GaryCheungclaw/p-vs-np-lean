@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：119 条（2026-12-06 校准；各段来源见下方注释，逐段计数以 awk 实测为准）
+# 清单：120 条（2026-12-06 校准；各段来源见下方注释，逐段计数以 awk 实测为准）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -187,11 +187,14 @@ FILES=(
   # LADDER（§6，2 个）
   Parity6Search
   ApproxTable
-  # 6-cube 25 点极值核（§5d，2 个；2026-12-06 补入，清单 117→119）
+  # 6-cube 25 点极值核（§5d，3 个；2026-12-06 补入，清单 117→120）
   # 注意：Width3Capacity7Tables 是全清单最重的一条，单文件约 216s（两张 16 点表穷举），
   # 故本脚本的 LIMIT 从 300 放宽到 400s；Extremal 依赖它，必须排在后面。
   Width3Capacity7Tables
   Width3Capacity7Extremal
+  # 6-cube 25 点装配（§5d 第 3 件；2026-12-06 补入，清单 119→120）
+  # 主定理 assembly_25_le_310：T ⊆ {0..63}、#T = 25 ⇒ 距离 1/2 的有序点数 ≤ 310
+  Width3Capacity7Assembly
   # 不在此列：ReadsWithinTheorem（9.9GB 内存，见文件头注释）
 )
 

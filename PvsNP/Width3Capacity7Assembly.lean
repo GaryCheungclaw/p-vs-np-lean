@@ -13,11 +13,11 @@
   最后一步是纯算术：`2Σf4tab + ΣU4tab + Σmin ≤ 310`（2616 组 `(p0..p3)` 穷举，
   最大值 310，在 `(8,8,8,1)` / `(1,8,8,8)` 等 20 组达到；`native_decide` 机检）。
 
-  注意（2026-12-06）：`Width3Capacity7Extremal` 里的同类引理用 `decide` 证 64×64 的全称命题；
-  `pc16` 改成良基递归后 `decide` 不再可归约（`decide` 卡在 `d6 …` 不展开），且那里的
-  `bound_cross16` 最后一步把 `lay`（`List.foldl` 形式）当成 `Finset.sum` 形式的定义相等来用，
-  在现表下不成立。本文件因此**不 import Extremal**，只 import Tables，
-  并把需要的引理在本地重证（`native_decide` + `lay` 桥接引理 `lay_eq_sum`）。
+  注意（2026-12-06，当天已更新）：`Width3Capacity7Extremal` 原来的两个毛病——`decide` 在 `pc16`
+  改良基递归后不可归约、`bound_cross16` 末步缺 `lay` 的 `Finset.sum` 桥接——已在本文件写出后
+  于 Extremal 里修好（4 处 `decide`→`native_decide`，补 `foldl_add_range` / `countP_range` /
+  `lay_eq_sum` 三件，`lake build` 通过）。本文件仍沿用「只 import Tables + 本地重证」的形式
+  （两者名字不同命名空间，互不冲突）；若要瘦身，可直接改 import Extremal 并删掉第 1-3 节。
 
   公理账（`#print axioms`，2026-12-06 实测）：主定理除 `propext / Classical.choice / Quot.sound`
   外，只依赖 `native_decide` 生成的 `_native.native_decide.ax_1_1` 型公理（每个
