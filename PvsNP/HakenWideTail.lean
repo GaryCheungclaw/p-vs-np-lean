@@ -160,6 +160,23 @@ theorem hB_tail (v cw W : ℕ) (hv : cw ≤ v) (hW1 : 1 ≤ W) (hW : W ≤ cw)
     _ = 3 ^ v * 19 ^ W := by
           rw [← Nat.mul_assoc, ← pow_add, Nat.sub_add_cancel hv]
 
+/-- **`3^(v-W)` 形状的上界**（任务书要求的形状）：
+    `wideCount v cw W ≤ 3^(v-W)·(2·C(cw,W)·2^(cw-W))`（`W ≤ cw ≤ 2W+1`）。
+    这里把 `3^(v-cw)` 放宽到 `3^(v-W)`（因 `W ≤ cw`），只需标准三公理。 -/
+theorem hB_tail_pow (v cw W : ℕ) (hW : W ≤ cw) (hcond : cw ≤ 2 * W + 1) :
+    wideCount v cw W ≤ 3 ^ (v - W) * (2 * cw.choose W * 2 ^ (cw - W)) := by
+  have h1 := wideCount_le_two_term v cw W hW hcond
+  have hle : 3 ^ (v - cw) ≤ 3 ^ (v - W) := Nat.pow_le_pow_right (by decide) (by omega)
+  calc wideCount v cw W
+      ≤ 3 ^ (v - cw) * (2 * term cw W) := h1
+    _ = 3 ^ (v - cw) * (2 * cw.choose W * 2 ^ (cw - W)) := by
+          unfold PvsNP.HakenTailBound.term; ring
+    _ ≤ 3 ^ (v - W) * (2 * cw.choose W * 2 ^ (cw - W)) := Nat.mul_le_mul_right _ hle
+
+/-- `3^(v-W)` 形状在 `v = cw = 3, W = 1` 的实例：`19 ≤ 9·24 = 216`。 -/
+example : wideCount 3 3 1 ≤ 3 ^ (3 - 1) * (2 * Nat.choose 3 1 * 2 ^ (3 - 1)) :=
+  hB_tail_pow 3 3 1 (by decide) (by decide)
+
 /-! ## §4 接回 `HakenMeasure.haken_bad_event_bound` 的 `hB`
 
 `haken_bad_event_bound` 需要 `hB : ∀ c ∈ clausesOf π, |wideSet W ρ c| ≤ B`。
