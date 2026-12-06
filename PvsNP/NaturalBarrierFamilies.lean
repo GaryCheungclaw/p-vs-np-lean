@@ -28,7 +28,8 @@
   ⇔ `G` 同时含有 (a) 一个 `f 0 = true` 的成员、(b) 一个 `f 0 = false` 的成员、
   (c) 一个仿射成员、(d) 一个非常数成员。
   这四个条件分别恰好否掉 `pAt0` / `pNotAt0` / `pAffine` / `pNonConst` 这四个
-  1/2-大的构造性性质；`pAll` 永不可能 `Useful`，`pNone`/`pConst` 大性不足。
+  1/2-大的构造性性质；四条件保证族非空，此时 `pAll` 不可能 `Useful`，
+  而 `pNone`/`pConst` 大性不足。
   由此「多大」有精确答案：单成员族永远不够（`singleton_hasWitness`），
   最小二元即可，例如 `{XOR, NAND}`（`bare_barrier_min`）。
   转折点不是「族变大」本身，而是补齐四类成员：`G1`、`G2` 缺 `f 0 = true` 的成员；
@@ -182,7 +183,7 @@ theorem hasWitness_G2 : HasBareWitness G2 :=
     (c) 一个仿射成员（否掉 `pAffine`）、
     (d) 一个非常数成员（否掉 `pNonConst`）。
 
-    `pAll` 永远不可能 `Useful`；`pNone`、`pConst` 的大性不足。
+    `pAll` 在族非空时不可能 `Useful`；`pNone`、`pConst` 的大性不足。
     这四个条件因此穷尽了七个构造性性质。 -/
 theorem bareBarrier_iff (G : Finset U) :
     ¬ HasBareWitness G ↔
@@ -221,7 +222,7 @@ theorem bareBarrier_iff (G : Finset U) :
 /-! ## §6 `G3`：四个成员条件齐全 ⇒ 裸屏障为真 -/
 
 /-- `G3` 满足主判定的四个成员条件：
-    XOR 提供「伪射 + 在 00 处取假」，NAND 提供「在 00 处取真」，AND 提供非常数。 -/
+    XOR 提供「仿射 + 在 00 处取假」，NAND 提供「在 00 处取真」，AND 提供非常数。 -/
 theorem G3_four_conditions :
     (∃ f ∈ G3, f 0 = true) ∧ (∃ f ∈ G3, f 0 = false) ∧
     (∃ f ∈ G3, pAffine f) ∧ (∃ f ∈ G3, pNonConst f) :=
