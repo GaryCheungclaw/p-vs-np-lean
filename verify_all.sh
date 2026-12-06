@@ -109,6 +109,7 @@ FILES=(
   ACC0ModBinary
   # ACC0ModBinaryCircuit：S2-full 电路级（polyValsB + degree_le_of_depth_binMod + 偶校验装配）。
   ACC0ModBinaryCircuit
+  ACC0BinaryXor
   THRDegreeFail
   # FSS / AR1（2026-12-05 夜补入，清单 80→97）：FssAssembly 依赖 PHP 链 + FSS 机器；
   # CircuitDnfBridge 把电路转 DNF（toDNF_correct / circuit_parity_implies_wide）。
