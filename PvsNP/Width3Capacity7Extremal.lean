@@ -62,7 +62,7 @@ theorem pair_sum (X Y : Finset Nat) (P : Nat → Nat → Prop) [DecidableRel P] 
     ((X.product Y).filter (fun p => P p.1 p.2)).card
       = ∑ x ∈ X, ∑ y ∈ Y, (if P x y then (1 : Nat) else 0) := by
   rw [Finset.card_filter]
-  exact Finset.sum_product X Y (fun x y => if P x y then (1 : Nat) else 0)
+  exact Finset.sum_product' X Y (fun x y => if P x y then (1 : Nat) else 0)
 
 /-! ## 3 两块的核心界（投影形式） -/
 

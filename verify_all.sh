@@ -3,12 +3,12 @@
 #
 # 规则：
 #   * 只逐条串行执行 `lake env lean PvsNP/<文件>.lean`，绝不跑 `lake build` 全库
-#   * 每条都套 `timeout 300`
+#   * 每条都套 `timeout $LIMIT`（默认 400s；单文件最重的是 Width3Capacity7Tables ~216s）
 #   * 通过打 PASS，失败打 FAIL 并立刻打印前 3 条错误行后退出
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：115 条（2026-12-06 校准；各段来源见下方注释，逐段计数以 awk 实测为准）
+# 清单：119 条（2026-12-06 校准；各段来源见下方注释，逐段计数以 awk 实测为准）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -31,7 +31,7 @@ else
   echo "FATAL: 找不到 timeout / gtimeout" >&2
   exit 2
 fi
-LIMIT=300
+LIMIT=400
 
 # ---- 文件清单（顺序固定，来源：paper/ARTIFACT.md §3.1 §4.1 §5.1 §5b §6）----
 FILES=(
@@ -187,6 +187,11 @@ FILES=(
   # LADDER（§6，2 个）
   Parity6Search
   ApproxTable
+  # 6-cube 25 点极值核（§5d，2 个；2026-12-06 补入，清单 117→119）
+  # 注意：Width3Capacity7Tables 是全清单最重的一条，单文件约 216s（两张 16 点表穷举），
+  # 故本脚本的 LIMIT 从 300 放宽到 400s；Extremal 依赖它，必须排在后面。
+  Width3Capacity7Tables
+  Width3Capacity7Extremal
   # 不在此列：ReadsWithinTheorem（9.9GB 内存，见文件头注释）
 )
 

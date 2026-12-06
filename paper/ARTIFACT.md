@@ -346,6 +346,24 @@ lake env lean PvsNP/BarrierEscape.lean
 
 **诚实条款**：这四件是 AC⁰ 方向的**地基**（符号与语义、靶子陈述、一条真做的翻译引理、屏障地图），**不是 switching lemma 本体**：`SwitchingLemmaClaim` 只有陈述没有证明；`TreeToDnfCnf` 是开关引理的标准**推论侧**（树→小宽度公式），不含随机限制下的收缩论证。第 4 步（用开关引理推 PARITY 的 AC⁰ 下界）**未动**：本轮既没有机检 PARITY 的 AC⁰ 下界，也没有机检任何新下界。`BarrierEscape` 同理只给形状，不证 RR 定理与 Williams 定理。
 
+## 5d. 6-cube 25 点极值核（2026-12-06 补，清单 117→119）
+
+目标结论（下一条拼装文件用）：6-cube `{0..63}` 上**任 25 点集**，其「Hamming 距离 1 或 2」的有序点数 ≤ 310（即无序对数 ≤ 155 < 158）。按 bit4/bit5 分四块后，每块都只需 16 点（4-cube）的**精确表**，本组两个文件就把两张表机检下来。
+
+| 文件 | 机检内容 | 单文件耗时 |
+|---|---|---|
+| `PvsNP/Width3Capacity7Tables.lean` | 两张 16 点精确表：`f4tab`（n 点集内距离 1/2 的最大无序对数）与 `U4tab`（p 集对 q 集「Q4 距离 ≤ 1」最大有序对数，层积形式）；定理 `f4_fact`、`u4_fact` 均由 65536 个子集穷举机检，另有 `layVec_get`（查表桥接）、`layer_cake`、`dg_le_four` | **~216s**（全清单最重） |
+| `PvsNP/Width3Capacity7Extremal.lean` | 6-bit ↔ 4-bit 距离分解三件（`arith_same` / `arith_adj` / `arith_opp`）、`lo_inj`、点对计数=双和（`pair_sum`）、以及两块核心界 `bound_same16`（同块 ≤ 2·f4tab）与 `bound_cross16`（跨块 ≤ U4tab） | ~7s |
+
+```bash
+lake env lean PvsNP/Width3Capacity7Tables.lean    # 约 3-4 分钟
+timeout 400 lake env lean PvsNP/Width3Capacity7Extremal.lean
+```
+
+**性能注记**：`Width3Capacity7Tables` 最初用「Finset 过滤器」版 popcount + 对每个 `q` 重算一遍，`decide` 全文件 1619s，**进不了逐文件复现**。2026-12-06 做了两处等价改写：① `pc16` 改成二进制递归（不再每次分配 Finset）；② u4 那一层先按 `S` 把 17 个 `q` 的整行一次算完（`layVec`）再做逐点查表。降到 ~216s，`verify_all.sh` 的单条上限相应从 300s 放宽到 400s。数学陈述（`f4_fact` / `u4_fact`）一字未改。
+
+**诚实条款**：本组只机检「两张 16 点表 + 6↔4 位距离分解 + 两块投影界」，**没有**机检 25 点集的装配不等式本身（那属于下一条文件）。
+
 ## 6. 今日新增模块
 
 2026-12-04 新增的 24 个模块中，22 个已列入上面的 p6 / p7 / p8 清单，2 个只登记在 LADDER。24 个模块为：
