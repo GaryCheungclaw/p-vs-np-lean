@@ -76,8 +76,11 @@
 
 | 线 | 唯一可写文件 | 任务 |
 |---|---|---|
-| `Williams-ParityDNF` | `PvsNP/ParityDnfLower.lean` | 奇偶函数 DNF 项数 ≥ 2^{n-1}（用 AR1 的 toDNF） |
-| `Axiom-Audit-1206` | 只读 + `paper/AUDIT_AXIOMS_1206.md` | 对新链跑 axiom_audit，找 sorryAx/额外公理 |
+| `Williams-CircuitGap2` | `PvsNP/ParityCircuitGap.lean` | 同函数上 `gateCount ≤ n-1` 与 `DNF size ≥ 2^(n-1)` 并存 |
+| `PHP-BiasedSanity` | `PvsNP/HakenBiasedSanity.lean` | `m=4n+1` 下四事件权重体检（noDrop/宽/每鸽上限） |
+| `PHP-NoGo` | `PvsNP/HakenNoGo.lean` | 三条不可能性收成一条墙定理 |
+
+> 10:05 实测：3 条 active（NoGo/BiasedSanity/CircuitGap2），各有 lean 在跑；无过期 `[running]`。
 
 ## 排队（Williams 优先）
 
