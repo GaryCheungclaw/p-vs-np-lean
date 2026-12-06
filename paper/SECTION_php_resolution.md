@@ -444,6 +444,46 @@ P vs NP 问的是判定问题的代价。证明复杂度把同一个问题换成
 
 三个方向都有同一个前提：先把「宽度转移」的结论从 `w < 2r` 加强到 `w ≤ r + c`，其中 c 是与 n 无关的常数。现在没有这条，任何分层都会被 2 倍的缺口挡住。这不是派一条子线能解决的，需要新的数学想法。在此之前，本节把这条线标成暂停，不再派砖。
 
+### 4.9 还缺什么（2026-12-06 22:40 更新）：链已通，计数三死路，BW 逆方向仍缺
+
+**链已通。**`PvsNP/HakenLayerBridge.lean` 把「每步 μ 恰降 1」从层内做到了全链。
+`fullChain n t = ρS (n - t)`，`fullChain_mu` 给 `μ = n+1-t`，`fullChain_step` 给每步恰降 1，
+`fullChain_embeds` 给第 `t = n-k` 层逐字嵌 `php k`，`fullChain_end` 给 `t = n` 时
+`μ = 1` 且嵌 `php 0 = [[]]`。跨层一步 `layerDown k h0` 三件全中：`layerDown_drop`
+（`μ (ρS k) = μ (layerDown k h0) + 1`）、`layerDown_mu`（`μ = k`）、
+`layerDown_embeds`（`EmbedsPhp n (k-1) (layerDown k h0)`），加 `layerDown_sizeNonIncreasing`
+（不增规模，无条件），由 `layerDown_is_level` 打包。层内族反而过不了层：
+`unitRho_not_embeds_pred` 证明 `2 ≤ k`、`k < p`、`k ≤ n` 时
+`¬ EmbedsPhp n (k-1) (unitRho k p h0)`，因为边界洞 `k-1` 仍是 `none`，鸽子句宽度卡在 `k`。
+`n = 8` 全链 `μ = 9,8,...,1`，残余逐层是 `php k`，子句数
+`297, 204, 133, 81, 45, 22, 9, 3, 1`（`#eval` 实跑读数）。
+这条链只说明限制机器能一路走到 `php 0`，它不含宽度下界，因此不是 size 下界，
+§4.6 的缺口一仍然存在。
+
+**计数三死路。**三条都机检过，且都不是调常数能救的（`PvsNP/HakenBadCountGap.lean`）：
+① 阈值 `W = k` 不可满足：`hB` 在鸽子公理上强迫 `B ≥ C(n,k)²`，`4·B·2^t ≤ |ι|` 化为
+`4·2^t·(k+1) ≤ n+1`，`2 ≤ k ≤ n ≤ 4k`、`t ≥ 1` 时矛盾（`no_threshold_at_Wk`）；
+`n = 8, k = 2` 的读数 `4·784·2 = 6272 > 2352 = |ι|`（`t1_fails_Wk_n8`）。
+② 阈值 `W = k+1` 只回两半：`hB`（`hB_succ`）与 `hdrop`（`hdrop_fam`）成立，
+第三项 `¬ BadBound` 等价于逐限制宽度 `≥ k+1`，即 Haken 的 G2（`badCountGapSucc_iff`），
+计数给不出。③ 结构族不是「每层降 1」的族：`μ` 一步降 `n-k`，`2 ≤ n-k` 时
+`badSet2 = univ`（`badSet2_univ_of_drop_ge_two`），`BadBound2` 恒假（`not_badBound2_fam`）；
+`n = 8, k = 2` 时 `μ` 从 9 掉到 3，一步降 6。族大小与单句坏集的比值恒等式是
+`n(n+1)·M = k(k+1)·|ι|`（`ratio_identity`）。
+
+**BW 逆方向仍缺。**`PvsNP/HakenBWAssembly.lean` 四块零件合起来证的是「窄 ⇒ 小」
+（`narrow_steps_le_of_distinct`：宽 `≤ w'`、结论句两两不同，步数 `≤ Σ_{i≤w'}C(2n,i)`），
+反向「小 ⇒ 窄」（等价「宽 ⇒ 大」）没证。两条不等价，`no_free_converse` 与
+`threshold_strict`（`n = 2` 时 `w = 0` 与 `w = 1` 的阈值分别是 1 和 5）把这一点机检成定理。
+`BWSizeWidthTradeoff` 在 §6 只有 `#check` 登记，没有证明。缺的是一条宽度下界：
+存在 `ρ` 使 `φ|ρ` 的最小反驳宽度 `≥ w'`，才能撞上 `narrow_steps_le_of_distinct` 的临界值。
+`HakenMonotone.lean` 的单调塔（`phpSize_mono`、`level_floors_tower`）只把已有下界往上搬，
+指数不涨（`php_exp_lower_bound_climbs` 仍是 `2^(k/20)`），顶层 `2^(n/20)` 只能在 `k = n` 拿到。
+
+**一句话的「还缺什么」。**链已通（构造层面），计数三死路已机检，BW 逆方向（小 ⇒ 窄）仍缺。
+逐条依据与读数见 `paper/NEGATIVE_haken_1206.md` 的 §二、§三、§五，
+以及 `paper/HAKEN_STATUS_1206.md` 的「2026-12-06 22:40 全链与跨层」一节。
+
 ## 5 可复现方式与计数
 
 ### 5.1 一键脚本

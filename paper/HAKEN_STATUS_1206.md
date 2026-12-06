@@ -57,3 +57,59 @@ Haken 的 `2^Ω(n)` 不能由「挑限制 + union bound + 宽度转移」这四�
 - `RestrictionPreservesUnsat` **已证**，并加强成 `Satisfiable (φ|ρ) ↔ ∃σ, Agrees ρ σ ∧ σ ⊨ φ`。
 - `ResolutionWidth.HakenSurvivalEstimate`（接口 3）**也是假命题**：假设写成 `clauseWidth c ≤ w`，但存活数随真实宽度**增大而减小**，方向反了。反例 v=3,w=2,c 宽 1：存活 18 > 界 12（`hakenSurvivalEstimate_false`，`PvsNP/HakenSurvivalProof.lean`）。正确方向应是 `w ≤ clauseWidth c`，修正版 `HakenSurvivalEstimateCorrected` 已无条件证明（精确值 `2^w·3^(v-w)`）。
 - 引用警告：`HakenMeasure` / `ResolutionSizeWidth` 把它当假设的地方需要重审是否空真，见 `paper/AUDIT_SURVIVAL_IMPACT.md`。
+
+## 2026-12-06 22:40 全链与跨层
+
+**全链 `fullChain`（`PvsNP/HakenLayerBridge.lean` §6）。**`fullChain n t = ρS (n - t)`，与
+`HakenResidualInv.rhoChain` 定义同一（`fullChain_eq_rhoChain`，`rfl`）。四条读数定理：
+`fullChain_mu` 给 `μ (fullChain n t) = n+1-t`（`t ≤ n`）；`fullChain_step` 给
+`μ (fullChain n t) = μ (fullChain n (t+1)) + 1`（`t < n`），即每步恰降 1；
+`fullChain_embeds` 给第 `t = n-k` 层逐字嵌 `php k`；`fullChain_end` 给 `t = n` 时
+`μ = 1` 且残余逐字嵌 `php 0 = [[]]`（含空句）。**全链通到 0。**
+
+**跨层一步 `layerDown k h0`（同文件 §1 到 §4）。**三件全中：
+`layerDown_drop`：`μ (ρS k) = μ (layerDown k h0) + 1`（恰降 1；条件 `1 ≤ k ≤ n`、`h0 < k`）；
+`layerDown_mu`：`μ (layerDown k h0) = k`；
+`layerDown_embeds`：`EmbedsPhp n (k-1) (layerDown k h0)`，残余逐字含下一层。
+外加 `layerDown_sizeNonIncreasing`：限制不增证明规模（无条件），展开版 `layerDown_restrict_size`。
+`layerDown_is_level` 把四件打包成一条：`layerDown k h0` 与链上第 `k-1` 层同 `μ`、同嵌入目标。
+形状：行 `q ≤ k-1` 的边界洞 `k-1` 由 `none` 填 `false`（`layerDown_boundary`），
+第 `k` 只鸽钉到 `h0` 上 `true`（`layerDown_pin`）。`false` 不改 `pinned`（只认 `some true`），
+所以 `μ` 恰降 1 的唯一来源就是那次钉真。
+
+**层内族过不了层（否定性定理）。**`unitRho_not_embeds_pred`（同文件 §5）：`2 ≤ k`、`k < p`、
+`k ≤ n` 时 `¬ EmbedsPhp n (k-1) (unitRho k p h0)`。理由：留鸽 `q ≤ k-1` 的边界洞 `k-1`
+在 `unitRho` 下仍是 `none`（`unitRho_free`，因 `k-1 < k`），故其鸽子句宽度是 `k` 而不是 `k-1`，
+`php (k-1)` 嵌不进去。显式反例 `n = 8`：`¬ EmbedsPhp 8 3 (unitRho 4 5 0)`，
+而同一层的 `layerDown 4 0` 嵌得进（同文件 §5、§7 两条 `#eval`：`false` 与 `true`）。
+这是「用层内单步族跨层」的失败点，跨层必须换形状。
+
+**`n = 8` 逐层读数（本机 `lake env lean PvsNP/HakenLayerBridge.lean` 实跑 `#eval`，EXIT=0）。**
+每层 `(k, μ, 残余子句数, 残余最大宽度, |php k|)`：
+
+| k | μ | 残余子句数 | 残余最大宽度 | `|php k|` |
+|---|---|---|---|---|
+| 8 | 9 | 297 | 8 | 297 |
+| 7 | 8 | 204 | 7 | 204 |
+| 6 | 7 | 133 | 6 | 133 |
+| 5 | 6 | 81 | 5 | 81 |
+| 4 | 5 | 45 | 4 | 45 |
+| 3 | 4 | 22 | 3 | 22 |
+| 2 | 3 | 9 | 2 | 9 |
+| 1 | 2 | 3 | 2 | 3 |
+| 0 | 1 | 1 | 0 | 1 |
+
+读数与 `restrictCNF (ρS k) (php 8) = php k` 逐字吻合：每行子句数都等于 `|php k|`
+（`|php 8| = 297` 起，末层 `[[]]` 是 1 条），`k ≥ 2` 时残余最大宽度都是 `k`。
+`k = 1` 是例外：最大宽度 2 而不是 1，因为 `php 1` 的洞句宽 2，这正是 `php 1` 的真障碍
+（见 `HakenUnitStepFam` 文件头对 `W = k+1` 整族宽的说明）。`k = 0` 是 `[[]]`，宽 0。
+`μ` 从 9 降到 1，共 8 步、每步 1。注意 `μ = k+1` 对应 `php k`（`μ = k` 嵌不进，
+见 `HakenResidualInv.mu_eq_not_embeds`），表里第 1 列与第 2 列正好错 1。
+
+跨层 `layerDown k 0`（`k = 8` 到 `1`）的读数：`(8,8,true),(7,7,true),(6,6,true),(5,5,true),
+(4,4,true),(3,3,true),(2,2,true),(1,1,true)`，每层 `μ = k` 且残余嵌 `php (k-1)` 全部为 `true`。
+
+**边界（不许外推）。**这条链只给「限制 + 逐字嵌入 + μ 恰降 1 + 规模不增」，
+不含任何宽度下界或规模下界。`PHP.HakenLowerBound` 与 `ResolutionWidth.HakenLowerBound`
+仍是未证的 `def`。链通不等于 size 下界通，理由与三条计数死路、BW 逆方向缺口见
+`paper/NEGATIVE_haken_1206.md` 的 §二、§三、§五。
