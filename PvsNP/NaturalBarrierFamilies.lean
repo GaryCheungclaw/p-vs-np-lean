@@ -11,18 +11,28 @@
     （全真、全假、首坐标=真、首坐标=假、常函数、非常函数、仿射）。
     这是玩具版的「多项式时间可判定」。
 
-  ## 本文件做的事
+  ## 判定表（全部由内核 `decide` / `#eval` 支撑）
 
-  把族依次扩成
-    `G1 = {AND, OR}`、`G2 = {AND, OR, XOR}`、`G3 = {AND, OR, XOR, MAJ, NAND}`，
-  逐族机检：是否存在 `Large (1/2) ∧ Constructive ∧ Useful` 的性质？
+  | 族 | 实际基数 | 裸屏障？ | 见证 / 定理 |
+  |---|---|---|---|
+  | `G1 = {AND, OR}` | 2 | **不成立** | `pAt0`（另有 `pAffine`） |
+  | `G2 = {AND, OR, XOR}` | 3 | **不成立** | `pAt0` |
+  | `G3 = {AND, OR, XOR, MAJ, NAND}` | 4 | **成立** | `bare_barrier_G3` |
 
-  * §1–§2：族、基数、成员；`fMaj = fAnd` 的退化说明（名义五元族实为 4 个函数）。
-  * §3–§4：`G1`、`G2` 上裸屏障**不成立**，点名见证 `pAt0`（`G1` 另有 `pAffine`）。
-  * §5：对任意族 `G`，裸屏障成立的**充要条件**（`bareBarrier_iff`）。
-  * §6：`G3` 上裸屏障是真定理（`bare_barrier_G3`）；最小见证自由族 `{XOR, NAND}`
-    （`bare_barrier_min`）；只把 NAND 加进 `G1` 还不够（`hasWitness_G1Nand`）。
-  * §7：`#eval` 判定表（可计算副本，与内核定理互相印证）。
+  注：在 `U = Fin 4 → Bool` 上二元多数 `MAJ` 就是 `AND`（`fMaj = fAnd`），
+  所以名义五元族实际只有 4 个不同函数（`G3_card`）。这是模型的真实退化，不是笔误。
+
+  ## 结论：裸屏障在玩具里需要「多大」的族
+
+  精确答案（`bareBarrier_iff`）：族 `G` 上裸屏障在 ε = 1/2 处成立
+  ⇔ `G` 同时含有 (a) 一个 `f 0 = true` 的成员、(b) 一个 `f 0 = false` 的成员、
+  (c) 一个仿射成员、(d) 一个非常数成员。
+  这四个条件分别恰好否掉 `pAt0` / `pNotAt0` / `pAffine` / `pNonConst` 这四个
+  1/2-大的构造性性质；`pAll` 永不可能 `Useful`，`pNone`/`pConst` 大性不足。
+  由此「多大」有精确答案：单成员族永远不够（`singleton_hasWitness`），
+  最小二元即可，例如 `{XOR, NAND}`（`bare_barrier_min`）。
+  转折点不是「族变大」本身，而是补齐四类成员：`G1`、`G2` 缺 `f 0 = true` 的成员；
+  只加 NAND 仍被 `pAffine` 击穿（`hasWitness_G1Nand`），再加上 XOR 才收口。
 
   ## 边界声明（必须读）
 
@@ -66,10 +76,6 @@ theorem G2_card : G2.card = 3 := by decide
 /-- 名义五元族的真实基数：`fMaj = fAnd` 被去重，只剩 4 个不同函数。 -/
 theorem G3_card : G3.card = 4 := by decide
 
-/-- 五个名字确实只对应四个函数（防「假五元族」的账目错误）。 -/
-theorem G3_nominal_list_card :
-    ({fAnd, fOr, fXor, fMaj, fNand} : Finset U).card = 4 := by decide
-
 /-! ## §2 成员事实：谁在哪个族里、在输入 00 处取什么值 -/
 
 theorem fAnd_mem_G1 : fAnd ∈ G1 := by decide
@@ -81,26 +87,14 @@ theorem fOr_mem_G3 : fOr ∈ G3 := by decide
 theorem fXor_mem_G3 : fXor ∈ G3 := by decide
 theorem fNand_mem_G3 : fNand ∈ G3 := by decide
 
-/-- `G1` 的两个成员在输入 00 处都取假 —— `pAt0` 在 `G1` 上有用的来源。 -/
-theorem G1_forall_at0 : ∀ f ∈ G1, f 0 = false := by decide
-
-/-- `G2` 的三个成员在输入 00 处仍全取假 —— 加 XOR 没动摇 `pAt0` 见证。 -/
-theorem G2_forall_at0 : ∀ f ∈ G2, f 0 = false := by decide
-
 /-- `G3` 里出现了取真的一侧（NAND），`pAt0` 由此失效。 -/
 theorem G3_true_at0 : fNand 0 = true := by decide
 
 /-- `G3` 里同时保留取假的一侧（AND），`pNotAt0` 也失效。 -/
 theorem G3_false_at0 : fAnd 0 = false := by decide
 
-/-- `G1` 的两个成员都非仿射 ⇒ `pAffine` 在 `G1` 上有用。 -/
-theorem G1_no_affine : ¬ (∃ f ∈ G1, pAffine f) := by decide
-
 /-- `G2` 里 XOR 是仿射的 ⇒ `pAffine` 在 `G2` 上不再有用。 -/
 theorem G2_has_affine : pAffine fXor := by decide
-
-/-- `G2` 里没有任何成员在 00 处取真 ⇒ `pAt0` 仍是见证。 -/
-theorem G2_no_true_at0 : ¬ (∃ f ∈ G2, f 0 = true) := by decide
 
 /-- `G3` 的成员里既有仿射（XOR）又有非常数（AND）— 四个条件齐了。 -/
 theorem G3_has_nonConst : pNonConst fAnd := by decide
@@ -180,18 +174,6 @@ theorem hasWitness_G1 : HasBareWitness G1 :=
 theorem hasWitness_G2 : HasBareWitness G2 :=
   ⟨pAt0, constructive_at0, large_at0, G2_useful_at0⟩
 
-/-- 直接否定 `G1` 上的裸屏障命题（全称否定版）。 -/
-theorem bare_barrier_false_G1 :
-    ¬ (∀ P : U → Prop, Large P (1/2) → Constructive P → ¬ Useful P G1) := by
-  intro h
-  exact h pAt0 large_at0 constructive_at0 G1_useful_at0
-
-/-- 直接否定 `G2` 上的裸屏障命题。 -/
-theorem bare_barrier_false_G2 :
-    ¬ (∀ P : U → Prop, Large P (1/2) → Constructive P → ¬ Useful P G2) := by
-  intro h
-  exact h pAt0 large_at0 constructive_at0 G2_useful_at0
-
 /-! ## §5 主定理：裸屏障成立的充要条件（四个成员条件） -/
 
 /-- **主判定**：`G` 上没有裸屏障见证，当且仅当 `G` 同时含有
@@ -235,5 +217,83 @@ theorem bareBarrier_iff (G : Finset U) :
       norm_num at hL
     · exact hU fN hfN hN
     · exact hU fA hfA hA
+
+/-! ## §6 `G3`：四个成员条件齐全 ⇒ 裸屏障为真 -/
+
+/-- `G3` 满足主判定的四个成员条件：
+    XOR 提供「伪射 + 在 00 处取假」，NAND 提供「在 00 处取真」，AND 提供非常数。 -/
+theorem G3_four_conditions :
+    (∃ f ∈ G3, f 0 = true) ∧ (∃ f ∈ G3, f 0 = false) ∧
+    (∃ f ∈ G3, pAffine f) ∧ (∃ f ∈ G3, pNonConst f) :=
+  ⟨⟨fNand, fNand_mem_G3, G3_true_at0⟩,
+   ⟨fAnd, fAnd_mem_G3, G3_false_at0⟩,
+   ⟨fXor, fXor_mem_G3, G2_has_affine⟩,
+   ⟨fAnd, fAnd_mem_G3, G3_has_nonConst⟩⟩
+
+/-- **`G3` 上的裸屏障（本文件的主定理）**：
+    不存在 `Large (1/2) ∧ Constructive ∧ Useful` 的性质。 -/
+theorem bare_barrier_G3 : ¬ HasBareWitness G3 :=
+  (bareBarrier_iff G3).mpr G3_four_conditions
+
+/-- 全称版：`G3` 上任何构造性且 1/2-大的性质都不 `Useful`。 -/
+theorem bare_barrier_G3' :
+    ∀ P : U → Prop, Constructive P → Large P (1/2) → ¬ Useful P G3 := by
+  intro P hC hL hU
+  exact bare_barrier_G3 ⟨P, hC, hL, hU⟩
+
+/-- 三条主线的合取：`G1`、`G2` 不成立，`G3` 成立 —— 转折点在 `G2 → G3`。 -/
+theorem turning_point :
+    HasBareWitness G1 ∧ HasBareWitness G2 ∧ ¬ HasBareWitness G3 :=
+  ⟨hasWitness_G1, hasWitness_G2, bare_barrier_G3⟩
+
+/-! ### §6b 转折点的精确位置：不是「变大」，而是补齐四类成员 -/
+
+/-- 只把 NAND 加进 `G1`（族 `{AND, OR, NAND}`）还不够：`pAffine` 仍是见证。 -/
+def G1Nand : Finset U := {fAnd, fOr, fNand}
+
+theorem hasWitness_G1Nand : HasBareWitness G1Nand :=
+  ⟨pAffine, constructive_affine, large_affine, by decide⟩
+
+/-- 最小见证自由族：`{XOR, NAND}` 已经四个条件齐全（二元）。 -/
+def Gmin : Finset U := {fXor, fNand}
+
+theorem Gmin_card : Gmin.card = 2 := by decide
+
+/-- **最小见证自由族**：`{XOR, NAND}` 上裸屏障成立。 -/
+theorem bare_barrier_min : ¬ HasBareWitness Gmin :=
+  (bareBarrier_iff Gmin).mpr
+    ⟨⟨fNand, by decide, G3_true_at0⟩,
+     ⟨fXor, by decide, by decide⟩,
+     ⟨fXor, by decide, G2_has_affine⟩,
+     ⟨fXor, by decide, by decide⟩⟩
+
+/-- **单元族永远不够**：任何单元素族上都有裸屏障见证（要么 `pAt0`，要么 `pNotAt0`）。 -/
+theorem singleton_hasWitness (f : U) : HasBareWitness ({f} : Finset U) := by
+  by_cases h : f 0 = true
+  · refine ⟨pNotAt0, constructive_notAt0, large_notAt0, ?_⟩
+    intro g hg
+    rw [Finset.mem_singleton] at hg
+    subst hg
+    simp [pNotAt0, h]
+  · refine ⟨pAt0, constructive_at0, large_at0, ?_⟩
+    intro g hg
+    rw [Finset.mem_singleton] at hg
+    subst hg
+    simpa [pAt0] using h
+
+/-! ### §6c 非空真：屏障两边都有真实实例 -/
+
+/-- 前提侧不空：`G3` 上确有构造性且 1/2-大的性质（`pNonConst`，密度 7/8）。 -/
+theorem hyp_nonvacuous :
+    ∃ P : U → Prop, Constructive P ∧ Large P (1/2) :=
+  ⟨pNonConst, constructive_nonConst, large_nonConst⟩
+
+/-- 结论侧不空：`pNone` 在 `G3` 上有用（只是不够大），故 `¬Useful` 不是空话。 -/
+theorem G3_useful_none : Useful pNone G3 := by decide
+
+/-- 且 `pNonConst` 在 `G3` 上确实不 Useful —— 屏障结论有真内容。 -/
+theorem G3_nonConst_not_useful : ¬ Useful pNonConst G3 := by
+  intro h
+  exact h fAnd fAnd_mem_G3 G3_has_nonConst
 
 end PvsNP.NaturalBarrierFamilies
