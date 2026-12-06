@@ -137,8 +137,9 @@ theorem wideCount_eq_fiberSum (v cw W : ℕ) (hW : W ≤ cw) :
 
 **公理口径**：`wideCount_le_two_term` 只用 `tail_le_two_term`（`#print axioms` 为
 `propext / Classical.choice / Quot.sound` 三条）。`hB_tail` 按任务要求**只接**
-`HakenTailBound.perClause`、不重证二项式界；`perClause` 的小 `W` 分支用 `native_decide`，
-故 `hB_tail` 会继承其 `native_decide` 公理。本文件自身**不声明任何 `axiom`**。 -/
+`HakenTailBound.perClause`、不重证二项式界；`perClause` 的小 `W` 分支现已由内核
+`decide` 收盘（`interval_cases … <;> decide`），故 `hB_tail` 只依赖标准三公理，
+不再继承任何 `native_decide` 公理。本文件自身**不声明任何 `axiom`**。 -/
 
 /-- **几何级数上界**：`wideCount ≤ 3^(v-cw)·(2·term cw W)`（`W ≤ cw ≤ 2W+1`）。 -/
 theorem wideCount_le_two_term (v cw W : ℕ) (hW : W ≤ cw) (hcond : cw ≤ 2 * W + 1) :
