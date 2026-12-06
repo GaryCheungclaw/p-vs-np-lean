@@ -131,3 +131,52 @@ theorem w_lower_bound_transfers {k n t : ℕ} (hkn : k ≤ n)
     PvsNP.RestrictRefutation.proofSizeW_restrictProofW_le (ρS k) πw
   exact le_trans (hk _ hσ) hle
 
+/-! ## §2 `minRefSize` 的单调性（`ℕ∞` 里无条件成立） -/
+
+/-- **集合包含 ⟹ `sInf` 反向**：把 `ψ` 的「可反驳规模」全体塞进 `φ` 的全体里，
+    则 `minRefSize φ ≤ minRefSize ψ`。直接是 `Set.sInf_le_sInf`。 -/
+theorem minRefSize_mono_of_subset {φ ψ : CNF}
+    (h : ∀ s : WithTop ℕ,
+      (∃ π : List WStep, IsRefutationW π ψ ∧ (proofSizeW π : WithTop ℕ) ≤ s) →
+      (∃ π : List WStep, IsRefutationW π φ ∧ (proofSizeW π : WithTop ℕ) ≤ s)) :
+    minRefSize φ ≤ minRefSize ψ := by
+  unfold minRefSize
+  exact sInf_le_sInf h
+
+/-- **主引理 `phpSize_mono`**：`k ≤ n ⟹ minRefSize (php k) ≤ minRefSize (php n)`。
+    直觉：`php n` 能压到 `s`，则限制后 `php k` 也能压到 `s`；故 `php n` 的可达规模集
+    含于 `php k` 的，`sInf` 取反。 -/
+theorem phpSize_mono {k n : ℕ} (hkn : k ≤ n) :
+    minRefSize (php k) ≤ minRefSize (php n) := by
+  refine minRefSize_mono_of_subset ?_
+  intro s hs
+  obtain ⟨π, hπ, hsz⟩ := hs
+  refine ⟨restrictProofW (ρS k) π, ?_, ?_⟩
+  · have h1 : IsRefutationW (restrictProofW (ρS k) π) (restrictCNF (ρS k) (php n)) :=
+      PvsNP.RestrictRefutation.restriction_of_refutationW hπ
+    rwa [PvsNP.HakenStructureProof.restrictCNF_ρS_eq_php hkn] at h1
+  · exact le_trans (Nat.cast_le.mpr
+      (PvsNP.RestrictRefutation.proofSizeW_restrictProofW_le (ρS k) π)) hsz
+
+/-- `minRefSize (php ·)` 沿自然序单调：塔是一根不减的柱子。 -/
+theorem phpSize_mono_nat : ∀ a b : ℕ, a ≤ b → minRefSize (php a) ≤ minRefSize (php b) :=
+  fun _ _ hab => phpSize_mono hab
+
+/-! ## §3 推论：任意一层的指数下界，对整座塔成立
+
+`2^(k/20) ≤ minRefSize (php k)` 与单调性复合，就得到同一个指数在所有 `n ≥ k` 的层上都成立。
+注意指数**仍是 `k`**（搬运不改指数），这点在 §7 讲清楚。 -/
+
+/-- **指数下界攀升**：`2^(k/20) ≤ minRefSize (php k)` ⟹ 对任意 `n ≥ k`，
+    `2^(k/20) ≤ minRefSize (php n)`。即「任何一层闭合，上面全闭」。 -/
+theorem php_exp_lower_bound_climbs {k n : ℕ} (hkn : k ≤ n)
+    (h : ((2 ^ (k / 20) : ℕ) : WithTop ℕ) ≤ minRefSize (php k)) :
+    ((2 ^ (k / 20) : ℕ) : WithTop ℕ) ≤ minRefSize (php n) :=
+  le_trans h (phpSize_mono hkn)
+
+/-- **一层钉死，整塔压住**（无量词版）：给定一层 `k` 的下界 `t`，它对其上所有层都是下界。 -/
+theorem level_floors_tower {k t : ℕ}
+    (h : ((t : ℕ) : WithTop ℕ) ≤ minRefSize (php k)) :
+    ∀ n : ℕ, k ≤ n → ((t : ℕ) : WithTop ℕ) ≤ minRefSize (php n) :=
+  fun _ hkn => le_trans h (phpSize_mono hkn)
+
