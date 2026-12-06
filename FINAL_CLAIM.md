@@ -27,7 +27,7 @@
    - 公理依赖同上；无前提。
 
 3. **Resolution 侧的机检屏障与结构机器**（无条件，但只是中间产物）
-   - `php_width_ge_n`：`php n` 的反驳宽 ≥ n
+   - `php_width_ge`：`php n` 的任何反驳宽 ≥ n（`PvsNP/ResolutionWidth.lean:216`，仅公理宽度，无规模后果）
    - `struct_width_ge_k`：结构残余上的宽 ≥ k（`PvsNP/HakenStructWidth.lean`）
    - `no_single_step_contradiction`：单步限制转移差 2 倍，压不到 n（`PvsNP/HakenTwoXBarrier.lean`）
    - 这些是**屏障**，不是 size 下界；不能写成 `2^Ω(n)`。
