@@ -298,7 +298,7 @@ theorem hakenSurvivalEstimateCorrected_holds : HakenSurvivalEstimateCorrected :=
 def cex : Clause := [(0, true)]
 
 /-- 反例计数：`v = 3` 时存活限制数 `= 2·3² = 18`。 -/
-theorem cex_count : survCount 3 cex = 18 := by native_decide
+theorem cex_count : survCount 3 cex = 18 := by decide
 
 /-- 字面接口给的界：`v = 3, w = 2` 时 `2²·3¹ = 12`。 -/
 theorem cex_rhs : 2 ^ 2 * 3 ^ (3 - 2) = 12 := by norm_num
