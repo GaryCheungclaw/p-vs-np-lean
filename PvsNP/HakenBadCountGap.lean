@@ -32,6 +32,12 @@
     `4·36300·2 = 290400 > 157300`）。**这条线一步都走不了**，不是包装问题，
     是结构族的 `|ι|` 太小。
 
+  * **三段分解（B2 口径）在结构族上直接退化**：`μ` 一次降 `n-k`，
+    `n-k ≥ 2` 时 `badSet2 = univ`、`¬ BadBound2`（§5b）——「降 ≥2」分支吞掉全族。
+    旧口径 `badSet ⊆ noDropSet ∪ wideUnion` 在 B2 上失效的根源就在这里，
+    不是计数能修的；本文件也没有沿用那条假的包含（§6 走的是 `hdrop` 下的等价改写
+    `¬BadBound ⟺ 逐限制宽度 ≥ W`）。
+
   ## 与既有文件的口径
 
   * 结构族索引取 `HakenStructCount.family`（`pigeonSubsets ×ˢ holeSubsets`）的子类型，
@@ -67,6 +73,8 @@ open PvsNP.HakenMeasure
 open PvsNP.HakenIterate (BadBound)
 open PvsNP.HakenStructCount (pigeonSubsets holeSubsets family family_card
   card_P_contains card_H_contains survivor hitVar sum_survivor_le)
+open PvsNP.HakenBadBoundCore (GoodB2 IsBadB2 isBadB2 badSet2 mem_badSet2
+  isBadB2_true_iff_not_good BadBound2)
 
 /-! ## §1 结构族 `(P,H)`：索引类型与基数
 
@@ -433,6 +441,47 @@ theorem hB_succ {n k : ℕ} (hk : 1 ≤ k) (π : ResProof) :
   refine (Nat.le_div_iff_mul_le (by omega)).mpr ?_
   rwa [mul_comm]
 
+
+
+/-! ## §5b B2（μ 恰降 1）口径在结构族上直接退化
+
+`GoodB2` 的第一条是「μ 恰降 1」，而结构族一次降 `n - k`（`mu_drop_fam`）。
+所以 `n - k ≥ 2` 时**每个** `i` 都是 B2-坏的：`badSet2 = univ`、`¬ BadBound2`。
+三段分解（μ 没降 / 降 ≥2 / 降 1 但不窄或结构不保）里的「降 ≥2」分支吞掉全族——
+`HakenBadBoundCore` 里「旧口径覆盖不到 badSet2」的严格包含见证，正是这种
+「一次降 2」的限制。这不是计数能修的：结构族天生不是「逐层降 1」的族，
+Haken 的归纳每步只降 1，所以 `(P,H)` 族不能直接当归纳链的载体。 -/
+
+/-- 结构族一步降 `n - k`（不是 1）。 -/
+theorem mu_drop_fam {n k : ℕ} (hk : 1 ≤ k) (i : Idx n k) :
+    mu n (ρFam i) + (n - k) = mu n (fun _ => none) := by
+  have hkn : k ≤ n := by
+    have h := Finset.card_le_card (HOf_sub i)
+    rw [HOf_card] at h
+    simpa using h
+  rw [mu_ρFam hk i, mu_empty]
+  omega
+
+/-- **`n - k ≥ 2` 时 `badSet2` 是满的**：`μ` 恰降 1 对每个 `i` 都假。 -/
+theorem badSet2_univ_of_drop_ge_two {n k : ℕ} (hk : 1 ≤ k) (h2 : 2 ≤ n - k)
+    (W : ℕ) (π : ResProof) :
+    badSet2 n (fun _ => none) W π (fun i : Idx n k => ρFam i) = Finset.univ := by
+  apply Finset.eq_univ_of_forall
+  intro i
+  rw [mem_badSet2, isBadB2_true_iff_not_good]
+  intro hg
+  have h1 : mu n (ρFam i) + 1 = mu n (fun _ => none) := hg.1
+  have h3 : mu n (ρFam i) = k + 1 := mu_ρFam hk i
+  have h4 : mu n (fun _ => none) = n + 1 := mu_empty n
+  omega
+
+/-- `n - k ≥ 2` 时 `BadBound2` 对结构族恒假（坏界本身不成立）。 -/
+theorem not_badBound2_fam {n k : ℕ} (hk : 1 ≤ k) (h2 : 2 ≤ n - k)
+    (W : ℕ) (π : ResProof) :
+    ¬ BadBound2 n (fun _ => none) W π (fun i : Idx n k => ρFam i) := by
+  unfold BadBound2
+  rw [badSet2_univ_of_drop_ge_two hk h2 W π, Finset.card_univ]
+  exact lt_irrefl _
 
 /-! ## §6 第三项（`hnotbad`）：它到底在说什么
 
