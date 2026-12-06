@@ -382,9 +382,9 @@ theorem cross_adj5 (T : Finset Nat) (hT : T ⊆ Finset.range 64)
     rw [hd]
     by_cases h : pc16 (lo x ^^^ lo y) ≤ 1
     · have hk : 1 ≤ 1 + pc16 (lo x ^^^ lo y) ∧ 1 + pc16 (lo x ^^^ lo y) ≤ 2 := by omega
-      simp only [if_pos hk, if_pos h]
+      simp only [ite_eq_left hk, ite_eq_left h]
     · have hk : ¬ (1 ≤ 1 + pc16 (lo x ^^^ lo y) ∧ 1 + pc16 (lo x ^^^ lo y) ≤ 2) := by omega
-      simp only [if_neg hk, if_neg h]
+      simp only [ite_eq_right hk, ite_eq_right h]
   have h1 : (∑ x ∈ blk T b4 b5, ∑ y ∈ blk T b4 b5', good x y)
       = ∑ x ∈ blk T b4 b5, ∑ y ∈ blk T b4 b5', gl1 (lo x) (lo y) := by
     apply Finset.sum_congr rfl
@@ -416,9 +416,9 @@ theorem cross_adj4 (T : Finset Nat) (hT : T ⊆ Finset.range 64)
     rw [hd]
     by_cases h : pc16 (lo x ^^^ lo y) ≤ 1
     · have hk : 1 ≤ 1 + pc16 (lo x ^^^ lo y) ∧ 1 + pc16 (lo x ^^^ lo y) ≤ 2 := by omega
-      simp only [if_pos hk, if_pos h]
+      simp only [ite_eq_left hk, ite_eq_left h]
     · have hk : ¬ (1 ≤ 1 + pc16 (lo x ^^^ lo y) ∧ 1 + pc16 (lo x ^^^ lo y) ≤ 2) := by omega
-      simp only [if_neg hk, if_neg h]
+      simp only [ite_eq_right hk, ite_eq_right h]
   have h1 : (∑ x ∈ blk T b4 b5, ∑ y ∈ blk T b4' b5, good x y)
       = ∑ x ∈ blk T b4 b5, ∑ y ∈ blk T b4' b5, gl1 (lo x) (lo y) := by
     apply Finset.sum_congr rfl
@@ -455,11 +455,11 @@ theorem cross_diag (T : Finset Nat) (hT : T ⊆ Finset.range 64)
     · have hz : pc16 (lo x ^^^ lo y) = 0 :=
         (pc16_zero (lo x) (lo_mem x hx64) (lo y) (lo_mem y hy64)).mpr h
       have hk : 1 ≤ 2 + pc16 (lo x ^^^ lo y) ∧ 2 + pc16 (lo x ^^^ lo y) ≤ 2 := by omega
-      simp only [if_pos hk, if_pos h]
+      simp only [ite_eq_left hk, ite_eq_left h]
     · have hz : pc16 (lo x ^^^ lo y) ≠ 0 := fun hz =>
         h ((pc16_zero (lo x) (lo_mem x hx64) (lo y) (lo_mem y hy64)).mp hz)
       have hk : ¬ (1 ≤ 2 + pc16 (lo x ^^^ lo y) ∧ 2 + pc16 (lo x ^^^ lo y) ≤ 2) := by omega
-      simp only [if_neg hk, if_neg h]
+      simp only [ite_eq_right hk, ite_eq_right h]
   have h1 : (∑ x ∈ blk T b4 b5, ∑ y ∈ blk T b4' b5', good x y)
       = ∑ x ∈ blk T b4 b5, ∑ y ∈ blk T b4' b5', (if lo x = lo y then (1 : Nat) else 0) := by
     apply Finset.sum_congr rfl
