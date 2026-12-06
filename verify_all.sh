@@ -178,6 +178,7 @@ FILES=(
   HakenSurvivalProof
   HakenSurvivalImpact
   HakenStructureProof
+  HakenWideTail
   HakenWidthTransfer
   # n=8 宽 3 容量两端（2 个；2026-12-05 n=8 两端机检，清单 48→50）
   # Face 依赖 PigeonholeN（上面的清单里已先跑过），Witness 只依赖 Mathlib
