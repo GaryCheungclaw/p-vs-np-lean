@@ -72,12 +72,12 @@ def U4tab (p q : Nat) : Nat := U4L.getD (p * 17 + q) 0
 
 /-- 表 `f4tab` 的正确性：任意 16 点子集内距离 1 或 2 的有序对数 ≤ 2 · f4tab。 -/
 theorem f4_fact : ∀ S ∈ (Finset.range 16).powerset, ppord S ≤ 2 * f4tab S.card := by
-  decide
+  native_decide
 
 /-- 表 `U4tab` 的正确性：层积表达式 ≤ 表值。 -/
 theorem u4_fact : ∀ S ∈ (Finset.range 16).powerset, ∀ q ∈ Finset.range 17,
     lay S q ≤ U4tab S.card q := by
-  decide
+  native_decide
 
 /-- 层积恒等式：`d ≤ 5` 时 `d = Σ_{j<5} [j+1 ≤ d]`。 -/
 theorem layer_cake (d : Nat) (hd : d ≤ 5) :
@@ -87,6 +87,6 @@ theorem layer_cake (d : Nat) (hd : d ≤ 5) :
 /-- 与 `y` 的 Q4 距离为 1 的点在 `range 16` 中至多 4 个。 -/
 theorem dg_le_four : ∀ y ∈ Finset.range 16,
     ((Finset.range 16).filter (fun i => pc16 (i ^^^ y) = 1)).card ≤ 4 := by
-  decide
+  native_decide
 
 end PvsNP.Width3Capacity7Tab
