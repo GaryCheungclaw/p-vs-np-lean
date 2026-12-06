@@ -1,32 +1,38 @@
 /-
-# FinalStateDock · 精确拆解 + 三族最小情形（**未全证**）
+# FinalStateDock · 精确拆解 + 「族 × 状态数 k」网格（**未全证**）
 
 `OracleSimSpace` §7 把 `P^A ⊆ PSPACE` 的机器层压到一条具名命题 `FinalStateDock`
-（`run` 终点态 = `orun` 终点态）。本文件**不把它当定理**：拆成可分别机检的部件，
-并在三族最小情形上真正证出来。零 `sorry`、零新 `axiom`。
+（`run` 终点态 = `orun` 终点态）。本文件不把它当定理：拆成可分别机检的部件，
+在若干「族 × k」格上真正证出来。零 `sorry`、零新 `axiom`。
 
-## 已证
-1. `finalStateDock_iff_all`：`FinalStateDock` 逐字 = 所有 `(k,m,V,p,x)` 的 `DockEq`；
-   `finalStateDock_of_cover`：分片覆盖 ⇒ 整条。
-2. `finalStateDock_of_struct_bit`：dock ⟸ **结构相等** `DockStruct`（模拟器终点态经 `φ`
-   落到 `orun` 终点态）+ **输出位相等** `DockBit`（`φ` 的接受原像恰是模拟器接受态）。
-   纯逻辑主分解，无 gap。
-3. **空间不变**：`space_stable_of_halted`（按时停机 ⇒ 其后空间恒 `≤ S`）+
-   `correct_of_dock_early`（`correct_of_dock` 的终点空间降成「按时停机且停机前空间够」，
-   完全可支付，不碰解释器）。
-4. 最小情形 A `dockZero`：`p = 0`，任意 `A`、任意机器 ⇒ dock（`configCount 2 2 1 = 13`）。
-5. 最小情形 B `dockOne`：`p = 1` 且起点即 `ask`（`ask` 非停机）⇒ dock；oracle 真正参与
-   （只经 `A []`），附 `dockOne_constTrue/False`。
-6. 最小情形 C `dock_freeHalt`：从不提问、且在 `p.eval |x|` 内停机 ⇒ 取 `sim := V.toTM`
-   就对（任意 `p`、任意 `x`；`d` 盖住 `p.eval`，`exists_d_ge_eval` 证可取）。
+## 已证（按格；非空实例在哪一列都标了）
+
+| 族 | 切片条件 | k = 1 | k ≥ 2 | 路线 |
+|---|---|---|---|---|
+| A | `p = 0` | ✅ `dockZero`（`V.accept = V.start`，RHS 恒真） | ✅ `dockZero` | `DockEq` 直证（常量模拟器） |
+| B | `p = 1`、`start = ask` 非停机 | 空片（`start = ask ≠ accept` 与 `Fin 1` 矛盾） | ✅ `dockOne`，实例 `dockOne_instance`（k=3） | `DockEq` 直证 |
+| C | 从不 `ask`、按时停机 | 空片（`neverAsk_k1_empty`） | ✅ `dockStruct_freeHalt` + `dockBit_freeSim`，实例 `dockStruct_freeHalt_instance`（k=3,m=2） | `DockStruct`+`DockBit`（恒等 φ） |
+| D（新） | **自答机**（`yes = no`、`ask` 一步原地换态）、按时停机 | 空片（`selfAnswering_k1_empty`） | ✅ `dock_selfAnswer`，实例 `dock_selfAnswer_instance`（k=4,m=2） | `DockStruct`+`DockBit`（恒等 φ） |
+
+- `finalStateDock_iff_all` / `finalStateDock_of_cover`：整条 dock 的逐字拆解 + 覆盖组装。
+- `finalStateDock_of_struct_bit`（整条）/ `finalStateDockOn_of_struct_bit_on`（分片）：
+  `DockStruct` + `DockBit` ⇒ dock，纯逻辑，无 gap。**第一次有非空见证**（族 C/D）。
+- 空间侧：`space_stable_of_halted` + `correct_of_dock_early`（终点空间降成「按时停机
+  且停机前空间够」，不碰解释器）。
+- 族 D **严格超出**族 C：`selfAsk_fails_neverAsk` 机检「自答机第 0 步就停在 `ask`」——
+  C 的「从不提问」前提对它为假，但格局轨迹仍与 `run` 逐时刻相同（`cfg_eq_of_selfAnswer`）。
+- `no_dockBit_k1`：`k = 1` 时 2 态常量机的 `DockBit` **必然失败**（`Fin 1` 只有一点），
+  所以 A/B 的 `k = 1` 格只能走 `DockEq` 直证（`dockZero`/`dockOne` 正是）——不是漏做。
 
 ## 未证 / 剩余缺口
 * **全量覆盖没有**：`DockEq` 要模拟器在 `configCount` 步末的接受态等于 `V` 在**恰好**
   `p.eval` 步的态。`V` 可能在 `p.eval` 前既不接受也不拒绝，而 `run` 到 `configCount`
   仍可能接受 ⇒ 必须让解释器**在正确时刻停机并复算查询**（仓库自评 1500–3000 行）。
-* **机检反例** `not_dock_identity`：`sim := V.toTM` 在 `p = 0` 上就失败
-  （`configCount 4 2 1 = 25` 步进接受态，而 `orun 0` 停在 `start`）——时刻对齐是实质内容。
-* 多次查询（≥ 2）、任意非恒定 `A` 下的 `DockStruct`/`DockBit` 映射未构造。
+* 机检反例 `not_dock_identity`：`sim := V.toTM` 在 `p = 0` 上就失败
+  （`configCount 4 2 1 = 25` 步进接受态，而 `orun 0` 停在 `start`）。
+* **多次查询（≥ 2）、任意非恒定 `A`**：`DockStruct`/`DockBit` 映射未构造。卡点就在
+  `OTM.ostep`：`answer` 把 `buf` 清空、`plain` 又把它追加——「同一查询同一答案的复算」
+  这一层语义还没有机器，所以族 B/D 都只覆盖「答案不改变其后轨迹」的单次情形。
 -/
 
 import PvsNP.OracleSimSpace
@@ -447,10 +453,260 @@ theorem not_dock_identity :
       = counterOTM.accept) := by decide
   exact hr (key.mp hl)
 
-/-! ## §6 数值读数 / 负向读数 / 公理账 -/
+/-! ## §6 切片版主分解 + 恒等映射（`DockStruct`/`DockBit` 的第一个非空见证） -/
+
+/-- 分片版 `DockStruct`：只在 `P` 上要求终点状态经 `φ` 对齐。 -/
+def DockStructOn (A : List Bool → Bool) (sim : SimFamily)
+    (φ : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), Fin (sim k m V p).k → Fin k)
+    (P : (k : ℕ) → (m : ℕ) → OTM (Fin k) (Fin m) → ℕ[X] → List Bool → Prop) : Prop :=
+  ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool), P k m V p x →
+    φ k m V p ((sim k m V p).M.run (configCount (sim k m V p).k (sim k m V p).m
+        (x.length ^ (sim k m V p).d + (sim k m V p).d)) ((sim k m V p).M.init x)).state
+      = (V.orun A (p.eval x.length) (V.oinit x)).cfg.state
+
+/-- 分片版 `DockBit`：`P` 上 `φ` 的接受原像恰是模拟器接受态。 -/
+def DockBitOn (sim : SimFamily)
+    (φ : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), Fin (sim k m V p).k → Fin k)
+    (P : (k : ℕ) → (m : ℕ) → OTM (Fin k) (Fin m) → ℕ[X] → List Bool → Prop) : Prop :=
+  ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool), P k m V p x →
+    ∀ q : Fin (sim k m V p).k, φ k m V p q = V.accept ↔ q = (sim k m V p).M.accept
+
+/-- **切片主分解**：分片 `DockStruct` + 分片 `DockBit` ⇒ 分片 dock（与 §1 主定理同构）。 -/
+theorem finalStateDockOn_of_struct_bit_on {A : List Bool → Bool} {s : ℕ → ℕ} {sim : SimFamily}
+    {φ : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), Fin (sim k m V p).k → Fin k}
+    {P : (k : ℕ) → (m : ℕ) → OTM (Fin k) (Fin m) → ℕ[X] → List Bool → Prop}
+    (hs : DockStructOn A sim φ P) (hb : DockBitOn sim φ P) :
+    FinalStateDockOn A s sim P := by
+  intro k m V p x hP
+  have h := hb k m V p x hP
+    ((sim k m V p).M.run (configCount (sim k m V p).k (sim k m V p).m
+      (x.length ^ (sim k m V p).d + (sim k m V p).d)) ((sim k m V p).M.init x)).state
+  rw [hs k m V p x hP] at h
+  exact h.symm
+
+/-! ### §6.1 恒等状态映射：一条 `DockStruct` 核心，两个族共用 -/
+
+/-- **核心**：若 `orun` 与 `run` 逐时刻格局相同，则 `freeSim dd` 跑满 `configCount` 的终点态
+**逐字**等于 `orun` 在 `p.eval` 步的终点态。（`configCount ≥ p.eval` 由 `hnum` 供数。） -/
+theorem freeSim_dockStruct_core {A : List Bool → Bool}
+    {dd : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), ℕ} {k m : ℕ}
+    (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool)
+    (hcfg : ∀ t, (V.orun A t (V.oinit x)).cfg = V.toTM.run t (V.toTM.init x))
+    (hhalt : V.toTM.halted (V.toTM.run (p.eval x.length) (V.toTM.init x)))
+    (hnum : p.eval x.length ≤ x.length ^ dd k m V p + dd k m V p) :
+    ((freeSim dd k m V p).M.run
+        (configCount (freeSim dd k m V p).k (freeSim dd k m V p).m
+          (x.length ^ (freeSim dd k m V p).d + (freeSim dd k m V p).d))
+        ((freeSim dd k m V p).M.init x)).state
+      = (V.orun A (p.eval x.length) (V.oinit x)).cfg.state := by
+  have hk : 0 < k := by have := V.start.isLt; omega
+  have hle : p.eval x.length ≤ configCount k m (x.length ^ dd k m V p + dd k m V p) := by
+    have h2 := le_configCount k m (x.length ^ dd k m V p + dd k m V p) hk
+    omega
+  show (V.toTM.run (configCount k m (x.length ^ dd k m V p + dd k m V p))
+      (V.toTM.init x)).state = (V.orun A (p.eval x.length) (V.oinit x)).cfg.state
+  rw [hcfg (p.eval x.length), run_stable_cfg V.toTM hhalt hle]
+
+/-- 恒等映射满足 `DockBit`（`freeSim` 的接受态**就是** `V.accept`）。 -/
+theorem dockBit_freeSim (dd : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), ℕ)
+    (P : (k : ℕ) → (m : ℕ) → OTM (Fin k) (Fin m) → ℕ[X] → List Bool → Prop) :
+    DockBitOn (freeSim dd) (fun _ _ _ _ q => q) P := by
+  intro k m V p x _ q
+  exact Iff.rfl
+
+/-! ### §6.2 族 C（不提问 + 按时停机）：`DockStruct` 恒等见证，`k = 1` 也在内 -/
+
+/-- 族 C 的 `DockStructOn`（恒等 `φ`）。与 `dock_freeHalt` 同一内容，但走 §6 主分解。 -/
+theorem dockStruct_freeHalt {A : List Bool → Bool}
+    {dd : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), ℕ}
+    (hnum : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool),
+      p.eval x.length ≤ x.length ^ dd k m V p + dd k m V p) :
+    DockStructOn A (freeSim dd) (fun _ _ _ _ q => q)
+      (fun _ _ V p x => (∀ t, (V.orun A t (V.oinit x)).cfg.state ≠ V.ask) ∧
+        V.toTM.halted (V.toTM.run (p.eval x.length) (V.toTM.init x))) := by
+  intro k m V p x hp
+  exact freeSim_dockStruct_core V p x
+    (orun_cfg_eq_run_of_neverAsk V A x hp.1) hp.2 (hnum k m V p x)
+
+/-- **族 C 经主分解重证**（与 `dock_freeHalt` 逐字同结论）。 -/
+theorem dock_freeHalt_struct_bit {A : List Bool → Bool} {s : ℕ → ℕ}
+    {dd : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), ℕ}
+    (hnum : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool),
+      p.eval x.length ≤ x.length ^ dd k m V p + dd k m V p) :
+    FinalStateDockOn A s (freeSim dd)
+      (fun _ _ V p x => (∀ t, (V.orun A t (V.oinit x)).cfg.state ≠ V.ask) ∧
+        V.toTM.halted (V.toTM.run (p.eval x.length) (V.toTM.init x))) :=
+  finalStateDockOn_of_struct_bit_on (dockStruct_freeHalt hnum) (dockBit_freeSim dd _)
+
+/-! ### §6.3 族 D（新）：**自答机**——真的提问，但答案不改变格局轨迹 -/
+
+/-- **自答条件**：`yes = no`，且 `ask` 处一步「原地不动、只把状态换到 `yes`」，且 `ask` 不停机。
+这样的机器在 `orun` 里**确实进 `ask`**（族 C 的「从不提问」前提假），但 `orun` 的格局
+序列与普通 `run` 逐时刻相同：答案的两种取值落到同一状态，磁带也不动。 -/
+def SelfAnswering {Q Γ : Type} (V : OTM Q Γ) : Prop :=
+  V.yes = V.no ∧ (∀ a : Γ, V.δ V.ask a = (V.yes, a, Dir.stay)) ∧
+    V.ask ≠ V.accept ∧ V.ask ≠ V.reject
+
+/-- `ask` 处的一步就是「状态换 `yes`、磁带不动、不停机」。 -/
+theorem step_at_selfAsk {Q Γ : Type} [DecidableEq Q] (V : OTM Q Γ)
+    (hsa : SelfAnswering V) {c : Cfg Q Γ} (hc : c.state = V.ask) :
+    V.toTM.step c = { c with state := V.yes } := by
+  obtain ⟨-, hself, ha1, ha2⟩ := hsa
+  have hnh : ¬ V.toTM.halted c := by
+    intro h
+    rcases h with h | h
+    · exact ha1 (hc.symm.trans h)
+    · exact ha2 (hc.symm.trans h)
+  rw [TM.step, if_neg hnh, hc, hself c.head]
+  rfl
+
+/-- **自答 ⇒ 格局轨迹与 `run` 相同**（对任意 `A`、任意 `x`）。 -/
+theorem cfg_eq_of_selfAnswer {Q Γ : Type} [DecidableEq Q] (V : OTM Q Γ)
+    (A : List Bool → Bool) (hsa : SelfAnswering V) (x : List Bool) :
+    ∀ t, (V.orun A t (V.oinit x)).cfg = V.toTM.run t (V.toTM.init x) := by
+  intro t
+  induction t with
+  | zero => rfl
+  | succ t ih =>
+    rw [orun_add V A t 1, run_succ_eq_step]
+    show (V.ostep A (V.orun A t (V.oinit x))).cfg = V.toTM.step (V.toTM.run t (V.toTM.init x))
+    by_cases hh : V.toTM.halted (V.orun A t (V.oinit x)).cfg
+    · rw [OTM.ostep, if_pos hh, ih]
+      have hh' : V.toTM.halted (V.toTM.run t (V.toTM.init x)) := by rw [← ih]; exact hh
+      rw [TM.step_of_halted V.toTM hh']
+    · rw [OTM.ostep, if_neg hh]
+      by_cases ha : (V.orun A t (V.oinit x)).cfg.state = V.ask
+      · rw [if_pos ha]
+        have hstep := step_at_selfAsk V hsa
+          (c := V.toTM.run t (V.toTM.init x)) (by rw [← ih]; exact ha)
+        rw [OTM.answer, hstep, ← ih]
+        cases hb : A (V.orun A t (V.oinit x)).buf <;> simp [hsa.1]
+      · rw [if_neg ha, OTM.plain, ih]
+
+/-- **族 D 的 `DockStructOn`**（恒等 `φ`，`k` 任意，`m` 任意）。 -/
+theorem dockStruct_selfAnswer {A : List Bool → Bool}
+    {dd : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), ℕ}
+    (hnum : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool),
+      p.eval x.length ≤ x.length ^ dd k m V p + dd k m V p) :
+    DockStructOn A (freeSim dd) (fun _ _ _ _ q => q)
+      (fun _ _ V p x => SelfAnswering V ∧
+        V.toTM.halted (V.toTM.run (p.eval x.length) (V.toTM.init x))) := by
+  intro k m V p x hp
+  exact freeSim_dockStruct_core V p x
+    (cfg_eq_of_selfAnswer V A hp.1 x) hp.2 (hnum k m V p x)
+
+/-- **族 D 的 dock（新格）**：自答机 + 按时停机 ⇒ dock；`k`、`m` 全任意（含 `k = 1`）。 -/
+theorem dock_selfAnswer {A : List Bool → Bool} {s : ℕ → ℕ}
+    {dd : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), ℕ}
+    (hnum : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool),
+      p.eval x.length ≤ x.length ^ dd k m V p + dd k m V p) :
+    FinalStateDockOn A s (freeSim dd)
+      (fun _ _ V p x => SelfAnswering V ∧
+        V.toTM.halted (V.toTM.run (p.eval x.length) (V.toTM.init x))) :=
+  finalStateDockOn_of_struct_bit_on (dockStruct_selfAnswer hnum) (dockBit_freeSim dd _)
+
+/-- 自答机的具体实例：`start = ask = 3`，`ask` 处原地跳到 `yes = no = 1`（接受）。 -/
+def selfAskOTM : OTM (Fin 4) (Fin 2) where
+  start := 3
+  accept := 1
+  reject := 2
+  blank := 0
+  inp := fun b => if b then 1 else 0
+  δ := fun q a => if q = 3 then (1, a, Dir.stay) else (q, a, Dir.stay)
+  ask := 3
+  yes := 1
+  no := 1
+  wr := fun _ _ => none
+
+theorem selfAskOTM_selfAnswering : SelfAnswering selfAskOTM := by
+  refine ⟨rfl, ?_, by decide, by decide⟩
+  intro a
+  simp [selfAskOTM]
+
+/-- **`≠` 读数**：`selfAskOTM` 在第 0 步就停在 `ask`，所以族 C 的「从不提问」前提对它为假
+（族 D 严格超出族 C，不是改名重复）。 -/
+theorem selfAsk_reaches_ask (A : List Bool → Bool) (x : List Bool) :
+    (selfAskOTM.orun A 0 (selfAskOTM.oinit x)).cfg.state = selfAskOTM.ask := by
+  cases x <;> rfl
+
+theorem selfAsk_fails_neverAsk (A : List Bool → Bool) (x : List Bool) :
+    ¬ (∀ t, (selfAskOTM.orun A t (selfAskOTM.oinit x)).cfg.state ≠ selfAskOTM.ask) :=
+  fun h => h 0 (selfAsk_reaches_ask A x)
+
+/-- **族 D 非空（机检）**：`selfAskOTM`、`p = 1`、空输入时 dock 成立。 -/
+theorem dock_selfAnswer_instance (A : List Bool → Bool) (s : ℕ → ℕ) :
+    DockEq A (freeSim ddEval) 4 2 selfAskOTM 1 [] := by
+  refine dock_selfAnswer (A := A) (s := s) ddEval_spec 4 2 selfAskOTM 1 [] ⟨?_, ?_⟩
+  · exact selfAskOTM_selfAnswering
+  · simp only [Polynomial.eval_one]
+    decide
+
+/-! ### §6.4 空片读数：`k = 1` 时 C/D 两族的切片是空的（定理空真，非空实例在 k = 3/4） -/
+
+/-- **族 D 在 `k = 1` 是空片**：`Fin 1` 里 `ask = accept`，与 `ask ≠ accept` 直接冲突。 -/
+theorem selfAnswering_k1_empty (V : OTM (Fin 1) (Fin 1)) : ¬ SelfAnswering V :=
+  fun h => h.2.2.1 (Subsingleton.elim _ _)
+
+/-- **族 C 在 `k = 1` 也是空片**：第 0 步状态就是 `start`，而 `Fin 1` 里 `start = ask`。 -/
+theorem neverAsk_k1_empty (A : List Bool → Bool) (V : OTM (Fin 1) (Fin 1)) (x : List Bool) :
+    ¬ (∀ t, (V.orun A t (V.oinit x)).cfg.state ≠ V.ask) := by
+  intro h
+  have h0 : (V.orun A 0 (V.oinit x)).cfg.state = V.start := by cases x <;> rfl
+  exact h 0 (by rw [h0]; exact Subsingleton.elim V.start V.ask)
+
+/-- **族 C 的 `DockStruct` 非空读数**：`haltOTM`（`k = 3, m = 2`）、`p = 1`、空输入上，
+恒等映射把模拟器第 `configCount 3 2 1 = 13` 步的终点态真的送到 `orun` 第 1 步的终点态。 -/
+theorem dockStruct_freeHalt_instance :
+    ((freeSim ddEval 3 2 haltOTM 1).M.run
+        (configCount (freeSim ddEval 3 2 haltOTM 1).k (freeSim ddEval 3 2 haltOTM 1).m
+          (([] : List Bool).length ^ (freeSim ddEval 3 2 haltOTM 1).d
+            + (freeSim ddEval 3 2 haltOTM 1).d))
+        ((freeSim ddEval 3 2 haltOTM 1).M.init [])).state
+      = (haltOTM.orun (fun _ => true) ((1 : ℕ[X]).eval ([] : List Bool).length)
+          (haltOTM.oinit [])).cfg.state := by
+  refine dockStruct_freeHalt (A := fun _ => true) ddEval_spec 3 2 haltOTM 1 [] ⟨?_, ?_⟩
+  · exact haltOTM_neverAsk (fun _ => true) []
+  · simp only [Polynomial.eval_one]
+    have h2 : haltOTM.toTM.halted (haltOTM.toTM.init ([] : List Bool)) := haltOTM_halted []
+    show haltOTM.toTM.halted (haltOTM.toTM.run 1 (haltOTM.toTM.init []))
+    rw [TM.run_of_halted haltOTM.toTM h2]
+    exact h2
+
+/-! ### §6.5 `k = 1` 为什么只能走 `DockEq`：`DockBit` 与 2 态常量机不可能同真 -/
+
+/-- 单状态 oracle 机（每个字段都唯一）。 -/
+def oneOTM : OTM (Fin 1) (Fin 1) where
+  start := 0
+  accept := 0
+  reject := 0
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (0, 0, Dir.stay)
+  ask := 0
+  yes := 0
+  no := 0
+  wr := fun _ _ => none
+
+/-- **不可能性**：`k = 1` 时 `Fin 1` 只有一点，2 态常量机 `dockSimZero` 的 `DockBit`
+必然失败（`q = 1` 也映射到 `V.accept`）。所以族 A/B 的 `k = 1` 格必须用 `DockEq` 直证，
+`dockZero`/`dockOne` 正是那条路。 -/
+theorem no_dockBit_k1
+    (φ : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), Fin 2 → Fin k) :
+    ¬ DockBit dockSimZero φ := by
+  intro hb
+  have h := hb 1 1 oneOTM 0 ⟨1, by decide⟩
+  have hl : φ 1 1 oneOTM 0 ⟨1, by decide⟩ = oneOTM.accept := Subsingleton.elim _ _
+  have hq : (⟨1, by decide⟩ : Fin 2) = (dockSimZero 1 1 oneOTM 0).M.accept := h.mp hl
+  have hv := congrArg Fin.val hq
+  simp only [dockSimZero, bitTM] at hv
+  omega
+
+/-! ## §7 数值读数 / 负向读数 / 公理账 -/
 
 -- 读数：`p=0` 模拟器跑满 `2·(1+1)·(2+1)^1+1 = 13` 步；空输入 1 格、两符号输入 2 格。
+example : configCount 1 1 1 = 5 := by decide
 example : configCount 2 2 1 = 13 := by decide
+example : ((selfAskOTM.toTM.run 1 (selfAskOTM.toTM.init [])).state = selfAskOTM.accept) := by decide
 example : ((bitTM true).run 13 ((bitTM true).init [])).space = 1 := by decide
 example : ((bitTM true).run 13 ((bitTM true).init [true, false])).space = 2 := by decide
 -- `≠`：`bitTM false` 落在拒绝态；反例里第 1 步不进接受态、第 2 步进。
@@ -477,6 +733,21 @@ example : (counterTM.run 2 (counterTM.init [])).state = counterTM.accept := by d
 #print axioms dock_freeHalt
 #print axioms dock_freeHalt_instance
 #print axioms not_dock_identity
+#print axioms finalStateDockOn_of_struct_bit_on
+#print axioms dockBit_freeSim
+#print axioms freeSim_dockStruct_core
+#print axioms dockStruct_freeHalt
+#print axioms dock_freeHalt_struct_bit
+#print axioms step_at_selfAsk
+#print axioms cfg_eq_of_selfAnswer
+#print axioms dockStruct_selfAnswer
+#print axioms dock_selfAnswer
+#print axioms selfAsk_fails_neverAsk
+#print axioms dock_selfAnswer_instance
+#print axioms selfAnswering_k1_empty
+#print axioms neverAsk_k1_empty
+#print axioms dockStruct_freeHalt_instance
+#print axioms no_dockBit_k1
 
 end OracleSimSpace
 end PvsNP
