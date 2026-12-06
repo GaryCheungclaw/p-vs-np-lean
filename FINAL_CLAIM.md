@@ -44,4 +44,8 @@
 
 **这不是 `P ≠ NP`。** 本文所有机检结论中，没有一条无条件断言真实世界（无 oracle）的 `P` 与 `NP` 不等；能无条件说的是 oracle 分离见证、PARITY 的 DNF/CNF 紧界、有界扇入 AC⁰ 的 PARITY 下界、以及 Resolution 侧的宽度与屏障结构。
 
+## 全库干净度（可引用的体检数字）
+
+按 `paper/AXIOM_SWEEP_1206.md`（清单 141 个文件、3477 条声明）：126 个文件完全干净（只依赖 `propext / Classical.choice / Quot.sound`）；15 个文件 / 87 条常量依赖 `native_decide` 的私有公理；`sorryAx` 与自定义 `axiom` 全库 0 条。Haken 尾界已有全干净替代（`HakenTailClean`）。
+
 仓库里原有的 `PvsNP/Main.lean` 曾用一个 `P_ne_NP := sorry` 占位记录这个开问题，2026-12-06 已删除（无任何模块 import 它），所以现在全库不含这条假声明。
