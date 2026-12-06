@@ -204,6 +204,8 @@ FILES=(
   SliceQMachine
   OracleSimSpace
   FinalStateDock
+  DockSingleQuery
+  QueryCacheSemantics
   NaturalBarrierUniverse
   Pc16ClosedForm
   HakenLayerBridge
