@@ -12,7 +12,7 @@
   2. `clause_eval_maj`：**宽度 ≤2 的 clause 对多数封闭**（三鸽两洞：三个满足的赋值里
      必有两个满足同一个文字）。这是整条路线的核心引理。
   3. `term_eval_maj`：term（宽 ≤2 clause 的合取）的真值集对多数封闭。
-  4. `maxCapacity4`（`native_decide`）：**n = 4 时，任何「只含奇点且对多数封闭」的集合
+  4. `maxCapacity4`（内核证明，无 native）：**n = 4 时，任何「只含奇点且对多数封闭」的集合
      至多 4 个点**。即 `max_capacity 4 ≤ 4`；而 `CoverTradeoff.parity4two` 的每个 term
      恰好覆盖 4 个奇点，故 `max_capacity 4 = 4`。
   5. `capacity_le_four`：把 4 落到真正的对象上：任何合法 term（只接受奇点）容量 ≤ 4。
@@ -117,16 +117,93 @@ lemma term_eval_maj {n : ℕ} {T : Term3 n} (hw : ∀ c ∈ T, c.length ≤ 2)
   intro c hc
   exact clause_eval_maj (hw c hc) (ha c hc) (hb c hc) (hd c hc)
 
-/-! ## §3 n = 4 的最大容量 = 4（`native_decide`） -/
+/-! ## §3 n = 4 的最大容量 = 4（内核证明，无 native） -/
+
+/-- 重量 1 的 4 个点（单位向量）。 -/
+def wt1Pts : Finset (Fin 4 → Bool) := Finset.univ.filter (fun x => wsum x = 1)
+
+/-- 重量 3 的 4 个点（单位向量的补）。 -/
+def wt3Pts : Finset (Fin 4 → Bool) := Finset.univ.filter (fun x => wsum x = 3)
+
+/-- 全零 / 全一向量。 -/
+def zero4 : Fin 4 → Bool := fun _ => false
+def one4 : Fin 4 → Bool := fun _ => true
+
+/-- n = 4 时「奇校验」等价于重量 1 或 3。 -/
+lemma odd_iff_wt : ∀ x : Fin 4 → Bool, (odd x = true) ↔ (wsum x = 1 ∨ wsum x = 3) := by
+  decide
+
+/-- 三个**互不相同**的重量 1 点，其逐位多数是全零（每位只有一个 1，取不到多数）。 -/
+lemma maj_wt1 : ∀ a ∈ wt1Pts, ∀ b ∈ wt1Pts, ∀ c ∈ wt1Pts,
+    a ≠ b → a ≠ c → b ≠ c → maj a b c = zero4 := by
+  decide
+
+/-- 三个**互不相同**的重量 3 点，其逐位多数是全一（对偶于上一条）。 -/
+lemma maj_wt3 : ∀ a ∈ wt3Pts, ∀ b ∈ wt3Pts, ∀ c ∈ wt3Pts,
+    a ≠ b → a ≠ c → b ≠ c → maj a b c = one4 := by
+  decide
+
+lemma odd_zero4 : ¬ (odd zero4 = true) := by decide
+lemma odd_one4 : ¬ (odd one4 = true) := by decide
 
 /-- **n = 4 的容量定理**：只含奇点、且对多数封闭的输入集合至多 4 个点。
-    （2^4 = 16 个输入全部穷举。） -/
+
+    证明不再穷举 65536 个子集：奇点只有重量 1（4 个）与重量 3（4 个）两类，
+    任何 3 个不同的重量 1 点多数为全零（偶点，被封闭性排斥），故重量 1 部分
+    至多 2 个；重量 3 部分对偶至多 2 个；合计 ≤ 4。 -/
 theorem maxCapacity4 :
     ∀ A ∈ (Finset.univ : Finset (Fin 4 → Bool)).powerset,
       (∀ x ∈ A, odd x = true) →
       (∀ a ∈ A, ∀ b ∈ A, ∀ c ∈ A, maj a b c ∈ A) →
       A.card ≤ 4 := by
-  native_decide
+  intro A _ hodd hcl
+  have hsubW : A ⊆ wt1Pts ∪ wt3Pts := by
+    intro x hx
+    rcases (odd_iff_wt x).mp (hodd x hx) with h | h
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+    · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+  have hp : (A ∩ wt1Pts).card ≤ 2 := by
+    by_contra h
+    have h3 : 3 ≤ (A ∩ wt1Pts).card := by omega
+    obtain ⟨T, hTsub, hTcard⟩ := Finset.exists_subset_card_eq h3
+    obtain ⟨a, b, c, hab, hac, hbc, rfl⟩ := Finset.card_eq_three.mp hTcard
+    have haA : a ∈ A := (Finset.mem_inter.mp (hTsub (by simp))).1
+    have hbA : b ∈ A := (Finset.mem_inter.mp (hTsub (by simp))).1
+    have hcA : c ∈ A := (Finset.mem_inter.mp (hTsub (by simp))).1
+    have haT : a ∈ wt1Pts := (Finset.mem_inter.mp (hTsub (by simp))).2
+    have hbT : b ∈ wt1Pts := (Finset.mem_inter.mp (hTsub (by simp))).2
+    have hcT : c ∈ wt1Pts := (Finset.mem_inter.mp (hTsub (by simp))).2
+    have hmaj : maj a b c = zero4 := maj_wt1 a haT b hbT c hcT hab hac hbc
+    have := hodd _ (hcl a haA b hbA c hcA)
+    rw [hmaj] at this
+    exact absurd this odd_zero4
+  have hq : (A ∩ wt3Pts).card ≤ 2 := by
+    by_contra h
+    have h3 : 3 ≤ (A ∩ wt3Pts).card := by omega
+    obtain ⟨T, hTsub, hTcard⟩ := Finset.exists_subset_card_eq h3
+    obtain ⟨a, b, c, hab, hac, hbc, rfl⟩ := Finset.card_eq_three.mp hTcard
+    have haA : a ∈ A := (Finset.mem_inter.mp (hTsub (by simp))).1
+    have hbA : b ∈ A := (Finset.mem_inter.mp (hTsub (by simp))).1
+    have hcA : c ∈ A := (Finset.mem_inter.mp (hTsub (by simp))).1
+    have haT : a ∈ wt3Pts := (Finset.mem_inter.mp (hTsub (by simp))).2
+    have hbT : b ∈ wt3Pts := (Finset.mem_inter.mp (hTsub (by simp))).2
+    have hcT : c ∈ wt3Pts := (Finset.mem_inter.mp (hTsub (by simp))).2
+    have hmaj : maj a b c = one4 := maj_wt3 a haT b hbT c hcT hab hac hbc
+    have := hodd _ (hcl a haA b hbA c hcA)
+    rw [hmaj] at this
+    exact absurd this odd_one4
+  have hdisj : Disjoint (A ∩ wt1Pts) (A ∩ wt3Pts) := by
+    rw [Finset.disjoint_left]
+    intro x hx1 hx2
+    have h1 : wsum x = 1 := (Finset.mem_filter.mp (Finset.mem_inter.mp hx1).2).2
+    have h2 : wsum x = 3 := (Finset.mem_filter.mp (Finset.mem_inter.mp hx2).2).2
+    omega
+  have hunion : (A ∩ wt1Pts) ∪ (A ∩ wt3Pts) = A := by
+    rw [← Finset.inter_union_distrib_left, Finset.inter_eq_left.mpr hsubW]
+  have hcard : A.card = (A ∩ wt1Pts).card + (A ∩ wt3Pts).card := by
+    conv_lhs => rw [← hunion]
+    rw [Finset.card_union_of_disjoint hdisj]
+  omega
 
 /-- 合法 term（只接受奇点）的容量 ≤ 4。 -/
 theorem capacity_le_four {T : Term3 4} (hw : ∀ c ∈ T, c.length ≤ 2)
