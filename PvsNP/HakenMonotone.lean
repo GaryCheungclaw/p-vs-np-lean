@@ -180,3 +180,39 @@ theorem level_floors_tower {k t : ℕ}
     ∀ n : ℕ, k ≤ n → ((t : ℕ) : WithTop ℕ) ≤ minRefSize (php n) :=
   fun _ hkn => le_trans h (phpSize_mono hkn)
 
+/-! ## §4 从 `minRefSize` 读回「每条反驳都够大」（W 口径） -/
+
+/-- **`minRefSize` 下界 = 每条 W 反驳的规模下界**。这是把 §3 的抽象下界变成
+    「任何一个反驳都跑不掉」的具体口径。 -/
+theorem w_lower_bound_of_minRefSize {φ : CNF} {t : ℕ}
+    (h : ((t : ℕ) : WithTop ℕ) ≤ minRefSize φ) {π : List WStep}
+    (hπ : IsRefutationW π φ) : t ≤ proofSizeW π := by
+  have h1 : minRefSize φ ≤ (proofSizeW π : WithTop ℕ) := minRefSize_le_size hπ
+  have h2 : ((t : ℕ) : WithTop ℕ) ≤ ((proofSizeW π : ℕ) : WithTop ℕ) := le_trans h h1
+  exact WithTop.coe_le_coe.mp h2
+
+/-! ## §5 普通口径：接到 `IsRefutation` / `proofSize`（`BadCountGap` 的消费形状）
+
+`HakenBWAssembly.restricted_refutation_and_size` 已经机检：普通反驳 `π` 经 `ρ` 限制后
+仍是 W 反驳、且 `proofSizeW ≤ proofSize`。这里把它和结构等式、`minRefSize` 串成一条：
+**输入是 `IsRefutation π (php n)`，输出是 `t ≤ proofSize π`**——正是 `HakenBadCountGap`
+里 `href : IsRefutation π (php n)` 那种前提能直接喂的形状。 -/
+
+/-- **普通口径搬运**：`php k` 的每条 W 反驳都 `≥ t` ⟹ `php n` 的每条普通反驳都 `≥ t`。 -/
+theorem ordinary_lower_bound_transfers {k n t : ℕ} (hkn : k ≤ n)
+    (hk : ∀ πw : List WStep, IsRefutationW πw (php k) → t ≤ proofSizeW πw) :
+    ∀ π : ResProof, IsRefutation π (php n) → t ≤ proofSize π := by
+  intro π hπ
+  obtain ⟨hW, hle⟩ :=
+    PvsNP.HakenBWAssembly.restricted_refutation_and_size (ρ := ρS k) hπ
+  rw [PvsNP.HakenStructureProof.restrictCNF_ρS_eq_php hkn] at hW
+  exact le_trans (hk _ hW) hle
+
+/-- **`minRefSize` ⟹ 普通反驳规模下界**（一条龙）：
+    `2^(k/20) ≤ minRefSize (php k)`，则 `php n`（`n ≥ k`）的**每个普通反驳**都有
+    `2^(k/20) ≤ proofSize π`。这是 §3 推论的可消费版。 -/
+theorem php_ordinary_lower_bound_of_minRefSize {k n : ℕ} (hkn : k ≤ n) {t : ℕ}
+    (h : ((t : ℕ) : WithTop ℕ) ≤ minRefSize (php k)) :
+    ∀ π : ResProof, IsRefutation π (php n) → t ≤ proofSize π :=
+  ordinary_lower_bound_transfers hkn (fun πw hπw => w_lower_bound_of_minRefSize h hπw)
+
