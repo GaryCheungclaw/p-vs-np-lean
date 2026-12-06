@@ -216,3 +216,74 @@ theorem php_ordinary_lower_bound_of_minRefSize {k n : ℕ} (hkn : k ≤ n) {t : 
     ∀ π : ResProof, IsRefutation π (php n) → t ≤ proofSize π :=
   ordinary_lower_bound_transfers hkn (fun πw hπw => w_lower_bound_of_minRefSize h hπw)
 
+/-! ## §6 `n = 8` 读数（数字，不是证明）
+
+塔的骨架：`php 8`（297 句）经 `ρS 4` 逐字化成 `php 4`（45 句），再经 `ρS 2` 化成
+`php 2`（9 句）。规模单调在数字上表现为 `minRefSize (php 2) ≤ minRefSize (php 4) ≤
+minRefSize (php 8)`。注意 `2^(k/20)` 在 `k ≤ 19` 时恒为 `1`——这正是 §7 说的
+「靠一层闭合压多项式，要挑 `k ≈ 20·c·log n` 的层」在数字上的影子。 -/
+
+#eval (php 8).length
+#eval (php 4).length
+#eval (php 2).length
+#eval (restrictCNF (ρS 4) (php 8)).length
+#eval (restrictCNF (ρS 2) (php 4)).length
+#eval (2 : ℕ) ^ (4 / 20)
+#eval (2 : ℕ) ^ (8 / 20)
+
+/-- `php 8` 恰 297 条子句（`2|php 8| = 9·66`）。 -/
+example : (php 8).length = 297 := by
+  have h := PvsNP.HakenStructureProof.php_length_twice 8
+  norm_num at h
+  omega
+
+/-- `php 4` 恰 45 条（`2|php 4| = 5·18`）。 -/
+example : (php 4).length = 45 := by
+  have h := PvsNP.HakenStructureProof.php_length_twice 4
+  norm_num at h
+  omega
+
+/-- 结构等式在 `n = 8, k = 4` 上的逐字实例：`php 8|ρS 4 = php 4`。 -/
+example : restrictCNF (ρS 4) (php 8) = php 4 :=
+  PvsNP.HakenStructureProof.restrictCNF_ρS_eq_php (by norm_num)
+
+/-- 同上，`n = 4, k = 2`。 -/
+example : restrictCNF (ρS 2) (php 4) = php 2 :=
+  PvsNP.HakenStructureProof.restrictCNF_ρS_eq_php (by norm_num)
+
+/-- 主引理在 `n = 8` 的读数：`minRefSize (php 4) ≤ minRefSize (php 8)`。 -/
+example : minRefSize (php 4) ≤ minRefSize (php 8) := phpSize_mono (by norm_num)
+
+/-- 三层的链：`minRefSize (php 2) ≤ minRefSize (php 8)`（两步搬运的复合）。 -/
+example : minRefSize (php 2) ≤ minRefSize (php 8) :=
+  le_trans (phpSize_mono (by norm_num : 2 ≤ 4)) (phpSize_mono (by norm_num : 4 ≤ 8))
+
+/-- 指数推论在 `n = 8, k = 4` 的实例：`2^(4/20) = 1 ≤ minRefSize (php 4)`（前提）
+    立即给出 `≤ minRefSize (php 8)`。 -/
+example (h : ((2 ^ (4 / 20) : ℕ) : WithTop ℕ) ≤ minRefSize (php 4)) :
+    ((2 ^ (4 / 20) : ℕ) : WithTop ℕ) ≤ minRefSize (php 8) :=
+  php_exp_lower_bound_climbs (by norm_num) h
+
+/-! ## §7 为什么这条推论正好补在 `BadCountGap` 的失败点上
+
+`HakenBadCountGap.no_threshold_at_Wk` 的结论是：
+在结构族 `ρFam`（`W = k`，即留在顶层）上，一步并集界**走不通**——
+鸽句强迫坏集 `B ≥ C(n,k)^2`，而索引集只有 `|Idx n k| = C(n+1,k+1)·C(n,k)`，
+比值 `ratio_identity` 给出的 `|ι|/B ≈ n(n+1)/(kw)` 压不住 `4·2^t`（`t ≥ 1`），
+于是 `¬ (4·B·2^t ≤ |ι|)`。换句话说：**「在顶层用计数直接抠出指数下界」这条路，
+在结构族上被证明是堵死的**，不是没做完，是真堵。
+
+`phpSize_mono` 把义务换了个形状：
+顶层（`n`）抠不出来不要紧，只要**任何一层** `k ≤ n` 上有
+`2^(k/20) ≤ minRefSize (php k)`，整座塔（含顶层）都自动不低于它。
+于是「必须在顶层一次性证明」变成「挑一层可做的证明」——而小层 `k` 上
+结构族小、比值 `n/k` 可控，计数恰好不退化。要压过固定多项式 `n^c`，
+取 `k ≈ 20·c·log n` 这一层即可：`2^(k/20) ≥ n^c`，再沿塔搬到 `n`。
+
+一句话：**它把「顶层 ⇒ 全塔」的硬要求，换成「存在一层 ⇒ 全塔」的软口径；
+失败点（顶层计数退化）被绕开，而不是被重复正面硬撞。**
+
+（严格提醒：搬运保持指数，所以「`2^(n/20)` 在顶层成立」仍需 `k = n` 那层闭合；
+本文件给的是塔的单调性与「单层充分」口径，不是无条件指数下界本身。） -/
+
+end PvsNP.HakenMonotone
