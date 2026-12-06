@@ -1,12 +1,9 @@
 # AXIOM_SWEEP_1206 — 全库公理体检（verify_all 清单 141 个文件）
 
-- 日期：2026-12-06 23:25–23:40（CST）
-- 仓库：`projects/frontier/p-vs-np-lean`；扫描时 HEAD `344e1ba`（写报告时已到 `323805a`，子线仍在提交，见 §9 注意事项）
-- 工具链：Lean 4.35.0（commit eb6cafb）/ Lake 5.0.0-src+eb6cafb；一律 `lake env lean`，不跑 `lake build` 全库
-- 工具：`tools/axiom_sweep.sh`（上一轮已写好，本轮原样复用，未改一行）
-- 清单：`verify_all.sh` 的 `FILES=(...)`，**141 条**（任务书写 139；清单当天已增至 141，去重后 141，无重复）
-- 产物目录：`out/axiom_sweep_20261206_232544/`
-  （`summary.tsv` 每文件计数 / `dirty.tsv` 逐条不干净常量 / `source_hints.tsv` 源码旁证 / `raw/` 8 批 probe 与日志）
+- 日期 2026-12-06 23:25–23:40（CST）；仓库 `projects/frontier/p-vs-np-lean`，扫描时 HEAD `344e1ba`（写报告时 `323805a`，见 §9）
+- 工具链 Lean 4.35.0 / Lake 5.0.0-src（`lake env lean`，不跑 `lake build` 全库）；工具 `tools/axiom_sweep.sh`（原样复用，未改）
+- 清单 `verify_all.sh` 的 `FILES=(...)`，**141 条**（任务书写 139；当天清单已增至 141，去重后 141）
+- 产物 `out/axiom_sweep_20261206_232544/`：summary.tsv 每文件计数 / dirty.tsv 逐条不干净常量 / source_hints.tsv 源码旁证 / raw/ 8 批 probe
 - 判定口径
   - `clean`：公理闭包为空，或 ⊆ `{propext, Classical.choice, Quot.sound}`
   - `native`：出现 `native_decide` 生成的私有公理，形如 `PvsNP.X.foo._native.native_decide.ax_1_N`
@@ -33,49 +30,43 @@
 
 ## 2. 方法
 
-1. 从 `verify_all.sh` 抽取 `FILES=(...)`，得到唯一真源清单（141 条）。
-2. 从 `.lake/build/lib/lean/PvsNP/<M>.ilean` 取该文件**全部声明名**（不是 grep 猜的），含 Unicode 名与 `private` 名。
-3. 每 20 个模块拼一批 probe：`import` 全部 + 对每个声明 `#print axioms`，共 8 批、3498 条打印。
-4. 解析 `'X' depends on axioms: [...]` / `'X' does not depend on any axioms`，按上述口径分类。
-5. 另做源码级旁证：去注释后 grep `sorry` / `native_decide` / 行首 `axiom`，用于交叉验证解释器输出（§7）。
+1. 从 `verify_all.sh` 抽 `FILES=(...)`（唯一真源，141 条）。
+2. 从 `PvsNP/<M>.ilean` 取该文件**全部声明名**（不是 grep 猜的），含 Unicode 与 `private` 名。
+3. 每 20 模块拼一批 probe：全部 `import` + 逐声明 `#print axioms`，共 8 批 / 3498 条打印。
+4. 解析 `'X' depends on axioms: [...]` / `... does not depend on any axioms` 并按口径分类。
+5. 源码旁证：去注释后 grep `sorry` / `native_decide` / 行首 `axiom`，交叉验证（§7）。
 
 ## 3. ① 完全干净（126 个文件）
 
 公理闭包只含 `propext / Classical.choice / Quot.sound`（或为空）。文件名按 `verify_all.sh` 顺序，四列排布：
 
 ```
-ParityDnf                  Target                     CnfParity                  DnfSharp3
-Duality                    DecisionTree               DegreeVsSize               Gf3Parity
-AndDegree                  CoverTradeoff              Parity3Construct           Depth3Normalize
-Cnf3Parity                 MajorityParity             MajorityParityExample      NaturalProofsMechanism
-AdvantageBarrier           AdvantageBarrierCircuit    AdvantageBarrierEscapes    PRFStrength
-PRFSparse                  Boundary                   Depth3LowerCNF             Depth3AllGates
-NatWidth2Bridge            CoverageWitness            NatWidth2Structural        SubcubeHalf
-Width3Capacity             Width3Capacity5Upper       Width3Capacity5Moments     Width3Capacity5Eq
-ModThreeDegreeComp         CircDegreeDepth            Width3Capacity6            Width3Capacity6Witness
-Width3Capacity7            Width3Capacity7Witness     Width3Capacity7Face        EvenCovered
-PigeonholeN                SymmetricBound             SymmetricBoundCapacity     RestrictionBase
-SwitchingStatement         TreeToDnfCnf               BarrierEscape              ACC0NoParity
-ACC0ModBinary              ACC0ModBinaryCircuit       ACC0BinaryXor              ACC0UnboundedGuard
-THRDegreeFail              FssAssembly                CircuitDnfBridge           ParityDnfLower
-ParityDnfTight             ParityCircuitGap           ParityCnfLower             PHPLower
-ResolutionWidth            ResolutionRestriction      PHPRestriction             RestrictRefutation
-WStepElim                  SizeWidthConditional       HakenSurvival              HakenMeasure
-PHPRestrictEmbed           HakenIterate               PHPRestrictBridge          HakenStep
-HakenEncode                RestrictDiff               HakenVacuity               HakenTrans
-HakenWidthWFix             HakenNoDropCount           HakenEncodeProof           HakenSpaceFix
-HakenWideSetCount          HakenOldWrapperFalse       HakenWidthInjective        HakenAssembly
-HakenSpaceV3               HakenOneShotCount          HakenSpaceV4               HakenOneShotJoint
-HakenStandardize           HakenBipolar               HakenBipolarWidth          HakenWidthUpgrade
-HakenNoGo                  HakenBiasedWeight          HakenBiasedWeightGen       HakenBiasedSanity
-HakenStructRestrict        HakenStructWidth           HakenStructCount           HakenGoodRestrict
-HakenGoodCount             HakenTwoXBarrier           HakenBadBoundCore          HakenResidualInv
-HakenInductionNew          ResolutionSizeWidth        ResolutionRestrictionLemma HakenSurvivalImpact
-HakenStructureProof        HakenBWAssembly            HakenTailClean             HakenMonotone
-HakenUnitStepFam           SliceGapDecide             HakenLayerBridge           HakenWidthTransfer
-Width3Capacity8Face        Width3Capacity8Witness     Width3Capacity9Face        Width3Capacity9Witness
-Width3Capacity10Face       Width3Capacity10Witness    Width3Capacity11Face       Width3Capacity11Witness
-Parity6Search              ApproxTable
+ParityDnf                  Target                     CnfParity                  DnfSharp3                  Duality
+DecisionTree               DegreeVsSize               Gf3Parity                  AndDegree                  CoverTradeoff
+Parity3Construct           Depth3Normalize            Cnf3Parity                 MajorityParity             MajorityParityExample
+NaturalProofsMechanism     AdvantageBarrier           AdvantageBarrierCircuit    AdvantageBarrierEscapes    PRFStrength
+PRFSparse                  Boundary                   Depth3LowerCNF             Depth3AllGates             NatWidth2Bridge
+CoverageWitness            NatWidth2Structural        SubcubeHalf                Width3Capacity             Width3Capacity5Upper
+Width3Capacity5Moments     Width3Capacity5Eq          ModThreeDegreeComp         CircDegreeDepth            Width3Capacity6
+Width3Capacity6Witness     Width3Capacity7            Width3Capacity7Witness     Width3Capacity7Face        EvenCovered
+PigeonholeN                SymmetricBound             SymmetricBoundCapacity     RestrictionBase            SwitchingStatement
+TreeToDnfCnf               BarrierEscape              ACC0NoParity               ACC0ModBinary              ACC0ModBinaryCircuit
+ACC0BinaryXor              ACC0UnboundedGuard         THRDegreeFail              FssAssembly                CircuitDnfBridge
+ParityDnfLower             ParityDnfTight             ParityCircuitGap           ParityCnfLower             PHPLower
+ResolutionWidth            ResolutionRestriction      PHPRestriction             RestrictRefutation         WStepElim
+SizeWidthConditional       HakenSurvival              HakenMeasure               PHPRestrictEmbed           HakenIterate
+PHPRestrictBridge          HakenStep                  HakenEncode                RestrictDiff               HakenVacuity
+HakenTrans                 HakenWidthWFix             HakenNoDropCount           HakenEncodeProof           HakenSpaceFix
+HakenWideSetCount          HakenOldWrapperFalse       HakenWidthInjective        HakenAssembly              HakenSpaceV3
+HakenOneShotCount          HakenSpaceV4               HakenOneShotJoint          HakenStandardize           HakenBipolar
+HakenBipolarWidth          HakenWidthUpgrade          HakenNoGo                  HakenBiasedWeight          HakenBiasedWeightGen
+HakenBiasedSanity          HakenStructRestrict        HakenStructWidth           HakenStructCount           HakenGoodRestrict
+HakenGoodCount             HakenTwoXBarrier           HakenBadBoundCore          HakenResidualInv           HakenInductionNew
+ResolutionSizeWidth        ResolutionRestrictionLemma HakenSurvivalImpact        HakenStructureProof        HakenBWAssembly
+HakenTailClean             HakenMonotone              HakenUnitStepFam           SliceGapDecide             HakenLayerBridge
+HakenWidthTransfer         Width3Capacity8Face        Width3Capacity8Witness     Width3Capacity9Face        Width3Capacity9Witness
+Width3Capacity10Face       Width3Capacity10Witness    Width3Capacity11Face       Width3Capacity11Witness    Parity6Search
+ApproxTable
 ```
 
 ## 4. ② 依赖 native 公理（15 文件 / 87 常量 / 168 条不同 `ax_*`）
@@ -100,35 +91,27 @@ Parity6Search              ApproxTable
 | Width3Capacity7Summary | 1 / 1 | 21 | width3_25_exact（单点入口） |
 | Width3Capacity7Coverage | 2 / 2 | 2 | partition_complete, refine_branch_of_not_coarse |
 
-要点：
-- 8 个文件的**源码**里直接写了 `native_decide`（§7）；其余 7 个文件是**传递继承**（Depth3LowerGeneral ← TermCapacity；HakenBipolarCount ← HakenTailBound；HakenSurvivalProof ← ResolutionWidth；HakenWideTail ← HakenTailBound；Cor158/Summary/No307 ← Assembly/Exact/Witness310）。
-- 全部 native 公理都是 Lean 编译 `native_decide` 时生成的**私有常量**（`*._native.native_decide.ax_1_N`），不是 `Lean.ofReduceBool`、也不是 `Lean.trustCompiler`（全库 grep 0 次命中）。
-- 语义上这些是「对有限小表做机器穷举」的背书：U4/F4 16 点表、25 点分类、n=8/12 反例表等。可信度等同 `native_decide` 本身（依赖编译器 + 硬件正确性），论文里若要「纯内核可查」，这 15 个文件是唯一的缺口。
+要点：8 个文件源码里直接写了 `native_decide`（§7），其余 7 个是传递继承（Depth3LowerGeneral ← TermCapacity；HakenBipolarCount ← HakenTailBound；HakenSurvivalProof ← ResolutionWidth；HakenWideTail ← HakenTailBound；Cor158/Summary/No307 ← Assembly/Exact/Witness310）。全部 native 公理都是 `native_decide` 生成的**私有常量**（`*._native.native_decide.ax_1_N`），不是 `Lean.ofReduceBool`、也不是 `Lean.trustCompiler`（全库 grep 0 命中）。语义上是「有限小表机器穷举」的背书（U4/F4 16 点表、25 点分类、n=8/12 反例表）；若要「纯内核可查」，这 15 个文件是唯一缺口。
 
 ## 5. ③ 含 `sorryAx` 或自定义 `axiom`（0）
 
 - `dirty.tsv` 中 `class=sorry` 行数：**0**；`class=custom` 行数：**0**。
 - 源码旁证（去注释后 grep `sorry`）：141 个文件全部 `no`（`source_hints.tsv` 第 2 列无一个 `yes`）。
-- 源码旁证（行首 `axiom` 声明）：141 个文件全部 `no`。
-- 结论：**问题清单长度 = 0**，无需修复项。
+- 源码旁证（行首 `axiom` 声明）：141 个文件全部 `no`。结论：**问题清单长度 = 0**，无需修复项。
 
 ## 6. 未解析的 7 条 `private` 声明（不影响结论，但记账）
 
 `#print axioms` 在模块外无法引用 `_private.*` 名（Lean 私有名不导出），以下 7 条只能靠源码旁证：
 
-| 文件 | 私有声明 |
-|---|---|
-| DecisionTree | any_map_cons, lits_append, lits_eq_size, lits_map_cons |
-| PigeonholeN | pair_inj |
-| THRDegreeFail | Expr.pow_succ_mul |
-| Width3Capacity5Moments | 一条宏规则辅助（termFl 展开） |
+- `DecisionTree`：any_map_cons / lits_append / lits_eq_size / lits_map_cons
+- `PigeonholeN`：pair_inj；`THRDegreeFail`：Expr.pow_succ_mul
+- `Width3Capacity5Moments`：一条宏规则辅助（termFl 展开）
 
-这 4 个文件的源码 `sorry`/`axiom` 旁证均为 `no`，且同文件其余全部声明为 clean；其中被公开定理使用到的私有引理会传递进公开定理的公理闭包（那部分已检查）。
+这 4 个文件源码 `sorry`/`axiom` 旁证均为 `no`，同文件其余声明全 clean；被公开定理用到的私有引理会传递进公开定理闭包（已检查）。
 
 ## 7. 源码级旁证（`native_decide` 出现的 8 个文件）
 
-`TermCapacity`、`HakenTailBound`、`HakenSurvivalProof`、`HakenBadCountGap`、`Width3Capacity7Tables`、`Width3Capacity7Extremal`、`Width3Capacity7Assembly`、`Width3Capacity7Exact`。
-其余 133 个文件源码中既无 `sorry`、无 `native_decide`、无行首 `axiom` 声明。
+8 个文件：`TermCapacity`、`HakenTailBound`、`HakenSurvivalProof`、`HakenBadCountGap`、`Width3Capacity7Tables`、`Width3Capacity7Extremal`、`Width3Capacity7Assembly`、`Width3Capacity7Exact`；其余 133 个源码中无 `sorry`、无 `native_decide`、无行首 `axiom`。
 
 ## 8. 复跑命令
 
@@ -144,14 +127,14 @@ cat out/axiom_sweep_*/dirty.tsv
 单点抽查（本轮实测过，可当回归样例）：
 
 ```bash
-printf 'import PvsNP.Width3Capacity7No307\n#print axioms PvsNP.Width3Capacity7No307.no_307\n' > /tmp/spot.lean
-lake env lean /tmp/spot.lean | head -5     # 期望：含 ...Width3Capacity7Asm.arith_adj._native...
-printf 'import PvsNP.ParityDnf\n#print axioms PvsNP.ParityDnf.psum_flip\n' > /tmp/spot2.lean
-lake env lean /tmp/spot2.lean              # 期望：[propext, Classical.choice, Quot.sound]
+printf 'import PvsNP.Width3Capacity7No307\n#print axioms PvsNP.Width3Capacity7No307.no_307\n' >/tmp/s1.lean
+lake env lean /tmp/s1.lean | head -5   # 期望含 ...Asm.arith_adj._native...
+printf 'import PvsNP.ParityDnf\n#print axioms PvsNP.ParityDnf.psum_flip\n' >/tmp/s2.lean
+lake env lean /tmp/s2.lean             # 期望 [propext, Classical.choice, Quot.sound]
 ```
 
 ## 9. 注意事项
 
-- 本次扫描的是**当时**的 141 条清单与对应 olean（HEAD `344e1ba`）。子线在扫描期间继续提交（写报告时 HEAD 已到 `323805a`，新增 `SliceGapSuffices` 等未入清单文件），下一次全库体检请重跑 §8 命令。
-- `out/` 未纳入 git；产物可用 §8 一条命令重建。本报告只提交自身，未动任何 `.lean`、未改 `verify_all.sh`。
-- 「干净」只说明公理闭包干净，**不**说明定理非平凡、不说明前提非空真——那不属公理体检的范围（见各自的 AUDIT_* 文档）。
+- 扫描对象是**当时**的 141 条清单与 olean（HEAD `344e1ba`）；子线随后继续提交（写报告时 HEAD `323805a`，新增 `SliceGapSuffices` 等未入清单文件）。下次体检请重跑 §8。
+- `out/` 未纳入 git，产物一条命令可重建；本报告只提交自身，未动任何 `.lean`、未改 `verify_all.sh`。
+- 「干净」只指公理闭包干净，**不**说明定理非平凡、不说明前提非空真（那属各自 AUDIT_* 的范围）。
