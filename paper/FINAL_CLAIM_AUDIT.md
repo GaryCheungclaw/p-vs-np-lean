@@ -197,6 +197,9 @@ theorem P_ne_NP : P ≠ NP := sorry
 
 - 文件注释自称「intentional permanent sorry」；但根模块 `PvsNP.lean:3` **`import PvsNP.Main`**，
   所以整库消费者默认带着这条假声明。
+- 🔴 **本条已过时（2026-12-07 01:32 复核，HEAD `00d3707`）**：占位已在 commit `89a90ec` **删除**，
+  `PvsNP/Main.lean` 现在只剩注释 + 空 namespace，`#print axioms PvsNP.P_ne_NP` 会报 unknownIdentifier。
+  现在全库 `sorry` = 0、显式 `axiom` = 0。下面这段 `#print axioms` 输出是**当时**的记录，不要再照抄。
 - 它**不在** FINAL_CLAIM 的结论表里（对），但 L43「没有一条无条件断言真实世界的 `P` 与 `NP` 不等」
   **没有排除它**，读者跑 `#print axioms PvsNP.P_ne_NP` 会直接看到 `sorryAx`。见 §4-M5。
 
