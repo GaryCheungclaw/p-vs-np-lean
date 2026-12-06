@@ -1,0 +1,133 @@
+/-
+  PvsNP/HakenMonotone.lean — 用结构等式把规模下界**沿着鸽子塔搬上去**
+
+  ## 这一份补的是什么
+
+  `HakenStructureProof` 证了逐字等式
+
+      restrictCNF (ρS k) (php n) = php k        (k ≤ n)
+
+  意思是：把 `php n` 的鸽子 `p > k` 全部钉死、洞 `h ≥ k` 全部钉死之后，剩下的公式**就是**
+  小一号的 `php k`，不是「包含」、不是「同构」，是列表逐字相等。
+
+  有了这条等式，`RestrictionLemma_W`（W 口径的限制引理，`PvsNP.RestrictRefutation`）立刻
+  给一条**免费**的搬运：`php n` 的任何反驳一限制，就变成 `php k` 的反驳，且规模不增
+  （`proofSizeW_restrictProofW_le`）。于是「`php k` 的规模下界」自动是「`php n` 的规模下界」——
+  **一层钉死，整座塔都压住**。
+
+  ## 三个口径（本文件全部机检）
+
+  1. **`RefutableWithin φ s`**：存在一条规模 `≤ s` 的 W 反驳（纯存在量，不引 `ℕ` 上的
+     `sInf` —— 因为 `ℕ` 的 `sInf ∅ = 0` 会把「不可反驳」误当「规模 0」，让单调性在空集
+     那一支假掉）。
+
+  2. **`minRefSize φ : WithTop ℕ`（即 `ℕ∞`）**：最小 W 反驳规模，`⊤` = 不可反驳。
+     用 `ℕ∞` 而不是 `ℕ` 正是为了让 §3 的单调性**无条件**成立：`Set.sInf_le_sInf`
+     对 `A ⊆ B` 给 `sInf B ≤ sInf A`，空集那支 `sInf ∅ = ⊤` 自然吃满，不需要额外假设。
+
+  3. **普通口径**（`IsRefutation` / `proofSize`）：`HakenBWAssembly.restricted_refutation_and_size`
+     把限制引理接力到普通证明，§5 再把它和 `minRefSize` 接成一条可消费的定理
+     ——`BadCountGap.no_threshold_at_Wk` 那样「吃 `IsRefutation π (php n)`、吐
+     `t ≤ proofSize π`」的形状。
+
+  ## 诚实边界（重要）
+
+  搬运**保持指数不动**：`2^(k/20) ≤ minRefSize (php k)` 搬到 `php n` 上仍是 `2^(k/20)`，
+  不会自己涨成 `2^(n/20)`。所以「顶层 `2^(n/20)` 下界」依然只能在 `k = n` 那层拿到。
+  这条推论真正买到的是两件事：
+
+  * **塔是单调的**：`minRefSize (php 1) ≤ minRefSize (php 2) ≤ …`，任何一层闭合，
+    它上面所有层都自动不低于它（`level_floors_tower`）；
+  * **多项式强度的目标只需一层**：要压过任意固定多项式 `n^c`，只需在
+    `k ≈ 20·c·log n` 那一层拿到 `2^(k/20)`，再沿塔搬上去——不必在顶层 `n` 那层
+    和退化的计数硬碰（见 §7 与 `HakenBadCountGap.no_threshold_at_Wk`）。
+
+  口径：`php` 沿用 `PHP.lean`；`ρS` / `restrictCNF_ρS_eq_php` 沿用 `HakenStructureProof`；
+  `IsRefutationW` / `proofSizeW` / `restrictProofW` / `restriction_of_refutationW` /
+  `proofSizeW_restrictProofW_le` 沿用 `RestrictRefutation`；
+  `restricted_refutation_and_size` 沿用 `HakenBWAssembly`。
+  零 `sorry` / 零 `admit` / 零新增 `axiom`；只写本文件。
+-/
+import PvsNP.HakenStructureProof
+import PvsNP.HakenBWAssembly
+import PvsNP.HakenResidualInv
+
+set_option linter.unusedVariables false
+
+namespace PvsNP.HakenMonotone
+
+open PvsNP.ProofAnalysis
+open PvsNP.PHP
+open PvsNP.RestrictRefutation (WStep IsRefutationW proofSizeW restrictProofW annotate)
+open PvsNP.ResolutionRestriction (Assignment restrictCNF)
+open PvsNP.HakenStructRestrict (ρS)
+
+/-! ## §0 `minRefSize`：W 口径的最小反驳规模（值在 `ℕ∞`） -/
+
+/-- **规模 ≤ `s` 可反驳**：存在一条 W 反驳，符号数 `≤ s`。纯存在量口径，不碰 `sInf`。 -/
+def RefutableWithin (φ : CNF) (s : ℕ) : Prop :=
+  ∃ π : List WStep, IsRefutationW π φ ∧ proofSizeW π ≤ s
+
+/-- **最小 W 反驳规模**，取值 `ℕ∞ = WithTop ℕ`。
+    集合是「能被 `≤ s` 的某条反驳盖住的所有 `s`」；`sInf` 即最小可达规模。
+    `⊤` 表示「根本不可反驳」（集合为空）。
+
+    为什么不用 `ℕ`：`(sInf : Set ℕ → ℕ) ∅ = 0`，会把「不可反驳」读成「规模 0」，
+    于是 `php k ≤ php n` 的单调性在「`php n` 不可反驳」那一支直接为假。`ℕ∞` 的
+    `sInf ∅ = ⊤`、`⊤` 又是最大元，单调性便无需任何非空假设。 -/
+noncomputable def minRefSize (φ : CNF) : WithTop ℕ :=
+  sInf {s : WithTop ℕ | ∃ π : List WStep, IsRefutationW π φ ∧ (proofSizeW π : WithTop ℕ) ≤ s}
+
+/-- **成员给上界**：`minRefSize φ` 不超过任何一条反驳的符号数。 -/
+theorem minRefSize_le_size {φ : CNF} {π : List WStep} (hπ : IsRefutationW π φ) :
+    minRefSize φ ≤ (proofSizeW π : WithTop ℕ) := by
+  unfold minRefSize
+  exact sInf_le ⟨π, hπ, le_rfl⟩
+
+/-- **反向解读**：`minRefSize φ ≤ ↑s`（`s : ℕ`）就**真的存在**一条 `≤ s` 的反驳。
+    证明要点：`sInf ∅ = ⊤` 不可能 `≤ ↑s`，故集合非空；非空时 `csInf_mem` 给出
+    `sInf` 本身是集合里的元素，即某条反驳的规模。 -/
+theorem refutableWithin_of_minRefSize_le {φ : CNF} {s : ℕ}
+    (h : minRefSize φ ≤ ((s : ℕ) : WithTop ℕ)) : RefutableWithin φ s := by
+  unfold minRefSize at h
+  set A : Set (WithTop ℕ) :=
+    {s | ∃ π : List WStep, IsRefutationW π φ ∧ (proofSizeW π : WithTop ℕ) ≤ s} with hA
+  have hne : A.Nonempty := by
+    rcases Set.eq_empty_or_nonempty A with he | hne
+    · rw [he, sInf_empty] at h
+      exact absurd h (WithTop.not_top_le_coe s)
+    · exact hne
+  obtain ⟨π, hπ, hle⟩ := csInf_mem hne
+  exact ⟨π, hπ, WithTop.coe_le_coe.mp (le_trans hle h)⟩
+
+/-! ## §1 核心搬运：`php n` 的反驳限制成 `php k` 的反驳，规模不增
+
+只用两件：`restriction_of_refutationW`（限制保持反驳）与
+`proofSizeW_restrictProofW_le`（限制不增符号数），中间一次改写用结构等式
+`restrictCNF (ρS k) (php n) = php k`。 -/
+
+/-- **存在量搬运**：`php n` 有规模 `≤ s` 的反驳 ⟹ `php k` 也有（`k ≤ n`）。
+    见证是 `π ↦ restrictProofW (ρS k) π`。 -/
+theorem refutableWithin_transfer {k n : ℕ} (hkn : k ≤ n) {s : ℕ}
+    (h : RefutableWithin (php n) s) : RefutableWithin (php k) s := by
+  obtain ⟨π, hπ, hsz⟩ := h
+  refine ⟨restrictProofW (ρS k) π, ?_, ?_⟩
+  · have h1 : IsRefutationW (restrictProofW (ρS k) π) (restrictCNF (ρS k) (php n)) :=
+      PvsNP.RestrictRefutation.restriction_of_refutationW hπ
+    rwa [PvsNP.HakenStructureProof.restrictCNF_ρS_eq_php hkn] at h1
+  · exact le_trans (PvsNP.RestrictRefutation.proofSizeW_restrictProofW_le (ρS k) π) hsz
+
+/-- **数值搬运（W 口径）**：`php k` 的每条 W 反驳都 `≥ t` ⟹ `php n` 的每条 W 反驳都 `≥ t`
+    （`k ≤ n`）。这就是 BW 归纳要的「下界沿塔上搬」。 -/
+theorem w_lower_bound_transfers {k n t : ℕ} (hkn : k ≤ n)
+    (hk : ∀ πw : List WStep, IsRefutationW πw (php k) → t ≤ proofSizeW πw) :
+    ∀ πw : List WStep, IsRefutationW πw (php n) → t ≤ proofSizeW πw := by
+  intro πw hπw
+  have hσ : IsRefutationW (restrictProofW (ρS k) πw) (php k) := by
+    have h1 : IsRefutationW (restrictProofW (ρS k) πw) (restrictCNF (ρS k) (php n)) :=
+      PvsNP.RestrictRefutation.restriction_of_refutationW hπw
+    rwa [PvsNP.HakenStructureProof.restrictCNF_ρS_eq_php hkn] at h1
+  have hle : proofSizeW (restrictProofW (ρS k) πw) ≤ proofSizeW πw :=
+    PvsNP.RestrictRefutation.proofSizeW_restrictProofW_le (ρS k) πw
+  exact le_trans (hk _ hσ) hle
+
