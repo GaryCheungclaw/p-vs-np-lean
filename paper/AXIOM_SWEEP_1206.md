@@ -38,7 +38,7 @@
 
 ## 3. ① 完全干净（126 个文件）
 
-公理闭包只含 `propext / Classical.choice / Quot.sound`（或为空）。文件名按 `verify_all.sh` 顺序，四列排布：
+公理闭包只含 `propext / Classical.choice / Quot.sound`（或为空）。文件名按 `verify_all.sh` 顺序，五列排布：
 
 ```
 ParityDnf                  Target                     CnfParity                  DnfSharp3                  Duality
