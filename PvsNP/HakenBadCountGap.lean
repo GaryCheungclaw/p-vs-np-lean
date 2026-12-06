@@ -26,8 +26,11 @@
     `≥ k+1`」，即 Haken 的 G2（`badCountGapSucc_iff`），计数给不出来。
   * **阈值不够**：结构族的并集计数门槛是 `|ι| / B = n(n+1)/(k·w)`（`w` = 证明的最大
     子句宽），而任何反驳都有 `n ≤ w`，故 `4·2^t ≤ (n+1)/k`；`k ≥ n/4` 时只剩 `t = 0`。
-    具体读数：`n=8,k=2` 时 `4·2^t·w ≤ 36`、`n=12,k=3` 时 `≤ 52`，配上 `w ≥ n`
-    只允许 `t = 0`。**这条线一步都走不了**，不是包装问题，是结构族的 `|ι|` 太小。
+    具体读数（`4·2^t·k·w ≤ n(n+1)` + `w ≥ n`）：`n=8,k=2` 给 `2^t·w ≤ 9`、
+    `n=12,k=3` 给 `2^t·w ≤ 13`，故 `t = 0`；最理想的 `w = n` 下 `t=1` 也已被
+    `t1_fails_n8`/`t1_fails_n12` 机检否掉（`4·522·2 = 4176 > 2352`、
+    `4·36300·2 = 290400 > 157300`）。**这条线一步都走不了**，不是包装问题，
+    是结构族的 `|ι|` 太小。
 
   ## 与既有文件的口径
 
@@ -429,6 +432,210 @@ theorem hB_succ {n k : ℕ} (hk : 1 ≤ k) (π : ResProof) :
     le_trans h1 (Nat.mul_le_mul_right _ (clauseWidth_le_maxClauseWidth (π := π) hc))
   refine (Nat.le_div_iff_mul_le (by omega)).mpr ?_
   rwa [mul_comm]
+
+
+/-! ## §6 第三项（`hnotbad`）：它到底在说什么
+
+`¬ BadBound` 是「坏集满员」。把 `isBadB` 的两个分支拆开（`hdrop` 让 `noDropB` 恒假），
+它就**恰好**等价于「每个结构限制都有一条子句限制后仍 `≥ W` 宽」——即 Haken 的 G2
+（残余公式的宽度下界）。这不是计数能给的，本文件只把它钉成等价形式，不假装证明。 -/
+
+/-- `BadCountGap` 的阈值参数版（`W` 显式）。 -/
+def BadCountGapW (n W B : ℕ) (ι : Type) [Fintype ι] [DecidableEq ι]
+    (ρf : ι → Partial) (π : ResProof) : Prop :=
+  (∀ c ∈ clausesOf π, (wideSet W ρf c).card ≤ B) ∧
+  (∀ i : ι, mu n (ρf i) < mu n (fun _ => none)) ∧
+  ¬ BadBound n (fun _ => none) W π ρf
+
+/-- **新版本**：阈值取 `W = k+1`（残余鸽子句宽度恰 `k`，故它算「窄」）。 -/
+def BadCountGapSucc (n k B : ℕ) (ι : Type) [Fintype ι] [DecidableEq ι]
+    (ρf : ι → Partial) (π : ResProof) : Prop :=
+  BadCountGapW n (k + 1) B ι ρf π
+
+/-- **第三项的准确形状**：`hdrop` 之下，`¬ BadBound` ⟺ 逐限制的宽度下界 `≥ W`。 -/
+theorem hnotbad_iff_wide {n W : ℕ} {ι : Type} [Fintype ι] [DecidableEq ι]
+    {ρf : ι → Partial} {π : ResProof}
+    (hdrop : ∀ i : ι, mu n (ρf i) < mu n (fun _ => none)) :
+    ¬ BadBound n (fun _ => none) W π ρf ↔
+      ∀ i : ι, ∃ c ∈ clausesOf π, W ≤ clauseWidth (restrictClause (ρf i) c) := by
+  constructor
+  · intro hnb i
+    unfold BadBound at hnb
+    have hge : Fintype.card ι ≤ (badSet n (fun _ => none) W π ρf).card :=
+      Nat.le_of_not_lt hnb
+    have hmem : i ∈ badSet n (fun _ => none) W π ρf := by
+      by_contra hi
+      have hsub : badSet n (fun _ => none) W π ρf ⊆ Finset.univ.erase i := by
+        intro j hj
+        exact Finset.mem_erase.mpr ⟨fun hji => hi (hji ▸ hj), Finset.mem_univ j⟩
+      have hc := Finset.card_le_card hsub
+      rw [Finset.card_erase_of_mem (Finset.mem_univ i), Finset.card_univ] at hc
+      have hpos : 0 < Fintype.card ι := Fintype.card_pos_iff.mpr ⟨i⟩
+      omega
+    simp only [badSet, Finset.mem_filter, Finset.mem_univ, true_and] at hmem
+    have hnd : noDropB n (fun _ => none) (ρf i) = false := by
+      simp [noDropB, hdrop i]
+    have hany : (clausesOf π).any (fun c => wideSurvivesB W (ρf i) c) = true := by
+      simpa [isBadB, hnd] using hmem
+    obtain ⟨c, hc, hw⟩ := List.any_eq_true.mp hany
+    exact ⟨c, hc, of_decide_eq_true hw⟩
+  · intro hw hbad
+    have hfull : badSet n (fun _ => none) W π ρf = Finset.univ := by
+      apply Finset.eq_univ_of_forall
+      intro i
+      obtain ⟨c, hc, hle⟩ := hw i
+      have hwd : wideSurvivesB W (ρf i) c = true := by
+        unfold wideSurvivesB
+        exact decide_eq_true hle
+      have h1 : (clausesOf π).any (fun c => wideSurvivesB W (ρf i) c) = true :=
+        List.any_eq_true.mpr ⟨c, hc, hwd⟩
+      exact Finset.mem_filter.mpr ⟨Finset.mem_univ i, by simp [isBadB, h1]⟩
+    unfold BadBound at hbad
+    rw [hfull, Finset.card_univ] at hbad
+    exact absurd hbad (lt_irrefl _)
+
+/-- **`BadCountGapSucc` 的展开**：`hB ∧ hdrop ∧ 宽度下界`。第三项就是 G2@`k+1`。 -/
+theorem badCountGapSucc_iff {n k B : ℕ} {ι : Type} [Fintype ι] [DecidableEq ι]
+    {ρf : ι → Partial} {π : ResProof} :
+    BadCountGapSucc n k B ι ρf π ↔
+      (∀ c ∈ clausesOf π, (wideSet (k + 1) ρf c).card ≤ B) ∧
+      (∀ i : ι, mu n (ρf i) < mu n (fun _ => none)) ∧
+      (∀ i : ι, ∃ c ∈ clausesOf π, k + 1 ≤ clauseWidth (restrictClause (ρf i) c)) := by
+  unfold BadCountGapSucc BadCountGapW
+  constructor
+  · rintro ⟨h1, h2, h3⟩
+    exact ⟨h1, h2, (hnotbad_iff_wide h2).mp h3⟩
+  · rintro ⟨h1, h2, h3⟩
+    exact ⟨h1, h2, (hnotbad_iff_wide h2).mpr h3⟩
+
+/-- **`BadCountGapSucc` 的形状是对的**：照抄 `HakenIterate` 主定理，能直接消费它。 -/
+theorem size_lower_of_badCountGapSucc {n k B t : ℕ} {ι : Type} [Fintype ι] [DecidableEq ι]
+    {ρf : ι → Partial} {π : ResProof}
+    (href : IsRefutation π (php n))
+    (hgap : BadCountGapSucc n k B ι ρf π)
+    (hcard : 4 * B * 2 ^ t ≤ Fintype.card ι) (hpos : 0 < B) :
+    2 ^ t ≤ proofSize π := by
+  obtain ⟨hB, hdrop, hnotbad⟩ := hgap
+  exact PvsNP.HakenIterate.size_lower_of_iteration n (fun _ => none) (k + 1) (php n) π ρf
+    href hdrop hB hcard hpos hnotbad
+
+/-! ## §7 阈值算术：结构族 + union bound 一步都走不了
+
+`|ι| / B = n(n+1)/(k·w)`（`w` = 最大子句宽）。任何 `php n` 的反驳都有宽度 `≥ n`
+（`php_width_ge`），所以最理想的情况是 `w = n`，此时 `4·2^t ≤ (n+1)/k`；
+`k ≥ n/4` 时右边 `≤ 4(1+1/n) < 8`，`t = 1` 都过不去。**结构族太小**：
+`|ι| ≈ C(n+1,k+1)C(n,k)`（指数底数约 `2^{2H(k/n)}`），而 `B ≈ C(n,k)C(n-1,k-1)`，
+两者同阶 —— 比值只有 `n(n+1)/(kw) ≈ 4`，与 iid 族的 `(3/2)^W` 差一个指数因子。
+这不是参数没调好，是这条路线本身不够。 -/
+
+/-- `(k+1)·C(n+1,k+1) = (n+1)·C(n,k)`。 -/
+theorem choose_succ_mul (n k : ℕ) :
+    (k + 1) * (n + 1).choose (k + 1) = (n + 1) * n.choose k := by
+  rw [mul_comm, Nat.add_one_mul_choose_eq]
+
+/-- `n·C(n-1,k-1) = k·C(n,k)`（`choose_mul` 取 `s = 1`）。 -/
+theorem choose_pred_mul {n k : ℕ} (hk : 1 ≤ k) :
+    n * (n - 1).choose (k - 1) = k * n.choose k := by
+  have h := Nat.choose_mul (n := n) (k := k) (s := 1) hk
+  rw [Nat.choose_one_right, Nat.choose_one_right] at h
+  rw [mul_comm] at h
+  exact h.symm
+
+/-- **族基数 × `(k+1)`**：`(k+1)·|ι| = (n+1)·C(n,k)²`。 -/
+theorem idx_card_mul (n k : ℕ) :
+    (k + 1) * Fintype.card (Idx n k) = (n + 1) * (n.choose k * n.choose k) := by
+  rw [card_idx]
+  calc (k + 1) * ((n + 1).choose (k + 1) * n.choose k)
+      = ((k + 1) * (n + 1).choose (k + 1)) * n.choose k := (Nat.mul_assoc _ _ _).symm
+    _ = ((n + 1) * n.choose k) * n.choose k := by rw [choose_succ_mul]
+    _ = (n + 1) * (n.choose k * n.choose k) := Nat.mul_assoc _ _ _
+
+/-- **`n·M = k·C(n,k)²`**（`M = C(n,k)C(n-1,k-1)`）。 -/
+theorem M_mul {n k : ℕ} (hk : 1 ≤ k) :
+    n * (n.choose k * (n - 1).choose (k - 1)) = k * (n.choose k * n.choose k) := by
+  have h := choose_pred_mul (n := n) hk
+  calc n * (n.choose k * (n - 1).choose (k - 1))
+      = n.choose k * (n * (n - 1).choose (k - 1)) := by ring
+    _ = n.choose k * (k * n.choose k) := by rw [h]
+    _ = k * (n.choose k * n.choose k) := by ring
+
+/-- **比值恒等式（无除法形式）**：`n(n+1)·M = k(k+1)·|ι|`，即 `|ι|/M = n(n+1)/(k(k+1))`。
+    配合 `B ≈ w·M/(k+1)` 得 `|ι|/B ≈ n(n+1)/(k·w)` —— 只有 `~4`（`w ≥ n`、`k ≈ n/4`），
+    与 iid 族的 `(3/2)^W` 差一个指数；这就是「结构族不够」的算术原因。
+    （一般 `k` 的 `4·2^t ≤ (n+1)/k` 这一步本文件没有单独证，只给 §8 的 `n=8/12` 机检实例。） -/
+theorem ratio_identity {n k : ℕ} (hk : 1 ≤ k) :
+    n * (n + 1) * (n.choose k * (n - 1).choose (k - 1)) = k * (k + 1) * Fintype.card (Idx n k) := by
+  have h1 := idx_card_mul n k
+  have h2 := M_mul (n := n) (k := k) hk
+  calc n * (n + 1) * (n.choose k * (n - 1).choose (k - 1))
+      = (n + 1) * (n * (n.choose k * (n - 1).choose (k - 1))) := by ring
+    _ = (n + 1) * (k * (n.choose k * n.choose k)) := by rw [h2]
+    _ = k * ((n + 1) * (n.choose k * n.choose k)) := by ring
+    _ = k * ((k + 1) * Fintype.card (Idx n k)) := by rw [h1]
+    _ = k * (k + 1) * Fintype.card (Idx n k) := (Nat.mul_assoc _ _ _).symm
+
+/-- **`W = k` 的版本不可满足**：`hB`（`W = k`）迫使 `B ≥ C(n,k)²`，
+    于是 `4·B·2^t ≤ |ι|` 与 `t ≥ 1`（`k ≥ 2`、`n ≤ 4k`）不相容。 -/
+theorem no_threshold_at_Wk {n k t B : ℕ} (hk2 : 2 ≤ k) (hkn : k ≤ n) (hk4 : n ≤ 4 * k)
+    (ht : 1 ≤ t) {π : ResProof} (href : IsRefutation π (php n))
+    (hB : ∀ c ∈ clausesOf π, (wideSet k (fun i : Idx n k => ρFam i) c).card ≤ B) :
+    ¬ (4 * B * 2 ^ t ≤ Fintype.card (Idx n k)) := by
+  obtain ⟨c, hc, hge⟩ := exists_wideSet_at_Wk_ge (n := n) (k := k) (by omega) href
+  have hBge : n.choose k * n.choose k ≤ B := le_trans hge (hB c hc)
+  intro hcard
+  set C := n.choose k with hC
+  have hCpos : 0 < C := Nat.choose_pos hkn
+  have h1 : 4 * (C * C) * 2 ^ t ≤ (n + 1).choose (k + 1) * C := by
+    calc 4 * (C * C) * 2 ^ t ≤ 4 * B * 2 ^ t :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 4 hBge)
+      _ ≤ Fintype.card (Idx n k) := hcard
+      _ = (n + 1).choose (k + 1) * C := by rw [hC, card_idx]
+  have h2 : 4 * C * 2 ^ t ≤ (n + 1).choose (k + 1) := by
+    have h := h1
+    rw [show 4 * (C * C) * 2 ^ t = (4 * C * 2 ^ t) * C from by ring] at h
+    exact Nat.le_of_mul_le_mul_right h hCpos
+  have h3 : (k + 1) * (4 * 2 ^ t) ≤ n + 1 := by
+    have h := Nat.mul_le_mul_left (k + 1) h2
+    rw [choose_succ_mul] at h
+    rw [show (k + 1) * (4 * C * 2 ^ t) = ((k + 1) * (4 * 2 ^ t)) * C from by ring] at h
+    exact Nat.le_of_mul_le_mul_right h hCpos
+  have h4 : (k + 1) * (4 * 2 ^ t) ≤ (k + 1) * 4 := by
+    calc (k + 1) * (4 * 2 ^ t) ≤ n + 1 := h3
+      _ ≤ 4 * (k + 1) := by omega
+      _ = (k + 1) * 4 := by ring
+  have h5 : 4 * 2 ^ t ≤ 4 := Nat.le_of_mul_le_mul_left h4 (by omega)
+  have h6 : 2 ^ t ≤ 1 := by
+    have h5' : 2 ^ t * 4 ≤ 1 * 4 := by
+      rw [mul_comm (2 ^ t) 4, one_mul]
+      exact h5
+    exact Nat.le_of_mul_le_mul_right h5' (by norm_num)
+  have h7 : 2 ≤ 2 ^ t := by
+    calc 2 = 2 ^ 1 := by norm_num
+      _ ≤ 2 ^ t := Nat.pow_le_pow_right (by norm_num) ht
+  omega
+
+/-! ## §8 读数（数字，不是证明） -/
+
+-- `ρFam` 的 μ 读数：`n = 8` 上任意 `(P,H)` 都给 `k+1`
+#eval mu 8 (ρFam (⟨({0, 1, 2}, {0, 1}), by native_decide⟩ : Idx 8 2))
+-- 族基数与两个具体阈值：`n = 8, k = 2`、`n = 12, k = 3`
+#eval (Nat.choose (8+1) (2+1) * Nat.choose 8 2, Nat.choose (12+1) (3+1) * Nat.choose 12 3)
+
+/-- `n = 8, k = 2`：`w = n`（最理想的窄反驳）时 `B = (8·28·7)/3 = 522`，
+    `4·B·2 = 4176 > 2352 = |ι|` —— **`t = 1` 都不行**。 -/
+theorem t1_fails_n8 :
+    4 * ((8 * (Nat.choose 8 2 * Nat.choose (8 - 1) (2 - 1))) / (2 + 1)) * 2 ^ 1
+      > (8 + 1).choose (2 + 1) * Nat.choose 8 2 := by native_decide
+
+/-- `n = 12, k = 3`：`w = n` 时 `B = (12·220·55)/4 = 36300`，
+    `4·B·2 = 290400 > 157300 = |ι|` —— 同样 `t = 1` 不行。 -/
+theorem t1_fails_n12 :
+    4 * ((12 * (Nat.choose 12 3 * Nat.choose (12 - 1) (3 - 1))) / (3 + 1)) * 2 ^ 1
+      > (12 + 1).choose (3 + 1) * Nat.choose 12 3 := by native_decide
+
+/-- `W = k` 的死法（`n = 8, k = 2`）：`B ≥ C(8,2)² = 784`，`4·784·2 = 6272 > 2352`。 -/
+theorem t1_fails_Wk_n8 : 4 * (Nat.choose 8 2 * Nat.choose 8 2) * 2 ^ 1 > (8 + 1).choose (2 + 1) * Nat.choose 8 2 := by
+  native_decide
 
 
 end PvsNP.HakenBadCountGap
