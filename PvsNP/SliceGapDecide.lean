@@ -234,5 +234,79 @@ theorem fin1_accepts_nil (m d : ℕ) (M : TM (Fin 1) (Fin m)) :
   simp only [TM.acceptsInSpaceBound, hr]
   exact decide_eq_true (Subsingleton.elim _ _)
 
+/-! ## §4 两台内层机器（`OracleDecider`）与两个具体切片
+
+`q = 0` 时 `q.eval |x| = 0`，切片语义只剩「证书长度必须是 `0`」与「机器第 `0` 步
+（即 `oinit` 那一格）的状态」。于是内层机器取「一上来就停在接受/拒绝态」的两台，
+切片语言分别是全集 / 空集 —— 与 oracle `A` 无关。 -/
+
+/-- 单状态全接受 OTM（状态 `0 = start = accept = reject`，`p = 0`）。 -/
+def allAcceptOTM : OTM (Fin 1) (Fin 2) where
+  start := 0
+  accept := 0
+  reject := 0
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (0, 0, Dir.stay)
+  ask := 0
+  yes := 0
+  no := 0
+  wr := fun _ _ => none
+
+/-- 对应的 `OracleDecider`（时间多项式取 `0`）。 -/
+noncomputable def allAcceptOD : OracleDecider where
+  k := 1
+  m := 2
+  M := allAcceptOTM
+  p := 0
+
+/-- `start = reject ≠ accept` 的 OTM（`Fin 2`，`p = 0`）。 -/
+def allRejectOTM : OTM (Fin 2) (Fin 2) where
+  start := 0
+  accept := 1
+  reject := 0
+  blank := 0
+  inp := fun _ => 0
+  δ := fun _ _ => (0, 0, Dir.stay)
+  ask := 0
+  yes := 0
+  no := 0
+  wr := fun _ _ => none
+
+/-- 对应的 `OracleDecider`。 -/
+noncomputable def allRejectOD : OracleDecider where
+  k := 2
+  m := 2
+  M := allRejectOTM
+  p := 0
+
+/-- 内层机器是 `allAcceptOD` 时，`q = 0` 切片的判定谓词恒真（对**任意** oracle `A`）。 -/
+theorem slice_eval_true_allAccept (j : ℕ) (hj : enumDecider j = allAcceptOD)
+    (A : List Bool → Bool) (x : List Bool) :
+    QueryKind.eval A (.slice j (0 : ℕ[X])) x = true := by
+  cases x <;> simp only [QueryKind.eval] <;> rw [hj] <;>
+    simp [allAcceptOD, allAcceptOTM, OTM.orun, OTM.oinit, TM.init]
+
+/-- 内层机器是 `allRejectOD` 时，`q = 0` 切片的判定谓词恒假（对**任意** oracle `A`）。 -/
+theorem slice_eval_false_allReject (j : ℕ) (hj : enumDecider j = allRejectOD)
+    (A : List Bool → Bool) (x : List Bool) :
+    QueryKind.eval A (.slice j (0 : ℕ[X])) x = false := by
+  cases x <;> simp only [QueryKind.eval] <;> rw [hj] <;>
+    simp [allRejectOD, allRejectOTM, OTM.orun, OTM.oinit, TM.init]
+
+/-- 全接受内层机器 + `q = 0` ⇒ 切片语言是全集。 -/
+theorem oracleSliceLang_allAccept_eq_univ (j : ℕ) (hj : enumDecider j = allAcceptOD)
+    (A : List Bool → Bool) :
+    oracleSliceLang A j (0 : ℕ[X]) = Set.univ := by
+  ext x
+  simp [oracleSliceLang, slice_eval_true_allAccept j hj A x]
+
+/-- 全拒绝内层机器 + `q = 0` ⇒ 切片语言是空集。 -/
+theorem oracleSliceLang_allReject_eq_empty (j : ℕ) (hj : enumDecider j = allRejectOD)
+    (A : List Bool → Bool) :
+    oracleSliceLang A j (0 : ℕ[X]) = ∅ := by
+  ext x
+  simp [oracleSliceLang, slice_eval_false_allReject j hj A x]
+
 end SliceGapDecide
 end PvsNP
