@@ -183,7 +183,8 @@ theorem perClause {w W : ℕ} (hW1 : 1 ≤ W) (hWw : W ≤ w) (hw2 : w ≤ 2 * W
     2 * term w W * 20 ^ W ≤ 3 ^ w * 19 ^ W := by
   rcases Nat.lt_or_ge W 15 with hsmall | hbig
   · have hsmall' : W ≤ 14 := by omega
-    interval_cases W <;> interval_cases w <;> native_decide
+    -- 内核 `decide`：133 个闭合自然数不等式，`Nat.choose`/`Nat.pow` 结构递归可约简
+    interval_cases W <;> interval_cases w <;> unfold term <;> decide
   · have hch : w.choose W ≤ 2 ^ w := Nat.choose_le_two_pow w W
     have ht : w - W ≤ W + 1 := by omega
     have hTerm : term w W ≤ 2 ^ w * 2 ^ (w - W) := by
@@ -213,11 +214,11 @@ def fiberPred (S T : Finset (Fin (vOf n))) (g : Fin (vOf n) → RV) : Prop :=
 
 /-- `RV` 中非 `none` 的有 2 个。 -/
 theorem card_neq_none : Nat.card {v : RV // v ≠ none} = 2 := by
-  rw [Nat.card_eq_fintype_card]; native_decide
+  rw [Nat.card_eq_fintype_card]; decide
 
 /-- `RV` 一共 3 个。 -/
 theorem card_RV_eq : Nat.card RV = 3 := by
-  rw [Nat.card_eq_fintype_card]; native_decide
+  rw [Nat.card_eq_fintype_card]; decide
 
 /-- **三区分解**：`none` 集恰为 `T` 的赋值 ↔ 其余两区自由赋值。 -/
 noncomputable def fiberEquiv (S T : Finset (Fin (vOf n))) (hTS : T ⊆ S) :
