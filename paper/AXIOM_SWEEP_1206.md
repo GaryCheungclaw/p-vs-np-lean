@@ -1,140 +1,140 @@
-# AXIOM_SWEEP_1206 — 全库公理体检（verify_all 清单 141 个文件；当时计数，现为 152）
+# AXIOM_SWEEP_1206 — 全库公理体检（2026-12-07 00:50 复测；清理后口径）
 
-- 日期 2026-12-06 23:25–23:40（CST）；仓库 `projects/frontier/p-vs-np-lean`，扫描时 HEAD `344e1ba`（写报告时 `323805a`，见 §9）
-- 工具链 Lean 4.35.0 / Lake 5.0.0-src（`lake env lean`，不跑 `lake build` 全库）；工具 `tools/axiom_sweep.sh`（原样复用，未改）
-- 清单 `verify_all.sh` 的 `FILES=(...)`，**141 条**（当时计数：任务书写 139，扫描当天清单已增至 141；2026-12-06 23:35 复核已为 152，本报告结论仍按当时 141 条的扫描结果）
-- 产物 `out/axiom_sweep_20261206_232544/`：summary.tsv 每文件计数 / dirty.tsv 逐条不干净常量 / source_hints.tsv 源码旁证 / raw/ 8 批 probe
-- 判定口径
-  - `clean`：公理闭包为空，或 ⊆ `{propext, Classical.choice, Quot.sound}`
-  - `native`：出现 `native_decide` 生成的私有公理，形如 `PvsNP.X.foo._native.native_decide.ax_1_N`
-  - `sorry/custom`：出现 `sorryAx`，或源码中有自定义 `axiom` 声明
+- 首测 2026-12-06 23:25–23:40（CST）：清单 141 条，产物 `out/axiom_sweep_20261206_232544/`，HEAD `344e1ba`
+- **复测 2026-12-07 00:50（CST）**：清单 **157 条**（`verify_all.sh` 已补至 157 并提交，HEAD `d93d353`），产物 `out/axiom_sweep_20261207_005217/`
+- 复测按要求先 `lake build` 全部 157 个清单模块（9459 jobs，1m27s，EXIT=0），再跑 `tools/axiom_sweep.sh`（工具未改，BATCH=20，8 批）
+- 工具链 Lean 4.35.0 / Lake 5.0.0-src；判定口径与首测完全一致
 
-## 0. 三行结论
+## 0. 三行结论（新 → 旧）
 
-1. **126 / 141 个文件完全干净**（3155 条常量，只依赖 Lean 标准三件套）。
-2. **15 个文件 / 87 条常量依赖 native 私有公理**（共 168 条不同的 `ax_*`），全部来自 `native_decide` 有限穷举，无一条是 `Lean.ofReduceBool` 或 `trustCompiler`。
-3. **0 个文件 / 0 条常量**出现 `sorryAx` 或自定义 `axiom`；问题清单长度 **0**。
+1. **148 / 157 个文件完全干净**（4096 条常量，只依赖 `propext / Classical.choice / Quot.sound`）——首测 126 / 141。
+2. **9 个文件 / 62 条常量依赖 native 私有公理**（不同 `ax_*` 共 **27** 条）——首测 15 文件 / 87 常量 / 168 条；**全部只剩 `Width3Capacity7*` 家族及其继承者**。
+3. **0 个文件 / 0 条常量**出现 `sorryAx` 或自定义 `axiom`（源码旁证也全 `no`）；问题清单长度 **0**，与首测相同。
 
-## 1. 汇总数字
+## 1. 汇总数字（新旧对照）
 
-| 项 | 数值 |
-|---|---:|
-| 清单文件 | 141 |
-| 扫描模块 / 常量（ilean 声明） | 141 / 3477 |
-| `#print axioms` 打印行 | 3498 |
-| 解析成功的常量记录 | 3491（3477 去重后归属文件 + 14 条同名跨文件重复） |
-| ① 完全干净文件 | **126** |
-| ② 依赖 native 公理 | **15 文件 / 87 常量 / 168 条不同私有公理** |
-| ③ sorry 或自定义 axiom | **0 文件 / 0 常量** |
-| native 常量占比 | 87 / 3477 = 2.50% |
+| 项 | 首测 12-06 23:30（141 条） | 复测 12-07 00:50（157 条） |
+|---|---:|---:|
+| 清单文件 | 141 | **157** |
+| 扫描模块 / 常量 | 141 / 3477 | **157 / 4158** |
+| `#print axioms` 打印行 | 3498 | **4158** |
+| 解析成功的常量记录 | 3491 | **4158** |
+| ① 完全干净文件 | 126 | **148**（+22） |
+| ① 干净常量 | 3390 | **4096** |
+| ② native 文件 / 常量 | 15 / 87 | **9 / 62**（−6 文件 / −25 常量） |
+| ② 不同 native `ax_*` | 168 | **27**（−141） |
+| ③ sorry / 自定义 axiom | 0 / 0 | **0 / 0** |
+| native 常量占比 | 2.50% | **1.49%** |
 
-## 2. 方法
+## 2. 方法（与首测相同，仅清单换成 157 条）
 
-1. 从 `verify_all.sh` 抽 `FILES=(...)`（唯一真源，141 条）。
-2. 从 `PvsNP/<M>.ilean` 取该文件**全部声明名**（不是 grep 猜的），含 Unicode 与 `private` 名。
-3. 每 20 模块拼一批 probe：全部 `import` + 逐声明 `#print axioms`，共 8 批 / 3498 条打印。
-4. 解析 `'X' depends on axioms: [...]` / `... does not depend on any axioms` 并按口径分类。
-5. 源码旁证：去注释后 grep `sorry` / `native_decide` / 行首 `axiom`，交叉验证（§7）。
+1. 从 `verify_all.sh` 的 `FILES=(...)` 取唯一真源（157 条，含新增 16 个文件）；声明名直接读 `.lake/build/lib/lean/PvsNP/<M>.ilean`，不 grep 猜。
+2. 每 20 模块一批：全部 `import` + 逐声明 `#print axioms`，8 批共 4158 条打印，并全部解析归属到文件。
+3. 判定：`clean` = 闭包 ⊆ 三件套；`native` = 出现 `native_decide` 私有公理；`sorry/custom` = `sorryAx` 或源码自定义 `axiom`。
+4. 源码旁证：去注释后 grep `sorry` / `native_decide` / 行首 `axiom`（§7）。
 
-## 3. ① 完全干净（126 个文件）
-
-公理闭包只含 `propext / Classical.choice / Quot.sound`（或为空）。文件名按 `verify_all.sh` 顺序，五列排布：
+## 3. ① 完全干净（148 个文件）
+公理闭包只含 `propext / Classical.choice / Quot.sound`（或为空）。按 `verify_all.sh` 顺序：
 
 ```
-ParityDnf                  Target                     CnfParity                  DnfSharp3                  Duality
-DecisionTree               DegreeVsSize               Gf3Parity                  AndDegree                  CoverTradeoff
-Parity3Construct           Depth3Normalize            Cnf3Parity                 MajorityParity             MajorityParityExample
-NaturalProofsMechanism     AdvantageBarrier           AdvantageBarrierCircuit    AdvantageBarrierEscapes    PRFStrength
-PRFSparse                  Boundary                   Depth3LowerCNF             Depth3AllGates             NatWidth2Bridge
-CoverageWitness            NatWidth2Structural        SubcubeHalf                Width3Capacity             Width3Capacity5Upper
-Width3Capacity5Moments     Width3Capacity5Eq          ModThreeDegreeComp         CircDegreeDepth            Width3Capacity6
-Width3Capacity6Witness     Width3Capacity7            Width3Capacity7Witness     Width3Capacity7Face        EvenCovered
-PigeonholeN                SymmetricBound             SymmetricBoundCapacity     RestrictionBase            SwitchingStatement
-TreeToDnfCnf               BarrierEscape              ACC0NoParity               ACC0ModBinary              ACC0ModBinaryCircuit
-ACC0BinaryXor              ACC0UnboundedGuard         THRDegreeFail              FssAssembly                CircuitDnfBridge
-ParityDnfLower             ParityDnfTight             ParityCircuitGap           ParityCnfLower             PHPLower
-ResolutionWidth            ResolutionRestriction      PHPRestriction             RestrictRefutation         WStepElim
-SizeWidthConditional       HakenSurvival              HakenMeasure               PHPRestrictEmbed           HakenIterate
-PHPRestrictBridge          HakenStep                  HakenEncode                RestrictDiff               HakenVacuity
-HakenTrans                 HakenWidthWFix             HakenNoDropCount           HakenEncodeProof           HakenSpaceFix
-HakenWideSetCount          HakenOldWrapperFalse       HakenWidthInjective        HakenAssembly              HakenSpaceV3
-HakenOneShotCount          HakenSpaceV4               HakenOneShotJoint          HakenStandardize           HakenBipolar
-HakenBipolarWidth          HakenWidthUpgrade          HakenNoGo                  HakenBiasedWeight          HakenBiasedWeightGen
-HakenBiasedSanity          HakenStructRestrict        HakenStructWidth           HakenStructCount           HakenGoodRestrict
-HakenGoodCount             HakenTwoXBarrier           HakenBadBoundCore          HakenResidualInv           HakenInductionNew
-ResolutionSizeWidth        ResolutionRestrictionLemma HakenSurvivalImpact        HakenStructureProof        HakenBWAssembly
-HakenTailClean             HakenMonotone              HakenUnitStepFam           SliceGapDecide             HakenLayerBridge
-HakenWidthTransfer         Width3Capacity8Face        Width3Capacity8Witness     Width3Capacity9Face        Width3Capacity9Witness
-Width3Capacity10Face       Width3Capacity10Witness    Width3Capacity11Face       Width3Capacity11Witness    Parity6Search
-ApproxTable
+ParityDnf Target CnfParity DnfSharp3 Duality DecisionTree DegreeVsSize Gf3Parity AndDegree CoverTradeoff
+Parity3Construct Depth3Normalize Cnf3Parity TermCapacity Depth3LowerGeneral MajorityParity MajorityParityExample
+NaturalProofsMechanism AdvantageBarrier AdvantageBarrierCircuit AdvantageBarrierEscapes PRFStrength PRFSparse Boundary
+Depth3LowerCNF Depth3AllGates NatWidth2Bridge CoverageWitness NatWidth2Structural SubcubeHalf Width3Capacity
+Width3Capacity5Upper Width3Capacity5Moments Width3Capacity5Eq ModThreeDegreeComp CircDegreeDepth Width3Capacity6
+Width3Capacity6Witness Width3Capacity7 Width3Capacity7Witness Width3Capacity7Face EvenCovered PigeonholeN
+SymmetricBound SymmetricBoundCapacity Dnf RestrictionBase SwitchingStatement TreeToDnfCnf BarrierEscape
+BruteForceNonConstructive ModTwoDegreeLowerBound ACC0NoParity ACC0ModBinary ACC0ModBinaryCircuit ACC0BinaryXor
+ACC0UnboundedGuard THRDegreeFail FssAssembly CircuitDnfBridge ShortClause ParityDnfLower ParityDnfTight
+ParityCircuitGap ParityCnfLower PHP PHPLower ResolutionWidth ResolutionRestriction PHPRestriction RestrictRefutation
+WStepElim SizeWidthConditional HakenSurvival HakenMeasure PHPRestrictEmbed HakenIterate PHPRestrictBridge HakenStep
+HakenEncode RestrictDiff HakenVacuity HakenTrans HakenWidthWFix HakenNoDropCount HakenEncodeProof HakenSpaceFix
+HakenWideSetCount HakenOldWrapperFalse HakenWidthInjective HakenAssembly HakenSpaceV3 HakenOneShotCount HakenSpaceV4
+HakenOneShotJoint HakenTailBound HakenStandardize HakenBipolar HakenBipolarWidth HakenBipolarCount HakenWidthUpgrade
+HakenNoGo HakenBiasedWeight HakenBiasedWeightGen HakenBiasedSanity HakenStructRestrict HakenStructWidth
+HakenStructCount HakenGoodRestrict HakenGoodCount HakenTwoXBarrier HakenBadBoundCore HakenResidualInv
+HakenInductionNew ResolutionSizeWidth ResolutionRestrictionLemma HakenSurvivalProof HakenSurvivalImpact
+HakenStructureProof HakenWideTail HakenBWAssembly HakenBadCountGap HakenTailClean HakenMonotone HakenUnitStepFam
+SliceGapDecide SliceGapSuffices NaturalBarrierToy NaturalBarrierFamilies SliceQMachine OracleSimSpace FinalStateDock
+DockSingleQuery QueryCacheSemantics NaturalBarrierUniverse Pc16ClosedForm HakenLayerBridge HakenWidthTransfer
+Width3Capacity8Face Width3Capacity8Witness Width3Capacity9Face Width3Capacity9Witness Width3Capacity10Face
+Width3Capacity10Witness Width3Capacity11Face Width3Capacity11Witness Parity6Search ApproxTable
 ```
 
-## 4. ② 依赖 native 公理（15 文件 / 87 常量 / 168 条不同 `ax_*`）
+## 4. ② 依赖 native 公理（9 文件 / 62 常量 / 27 条不同 `ax_*`）
 
-「常量」= 该文件中公理闭包含 native 私有公理的声明数；「不同 ax」= 去重后的私有公理条数（含继承）。
+| 文件 | native 常量 / 总常量 | 涉及声明（简名） |
+|---|---:|---|
+| Width3Capacity7Assembly | 22 / 46 | arith_{adj,adj5,bound,opp,same,tight}, assembly_25_le_310, blk_{card_le,lo_inj}, bound_{cross16,same16}, cross_{adj4,adj5,diag}, image_lo_sub, lo_{inj,mem}, pc16_zero, range25_{bound,count}, same_blk, step_pt |
+| Width3Capacity7Exact | 16 / 38 | arith_dichotomy, assembly_25_le_306, boundF_le_306, cls_{allowed,bound}, cross_ref{4,5}, d6_eq, exact_max_306, same_ref, size_mem, tU_spec, u4_{DE,ED,EE}, witness306 |
+| Width3Capacity7Extremal | 6 / 17 | arith_{adj,opp,same}, bound_{cross16,same16}, step_pt |
+| Width3Capacity7No307 | 6 / 6 | no_307, no_308, no_309, no_value_above_306, not_310, card_le_306 |
+| Width3Capacity7Cor158 | 5 / 16 | exact_153, exact_max_153, lt_158, neq_158, unordered_le_153 |
+| Width3Capacity7Tables | 3 / 44 | f4_fact, u4_fact, u4_vec |
+| Width3Capacity7Coverage | 2 / 2 | partition_complete, refine_branch_of_not_coarse |
+| Width3Capacity7Summary | 1 / 1 | width3_25_exact |
+| Width3Capacity7Witness310 | 1 / 5 | T306_count |
 
-| 文件 | native 常量 / 总常量 | 不同 ax | 涉及定理（简名） |
-|---|---:|---:|---|
-| HakenTailBound | 8 / 22 | 135 | card_RV_eq, card_fiber, card_funBad_le_tail, card_neq_none, card_wideSet_le_tail, card_wideSet_tail, exists_all_narrow_tail, perClause |
-| HakenBipolarCount | 5 / 31 | 135 | card_badClause_le, card_good_ge, exists_good_narrow, threshold_empty_at_W_eq_k, threshold_forces_W_gt_k |
-| Width3Capacity7Assembly | 23 / 46 | 14 | assembly_25_le_310, arith_{adj,adj5,bound,opp,same,tight}, blk_{card_le,lo_inj}, bound_{cross16,same16}, cross_{adj4,adj5,diag}, image_lo_sub, lo_{inj,mem}, pc16_zero, range25_{bound,count}, same_blk, step_pt, vS_le_five |
-| Width3Capacity7Exact | 16 / 38 | 21 | exact_max_306, assembly_25_le_306, boundF_le_306, cls_{allowed,bound}, cross_ref{4,5}, d6_eq, same_ref, size_mem, tU_spec, u4_{DE,ED,EE}, witness306, arith_dichotomy |
-| Width3Capacity7Extremal | 7 / 17 | 7 | arith_{adj,opp,same}, bound_{cross16,same16}, step_pt, vS_le_five |
-| Width3Capacity7No307 | 6 / 6 | 21 | no_307, no_308, no_309, not_310, card_le_306, no_value_above_306 |
-| Width3Capacity7Cor158 | 5 / 16 | 21 | exact_153, exact_max_153, lt_158, neq_158, unordered_le_153 |
-| Width3Capacity7Tables | 4 / 18 | 3 | dg_le_four, f4_fact, u4_fact, u4_vec |
-| HakenBadCountGap | 3 / 57 | 3 | t1_fails_n8, t1_fails_n12, t1_fails_Wk_n8 |
-| TermCapacity | 2 / 20 | 1 | maxCapacity4, capacity_le_four |
-| HakenSurvivalProof | 2 / 17 | 1 | cex_count, hakenSurvivalEstimate_false |
-| HakenWideTail | 2 / 21 | 133 | hB_from_fiber_tail, hB_tail |
-| Depth3LowerGeneral | 1 / 10 | 1 | n4_instance（继承 TermCapacity） |
-| Width3Capacity7Summary | 1 / 1 | 21 | width3_25_exact（单点入口） |
-| Width3Capacity7Coverage | 2 / 2 | 2 | partition_complete, refine_branch_of_not_coarse |
-
-要点：8 个文件源码里直接写了 `native_decide`（§7），其余 7 个是传递继承（Depth3LowerGeneral ← TermCapacity；HakenBipolarCount ← HakenTailBound；HakenSurvivalProof ← ResolutionWidth；HakenWideTail ← HakenTailBound；Cor158/Summary/No307 ← Assembly/Exact/Witness310）。全部 native 公理都是 `native_decide` 生成的**私有常量**（`*._native.native_decide.ax_1_N`），不是 `Lean.ofReduceBool`、也不是 `Lean.trustCompiler`（全库 grep 0 命中）。语义上是「有限小表机器穷举」的背书（U4/F4 16 点表、25 点分类、n=8/12 反例表）；若要「纯内核可查」，这 15 个文件是唯一缺口。
+要点：5 个文件源码里直接写 `native_decide`（Tables / Extremal / Assembly / Witness310 / Exact）；其余 4 个是传递继承（Cor158 / Summary / No307 / Coverage ← Assembly / Exact / Witness310）。27 条 `ax_*` 全部是 `native_decide` 生成的私有常量，无一为 `Lean.ofReduceBool` 或 `trustCompiler`（全库 grep 0 命中）。
 
 ## 5. ③ 含 `sorryAx` 或自定义 `axiom`（0）
 
-- `dirty.tsv` 中 `class=sorry` 行数：**0**；`class=custom` 行数：**0**。
-- 源码旁证（去注释后 grep `sorry`）：141 个文件全部 `no`（`source_hints.tsv` 第 2 列无一个 `yes`）。
-- 源码旁证（行首 `axiom` 声明）：141 个文件全部 `no`。结论：**问题清单长度 = 0**，无需修复项。
+- `dirty.tsv`：`class=sorry` **0** 行、`class=custom` **0** 行，62 行脏记录全部 `native`；157 个文件去注释后 grep `sorry` 与行首 `axiom` 也全 `no`。
 
-## 6. 未解析的 7 条 `private` 声明（不影响结论，但记账）
+## 6. 清理账（首测 → 复测：7 个文件退出 native 类，净减 25 条常量）
 
-`#print axioms` 在模块外无法引用 `_private.*` 名（Lean 私有名不导出），以下 7 条只能靠源码旁证：
+| 文件 | 首测 native | 复测 | 说明 |
+|---|---:|---:|---|
+| HakenTailBound | 8 / 22 | **0 / 22** | 135 条 ax 链整条消失 |
+| HakenBipolarCount | 5 / 31 | **0 / 31** | 继承 HakenTailBound，随上游干净 |
+| HakenBadCountGap | 3 / 57 | **0 / 57** | 3 条反例表改用内核证明 |
+| TermCapacity | 2 / 20 | **0 / 29** | 文件增到 29 常量，全部干净 |
+| HakenSurvivalProof | 2 / 17 | **0 / 17** | 两处 native 改成内核证明 |
+| HakenWideTail | 2 / 21 | **0 / 21** | 133 条 ax 链消失 |
+| Depth3LowerGeneral | 1 / 10 | **0 / 10** | 继承 TermCapacity，随上游干净 |
+| Width3Capacity7Tables | 4 / 18 | 3 / 44 | 文件扩到 44 常量，native 由 4 降到 3 |
+| Width3Capacity7Extremal | 7 / 17 | 6 / 17 | −1 |
+| Width3Capacity7Assembly | 23 / 46 | 22 / 46 | −1 |
+| Width3Capacity7Witness310 | （不在首测清单） | +1 / 5 | 新增文件，带入 1 条 |
+
+算术对账：87 − 23（7 个退出文件）− 3（Width3 家族内部减少）+ 1（新文件）= **62**；文件数 15 − 7 + 1 = **9**；不同 `ax_*` 168 → **27**。另：首测后清单新增 16 个文件（如 `DockSingleQuery`、`QueryCacheSemantics`、`NaturalBarrier*`、`SliceGapSuffices` 等），其中 15 个直接干净，仅 `Width3Capacity7Witness310` 带 native。
+
+## 7. 源码级旁证（`native_decide` 只剩 5 个文件）
+
+`Width3Capacity7Tables`、`Width3Capacity7Extremal`、`Width3Capacity7Assembly`、`Width3Capacity7Witness310`、`Width3Capacity7Exact`；其余 152 个源码无 `sorry`、无 `native_decide`、无行首 `axiom`（首测为 8 个含 `native_decide` 的文件，已少 4 个、新增 1 个）。
+
+## 8. 未解析的 7 条 `private` 声明（与首测相同，不影响结论）
+
+模块外无法引用 `_private.*` 名，原始日志 7 条 `unknown constant`（4 个模块）只能靠源码旁证：
 
 - `DecisionTree`：any_map_cons / lits_append / lits_eq_size / lits_map_cons
 - `PigeonholeN`：pair_inj；`THRDegreeFail`：Expr.pow_succ_mul
 - `Width3Capacity5Moments`：一条宏规则辅助（termFl 展开）
 
-这 4 个文件源码 `sorry`/`axiom` 旁证均为 `no`，同文件其余声明全 clean；被公开定理用到的私有引理会传递进公开定理闭包（已检查）。
+这 4 个文件源码 `sorry`/`axiom` 旁证均为 `no`，同文件其余声明全 clean；4158 条成功解析记录全部能归属到清单文件。
 
-## 7. 源码级旁证（`native_decide` 出现的 8 个文件）
-
-8 个文件：`TermCapacity`、`HakenTailBound`、`HakenSurvivalProof`、`HakenBadCountGap`、`Width3Capacity7Tables`、`Width3Capacity7Extremal`、`Width3Capacity7Assembly`、`Width3Capacity7Exact`；其余 133 个源码中无 `sorry`、无 `native_decide`、无行首 `axiom`。
-
-## 8. 复跑命令
+## 9. 复跑与抽查（本轮实测）
 
 ```bash
 cd projects/frontier/p-vs-np-lean
-# 全量重跑（默认 BATCH=20、单批 900s；本次实测 8 批全部 < 60s）
-bash tools/axiom_sweep.sh
-# 结果看三行汇总 + 三个清单
-cat out/axiom_sweep_*/summary.tsv | awk -F'\t' 'NR>1 && ($4>0||$5>0||$6>0){print}'
-cat out/axiom_sweep_*/dirty.tsv
+# 0) 先把清单模块全部 build（lake env lean 不更新 olean）；1) 再跑体检
+lake build $(sed -n '/^FILES=(/,/^)/p' verify_all.sh | grep '^  [A-Za-z]' | sed 's/^  /PvsNP./')
+bash tools/axiom_sweep.sh && cat out/axiom_sweep_*/dirty.tsv
 ```
 
-单点抽查（本轮实测过，可当回归样例）：
+单点抽查（本轮三条都跑过）：
 
 ```bash
-printf 'import PvsNP.Width3Capacity7No307\n#print axioms PvsNP.Width3Capacity7No307.no_307\n' >/tmp/s1.lean
-lake env lean /tmp/s1.lean | head -5   # 期望含 ...Asm.arith_adj._native...
-printf 'import PvsNP.ParityDnf\n#print axioms PvsNP.ParityDnf.psum_flip\n' >/tmp/s2.lean
-lake env lean /tmp/s2.lean             # 期望 [propext, Classical.choice, Quot.sound]
+printf 'import PvsNP.HakenTailBound\n#print axioms PvsNP.HakenTailBound.card_RV_eq\n' >/tmp/a1.lean
+lake env lean /tmp/a1.lean      # 实测 [propext, Classical.choice, Quot.sound]（首测该定理带 135 条 ax）
+printf 'import PvsNP.Width3Capacity7No307\n#print axioms PvsNP.Width3Capacity7No307.no_307\n' >/tmp/a2.lean
+lake env lean /tmp/a2.lean      # 实测含 ...Width3Capacity7Asm.arith_adj._native.native_decide.ax_1_1
+printf 'import PvsNP.SliceGapSuffices\n#print axioms PvsNP.SliceGapSuffices.not_isConstPoly_X\n' >/tmp/a3.lean
+lake env lean /tmp/a3.lean      # 实测 [propext, Classical.choice, Quot.sound]
 ```
 
-## 9. 注意事项
+## 10. 注意事项
 
-- 扫描对象是**当时**的 141 条清单与 olean（HEAD `344e1ba`）；子线随后继续提交（写报告时 HEAD `323805a`，新增 `SliceGapSuffices` 等未入清单文件）。下次体检请重跑 §8。
-- `out/` 未纳入 git，产物一条命令可重建；本报告只提交自身，未动任何 `.lean`、未改 `verify_all.sh`。
-- 「干净」只指公理闭包干净，**不**说明定理非平凡、不说明前提非空真（那属各自 AUDIT_* 的范围）。
+- 复测扫描 **157 条清单 + 复测时 olean**（HEAD `d93d353`）。工作树中 `PvsNP/DockSingleQuery.lean` 有未提交改动，本次按工作树内容扫描并 build，判定干净（31 常量）；其改动不属于本报告提交范围。
+- `out/` 未入 git，产物可一条命令重建；本报告只提交自身，未动任何 `.lean`、未改 `verify_all.sh`。「干净」只指公理闭包干净，**不**说明定理非平凡、不说明前提非空真（见各自 AUDIT_*）。
+- 首测的 141 条结论仍保留在 §1 右列对照；旧产物目录 `out/axiom_sweep_20261206_232544/` 未删除。
