@@ -17,7 +17,7 @@
 
 1. **PARITY 的 DNF 与 CNF 界都紧**（无条件）
    - `parity_dnf_exact : (parityDNF n).length = 2^(n-1)`，`PvsNP/ParityDnfTight.lean`
-   - `parity_cnf_tight`，`PvsNP/ParityCnfLower.lean`，子句数最小值 `2^(n-1)`
+   - `parity_cnf_sharp`（同文件另给 `parityCNF_tight`），`PvsNP/ParityCnfLower.lean`，子句数最小值 `2^(n-1)`
    - 公理依赖：`propext, Classical.choice, Quot.sound`；无前提。
 
 2. **有界扇入 AC⁰ 算不出 PARITY**（无条件）
