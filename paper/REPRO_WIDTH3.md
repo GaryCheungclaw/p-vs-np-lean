@@ -3,7 +3,7 @@
 目标：干净 Mac（arm64，≥16 GB 内存，≥25 GB 空闲磁盘）从 `git clone` 开始，独立得到与本机一致的结论：
 `T ⊆ {0..63}`、`#T = 25` 时，Hamming 距离 1 或 2 的**有序**点数 ≤ **306**（可达）、**无序**点数 ≤ **153** 且 **< 158**。
 
-基线：commit `344e1ba2c62f85a029fa3642d9600f344a382e6b`（2026-12-06 23:25）；下文数字均在此 commit 重数/重跑过，与文件不符处已在 §3、§7 注明。
+基线：commit `344e1ba2c62f85a029fa3642d9600f344a382e6b`（2026-12-06 23:25）；下文数字均在此 commit 重数/重跑过，与文件不符处已在 §3、§8 注明。
 
 ## 1. 环境（实测）
 
@@ -67,7 +67,42 @@ bash verify_all.sh
 
 单条上限 `LIMIT=600`，`Width3Capacity7Tables` 为 `LIMIT_Tables=900`。
 
-## 4. 定理引用点（文件:行区间）
+## 4. 在 GitHub 上复现（本机跑不动的那部分）
+
+**为什么**：`PvsNP/ReadsWithinTheorem.lean` 单文件峰值 **9.9 GB**。8-face 系列每条 3.8–5.5 GB。本机只有 16 GB，跑起来直接打到交换，还会把网关挤崩。2026-12-06 出过真实事故，网关重启，几条跑了八小时的子线一起被掐死。GitHub runner 一次性给 16 GB 内存，跑炸了不伤本机，是这几条重路的唯一现实跑法。
+
+全库现状（2026-12-06 口径）：清单 **152 条**，定理 **2807 条**（theorem 2300 + lemma 507，`scripts/count_theorems.py` 数的）。
+
+**手动派一条**（逐字可复制）：
+
+```bash
+gh workflow run 441895673 -R GaryCheungclaw/p-vs-np-lean -f target="PvsNP.ReadsWithinTheorem"
+```
+
+`441895673` 是 workflow `lean-build` 的 ID（`.github/workflows/lean.yml`）。`target` 填模块名，一次跑一个。
+
+看结果：
+
+```bash
+gh run list -R GaryCheungclaw/p-vs-np-lean --limit 5
+```
+
+**两个坑**：
+
+1. 不带 `-R` 会打到 `origin`，也就是别人 fork 的 `neardws/p-vs-np-lean`，结果是 404。`-R` 必须写全 `GaryCheungclaw/p-vs-np-lean`。
+2. CI 缓存命中时日志打 `Replayed`，不是重新编译。想真验证，得先改文件内容再推。`touch` 改时间戳不算，缓存键看的是内容哈希。
+
+**自动化**：`tools/ci_pump.sh` 每 20 分钟跑一次，读 `ci/CI_QUEUE.txt`。GitHub 上有 run 在跑就不派，闲了按指针取下一个 target 派出去，跑完一轮指针回到开头。这是「GitHub 也要自动一直跑，像子对话一样」的落实（2026-12-06 23:55 定）。
+
+**已验证的事实**：
+
+| run | 目标 | 结果 |
+|---|---|---|
+| `47668466427` | `PvsNP.ReadsWithinTheorem` | success |
+| `47667621381` | push 触发的全库 build | success，12–13 分钟 |
+| `47668267810` | push 触发的全库 build | success，12–13 分钟 |
+
+## 5. 定理引用点（文件:行区间）
 
 | 结论 | 文件 | 行 |
 |---|---|---|
@@ -88,7 +123,7 @@ bash verify_all.sh
 表定义：`f4tab` / `U4tab` 在 `PvsNP/Width3Capacity7Tables.lean:66 / 88`；
 按类表 `wtab/dtab/rtab` 在 `PvsNP/Width3Capacity7Exact.lean:85 / 87 / 89`。
 
-## 5. 预期数字（全部本机复核）
+## 6. 预期数字（全部本机复核）
 
 | 量 | 值 | 怎么核 |
 |---|---|---|
@@ -102,7 +137,7 @@ bash verify_all.sh
 
 > 注意区分：**310 是分块算术式的最大值，不是可达点数**；真实最大值是 306。
 
-## 6. 信任基（别写成「无公理」）
+## 7. 信任基（别写成「无公理」）
 
 ```bash
 cat > /tmp/w3ax.lean <<'EOF'
@@ -121,7 +156,7 @@ lake env lean /tmp/w3ax.lean
 - `sorry`：`PvsNP/*.lean` 源码中没有真正的 `sorry`/`admit`（grep 命中全是文件头注释）。
 - `PvsNP/Main.lean` 现在**没有** `P_ne_NP`：占位已于 `89a90ec` 删除（无 importer）。仓库**不声称**证明 P ≠ NP。
 
-## 7. 常见坑（都是实际踩过的）
+## 8. 常见坑（都是实际踩过的）
 
 1. **`lake env lean` 报「绿」可能是旧 `.olean` 在顶班**：它只 elaboration 当前文件，依赖用磁盘旧 olean。
    改了上游要 `lake build PvsNP.<模块>`，或删 `.lake/build/lib/lean/PvsNP/<模块>.olean*` 再跑。
@@ -131,17 +166,17 @@ lake env lean /tmp/w3ax.lean
    `Width3Capacity7Extremal.lean:65`、`Width3Capacity7Assembly.lean:93`。照抄旧版 Mathlib
    写法会报 application type mismatch。
 4. **不要跑裸 `lake build`**：全库会拉进 `ReadsWithinTheorem`（9.9 GB）。
-5. **`verify_all.sh` 头注释的 133 已过期**，实际 141；引用「全绿」时以自己的运行输出为准。
+5. **`verify_all.sh` 头注释的历史数字已过期**，实际 152；引用「全绿」时以自己的运行输出为准。
 6. **不要 `cp -r .lake`**：本机 14 GB，其中 `.lake/build/ir` 独占 4.4 GB；多份拷贝会塞满盘。
 
-## 8. 一分钟自检清单
+## 9. 一分钟自检清单
 
 ```bash
 git log -1 --format=%h                      # □ 344e1ba
 lake build PvsNP.Width3Capacity7Summary     # □ exit 0
 bash verify_core_width3.sh                  # □ 7 passed, 0 failed
 grep -c '^  Width3Capacity7' verify_core_width3.sh   # □ 7
-bash -c 'eval "$(sed -n "/^FILES=(/,/^)/p" verify_all.sh)"; echo ${#FILES[@]}'  # □ 141
+bash -c 'eval "$(sed -n "/^FILES=(/,/^)/p" verify_all.sh)"; echo ${#FILES[@]}'  # □ 152
 lake env lean /tmp/w3ax.lean | wc -l         # □ 输出含 21 条 ax_* + 3 条内核
 ```
 
