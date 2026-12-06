@@ -279,11 +279,19 @@ P vs NP 问的是判定问题的代价。证明复杂度把同一个问题换成
 
 五个前提里，`hnotbad` 是最容易被漏掉的。它不是数值界，而是「不存在一条坏限制」的存在性否定。文件里通常写成 `¬ BadBound n ρ₀ W π ρ` 或类似形状。它的作用是让 union bound 的补集非空。没有它，计数只能给出「坏限制不多」，不能给出「存在好限制」。
 
+**但这五条前提合起来是不可满足的**，见 3.8.4。上表应读作「在互相矛盾的前提下，结论为空真」，而不是「只要前提成立就有下界」。
+
 **hB 为什么不能自动成立。** `hB` 要求每条子句的宽存留集大小不超过 B。反驳可以故意加入一条很宽的子句（`padStep`），使某个宽存留集超过 B。所以 `hB` 不是证明的固有性质，而是对证明形状的限制。`exists_refutation_hB_fails` 机检了这一点。任何声称「所有反驳都满足 hB」的定理都是错的，`php_wrapper_hwidth_false` 也机检了旧包装的同类错误。
 
 **3.8.3 目标本身没有证。** `HakenMeasure.lean` 定义 `HakenMain : Prop := ∀ n π, IsRefutation π (php n) → 2^(n/20) ≤ proofSize π`。这是 `def`，不是 `theorem`。`hakenMain_iff_php` 只是 `Iff.rfl`，没有给出证明。真缺口是未证，不是「假装证了」。
 
-**3.8.4 空真检查。** `HakenVacuity.lean` 三条机检：`no_family_n2_false`、`family_n2_with_hcard`、`phpOneProof_not_refutes_php2`。它们证明 n = 2 路线没有把主定理弄成空真。这三条无未证假设，不用 `native_decide`。
+**3.8.4 空真检查（2026-12-06 追加，结论反转）。** `HakenVacuity.lean` 早先三条只覆盖 n = 2 路线。`PvsNP/HakenConditionalSize.lean` 直接检查 3.8.2 的 `hnotbad`：`conditional_hypotheses_inconsistent` 与 `no_nonvacuous_witness` 机检证明，只要 `hvars` 与 `n ≥ 2`，全赋值限制 `fullIdx` 必是「非坏限制」（μ 从 n+1 掉到 0，每条子句宽 0 < n-1），于是 `BadBound` 恒真、`hnotbad` 恒假。
+
+因此 `php_size_lower_noDrop_final`、`php_size_lower_conditional` 及其同族定理是**空真**，不是「条件式但前提可满足」。它们不能当作 PHP 的 size 下界使用，论文引用时必须写「空真」，不能写「条件式」。
+
+根因不是常数，是定义：`BadBound` 的「好」只要求 μ 严格降，没有要求「只降 1 且残余仍含 `php k` 结构」。全赋值一步把 μ 打到 0，正好绕过 Haken 归纳。修复要重定义「好限制」并同步重做坏集计数，那等于重写整条链。
+
+结构版 `struct_size_lower_conditional` 不空真（`n = 8, k = 1` 有具体见证，宽度 2 紧贴 k = 1），但它把宽度-规模权衡当显式前提；而 `residual_axiomWidth_eq` 机检结构残余公理宽度恰为 k，纯结构下界能给的指数 `proofWidthW σ − k` 可以是 0。
 
 ### 3.9 已机检结论总表
 
