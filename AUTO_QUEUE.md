@@ -56,7 +56,7 @@
 | C18 清单一致性审计 | **done（绿）** | W3-LIST-AUDIT | 23:32 交卷：Witness310 漏列已补；ARTIFACT §7 两个不存在的排除项作废 |
 | C19 文档条数统一 | **done（绿）** | W3-DOCNUM | 23:39 交卷：权威数 143，修 3 处段注释（32→63 等）；commit `c943116` |
 | C21 依赖图审计 | **done（绿）** | 主控自做 | `paper/DEPGRAPH_1206.md`：53 条须直跑 / 20 个外依赖 / 3 孤岛；commit `49894a4` |
-| C23 外依赖补入清单 | **done（绿）** | 主控自做 | Dnf/ModTwoDegreeLowerBound/ShortClause/PHP 补入，**143→147**；commit `51223dd` |
+| C23 外依赖补入清单 | **done（绿）** | 主控自做 | Dnf/ModTwoDegreeLowerBound/ShortClause/PHP 补入，**143→147**（其后另一条会话又补 4 个，现 **151**）；commit `51223dd` |
 
 ## 🌙 夜间全自动队列（2026-12-06 23:59 Gary：「全自动啊，不要停」）
 
@@ -64,7 +64,7 @@
 
 | 卡 | 状态 | label | 内容 |
 |---|---|---|---|
-| C24 定理索引 | **doing** | W3-THEOREM-INDEX | 数清 147 个清单模块的 theorem/lemma/def，找孤儿定理 |
+| C24 定理索引 | **done（绿）** | W3-THEOREM-INDEX | 交卷：清单 **151** 模块 / **2800** 条定理（2288 theorem + 512 lemma）/ 1007 def；孤儿 481 条（17.2%）；`paper/THEOREM_INDEX_1206.md` |
 | C25 孤岛三件判定 | **ready** | W3-ISLANDS | `Width3Capacity8Witness` / `ApproxTable` / `BarrierEscape`：读头注释+全仓 grep 引用，判定「真遗漏 / 死文件 / 无关旁支」，产出 `paper/ISLANDS_1206.md`，**不编译** |
 | C26 ARTIFACT 与论文正文对齐 | **ready** | W3-PAPER-ALIGN | 逐条核对 `paper/*.tex|md` 里出现的每个数字（306/153/158/310/2616/2588/28/0/147）与 ARTIFACT 是否一致，产出差异表；**只写表不改正文** |
 | C27 REPRO 手册加 CI 一节 | **ready** | W3-REPRO-CI | 给 `paper/REPRO_WIDTH3.md` 加「在 GitHub 上复现」一节（`gh workflow run 441895673 -R GaryCheungclaw/p-vs-np-lean -f target=...`、`-R` 的坑、缓存重放≠重编译），**只改这一个 md** |
