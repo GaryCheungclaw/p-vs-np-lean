@@ -142,4 +142,98 @@ theorem large_none_false : ¬ Large pNone (1/2) := by
 theorem large_const_false : ¬ Large pConst (1/2) := by
   unfold Large; rw [card_const]; norm_num
 
+/-! ## §4 裸屏障的正式命题，以及 `G1` / `G2` 上的反例 -/
+
+/-- 「族 `G` 上存在裸屏障见证」：存在同时 `Large (1/2)`、`Constructive`、`Useful` 的性质。 -/
+def HasBareWitness (G : Finset U) : Prop :=
+  ∃ P : U → Prop, Constructive P ∧ Large P (1/2) ∧ Useful P G
+
+/-- `pAt0` 在 `G1` 上有用。 -/
+theorem G1_useful_at0 : Useful pAt0 G1 := by decide
+
+/-- `pAt0` 在 `G2` 上仍有用（XOR 在 00 处也取假）。 -/
+theorem G2_useful_at0 : Useful pAt0 G2 := by decide
+
+/-- `pAffine` 在 `G1` 上有用：AND/OR 都不是仿射函数。 -/
+theorem G1_useful_affine : Useful pAffine G1 := by decide
+
+/-- `G1` 的三谓词反例：`pAt0`。三条同时成立 ⇒ 裸屏障在 `G1` 上不成立。 -/
+theorem barrier_fails_G1 :
+    Large pAt0 (1/2) ∧ Constructive pAt0 ∧ Useful pAt0 G1 :=
+  ⟨large_at0, constructive_at0, G1_useful_at0⟩
+
+/-- `G2` 的三谓词反例：同一个 `pAt0`（加 XOR 没破坏它）。 -/
+theorem barrier_fails_G2 :
+    Large pAt0 (1/2) ∧ Constructive pAt0 ∧ Useful pAt0 G2 :=
+  ⟨large_at0, constructive_at0, G2_useful_at0⟩
+
+/-- `G1` 的第二个、独立的见证：`pAffine`。 -/
+theorem barrier_fails_G1_affine :
+    Large pAffine (1/2) ∧ Constructive pAffine ∧ Useful pAffine G1 :=
+  ⟨large_affine, constructive_affine, G1_useful_affine⟩
+
+/-- `G1` 上存在裸屏障见证（打包版）。 -/
+theorem hasWitness_G1 : HasBareWitness G1 :=
+  ⟨pAt0, constructive_at0, large_at0, G1_useful_at0⟩
+
+/-- `G2` 上存在裸屏障见证。 -/
+theorem hasWitness_G2 : HasBareWitness G2 :=
+  ⟨pAt0, constructive_at0, large_at0, G2_useful_at0⟩
+
+/-- 直接否定 `G1` 上的裸屏障命题（全称否定版）。 -/
+theorem bare_barrier_false_G1 :
+    ¬ (∀ P : U → Prop, Large P (1/2) → Constructive P → ¬ Useful P G1) := by
+  intro h
+  exact h pAt0 large_at0 constructive_at0 G1_useful_at0
+
+/-- 直接否定 `G2` 上的裸屏障命题。 -/
+theorem bare_barrier_false_G2 :
+    ¬ (∀ P : U → Prop, Large P (1/2) → Constructive P → ¬ Useful P G2) := by
+  intro h
+  exact h pAt0 large_at0 constructive_at0 G2_useful_at0
+
+/-! ## §5 主定理：裸屏障成立的充要条件（四个成员条件） -/
+
+/-- **主判定**：`G` 上没有裸屏障见证，当且仅当 `G` 同时含有
+    (a) 一个在 00 处取真的成员（否掉 `pAt0`）、
+    (b) 一个在 00 处取假的成员（否掉 `pNotAt0`）、
+    (c) 一个仿射成员（否掉 `pAffine`）、
+    (d) 一个非常数成员（否掉 `pNonConst`）。
+
+    `pAll` 永远不可能 `Useful`；`pNone`、`pConst` 的大性不足。
+    这四个条件因此穷尽了七个构造性性质。 -/
+theorem bareBarrier_iff (G : Finset U) :
+    ¬ HasBareWitness G ↔
+      (∃ f ∈ G, f 0 = true) ∧ (∃ f ∈ G, f 0 = false) ∧
+      (∃ f ∈ G, pAffine f) ∧ (∃ f ∈ G, pNonConst f) := by
+  constructor
+  · intro hno
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · by_contra h
+      exact hno ⟨pAt0, constructive_at0, large_at0,
+        fun f hf hf0 => h ⟨f, hf, hf0⟩⟩
+    · by_contra h
+      exact hno ⟨pNotAt0, constructive_notAt0, large_notAt0,
+        fun f hf hf0 => h ⟨f, hf, hf0⟩⟩
+    · by_contra h
+      exact hno ⟨pAffine, constructive_affine, large_affine,
+        fun f hf hfa => h ⟨f, hf, hfa⟩⟩
+    · by_contra h
+      exact hno ⟨pNonConst, constructive_nonConst, large_nonConst,
+        fun f hf hnc => h ⟨f, hf, hnc⟩⟩
+  · rintro ⟨⟨fT, hfT, hT⟩, ⟨fF, hfF, hF⟩, ⟨fA, hfA, hA⟩, ⟨fN, hfN, hN⟩⟩
+    rintro ⟨P, hC, hL, hU⟩
+    rcases hC with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact hU fT hfT trivial
+    · unfold Large at hL
+      rw [card_none] at hL
+      norm_num at hL
+    · exact hU fT hfT hT
+    · exact hU fF hfF hF
+    · unfold Large at hL
+      rw [card_const] at hL
+      norm_num at hL
+    · exact hU fN hfN hN
+    · exact hU fA hfA hA
+
 end PvsNP.NaturalBarrierFamilies
