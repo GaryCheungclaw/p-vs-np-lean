@@ -79,12 +79,9 @@ theorem finalStateDock_of_cover {A : List Bool → Bool} {s : ℕ → ℕ} {sim 
 def DockStruct (A : List Bool → Bool) (sim : SimFamily)
     (φ : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), Fin (sim k m V p).k → Fin k) : Prop :=
   ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool),
-    φ k m V p
-      ((sim k m V p).M.run
-        (configCount (sim k m V p).k (sim k m V p).m
-          (x.length ^ (sim k m V p).d + (sim k m V p).d))
-        ((sim k m V p).M.init x)).state
-    = (V.orun A (p.eval x.length) (V.oinit x)).cfg.state
+    φ k m V p ((sim k m V p).M.run (configCount (sim k m V p).k (sim k m V p).m
+        (x.length ^ (sim k m V p).d + (sim k m V p).d)) ((sim k m V p).M.init x)).state
+      = (V.orun A (p.eval x.length) (V.oinit x)).cfg.state
 
 /-- **输出位相等**：`φ` 的接受原像**恰**是模拟器的接受态（两向都要，不是单向）。 -/
 def DockBit (sim : SimFamily)
@@ -138,18 +135,16 @@ theorem correct_of_dock_early {A : List Bool → Bool} {s : ℕ → ℕ} {sim : 
   obtain ⟨t0, ht0, hhalt, hsp⟩ := hearly k m V p x
   have hh : (sim k m V p).M.halted ((sim k m V p).M.run
       (configCount (sim k m V p).k (sim k m V p).m
-        (x.length ^ (sim k m V p).d + (sim k m V p).d))
-      ((sim k m V p).M.init x)) := by
+        (x.length ^ (sim k m V p).d + (sim k m V p).d)) ((sim k m V p).M.init x)) := by
     rw [run_stable_cfg (sim k m V p).M hhalt ht0]
     exact hhalt
   have hsp' : ((sim k m V p).M.run
       (configCount (sim k m V p).k (sim k m V p).m
-        (x.length ^ (sim k m V p).d + (sim k m V p).d))
-      ((sim k m V p).M.init x)).space ≤ x.length ^ (sim k m V p).d + (sim k m V p).d :=
+        (x.length ^ (sim k m V p).d + (sim k m V p).d)) ((sim k m V p).M.init x)).space
+      ≤ x.length ^ (sim k m V p).d + (sim k m V p).d :=
     space_stable_of_halted (sim k m V p).M hhalt hsp _
   exact (hd k m V p x).symm.trans
-    (acceptsInSpace_iff_run_final (sim k m V p).M x
-      (x.length ^ (sim k m V p).d + (sim k m V p).d) hh hsp').symm
+    (acceptsInSpace_iff_run_final (sim k m V p).M x _ hh hsp').symm
 
 /-! ## §2 最小情形 A：`p = 0`，任意 `A`、任意机器（零次查询） -/
 
@@ -170,14 +165,10 @@ theorem bitTM_halted_init (b : Bool) (x : List Bool) : (bitTM b).halted ((bitTM 
   rw [TM.halted, bitTM_init_state]
   cases b <;> decide
 
-theorem bitTM_run_init (b : Bool) (t : ℕ) (x : List Bool) :
-    (bitTM b).run t ((bitTM b).init x) = (bitTM b).init x :=
-  TM.run_of_halted _ (bitTM_halted_init b x) t
-
 /-- 常量机的接受位**就是** `b`：读数是 `b = true`，不是别的。 -/
 theorem bitTM_accept_iff (b : Bool) (t : ℕ) (x : List Bool) :
     ((bitTM b).run t ((bitTM b).init x)).state = (bitTM b).accept ↔ b = true := by
-  rw [bitTM_run_init, bitTM_init_state]
+  rw [TM.run_of_halted _ (bitTM_halted_init b x) t, bitTM_init_state]
   cases b <;> simp [bitTM]
 
 /-- `p = 0` 的模拟器：起点直接编码 `V.start = V.accept`。 -/
@@ -196,12 +187,8 @@ theorem dockZero (A : List Bool → Bool) (s : ℕ → ℕ) :
       (configCount (dockSimZero k m V 0).k (dockSimZero k m V 0).m
         (x.length ^ (dockSimZero k m V 0).d + (dockSimZero k m V 0).d))
       ((dockSimZero k m V 0).M.init x)).state = (dockSimZero k m V 0).M.accept)
-      ↔ decide (V.start = V.accept) = true := by
-    show ((bitTM (decide (V.start = V.accept))).run
-        (configCount 2 2 (x.length ^ 0 + 0))
-        ((bitTM (decide (V.start = V.accept))).init x)).state
-      = (bitTM (decide (V.start = V.accept))).accept ↔ decide (V.start = V.accept) = true
-    exact bitTM_accept_iff _ _ _
+      ↔ decide (V.start = V.accept) = true :=
+    bitTM_accept_iff _ _ _
   have hr : (V.orun A ((0 : ℕ[X]).eval x.length) (V.oinit x)).cfg.state = V.accept
       ↔ V.start = V.accept := by
     have h0 : ((0 : ℕ[X]).eval x.length) = 0 := by simp
@@ -255,13 +242,8 @@ theorem dockOne (A : List Bool → Bool) (s : ℕ → ℕ) :
       (configCount (dockSimOne A k m V 1).k (dockSimOne A k m V 1).m
         (x.length ^ (dockSimOne A k m V 1).d + (dockSimOne A k m V 1).d))
       ((dockSimOne A k m V 1).M.init x)).state = (dockSimOne A k m V 1).M.accept)
-      ↔ decide ((if A [] then V.yes else V.no) = V.accept) = true := by
-    show ((bitTM (decide ((if A [] then V.yes else V.no) = V.accept))).run
-        (configCount 2 2 (x.length ^ 0 + 0))
-        ((bitTM (decide ((if A [] then V.yes else V.no) = V.accept))).init x)).state
-      = (bitTM (decide ((if A [] then V.yes else V.no) = V.accept))).accept
-      ↔ decide ((if A [] then V.yes else V.no) = V.accept) = true
-    exact bitTM_accept_iff _ _ _
+      ↔ decide ((if A [] then V.yes else V.no) = V.accept) = true :=
+    bitTM_accept_iff _ _ _
   have hr : (V.orun A ((1 : ℕ[X]).eval x.length) (V.oinit x)).cfg.state = V.accept
       ↔ (if A [] then V.yes else V.no) = V.accept := by
     rw [show ((1 : ℕ[X]).eval x.length) = 1 from by simp,
@@ -281,6 +263,16 @@ theorem dockOne_constFalse (s : ℕ → ℕ) :
     FinalStateDockOn (fun _ => false) s (dockSimOne (fun _ => false))
       (fun _ _ V p _ => p = 1 ∧ V.start = V.ask ∧ V.ask ≠ V.accept ∧ V.ask ≠ V.reject) :=
   dockOne (fun _ => false) s
+
+/-- 单查询切片的**非空实例**：`start = ask = 0`、`accept = 1`、`reject = 2`。 -/
+def askOTM : OTM (Fin 3) (Fin 2) :=
+  { start := 0, accept := 1, reject := 2, blank := 0, inp := fun b => if b then 1 else 0,
+    δ := fun _ a => (0, a, Dir.stay), ask := 0, yes := 1, no := 2, wr := fun _ _ => none }
+
+/-- **`dockOne` 非空（机检读数）**：任意 `A`、任意 `x`，`askOTM` + `p = 1` 的终点对接成立。 -/
+theorem dockOne_instance (A : List Bool → Bool) (x : List Bool) :
+    DockEq A (dockSimOne A) 3 2 askOTM 1 x :=
+  dockOne A (fun n => n + 1) 3 2 askOTM 1 x ⟨rfl, rfl, by decide, by decide⟩
 
 /-! ## §4 最小情形 C：不提问、且按时停机的机器（任意 `p`、任意 `x`） -/
 
@@ -349,28 +341,27 @@ theorem exists_d_ge_eval (p : ℕ[X]) : ∃ d : ℕ, ∀ n : ℕ, p.eval n ≤ n
       rcases Nat.eq_zero_or_pos (p.eval 1 + p.natDegree) with h0 | h0
       · rw [h0]; norm_num
       · rw [Nat.zero_pow h0]; omega
-    have hone : (0 : ℕ) ^ (p.eval 1 + p.natDegree + 1) = 0 := Nat.zero_pow (by omega)
+    have h1 : (0 : ℕ) ^ (p.eval 1 + p.natDegree + 1) = 0 := Nat.zero_pow (by omega)
     omega
-  · have hn1 : 1 ≤ n := hn
-    have hpow : n ^ (p.eval 1 + p.natDegree) ≤ n ^ (p.eval 1 + p.natDegree + 1) :=
-      Nat.pow_le_pow_right hn1 (by omega)
+  · have hpow : n ^ (p.eval 1 + p.natDegree) ≤ n ^ (p.eval 1 + p.natDegree + 1) :=
+      Nat.pow_le_pow_right hn (by omega)
     omega
 
-/-- **最小情形 C（机检）**：`V` 从不进入 `ask` 且在 `p.eval |x|` 内停机 ⇒ `sim := V.toTM`
-就对（`p`、`x` 任意；`A` 不参与，因为机器从不提问）。 -/
+/-- **最小情形 C（机检）**：**分片**「`V` 从不进入 `ask` ∧ 在 `p.eval |x|` 内停机」上
+取 `sim := V.toTM` 就对（`p`、`x` 任意；`A` 不参与，因为机器从不提问）。用分片而非全局假设，
+否则切片为空。 -/
 theorem dock_freeHalt {A : List Bool → Bool} {s : ℕ → ℕ}
     {dd : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), ℕ}
     (hnum : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool),
-      p.eval x.length ≤ x.length ^ dd k m V p + dd k m V p)
-    (hnever : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool) (t : ℕ),
-      (V.orun A t (V.oinit x)).cfg.state ≠ V.ask)
-    (hhalt : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool),
-      V.toTM.halted (V.toTM.run (p.eval x.length) (V.toTM.init x))) :
-    FinalStateDock A s (freeSim dd) := by
-  refine fun k m V p x => ?_
+      p.eval x.length ≤ x.length ^ dd k m V p + dd k m V p) :
+    FinalStateDockOn A s (freeSim dd)
+      (fun _ _ V p x => (∀ t, (V.orun A t (V.oinit x)).cfg.state ≠ V.ask) ∧
+        V.toTM.halted (V.toTM.run (p.eval x.length) (V.toTM.init x))) := by
+  intro k m V p x hp
+  obtain ⟨hnever, hhalt⟩ := hp
   have hcfg : (V.orun A (p.eval x.length) (V.oinit x)).cfg
       = V.toTM.run (p.eval x.length) (V.toTM.init x) :=
-    orun_cfg_eq_run_of_neverAsk V A x (hnever k m V p x) (p.eval x.length)
+    orun_cfg_eq_run_of_neverAsk V A x hnever (p.eval x.length)
   have hR : (V.orun A (p.eval x.length) (V.oinit x)).cfg.state = V.accept
       ↔ (V.toTM.run (p.eval x.length) (V.toTM.init x)).state = V.accept := by
     rw [hcfg]
@@ -388,7 +379,43 @@ theorem dock_freeHalt {A : List Bool → Bool} {s : ℕ → ℕ}
   show (V.toTM.run (configCount k m (x.length ^ dd k m V p + dd k m V p))
         (V.toTM.init x)).state = V.toTM.accept
       ↔ (V.toTM.run (p.eval x.length) (V.toTM.init x)).state = V.toTM.accept
-  rw [run_stable_cfg V.toTM (hhalt k m V p x) hle]
+  rw [run_stable_cfg V.toTM hhalt hle]
+
+/-- `dock_freeHalt` 的数值前提**非空**：`ddEval` 逐 `p` 取 `exists_d_ge_eval` 的见证。 -/
+noncomputable def ddEval (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) : ℕ :=
+  Classical.choose (exists_d_ge_eval p)
+
+theorem ddEval_spec (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]) (x : List Bool) :
+    p.eval x.length ≤ x.length ^ ddEval k m V p + ddEval k m V p :=
+  Classical.choose_spec (exists_d_ge_eval p) x.length
+
+/-- 立即停机、`ask` 不可达的机器（`ask = 2`，状态恒为 `0`）。 -/
+def haltOTM : OTM (Fin 3) (Fin 2) :=
+  { start := 0, accept := 0, reject := 1, blank := 0, inp := fun _ => 0,
+    δ := fun _ a => (0, a, Dir.stay), ask := 2, yes := 0, no := 1, wr := fun _ _ => none }
+
+theorem haltOTM_state (x : List Bool) : (haltOTM.oinit x).cfg.state = (0 : Fin 3) := by
+  cases x <;> rfl
+
+theorem haltOTM_halted (x : List Bool) : haltOTM.halted (haltOTM.oinit x).cfg :=
+  Or.inl (haltOTM_state x)
+
+theorem haltOTM_neverAsk (A : List Bool → Bool) (x : List Bool) :
+    ∀ t, (haltOTM.orun A t (haltOTM.oinit x)).cfg.state ≠ haltOTM.ask := by
+  intro t
+  rw [OTM.orun_of_halted haltOTM A (haltOTM_halted x) t, haltOTM_state x]
+  decide
+
+/-- **`dock_freeHalt` 非空（机检读数）**：`haltOTM`、`p = 1` 的终点对接真的成立。 -/
+theorem dock_freeHalt_instance (A : List Bool → Bool) (s : ℕ → ℕ) :
+    DockEq A (freeSim ddEval) 3 2 haltOTM 1 [] := by
+  refine dock_freeHalt (A := A) (s := s) ddEval_spec 3 2 haltOTM 1 [] ⟨?_, ?_⟩
+  · exact haltOTM_neverAsk A []
+  · have h2 : haltOTM.toTM.halted (haltOTM.toTM.init ([] : List Bool)) := haltOTM_halted []
+    simp only [Polynomial.eval_one]
+    show haltOTM.toTM.halted (haltOTM.toTM.run 1 (haltOTM.toTM.init []))
+    rw [TM.run_of_halted haltOTM.toTM h2]
+    exact h2
 
 /-! ## §5 反例：把 `V` 自己当模拟器在 `p = 0` 上失败 -/
 
@@ -446,6 +473,9 @@ example : (counterTM.run 2 (counterTM.init [])).state = counterTM.accept := by d
 #print axioms le_configCount
 #print axioms exists_d_ge_eval
 #print axioms dock_freeHalt
+#print axioms dockOne_instance
+#print axioms dock_freeHalt
+#print axioms dock_freeHalt_instance
 #print axioms not_dock_identity
 
 end OracleSimSpace

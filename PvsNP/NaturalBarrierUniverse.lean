@@ -1,62 +1,41 @@
 /-
   PvsNP/NaturalBarrierUniverse.lean — 「四类成员齐备」判据是否随论域大小稳定？
 
-  ## 要检验的问题
+  ## 问题
+  `NaturalBarrierToy` / `NaturalBarrierFamilies` 在 `U := Fin 4 → Bool`（16 张真值表）上证明：
+  族 `G` 上没有裸屏障见证 ⇔ `G` 同含 (a) `f 0 = true` 的成员、(b) `f 0 = false` 的成员、
+  (c) 仿射成员、(d) 非常数成员。本文件把它换到 `Fin n → Bool`（`2^n` 个元素），
+  在 `n = 3`（8 表）与 `n = 5`（32 表）重做，再给任意有限论域上的抽象一般化。
 
-  `NaturalBarrierToy` / `NaturalBarrierFamilies` 在固定论域 `U := Fin 4 → Bool`
-  （16 张二元布尔真值表）上证明了主判定
+  ## 模型（与玩具一致，`16` 换成 `Fintype.card`）
+  * `Vec n := Fin n → Bool`，`Fintype.card (Vec n) = 2^n`。
+  * `LargeOn ε P :⇔ ε * |X| ≤ |{x // P x}|`；`UsefulOn P G :⇔ ∀ f ∈ G, ¬ P f`。
+  * 七个构造性谓词：全真、全假、首坐标真、首坐标假、常、非常、**偶校验**
+    `qEven t :⇔ |{i | t i}| % 2 = 0`。后者是玩具 `pAffine` 的 `n` 维推广，
+    在 `n = 4` 上逐点等价（`qEven_four_eq_pAffine`）。
+    **口径**：这不是「多项式时间」的推广，只是把七个显式谓词按字面搬到 `Fin n → Bool`。
 
-    `bareBarrier_iff`：族 `G` 上没有裸屏障见证
-      ⇔ `G` 同时含有一个 `f 0 = true` 的成员、一个 `f 0 = false` 的成员、
-         一个仿射成员、一个非常数成员。                              (四条件)
-
-  本文件把论域换成 `Fin n → Bool`（`n` 张表的二进制串，`2^n` 个元素），
-  在 `n = 3`（8 张表）与 `n = 5`（32 张表）上重做这条判据，
-  再给出**任意有限论域**上的抽象一般化定理。
-
-  ## 模型（与玩具一致，只把 `16` 换成 `Fintype.card`）
-
-  * 论域 `Vec n := Fin n → Bool`，元素个数 `Fintype.card (Vec n) = 2^n`。
-  * `LargeOn ε P :⇔ ε * |X| ≤ |{x // P x}|`（精确整数版「密度 ≥ ε」）。
-  * `UsefulOn P G :⇔ ∀ f ∈ G, ¬ P f`（`P` 把族 `G` 整个排除）。
-  * 七个「构造性」谓词（任意 `n ≥ 1`）：
-      全真、全假、首坐标=真、首坐标=假、常函数、非常函数、**偶校验**。
-    其中「偶校验」`qEven t :⇔ |{i | t i = true}| % 2 = 0` 就是玩具里
-    `pAffine t :⇔ (t 0 != t 1) == (t 2 != t 3)` 的 `n` 维推广：
-    在 `n = 4` 上二者逐点等价（`qEven_four_eq_pAffine`，本文件机检）。
-    **口径说明**：这不是「多项式时间」的推广，只是把玩具里那七个显式谓词
-    按字面搬到 `Fin n → Bool` 上。
-
-  ## 机检结论（数字见 §9 的 `#eval`）
-
-  | 读数 | `n = 3`（8 表） | `n = 4`（16 表，玩具） | `n = 5`（32 表） |
+  ## 机检结论（数字见 §8 的 `#eval`）
+  | 七谓词基数（全/无/首真/首假/常/非常/偶） | n=3 | n=4（玩具） | n=5 |
   |---|---|---|---|
-  | 七谓词基数（全/无/首真/首假/常/非常/偶） | `8,0,4,4,2,6,4` | `16,0,8,8,2,14,8` | `32,0,16,16,2,30,16` |
+  | `card` | `8,0,4,4,2,6,4` | `16,0,8,8,2,14,8` | `32,0,16,16,2,30,16` |
 
-  1. **四条件判据在 `n = 3` 与 `n = 5` 上仍成立**（`bareBarrier_iff_V3`、
-     `bareBarrier_iff_V5`），且与 `n = 4` 逐字同形 —— 三者都是同一条
-     抽象定理 `bareBarrier_iff_general` 的实例。转折点是同一条线。
-  2. **一般化成立**：`bareBarrier_iff_general` 对**任意有限类型 `X`** 与
-     任意显式枚举的七谓词族成立。它只要求：`P₁` 恒真、`P₂`/`P₅` 不够大、
-     `P₃`/`P₄`/`P₆`/`P₇` 够大；不需要 `X` 有任何结构。
-  3. **最小见证自由族在两处也都是 2 元**（`bare_barrier_min_V3`、
-     `bare_barrier_min_V5`），单元族永远不够（`singleton_hasWitness_V3/V5`），
-     与玩具的 `{XOR, NAND}` 一致。
-  4. **判据依赖 `ε`，不是无条件的**：`ε = 1/8` 时 `qConst` 也变「大」，
-     四条件只是必要不充分，还需第五条件「含常函数成员」。
-     反例在 `n = 4`：`four_conditions_not_enough_at_eighth`。
+  1. 四条件判据在 `n = 3` 与 `n = 5` 上仍成立（`bareBarrier_iff_V3/V5`），
+     且与 `n = 4` 逐字同形：三者都是 `bareBarrier_iff_general` 的实例。转折点同一条线。
+  2. 一般化成立：`bareBarrier_iff_general` 对任意有限类型 `X` 与显式枚举的七谓词族成立；
+     只要求 `P₁` 恒真、`P₂/P₅` 不够大、`P₃/P₄/P₆/P₇` 够大，不需要 `X` 有结构。
+  3. 最小见证自由族在 `n = 3, 5` 也都是 2 元（`bare_barrier_min_V3/V5`），
+     单元族永远不够（`singleton_hasWitness_V3/V5`），与玩具 `{XOR, NAND}` 一致。
+  4. 判据依赖 `ε`：`ε = 1/8` 时 `qConst` 也变「大」，四条件必要不充分，
+     还需第五条件「含常函数成员」；反例 `four_conditions_not_enough_at_eighth`（`n = 4`）。
 
   ## 边界声明（必须读）
-
-  全部是 `Fin n → Bool` 上的有限组合事实：没有困难性、没有伪随机性、
-  没有多项式时间、没有电路复杂度。它只说明「无假设的玩具模型里，
-  裸屏障出现与否完全由七个显式谓词里谁『大』、谁被族排除决定」，
-  这条组合判据在 `n = 3, 4, 5` 上形状不变。
-  **不能、也不应外推到真实的 P vs NP 或自然证明屏障**：
-  真实 RR 屏障靠的是伪随机假设（见 `NaturalBarrierToy` 的 `PseudoRandom`），
-  不是族里有没有哪个具体真值表。本文件对真实世界零断言。
-
-  零 sorry / 零新 axiom；所有基数由内核 `decide` 计算，无 `native_decide`。
+  全部是 `Fin n → Bool` 上的有限组合事实：无困难性、无伪随机性、无多项式时间、无电路。
+  它只说「无假设玩具模型里，裸屏障与否由七个显式谓词谁『大』、谁被族排除决定」，
+  且这条组合判据在 `n = 3, 4, 5` 上形状不变。
+  **不能、也不应外推到真实 P vs NP 或自然证明屏障**：真实 RR 屏障靠伪随机假设
+  （见 `NaturalBarrierToy.PseudoRandom`），不是族里有没有哪个具体真值表。
+  本文件对真实世界零断言。零 sorry / 零新 axiom；基数全由内核 `decide` 算，无 `native_decide`。
 -/
 import PvsNP.NaturalBarrierFamilies
 
@@ -120,30 +99,12 @@ abbrev ConstructiveIn {n : Nat} [NeZero n] (P : Vec n → Prop) : Prop :=
 abbrev HasWitnessV {n : Nat} [NeZero n] (G : Finset (Vec n)) : Prop :=
   HasWitnessOn (ConstructiveIn (n := n)) (1/2) G
 
+/-- 「四类成员齐备」的判据式（供 §6/§7 复用；`n` 与 `G` 固定后就是四个存在句）。 -/
+abbrev FourCond {n : Nat} [NeZero n] (G : Finset (Vec n)) : Prop :=
+  (∃ f ∈ G, qAt0 f) ∧ (∃ f ∈ G, qNotAt0 f) ∧
+    (∃ f ∈ G, qEven f) ∧ (∃ f ∈ G, qNonConst f)
+
 /-! ## §3 主定理：任意有限论域上的四条件判据 -/
-
-/-- 七个谓词都属于构造性枚举族（供 `bareBarrier_iff_general` 的假设使用）。 -/
-theorem constructiveIn_all {n : Nat} [NeZero n] : ConstructiveIn (qAll (n := n)) := by
-  simp [ConstructiveIn]
-
-theorem constructiveIn_none {n : Nat} [NeZero n] : ConstructiveIn (qNone (n := n)) := by
-  simp [ConstructiveIn]
-
-theorem constructiveIn_at0 {n : Nat} [NeZero n] : ConstructiveIn (qAt0 (n := n)) := by
-  simp [ConstructiveIn]
-
-theorem constructiveIn_notAt0 {n : Nat} [NeZero n] : ConstructiveIn (qNotAt0 (n := n)) := by
-  simp [ConstructiveIn]
-
-theorem constructiveIn_const {n : Nat} [NeZero n] : ConstructiveIn (qConst (n := n)) := by
-  simp [ConstructiveIn]
-
-theorem constructiveIn_nonConst {n : Nat} [NeZero n] :
-    ConstructiveIn (qNonConst (n := n)) := by
-  simp [ConstructiveIn]
-
-theorem constructiveIn_even {n : Nat} [NeZero n] : ConstructiveIn (qEven (n := n)) := by
-  simp [ConstructiveIn]
 
 /-- 枚举顺序重排：`ConstructiveIn` 的顺序（…常、非常、偶）与主定理里
     「`P₆`=偶、`P₇`=非常」的槽位顺序只差最后两项交换。 -/
@@ -263,84 +224,186 @@ theorem hasWitness_four_iff_not (G : Finset (Vec 4)) :
 /-! ## §5 具体基数与大小（`n = 3, 5`；`n = 4` 只补边界例子要用的两条） -/
 
 /-- 由「基数 + 论域大小」推出大性的通用助手。 -/
-theorem large_of_cards {n : Nat} {P : Vec n → Prop} {N k : Nat}
+theorem large_of_cards {n : Nat} {P : Vec n → Prop} {N k : Nat} {ε : ℚ}
     (hN : Fintype.card (Vec n) = N) (hk : Nat.card {t : Vec n // P t} = k)
-    (h : (1/2 : ℚ) * (N : ℚ) ≤ (k : ℚ)) : LargeV (n := n) (1/2) P := by
+    (h : ε * (N : ℚ) ≤ (k : ℚ)) : LargeV (n := n) ε P := by
   unfold LargeV LargeOn
   rw [hN, hk]
   exact h
 
 /-- 由「基数 + 论域大小」推出不大性的通用助手。 -/
-theorem notLarge_of_cards {n : Nat} {P : Vec n → Prop} {N k : Nat}
+theorem notLarge_of_cards {n : Nat} {P : Vec n → Prop} {N k : Nat} {ε : ℚ}
     (hN : Fintype.card (Vec n) = N) (hk : Nat.card {t : Vec n // P t} = k)
-    (h : ¬ (1/2 : ℚ) * (N : ℚ) ≤ (k : ℚ)) : ¬ LargeV (n := n) (1/2) P := by
+    (h : ¬ ε * (N : ℚ) ≤ (k : ℚ)) : ¬ LargeV (n := n) ε P := by
   unfold LargeV LargeOn
   rw [hN, hk]
   exact h
 
 theorem cardV3_fintype : Fintype.card (Vec 3) = 8 := by decide
-theorem cardV3_all : Nat.card {t : Vec 3 // qAll t} = 8 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV3_none : Nat.card {t : Vec 3 // qNone t} = 0 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV3_at0 : Nat.card {t : Vec 3 // qAt0 t} = 4 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV3_notAt0 : Nat.card {t : Vec 3 // qNotAt0 t} = 4 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV3_const : Nat.card {t : Vec 3 // qConst t} = 2 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV3_nonConst : Nat.card {t : Vec 3 // qNonConst t} = 6 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV3_even : Nat.card {t : Vec 3 // qEven t} = 4 := by
-  rw [Nat.card_eq_fintype_card]; decide
-
-theorem largeV3_all : LargeV (n := 3) (1/2) qAll :=
-  large_of_cards cardV3_fintype cardV3_all (by norm_num)
-theorem notLargeV3_none : ¬ LargeV (n := 3) (1/2) qNone :=
-  notLarge_of_cards cardV3_fintype cardV3_none (by norm_num)
-theorem largeV3_at0 : LargeV (n := 3) (1/2) qAt0 :=
-  large_of_cards cardV3_fintype cardV3_at0 (by norm_num)
-theorem largeV3_notAt0 : LargeV (n := 3) (1/2) qNotAt0 :=
-  large_of_cards cardV3_fintype cardV3_notAt0 (by norm_num)
-theorem notLargeV3_const : ¬ LargeV (n := 3) (1/2) qConst :=
-  notLarge_of_cards cardV3_fintype cardV3_const (by norm_num)
-theorem largeV3_nonConst : LargeV (n := 3) (1/2) qNonConst :=
-  large_of_cards cardV3_fintype cardV3_nonConst (by norm_num)
-theorem largeV3_even : LargeV (n := 3) (1/2) qEven :=
-  large_of_cards cardV3_fintype cardV3_even (by norm_num)
-
+theorem cardV3_none : Nat.card {t : Vec 3 // qNone t} = 0 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_at0 : Nat.card {t : Vec 3 // qAt0 t} = 4 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_notAt0 : Nat.card {t : Vec 3 // qNotAt0 t} = 4 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_const : Nat.card {t : Vec 3 // qConst t} = 2 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_nonConst : Nat.card {t : Vec 3 // qNonConst t} = 6 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_even : Nat.card {t : Vec 3 // qEven t} = 4 := by rw [Nat.card_eq_fintype_card]; decide
+theorem notLargeV3_none : ¬ LargeV (n := 3) (1/2) qNone := notLarge_of_cards cardV3_fintype cardV3_none (by norm_num)
+theorem largeV3_at0 : LargeV (n := 3) (1/2) qAt0 := large_of_cards cardV3_fintype cardV3_at0 (by norm_num)
+theorem largeV3_notAt0 : LargeV (n := 3) (1/2) qNotAt0 := large_of_cards cardV3_fintype cardV3_notAt0 (by norm_num)
+theorem notLargeV3_const : ¬ LargeV (n := 3) (1/2) qConst := notLarge_of_cards cardV3_fintype cardV3_const (by norm_num)
+theorem largeV3_nonConst : LargeV (n := 3) (1/2) qNonConst := large_of_cards cardV3_fintype cardV3_nonConst (by norm_num)
+theorem largeV3_even : LargeV (n := 3) (1/2) qEven := large_of_cards cardV3_fintype cardV3_even (by norm_num)
 theorem cardV5_fintype : Fintype.card (Vec 5) = 32 := by decide
-theorem cardV5_all : Nat.card {t : Vec 5 // qAll t} = 32 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV5_none : Nat.card {t : Vec 5 // qNone t} = 0 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV5_at0 : Nat.card {t : Vec 5 // qAt0 t} = 16 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV5_notAt0 : Nat.card {t : Vec 5 // qNotAt0 t} = 16 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV5_const : Nat.card {t : Vec 5 // qConst t} = 2 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV5_nonConst : Nat.card {t : Vec 5 // qNonConst t} = 30 := by
-  rw [Nat.card_eq_fintype_card]; decide
-theorem cardV5_even : Nat.card {t : Vec 5 // qEven t} = 16 := by
-  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_none : Nat.card {t : Vec 5 // qNone t} = 0 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_at0 : Nat.card {t : Vec 5 // qAt0 t} = 16 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_notAt0 : Nat.card {t : Vec 5 // qNotAt0 t} = 16 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_const : Nat.card {t : Vec 5 // qConst t} = 2 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_nonConst : Nat.card {t : Vec 5 // qNonConst t} = 30 := by rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_even : Nat.card {t : Vec 5 // qEven t} = 16 := by rw [Nat.card_eq_fintype_card]; decide
+theorem notLargeV5_none : ¬ LargeV (n := 5) (1/2) qNone := notLarge_of_cards cardV5_fintype cardV5_none (by norm_num)
+theorem largeV5_at0 : LargeV (n := 5) (1/2) qAt0 := large_of_cards cardV5_fintype cardV5_at0 (by norm_num)
+theorem largeV5_notAt0 : LargeV (n := 5) (1/2) qNotAt0 := large_of_cards cardV5_fintype cardV5_notAt0 (by norm_num)
+theorem notLargeV5_const : ¬ LargeV (n := 5) (1/2) qConst := notLarge_of_cards cardV5_fintype cardV5_const (by norm_num)
+theorem largeV5_nonConst : LargeV (n := 5) (1/2) qNonConst := large_of_cards cardV5_fintype cardV5_nonConst (by norm_num)
+theorem largeV5_even : LargeV (n := 5) (1/2) qEven := large_of_cards cardV5_fintype cardV5_even (by norm_num)
+theorem cardV4_const : Nat.card {t : Vec 4 // qConst t} = 2 := by rw [Nat.card_eq_fintype_card]; decide
 
-theorem largeV5_all : LargeV (n := 5) (1/2) qAll :=
-  large_of_cards cardV5_fintype cardV5_all (by norm_num)
-theorem notLargeV5_none : ¬ LargeV (n := 5) (1/2) qNone :=
-  notLarge_of_cards cardV5_fintype cardV5_none (by norm_num)
-theorem largeV5_at0 : LargeV (n := 5) (1/2) qAt0 :=
-  large_of_cards cardV5_fintype cardV5_at0 (by norm_num)
-theorem largeV5_notAt0 : LargeV (n := 5) (1/2) qNotAt0 :=
-  large_of_cards cardV5_fintype cardV5_notAt0 (by norm_num)
-theorem notLargeV5_const : ¬ LargeV (n := 5) (1/2) qConst :=
-  notLarge_of_cards cardV5_fintype cardV5_const (by norm_num)
-theorem largeV5_nonConst : LargeV (n := 5) (1/2) qNonConst :=
-  large_of_cards cardV5_fintype cardV5_nonConst (by norm_num)
-theorem largeV5_even : LargeV (n := 5) (1/2) qEven :=
-  large_of_cards cardV5_fintype cardV5_even (by norm_num)
+/-! ## §6 两个论域上的判据实例、最小族与单元族 -/
 
-theorem cardV4_const : Nat.card {t : Vec 4 // qConst t} = 2 := by
-  rw [Nat.card_eq_fintype_card]; decide
+/-- `n = 3`（8 张表）上的四条件判据：与玩具 `bareBarrier_iff` 逐字同形。 -/
+theorem bareBarrier_iff_V3 (G : Finset (Vec 3)) : ¬ HasWitnessV (n := 3) G ↔ FourCond G :=
+  bareBarrier_iff_general (X := Vec 3) (1/2)
+    (qAll (n := 3)) qNone qAt0 qNotAt0 qConst qEven qNonConst (ConstructiveIn (n := 3)) G
+    (by simp [ConstructiveIn]) (by simp [ConstructiveIn]) (by simp [ConstructiveIn])
+    (by simp [ConstructiveIn]) (by simp [ConstructiveIn]) (by simp [ConstructiveIn])
+    (by simp [ConstructiveIn])
+    (constructiveIn_enum (n := 3)) (fun _ => trivial)
+    notLargeV3_none notLargeV3_const largeV3_at0 largeV3_notAt0 largeV3_even largeV3_nonConst
+
+/-- `n = 5`（32 张表）上的四条件判据：同上，槽位与顺序完全一致。 -/
+theorem bareBarrier_iff_V5 (G : Finset (Vec 5)) : ¬ HasWitnessV (n := 5) G ↔ FourCond G :=
+  bareBarrier_iff_general (X := Vec 5) (1/2)
+    (qAll (n := 5)) qNone qAt0 qNotAt0 qConst qEven qNonConst (ConstructiveIn (n := 5)) G
+    (by simp [ConstructiveIn]) (by simp [ConstructiveIn]) (by simp [ConstructiveIn])
+    (by simp [ConstructiveIn]) (by simp [ConstructiveIn]) (by simp [ConstructiveIn])
+    (by simp [ConstructiveIn])
+    (constructiveIn_enum (n := 5)) (fun _ => trivial)
+    notLargeV5_none notLargeV5_const largeV5_at0 largeV5_notAt0 largeV5_even largeV5_nonConst
+
+/-- 具体表：`n = 3` 的 `000, 101, 111` 与 `n = 5` 的 `00000, 10001, 11111`。 -/
+def v3_000 : Vec 3 := ![false, false, false]
+def v3_101 : Vec 3 := ![true, false, true]
+def v3_111 : Vec 3 := ![true, true, true]
+def v5_00000 : Vec 5 := ![false, false, false, false, false]
+def v5_10001 : Vec 5 := ![true, false, false, false, true]
+def v5_11111 : Vec 5 := ![true, true, true, true, true]
+
+/-- **单元族永远不够**（任意 `n`，只要 `qAt0/qNotAt0` 够大）：总有一个首坐标谓词作见证。 -/
+theorem singleton_hasWitness_of_large {n : Nat} [NeZero n] (f : Vec n)
+    (hAt0 : LargeV (n := n) (1/2) (qAt0 (n := n)))
+    (hNotAt0 : LargeV (n := n) (1/2) (qNotAt0 (n := n))) :
+    HasWitnessV (n := n) ({f} : Finset (Vec n)) := by
+  by_cases h : f 0 = true
+  · refine ⟨qNotAt0, ?_, hNotAt0, ?_⟩
+    · simp [ConstructiveIn]
+    · intro g hg hg0
+      rw [Finset.mem_singleton] at hg
+      subst hg
+      simp [qNotAt0, h] at hg0
+  · refine ⟨qAt0, ?_, hAt0, ?_⟩
+    · simp [ConstructiveIn]
+    · intro g hg hg0
+      rw [Finset.mem_singleton] at hg
+      subst hg
+      exact h hg0
+
+theorem singleton_hasWitness_V3 (f : Vec 3) : HasWitnessV (n := 3) ({f} : Finset (Vec 3)) :=
+  singleton_hasWitness_of_large f largeV3_at0 largeV3_notAt0
+
+theorem singleton_hasWitness_V5 (f : Vec 5) : HasWitnessV (n := 5) ({f} : Finset (Vec 5)) :=
+  singleton_hasWitness_of_large f largeV5_at0 largeV5_notAt0
+
+/-- `n = 3` 的最小见证自由族：`{000, 101}`（2 元，四条件齐备）。 -/
+theorem bare_barrier_min_V3 :
+    ¬ HasWitnessV (n := 3) ({v3_000, v3_101} : Finset (Vec 3)) :=
+  (bareBarrier_iff_V3 _).mpr (by decide)
+
+/-- `n = 5` 的最小见证自由族：`{00000, 10001}`（2 元，四条件齐备）。 -/
+theorem bare_barrier_min_V5 :
+    ¬ HasWitnessV (n := 5) ({v5_00000, v5_10001} : Finset (Vec 5)) :=
+  (bareBarrier_iff_V5 _).mpr (by decide)
+
+/-- **转折点对照（两个论域）**：单元族有见证、双常函数族仍有见证、
+    `{000,101}` / `{00000,10001}` 才收口 —— 最小见证自由族在 `n = 3, 5` 上都是 2 元。 -/
+theorem turning_point_both :
+    (HasWitnessV (n := 3) ({v3_000} : Finset (Vec 3)) ∧
+      HasWitnessV (n := 3) ({v3_000, v3_111} : Finset (Vec 3)) ∧
+      ¬ HasWitnessV (n := 3) ({v3_000, v3_101} : Finset (Vec 3))) ∧
+    (HasWitnessV (n := 5) ({v5_00000} : Finset (Vec 5)) ∧
+      HasWitnessV (n := 5) ({v5_00000, v5_11111} : Finset (Vec 5)) ∧
+      ¬ HasWitnessV (n := 5) ({v5_00000, v5_10001} : Finset (Vec 5))) :=
+  ⟨⟨singleton_hasWitness_V3 v3_000,
+      ⟨qNonConst, by simp [ConstructiveIn], largeV3_nonConst, by decide⟩, bare_barrier_min_V3⟩,
+   ⟨singleton_hasWitness_V5 v5_00000,
+      ⟨qNonConst, by simp [ConstructiveIn], largeV5_nonConst, by decide⟩, bare_barrier_min_V5⟩⟩
+
+/-! ## §7 判据依赖 `ε`：`ε = 1/8` 时四条件不充分（`n = 4` 反例） -/
+
+def v4_xor : Vec 4 := ![false, true, true, false]
+def v4_nand : Vec 4 := ![true, true, true, false]
+def G4min : Finset (Vec 4) := {v4_xor, v4_nand}
+theorem cardV4_fintype : Fintype.card (Vec 4) = 16 := by decide
+
+/-- `ε = 1/8` 时 `qConst` 也够大：`(1/8)*16 = 2 ≤ 2`。 -/
+theorem largeV4_const_eighth : LargeV (n := 4) (1/8) qConst :=
+  large_of_cards cardV4_fintype cardV4_const (by norm_num)
+
+/-- `G4min = {XOR, NAND}` 上 `qConst` 有用（两个成员都非常函数）⇒ `ε = 1/8` 有见证。 -/
+theorem witnessV4_eighth : HasWitnessOn (ConstructiveIn (n := 4)) (1/8) G4min :=
+  ⟨qConst, by simp [ConstructiveIn], largeV4_const_eighth, by decide⟩
+
+/-- 四条件在 `G4min` 上全部成立（同一个族、同一个判据式）。 -/
+theorem fourConditionsV4_G4min : FourCond G4min := by decide
+
+/-- **判据对 `ε` 敏感**：同一族 `G4min`、同一四条件，在 `ε = 1/8` 下仍存在见证
+    （`qConst` 从「不够大」变成「够大」），故四条件只是必要不充分——
+    还需第五条件「含常函数成员」。这就是为何本文与玩具都固定 `ε = 1/2`。 -/
+theorem four_conditions_not_enough_at_eighth :
+    ¬ (¬ HasWitnessOn (ConstructiveIn (n := 4)) (1/8) G4min ↔ FourCond G4min) := by
+  intro h
+  exact (h.mpr fourConditionsV4_G4min) witnessV4_eighth
+
+/-! ## §8 可计算读数（`#eval` 显示，`decide` 内核复核） -/
+
+abbrev bAll {n : Nat} : Vec n → Bool := fun _ => true
+abbrev bNone {n : Nat} : Vec n → Bool := fun _ => false
+abbrev bAt0 {n : Nat} [NeZero n] : Vec n → Bool := fun t => t 0
+abbrev bNotAt0 {n : Nat} [NeZero n] : Vec n → Bool := fun t => !(t 0)
+abbrev bConst {n : Nat} [NeZero n] : Vec n → Bool :=
+  fun t => (Finset.univ.filter (fun i => t i != t 0)).card == 0
+abbrev bNonConst {n : Nat} [NeZero n] : Vec n → Bool := fun t => !(bConst t)
+abbrev bEven {n : Nat} : Vec n → Bool :=
+  fun t => (Finset.univ.filter (fun i => t i)).card % 2 == 0
+
+def countB {n : Nat} (p : Vec n → Bool) : Nat := (Finset.univ.filter (fun t => p t = true)).card
+def largeB {n : Nat} (p : Vec n → Bool) : Bool := decide (Fintype.card (Vec n) ≤ 2 * countB p)
+def usefulB {n : Nat} (l : List (Vec n)) (p : Vec n → Bool) : Bool := l.all (fun f => !(p f))
+def witnessB {n : Nat} [NeZero n] (l : List (Vec n)) : Bool :=
+  [bAll, bNone, bAt0, bNotAt0, bConst, bNonConst, bEven].any (fun p => largeB p && usefulB l p)
+
+-- 七谓词基数（全/无/首真/首假/常/非常/偶）：n=4 应与玩具 `16,0,8,8,2,14,8` 一致
+#eval (([countB (bAll (n:=3)), countB (bNone (n:=3)), countB (bAt0 (n:=3)), countB (bNotAt0 (n:=3)), countB (bConst (n:=3)), countB (bNonConst (n:=3)), countB (bEven (n:=3))] : List Nat))
+#eval (([countB (bAll (n:=4)), countB (bNone (n:=4)), countB (bAt0 (n:=4)), countB (bNotAt0 (n:=4)), countB (bConst (n:=4)), countB (bNonConst (n:=4)), countB (bEven (n:=4))] : List Nat))
+#eval (([countB (bAll (n:=5)), countB (bNone (n:=5)), countB (bAt0 (n:=5)), countB (bNotAt0 (n:=5)), countB (bConst (n:=5)), countB (bNonConst (n:=5)), countB (bEven (n:=5))] : List Nat))
+-- 见证读数：false = 裸屏障成立（四条件齐备），true = 存在见证
+#eval (witnessB (n:=3) [v3_000, v3_101], witnessB (n:=3) [v3_000, v3_111])
+#eval (witnessB (n:=5) [v5_00000, v5_10001], witnessB (n:=5) [v5_00000, v5_11111])
+
+/-- 显示值与内核卡面一致（不依赖 `#eval` 的 VM，全部 `decide` 复核）。 -/
+theorem evalTable_agrees :
+    countB (bAt0 (n:=3)) = 4 ∧ countB (bEven (n:=3)) = 4 ∧
+    countB (bNonConst (n:=5)) = 30 ∧
+    witnessB (n:=3) [v3_000, v3_101] = false ∧
+    witnessB (n:=5) [v5_00000, v5_10001] = false ∧
+    witnessB (n:=3) [v3_000, v3_111] = true := by decide
 
 end PvsNP.NaturalBarrierUniverse
