@@ -117,6 +117,7 @@ FILES=(
   ParityDnfLower
   ParityDnfTight
   ParityCircuitGap
+  ParityCnfLower
   # PHP Resolution 宽度/Haken 链（32 个；2026-12-05 补入，清单 63→95）
   # 依赖顺序：PHPLower → ResolutionWidth → ResolutionRestriction → PHPRestriction →
   # RestrictRefutation → WStepElim；HakenSurvival → HakenMeasure → PHPRestrictEmbed →
