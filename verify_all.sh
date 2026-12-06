@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：143 条（2026-12-06 23:35 awk 实测；各段来源见下方注释，逐段计数以 awk 实测为准）
+# 清单：147 条（2026-12-06 23:35 awk 实测；各段来源见下方注释，逐段计数以 awk 实测为准）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -98,6 +98,8 @@ FILES=(
   SymmetricBoundCapacity
   # AC⁰ 地基（2026-12-05 补入，清单 44→48；第 3 级起步，不是 switching lemma 本体）
   # 依赖顺序：SwitchingStatement 用到 RestrictionBase；TreeToDnfCnf import SwitchingStatement，必须排在其后
+  # Dnf：被 RestrictionBase / SwitchingStatement / CircuitDnfBridge 三处 import，2026-12-06 依赖图审计补入
+  Dnf
   RestrictionBase
   SwitchingStatement
   TreeToDnfCnf
@@ -106,6 +108,8 @@ FILES=(
   # ACC0NoParity：S1 装配（有界扇入/深度 d/ModTrivial ⇒ PARITY 需 n ≤ 2^d）；
   #   import ACC0ModThreeConditional + ModTwoDegreeLowerBound，排在其后。
   # THRDegreeFail：S3 负结果（次数法对 THR 必然失效）；import ACC0Algebraize + ModTwoDegreeLowerBound。
+  # ModTwoDegreeLowerBound：被 5 个条目 import（Gf3Parity/AndDegree/ACC0NoParity/THRDegreeFail/ACC0ModThreeConditional），2026-12-06 补入
+  ModTwoDegreeLowerBound
   ACC0NoParity
   # ACC0ModBinary：S2-lite 接口（ModBinary 谓词 + polyOfGateB + 门级次数 ≤ 2D；偶校验 1-(x+y-2xy)）。
   ACC0ModBinary
@@ -118,6 +122,8 @@ FILES=(
   # CircuitDnfBridge 把电路转 DNF（toDNF_correct / circuit_parity_implies_wide）。
   FssAssembly
   CircuitDnfBridge
+  # ShortClause：被 Parity3Construct / TermCapacity / Parity6Search import，2026-12-06 补入
+  ShortClause
   ParityDnfLower
   ParityDnfTight
   ParityCircuitGap
@@ -127,6 +133,8 @@ FILES=(
   # RestrictRefutation → WStepElim；HakenSurvival → HakenMeasure → PHPRestrictEmbed →
   # HakenIterate → PHPRestrictBridge → HakenStep → HakenEncode → RestrictDiff →
   # HakenVacuity → HakenTrans；后半为 12-05 下午新增，按 import 排序。零 sorry、零新 axiom。
+  # PHP：被 PHPLower / ResolutionWidth / PHPRestriction 三处 import，2026-12-06 依赖图审计补入（本段 63→64 个）
+  PHP
   PHPLower
   ResolutionWidth
   ResolutionRestriction
