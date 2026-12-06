@@ -160,4 +160,102 @@ theorem useful_fracOn_zero {P : U → Prop} {G : Finset U}
   have hG' : (G.card : ℚ) ≠ 0 := by exact_mod_cast hG.ne'
   simp
 
+
+/-! ## §4 七个构造性性质的精确计数（全部由内核 `decide` 计算） -/
+
+/-- 全真性质占满 16。 -/
+theorem card_all : card pAll = 16 := by
+  rw [card, Nat.card_eq_fintype_card]; decide
+
+/-- 全假性质基数为 0。 -/
+theorem card_none : card pNone = 0 := by
+  rw [card, Nat.card_eq_fintype_card]; decide
+
+/-- 首坐标取真：8 张表。 -/
+theorem card_at0 : card pAt0 = 8 := by
+  rw [card, Nat.card_eq_fintype_card]; decide
+
+/-- 首坐标取假：8 张表。 -/
+theorem card_notAt0 : card pNotAt0 = 8 := by
+  rw [card, Nat.card_eq_fintype_card]; decide
+
+/-- 常函数：2 张。 -/
+theorem card_const : card pConst = 2 := by
+  rw [card, Nat.card_eq_fintype_card]; decide
+
+/-- 非常函数：14 张。 -/
+theorem card_nonConst : card pNonConst = 14 := by
+  rw [card, Nat.card_eq_fintype_card]; decide
+
+/-- 仿射函数：8 张（4 个线性 × 2 个常数项）。 -/
+theorem card_affine : card pAffine = 8 := by
+  rw [card, Nat.card_eq_fintype_card]; decide
+
+/-- 单点性质 `{fXor}`：基数恰为 1。 -/
+abbrev pXor : U → Prop := fun t => t = fXor
+
+theorem card_pXor : card pXor = 1 := by
+  rw [card, Nat.card_eq_fintype_card]; decide
+
+/-- 各种密度的精确值。 -/
+@[simp] theorem density_all : density pAll = 1 := by
+  unfold density; rw [card_all]; norm_num
+@[simp] theorem density_none : density pNone = 0 := by
+  unfold density; rw [card_none]; norm_num
+@[simp] theorem density_at0 : density pAt0 = 1 / 2 := by
+  unfold density; rw [card_at0]; norm_num
+@[simp] theorem density_notAt0 : density pNotAt0 = 1 / 2 := by
+  unfold density; rw [card_notAt0]; norm_num
+@[simp] theorem density_const : density pConst = 1 / 8 := by
+  unfold density; rw [card_const]; norm_num
+@[simp] theorem density_nonConst : density pNonConst = 7 / 8 := by
+  unfold density; rw [card_nonConst]; norm_num
+@[simp] theorem density_affine : density pAffine = 1 / 2 := by
+  unfold density; rw [card_affine]; norm_num
+
+/-! `G` 上的比例：AND/OR 都满足全真、非常、首坐标取假；都不满足首坐标取真、
+    常函数、仿射。全部由 `decide` 枚举 `G` 的两元素验证。 -/
+
+@[simp] theorem frac_all : fracOn pAll G = 1 := by
+  rw [fracOn_def]
+  have h1 : Nat.card {f : U // f ∈ G ∧ pAll f} = 2 := by
+    rw [Nat.card_eq_fintype_card]; decide
+  rw [h1, G_card]; norm_num
+
+@[simp] theorem frac_none : fracOn pNone G = 0 := by
+  rw [fracOn_def]
+  have h1 : Nat.card {f : U // f ∈ G ∧ pNone f} = 0 := by
+    rw [Nat.card_eq_fintype_card]; decide
+  rw [h1, G_card]; norm_num
+
+@[simp] theorem frac_at0 : fracOn pAt0 G = 0 := by
+  rw [fracOn_def]
+  have h1 : Nat.card {f : U // f ∈ G ∧ pAt0 f} = 0 := by
+    rw [Nat.card_eq_fintype_card]; decide
+  rw [h1, G_card]; norm_num
+
+@[simp] theorem frac_notAt0 : fracOn pNotAt0 G = 1 := by
+  rw [fracOn_def]
+  have h1 : Nat.card {f : U // f ∈ G ∧ pNotAt0 f} = 2 := by
+    rw [Nat.card_eq_fintype_card]; decide
+  rw [h1, G_card]; norm_num
+
+@[simp] theorem frac_const : fracOn pConst G = 0 := by
+  rw [fracOn_def]
+  have h1 : Nat.card {f : U // f ∈ G ∧ pConst f} = 0 := by
+    rw [Nat.card_eq_fintype_card]; decide
+  rw [h1, G_card]; norm_num
+
+@[simp] theorem frac_nonConst : fracOn pNonConst G = 1 := by
+  rw [fracOn_def]
+  have h1 : Nat.card {f : U // f ∈ G ∧ pNonConst f} = 2 := by
+    rw [Nat.card_eq_fintype_card]; decide
+  rw [h1, G_card]; norm_num
+
+@[simp] theorem frac_affine : fracOn pAffine G = 0 := by
+  rw [fracOn_def]
+  have h1 : Nat.card {f : U // f ∈ G ∧ pAffine f} = 0 := by
+    rw [Nat.card_eq_fintype_card]; decide
+  rw [h1, G_card]; norm_num
+
 end PvsNP.NaturalBarrierToy
