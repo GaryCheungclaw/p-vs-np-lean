@@ -383,7 +383,7 @@ theorem diff_payload_answer_ne {p q : List Bool} (h : p ≠ q) :
   decide
 
 /-! ## §6 `k = 2, m = 2` 非空实例：自答机上的重复空查询（`Fin 2` 放不下三种角色，
-故 `k = 2` 只能自答、payload 恒为 `[]`；每步都问同一空查询，第 2 次起命中缓存） -/
+故 `k = 2` 只能自答、payload 恒为 `[]`；每步都问同一空查询，第 2 次交出的答案与第 1 次相同） -/
 def repeatAskTM : OTM (Fin 2) (Fin 2) where
   start := 0
   accept := 1
