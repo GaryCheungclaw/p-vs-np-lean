@@ -46,6 +46,6 @@
 
 ## 全库干净度（可引用的体检数字）
 
-按 `paper/AXIOM_SWEEP_1206.md`（清单 141 个文件、3477 条声明）：126 个文件完全干净（只依赖 `propext / Classical.choice / Quot.sound`）；15 个文件 / 87 条常量依赖 `native_decide` 的私有公理；`sorryAx` 与自定义 `axiom` 全库 0 条。Haken 尾界已有全干净替代（`HakenTailClean`）。
+按 `paper/AXIOM_SWEEP_1206.md`（12-07 00:50 复测，清单 157 个文件）：148 个文件完全干净（只依赖 `propext / Classical.choice / Quot.sound`，4096 条常量）；9 个文件 / 62 条常量依赖 `native_decide` 的私有公理，全部集中在 `Width3Capacity7*` 家族及其继承者；`sorryAx` 与自定义 `axiom` 全库 0 条。Haken 尾界、TermCapacity、BadCountGap 等 7 个文件已退出 native 类（不同 `ax_*` 从 168 降到 27）。
 
 仓库里原有的 `PvsNP/Main.lean` 曾用一个 `P_ne_NP := sorry` 占位记录这个开问题，2026-12-06 已删除（无任何模块 import 它），所以现在全库不含这条假声明。
