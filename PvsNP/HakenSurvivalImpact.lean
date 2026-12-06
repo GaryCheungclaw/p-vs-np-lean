@@ -154,6 +154,25 @@ theorem wide_exceeds_corrected_bound :
 /-- 同一实例的 `survCount` 读数（8），与 19 对照。 -/
 example : survCount 3 c3 = 8 := by decide
 
+/-! ## §4b 两个 `restrictClause` 并存的口径风险（机检）
+
+`ResolutionWidth.restrictClause` 在「某文字被满足」时返回 `none`（整句消失）；
+`ResolutionRestriction.restrictClause` 只删掉所有已赋值的文字（句子还在）。
+`HakenMeasure.wideSurvivesB` 用的是**后者**；换成前者事件会再变一次。 -/
+
+/-- 同一个 `ρ`、同一条子句，两个 `restrictClause` 给出不同答案：前者 `none`，
+    后者 `[(1,true),(2,true)]`。引用 `wideSet` 时必须点名是哪一个。 -/
+theorem two_restrictClause_differ :
+    restrictClause (embeds (v := 3) (fun i : Fin 3 => if i = 0 then some true else none)) c3 = none
+      ∧ PvsNP.ResolutionRestriction.restrictClause
+          (embeds (v := 3) (fun i : Fin 3 => if i = 0 then some true else none)) c3
+            = [(1, true), (2, true)] := by
+  decide
+
+/-- 修正版在 `w = 2` 上对宽 1 子句**不可用**（前提 `2 ≤ clauseWidth c` 假）——
+    这正是「旧接口在这类实例上本来就假」的另一面。 -/
+example : ¬ (2 ≤ clauseWidth cex1) := by decide
+
 /-! ## §5 修正版的正当消费点：生存事件并集界（可替代的接口形态） -/
 
 /-- 存活集：`c` 在这条限制下没有任何文字被满足。 -/
@@ -212,6 +231,10 @@ example : (survUnion (v := 3) [c3, c3]).card ≤ 2 * (2 ^ 2 * 3 ^ (3 - 2)) :=
 
 /-- 同一接线的读数：两条子句相同，存活集相同，并集 = 8（界 24 宽松一截）。 -/
 example : (survUnion (v := 3) [c3, c3]).card = 8 := by decide
+
+/-- `W = 3` 时界 `= 2^3·3^0 = 8`，与 `survCount` 相等（此实例上界 sharp）。 -/
+example : (survUnion (v := 3) [c3]).card ≤ 1 * (2 ^ 3 * 3 ^ (3 - 3)) :=
+  surv_union_bound (W := 3) (by decide) (by decide)
 
 /-! ## §6 接不上的地方（写明缺什么）
 
