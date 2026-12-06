@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：121 条（2026-12-06 校准；各段来源见下方注释，逐段计数以 awk 实测为准）
+# 清单：129 条（2026-12-06 校准；各段来源见下方注释，逐段计数以 awk 实测为准）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -204,7 +204,7 @@ FILES=(
   # 主定理 assembly_25_le_310：T ⊆ {0..63}、#T = 25 ⇒ 距离 1/2 的有序点数 ≤ 310
   Width3Capacity7Assembly
   # 25 点精确上界（§5d 第 4 件；2026-12-06 补入，清单 120→121）
-  # assembly_25_le_306 + exact_max_306：精确最大值 306；单文件约 75s
+  # assembly_25_le_306 + exact_max_306：精确最大值 306；单文件约 75s（本行补入后清单 129）
   Width3Capacity7Exact
   # 不在此列：ReadsWithinTheorem（9.9GB 内存，见文件头注释）
 )
