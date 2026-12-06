@@ -98,3 +98,69 @@
 不允许的说法包括三条：「形式化了自然证明屏障」「证明了自然证明屏障」「玩具模型说明自然证明路线走不通」。这三种说法都超出了文件里任何一条定理的签名，其中第一条和第二条把有限玩具误当成一般形式化，第三条把「缺少前提」误当成「前提不可能成立」。
 
 最后是可复核性。该 Lean 文件只有一处 `import Mathlib`，全部结论由 `by decide` 或 `norm_num` 在内核归约，不用 `native_decide`，没有 `sorry`，没有新增 `axiom`（同文件，文件头注释与各定理证明体）。复核只需编译 `PvsNP/NaturalBarrierToy.lean` 一个文件，不依赖仓库其它模块。
+
+## 5 论域稳定性：从 16 张表到任意有限论域
+
+第 1 到 4 节把论域固定在 `U := Fin 4 → Bool`，共 16 张真值表。
+一个自然的追问是，第 2 节那条「四类成员齐备」的判据是不是 16 这个数字的巧合。
+`PvsNP/NaturalBarrierUniverse.lean` 把论域换成 `Vec n := Fin n → Bool`，在 n = 3、4、5、6 上逐点重做，并给出对任意有限论域的一般形式。
+本节只报告这个文件的机检结论。
+
+先交代口径一致。
+新文件把大性写成 `LargeOn ε P := ε * |X| ≤ |{x // P x}|`，有用性写成 `UsefulOn P G := ∀ f ∈ G, ¬ P f`，裸屏障见证写成 `HasWitnessOn C ε G`（同文件，`LargeOn`、`UsefulOn`、`HasWitnessOn`）。
+七个构造性谓词与玩具同名同位，只有第七个从 `pAffine` 换成偶校验 `qEven t := |{i | t i}| % 2 = 0`，这是仿射条件在 n 维上的推广。
+四处桥接保证没有偷换论域：`qEven (n := 4)` 与 `pAffine` 逐点相等（同文件，`qEven_four_all`、`qEven_four_eq_pAffine`），构造性枚举在 n = 4 上等价（同文件，`constructiveIn_four_iff`），大性在 n = 4 上等价（同文件，`large_four_iff`），于是 n = 4 的见证关系恰是玩具的 `HasBareWitness`（同文件，`hasWitness_four_iff`）。
+所以下面的推广不是另一套定义，而是同一个判据换论域。
+
+一般形式是 `bareBarrier_iff_general`（同文件）。
+它设 `X` 任意有限，`C` 恰好枚举七个谓词 P₁ 到 P₇，只要 P₁ 恒真、P₂ 与 P₅ 不够大、P₃、P₄、P₆、P₇ 够大，就有 `¬ HasWitnessOn C ε G` 当且仅当 `G` 中同时出现 P₃、P₄、P₆、P₇ 的成员。
+证明只用了三件事：P₁ 恒真使非空族不可能被它排除，P₂ 与 P₅ 不够大，以及四个大谓词被族排除时直接取反。
+全程没有用到 `X` 的具体结构。
+
+`Fin n → Bool` 上的实例是 `bareBarrier_iff_any`（同文件）。
+它把「谁大」收成六条前提：`qNone` 与 `qConst` 不够大，`qAt0`、`qNotAt0`、`qEven`、`qNonConst` 够大，结论是 `¬ HasWitnessV G` 当且仅当四条件 `FourCond G`。
+四个具体论域都是它的实例，不需要各自重证（同文件，`bareBarrier_iff_V3`、`bareBarrier_iff_V4`、`bareBarrier_iff_V5`、`bareBarrier_iff_V6`）。
+
+六条前提的算术读数如下，全部由内核 `decide` 算出（同文件，`largeV3_at0` 到 `notLargeV6_const`，以及 `evalTable_agrees`）：
+
+| n | 论域大小 | 七谓词基数（全/无/首真/首假/常/非常/偶） | 最小无见证族 | 最小有见证族 |
+|---|---|---|---|---|
+| 3 | 8 | 8, 0, 4, 4, 2, 6, 4 | 2 元 | 1 元 |
+| 4 | 16 | 16, 0, 8, 8, 2, 14, 8 | 2 元 | 1 元 |
+| 5 | 32 | 32, 0, 16, 16, 2, 30, 16 | 2 元 | 1 元 |
+| 6 | 64 | 64, 0, 32, 32, 2, 62, 32 | 2 元 | 1 元 |
+
+三条读数值得单说。
+第一，`qNone` 的基数恒为 0，`qConst` 的基数恒为 2，所以这两条前提在所有 n 上成立，不随论域变大而变（同文件，各 n 的 `notLargeV3_none` 与 `notLargeV3_const` 一直到 `notLargeV6_none` 与 `notLargeV6_const`）。
+第二，四个大谓词的基数都是论域的一半或更多：首真、首假、偶校验各占一半，非常函数占 2 的 n 次方减 2。
+第三，最小无见证族在四个 n 上都是 2 元，最小有见证族都是 1 元（同文件，`verdict_table` 的第三个合取项给出势读数 `(2, 2, 2, 2)`，第一个合取项给出四个单元族都有见证）。
+
+单元族永远不够，原因是首坐标谓词总有一侧能把它排除：对任意 f，若 `f 0 = true` 则 `qNotAt0` 是有用见证，否则 `qAt0` 是有用见证（同文件，`singleton_hasWitness_of_large`）。
+双常族同样不够，因为 `qNonConst` 把两个常函数都排除（同文件，`verdict_table` 的第二个合取项）。
+真正无见证的最小族是 2 元，例如 n = 4 的 `G4min = {XOR, NAND}`，两个成员分居首坐标两侧、又含非常函数，四条件齐备（同文件，`G4min`、`verdict_table`）。
+这条判据的临界规模不随 n 变，在四个论域上都是 2。
+
+判据对 ε 敏感，这一点在一般化后仍然成立。
+把 ε 从 1/2 降到 1/8，`qConst` 的基数 2 也越过阈值，四条件不再充分，同一族 `G4min` 会多出 `qConst` 这个见证（同文件，`largeV4_const_eighth`、`witnessV4_eighth`、`four_conditions_not_enough_at_eighth`）。
+所以全文固定 ε = 1/2，不是随手取的数。
+
+## 6 边界：有限组合事实，不是屏障形式化
+
+本节必须把范围说死。
+`PvsNP/NaturalBarrierUniverse.lean` 里的一切都是 `Vec n` 上的有限组合事实：论域最大 64 个元素，谓词是七个显式写出的布尔条件，族是手写的有限集合，所有基数由 `decide` 在 2 的 n 次方个元素上逐一枚举。
+这里没有困难性、没有伪随机性、没有多项式时间、没有电路规模。
+文件对真实 P vs NP 零断言，对 Razborov 与 Rudich 的自然证明屏障也零断言。
+
+具体说清四条界限。
+第一，「构造性」仍是七个谓词的有限枚举（同文件，`ConstructiveIn`），不是多项式时间可判定，换 n 只换论域大小，不换这个替身的性质。
+第二，第七个谓词 `qEven` 是偶校验，不是某个复杂度类的性质，它在 n = 4 上等于玩具的仿射条件只是巧合对齐（同文件，`qEven_four_all`），不能读成「仿射性质就是自然性质」。
+第三，一般化 `bareBarrier_iff_general` 泛化的是论域基数，不是 RR 定理的内容，RR 依赖伪随机函数族的存在性假设，本节没有任何一条定理触及它。
+第四，第 2 节那条裸命题在玩具里为假，本文件把同一现象推到 n = 3 到 6，仍然只是「缺少困难性假设时屏障不成立」，不是对自然证明路线的否定。
+
+不允许的说法有三条：「形式化了自然证明屏障」「证明了自然证明屏障」「论域稳定性说明自然证明必然成立或必然失败」。
+三条都超出文件里任何一条定理的签名。
+文件能支持的只有一句：在一个 2 的 n 次方元素、n 取 3 到 6 的有限模型上，四条件判据的形式与临界规模都不随论域大小改变，且这一判据已在任意有限论域上机检（同文件，`bareBarrier_iff_general`、`bareBarrier_iff_any`、`verdict_table`）。
+
+可复核性。
+该文件 import 链只到仓库内的 `PvsNP/NaturalBarrierFamilies` 与 Mathlib，所有结论由 `by decide` 或 `norm_num` 在内核归约，不用 `native_decide`，没有 `sorry`，不新增 `axiom`（同文件，文件头注释与各证明体）。
+复核只需编译 `PvsNP/NaturalBarrierUniverse.lean` 一个文件。
