@@ -19,8 +19,9 @@ dock 推到**一般情形**：机器的所有查询都落在一张预给的有�
   只有 ask 支多了 `dec head = some buf` 与 `qlookup buf tbl = some (A buf)` 两步改写。
 * §3 主定理 `dock_tabulated`：`AllQueriesTabulated ∧ TimelyHalt ⇒ FinalStateDockOn`
   （`k, m, p, x` 任意、查询次数不限），模拟器是 `tabSim dec tbl`（**完全无 oracle**）。
-* §4 非空实例：`scanAskTM`（`k = 4, m = 2`）在输入 `[true,true,true]`、`p = 6` 上
-  **恰好问三次**（第 1、3、5 步），三问的载荷都是 `[]`，表 `[([], true)]` 有全部答案，
+* §4 非空实例：`scanAskTM`（`k = 4, m = 2`）在输入 `[true,true,true]`、`p = 7` 上
+  **恰好问三次**（第 1、3、5 步，读头符号为 `1,1,0`），三问的载荷都是 `[]`，表 `[([], true)]`
+  有全部答案，
   dock 成立；另把 `oneAskTM`（原 `DockSingleQuery` 的 `k=4,m=2` 实例）经本定理重证一遍，
   说明一般定理含住旧实例。
 * §5 反例（前提必要）：同是 `oneAskTM`，把表换成**空表** ⇒
@@ -191,6 +192,229 @@ theorem dock_tabulated (A : List Bool → Bool) (s : ℕ → ℕ)
     (fun t ht => overrideAskTab_run_eq_orun V A x (dec k m V p) (tbl k m V p)
       (p.eval x.length) hTab t ht)
     hH (ddEval_spec k m V p x)
+
+/-! ## §4 非空实例（`k = 4, m = 2`） -/
+
+/-- **三查询扫描机**（`k = 4, m = 2`）：`0` 是工作态、`1` 是 `ask`、`2` 接受、`3` 拒绝。
+`0` 读到 `1` 就走一步（转 `ask` 并右移），读到 `0`（空白）就转到接受态；`ask` 后一律回
+`0`（`yes = no = 0`，故轨迹与答案无关）。`wr` 恒 `none`，载荷恒为 `[]`。
+在 `[true,true,true]` 上第 `1,3,5` 步提问，第 `7` 步接受。 -/
+def scanAskTM : OTM (Fin 4) (Fin 2) where
+  start := 0
+  accept := 2
+  reject := 3
+  blank := 0
+  inp := fun b => if b then 1 else 0
+  δ := fun q a =>
+    if q = (0 : Fin 4) then
+      (if a = (1 : Fin 2) then (1, a, Dir.right) else (2, a, Dir.stay))
+    else (0, a, Dir.stay)
+  ask := 1
+  yes := 0
+  no := 0
+  wr := fun _ _ => none
+
+/-- **扫描机切片机检**：`[true,true,true]`、`T = 7`、`dec` 恒 `some []`、表 `[([], true)]`。
+六个 `t < 6` 全由 `decide` 机器求值（三次 `ask` 在第 1、3、5 步）。 -/
+theorem scanAsk_slice :
+    AllQueriesTabulated scanAskTM (fun _ => true) [true, true, true] 7
+        (fun _ => some ([] : Payload)) [(([] : Payload), true)] ∧
+      TimelyHalt scanAskTM (fun _ => true) [true, true, true] 7 := by
+  constructor
+  · intro t ht _
+    interval_cases t <;> decide
+  · show scanAskTM.toTM.halted
+      ((scanAskTM.orun (fun _ => true) 7 (scanAskTM.oinit [true, true, true])).cfg)
+    decide
+
+/-- **非空性读数（机检）**：`scanAskTM` 在第 1、3、5 步确实停在 `ask`，缓冲都是 `[]`，
+且第 5 步的读头符号是 `0`（与第 1、3 步的 `1` 不同）——所以「查表跳转」真的被两个
+不同的读头符号触发，而表只有一行 `([], true)`。 -/
+theorem scanAsk_three_queries :
+    (scanAskTM.orun (fun _ => true) 1 (scanAskTM.oinit [true, true, true])).cfg.state
+        = scanAskTM.ask ∧
+      (scanAskTM.orun (fun _ => true) 3 (scanAskTM.oinit [true, true, true])).cfg.state
+        = scanAskTM.ask ∧
+      (scanAskTM.orun (fun _ => true) 5 (scanAskTM.oinit [true, true, true])).cfg.state
+        = scanAskTM.ask ∧
+      (scanAskTM.orun (fun _ => true) 1 (scanAskTM.oinit [true, true, true])).cfg.head = (1 : Fin 2) ∧
+      (scanAskTM.orun (fun _ => true) 3 (scanAskTM.oinit [true, true, true])).cfg.head = (1 : Fin 2) ∧
+      (scanAskTM.orun (fun _ => true) 5 (scanAskTM.oinit [true, true, true])).cfg.head = (0 : Fin 2) ∧
+      (scanAskTM.orun (fun _ => true) 1 (scanAskTM.oinit [true, true, true])).buf = [] ∧
+      (scanAskTM.orun (fun _ => true) 3 (scanAskTM.oinit [true, true, true])).buf = [] ∧
+      (scanAskTM.orun (fun _ => true) 5 (scanAskTM.oinit [true, true, true])).buf = [] := by
+  decide
+
+/-- **三查询 dock 实例**：`k = 4, m = 2`、`p = 7`、`x = [true,true,true]`、表 `[([], true)]`
+（三问的载荷都是 `[]`，答案都是 `true`），主定理给出 `DockEq`。 -/
+theorem dock_instance_scan3 :
+    DockEq (fun _ => true)
+      (tabSim (fun _ _ _ _ => fun _ => some ([] : Payload))
+        (fun _ _ _ _ => [(([] : Payload), true)]))
+      4 2 scanAskTM 7 [true, true, true] := by
+  refine dock_tabulated (fun _ => true) (fun _ => 0) _ _ 4 2 scanAskTM 7 [true, true, true] ?_
+  dsimp only
+  have h7 : ((7 : ℕ[X]).eval [true, true, true].length) = 7 := by
+    simp
+  rw [h7]
+  exact scanAsk_slice
+
+/-- `oneAskTM` 第 0 步与 `A` 无关：`0 → 1`、缓冲不动。 -/
+theorem oneAsk_plain_step (x : List Bool) :
+    (oneAskTM.toTM).step (oneAskTM.oinit x).cfg
+      = { (oneAskTM.oinit x).cfg with state := 1 } := by
+  have hnh := oneAsk_not_halted_zero (oneAsk_state_zero x)
+  rw [TM.step, if_neg hnh, oneAsk_state_zero x]
+  simp [oneAskTM, TM.move]
+
+/-- 表机第 1 步：与 `oneAskTM` 的第 0 步逐字相同（`0` 不是 `ask`）。 -/
+theorem oneAsk_tabRun1 (x : List Bool) :
+    (overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).run 1
+      ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).init x)
+      = { (oneAskTM.oinit x).cfg with state := 1 } := by
+  show (overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).run (0 + 1)
+      ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).init x) = _
+  rw [run_succ_eq_step]
+  show (overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).step
+      ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).init x) = _
+  have hna : ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).init x).state
+      ≠ oneAskTM.ask := by
+    show (oneAskTM.oinit x).cfg.state ≠ oneAskTM.ask
+    rw [oneAsk_state_zero x]
+    decide
+  rw [overrideAskTab_step_nonask _ _ _ hna]
+  show (oneAskTM.toTM).step (oneAskTM.oinit x).cfg = _
+  exact oneAsk_plain_step x
+
+/-- 表机第 2 步：在 `ask` 上查**空表**，未命中 ⇒ 跳 `no = 3`（本应看 `A []`）。 -/
+theorem oneAsk_tabRun2 (x : List Bool) :
+    (overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).run 2
+      ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).init x)
+      = { (oneAskTM.oinit x).cfg with state := 3 } := by
+  show (overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).run (1 + 1)
+      ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).init x) = _
+  rw [run_succ_eq_step, oneAsk_tabRun1 x]
+  have hnh : ¬ (overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).halted
+      { (oneAskTM.oinit x).cfg with state := 1 } := by
+    intro h
+    rcases h with h | h
+    · have h1 : ({ (oneAskTM.oinit x).cfg with state := 1 } :
+          Cfg (Fin 4) (Fin 2)).state = (1 : Fin 4) := rfl
+      rw [h1] at h
+      exact absurd h (by decide)
+    · have h1 : ({ (oneAskTM.oinit x).cfg with state := 1 } :
+          Cfg (Fin 4) (Fin 2)).state = (1 : Fin 4) := rfl
+      rw [h1] at h
+      exact absurd h (by decide)
+  rw [overrideAskTab_step_ask _ _ _ rfl hnh]
+  simp [qlookup, oneAskTM]
+
+/-- **旧实例经一般定理重证**：`oneAskTM`（`k = 4, m = 2`）在 `p = 2` 上、表 `[([], A [])]`
+下 dock 成立 —— 说明 `dock_tabulated` 含住 `dock_instance_k4`。 -/
+theorem dock_instance_k4_table (A : List Bool → Bool) (x : List Bool) :
+    DockEq A (tabSim (fun _ _ _ _ => fun _ => some ([] : Payload))
+        (fun _ _ _ _ => [(([] : Payload), A [])])) 4 2 oneAskTM 2 x := by
+  refine dock_tabulated A (fun _ => 0) _ _ 4 2 oneAskTM 2 x ?_
+  dsimp only
+  have h2 : ((2 : ℕ[X]).eval x.length) = 2 := Polynomial.eval_natCast
+  rw [h2]
+  constructor
+  · intro t _ ha
+    have h1 : t = 1 := by
+      have h0 : t = 0 ∨ t = 1 := by omega
+      rcases h0 with h0 | h0
+      · exfalso
+        rw [h0] at ha
+        have hz : (oneAskTM.orun A 0 (oneAskTM.oinit x)).cfg.state = (0 : Fin 4) := by
+          show (oneAskTM.oinit x).cfg.state = (0 : Fin 4)
+          exact oneAsk_state_zero x
+        rw [hz] at ha
+        exact absurd ha (by decide)
+      · exact h0
+    subst h1
+    rw [oneAsk_run1 A x]
+    refine ⟨rfl, ?_⟩
+    simp [qlookup]
+  · exact oneAsk_halted_two A x
+
+/-! ## §5 反例：表不全时前提必要 -/
+
+/-- 空表不覆盖任何查询：`oneAskTM` 的第 1 步在 `ask`，缓冲为 `[]`，而 `qlookup [] [] = none`。 -/
+theorem table_empty_not_tabulated (A : List Bool → Bool) (x : List Bool) :
+    ¬ AllQueriesTabulated oneAskTM A x 2 (fun _ => some ([] : Payload)) [] := by
+  intro h
+  have hst : (oneAskTM.orun A 1 (oneAskTM.oinit x)).cfg.state = oneAskTM.ask := by
+    rw [oneAsk_run1 A x]
+    rfl
+  have hq := (h 1 (by norm_num) hst).2
+  simp [qlookup] at hq
+
+/-- `configCount 4 2 S ≥ 5 > 2`（小工具，用于停机后稳定）。 -/
+theorem configCount_4_2_ge_two (S : ℕ) : 2 ≤ configCount 4 2 S := by
+  unfold configCount
+  show 2 ≤ 4 * (S + 1) * 3 ^ S + 1
+  have hS : 1 ≤ S + 1 := by omega
+  have hp : 1 ≤ 3 ^ S := Nat.one_le_pow S 3 (by decide)
+  have h1 : (1 : ℕ) ≤ 4 * (S + 1) * 3 ^ S := by
+    simpa using Nat.mul_le_mul (Nat.mul_le_mul (by decide : (1 : ℕ) ≤ 4) hS) hp
+  omega
+
+/-- **反例（dock 真的失效）**：表机空表 + `A ≡ true`。表机第 2 步停在 `3`（reject）后
+恒停；`orun` 第 2 步在 `2`（accept）。故 `DockEq` 的等价式左右为「假 ↔ 真」，不成立。 -/
+theorem table_empty_breaks_dock (x : List Bool) :
+    ¬ DockEq (fun _ => true)
+      (tabSim (fun _ _ _ _ => fun _ => some ([] : Payload))
+        (fun _ _ _ _ => ([] : List (Payload × Bool))))
+      4 2 oneAskTM 2 x := by
+  intro h
+  have hstab : (overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).halted
+      ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).run 2
+        ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).init x)) := by
+    have hs := congrArg Cfg.state (oneAsk_tabRun2 x)
+    unfold TM.halted
+    right
+    rw [hs]
+    rfl
+  have hle : 2 ≤ configCount 4 2
+      (x.length ^ ddEval 4 2 oneAskTM 2 + ddEval 4 2 oneAskTM 2) :=
+    configCount_4_2_ge_two _
+  have hrun : ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).run
+      (configCount 4 2 (x.length ^ ddEval 4 2 oneAskTM 2 + ddEval 4 2 oneAskTM 2))
+      ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).init x)).state = (3 : Fin 4) := by
+    rw [run_stable_cfg _ hstab hle]
+    exact congrArg Cfg.state (oneAsk_tabRun2 x)
+  have horun : (oneAskTM.orun (fun _ => true) 2 (oneAskTM.oinit x)).cfg.state = oneAskTM.accept := by
+    rw [oneAsk_run2 (fun _ => true) x]
+    rfl
+  unfold DockEq tabSim at h
+  dsimp only at h
+  rw [hrun] at h
+  rw [show ((2 : ℕ[X]).eval x.length) = 2 from Polynomial.eval_natCast] at h
+  rw [horun] at h
+  exact absurd h (by decide)
+
+/-- **反例读数（机检）**：空表机第 2 步在 `3`（reject），`orun` 第 2 步在 `2`（accept）。 -/
+theorem table_empty_reading (x : List Bool) :
+    ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).run 2
+        ((overrideAskTab oneAskTM (fun _ => some ([] : Payload)) []).init x)).state
+        = (3 : Fin 4) ∧
+      (oneAskTM.orun (fun _ => true) 2 (oneAskTM.oinit x)).cfg.state = (2 : Fin 4) := by
+  refine ⟨?_, ?_⟩
+  · exact congrArg Cfg.state (oneAsk_tabRun2 x)
+  · rw [oneAsk_run2 (fun _ => true) x]
+    rfl
+
+/-! ## §6 公理审计 -/
+#print axioms tabulated_of_covers
+#print axioms overrideAskTab_run_eq_orun
+#print axioms dock_tabulated
+#print axioms dock_instance_scan3
+#print axioms dock_instance_k4_table
+#print axioms table_empty_not_tabulated
+#print axioms table_empty_breaks_dock
+#print axioms scanAsk_three_queries
+#print axioms table_empty_reading
+
 
 end OracleSimSpace
 end PvsNP
