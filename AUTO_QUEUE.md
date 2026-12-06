@@ -43,5 +43,6 @@
 | C6 无序对 ≤153<158 推论 | **done（绿）** | W3-COR-158 | 22:30 交卷：`unordered_le_153`/`lt_158`/`exact_max_153`，主控删 olean 重建 2.6s 绿；commit `b8e147f`，已进清单 130 |
 | C7 独立复核 306 | **doing** | W3-INDEP-306 | 22:0x 派；另写一套 Python 算法，硬搜 307 是否存在 |
 | C8 公理/空洞审计 | **done（绿）** | W3-AUDIT | 22:31 交卷：`paper/AUDIT_W3_1206.md`；本链 0 sorry / 0 axiom / 26 条 native ax；commit `f71a1a2` |
-| C9 文档过期「155」清理 | **doing** | W3-DOCS-155 | 22:35 派；只改明确过期的 25 点说法，先交表格 |
+| C9 文档过期「155」清理 | **done（绿）** | W3-DOCS-155 | 22:32 交卷：6 处 / 5 文件（2 处改结论、4 处加「旧上界」注记）+ `paper/FIX_155_1206.md`；commit `f26cc4e`；`.lean` 零改动 |
 | C10 单点入口定理 | **doing** | W3-SUMMARY | 22:36 派；把上界+可达+153+<158 收成一条 `width3_25_exact` |
+| C11 链核心快速门 | **doing** | W3-CORE-GATE | 22:38 派；`verify_core_width3.sh` 只跑 6-7 条，2 分钟自证 |
