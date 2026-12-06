@@ -45,7 +45,11 @@
 | C8 公理/空洞审计 | **done（绿）** | W3-AUDIT | 22:31 交卷：`paper/AUDIT_W3_1206.md`；本链 0 sorry / 0 axiom / 26 条 native ax；commit `f71a1a2` |
 | C9 文档过期「155」清理 | **done（绿）** | W3-DOCS-155 | 22:32 交卷：6 处 / 5 文件（2 处改结论、4 处加「旧上界」注记）+ `paper/FIX_155_1206.md`；commit `f26cc4e`；`.lean` 零改动 |
 | C10 单点入口定理 | **done（绿）** | W3-SUMMARY | 22:34 交卷：`width3_25_exact`（四合一），主控删 olean 重建 2.9s 绿，21 条 native ax；commit `88701f4`，清单 131 |
-| C11 链核心快速门 | **doing** | W3-CORE-GATE | 22:38 派；`verify_core_width3.sh` 只跑 6-7 条，2 分钟自证 |
-| C12 分块穷举漏组检查 | **doing** | W3-COVERAGE | 22:42 派；查 2616 组是否全称覆盖，防「默认没问题」 |
-| C13 25 点链的否命题 | ready | W3-NO307 | `¬ ∃ T, card=25 ∧ 307 ≤ 有序对`、`310 不可达` 显式化 |
-| C14 ReadsWithinTheorem 9.9GB | ready | W3-READS | 复现清单唯一排除项；先量内存再想拆法（注意 lean_guard 6GB 杀） |
+| C11 链核心快速门 | **done（绿）** | W3-CORE-GATE | 22:43 交卷：`verify_core_width3.sh` 7 条实跑 **7 passed / 510s**（并发下 Tables 405s）；commit `eb35411`；顺带把 verify_all 的 Tables 单独放宽到 900s |
+| C12 分块穷举漏组检查 | **done（绿）** | W3-COVERAGE | 22:45 产出 `partition_complete`（2588+28=2616，0 漏组），md 主控补写 `paper/COVERAGE_W3_1206.md` |
+| C13 25 点链的否命题 | **done（绿）** | W3-NO307 | 22:46 产出 `no_307`/`no_308`/`no_309`/`not_310`/`no_value_above_306`，主控 build 绿 |
+| C14 ReadsWithinTheorem 9.9GB | **doing** | W3-READS-9G | 23:30 派；先静态定位爆点，不硬跑 |
+| C16 两路线表逐个对齐 | **doing** | W3-TABLE-XCHK | 23:28 派；f4tab/U4tab vs I/C 逐项比 |
+| C17 从零复现手册 | **doing** | W3-REPRO-DOC | 23:28 派；`paper/REPRO_WIDTH3.md` |
+
+> 2026-12-06 23:2x 网关 1006 重启，C7/C12/C13 三条被杀；但产出都已落盘（C12 只缺 md，主控补写），三条全部收口。
