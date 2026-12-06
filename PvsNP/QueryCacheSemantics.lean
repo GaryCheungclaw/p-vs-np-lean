@@ -18,7 +18,6 @@
 -/
 
 import PvsNP.FinalStateDock
-import PvsNP.TableOracle
 
 set_option autoImplicit false
 set_option maxHeartbeats 400000
