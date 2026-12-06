@@ -61,7 +61,7 @@ This is the genuinely unconditional part of the chain. It does not assume that t
 
 The third link turns a machine-level condition into equality at a fixed oracle.
 
-- `AlgCollapseUncond.lean:bgs_collapse`: `UpspaceSliceGap → ∃ A, OracleP A = OracleNP A`.
+- `Collapse.lean:122` 的 `bgs_collapse`（`AlgCollapseUncond.lean` 只 `#check`）: `UpspaceSliceGap → ∃ A, OracleP A = OracleNP A`.
 
 The witness oracle is fixed inside the proof: it is `upspaceOracle`, and the file records the definitional equality `collapseA = upspaceOracle`. The theorem is therefore not an unconditional existence of a collapse world. It is a conditional statement with a named antecedent and a fixed witness.
 
@@ -148,7 +148,7 @@ lake env lean PvsNP/CollapseExactBigDSmall.lean
 lake env lean PvsNP/AlgCollapseUncond.lean
 ```
 
-The final theorem is `PvsNP.pspace_subset_OracleP_unconditional_final` in `CollapseExactD0Final.lean`. The conditional collapse is `PvsNP.bgs_collapse` in `AlgCollapseUncond.lean`. Each file ends with `#print axioms`, and the expected footprint is `propext`, `Classical.choice`, and `Quot.sound`.
+The final theorem is `PvsNP.pspace_subset_OracleP_unconditional_final` in `CollapseExactD0Final.lean`. The conditional collapse is `PvsNP.bgs_collapse` in `Collapse.lean` (`AlgCollapseUncond.lean` only `#check`s it). Each file ends with `#print axioms`, and the expected footprint is `propext`, `Classical.choice`, and `Quot.sound`.
 
 ## 7. Limitations
 

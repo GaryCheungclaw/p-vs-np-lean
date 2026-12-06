@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：157 条（2026-12-07 00:55 awk 实测；各段来源见下方注释，逐段计数以 awk 实测为准）
+# 清单：162 条（2026-12-07 01:06 awk 实测；各段来源见下方注释，逐段计数以 awk 实测为准）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -37,6 +37,14 @@ LIMIT_Tables=900
 
 # ---- 文件清单（顺序固定，来源：paper/ARTIFACT.md §3.1 §4.1 §5.1 §5b §6）----
 FILES=(
+  # p1 头条（BGS 塌缩 / oracle 分离 / PSPACE ⊆ OracleP）——2026-12-07 01:05 补入：
+  # 此前 5 条全不在清单里，审稿人跑一键复现一条主结论都复现不出来（CLAIMS_MIN 发现）
+  # 依赖顺序：Verifier → BGSStage → Collapse → AlgCollapseUncond → CollapseExactD0Final
+  Verifier
+  BGSStage
+  Collapse
+  AlgCollapseUncond
+  CollapseExactD0Final
   # p6（§3.1，10 个）
   ParityDnf
   Target
