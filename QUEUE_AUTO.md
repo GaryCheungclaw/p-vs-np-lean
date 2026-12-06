@@ -68,9 +68,16 @@
 
 > 23:03 重启后实测：无 lean/lake 进程，无 active 子线；`[running M1b...]` / `[running A1...]` 是 12-04 的旧标记，已删。
 > 未跟踪的 `Width3Capacity7Extremal.lean` / `Width3Capacity7Tables.lean` 属另一条 n=7 线，不动。
-- [running U1-universal-machine] 机器编码 + 通用模拟（对角线地基）
-- [running M1f-repair-vacuity] 主定理去空真（`HFitsPure`）
-- [running P2-php-lower-bound] 鸽子洞 + Resolution 下界
+
+## ☀️ 12-06 09:45 重启后补位
+
+- 实测：只有另一条 n=7 线的 `lake build PvsNP.Width3Capacity7Tables` 在跑（PID 6714/6783，2.8GB），不是我的线；我这边 0 条。
+- 旧的 `[running U1...]` / `[running M1f...]` / `[running P2...]` 是 12-04 遗留，已删。
+
+| 线 | 唯一可写文件 | 任务 |
+|---|---|---|
+| `Williams-ParityDNF` | `PvsNP/ParityDnfLower.lean` | 奇偶函数 DNF 项数 ≥ 2^{n-1}（用 AR1 的 toDNF） |
+| `Axiom-Audit-1206` | 只读 + `paper/AUDIT_AXIOMS_1206.md` | 对新链跑 axiom_audit，找 sorryAx/额外公理 |
 
 ## 排队（Williams 优先）
 
