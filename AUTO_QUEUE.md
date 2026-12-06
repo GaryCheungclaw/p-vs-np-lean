@@ -14,8 +14,10 @@
 | 卡 | 状态 | label | 备注 |
 |---|---|---|---|
 | C1 310 见证点集 | **done（负结果）** | W3-WITNESS-1 | 21:11 交卷：**310 不可达**，真最大 306；`t306_count=306` 机检，commit `83f77a9` |
-| C3 把「≤306」做成定理 | **doing（第二轮）** | W3-EXACT-306B | 第一轮 21:16 派、21:26 被网关 1006 掐死（数学已跑通，Lean 未写）；21:45 带 /tmp/gen.py + /tmp/data_block.lean 续派 | 310/308 不可达的穷举写成 Lean ⇒ 主定理升级为精确值 306 |
-| C2 工件 PDF 刷新 | **doing** | ARTIFACT-120 | 21:37 已派；117 → 120 条 + §5d |
+| C3 把「≤306」做成定理 | **done（绿）** | W3-EXACT-306B | 21:41 交卷：`assembly_25_le_306` + `exact_max_306`，主控自己删 olean 重建 = 75s 绿；commit `eafb215`。副产物：上一轮 Python 的「306」有 bug（负项），已在 Lean 里用可达性约束证出来 |
+| C4 全量复跑 129 条 | **done（绿）** | VERIFY-129（主控自己跑） | 21:45-22:08：**129 passed, 0 failed / 1358s**；LIMIT 400→600；commit `391597f` | 310/308 不可达的穷举写成 Lean ⇒ 主定理升级为精确值 306 |
+| C2 工件 PDF 刷新 | **done（md 收口；PDF 待重生成）** | ARTIFACT-120 | 21:41 产出 md + PDF；子线 7m 后超时，主控接手把 md 的计数改成 129、补 §5d 四件，commit `394d578` |
+| C5 PDF 重生成 | **done（绿）** | ARTIFACT-120 | 37 页→38 页，PingFang 内嵌、0 个 U+FFFD；`paper/build_php_artifact.sh` 固化；顺手修了 `pdf_wrap.lua` 按字节切导致「机」被劈开的 bug |
 
 ## 卡 C1 · 310 的见证点集（research，优先级最高）
 
@@ -38,3 +40,8 @@
 **文件所有权**：`paper/ARTIFACT.md`、生成 PDF 的脚本与产物 `paper/out/*`；**不碰** `.lean` 文件、`verify_all.sh`。
 **验收数字**：PDF 里出现「120 条」「120 passed, 0 failed」「216s」三个具体数。
 **卡住**：PDF 工具链坏了就只交 markdown 更新 + 一行说明，别浪费时间调工具。
+| C6 无序对 ≤153<158 推论 | **done（绿）** | W3-COR-158 | 22:30 交卷：`unordered_le_153`/`lt_158`/`exact_max_153`，主控删 olean 重建 2.6s 绿；commit `b8e147f`，已进清单 130 |
+| C7 独立复核 306 | **doing** | W3-INDEP-306 | 22:0x 派；另写一套 Python 算法，硬搜 307 是否存在 |
+| C8 公理/空洞审计 | **done（绿）** | W3-AUDIT | 22:31 交卷：`paper/AUDIT_W3_1206.md`；本链 0 sorry / 0 axiom / 26 条 native ax；commit `f71a1a2` |
+| C9 文档过期「155」清理 | **doing** | W3-DOCS-155 | 22:35 派；只改明确过期的 25 点说法，先交表格 |
+| C10 单点入口定理 | **doing** | W3-SUMMARY | 22:36 派；把上界+可达+153+<158 收成一条 `width3_25_exact` |
