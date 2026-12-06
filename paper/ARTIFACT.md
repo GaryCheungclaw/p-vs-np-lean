@@ -434,7 +434,7 @@ lake env lean PvsNP/ApproxTable.lean
 
 ## 10. 最近一次一键复现结果
 
-**2026-12-05 01:3x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、5b.3、5b.4、5b.5、5c、6 节列出的全部 56 个模块：
+**2026-12-05 01:3x（本机 macOS arm64）**，脚本 `verify_all.sh`（仓库根目录）逐条串行检查第 3、4、5、5b、5b.2、5b.3、5b.4、5b.5、5c、6 节列出的全部 56 个模块（当时清单 56 条）：
 
 ```bash
 bash verify_all.sh
@@ -442,13 +442,13 @@ bash verify_all.sh
 
 | 项 | 值 |
 |---|---|
-| 通过 | **129 / 129**（2026-12-06 21:45-22:08 全量复跑，日志 `/tmp/verify_all_129.log`、目录 `/tmp/pnp_verify_all.DKlyAe`） |
+| 通过 | **129 / 129**（当时清单 129 条；2026-12-06 21:45-22:08 全量复跑，日志 `/tmp/verify_all_129.log`、目录 `/tmp/pnp_verify_all.DKlyAe`） |
 | 失败 | **0** |
 | 总耗时 | **1358 秒** |
 | 命令形式 | 每条 `timeout $LIMIT lake env lean PvsNP/<文件>.lean`，一条一条跑（`LIMIT` 现为 600s；`Width3Capacity7Tables` 实测 216s 空载 / 362s 有并发编译，所以要留余量） |
 | 是否跑全库 `lake build` | **否**（纪律要求，未跑） |
 
-> 上一版这段写的是「56 / 56、280 秒、timeout 300」，对应 2026-12-05 的清单；清单此后扩到 117、120、129 条。下面的「清单构成」一段是 56 条时代的说明，数字已过期，只作结构参考。
+> 上一版这段写的是「56 / 56、280 秒、timeout 300」，对应 2026-12-05 的清单；清单此后扩到 117、120、129 条，现为 143 条（2026-12-06 23:35 awk 实测）。下面的「清单构成」一段是 56 条时代的说明，数字已过期，只作结构参考。
 
 清单构成：p6 10 条 + p7 7 条 + p8 6 条 + p9 5 条 + §5b.2 支撑 3 条 + n=5 容量收口/MOD₃ 4 条 + n=6 容量 2 条 + n=7 容量 3 条 + EvenCovered 1 条 + PigeonholeN 1 条 + AC⁰ 地基 4 条 + n=8 容量 2 条（该次 verify_all 清单只含 `Width3Capacity8Face` 与 `Width3Capacity8Witness` 两件；§5b.4 另列 `Width3Capacity8Face47` 与 `Width3Capacity8Face47Card` 两个结构模块，未进这次 56 条清单。47 是 `cap8_le_47` 给出的容量上界数值，与清单词条数无关） + n=9/10/11 容量 6 条 + LADDER 2 条 = 56 条。本轮新增 6 条为 §5b.5 的 `Width3Capacity9/10/11` × (Face, Witness)，PASS 分别 24s/11s、13s/20s、9s/27s，无失败项。（n=11 的 2048 点 `decide` 与 n=10 的 1024 点 `decide` 是新清单里最重的两项。）
 
@@ -473,4 +473,4 @@ pandoc p1_collapse.md -s -o out/p1.tex && tectonic out/p1.tex
 for i in 1 2 3 4 5 6 7 8 9; do src=$(ls p${i}_*.md) && pandoc $src -s -o out/p${i}.tex && tectonic out/p${i}.tex; done
 ```
 
-当前页数（`pdfinfo`，2026-12-04 深夜）：p1=6、p2=7、p3=7、p4=6、p5=4、p6=8、p7=7、p8=6、p9=11。p1–p4 为当夜新出，p5 为重出；p6–p9 沿用同日重出版本。PDF 只由 Markdown 生成，不参与 Lean 机检，也不在 `verify_all.sh` 的 56 条清单内。
+当前页数（`pdfinfo`，2026-12-04 深夜）：p1=6、p2=7、p3=7、p4=6、p5=4、p6=8、p7=7、p8=6、p9=11。p1–p4 为当夜新出，p5 为重出；p6–p9 沿用同日重出版本。PDF 只由 Markdown 生成，不参与 Lean 机检，也不在 `verify_all.sh` 的 56 条清单内（当时清单 56 条；现 143 条）。

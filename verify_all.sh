@@ -102,7 +102,7 @@ FILES=(
   SwitchingStatement
   TreeToDnfCnf
   BarrierEscape
-  # ACC⁰ / ACC⁰∘THR 三步计划的装配与负结果（2 个；2026-12-05 补入，清单 57→59）
+  # ACC⁰ / ACC⁰∘THR 三步计划的装配与负结果（本段 6 个；2026-12-05 起分批补入，最初 2 个使清单 57→59）
   # ACC0NoParity：S1 装配（有界扇入/深度 d/ModTrivial ⇒ PARITY 需 n ≤ 2^d）；
   #   import ACC0ModThreeConditional + ModTwoDegreeLowerBound，排在其后。
   # THRDegreeFail：S3 负结果（次数法对 THR 必然失效）；import ACC0Algebraize + ModTwoDegreeLowerBound。
@@ -122,7 +122,7 @@ FILES=(
   ParityDnfTight
   ParityCircuitGap
   ParityCnfLower
-  # PHP Resolution 宽度/Haken 链（32 个；2026-12-05 补入，清单 63→95）
+  # PHP Resolution 宽度/Haken 链（63 个；2026-12-05 起分批补入，最初 32 个使清单 63→95）
   # 依赖顺序：PHPLower → ResolutionWidth → ResolutionRestriction → PHPRestriction →
   # RestrictRefutation → WStepElim；HakenSurvival → HakenMeasure → PHPRestrictEmbed →
   # HakenIterate → PHPRestrictBridge → HakenStep → HakenEncode → RestrictDiff →
@@ -206,7 +206,7 @@ FILES=(
   # LADDER（§6，2 个）
   Parity6Search
   ApproxTable
-  # 6-cube 25 点极值核（§5d，3 个；2026-12-06 补入，清单 117→120）
+  # 6-cube 25 点极值核（本段 2 个；§5d 共 3 件，第 3 件 Assembly 列在下一段；2026-12-06 补入，清单 117→120）
   # 注意：Width3Capacity7Tables 是全清单最重的一条，单文件约 216s（两张 16 点表穷举），
   # 故本脚本的 LIMIT 从 300 放宽到 400s；Extremal 依赖它，必须排在后面。
   Width3Capacity7Tables

@@ -1,8 +1,8 @@
-# AXIOM_SWEEP_1206 — 全库公理体检（verify_all 清单 141 个文件）
+# AXIOM_SWEEP_1206 — 全库公理体检（verify_all 清单 141 个文件；当时计数，现为 143）
 
 - 日期 2026-12-06 23:25–23:40（CST）；仓库 `projects/frontier/p-vs-np-lean`，扫描时 HEAD `344e1ba`（写报告时 `323805a`，见 §9）
 - 工具链 Lean 4.35.0 / Lake 5.0.0-src（`lake env lean`，不跑 `lake build` 全库）；工具 `tools/axiom_sweep.sh`（原样复用，未改）
-- 清单 `verify_all.sh` 的 `FILES=(...)`，**141 条**（任务书写 139；当天清单已增至 141，去重后 141）
+- 清单 `verify_all.sh` 的 `FILES=(...)`，**141 条**（当时计数：任务书写 139，扫描当天清单已增至 141；2026-12-06 23:35 复核已为 143，本报告结论仍按当时 141 条的扫描结果）
 - 产物 `out/axiom_sweep_20261206_232544/`：summary.tsv 每文件计数 / dirty.tsv 逐条不干净常量 / source_hints.tsv 源码旁证 / raw/ 8 批 probe
 - 判定口径
   - `clean`：公理闭包为空，或 ⊆ `{propext, Classical.choice, Quot.sound}`
