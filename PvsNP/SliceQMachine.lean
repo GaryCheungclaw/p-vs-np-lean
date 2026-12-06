@@ -324,6 +324,27 @@ theorem sliceX_PSPACE_nonvacuous (A : List Bool → Bool) :
   rw [hj]
   exact allAcceptOD_immediate y
 
+/-- **义务合取项 1 的真实例**（防止 `SliceXObligation` 读成空真）：内层机器取
+`allAcceptOD`（`start = accept`、`p = 0`）时 `relRunLang A j = Set.univ`，无条件 ∈ `PSPACE`。
+所以 `relRunLang A j ∈ PSPACE` 这一半至少在一个非退化实例上为真 —— 难的只是它依赖 oracle
+的那些 `j`。 -/
+theorem relRunLang_allAccept_eq_univ (A : List Bool → Bool) (j : ℕ)
+    (hj : enumDecider j = SliceGapDecide.allAcceptOD) :
+    relRunLang A j = Set.univ := by
+  ext y
+  rw [relRunLang]
+  simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true]
+  rw [hj]
+  cases y <;>
+    simp [SliceGapDecide.allAcceptOD, SliceGapDecide.allAcceptOTM, OTM.orun, OTM.oinit,
+      TM.init]
+
+/-- 合取项 1 的非空真实例：存在一格 `j` 使 `relRunLang A j ∈ PSPACE`（对任意 `A`）。 -/
+theorem relRunLang_PSPACE_nonvacuous (A : List Bool → Bool) :
+    ∃ j : ℕ, relRunLang A j ∈ PSPACE := by
+  obtain ⟨j, hj⟩ := enumDecider_surjective SliceGapDecide.allAcceptOD
+  exact ⟨j, by rw [relRunLang_allAccept_eq_univ A j hj]; exact univ_mem_PSPACE⟩
+
 /-! ## §5 数值自检与公理审计 -/
 
 /-- 自检：`X` 的求值就是长度（`q = X` 的见证长度参数）。 -/
@@ -358,6 +379,8 @@ example : 2 ^ 3 = 8 := by norm_num
 #print axioms sliceX_mem_PSPACE_of_immediate_reject
 #print axioms allAcceptOD_immediate
 #print axioms sliceX_PSPACE_nonvacuous
+#print axioms relRunLang_allAccept_eq_univ
+#print axioms relRunLang_PSPACE_nonvacuous
 
 end SliceQMachine
 end PvsNP
