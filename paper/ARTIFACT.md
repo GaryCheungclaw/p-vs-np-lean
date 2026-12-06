@@ -381,7 +381,11 @@ lake env lean PvsNP/ApproxTable.lean
 
 ## 7. 排除项与原因
 
-1. **`PvsNP.ReadsWithinTheorem`**：本 artifact 明确不含该文件。该文件因单文件内存占用约 9.9GB 被排除，全库构建会失败在此（交换区打到 8GB，无法在普通机器上完成）。全库 4654/4655 的唯一失败项就是它。
+1. **`PvsNP.ReadsWithinTheorem`**：**只在本地（16GB Mac）排除**，不是本 artifact 的真缺口。
+   - 本地：单文件峰值约 9.9GB，本机会打到交换、并与其它编译互挤（2026-12-06 曾把网关挤到 V8 OOM 自杀）→ 不进本机 `verify_all.sh` 清单。
+   - **GitHub CI 上它在跑，而且绿过**：手动触发 `lean-build`（`gh workflow run 441895673 -R GaryCheungclaw/p-vs-np-lean -f target="PvsNP.ReadsWithinTheorem"`），run `47668466427` 成功；push 触发的全库 `lake build`（run `47667621381`、`47668267810`，各约 12–13 分钟）也包含它。它的 olean 存在于 CI 的 `.lake` 缓存里，说明确实在 CI 编译成功过。
+   - 该文件的公理账在 run 日志里有全套 `#print axioms` 输出：仅 `propext / Classical.choice / Quot.sound`，零 `sorry`/`admit`/新 `axiom`。
+   - 结论：**要复现它，请用 CI，不要在 16GB 本机跑。**
 2. ~~`PvsNP/PaperAudit.lean`~~、~~`PvsNP/Audit.lean`~~：2026-12-06 23:40 实测**磁盘上不存在这两个文件**，原列条目作废（见 `paper/LIST_AUDIT_1206.md`）。
 3. **`_wip/`、`archive/`、`quarantine/`、`scratch/`、`draft/`**：在库 glob 之外，不属于本 artifact 的可复现范围。
 4. **纸面但未机检的部分**：p7 的 CNF 半边一般 n 只到对偶论证，Lean 只机检到 n=4；p8 是屏障骨架，不声称机检了 Razborov 与 Rudich 定理的一般形式。这两点在论文正文中已明确写出。
