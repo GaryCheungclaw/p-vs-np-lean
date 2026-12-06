@@ -44,8 +44,14 @@ Haken 的 `2^Ω(n)` 不能由「挑限制 + union bound + 宽度转移」这四�
 ③ `HakenWidthTransfer.width_lt_two_mul`（2q ≤ w 且 w−q < r ⇒ w < 2r；鸽子句要 p ≥ (n−k)/(2n)，k ≥ n/2 时转移只给 w < n(k+1)/k ≥ n）。
 **两侧正好差 2 倍，没有余量。** 这三条只否定「单步限制 + union bound + 宽度转移」这一族机检策略，不否定 Haken 定理本身。出路只有四条：非均匀测度、自缩减、按鸽子数递归、按子句大小分层。
 
-## 可以对外说的
+## 可对外说的
 
 - 已机检：PARITY 的 DNF 项数下界 `2^(n-1)` 且紧（`ParityDnfTight`）；CNF 对偶下界（见 `ParityCnfLower`）；AC⁰ 无 PARITY；结构限制下 php_k 嵌入与宽度下界。
 - 不可说：证明了 PHP Resolution 的指数下界。差的就是上面那层。
 - `HakenTailBound` 的数值结论依赖 `native_decide`（135 条私有公理），论文引用时必须注明。
+
+## 2026-12-06 21:30 两条接口判决
+
+- `ResolutionWidth.RestrictionLemma`（普通口径、存在性、规模不增）**是假命题**，已机检证伪（`not_RestrictionLemma`，`PvsNP/ResolutionRestrictionLemma.lean`）：`φ=(x₀)∧(¬x₀)`、`ρ={x₀↦真}` 后 `φ|ρ=[[]]`，而 `[[]]` 没有普通反驳，原证明规模 2。
+- 可用版本：`RestrictionLemma_W`（W 口径，无条件）与 `RestrictionLemma_ordinary`（普通口径，前提为 ρ 不杀公理且不碰 pivot）。
+- `RestrictionPreservesUnsat` **已证**，并加强成 `Satisfiable (φ|ρ) ↔ ∃σ, Agrees ρ σ ∧ σ ⊨ φ`。
