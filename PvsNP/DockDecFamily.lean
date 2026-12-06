@@ -161,6 +161,201 @@ theorem dock_decFamily (A : List Bool → Bool) (s : ℕ → ℕ)
   exact allQueriesTabulated_of_headDec V A x (p.eval x.length) (E k m V p)
     (tbl k m V p) hs hh hc
 
+/-! ## §3 非空实例（`k = 4, m = 2`）：`scanAskTM` 的三次提问 -/
+
+/-- **全空白解码族**（任意 `m`）：`dec` 恒为 `some []`，只有空载荷 `[]` 被标记，
+标记格是整条字母表 `finRange m`（空载荷没有首符号，工作带全是空白填充）。 -/
+def allDecFin (m : ℕ) : HeadDec (Fin m) where
+  dec := fun _ => some []
+  mark := fun p => if p = [] then List.finRange m else []
+  dec_mark := by
+    intro p a ha
+    by_cases hp : p = []
+    · subst hp
+      rfl
+    · rw [if_neg hp] at ha
+      cases ha
+
+/-- `scanAskTM` 的 `wr` 恒为 `none`，故缓冲从 `[]` 出发永远为空。 -/
+theorem scanAsk_buf_nil (t : ℕ) :
+    (scanAskTM.orun (fun _ => true) t (scanAskTM.oinit [true, true, true])).buf = [] :=
+  orun_buf_nil_of_wr_none scanAskTM (fun _ _ => rfl) _ t _ rfl
+
+/-- **`scanAskTM` 满足 `PayloadAtHead`**：三问的读头是 `1, 1, 0`，缓冲都是 `[]`，
+而 `mark [] = finRange 2` 含全部两个符号。 -/
+theorem scanAsk_payloadAtHead :
+    PayloadAtHead scanAskTM (fun _ => true) [true, true, true] 7 (allDecFin 2) := by
+  intro t ht ha
+  have hb := scanAsk_buf_nil t
+  show (scanAskTM.orun (fun _ => true) t (scanAskTM.oinit [true, true, true])).cfg.head
+    ∈ (allDecFin 2).mark
+      ((scanAskTM.orun (fun _ => true) t (scanAskTM.oinit [true, true, true])).buf)
+  rw [hb]
+  show (scanAskTM.orun (fun _ => true) t (scanAskTM.oinit [true, true, true])).cfg.head
+    ∈ (if ([] : Payload) = [] then List.finRange 2 else [])
+  rw [if_pos rfl]
+  exact List.mem_finRange _
+
+/-- **解码等式机检（`scanAskTM`）**：第 1、3、5 步读头 `1, 1, 0` 都被 `allDecFin 2`
+解成 `some []`，与缓冲一致。 -/
+theorem scanAsk_dec_reading :
+    (allDecFin 2).dec
+        ((scanAskTM.orun (fun _ => true) 1
+          (scanAskTM.oinit [true, true, true])).cfg.head) = some [] ∧
+      (allDecFin 2).dec
+        ((scanAskTM.orun (fun _ => true) 3
+          (scanAskTM.oinit [true, true, true])).cfg.head) = some [] ∧
+      (allDecFin 2).dec
+        ((scanAskTM.orun (fun _ => true) 5
+          (scanAskTM.oinit [true, true, true])).cfg.head) = some [] :=
+  ⟨rfl, rfl, rfl⟩
+
+/-- 单行表 `[([], true)]` 对常真 oracle 健全。 -/
+theorem cacheSound_single_true :
+    CacheSound (fun _ : List Bool => true) [(([] : Payload), true)] := by
+  intro k v h
+  rw [List.mem_singleton, Prod.mk.injEq] at h
+  exact h.2.symm
+
+/-- 单行表覆盖 `scanAskTM` 的三次提问（缓冲全为 `[]`）。 -/
+theorem scanAsk_covers :
+    TableCovers scanAskTM (fun _ => true) [true, true, true] 7
+      [(([] : Payload), true)] := by
+  intro t ht ha
+  refine ⟨true, ?_⟩
+  rw [scanAsk_buf_nil t]
+  simp
+
+/-- **切片成立（机检）**：`scanAskTM` 在 `T = 7`、`dec = allDecFin 2`、表 `[([], true)]`
+上满足 `AllQueriesTabulated`。 -/
+theorem scanAsk_slice_dec :
+    AllQueriesTabulated scanAskTM (fun _ => true) [true, true, true] 7
+      (allDecFin 2).dec [(([] : Payload), true)] :=
+  allQueriesTabulated_of_headDec scanAskTM (fun _ => true) [true, true, true] 7
+    (allDecFin 2) [(([] : Payload), true)] cacheSound_single_true
+    scanAsk_payloadAtHead scanAsk_covers
+
+/-- **三查询 dock 实例（族版本）**：`k = 4, m = 2`、`p = 7`、`x = [true,true,true]`、
+表 `[([], true)]`，主定理直接给出 `DockEq`。 -/
+theorem dock_instance_scan3_dec :
+    DockEq (fun _ => true)
+      (tabSim (decFamily (fun _ m _ _ => allDecFin m))
+        (fun _ _ _ _ => [(([] : Payload), true)]))
+      4 2 scanAskTM 7 [true, true, true] := by
+  refine dock_decFamily (fun _ => true) (fun _ => 0)
+    (fun _ m _ _ => allDecFin m) (fun _ _ _ _ => [(([] : Payload), true)])
+    4 2 scanAskTM 7 [true, true, true] ?_
+  dsimp only
+  have h7 : ((7 : ℕ[X]).eval [true, true, true].length) = 7 := by simp
+  rw [h7]
+  exact ⟨scanAsk_payloadAtHead, cacheSound_single_true, scanAsk_covers, scanAsk_slice.2⟩
+
+/-! ## §4 反例：读头不在载荷上，`dec` 返回 `none` -/
+
+/-- **走位过头的扫描机**（`k = 4, m = 2`）：与 `scanAskTM` 同构，但工作态读到 `1` 时
+只右移、不转 `ask`；读到空白 `0` 才转 `ask`。于是提问发生在**空白格**上，读头不在
+载荷标记 `[1]` 上。 -/
+def scanAskOffTM : OTM (Fin 4) (Fin 2) where
+  start := 0
+  accept := 2
+  reject := 3
+  blank := 0
+  inp := fun b => if b then 1 else 0
+  δ := fun q a =>
+    if q = (0 : Fin 4) then
+      (if a = (1 : Fin 2) then (0, a, Dir.right) else (1, a, Dir.stay))
+    else (0, a, Dir.stay)
+  ask := 1
+  yes := 0
+  no := 0
+  wr := fun _ _ => none
+
+/-- **只认 `1` 的解码族**：`dec 1 = some []`、`dec 0 = none`；`mark [] = [1]`。
+这对「读头停在载荷首符号 `1` 上」的机器是对的，对 `scanAskOffTM` 不是。 -/
+def allDecOne : HeadDec (Fin 2) where
+  dec := fun a => if a = 1 then some [] else none
+  mark := fun p => if p = [] then [1] else []
+  dec_mark := by
+    intro p a ha
+    by_cases hp : p = []
+    · subst hp
+      rw [if_pos rfl, List.mem_singleton] at ha
+      subst ha
+      rfl
+    · rw [if_neg hp] at ha
+      cases ha
+
+/-- `scanAskOffTM` 的缓冲恒为空（`wr` 恒 `none`）。 -/
+theorem scanAskOff_buf_nil (t : ℕ) :
+    (scanAskOffTM.orun (fun _ => true) t (scanAskOffTM.oinit [true, true, true])).buf = [] :=
+  orun_buf_nil_of_wr_none scanAskOffTM (fun _ _ => rfl) _ t _ rfl
+
+/-- **机检读数（一）**：`scanAskOffTM` 第 4 步停在 `ask`。 -/
+theorem scanAskOff_state_four :
+    (scanAskOffTM.orun (fun _ => true) 4
+      (scanAskOffTM.oinit [true, true, true])).cfg.state = scanAskOffTM.ask := by
+  decide
+
+/-- **机检读数（二）**：第 4 步读头在空白 `0` 上（不在标记格 `1` 上）。 -/
+theorem scanAskOff_head_four :
+    (scanAskOffTM.orun (fun _ => true) 4
+      (scanAskOffTM.oinit [true, true, true])).cfg.head = (0 : Fin 2) := by
+  decide
+
+/-- **`PayloadAtHead` 不成立**：第 4 步在 `ask`，读头 `0`，而 `mark [] = [1]` 不含 `0`。 -/
+theorem scanAskOff_not_payloadAtHead :
+    ¬ PayloadAtHead scanAskOffTM (fun _ => true) [true, true, true] 7 allDecOne := by
+  intro h
+  have hm := h 4 (by norm_num) scanAskOff_state_four
+  have hb := scanAskOff_buf_nil 4
+  rw [hb, scanAskOff_head_four] at hm
+  simp [allDecOne] at hm
+
+/-- **解码读数（反例）**：第 4 步读头 `0` 上 `allDecOne.dec` 返回 `none`。 -/
+theorem scanAskOff_dec_none :
+    allDecOne.dec
+      ((scanAskOffTM.orun (fun _ => true) 4
+        (scanAskOffTM.oinit [true, true, true])).cfg.head) = none := by
+  rw [scanAskOff_head_four]
+  show (if (0 : Fin 2) = 1 then some [] else none) = none
+  rw [if_neg (by decide)]
+
+/-- **切片失败（对任何表）**：第 4 步在 `ask`，切片第一分量要求
+`dec head = some buf`，但左边是 `none`，矛盾。故 `scanAskOffTM` 不可能经
+`allQueriesTabulated_of_headDec` 进入 `dock_decFamily`。 -/
+theorem scanAskOff_slice_fails (tbl : List (Payload × Bool)) :
+    ¬ AllQueriesTabulated scanAskOffTM (fun _ => true) [true, true, true] 7
+      allDecOne.dec tbl := by
+  intro h
+  have h1 := (h 4 (by norm_num) scanAskOff_state_four).1
+  rw [scanAskOff_dec_none] at h1
+  cases h1
+
+/-- **反例总读数**：第 4 步「状态 `ask` ∧ 读头 `0` ∧ `dec 0 = none` ∧ 缓冲 `[]`」。 -/
+theorem scanAskOff_reading :
+    (scanAskOffTM.orun (fun _ => true) 4
+        (scanAskOffTM.oinit [true, true, true])).cfg.state = scanAskOffTM.ask ∧
+      (scanAskOffTM.orun (fun _ => true) 4
+        (scanAskOffTM.oinit [true, true, true])).cfg.head = (0 : Fin 2) ∧
+      allDecOne.dec
+        ((scanAskOffTM.orun (fun _ => true) 4
+          (scanAskOffTM.oinit [true, true, true])).cfg.head) = none ∧
+      (scanAskOffTM.orun (fun _ => true) 4
+        (scanAskOffTM.oinit [true, true, true])).buf = [] :=
+  ⟨scanAskOff_state_four, scanAskOff_head_four, scanAskOff_dec_none,
+    scanAskOff_buf_nil 4⟩
+
+/-! ## §5 公理审计 -/
+
+#print axioms dec_head_of_payloadAtHead
+#print axioms allQueriesTabulated_of_headDec
+#print axioms dock_decFamily
+#print axioms scanAsk_dec_reading
+#print axioms scanAsk_slice_dec
+#print axioms dock_instance_scan3_dec
+#print axioms scanAskOff_not_payloadAtHead
+#print axioms scanAskOff_slice_fails
+#print axioms scanAskOff_reading
 
 end OracleSimSpace
 end PvsNP
