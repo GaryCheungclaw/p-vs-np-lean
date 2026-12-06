@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：151 条（2026-12-07 00:03 awk 实测；各段来源见下方注释，逐段计数以 awk 实测为准）
+# 清单：152 条（2026-12-07 00:03 awk 实测；各段来源见下方注释，逐段计数以 awk 实测为准）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -104,6 +104,9 @@ FILES=(
   SwitchingStatement
   TreeToDnfCnf
   BarrierEscape
+  # BruteForceNonConstructive：屏障地图链唯一未覆盖的一环（吃 BarrierEscape，含 8 条定理），
+  # 2026-12-07 孤岛审计补入（清单 151→152）
+  BruteForceNonConstructive
   # ACC⁰ / ACC⁰∘THR 三步计划的装配与负结果（本段 6 个；2026-12-05 起分批补入，最初 2 个使清单 57→59）
   # ACC0NoParity：S1 装配（有界扇入/深度 d/ModTrivial ⇒ PARITY 需 n ≤ 2^d）；
   #   import ACC0ModThreeConditional + ModTwoDegreeLowerBound，排在其后。

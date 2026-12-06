@@ -65,7 +65,7 @@
 | 卡 | 状态 | label | 内容 |
 |---|---|---|---|
 | C24 定理索引 | **done（绿）** | W3-THEOREM-INDEX | 交卷：清单 **151** 模块 / **2800** 条定理（2288 theorem + 512 lemma）/ 1007 def；孤儿 481 条（17.2%）；`paper/THEOREM_INDEX_1206.md` |
-| C25 孤岛三件判定 | **ready** | W3-ISLANDS | `Width3Capacity8Witness` / `ApproxTable` / `BarrierEscape`：读头注释+全仓 grep 引用，判定「真遗漏 / 死文件 / 无关旁支」，产出 `paper/ISLANDS_1206.md`，**不编译** |
+| C25 孤岛三件判定 | **done（绿）** | W3-ISLANDS | 交卷：三件全是清单边界产物、无一死文件；**真缺口 = `BruteForceNonConstructive`**（吃 BarrierEscape，屏障链唯一没覆盖的一环）→ 已补，**151→152**；`paper/ISLANDS_1206.md` | `Width3Capacity8Witness` / `ApproxTable` / `BarrierEscape`：读头注释+全仓 grep 引用，判定「真遗漏 / 死文件 / 无关旁支」，产出 `paper/ISLANDS_1206.md`，**不编译** |
 | C26 ARTIFACT 与论文正文对齐 | **ready** | W3-PAPER-ALIGN | 逐条核对 `paper/*.tex|md` 里出现的每个数字（306/153/158/310/2616/2588/28/0/147）与 ARTIFACT 是否一致，产出差异表；**只写表不改正文** |
 | C27 REPRO 手册加 CI 一节 | **ready** | W3-REPRO-CI | 给 `paper/REPRO_WIDTH3.md` 加「在 GitHub 上复现」一节（`gh workflow run 441895673 -R GaryCheungclaw/p-vs-np-lean -f target=...`、`-R` 的坑、缓存重放≠重编译），**只改这一个 md** |
 | C28 公理账全表 | **ready** | W3-AXIOM-TABLE | 从 `paper/AUDIT_*` 与各文件 docstring 汇总「每条主定理 → 依赖的 native_decide 公理条数」，产出总表；**不编译、只读文本** |
