@@ -97,5 +97,133 @@ theorem overrideAsk_run_eq_orun {Q Γ : Type} [DecidableEq Q] (V : OTM Q Γ) (A 
       · rw [if_neg ha]
         exact overrideAsk_step_nonask V b ha
 
+/-! ## §3 缓存账：至多一条条目，「同一查询同一答案」退化成一位 -/
+/-- `crun` 的加法（与 `orun_add` / `TM.run_add` 平行；`crun` 对第一参数递归）。 -/
+theorem crun_add {Q Γ : Type} [DecidableEq Q] (V : OTM Q Γ) (A : List Bool → Bool) : ∀ (m n : ℕ) (cc : CacheCfg Q Γ), crun V A (m + n) cc = crun V A n (crun V A m cc) := by
+  intro m
+  induction m with
+  | zero => intro n cc; simp [crun]
+  | succ m ih =>
+    intro n cc
+    rw [Nat.succ_add]
+    show crun V A (m + n) (cstep V A cc) = crun V A n (crun V A (m + 1) cc)
+    rw [ih n (cstep V A cc)]
+    rfl
+/-- 单步展开：`crun` 的下一步就是 `cstep` 作用在当前缓存格局上。 -/
+theorem crun_succ {Q Γ : Type} [DecidableEq Q] (V : OTM Q Γ) (A : List Bool → Bool) (t : ℕ) (cc : CacheCfg Q Γ) : crun V A (t + 1) cc = cstep V A (crun V A t cc) := by
+  rw [crun_add V A t 1]
+  rfl
+/-- **不变量**：缓存非空 ⇒ 之前某个时刻提问过。 -/
+theorem cache_nonempty_imp_ask {Q Γ : Type} [DecidableEq Q] (V : OTM Q Γ) (A : List Bool → Bool) (x : List Bool) : ∀ t, (crun V A t (cacheInit V x)).cache ≠ [] → ∃ s, s < t ∧ (V.orun A s (V.oinit x)).cfg.state = V.ask := by
+  intro t
+  induction t with
+  | zero => intro h; exact absurd rfl h
+  | succ t ih =>
+    intro h
+    rw [crun_succ] at h
+    unfold cstep at h
+    have hoc : (crun V A t (cacheInit V x)).oc = V.orun A t (V.oinit x) :=
+      crun_oc_empty V A t x
+    by_cases hh : V.toTM.halted (crun V A t (cacheInit V x)).oc.cfg
+    · rw [if_pos hh] at h
+      obtain ⟨s, hs, hsa⟩ := ih h
+      exact ⟨s, by omega, hsa⟩
+    · rw [if_neg hh] at h
+      by_cases ha : (crun V A t (cacheInit V x)).oc.cfg.state = V.ask
+      · rw [if_pos ha] at h
+        cases hl : qlookup (crun V A t (cacheInit V x)).oc.buf
+            (crun V A t (cacheInit V x)).cache with
+        | some bv =>
+            rw [hl] at h
+            obtain ⟨s, hs, hsa⟩ := ih h
+            exact ⟨s, by omega, hsa⟩
+        | none =>
+            rw [hl] at h
+            refine ⟨t, by omega, ?_⟩
+            rw [← hoc]
+            exact ha
+      · rw [if_neg ha] at h
+        obtain ⟨s, hs, hsa⟩ := ih h
+        exact ⟨s, by omega, hsa⟩
+/-- **至多一次提问 ⇒ 缓存至多一条**：整个 `T` 步窗口里缓存长度 `≤ 1`。
+（单查询机器从不复算：缓存层退化成「一个位」，这正是它真实的内容。）
+反证：若某步缓存已有一条、又在 `ask` 处未命中插入，则插入时刻与先前那条的
+来源时刻是两个**不同**的提问时刻，与 `QueriesAtMostOne` 冲突；所以插入只能发生在
+空缓存上，每次 +1 至多到 1。 -/
+theorem cache_length_le_one {Q Γ : Type} [DecidableEq Q] (V : OTM Q Γ) (A : List Bool → Bool) (x : List Bool) (T : ℕ) (hQ : QueriesAtMostOne V A x T) : ∀ t, t ≤ T → (crun V A t (cacheInit V x)).cache.length ≤ 1 := by
+  intro t
+  induction t with
+  | zero => intro _; simp [crun, cacheInit]
+  | succ t ih =>
+    intro ht
+    have htT : t < T := by omega
+    have hprev : (crun V A t (cacheInit V x)).cache.length ≤ 1 := ih (by omega)
+    rw [crun_succ]
+    unfold cstep
+    have hoc : (crun V A t (cacheInit V x)).oc = V.orun A t (V.oinit x) :=
+      crun_oc_empty V A t x
+    by_cases hh : V.toTM.halted (crun V A t (cacheInit V x)).oc.cfg
+    · rw [if_pos hh]; exact hprev
+    · rw [if_neg hh]
+      by_cases ha : (crun V A t (cacheInit V x)).oc.cfg.state = V.ask
+      · rw [if_pos ha]
+        cases hl : qlookup (crun V A t (cacheInit V x)).oc.buf
+            (crun V A t (cacheInit V x)).cache with
+        | some bv => dsimp only; exact hprev
+        | none =>
+          dsimp only
+          have hemp : (crun V A t (cacheInit V x)).cache = [] := by
+            by_contra hne
+            obtain ⟨s, hs, hsa⟩ := cache_nonempty_imp_ask V A x t hne
+            have hsa' : (V.orun A t (V.oinit x)).cfg.state = V.ask := by
+              rw [← hoc]; exact ha
+            have hst : s = t := hQ s t (by omega) htT hsa hsa'
+            omega
+          rw [hemp]
+          simp
+      · rw [if_neg ha]; exact hprev
+/-- **两次提问交出同一答案**：窗口内两次提问的 payload 相同，`cache_recompute_eq`
+给出带缓存运行的交出值相等，再由 `usedAnswer_eq_oracle` 落回 `O` 的真值。 -/
+theorem single_query_same_answer {Q Γ : Type} [DecidableEq Q] (V : OTM Q Γ) (A : List Bool → Bool) (x : List Bool) (T : ℕ) {t₁ t₂ : ℕ} (h1 : t₁ < T) (h2 : t₂ < T) (hbuf : (V.orun A t₁ (V.oinit x)).buf = (V.orun A t₂ (V.oinit x)).buf) : A ((V.orun A t₁ (V.oinit x)).buf) = A ((V.orun A t₂ (V.oinit x)).buf) := by
+  have hc : usedAnswer A (crun V A t₁ (cacheInit V x))
+      = usedAnswer A (crun V A t₂ (cacheInit V x)) :=
+    cache_recompute_eq V A x hbuf
+  rw [usedAnswer_eq_oracle (crun_sound V A t₁ _ (cacheSound_nil A)).1,
+    usedAnswer_eq_oracle (crun_sound V A t₂ _ (cacheSound_nil A)).1] at hc
+  rw [crun_oc_empty V A t₁ x, crun_oc_empty V A t₂ x] at hc
+  exact hc
+
+/-! ## §4 子义务 ⇒ dock -/
+/-- **(S1)+(S2)+(S3) ⇒ dock**：只要模拟器与 `orun` 在窗口内逐时刻格局相同（S1）、
+`orun` 在窗口末端已停机（S2）、窗口长度不超预算（S3），dock 就成立。
+停机把模拟器从 `p.eval n` 推到 `configCount ≥ p.eval n`。 -/
+theorem dock_of_traj_and_halt {k m : ℕ} (V : OTM (Fin k) (Fin m)) (M : TM (Fin k) (Fin m)) (A : List Bool → Bool) (p : ℕ[X]) (x : List Bool) (d : ℕ) (hacc : M.accept = V.accept) (hrej : M.reject = V.reject) (htraj : ∀ t, t ≤ p.eval x.length → M.run t (M.init x) = (V.orun A t (V.oinit x)).cfg) (hhalt : V.toTM.halted ((V.orun A (p.eval x.length) (V.oinit x)).cfg)) (hnum : p.eval x.length ≤ x.length ^ d + d) : (M.run (configCount k m (x.length ^ d + d)) (M.init x)).state = M.accept ↔ (V.orun A (p.eval x.length) (V.oinit x)).cfg.state = V.accept := by
+  have hk : 0 < k := by have := V.start.isLt; omega
+  have hle : p.eval x.length ≤ configCount k m (x.length ^ d + d) :=
+    le_trans hnum (le_configCount k m (x.length ^ d + d) hk)
+  have hH : M.halted (M.run (p.eval x.length) (M.init x)) := by
+    rw [htraj (p.eval x.length) le_rfl]
+    rcases hhalt with h | h
+    · exact Or.inl (by rw [hacc]; exact h)
+    · exact Or.inr (by rw [hrej]; exact h)
+  rw [run_stable_cfg M hH hle, htraj (p.eval x.length) le_rfl, hacc]
+/-- 单查询切片的模拟器族：`(k, m)` 不变，`ask` 转移硬编码应答位 `b`。 -/
+noncomputable def singleQuerySim (b : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), Bool) : SimFamily :=
+  fun k m V p => ⟨k, m, overrideAsk V (b k m V p), ddEval k m V p⟩
+/-- **主定理**：至多一次提问 ∧ 单一应答位 ∧ 按时停机 ⇒ dock。
+`k, m, p, x` 全任意；`b` 是切片数据（单查询的全部 oracle 内容就是这一位）。 -/
+theorem dock_singleQuery (A : List Bool → Bool) (s : ℕ → ℕ) (b : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), Bool) : FinalStateDockOn A s (singleQuerySim b) (fun k m V p x => QueriesAtMostOne V A x (p.eval x.length) ∧ UniformAnswer V A x (p.eval x.length) (b k m V p) ∧ TimelyHalt V A x (p.eval x.length)) := by
+  intro k m V p x hp
+  obtain ⟨hQ, hU, hH⟩ := hp
+  show ((overrideAsk V (b k m V p)).run
+      (configCount k m (x.length ^ ddEval k m V p + ddEval k m V p))
+      ((overrideAsk V (b k m V p)).init x)).state = (overrideAsk V (b k m V p)).accept
+    ↔ (V.orun A (p.eval x.length) (V.oinit x)).cfg.state = V.accept
+  refine dock_of_traj_and_halt V (overrideAsk V (b k m V p)) A p x (ddEval k m V p)
+    rfl rfl ?_ ?_ (ddEval_spec k m V p x)
+  · intro t ht
+    exact overrideAsk_run_eq_orun V A x (b k m V p) (p.eval x.length) hU t ht
+  · exact hH
+
 end OracleSimSpace
 end PvsNP
