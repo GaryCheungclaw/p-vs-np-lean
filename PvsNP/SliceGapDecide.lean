@@ -308,5 +308,87 @@ theorem oracleSliceLang_allReject_eq_empty (j : ℕ) (hj : enumDecider j = allRe
   ext x
   simp [oracleSliceLang, slice_eval_false_allReject j hj A x]
 
+/-! ## §5 小规模判定：`SliceGap_small_true`（非空真）+ 两个配对事实 -/
+
+/-- **小规模真**：存在一格 `(j, q)`，其切片语言是**全集**（非空），
+且被一台 `k ≤ 2`、`m ≤ 2` 的 `SpaceDecider` 判定 —— 即 `SliceGapFor` 的每格要求
+在最小规模上可实现，并且**不是靠空语言空转**（语言是 `univ`）。 -/
+theorem SliceGap_small_true :
+    ∃ (j : ℕ) (q : ℕ[X]) (s : SpaceDecider),
+      s.k ≤ 2 ∧ s.m ≤ 2 ∧
+      (∀ x : List Bool, acceptsInSpace s.M x (x.length ^ s.d + s.d) = true ↔
+        x ∈ oracleSliceLang codeOracle2 j q) ∧
+      oracleSliceLang codeOracle2 j q = Set.univ ∧
+      (oracleSliceLang codeOracle2 j q).Nonempty := by
+  obtain ⟨j, hj⟩ := enumDecider_surjective allAcceptOD
+  refine ⟨j, 0, ⟨1, 2, allAcceptTM, 1⟩, by norm_num, by norm_num, ?_, ?_, ?_⟩
+  · intro x
+    have hL : x ∈ oracleSliceLang codeOracle2 j (0 : ℕ[X]) := by
+      rw [oracleSliceLang_allAccept_eq_univ j hj codeOracle2]
+      exact Set.mem_univ x
+    have hacc : acceptsInSpace allAcceptTM x (x.length ^ 1 + 1) = true := by
+      simpa [Nat.pow_one] using allAcceptTM_accepts x
+    exact ⟨fun _ => hL, fun _ => hacc⟩
+  · exact oracleSliceLang_allAccept_eq_univ j hj codeOracle2
+  · rw [oracleSliceLang_allAccept_eq_univ j hj codeOracle2]
+    exact ⟨[], Set.mem_univ _⟩
+
+/-- **配对的空语言实例**：同一 `q = 0`、内层机器换成全拒绝，切片语言是空集，
+由 `Fin 2` 状态、`d = 1` 的机器判定（同样是 `k ≤ 2`、`m ≤ 2`）。 -/
+theorem sliceGap_small_empty :
+    ∃ (j : ℕ) (q : ℕ[X]) (s : SpaceDecider),
+      s.k ≤ 2 ∧ s.m ≤ 2 ∧
+      (∀ x : List Bool, acceptsInSpace s.M x (x.length ^ s.d + s.d) = false) ∧
+      oracleSliceLang codeOracle2 j q = ∅ := by
+  obtain ⟨j, hj⟩ := enumDecider_surjective allRejectOD
+  refine ⟨j, 0, ⟨2, 2, allRejectTM, 1⟩, by norm_num, by norm_num, ?_, ?_⟩
+  · intro x
+    simpa [Nat.pow_one] using allRejectTM_rejects x
+  · exact oracleSliceLang_allReject_eq_empty j hj codeOracle2
+
+/-- **空语言不可能由 `Fin 1` 状态的机器判定**（任意指数 `d`）：
+`Fin 1` 机在空串上必接受（`fin1_accepts_nil`），所以它的语言必含 `[]`。
+这机检了「最小非平凡规模必须走到 `Fin 2`」这一格。 -/
+theorem no_fin1_decides_empty :
+    ¬ ∃ s : SpaceDecider, s.k = 1 ∧
+        ∀ x : List Bool, acceptsInSpace s.M x (x.length ^ s.d + s.d) = false := by
+  rintro ⟨⟨k, m, M, d⟩, hk, hf⟩
+  subst hk
+  have htrue : acceptsInSpace M [] (([] : List Bool).length ^ d + d) = true :=
+    fin1_accepts_nil m d M
+  have hfalse : acceptsInSpace M [] (([] : List Bool).length ^ d + d) = false :=
+    hf []
+  rw [htrue] at hfalse
+  exact Bool.false_ne_true hfalse.symm
+
+/-! ## §6 数值自检与公理审计 -/
+
+/-- 自检：`q = 0` 在任意长度上求值都是 `0`（切片谓词的时间参数就是这个 `0`）。 -/
+example : (0 : ℕ[X]).eval 7 = 0 := by simp
+
+/-- 自检：`Fin 1` 恰有一个元素（`start = accept` 的结构性来源）。 -/
+example : Fintype.card (Fin 1) = 1 := by simp
+
+/-- 自检：`d = 1` 的预算 `|x| + 1` 覆盖 `space (init x)`（非空输入是等号）。 -/
+example : (3 : ℕ) ^ 1 + 1 = 4 := by norm_num
+
+/-- 自检：`1 ≠ 0` 在 `Fin 2` 里成立（`allRejectTM` 的 `accept ≠ reject`）。 -/
+example : (1 : Fin 2) ≠ 0 := by decide
+
+#print axioms sliceGapFor_iff_slice_mem_PSPACE
+#print axioms not_sliceGapFor_iff
+#print axioms upspaceSliceGap_iff_sliceGapFor
+#print axioms runInSpace_of_halted
+#print axioms allAcceptTM_accepts
+#print axioms allRejectTM_rejects
+#print axioms fin1_accepts_nil
+#print axioms slice_eval_true_allAccept
+#print axioms slice_eval_false_allReject
+#print axioms oracleSliceLang_allAccept_eq_univ
+#print axioms oracleSliceLang_allReject_eq_empty
+#print axioms SliceGap_small_true
+#print axioms sliceGap_small_empty
+#print axioms no_fin1_decides_empty
+
 end SliceGapDecide
 end PvsNP
