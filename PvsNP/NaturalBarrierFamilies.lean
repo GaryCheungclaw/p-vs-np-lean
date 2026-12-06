@@ -296,4 +296,55 @@ theorem G3_nonConst_not_useful : ¬ Useful pNonConst G3 := by
   intro h
   exact h fAnd fAnd_mem_G3 G3_has_nonConst
 
+/-! ## §7 可计算副本：`#eval` 判定表（与内核定理互相印证） -/
+
+/-- 第 `n` 个真值表（`n` 的 4 个二进制位）。 -/
+def bitsOf (n : Nat) : U := fun i => n.testBit i.val
+
+/-- 16 张真值表的显式列表（`#eval` 专用）。 -/
+def allU : List U := (List.range 16).map bitsOf
+
+/-- 七个性质的 `Bool` 版本（供 `#eval` 枚举）。 -/
+def bAll : U → Bool := fun _ => true
+def bNone : U → Bool := fun _ => false
+def bAt0 : U → Bool := fun t => t 0
+def bNotAt0 : U → Bool := fun t => !(t 0)
+def bConst : U → Bool := fun t =>
+  (t 1 == t 0) && (t 2 == t 0) && (t 3 == t 0)
+def bNonConst : U → Bool := fun t => !(bConst t)
+def bAffine : U → Bool := fun t => (t 0 != t 1) == (t 2 != t 3)
+
+def countB (p : U → Bool) : Nat := (allU.filter p).length
+
+def largeB (p : U → Bool) : Bool := decide (8 ≤ countB p)
+
+def usefulB (l : List U) (p : U → Bool) : Bool := l.all (fun f => !(p f))
+
+def witnessB (l : List U) : Bool :=
+  [bAll, bNone, bAt0, bNotAt0, bConst, bNonConst, bAffine].any
+    (fun p => largeB p && usefulB l p)
+
+def fam1 : List U := [fAnd, fOr]
+def fam2 : List U := [fAnd, fOr, fXor]
+def fam3 : List U := [fAnd, fOr, fXor, fMaj, fNand]
+
+-- 七个构造性性质的基数（与玩具文件的 card_* 逐个对齐）
+#eval countB bAll
+#eval countB bNone
+#eval countB bAt0
+#eval countB bNotAt0
+#eval countB bConst
+#eval countB bNonConst
+#eval countB bAffine
+
+-- 判定表：true = 存在见证（裸屏障不成立），false = 裸屏障成立
+#eval witnessB fam1
+#eval witnessB fam2
+#eval witnessB fam3
+
+/-- 可计算副本与内核判定一致：前两个族有见证，第三个没有。 -/
+theorem eval_table_agrees :
+    witnessB fam1 = true ∧ witnessB fam2 = true ∧ witnessB fam3 = false := by
+  decide
+
 end PvsNP.NaturalBarrierFamilies
