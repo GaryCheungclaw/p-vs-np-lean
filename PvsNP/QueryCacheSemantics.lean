@@ -249,5 +249,202 @@ theorem cache_hit_after_query {Q Γ : Type} [DecidableEq Q] (M : OTM Q Γ) (O : 
     (crun_sound M O t (cstep M O cc) (cstep_sound M O cc hs)).1
   exact ⟨u, hu, qlookup_sound hsound hu⟩
 
+/-! ## §4 两次查询的对接：`k = 4, m = 2`（`0` 写 `true` 进缓冲后转 `ask = 1`，
+`1` 提问后回 `0`；轨迹 `0 → 1 → 0 → 1 → …`，第 1、3 步 payload 都是 `[true]`） -/
+def twoQueryTM : OTM (Fin 4) (Fin 2) where
+  start := 0
+  accept := 2
+  reject := 3
+  blank := 0
+  inp := fun b => if b then 1 else 0
+  δ := fun q a => if q = 0 then (1, a, Dir.stay) else (q, a, Dir.stay)
+  ask := 1
+  yes := 0
+  no := 0
+  wr := fun q _ => if q = 0 then some true else none
+theorem tq_state_zero (x : List Bool) : (twoQueryTM.oinit x).cfg.state = (0 : Fin 4) := by
+  cases x <;> rfl
+theorem tq_buf_nil (x : List Bool) : (twoQueryTM.oinit x).buf = [] := rfl
+theorem tq_not_halted_zero {c : Cfg (Fin 4) (Fin 2)} (h : c.state = 0) :
+    ¬ twoQueryTM.toTM.halted c := by
+  intro hh
+  rcases hh with hh | hh <;> rw [h] at hh <;> exact absurd hh (by decide)
+theorem tq_not_halted_one {c : Cfg (Fin 4) (Fin 2)} (h : c.state = 1) :
+    ¬ twoQueryTM.toTM.halted c := by
+  intro hh
+  rcases hh with hh | hh <;> rw [h] at hh <;> exact absurd hh (by decide)
+
+/-- `0` 处一步：缓冲变 `[true]`、状态变 `1`、磁带不动。 -/
+theorem tq_ostep_prep (O : List Bool → Bool) (c : OCfg (Fin 4) (Fin 2))
+    (hst : c.cfg.state = 0) (hb : c.buf = []) :
+    twoQueryTM.ostep O c = ⟨{ c.cfg with state := 1 }, [true]⟩ := by
+  have hnh := tq_not_halted_zero hst
+  have hna : c.cfg.state ≠ twoQueryTM.ask := by rw [hst]; decide
+  rw [OTM.ostep, if_neg hnh, if_neg hna]
+  unfold OTM.plain
+  rw [hb]
+  have hstep : twoQueryTM.toTM.step c.cfg = { c.cfg with state := 1 } := by
+    rw [TM.step, if_neg hnh, hst]
+    simp [twoQueryTM, TM.move]
+  rw [hstep]
+  simp [twoQueryTM, hst]
+
+/-- `ask` 处一步：清空缓冲、回 `0`、磁带不动。 -/
+theorem tq_ostep_ask (O : List Bool → Bool) (c : OCfg (Fin 4) (Fin 2))
+    (hst : c.cfg.state = 1) :
+    twoQueryTM.ostep O c = ⟨{ c.cfg with state := 0 }, []⟩ := by
+  have hnh := tq_not_halted_one hst
+  have hst' : c.cfg.state = twoQueryTM.ask := by rw [hst]; rfl
+  rw [OTM.ostep, if_neg hnh, if_pos hst']
+  unfold OTM.answer
+  simp [twoQueryTM]
+
+/-- **两拍回到原点**：状态 `0`、空缓冲的格局跑 2 步仍是原格局 + 空缓冲。 -/
+theorem tq_cycle (O : List Bool → Bool) (c : OCfg (Fin 4) (Fin 2))
+    (hst : c.cfg.state = 0) (hb : c.buf = []) :
+    twoQueryTM.orun O 2 c = ⟨c.cfg, []⟩ := by
+  have h1 : twoQueryTM.orun O 1 c = ⟨{ c.cfg with state := 1 }, [true]⟩ :=
+    tq_ostep_prep O c hst hb
+  have h2 : twoQueryTM.orun O 2 c = twoQueryTM.ostep O (twoQueryTM.orun O 1 c) := rfl
+  rw [h2, h1, tq_ostep_ask O _ rfl]
+  have hcfg : ({ { c.cfg with state := 1 } with state := 0 } : Cfg (Fin 4) (Fin 2)) = c.cfg := by
+    rw [← hst]
+  rw [hcfg]
+theorem tq_run1 (O : List Bool → Bool) (x : List Bool) :
+    twoQueryTM.orun O 1 (twoQueryTM.oinit x)
+      = ⟨{ (twoQueryTM.oinit x).cfg with state := 1 }, [true]⟩ :=
+  tq_ostep_prep O _ (tq_state_zero x) (tq_buf_nil x)
+theorem tq_run2 (O : List Bool → Bool) (x : List Bool) :
+    twoQueryTM.orun O 2 (twoQueryTM.oinit x) = ⟨(twoQueryTM.oinit x).cfg, []⟩ :=
+  tq_cycle O _ (tq_state_zero x) (tq_buf_nil x)
+theorem tq_run3 (O : List Bool → Bool) (x : List Bool) :
+    twoQueryTM.orun O 3 (twoQueryTM.oinit x)
+      = ⟨{ (twoQueryTM.oinit x).cfg with state := 1 }, [true]⟩ := by
+  calc twoQueryTM.orun O 3 (twoQueryTM.oinit x)
+      = twoQueryTM.orun O 1 (twoQueryTM.orun O 2 (twoQueryTM.oinit x)) :=
+        orun_add twoQueryTM O 2 1 _
+    _ = twoQueryTM.orun O 1 ⟨(twoQueryTM.oinit x).cfg, []⟩ := by rw [tq_run2]
+    _ = ⟨{ (twoQueryTM.oinit x).cfg with state := 1 }, [true]⟩ :=
+        tq_ostep_prep O _ (tq_state_zero x) (tq_buf_nil x)
+theorem tq_run4 (O : List Bool → Bool) (x : List Bool) :
+    twoQueryTM.orun O 4 (twoQueryTM.oinit x) = ⟨(twoQueryTM.oinit x).cfg, []⟩ := by
+  calc twoQueryTM.orun O 4 (twoQueryTM.oinit x)
+      = twoQueryTM.orun O 2 (twoQueryTM.orun O 2 (twoQueryTM.oinit x)) :=
+        orun_add twoQueryTM O 2 2 _
+    _ = twoQueryTM.orun O 2 ⟨(twoQueryTM.oinit x).cfg, []⟩ := by rw [tq_run2]
+    _ = ⟨(twoQueryTM.oinit x).cfg, []⟩ :=
+        tq_cycle O _ (tq_state_zero x) (tq_buf_nil x)
+
+/-- **③ 两次查询的对接**：同一 payload `[true]` 的两次查询（第 1、3 步）端点一致，
+两次实际交出的答案一致。 -/
+theorem dock_two_queries (O : List Bool → Bool) (x : List Bool) :
+    (twoQueryTM.orun O 2 (twoQueryTM.oinit x)).cfg
+        = (twoQueryTM.orun O 4 (twoQueryTM.oinit x)).cfg ∧
+    (twoQueryTM.orun O 2 (twoQueryTM.oinit x)).buf
+        = (twoQueryTM.orun O 4 (twoQueryTM.oinit x)).buf ∧
+    (twoQueryTM.orun O 1 (twoQueryTM.oinit x)).buf
+        = (twoQueryTM.orun O 3 (twoQueryTM.oinit x)).buf ∧
+    usedAnswer O (crun twoQueryTM O 1 (cacheInit twoQueryTM x))
+      = usedAnswer O (crun twoQueryTM O 3 (cacheInit twoQueryTM x)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [tq_run2, tq_run4]
+  · rw [tq_run2, tq_run4]
+  · rw [tq_run1, tq_run3]
+  · refine cache_recompute_eq twoQueryTM O x ?_
+    rw [tq_run1, tq_run3]
+
+/-- **第二次查询命中的机检见证**：第 1 步问过 `[true]` 后，第 3 步缓存里 `[true]`
+仍可查到，读出值就是 `O [true]`——第二次没有再问 oracle。 -/
+theorem dock_two_queries_hit (O : List Bool → Bool) (x : List Bool) :
+    ∃ u, qlookup [true] (crun twoQueryTM O 3 (cacheInit twoQueryTM x)).cache = some u
+      ∧ u = O [true] := by
+  have hs : CacheSound O (crun twoQueryTM O 1 (cacheInit twoQueryTM x)).cache :=
+    (crun_sound twoQueryTM O 1 _ (cacheSound_nil O)).1
+  have hst : (crun twoQueryTM O 1 (cacheInit twoQueryTM x)).oc.cfg.state = twoQueryTM.ask := by
+    rw [crun_oc_empty, tq_run1]; rfl
+  have hb : (crun twoQueryTM O 1 (cacheInit twoQueryTM x)).oc.buf = [true] := by
+    rw [crun_oc_empty, tq_run1]
+  have hnh : ¬ twoQueryTM.toTM.halted
+      (crun twoQueryTM O 1 (cacheInit twoQueryTM x)).oc.cfg := by
+    rw [crun_oc_empty]
+    exact tq_not_halted_one (by rw [tq_run1])
+  have h := cache_hit_after_query twoQueryTM O hs hst hb hnh 1
+  simpa [crun] using h
+
+/-! ## §5 payload 不同时还缺什么：`p ≠ q` 推不出 `O p = O q`（反例 `O w := decide (w = p)`），
+故「不同 payload 两次查询端点一致」须额外假设 `O p = O q`（或 oracle 恒定） -/
+theorem diff_payload_answer_ne {p q : List Bool} (h : p ≠ q) :
+    ∃ O : List Bool → Bool, O p ≠ O q := by
+  refine ⟨fun w => decide (w = p), ?_⟩
+  have hp : (fun w => decide (w = p)) p = true := by simp
+  have hq : (fun w => decide (w = p)) q = false := by
+    simp [show q ≠ p from fun h' => h h'.symm]
+  rw [hp, hq]
+  decide
+
+/-! ## §6 `k = 2, m = 2` 非空实例：自答机上的重复空查询（`Fin 2` 放不下三种角色，
+故 `k = 2` 只能自答、payload 恒为 `[]`；每步都问同一空查询，第 2 次起命中缓存） -/
+def repeatAskTM : OTM (Fin 2) (Fin 2) where
+  start := 0
+  accept := 1
+  reject := 1
+  blank := 0
+  inp := fun b => if b then 1 else 0
+  δ := fun q a => (q, a, Dir.stay)
+  ask := 0
+  yes := 0
+  no := 0
+  wr := fun _ _ => none
+theorem ra_state_zero (x : List Bool) : (repeatAskTM.oinit x).cfg.state = (0 : Fin 2) := by
+  cases x <;> rfl
+theorem ra_not_halted_zero {c : Cfg (Fin 2) (Fin 2)} (h : c.state = 0) :
+    ¬ repeatAskTM.toTM.halted c := by
+  intro hh
+  rcases hh with hh | hh <;> rw [h] at hh <;> exact absurd hh (by decide)
+
+/-- 自答一步：状态回 `0`、缓冲清空、磁带不动。 -/
+theorem ra_step (O : List Bool → Bool) (c : OCfg (Fin 2) (Fin 2))
+    (hst : c.cfg.state = 0) :
+    repeatAskTM.ostep O c = ⟨{ c.cfg with state := 0 }, []⟩ := by
+  have hnh := ra_not_halted_zero hst
+  have hst' : c.cfg.state = repeatAskTM.ask := by rw [hst]; rfl
+  rw [OTM.ostep, if_neg hnh, if_pos hst']
+  unfold OTM.answer
+  simp [repeatAskTM]
+
+/-- **`k = 2, m = 2` 非空实例（机检）**：第 1、2 次查询 payload 相同（空串），
+交出的答案相同；第 2 次已能命中第一次存下的 `( [], O [] )`。 -/
+theorem repeatAsk_twoQueries (O : List Bool → Bool) (x : List Bool) :
+    (repeatAskTM.orun O 1 (repeatAskTM.oinit x)).cfg.state = repeatAskTM.ask ∧
+    (repeatAskTM.orun O 2 (repeatAskTM.oinit x)).cfg.state = repeatAskTM.ask ∧
+    (repeatAskTM.orun O 1 (repeatAskTM.oinit x)).buf
+        = (repeatAskTM.orun O 2 (repeatAskTM.oinit x)).buf ∧
+    usedAnswer O (crun repeatAskTM O 1 (cacheInit repeatAskTM x))
+      = usedAnswer O (crun repeatAskTM O 2 (cacheInit repeatAskTM x)) := by
+  have h0 : (repeatAskTM.oinit x).cfg.state = (0 : Fin 2) := ra_state_zero x
+  have h1 : repeatAskTM.orun O 1 (repeatAskTM.oinit x)
+      = ⟨{ (repeatAskTM.oinit x).cfg with state := 0 }, []⟩ :=
+    ra_step O _ h0
+  have h2 : repeatAskTM.orun O 2 (repeatAskTM.oinit x)
+      = repeatAskTM.ostep O (repeatAskTM.orun O 1 (repeatAskTM.oinit x)) := rfl
+  have h2' : repeatAskTM.orun O 2 (repeatAskTM.oinit x)
+      = ⟨{ (repeatAskTM.oinit x).cfg with state := 0 }, []⟩ := by
+    rw [h2, h1, ra_step O _ rfl]
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [h1]; rfl
+  · rw [h2']; rfl
+  · rw [h1, h2']
+  · refine cache_recompute_eq repeatAskTM O x ?_
+    rw [h1, h2']
+
+/-! ## §7 公理审计 -/
+
+#print axioms cache_same_lang
+#print axioms cache_recompute_eq
+#print axioms dock_two_queries
+#print axioms dock_two_queries_hit
+#print axioms diff_payload_answer_ne
+#print axioms repeatAsk_twoQueries
+
 end OracleSimSpace
 end PvsNP
