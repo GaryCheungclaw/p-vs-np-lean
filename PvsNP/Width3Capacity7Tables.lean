@@ -28,18 +28,20 @@
     `pc16 m = Σ_{i<4} (m / 2^i) % 2`）把过滤器换到 `pcSum 4` 上，再
     `Closed.pcSum_dg_le_four` 用内核 `decide` 收（16×16 格点，<1s）。
   * `f4_fact` / `u4_vec` —— **保留 `native_decide`**，理由（实测，非估算）：
-    这两条要在 2^16 = 65536 个 16-点子集上穷举。先用闭式重述量了内核对
-    「12 点 cube」（4096 个子集）的耗时：仅 `powerset` + `product` + 一个平凡
-    过滤器（不算 `pcSum`）就要 **17s 内核时间**；16 点 cube 的子集数 ×16、
-    每子集 `|S|²` 平均 ×1.75（Σ|S|² 之比 ≈ 28），外推 **>400s**，远超
-    120s 判据。瓶颈是 `Finset.powerset/product/filter` 的分配与去重，而非
-    `pcSum` 本身（把谓词换成 `True` 反而更慢，27s/46s wall）。故按任务书
-    保留 native，并把命题的闭式版备好：`Closed.ppord_eq_K`、
+    这两条要在 2^16 = 65536 个 16-点子集上穷举，瓶颈是 `Finset` 机器本身，不是 `pcSum`：
+    - 16 点 `powerset` **单独**枚举（谓词只要 `S.card ≤ 16`）内核就要 **57s**（78s wall）；
+    - 12 点 cube（4096 子集）真谓词版 **22.9s**；把 `product` 换成双和降到 10.4s，
+      再把距离换成 16 位掩码查表（`6 >>> (i^^^j)`）也只到 9.2s（节省的都是算术，
+      过滤器/枚举的分配占大头）；
+    - 按 Σ|S|² 之比 ≈ 28（4.46×10⁶ vs 1.60×10⁵ 个有序对）外推到 16 点：≈ 57 + 19×28 ≈ **590s**，
+      远超 120s 判据（`u4_vec` 每子集还要 16 次 filter + 17×80 的层积，只会更重）。
+    故按任务书保留 native，并把命题的闭式版备好：`Closed.ppord_eq_K`、
     `Closed.layVec_eq_K`（将来若做 mask 反射化可直接接）。
   * `u4_fact` 本身无 `native_decide`，但它的公理集含 `u4_vec` 的 native 公理。
 
   于是本文件剩 **2 条** native 公理（`f4_fact`、`u4_vec`）。
-  全文件 `lake env lean` 实测 ~264s（2026-12-07，空载），gate 是 `LIMIT_Tables=900`。
+  全文件 `lake env lean` 实测 257-280s（2026-12-07，三次，机器负载有波动），
+  gate 是 `LIMIT_Tables=900`。
 
   （闭式层内联在 §1b 的 `Closed` 命名空间，与下游 `PvsNP/Pc16ClosedForm.lean`
   同构；那边在本文件下游，不能反向 import，所以复制一份。）
