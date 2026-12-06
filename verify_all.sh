@@ -32,6 +32,8 @@ else
   exit 2
 fi
 LIMIT=600
+# 单文件放宽（并发编译时 Width3Capacity7Tables 实测 405s，见 2026-12-06 核心门实跑）
+LIMIT_Tables=900
 
 # ---- 文件清单（顺序固定，来源：paper/ARTIFACT.md §3.1 §4.1 §5.1 §5b §6）----
 FILES=(
@@ -237,7 +239,9 @@ for name in "${FILES[@]}"; do
   fi
   log="$log_dir/${name}.log"
   t0=$(date +%s)
-  "$TO" "$LIMIT" lake env lean "$src" >"$log" 2>&1
+  lim=$LIMIT
+  if [ "$name" = "Width3Capacity7Tables" ]; then lim=$LIMIT_Tables; fi
+  "$TO" "$lim" lake env lean "$src" >"$log" 2>&1
   rc=$?
   t1=$(date +%s)
   dt=$((t1 - t0))
@@ -247,7 +251,7 @@ for name in "${FILES[@]}"; do
     passed=$((passed + 1))
   else
     if [ $rc -eq 124 ]; then
-      echo "FAIL  ${name}  (超时 ${LIMIT}s)"
+      echo "FAIL  ${name}  (超时 ${lim}s)"
     else
       echo "FAIL  ${name}  (rc=${rc}, ${dt}s)"
     fi
