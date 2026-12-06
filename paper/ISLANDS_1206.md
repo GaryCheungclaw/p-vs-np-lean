@@ -2,7 +2,7 @@
 
 **对象**：`paper/DEPGRAPH_1206.md` §4/§7 标出的 3 个「连清单外 import 也没有」的孤岛：`BarrierEscape`、`Width3Capacity8Witness`、`ApproxTable`。
 **方法**：只读源码头 + `grep`（`PvsNP/` 与 `paper/`）；**零编译**（未跑 `lake build` / `lake env lean`）。
-**快照**：2026-12-07 00:0x。清单口径以 `verify_all.sh` 现存的 `FILES` 数组为准（**151 条**，00:03 实测；DEPGRAPH 用的 143 是更早快照，见文末注）。
+**快照**：2026-12-07 00:0x。清单口径以 `verify_all.sh` 现存的 `FILES` 数组为准（**152 条**，00:10 实测；DEPGRAPH 用的 143 是更早快照，见文末注）。
 
 > 归类口径说明：本表「真遗漏」按任务定义 = **属于某条链的证据、必须在清单内**。三者在 `verify_all.sh` 里都已收录，所以这里的含义是「确认归属、保留」，不是字面上的「从清单漏掉」。
 
@@ -39,6 +39,6 @@
 - `BarrierEscape` 与 `Width3Capacity8Witness` 都在 `verify_all.sh` 里，且各自有**清单外的真实消费者**（`BruteForceNonConstructive` 吃前者；自动审计 `AxiomProbe`/`axiom_audit.lean` 吃后者），又都被论文当**主线证据**引用（前者 = AC⁰ 屏障地图，后者 = manuscript 里 `36 ≤ cap3(8)` 的机检下端点）。DEPGRAPH 的 import 图只看清单内 151 条，看不到这两个边界外下游，才把它们标成孤岛 —— **应在清单、保留**。
 - `ApproxTable` 是真叶子：Lean 零 import、论文只作 LADDER 负结果登记、`ARTIFACT` 明说不属正文主线 ⇒ **无关旁支**，保留但在 ARTIFACT 标「不属于主线」。
 - **真正该补的缺口不是这 3 个，而是 `BruteForceNonConstructive`**：它 import `BarrierEscape`、含 8 条机检定理（`brute_not_exp`、`nonconstructive_is_time_only` 等），当前既不在 `verify_all.sh` 也无 importer，是「屏障地图链」里唯一没被清单或下游覆盖的一环。建议主控评估补入。
-- **附带发现**：`verify_all.sh` 现为 **151 条**（`FILES` 数组实测），DEPGRAPH_1206 里的 143 是旧快照；复现口径请以脚本为准，勿按 143 推断。
+- **附带发现**：`verify_all.sh` 现为 **152 条**（`FILES` 数组实测），DEPGRAPH_1206 里的 143 是旧快照；复现口径请以脚本为准，勿按 143 推断。
 
 *（本文件只读判定，未改任何代码 / 清单 / Lean 文件，未触碰 Haken*/Resolution*。）*

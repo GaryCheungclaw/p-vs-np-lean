@@ -17,4 +17,4 @@
 
 **行为**：与 `verify_all.sh` 相同——逐条 `timeout $LIMIT lake env lean`、PASS/FAIL、失败打印前 3 条错误并 `exit 1`、末尾 `N passed, M failed`。
 
-**关系**：子集，不是替代。全库 143 条仍跑 `verify_all.sh`（约 25 分钟；2026-12-06 23:35 awk 实测）。
+**关系**：子集，不是替代。全库 **152 条**仍跑 `verify_all.sh`（约 25-27 分钟；2026-12-07 00:10 awk 实测）。

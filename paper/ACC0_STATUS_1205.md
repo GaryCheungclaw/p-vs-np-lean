@@ -32,7 +32,7 @@
 
 ## verify_all 条目数
 
-- `verify_all.sh` 固定清单：**57 → 59 条**（当时计数；2026-12-06 已增至 143 条）（新增 `ACC0NoParity`、`THRDegreeFail`，
+- `verify_all.sh` 固定清单：**57 → 59 条**（当时计数；2026-12-07 已增至 152 条）（新增 `ACC0NoParity`、`THRDegreeFail`，
   排在 AC⁰ 地基 `BarrierEscape` 之后、`n=8` 容量组之前）。头部计数行已同步。
 - S2 已收口（2026-12-05）：`ACC0ModBinaryCircuit.lean`（74ce43d）与 `ACC0NoParityBinMod.lean`（959f999）均单文件 EXIT=0；前者可入 verify_all 清单，后者待定。
 - 口径提醒：S2 的 `ModBinary` 只收**二元** `mod 2 [a,b]`（无界扇入 MOD₂ 被排除，否则一门即 PARITY）。
