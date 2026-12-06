@@ -132,6 +132,35 @@ theorem allQueriesTabulated_of_headDec {Q Γ : Type} [DecidableEq Q] (V : OTM Q 
   tabulated_of_covers V A x T E.dec tbl hs
     (dec_head_of_payloadAtHead V A x T E hh) hc
 
+/-! ## §2 端到端：族级 `dec` 与 `dock_decFamily` -/
+
+/-- **族级解码**：给每个 `(k, m, V, p)` 一个 `HeadDec (Fin m)`，取出它的 `dec`。
+这正是 `DockCachedAll.tabSim` 需要的第一个参数。 -/
+def decFamily
+    (E : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), HeadDec (Fin m)) :
+    ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), Fin m → Option Payload :=
+  fun k m V p => (E k m V p).dec
+
+/-- **主定理（显式解码族的 dock）**：
+`PayloadAtHead ∧ CacheSound ∧ TableCovers ∧ TimelyHalt ⇒ FinalStateDockOn`。
+`k, m, p, x` 全任意、查询次数不限；模拟器是 `tabSim (decFamily E) tbl`（不带 oracle）。
+四条子义务与 `dock_tabulated` 一一对应，只是把其中的 `dec` 换成了族 `E` 的投影。 -/
+theorem dock_decFamily (A : List Bool → Bool) (s : ℕ → ℕ)
+    (E : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]), HeadDec (Fin m))
+    (tbl : ∀ (k m : ℕ) (V : OTM (Fin k) (Fin m)) (p : ℕ[X]),
+      List (Payload × Bool)) :
+    FinalStateDockOn A s (tabSim (decFamily E) tbl)
+      (fun k m V p x =>
+        PayloadAtHead V A x (p.eval x.length) (E k m V p) ∧
+        CacheSound A (tbl k m V p) ∧
+        TableCovers V A x (p.eval x.length) (tbl k m V p) ∧
+        TimelyHalt V A x (p.eval x.length)) := by
+  intro k m V p x hp
+  obtain ⟨hh, hs, hc, hH⟩ := hp
+  refine dock_tabulated A s (decFamily E) tbl k m V p x ⟨?_, hH⟩
+  exact allQueriesTabulated_of_headDec V A x (p.eval x.length) (E k m V p)
+    (tbl k m V p) hs hh hc
+
 
 end OracleSimSpace
 end PvsNP
