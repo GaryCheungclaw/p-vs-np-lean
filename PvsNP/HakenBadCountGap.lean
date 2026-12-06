@@ -53,7 +53,7 @@ set_option maxHeartbeats 1000000
 
 namespace PvsNP.HakenBadCountGap
 
-open PvsNP.ProofAnalysis (ResProof IsRefutation proofSize Clause CNF)
+open PvsNP.ProofAnalysis (ResProof IsRefutation proofSize Clause CNF ValidFrom)
 open PvsNP.PHP (php phpVar phpVar_inj pigeonClause holeClause)
 open PvsNP.ResolutionWidth (clauseWidth clauseVars mem_php_cases)
 open PvsNP.ResolutionRestriction
@@ -62,7 +62,8 @@ open PvsNP.HakenMeasure
   (Partial mu alive mem_alive pinned clausesOf noDropB wideSurvivesB isBadB
    noDropSet wideSet badSet mu_empty)
 open PvsNP.HakenIterate (BadBound)
-open PvsNP.HakenStructCount (pigeonSubsets holeSubsets family family_card)
+open PvsNP.HakenStructCount (pigeonSubsets holeSubsets family family_card
+  card_P_contains card_H_contains survivor hitVar sum_survivor_le)
 
 /-! ## §1 结构族 `(P,H)`：索引类型与基数
 
@@ -285,5 +286,149 @@ theorem narrow_pigeon_at_succ {n k : ℕ} (hk : 1 ≤ k) (i : Idx n k) {p : ℕ}
   unfold wideSurvivesB
   rw [pigeon_width_eq hk i hp]
   simp
+
+/-! ## §4 鸽子公理必在 `clausesOf π` 里 —— `W = k` 的致命一击
+
+任何 `php n` 的反驳，其第一步的左父句是 `php n` 的公理；`Legal` 要求 pivot 的**正**文字
+在该句里，而洞子句全是负文字，所以该公理是鸽子句。于是 `clausesOf π` 里必有一条
+`pigeonClause n p`（`p < n+1`）。它限制后的宽度恰为 `k`（§3），故阈值 `W = k` 时
+**所有**含 `p` 的结构限制都「仍然宽」；这样的 `(P,H)` 有 `C(n,k)·C(n,k)` 个。 -/
+
+/-- `php n` 中含正文字的公有化出「有界鸽子句」（`mem_php_cases` 的有界版）。 -/
+theorem exists_pigeon_bounded {n : ℕ} {c : Clause} (hc : c ∈ php n) {v : ℕ}
+    (hv : (v, true) ∈ c) : ∃ p, p < n + 1 ∧ c = pigeonClause n p := by
+  rcases mem_php_cases hc with ⟨p, hp, hpc⟩ | ⟨a, b, h, -, -, -, hpc⟩
+  · exact ⟨p, hp, hpc⟩
+  · rw [hpc] at hv
+    simp [holeClause] at hv
+
+/-- **鸽子公理在反驳里**：`∃ p < n+1, pigeonClause n p ∈ clausesOf π`。 -/
+theorem exists_pigeonClause_mem_clausesOf {n : ℕ} {π : ResProof}
+    (href : IsRefutation π (php n)) :
+    ∃ p, p < n + 1 ∧ pigeonClause n p ∈ clausesOf π := by
+  obtain ⟨hvalid, hlast⟩ := href
+  cases π with
+  | nil => simp [ResProof.lastOut] at hlast
+  | cons s rest =>
+      unfold ValidFrom at hvalid
+      obtain ⟨hleg, hleft, -, -⟩ := hvalid
+      obtain ⟨p, hp, hpc⟩ := exists_pigeon_bounded hleft hleg.1
+      exact ⟨p, hp, by rw [← hpc]; simp [clausesOf]⟩
+
+/-- **含 `p` 的结构限制数**：`C(n,k)·C(n,k)`（`P` 的 `p` 已定、其余 `C(n,k)` 种，乘 `H` 的 `C(n,k)` 种）。 -/
+theorem card_POf_hits {n k : ℕ} {p : ℕ} (hp : p < n + 1) :
+    (Finset.univ.filter (fun i : Idx n k => p ∈ i.1.1)).card = n.choose k * n.choose k := by
+  rw [card_subtype_filter (family n k) (fun PH => p ∈ PH.1)]
+  have hset : (family n k).filter (fun PH => p ∈ PH.1)
+      = ((pigeonSubsets n k).filter (fun P => p ∈ P)) ×ˢ holeSubsets n k := by
+    ext PH
+    obtain ⟨P, H⟩ := PH
+    simp only [family, Finset.mem_filter, Finset.mem_product]
+    tauto
+  rw [hset, Finset.card_product, card_P_contains hp]
+  simp [holeSubsets]
+
+/-- **`W = k` 时坏集至少 `C(n,k)²` 大**：`wideSet k` 在鸽子公理上装满 `p ∈ P` 的全部限制。 -/
+theorem exists_wideSet_at_Wk_ge {n k : ℕ} (hk : 1 ≤ k) {π : ResProof}
+    (href : IsRefutation π (php n)) :
+    ∃ c ∈ clausesOf π, n.choose k * n.choose k ≤
+      (wideSet k (fun i : Idx n k => ρFam i) c).card := by
+  obtain ⟨p, hp, hc⟩ := exists_pigeonClause_mem_clausesOf href
+  refine ⟨pigeonClause n p, hc, ?_⟩
+  have hsub : (Finset.univ.filter (fun i : Idx n k => p ∈ POf i)) ⊆
+      wideSet k (fun i : Idx n k => ρFam i) (pigeonClause n p) := by
+    intro i hi
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hi
+    simp only [wideSet, Finset.mem_filter, Finset.mem_univ, true_and]
+    exact wide_pigeon_at_k hk i hi
+  calc n.choose k * n.choose k
+      = (Finset.univ.filter (fun i : Idx n k => p ∈ i.1.1)).card := by rw [card_POf_hits hp]
+    _ ≤ _ := Finset.card_le_card hsub
+
+
+/-! ## §5 `W = k+1` 的计数：`hB` 成立（显式 `B`）
+
+一次矩：`(k+1)·|wideSet c| ≤ Σ_i survivor(c)`，而 `Σ_i survivor ≤ |V|·C(n,k)C(n-1,k-1)`。
+后者直接搬 `HakenStructCount.sum_survivor_le`（我们的索引是它的子类型，只差一次 `sum_attach`）。 -/
+
+/-- 限制后子句的变元只在「`P × H` 以内的原变元」里。 -/
+theorem clauseVars_restrict_subset {n k : ℕ} (i : Idx n k) (c : Clause) :
+    clauseVars (restrictClause (ρFam i) c) ⊆
+      (clauseVars c).filter (fun v => hitVar (POf i) (HOf i) v) := by
+  intro v hv
+  rw [clauseVars, List.mem_toFinset, List.mem_map] at hv
+  obtain ⟨l, hl, rfl⟩ := hv
+  obtain ⟨hlc, hlnone⟩ := (mem_restrictClause (ρFam i) c l).mp hl
+  refine Finset.mem_filter.mpr ⟨?_, ?_⟩
+  · rw [clauseVars, List.mem_toFinset, List.mem_map]
+    exact ⟨l, hlc, rfl⟩
+  · exact (ρFam_none_iff i l.1).mp hlnone
+
+/-- **宽度 ≤ 存活变元数**。 -/
+theorem width_le_survivor {n k : ℕ} (i : Idx n k) (c : Clause) :
+    clauseWidth (restrictClause (ρFam i) c) ≤ survivor (clauseVars c) i.1 := by
+  unfold survivor clauseWidth
+  exact Finset.card_le_card (clauseVars_restrict_subset i c)
+
+/-- **对子类型索引的一次矩**（搬运 `sum_survivor_le`）。 -/
+theorem sum_survivor_idx {n k : ℕ} (hk : 1 ≤ k) (V : Finset ℕ) :
+    ∑ i : Idx n k, survivor V i.1
+      ≤ V.card * (n.choose k * (n - 1).choose (k - 1)) := by
+  rw [show (Finset.univ : Finset (Idx n k)) = (family n k).attach from rfl]
+  rw [Finset.sum_attach]
+  exact sum_survivor_le n k hk V
+
+/-- **逐子句 Markov 界**：`W · |wideSet c| ≤ 宽度 × C(n,k)C(n-1,k-1)`。 -/
+theorem wideSet_card_mul_le {n k : ℕ} (hk : 1 ≤ k) (W : ℕ) (c : Clause) :
+    W * (wideSet W (fun i : Idx n k => ρFam i) c).card
+      ≤ clauseWidth c * (n.choose k * (n - 1).choose (k - 1)) := by
+  have hterm : ∀ i ∈ wideSet W (fun i : Idx n k => ρFam i) c,
+      W ≤ survivor (clauseVars c) i.1 := by
+    intro i hi
+    simp only [wideSet, Finset.mem_filter, Finset.mem_univ, true_and] at hi
+    exact le_trans (of_decide_eq_true hi) (width_le_survivor i c)
+  calc W * (wideSet W (fun i : Idx n k => ρFam i) c).card
+      = ∑ i ∈ wideSet W (fun i : Idx n k => ρFam i) c, W := by
+        rw [Finset.sum_const, smul_eq_mul, mul_comm]
+    _ ≤ ∑ i ∈ wideSet W (fun i : Idx n k => ρFam i) c, survivor (clauseVars c) i.1 :=
+        Finset.sum_le_sum hterm
+    _ ≤ ∑ i : Idx n k, survivor (clauseVars c) i.1 :=
+        Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
+          (fun _ _ _ => Nat.zero_le _)
+    _ ≤ clauseWidth c * (n.choose k * (n - 1).choose (k - 1)) := by
+        rw [clauseWidth]; exact sum_survivor_idx hk (clauseVars c)
+
+/-- 整条证明的最大子句宽（可在 `clausesOf π` 上算）。 -/
+def maxClauseWidth (π : ResProof) : ℕ :=
+  (clausesOf π).foldr (fun c m => max (clauseWidth c) m) 0
+
+theorem le_foldr_max_width : ∀ (l : List Clause) (c : Clause), c ∈ l →
+    clauseWidth c ≤ l.foldr (fun c m => max (clauseWidth c) m) 0 := by
+  intro l
+  induction l with
+  | nil => intro c hc; simp at hc
+  | cons d t ih =>
+      intro c hc
+      rw [List.foldr_cons]
+      rcases List.mem_cons.mp hc with rfl | hc'
+      · exact le_max_left _ _
+      · exact le_trans (ih c hc') (le_max_right _ _)
+
+theorem clauseWidth_le_maxClauseWidth {π : ResProof} {c : Clause}
+    (hc : c ∈ clausesOf π) : clauseWidth c ≤ maxClauseWidth π :=
+  le_foldr_max_width (clausesOf π) c hc
+
+/-- **`hB`（`W = k+1`，显式 `B`）**：每条子句的坏限制数 ≤ `(w·C(n,k)C(n-1,k-1))/(k+1)`。 -/
+theorem hB_succ {n k : ℕ} (hk : 1 ≤ k) (π : ResProof) :
+    ∀ c ∈ clausesOf π, (wideSet (k + 1) (fun i : Idx n k => ρFam i) c).card
+      ≤ (maxClauseWidth π * (n.choose k * (n - 1).choose (k - 1))) / (k + 1) := by
+  intro c hc
+  have h1 := wideSet_card_mul_le (n := n) (k := k) hk (k + 1) c
+  have h2 : (k + 1) * (wideSet (k + 1) (fun i : Idx n k => ρFam i) c).card
+      ≤ maxClauseWidth π * (n.choose k * (n - 1).choose (k - 1)) :=
+    le_trans h1 (Nat.mul_le_mul_right _ (clauseWidth_le_maxClauseWidth (π := π) hc))
+  refine (Nat.le_div_iff_mul_le (by omega)).mpr ?_
+  rwa [mul_comm]
+
 
 end PvsNP.HakenBadCountGap
