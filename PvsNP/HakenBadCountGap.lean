@@ -667,7 +667,7 @@ theorem no_threshold_at_Wk {n k t B : ℕ} (hk2 : 2 ≤ k) (hkn : k ≤ n) (hk4 
 /-! ## §8 读数（数字，不是证明） -/
 
 -- `ρFam` 的 μ 读数：`n = 8` 上任意 `(P,H)` 都给 `k+1`
-#eval mu 8 (ρFam (⟨({0, 1, 2}, {0, 1}), by native_decide⟩ : Idx 8 2))
+#eval mu 8 (ρFam (⟨({0, 1, 2}, {0, 1}), by rw [mem_family_iff]; decide⟩ : Idx 8 2))
 -- 族基数与两个具体阈值：`n = 8, k = 2`、`n = 12, k = 3`
 #eval (Nat.choose (8+1) (2+1) * Nat.choose 8 2, Nat.choose (12+1) (3+1) * Nat.choose 12 3)
 
@@ -675,17 +675,17 @@ theorem no_threshold_at_Wk {n k t B : ℕ} (hk2 : 2 ≤ k) (hkn : k ≤ n) (hk4 
     `4·B·2 = 4176 > 2352 = |ι|` —— **`t = 1` 都不行**。 -/
 theorem t1_fails_n8 :
     4 * ((8 * (Nat.choose 8 2 * Nat.choose (8 - 1) (2 - 1))) / (2 + 1)) * 2 ^ 1
-      > (8 + 1).choose (2 + 1) * Nat.choose 8 2 := by native_decide
+      > (8 + 1).choose (2 + 1) * Nat.choose 8 2 := by decide
 
 /-- `n = 12, k = 3`：`w = n` 时 `B = (12·220·55)/4 = 36300`，
     `4·B·2 = 290400 > 157300 = |ι|` —— 同样 `t = 1` 不行。 -/
 theorem t1_fails_n12 :
     4 * ((12 * (Nat.choose 12 3 * Nat.choose (12 - 1) (3 - 1))) / (3 + 1)) * 2 ^ 1
-      > (12 + 1).choose (3 + 1) * Nat.choose 12 3 := by native_decide
+      > (12 + 1).choose (3 + 1) * Nat.choose 12 3 := by decide
 
 /-- `W = k` 的死法（`n = 8, k = 2`）：`B ≥ C(8,2)² = 784`，`4·784·2 = 6272 > 2352`。 -/
 theorem t1_fails_Wk_n8 : 4 * (Nat.choose 8 2 * Nat.choose 8 2) * 2 ^ 1 > (8 + 1).choose (2 + 1) * Nat.choose 8 2 := by
-  native_decide
+  decide
 
 
 end PvsNP.HakenBadCountGap
