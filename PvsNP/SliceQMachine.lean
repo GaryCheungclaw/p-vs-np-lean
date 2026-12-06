@@ -29,7 +29,9 @@
 * §3 `sliceX_mem_PSPACE_of_obligation`：`SliceXObligation A j → oracleSliceLang A j X ∈ PSPACE`（**机检的接线**，真证明）；
 * §3 `sliceGapFor_of_sliceQ`：两条全族义务 ⇒ 整个 `SliceGapFor A`（真证明，走既有的等价化简）；
 * §4 `sliceX_PSPACE_nonvacuous`：对**任意** `A`，至少有一格 `j` 使 `oracleSliceLang A j X ∈ PSPACE`
-  （目标结论的非空真实例，走 `allAcceptOD` 这一格，**不依赖任何义务**）。
+  （目标结论的非空真实例，走 `allAcceptOD` 这一格，**不依赖任何义务**）；
+* §4 `relRunLang_PSPACE_nonvacuous`：对**任意** `A`，至少有一格 `j` 使 `relRunLang A j ∈ PSPACE`
+  （义务合取项 1 的非空真实例，防止 `SliceXObligation` 被读成空真）。
 
 **未证（`Prop`，不是定理，不许当定理引用）：**
 
