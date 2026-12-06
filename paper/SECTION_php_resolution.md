@@ -387,7 +387,7 @@ P vs NP 问的是判定问题的代价。证明复杂度把同一个问题换成
 | e1 | 0.0085 | 所有坐标都不赋 none（noDrop） |
 | e2 | 0.6245 | 某个 n 坐标块全未定 |
 | e3 | 0.99997 | 宽事件（至少 W = 4 个未定） |
-| e4 | 0.99988 | 每鸽上限（至少 K = 2 个未定） |
+| e4 | 0.99999998 | 每鸽上限（至少 K = 2 个未定；0.99988 是 n=4 的值） |
 
 四个数放在一起看：宽事件几乎必然，每鸽上限也几乎必然，某句全未定有六成，只有 noDrop 稀有（0.85%）。要让「窄化」变常见，必须加大赋值权重；但一加大，e3 与 e4 仍然接近 1，而 noDrop 会更稀有。两端不能同时满足。n = 4 的读数同样方向：e1 = 0.062，e2 = 0.641，e3 = 0.996，e4 = 0.9999。
 
@@ -461,7 +461,7 @@ bash verify_all.sh
 
 ### 5.2 清单与实际计数
 
-脚本头部注释写「清单 63 条」，这是历史残留；最近一次提交信息写「112 到 113」，也不准确。实际解析 FILES 数组得到 112 个条目，去重后仍是 112，没有重复项。这个数字就是本节采用的计数。差异本身记录在这里，避免下一个读者被注释误导。
+脚本头部注释已校准为「112 条」，但 2026-12-06 又补入 3 个文件（ACC0BinaryXor、ACC0UnboundedGuard、HakenGoodRestrict），实际解析 FILES 数组是 115 条，去重后仍是 115，没有重复项。这个数字就是本节采用的计数。
 
 清单覆盖的范围包括：PARITY 的 DNF、CNF、构造、紧性；AC0 地基与 ACC0 装配；PHP 宽度链；Haken 条件式链；宽度 3 容量的 n = 4 到 11；LADDER 的两条。`ReadsWithinTheorem.lean` 不在清单里，原因是单文件编译峰值约 9.9GB，普通机器跑不完，见 `paper/ARTIFACT.md` §7.1。
 
@@ -498,7 +498,7 @@ timeout 300 lake env lean PvsNP/PHPLower.lean
 
 | 检查项 | 期望 | 备注 |
 |---|---|---|
-| `bash verify_all.sh` 条目数 | 112 | 脚本注释的 63 与提交信息的 113 都过期 |
+| `bash verify_all.sh` 条目数 | 115 | 脚本注释与提交信息都赶不上新增，以 awk 实测为准 |
 | 失败条目 | 0 | 当前工作树未全量重跑，按最近审计记录为 0 |
 | 本节直接引用文件数 | 28 个 Lean 文件加 1 个脚本 | 见附录 D，共 29 行 |
 | 零 sorry | 是 | 全链源文件级检查 |
@@ -506,14 +506,14 @@ timeout 300 lake env lean PvsNP/PHPLower.lean
 | 零新增 axiom | 是 | `native_decide` 的私有公理单独记账，不算新增声明 |
 | 直接 native_decide 文件 | 1 | HakenTailBound，3 处 |
 
-最后一行需要强调：本节没有在本机重跑 112 条全量清单。上一次全量审计的记录是 25 个 Haken 文件全部 EXIT=0、0 error、0 sorry（`paper/AUDIT_Haken_1205.md`）。本次写作只读文件，没有改任何 `.lean`。若要引用「全绿」，请以自己重跑的 `verify_all.sh` 输出为准，不要以本节文字为准。
+最后一行需要强调：本节没有在本机重跑 115 条全量清单。上一次全量审计的记录是 25 个 Haken 文件全部 EXIT=0、0 error、0 sorry（`paper/AUDIT_Haken_1205.md`）。本次写作只读文件，没有改任何 `.lean`。若要引用「全绿」，请以自己重跑的 `verify_all.sh` 输出为准，不要以本节文字为准。
 
 ### 5.6 验收纪律
 
 这一节引用了一批数值结论，验收时必须按下面的规矩，否则「绿了」不等于「对了」。
 
 1. 每张卡至少带一个不等式或一个具体读数。例如第 4.4 节的 1.2，第 4.1 节的 3/28，第 4.3 节的 0.0085。没有数字的结论不进入总表。
-2. 新机器先跑一次端到端。`verify_all.sh` 的 112 条不是装饰，第一次在新环境跑通再谈单文件。
+2. 新机器先跑一次端到端。`verify_all.sh` 的 115 条不是装饰，第一次在新环境跑通再谈单文件。
 3. 不许把参数塞进初始草稿来「凑」结论。本节的定理都是对任意 n 或任意反驳陈述的，不是对某个特制实例。
 4. 一条线 30 分钟没有实质产出就停，不硬撑。第 4 节四条死路里有三条是在这个规则下及时停掉的。
 5. 写进文档的不等式先代数字验一遍。第 4.5 节的 `n < 2r` 就是先代 n = 8、r = 4 验过才写进来的。
@@ -619,6 +619,6 @@ timeout 300 lake env lean PvsNP/PHPLower.lean
 | PvsNP/HakenAssembly.lean | size_lower_of_injective_family |
 | PvsNP/HakenOldWrapperFalse.lean | php_wrapper_hwidth_false、n8_not_le |
 | PvsNP/HakenVacuity.lean | no_family_n2_false、family_n2_with_hcard |
-| verify_all.sh | 112 条清单、PASS/FAIL 汇总 |
+| verify_all.sh | 115 条清单、PASS/FAIL 汇总 |
 
 <section-end>
