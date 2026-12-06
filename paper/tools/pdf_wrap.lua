@@ -11,11 +11,18 @@ local function esc(s)
 end
 
 local function chunk(s)
-  local out, i, n = {}, 1, #s
-  while i <= n do
-    out[#out+1] = esc(s:sub(i, i + 7))
-    i = i + 8
+  -- split on UTF-8 characters, never on bytes: a byte-wise split cuts a
+  -- multi-byte CJK character in half and pdftotext shows U+FFFD.
+  local out, buf, n = {}, {}, 0
+  for _, cp in utf8.codes(s) do
+    buf[#buf+1] = utf8.char(cp)
+    n = n + 1
+    if n == 4 then
+      out[#out+1] = esc(table.concat(buf))
+      buf, n = {}, 0
+    end
   end
+  if n > 0 then out[#out+1] = esc(table.concat(buf)) end
   return table.concat(out, "\\allowbreak{}")
 end
 
