@@ -582,7 +582,7 @@
    - 上界 26：`Width3Capacity7Face.lean:220`（`maxCapacity3_7_le_26`）；
    - 84 行的 `Width3Capacity7Witness.lean:60`（`maxCapacity3_7_bounds`）写的是 ≤ **27**，是更旧的弱版本，别引用成 26。
    - 「= 24」这一步（把上界从 26 砍到 24）目前**只有仓库外的 SAT/枚举旁证**，Lean 里没有。
-   - **2026-12-05 晚更新**：`tools/n7_audit.py` 用**完整枚举**（无求解器、无抽样，16 个 case、175,744,896 对、0 个 25 解）给出 $L_3(Q_6)=24$，从而 $\mathrm{cap}_3(7) \le 24$。这是完整枚举，不是 SAT 旁证，但**仍不是 Lean 机检**。旧的「$25$ 不可达」直线证明（`Width3Capacity7Extremal.lean` 的 $155<158$）已作废：距离 2 的点对公共偶邻居是 2 个不是 1 个，正确夹逼是 $79 \le Q \le 155$。
+   - **2026-12-05 晚更新**：`tools/n7_audit.py` 用**完整枚举**（无求解器、无抽样，16 个 case、175,744,896 对、0 个 25 解）给出 $L_3(Q_6)=24$，从而 $\mathrm{cap}_3(7) \le 24$。这是完整枚举，不是 SAT 旁证，但**仍不是 Lean 机检**。旧的「$25$ 不可达」直线证明（`Width3Capacity7Extremal.lean` 的 $155<158$）已作废：距离 2 的点对公共偶邻居是 2 个不是 1 个，正确夹逼是 $79 \le Q \le 155$。（旧上界 $155$ 已被 $306/153$ 取代。）
 2. **n = 8 的 48 不可达，机检上界是 47（真值未知）。** 机检区间为 `36 ≤ cap3(8) ≤ 47`：
    - 下界 36：`Width3Capacity8Witness.lean:106`（`maxCapacity3_8_ge`）；
    - 上界 47：`Width3Capacity8Face47.lean:157`（`cap8_le_47`，若 `|A| = 48` 则 A 被强制为 `S_T`，再导出 5 邻居矛盾；不依赖 SAT）。
