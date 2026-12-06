@@ -38,6 +38,12 @@ Haken 的 `2^Ω(n)` 不能由「挑限制 + union bound + 宽度转移」这四�
 
 **2026-12-06 12:10 追加（最重要的一条）**：`HakenConditionalSize` 机检证明，此前所有条件式 size 下界的前提**互相矛盾**：全赋值限制必是「非坏限制」，`hnotbad` 恒假。所以那批定理是**空真**，不是「条件式但可满足」。论文里不能把它们当 size 下界引用。修复必须重定义「好限制」（μ 恰降 1 且残余含 php k 结构）并重做坏集计数，等于重写整条链。
 
+**2026-12-06 12:50 最终收口（三障碍定稿）**：三条障碍已各成机检定理，汇总在 `paper/BARRIER_php_restriction.md`：
+① `HakenNoGo.no_narrow_below_k`（单发窄化互斥）；
+② `HakenGoodCount.bad2_all`（残余嵌入 php k ⇒ 鸽子句宽恒 k，|bad2| = #good，阈值 ≤ 1/3）；
+③ `HakenWidthTransfer.width_lt_two_mul`（2q ≤ w 且 w−q < r ⇒ w < 2r；鸽子句要 p ≥ (n−k)/(2n)，k ≥ n/2 时转移只给 w < n(k+1)/k ≥ n）。
+**两侧正好差 2 倍，没有余量。** 这三条只否定「单步限制 + union bound + 宽度转移」这一族机检策略，不否定 Haken 定理本身。出路只有四条：非均匀测度、自缩减、按鸽子数递归、按子句大小分层。
+
 ## 可以对外说的
 
 - 已机检：PARITY 的 DNF 项数下界 `2^(n-1)` 且紧（`ParityDnfTight`）；CNF 对偶下界（见 `ParityCnfLower`）；AC⁰ 无 PARITY；结构限制下 php_k 嵌入与宽度下界。
