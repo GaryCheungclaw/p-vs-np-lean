@@ -58,7 +58,7 @@
 
   零 sorry / 零新 axiom；所有基数由内核 `decide` 计算，无 `native_decide`。
 -/
-import PvsNP.NaturalBarrierToy
+import PvsNP.NaturalBarrierFamilies
 
 set_option linter.style.haveILetI false
 
@@ -210,5 +210,137 @@ theorem bareBarrier_iff_general {X : Type} [Fintype X]
     · exact hP₅ hL                    -- `P₅` 不够大
     · exact hU f₆ hf₆ hv₆            -- `P₆`
     · exact hU f₇ hf₇ hv₇            -- `P₇`
+
+/-! ## §4 `n = 4` 上与玩具逐项对齐（防「偷换论域」）
+
+    六个谓词在 `n = 4` 上按定义与玩具的 `p*` 相同；第七个（偶校验）需要一条小引理
+    说明它正是玩具的 `pAffine`。于是 `HasWitnessV` 在 `n = 4` 上就是
+    玩具的 `HasBareWitness`，两边的判据是同一件事。 -/
+
+theorem qAll_four : qAll (n := 4) = PvsNP.NaturalBarrierToy.pAll := rfl
+theorem qNone_four : qNone (n := 4) = PvsNP.NaturalBarrierToy.pNone := rfl
+theorem qAt0_four : qAt0 (n := 4) = PvsNP.NaturalBarrierToy.pAt0 := rfl
+theorem qNotAt0_four : qNotAt0 (n := 4) = PvsNP.NaturalBarrierToy.pNotAt0 := rfl
+theorem qConst_four : qConst (n := 4) = PvsNP.NaturalBarrierToy.pConst := rfl
+theorem qNonConst_four : qNonConst (n := 4) = PvsNP.NaturalBarrierToy.pNonConst := rfl
+
+/-- 偶校验在 `n = 4` 上等于玩具的仿射判据 `(t0⊕t1) = (t2⊕t3)`。 -/
+theorem qEven_four_all : ∀ t : Vec 4, qEven t ↔ PvsNP.NaturalBarrierToy.pAffine t := by
+  decide
+
+theorem qEven_four_eq_pAffine : qEven (n := 4) = PvsNP.NaturalBarrierToy.pAffine := by
+  funext t
+  exact propext (qEven_four_all t)
+
+/-- 七个谓词的构造性枚举在 `n = 4` 上等价于玩具的 `Constructive`。 -/
+theorem constructiveIn_four_iff (P : Vec 4 → Prop) :
+    ConstructiveIn (n := 4) P ↔ PvsNP.NaturalBarrierToy.Constructive P := by
+  simp only [ConstructiveIn, PvsNP.NaturalBarrierToy.Constructive,
+    qAll_four, qNone_four, qAt0_four, qNotAt0_four, qConst_four, qNonConst_four,
+    qEven_four_eq_pAffine]
+
+/-- 大性在 `n = 4` 上等价于玩具的 `Large`（`(1/2)*16` vs `(1/2)*|Vec 4|`）。 -/
+theorem large_four_iff (P : Vec 4 → Prop) :
+    LargeV (n := 4) (1/2) P ↔ PvsNP.NaturalBarrierToy.Large P (1/2) := by
+  unfold LargeV LargeOn PvsNP.NaturalBarrierToy.Large PvsNP.NaturalBarrierToy.card
+  rw [show Fintype.card (Vec 4) = 16 from by decide]
+  norm_num
+
+/-- **一致性**：`n = 4` 的 `HasWitnessV` 恰是玩具的 `HasBareWitness`。 -/
+theorem hasWitness_four_iff (G : Finset (Vec 4)) :
+    HasWitnessV (n := 4) G ↔ PvsNP.NaturalBarrierFamilies.HasBareWitness G := by
+  constructor
+  · rintro ⟨P, hC, hL, hU⟩
+    exact ⟨P, (constructiveIn_four_iff P).mp hC, (large_four_iff P).mp hL, hU⟩
+  · rintro ⟨P, hC, hL, hU⟩
+    exact ⟨P, (constructiveIn_four_iff P).mpr hC, (large_four_iff P).mpr hL, hU⟩
+
+/-- 直接推论：`n = 4` 上「无见证」与玩具 `bareBarrier_iff` 的左边是同一命题。 -/
+theorem hasWitness_four_iff_not (G : Finset (Vec 4)) :
+    ¬ HasWitnessV (n := 4) G ↔ ¬ PvsNP.NaturalBarrierFamilies.HasBareWitness G :=
+  not_congr (hasWitness_four_iff G)
+
+/-! ## §5 具体基数与大小（`n = 3, 5`；`n = 4` 只补边界例子要用的两条） -/
+
+/-- 由「基数 + 论域大小」推出大性的通用助手。 -/
+theorem large_of_cards {n : Nat} {P : Vec n → Prop} {N k : Nat}
+    (hN : Fintype.card (Vec n) = N) (hk : Nat.card {t : Vec n // P t} = k)
+    (h : (1/2 : ℚ) * (N : ℚ) ≤ (k : ℚ)) : LargeV (n := n) (1/2) P := by
+  unfold LargeV LargeOn
+  rw [hN, hk]
+  exact h
+
+/-- 由「基数 + 论域大小」推出不大性的通用助手。 -/
+theorem notLarge_of_cards {n : Nat} {P : Vec n → Prop} {N k : Nat}
+    (hN : Fintype.card (Vec n) = N) (hk : Nat.card {t : Vec n // P t} = k)
+    (h : ¬ (1/2 : ℚ) * (N : ℚ) ≤ (k : ℚ)) : ¬ LargeV (n := n) (1/2) P := by
+  unfold LargeV LargeOn
+  rw [hN, hk]
+  exact h
+
+theorem cardV3_fintype : Fintype.card (Vec 3) = 8 := by decide
+theorem cardV3_all : Nat.card {t : Vec 3 // qAll t} = 8 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_none : Nat.card {t : Vec 3 // qNone t} = 0 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_at0 : Nat.card {t : Vec 3 // qAt0 t} = 4 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_notAt0 : Nat.card {t : Vec 3 // qNotAt0 t} = 4 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_const : Nat.card {t : Vec 3 // qConst t} = 2 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_nonConst : Nat.card {t : Vec 3 // qNonConst t} = 6 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV3_even : Nat.card {t : Vec 3 // qEven t} = 4 := by
+  rw [Nat.card_eq_fintype_card]; decide
+
+theorem largeV3_all : LargeV (n := 3) (1/2) qAll :=
+  large_of_cards cardV3_fintype cardV3_all (by norm_num)
+theorem notLargeV3_none : ¬ LargeV (n := 3) (1/2) qNone :=
+  notLarge_of_cards cardV3_fintype cardV3_none (by norm_num)
+theorem largeV3_at0 : LargeV (n := 3) (1/2) qAt0 :=
+  large_of_cards cardV3_fintype cardV3_at0 (by norm_num)
+theorem largeV3_notAt0 : LargeV (n := 3) (1/2) qNotAt0 :=
+  large_of_cards cardV3_fintype cardV3_notAt0 (by norm_num)
+theorem notLargeV3_const : ¬ LargeV (n := 3) (1/2) qConst :=
+  notLarge_of_cards cardV3_fintype cardV3_const (by norm_num)
+theorem largeV3_nonConst : LargeV (n := 3) (1/2) qNonConst :=
+  large_of_cards cardV3_fintype cardV3_nonConst (by norm_num)
+theorem largeV3_even : LargeV (n := 3) (1/2) qEven :=
+  large_of_cards cardV3_fintype cardV3_even (by norm_num)
+
+theorem cardV5_fintype : Fintype.card (Vec 5) = 32 := by decide
+theorem cardV5_all : Nat.card {t : Vec 5 // qAll t} = 32 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_none : Nat.card {t : Vec 5 // qNone t} = 0 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_at0 : Nat.card {t : Vec 5 // qAt0 t} = 16 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_notAt0 : Nat.card {t : Vec 5 // qNotAt0 t} = 16 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_const : Nat.card {t : Vec 5 // qConst t} = 2 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_nonConst : Nat.card {t : Vec 5 // qNonConst t} = 30 := by
+  rw [Nat.card_eq_fintype_card]; decide
+theorem cardV5_even : Nat.card {t : Vec 5 // qEven t} = 16 := by
+  rw [Nat.card_eq_fintype_card]; decide
+
+theorem largeV5_all : LargeV (n := 5) (1/2) qAll :=
+  large_of_cards cardV5_fintype cardV5_all (by norm_num)
+theorem notLargeV5_none : ¬ LargeV (n := 5) (1/2) qNone :=
+  notLarge_of_cards cardV5_fintype cardV5_none (by norm_num)
+theorem largeV5_at0 : LargeV (n := 5) (1/2) qAt0 :=
+  large_of_cards cardV5_fintype cardV5_at0 (by norm_num)
+theorem largeV5_notAt0 : LargeV (n := 5) (1/2) qNotAt0 :=
+  large_of_cards cardV5_fintype cardV5_notAt0 (by norm_num)
+theorem notLargeV5_const : ¬ LargeV (n := 5) (1/2) qConst :=
+  notLarge_of_cards cardV5_fintype cardV5_const (by norm_num)
+theorem largeV5_nonConst : LargeV (n := 5) (1/2) qNonConst :=
+  large_of_cards cardV5_fintype cardV5_nonConst (by norm_num)
+theorem largeV5_even : LargeV (n := 5) (1/2) qEven :=
+  large_of_cards cardV5_fintype cardV5_even (by norm_num)
+
+theorem cardV4_const : Nat.card {t : Vec 4 // qConst t} = 2 := by
+  rw [Nat.card_eq_fintype_card]; decide
 
 end PvsNP.NaturalBarrierUniverse
