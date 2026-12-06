@@ -382,10 +382,9 @@ lake env lean PvsNP/ApproxTable.lean
 ## 7. 排除项与原因
 
 1. **`PvsNP.ReadsWithinTheorem`**：本 artifact 明确不含该文件。该文件因单文件内存占用约 9.9GB 被排除，全库构建会失败在此（交换区打到 8GB，无法在普通机器上完成）。全库 4654/4655 的唯一失败项就是它。
-2. **`PvsNP/PaperAudit.lean`**：论文审计草稿，不属于 p6 / p7 / p8 的依赖，也不在本次逐文件复现清单内。
-3. **`PvsNP/Audit.lean`**：同类审计草稿，不参与论文结论。
-4. **`_wip/`、`archive/`、`quarantine/`、`scratch/`、`draft/`**：在库 glob 之外，不属于本 artifact 的可复现范围。
-5. **纸面但未机检的部分**：p7 的 CNF 半边一般 n 只到对偶论证，Lean 只机检到 n=4；p8 是屏障骨架，不声称机检了 Razborov 与 Rudich 定理的一般形式。这两点在论文正文中已明确写出。
+2. ~~`PvsNP/PaperAudit.lean`~~、~~`PvsNP/Audit.lean`~~：2026-12-06 23:40 实测**磁盘上不存在这两个文件**，原列条目作废（见 `paper/LIST_AUDIT_1206.md`）。
+3. **`_wip/`、`archive/`、`quarantine/`、`scratch/`、`draft/`**：在库 glob 之外，不属于本 artifact 的可复现范围。
+4. **纸面但未机检的部分**：p7 的 CNF 半边一般 n 只到对偶论证，Lean 只机检到 n=4；p8 是屏障骨架，不声称机检了 Razborov 与 Rudich 定理的一般形式。这两点在论文正文中已明确写出。
 
 ## 8. 验证状态
 
