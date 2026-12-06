@@ -8,7 +8,7 @@
 #   * 末尾汇总 "N passed, M failed"
 #   * 可重复跑；除固定清单顺序外不依赖任何状态
 #
-# 清单：130 条（2026-12-06 校准；各段来源见下方注释，逐段计数以 awk 实测为准）
+# 清单：131 条（2026-12-06 校准；各段来源见下方注释，逐段计数以 awk 实测为准）
 #
 # 排除项：PvsNP/ReadsWithinTheorem.lean
 #   该文件单文件编译内存峰值约 9.9GB（交换区打满 8GB），在普通机器上无法完成，
@@ -214,6 +214,8 @@ FILES=(
   Width3Capacity7Exact
   # 无序对 ≤153 <158 推论（2026-12-06 22:30 补入，清单 129→130；2.6s）
   Width3Capacity7Cor158
+  # 单点入口定理 width3_25_exact（2026-12-06 22:40 补入，清单 130→131；3s）
+  Width3Capacity7Summary
   # 不在此列：ReadsWithinTheorem（9.9GB 内存，见文件头注释）
 )
 
