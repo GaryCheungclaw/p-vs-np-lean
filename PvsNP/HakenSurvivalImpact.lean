@@ -77,10 +77,10 @@ theorem anything_of_old_estimate (h : HakenSurvivalEstimate) (P : Prop) : P :=
 
 /-! ## §2 反例数字：`w < clauseWidth c` 的实例无救 -/
 
-/-- 两条「全正」子句，宽 2 / 宽 3，用于 §4 的事件错配读数。 -/
+/-- 全正子句，宽 2（§4 事件错配反例 B 用）。 -/
 def c2 : Clause := [(0, true), (1, true)]
 
-/-- 见 §4。 -/
+/-- 全正子句，宽 3（§4 反例 A 与数值 19 vs 18 用）。 -/
 def c3 : Clause := [(0, true), (1, true), (2, true)]
 
 /-- 旧界在 `w = 2` 时只有 12，实际存活 18（复述姊妹文件的数字）。 -/
